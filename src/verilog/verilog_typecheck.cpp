@@ -412,29 +412,30 @@ Function: verilog_typecheckt::typecheck_builtin_port_connections
 void verilog_typecheckt::typecheck_builtin_port_connections(
   verilog_inst_baset::instancet &inst)
 {
-  exprt &range_expr = static_cast<exprt &>(inst.add(ID_range));
-
-  ranget range;
-
-  if(range_expr.is_nil() || range_expr.id() == irep_idt{})
-    range = ranget{0, 0};
-  else
-    range = convert_range(range_expr);
-
-  if(range.lsb > range.msb)
-    std::swap(range.lsb, range.msb);
-  mp_integer width = range.length();
-
-  inst.remove(ID_range);
-
-  typet &type=inst.type();
-  if(width==1)
-    type.id(ID_bool);
+  // An array of primitive gates (1800-2017 28.3.6) is turned into a
+  // single gate over bit-vectors.
+  if(!inst.has_instance_array())
+    inst.type() = bool_typet{};
   else
   {
-    type.id(ID_unsignedbv);
-    type.set(ID_width, integer2string(width));
+    auto dims =
+      instance_array_dimensions(inst.instance_array(), inst.source_location());
+
+    if(dims.size() != 1)
+    {
+      throw errort().with_location(inst.source_location())
+        << "no support for multi-dimensional arrays of primitive gates";
+    }
+
+    auto width = dims[0].size();
+
+    if(width == 1)
+      inst.type() = bool_typet{};
+    else
+      inst.type() = unsignedbv_typet{numeric_cast_v<std::size_t>(width)};
   }
+
+  const typet &type = inst.type();
 
   for(auto &connection : inst.connections())
   {

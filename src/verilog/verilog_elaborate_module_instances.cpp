@@ -117,22 +117,16 @@ void verilog_typecheckt::elaborate_inst(
   const verilog_inst_baset &statement,
   const verilog_instt::instancet &op)
 {
-  if(op.instance_array().is_not_nil())
+  bool primitive = statement.id() == ID_inst_builtin;
+
+  // An array of primitive gates is a single gate whose width is
+  // given by the array; see typecheck_builtin_port_connections.
+  if(op.has_instance_array() && !primitive)
   {
     // 1800-2017 23.3.2: an array of instances
     elaborate_instance_array(statement, op);
     return;
   }
-
-  bool primitive = statement.id() == ID_inst_builtin;
-  const exprt &range_expr = static_cast<const exprt &>(op.find(ID_range));
-
-  ranget range;
-
-  if(range_expr.is_nil() || range_expr.id().empty())
-    range = ranget{0, 0};
-  else
-    range = convert_range(range_expr);
 
   irep_idt instantiated_module_identifier =
     verilog_module_symbol(statement.module_base_name());
