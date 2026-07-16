@@ -1476,9 +1476,19 @@ struct proof_obligationt
   // state; used for the counterexample length when refuting.
   std::size_t depth;
 
+  // The pop order of the priority queue.  A heuristic only: in the Lean
+  // model, in lean/ic3/IC3, the queue-consuming steps of Algorithm.lean
+  // take any queued obligation (Step.pop_any), so no order can affect
+  // either verdict; see lean/ic3/AUDIT.md, 3.4.
   bool operator>(const proof_obligationt &other) const
   {
-    return level > other.level;
+    if(level != other.level)
+      return level > other.level;
+    // Prefer deeper obligations (closer to the counterexample root)
+    if(depth != other.depth)
+      return depth < other.depth;
+    // Prefer larger cubes (more specific states, easier to block)
+    return cube.size() < other.cube.size();
   }
 };
 
