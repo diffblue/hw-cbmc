@@ -25,6 +25,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <iomanip>
 #include <queue>
 #include <unordered_set>
+#include <utility>
 
 /// A cnf_clause_listt that can be instantiated (provides missing virtuals).
 class recording_cnft : public cnf_clause_listt
@@ -721,20 +722,39 @@ cubet ic3_solvert::generalize(std::size_t level, cubet cube)
 {
   std::size_t ctg_budget = CTG_MAX;
 
-  // Sort by activity: drop least-active literals first
+  // Parent-lemma optimization: find a clause in frame_clauses[level]
+  // that subsumes the negated cube (i.e., is a subset of the clause
+  // we're about to learn). Literals appearing in such a parent are
+  // important and should be dropped last.
+  PRECONDITION(level < frame_clauses.size());
+
+  std::unordered_set<unsigned> parent_lits;
+  {
+    frame_clauset negated(negate_cube(cube));
+    for(const auto &existing : frame_clauses[level])
+      if(subsumes(existing, negated))
+      {
+        for(auto l : existing.clause)
+          parent_lits.insert(l.var_no());
+        break;
+      }
+  }
+
+  // Sort by (in parent lemma, activity): literals outside the parent
+  // lemma come first, and within each group the least-active literals
+  // are dropped first.
+  auto sort_key = [&](literalt l)
+  {
+    auto it = current_to_latch.find(l.var_no());
+    float activity =
+      (it != current_to_latch.end()) ? lit_activity[it->second] : 0.0f;
+    return std::make_pair(parent_lits.count(l.var_no()) != 0, activity);
+  };
+
   std::sort(
     cube.begin(),
     cube.end(),
-    [&](literalt a, literalt b)
-    {
-      auto ia = current_to_latch.find(a.var_no());
-      auto ib = current_to_latch.find(b.var_no());
-      float aa =
-        (ia != current_to_latch.end()) ? lit_activity[ia->second] : 0.0f;
-      float ab =
-        (ib != current_to_latch.end()) ? lit_activity[ib->second] : 0.0f;
-      return aa < ab;
-    });
+    [&](literalt a, literalt b) { return sort_key(a) < sort_key(b); });
 
   // MIC: try dropping each literal, with ctg_down deciding whether the
   // remainder is still relatively inductive. On success, ctg_down has
