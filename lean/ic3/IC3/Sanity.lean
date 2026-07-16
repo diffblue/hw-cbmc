@@ -13,6 +13,9 @@ guard against it:
 * for each of the two main theorems, one hypothesis is shown to be
   indispensable by exhibiting a system where everything else holds and the
   conclusion fails.
+* a CTG step of `ctg_down` is exhibited that strengthens a frame, followed
+  by the `block` step of its obligation, whose clause is justified against
+  the frames from before the CTG step;
 * a pool entry and a push witness are exhibited on the counter, and the log
   replay that keeps a pool entry valid is shown to be indispensable;
 * a push witness from the pool is shown to have a completion that violates
@@ -351,6 +354,48 @@ theorem latch_block_strengthens :
   · -- `true` is bad, and the stored clause excludes exactly the bad states.
     intro hs
     exact hs.2 1 (Nat.le_refl 1) latchClause (by simp [level1Frames]) rfl
+
+/-! ## A CTG clause, then the block it was for
+
+`ctg_down` stores a clause while `generalize` is working for an obligation
+(`Step.ctg`), and `block_frame` then stores the generalized clause.  On the
+latch the two clauses coincide, so the second `add_clause` takes the
+redundancy early return and leaves the frames alone.  The clause of the
+`block` step was justified against the frames *before* the CTG clause, which
+is the situation `Justified.of_steps` is for. -/
+
+/-- The CTG step: the clause is stored at level 1, the queue is untouched. -/
+theorem latch_ctg_step :
+    Step latch ⟨emptyFrames Bool 1, [⟨latch.bad, 1, 0⟩]⟩
+      ⟨level1Frames latchClause 1 (by decide), [⟨latch.bad, 1, 0⟩]⟩ :=
+  Step.ctg (cl := latchClause) (m := 1) (latch_justified _ 0) rfl
+    (fun j d hd => (level1_hmem latchClause 1 (by decide) j d).1 hd)
+    (fun j => Frames.F_subset_of_addLemma (level1_hmem latchClause 1 (by decide)) j)
+
+/-- The CTG step genuinely strengthens `F_1`, so it is not a step that only
+type-checks. -/
+theorem latch_ctg_strengthens :
+    Strengthens latch ⟨emptyFrames Bool 1, [⟨latch.bad, 1, 0⟩]⟩
+      ⟨level1Frames latchClause 1 (by decide), [⟨latch.bad, 1, 0⟩]⟩ := by
+  refine ⟨latch_ctg_step, rfl, ⟨1, true, Nat.le_refl 1, emptyFrames_mem 1 (by omega) true, ?_⟩⟩
+  intro hs
+  exact hs.2 1 (Nat.le_refl 1) latchClause (by simp [level1Frames]) rfl
+
+/-- The CTG step followed by the `block` step of the obligation, whose
+`Justified` is the one obtained before the CTG step, carried over by
+`Justified.of_steps`.  The `block` step's `add_clause` is redundant, so
+`f' = f`. -/
+theorem latch_ctg_then_block :
+    Steps latch ⟨emptyFrames Bool 1, [⟨latch.bad, 1, 0⟩]⟩
+      ⟨level1Frames latchClause 1 (by decide), [⟨latch.bad, 2, 0⟩]⟩ := by
+  have h1 := Steps.tail Steps.refl latch_ctg_step
+  have hjust : Justified latch (level1Frames latchClause 1 (by decide)) latchClause 1 :=
+    Justified.of_steps (c := ⟨emptyFrames Bool 1, [⟨latch.bad, 1, 0⟩]⟩)
+      (latch_justified _ 0) h1 rfl
+  exact Steps.tail h1
+    (Step.block (o := ⟨latch.bad, 1, 0⟩) (cl := latchClause) (level' := 2) (m := 1)
+      (List.Perm.refl _) (Nat.le_refl _) hjust rfl
+      (fun _ _ hd => Or.inl hd) (fun _ => Pred.subset_refl _))
 
 /-! ## The hypotheses carry weight
 

@@ -184,6 +184,19 @@ frames — says the same thing either way. -/
 def Justified (ts : TS S) (f : Frames S) (c : Pred S) (j : Nat) : Prop :=
   ts.init ⊆ c ∧ ∀ j', j = j' + 1 → ∀ s s', f.F ts j' s → c s → ts.next s s' → c s'
 
+/-- **A justification survives a strengthening of the frames.**
+
+`Justified` quantifies over the states of `F_{j-1}`, so it only gets easier
+to satisfy as the frames lose states.  This is what lets a query answer be
+used after clauses were added in the meantime: `generalize` obtains the
+clause it returns from a `relative_induction` query, and the CTG branch of
+`ctg_down` may store further clauses afterwards, before `block_frame` stores
+the returned one (`Justified.of_steps` in `Algorithm.lean`). -/
+theorem Justified.of_shrink {ts : TS S} {f f' : Frames S} {c : Pred S} {j : Nat}
+    (h : Justified ts f c j) (hshrink : ∀ i, f'.F ts i ⊆ f.F ts i) :
+    Justified ts f' c j :=
+  ⟨h.1, fun j' hj' s s' hs => h.2 j' hj' s s' (hshrink j' s hs)⟩
+
 namespace Invariant
 
 variable {f f' : Frames S} {ts : TS S}

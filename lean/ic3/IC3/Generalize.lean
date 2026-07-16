@@ -13,11 +13,13 @@ negation of the obligation's cube:
   of `cube'`);
 * `repair_init` adds literals back until the result misses the initial states;
 * `generalize` runs MIC, dropping literals and re-querying;
-* `ctg_down` joins the candidate with a predecessor, and its CTG branch stores
-  a clause at `std::min(level + 1, frame_clauses.size() - 1)`.
+* `ctg_down` joins the candidate with a predecessor, and its CTG and EXCTG
+  branches block a predecessor, or the predecessor's predecessor, and store
+  the clause at a level clamped by `std::min(…, frame_clauses.size() - 1)`
+  (`Step.ctg` in `Algorithm.lean`).
 
 Every one of these is an instance of one semantic lemma, `justified_of_core`,
-plus `Justified.mono_down` for the clamped level.  Note the direction of the
+plus `Justified.mono_down` for the clamped levels.  Note the direction of the
 inclusions: a cube with *fewer* literals denotes a *larger* set of states, so
 dropping literals grows the state set and `repair_init` shrinks it again.
 -/
@@ -32,9 +34,10 @@ variable {S : Type} {ts : TS S} {f : Frames S}
 relative-induction hypothesis `F_{j'-1} ⊆ F_{j-1}` only gets stronger as the
 level drops.
 
-This is what makes `ctg_down`'s clamped level sound:
+This is what makes `ctg_down`'s clamped levels sound:
 
-    add_clause(std::min(level + 1, frame_clauses.size() - 1), negate_cube(core));
+    add_clause(
+      std::min(level + 1, frame_clauses.size() - 1), negate_cube(core));
 
 When the clamp fires, the clause is stored *below* the level its query
 justifies, which is always allowed. -/

@@ -27,6 +27,7 @@ import IC3
 #print axioms IC3.valid_of_reachable
 #print axioms IC3.Step.depth_le
 #print axioms IC3.Step.frames_shrink
+#print axioms IC3.Steps.frames_shrink
 #print axioms IC3.Steps.badBlocked
 #print axioms IC3.BadBlocked.of_shrink
 #print axioms IC3.safe_of_converged
@@ -44,6 +45,8 @@ import IC3
 #print axioms IC3.justified_of_cube
 #print axioms IC3.justified_of_unreachable
 #print axioms IC3.Justified.mono_down
+#print axioms IC3.Justified.of_shrink
+#print axioms IC3.Justified.of_steps
 #print axioms IC3.blocked_of_superset
 
 -- What each way of creating an obligation has to establish.
@@ -112,6 +115,8 @@ import IC3
 #print axioms IC3.Sanity.counter_counterexample_via_run
 #print axioms IC3.Sanity.latch_block_strengthens
 #print axioms IC3.Sanity.drop_non_head
+#print axioms IC3.Sanity.latch_ctg_strengthens
+#print axioms IC3.Sanity.latch_ctg_then_block
 #print axioms IC3.Sanity.counter_frames_almost_invariant
 #print axioms IC3.Sanity.liftsInto_is_needed
 #print axioms IC3.not_safe_of_counterexample

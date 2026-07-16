@@ -103,7 +103,8 @@ theorem AddsOnly.trans {L L' : List (LogEntry S)} (h₁ : AddsOnly f f' L)
     · exact Or.inr (List.mem_append.2 (Or.inl hlog))
   · exact Or.inr (List.mem_append.2 (Or.inr hlog))
 
-/-- `add_clause(m, cl)`, in the form of `Step.block` and `Step.blockAtZero`:
+/-- `add_clause(m, cl)`, in the form of `Step.block`, `Step.ctg` and
+`Step.blockAtZero`:
 the log entry is `(m, cl)`.
 
     lemma_log.emplace_back(level, new_clause.clause); -/
@@ -152,7 +153,8 @@ theorem mem_F_of_addsOnly {L : List (LogEntry S)} (h : AddsOnly f f' L)
 end Frames
 
 /-- **Every step of the engine changes the frames by at most one logged
-clause.**  The entry is `(m, cl)` for the two blocking steps, `(i + 1, cl)`
+clause.**  The entry is `(m, cl)` for the two blocking steps and for the
+CTG clauses of `ctg_down`, `(i + 1, cl)`
 for a clause that `propagate()` moves up, and there is none for the steps
 that only touch the obligation queue and for `new_frame()`.
 
@@ -167,6 +169,8 @@ theorem Step.addsOnly {c c' : Config S} (hstep : Step ts c c') :
   | drop _ => exact ⟨[], Nat.zero_le _, Frames.AddsOnly.refl _⟩
   | pushPredecessor _ _ _ => exact ⟨[], Nat.zero_le _, Frames.AddsOnly.refl _⟩
   | @block o rest f' cl m level' _ _ _ _ hprov _ =>
+    exact ⟨[(m, cl)], Nat.le_refl _, Frames.AddsOnly.of_block hprov⟩
+  | @ctg f' cl m _ _ hprov _ =>
     exact ⟨[(m, cl)], Nat.le_refl _, Frames.AddsOnly.of_block hprov⟩
   | @blockAtZero o rest f' cl _ _ _ _ hprov _ =>
     exact ⟨[(0, cl)], Nat.le_refl _, Frames.AddsOnly.of_block hprov⟩

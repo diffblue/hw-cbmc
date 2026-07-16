@@ -39,7 +39,15 @@ the head of #2701:
 * #2701, the push witness, which skips a push query of `propagate()`:
   `IC3/Reuse.lean`.
 
-The line-cited audit is in [`AUDIT.md`](AUDIT.md); §7 is about these four.
+#2015, which enables counterexamples to generalization (CTG) and EXCTG
+in `ctg_down`, is covered as rebased onto `0b323ff5`.  The
+clauses that `ctg_down` stores inside `generalize` are steps of their own,
+`Step.ctg`, each `Justified` by the query just made, and
+`Justified.of_steps` keeps the clause that `block_frame` stores afterwards
+justified against the strengthened frames.
+
+The line-cited audit is in [`AUDIT.md`](AUDIT.md); §7 is about the four
+changes #2698 to #2701, §8 about #2015.
 
 ```bash
 cd lean/ic3 && lake build
@@ -121,7 +129,8 @@ lists them, and §5.1–§5.3 the three arguments that remain open.
 | `IC3.converged_frame_is_inductive_invariant` | the converged frame as an emittable safety certificate: it contains `init`, is closed under transitions, excludes `bad` |
 | `IC3.counterexample_of_run` | **`REFUTED` is correct**: a queued obligation whose cube contains an initial state yields a genuine counterexample of `TS` with exactly `depth + 1` states; for a design whose initial-state constraint mentions an input (`--reset`) `TS` is not a faithful model, see assumption 2 |
 | `IC3.counterexample_of_bad_initial_state` | the `initial_state_is_bad()` exit reports length 1 correctly |
-| `IC3.Step.preserves_valid` | every action of `solve`/`block_frame`/`propagate` preserves the frame and queue invariants |
+| `IC3.Step.preserves_valid` | every action of `solve`/`block_frame`/`propagate`, and every clause that `ctg_down` stores, preserves the frame and queue invariants |
+| `IC3.Justified.of_steps` | a query answer stays a `Justified` across steps that append no frame, such as the CTG clauses that `ctg_down` adds before `block_frame` stores the clause `generalize` returns |
 | `IC3.Step.pop_any` | every queued obligation can be the one a step consumes, so the priority-queue pop order is covered |
 | `IC3.liftsInto_of_query`, `IC3.bad_of_query` | the lifting query of `lift` delivers what the two obligation-pushing steps assume: a cube of predecessors, and in `solve_bad` a cube of bad states |
 | `IC3.justified_of_core` and friends | the *semantic* step from a query answer to `Justified` — the literal-level bookkeeping of `repair_init` and MIC supplies its `cube ⊆ reduced ⊆ core` hypotheses and is audited, not proved |
@@ -137,15 +146,15 @@ lists them, and §5.1–§5.3 the three arguments that remain open.
 
 From the initial configuration, every step the implementation can take
 preserves the invariants, and both verdicts are correct in any configuration
-those steps can reach. The clause a `block` step stores is left free subject
-to `Justified`, so every choice the generalization heuristics could make is
+those steps can reach. The clause a `block` or `ctg` step stores is left free
+subject to `Justified`, so every choice the generalization heuristics could make is
 admissible, and `Generalize.lean` supplies the semantic half of that
 obligation from the query answers.
 
 Two links in that chain are hypotheses rather than theorems, and both are
 visible in the statements rather than buried:
 
-* **`hshrink` on the two blocking steps** — that `add_clause`'s deletion of
+* **`hshrink` on the steps that store a clause** — that `add_clause`'s deletion of
   subsumed clauses removes no state from any frame. For a deletion this is
   the step from `subsumes`'s sorted-vector inclusion to semantic implication,
   and clauses here are opaque state predicates, so the model has no
@@ -229,7 +238,7 @@ priority-queue heuristic.
 | `IC3/Refutation.lean` | `proof_obligationt`, `block_frame` | `Obligation`, `Obligation.Sound`, `LiftsInto`, the length-`depth + 1` theorem |
 | `IC3/Lift.lean` | `lift`, the inputs and the constraints of the netlist | `Netlist`, `Denotes`, `PredecessorQuery`, `BadQuery`, `liftsInto_of_query`, `bad_of_query`, `AssertedQuery`, `asserted_tied_input_unsound`, `asserted_dead_end_unsound` |
 | `IC3/Generalize.lean` | `relative_induction`, `repair_init`, `generalize`, `ctg_down` | `justified_of_core`, `justified_of_unreachable`, `Justified.mono_down`, `blocked_of_superset` |
-| `IC3/Algorithm.lean` | `solve`, `block_frame`, `propagate` | `Config`, `Valid`, the `Step` relation, `Step.preserves_valid`, the two verdict theorems |
+| `IC3/Algorithm.lean` | `solve`, `block_frame`, `propagate`, the CTG clauses of `ctg_down` | `Config`, `Valid`, the `Step` relation, `Step.preserves_valid`, `Justified.of_steps`, the two verdict theorems |
 | `IC3/Termination.lean` | the `while(true)` loops | `Enumerated`, `card`, the frame measure, `no_infinite_strengthening` |
 | `IC3/Reuse.lean` | `lemma_log`, `cti_pool`, `pool_insert`, `pool_lookup`, `frame_clauset::witness` (#2699, #2701) | `Frames.AddsOnly`, `Step.addsOnly`, `LoggedSteps`, `replay`, `Stored`, `query_sat_of_hit`, `not_pushable_of_witness`, `witness_valid_of_log`, `witness_of_hit` |
 | `IC3/Domain.lean` | `prepare_query`, `add_lemma_to_solver`, `set_fanin`, `cone_add`, `perm_base`, `perm_init` (#2700) | `Circuit`, `IsGateClause`, `Closed`, `Det`, `eval`, `completion_is_model`, `Implied`, and its own sanity section |
@@ -343,6 +352,9 @@ nothing, so `IC3/Sanity.lean` is part of the proof:
   instance of `Step`;
 * `latch_block_strengthens` — a real step satisfying `Strengthens`, so the
   termination measure is not a statement about an empty set;
+* `latch_ctg_strengthens`, `latch_ctg_then_block` — a CTG clause that removes
+  a state from `F_1`, followed by the `block` step of its obligation, whose
+  clause was justified before the CTG step;
 * `counter_frames_almost_invariant` — for an unsafe system, every hypothesis
   of `safe_of_converged` except `BadBlocked` holds, so that one carries
   weight;

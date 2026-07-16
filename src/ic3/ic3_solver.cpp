@@ -873,8 +873,8 @@ IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
 }
 
 // Lean model, in lean/ic3/IC3:
-//   Algorithm.lean: the frame update of Step.block and Step.blockAtZero,
-//     with the hypotheses hprov and hshrink
+//   Algorithm.lean: the frame update of Step.block, Step.ctg and
+//     Step.blockAtZero, with the hypotheses hprov and hshrink
 // Lean theorems:
 //   Frames.lean: Invariant.of_strengthening, Frames.F_subset_of_addLemma
 // That deleting a subsumed clause removes no state from a frame (hshrink)
@@ -1261,10 +1261,13 @@ std::optional<cubet> ic3_solvert::solve_bad(std::size_t level)
 
 // Lean model, in lean/ic3/IC3:
 //   Frames.lean: Justified
+//   Algorithm.lean: Step.ctg, for each clause that the CTG and EXCTG
+//     branches add
 // Lean theorems:
-//   Generalize.lean: justified_of_core, Justified.mono_down
-// The clause that the CTG branch adds is not modelled; that branch is
-// dead with CTG_MAX = 0. See lean/ic3/AUDIT.md.
+//   Generalize.lean: justified_of_core, Justified.mono_down for the
+//     clamped levels
+//   Algorithm.lean: Justified.of_steps, why a clause found before a CTG
+//     clause is added is still justified afterwards
 bool ic3_solvert::ctg_down(
   std::size_t level,
   cubet &cand,
@@ -1287,14 +1290,42 @@ bool ic3_solvert::ctg_down(
     // Counterexample-to-generalization: try to block the predecessor.
     // The budget is shared across the enclosing generalize call —
     // unbounded CTG blocking floods the frames with weak clauses.
-    if(
-      ctg_budget > 0 && level > 0 && !init_intersects(predecessor) &&
-      relative_induction(level, predecessor, nullptr, false))
+    if(ctg_budget > 0 && level > 0 && !init_intersects(predecessor))
     {
-      add_clause(
-        std::min(level + 1, frame_clauses.size() - 1), negate_cube(core));
-      ctg_budget--;
-      continue;
+      // Try direct relative induction of the predecessor.
+      if(relative_induction(level, predecessor, nullptr, false))
+      {
+        add_clause(
+          std::min(level + 1, frame_clauses.size() - 1), negate_cube(core));
+        ctg_budget--;
+        continue;
+      }
+
+      // EXCTG: recursively try to block the predecessor's predecessor.
+      if(ctg_budget > 1 && level > 1)
+      {
+        cubet pred_pred;
+        if(!relative_induction(level - 1, predecessor, &pred_pred, false))
+        {
+          if(
+            !init_intersects(pred_pred) &&
+            relative_induction(level - 1, pred_pred, nullptr, false))
+          {
+            add_clause(
+              std::min(level, frame_clauses.size() - 1), negate_cube(core));
+            ctg_budget--;
+            // Now retry the original predecessor
+            if(relative_induction(level, predecessor, nullptr, false))
+            {
+              add_clause(
+                std::min(level + 1, frame_clauses.size() - 1),
+                negate_cube(core));
+              ctg_budget--;
+              continue;
+            }
+          }
+        }
+      }
     }
 
     // Join cand with the predecessor.
@@ -1319,12 +1350,13 @@ bool ic3_solvert::ctg_down(
 
 // Lean model, in lean/ic3/IC3:
 //   Algorithm.lean: the clause of Step.block, which is arbitrary subject
-//     to Justified
+//     to Justified; Step.ctg for the clauses that ctg_down adds
 // Lean theorems:
 //   Generalize.lean: justified_of_core, blocked_of_superset
+//   Algorithm.lean: Justified.of_steps
 cubet ic3_solvert::generalize(std::size_t level, cubet cube)
 {
-  std::size_t ctg_budget = CTG_MAX;
+  std::size_t ctg_budget = ctg_max;
 
   // Parent-lemma optimization: find a clause in frame_clauses[level]
   // that subsumes the negated cube (i.e., is a subset of the clause
@@ -1487,7 +1519,8 @@ struct proof_obligationt
 //     Step.pushPredecessor, Step.block
 //   Refutation.lean: Obligation, Obligation.Sound
 // Lean theorems:
-//   Algorithm.lean: Step.preserves_valid, counterexample_of_run
+//   Algorithm.lean: Step.preserves_valid, counterexample_of_run,
+//     Justified.of_steps
 std::optional<ic3_resultt> ic3_solvert::block_frame(std::size_t k)
 {
   messaget message{message_handler};

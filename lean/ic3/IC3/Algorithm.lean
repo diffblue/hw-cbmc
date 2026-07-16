@@ -6,7 +6,7 @@ Author: generated for diffblue/hw-cbmc, src/ic3/ic3_solver.cpp
 `Soundness.lean` and `Refutation.lean` prove the two verdicts correct *given*
 the frame invariant and the obligation-queue invariant.  This module closes
 that gap: it transcribes every state-changing action of `ic3_solvert::solve`,
-`block_frame` and `propagate` into a step relation and proves that each one
+`block_frame`, `propagate` and `ctg_down` into a step relation and proves that each one
 preserves both invariants, starting from the initial configuration.
 
 What a step constructor's hypotheses stand for is the *result of a SAT query*.
@@ -181,6 +181,42 @@ inductive Step (ts : TS S) : Config S → Config S → Prop
       (hprov : ∀ j, ∀ d ∈ f'.lemmas j, d ∈ c.frames.lemmas j ∨ (j = 0 ∧ d = cl))
       (hshrink : ∀ j, f'.F ts j ⊆ c.frames.F ts j) :
       Step ts c ⟨f', rest⟩
+  /-- `ctg_down`: the CTG branch stores a clause and leaves the obligation
+  queue alone.
+
+      if(relative_induction(level - 1, predecessor, &pred_pred, false))
+      {
+        add_clause(level, negate_cube(core));
+
+  `ctg_down(level, cand)` has found a predecessor in `F_level` of the
+  candidate cube, and `init_intersects(predecessor)` is false.  The query
+  against `F_{level-1}` coming back unsat makes `negate_cube(core)`
+  `Justified` at `level` (`justified_of_core` with `j + 1 = level`), and
+  that is the level it is stored at.  EXCTG is two more steps of the same
+  kind: the predecessor's predecessor, found by the query that failed, is
+  checked against `F_{level-2}` and blocked at `level - 1`, and the retry of
+  the predecessor against `F_{level-1}`, which now contains that clause, is
+  blocked at `level`.  The query of each step runs against the frames as
+  they are at that step, i.e., after the earlier CTG clauses, which is what
+  `hjust` refers to.
+
+  The obligation that `generalize` is working for has been popped from the
+  C++ queue already, but it is still in the model's queue: the model consumes
+  it in the `block` step that follows.  So the queue is unchanged here.  That
+  `block` step needs its clause `Justified` against the frames *after* the
+  CTG clauses, while the query that produced it may have run before them;
+  `Justified.of_steps` carries it over.
+
+  The frame update is that of `Step.block`, so the deletion of subsumed
+  clauses and the redundancy early return of `add_clause` are covered in
+  the same way. -/
+  | ctg {c : Config S} {f' : Frames S} {cl : Pred S} {m : Nat}
+      (hjust : Justified ts c.frames cl m)
+      (hdepth : f'.depth = c.frames.depth)
+      (hprov : ∀ j, ∀ d ∈ f'.lemmas j,
+        d ∈ c.frames.lemmas j ∨ (j = m ∧ d = cl))
+      (hshrink : ∀ j, f'.F ts j ⊆ c.frames.F ts j) :
+      Step ts c ⟨f', c.queue⟩
   /-- `propagate()`: a clause moves from level `i` to level `i + 1` because
   the query `F_i ∧ T ∧ cube'` came back unsat.  Here the new clause sets are
   described exactly, since no subsumption is involved. -/
@@ -229,6 +265,12 @@ theorem Step.preserves_valid {c c' : Config S} (hv : Valid ts c) (hstep : Step t
       rcases List.mem_cons.1 ho' with rfl | ho'
       · exact Obligation.sound_requeue (hv.queue_sound o hoq) _
       · exact hv.queue_sound o' (hq.mem_iff.2 (List.mem_cons_of_mem _ ho'))
+  | @ctg f' cl m hjust hdepth hprov hshrink =>
+    refine ⟨hv.frames_invariant.of_strengthening ?_ hshrink, hv.queue_sound⟩
+    intro j d hd
+    rcases hprov j d hd with hold | ⟨hjl, hdcl⟩
+    · exact Or.inl hold
+    · exact Or.inr (by rw [hdcl, hjl]; exact hjust)
   | @blockAtZero o rest f' cl hq hlevel hinit hdepth hprov hshrink =>
     refine ⟨hv.frames_invariant.of_strengthening ?_ hshrink, ?_⟩
     · intro j d hd
@@ -270,12 +312,13 @@ theorem Step.depth_le {c c' : Config S} (hstep : Step ts c c') :
   | drop _ => exact Nat.le_refl _
   | pushPredecessor _ _ _ => exact Nat.le_refl _
   | @block o rest f' cl m level' _ _ _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
+  | @ctg f' cl m _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
   | @blockAtZero o rest f' cl _ _ _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
   | @propagate f' i cl _ _ hdepth _ => exact Nat.le_of_eq hdepth.symm
 
 /-- A step that does not append a frame only removes states from the frames.
 
-For the two blocking steps this is their `hshrink` hypothesis; for
+For the two blocking steps and `ctg` this is their `hshrink` hypothesis; for
 `propagate` it is a consequence of the clause move; the three queue-only
 steps do not touch the frames at all. -/
 theorem Step.frames_shrink {c c' : Config S} (hstep : Step ts c c')
@@ -287,6 +330,7 @@ theorem Step.frames_shrink {c c' : Config S} (hstep : Step ts c c')
   | drop _ => exact fun j => Pred.subset_refl _
   | pushPredecessor _ _ _ => exact fun j => Pred.subset_refl _
   | block _ _ _ _ _ hshrink => exact hshrink
+  | ctg _ _ _ hshrink => exact hshrink
   | blockAtZero _ _ _ _ _ hshrink => exact hshrink
   | @propagate f' i cl _ _ _ hmem => exact fun j => Frames.F_subset_of_push hmem j
 
@@ -334,6 +378,35 @@ theorem Steps.badBlocked {c c' : Config S} (hsteps : Steps ts c c')
     have e1 : c₁.frames.depth = c.frames.depth := by omega
     have e2 : c₂.frames.depth = c₁.frames.depth := by omega
     exact BadBlocked.of_shrink (ih e1) e2 (h.frames_shrink e2)
+
+/-- A run that appends no frame only removes states from the frames. -/
+theorem Steps.frames_shrink {c c' : Config S} (hsteps : Steps ts c c') :
+    c'.frames.depth = c.frames.depth → ∀ j, c'.frames.F ts j ⊆ c.frames.F ts j := by
+  induction hsteps with
+  | refl => exact fun _ j => Pred.subset_refl _
+  | @tail c₁ c₂ hs h ih =>
+    intro hdepth
+    have h1 : c.frames.depth ≤ c₁.frames.depth := hs.depth_le
+    have h2 : c₁.frames.depth ≤ c₂.frames.depth := h.depth_le
+    have e1 : c₁.frames.depth = c.frames.depth := by omega
+    have e2 : c₂.frames.depth = c₁.frames.depth := by omega
+    exact fun j s hs₂ => ih e1 j s (h.frames_shrink e2 j s hs₂)
+
+/-- **A query answer stays valid across the CTG clauses of `generalize`.**
+
+`block_frame` stores the clause that `generalize` returns, or the one the
+eager-push loop raised, at the end of the `block` step.  With CTG enabled,
+the query behind that clause may have run before `ctg_down` stored further
+clauses (`Step.ctg`): the last successful literal drop of MIC can be followed
+by failed ones that block counterexamples to generalization, and when no
+drop succeeds the clause is the core of `solve_relative(level - 1, cube)`
+itself.  Those steps append no frame, so the answer is still a `Justified`
+against the frames that `Step.block` takes. -/
+theorem Justified.of_steps {c c' : Config S} {cl : Pred S} {m : Nat}
+    (hjust : Justified ts c.frames cl m) (hsteps : Steps ts c c')
+    (hdepth : c'.frames.depth = c.frames.depth) :
+    Justified ts c'.frames cl m :=
+  hjust.of_shrink (hsteps.frames_shrink hdepth)
 
 /-- Every configuration the engine can reach is valid. -/
 theorem valid_of_reachable {c : Config S} (h : Steps ts (Config.start S) c) : Valid ts c :=
