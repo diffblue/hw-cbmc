@@ -115,14 +115,14 @@ theorem AddsOnly.of_block {m : Nat} {cl : Pred S}
   · exact Or.inl hold
   · exact Or.inr (by rw [hj, hd]; exact List.mem_singleton.2 rfl)
 
-/-- `propagate()` moving `cl` from level `i` to level `i + 1`, in the form of
-`Step.propagate`: the log entry is `(i + 1, cl)`.
+/-- `propagate()` moving `cl` from level `i` up to level `m`, in the form of
+`Step.propagate`: the log entry is `(m, cl)`.
 
-    lemma_log.emplace_back(i + 1, fc.clause); -/
-theorem AddsOnly.of_push {i : Nat} {cl : Pred S}
+    lemma_log.emplace_back(push_to, fc.clause); -/
+theorem AddsOnly.of_push {i m : Nat} {cl : Pred S}
     (hmem : ∀ j d, d ∈ f'.lemmas j ↔
-      ((d ∈ f.lemmas j ∧ ¬ (j = i ∧ d = cl)) ∨ (j = i + 1 ∧ d = cl))) :
-    AddsOnly f f' [(i + 1, cl)] := by
+      ((d ∈ f.lemmas j ∧ ¬ (j = i ∧ d = cl)) ∨ (j = m ∧ d = cl))) :
+    AddsOnly f f' [(m, cl)] := by
   intro j d hd
   rcases (hmem j d).1 hd with ⟨hold, _⟩ | ⟨hj, hd⟩
   · exact Or.inl hold
@@ -152,8 +152,8 @@ theorem mem_F_of_addsOnly {L : List (LogEntry S)} (h : AddsOnly f f' L)
 end Frames
 
 /-- **Every step of the engine changes the frames by at most one logged
-clause.**  The entry is `(m, cl)` for the two blocking steps, `(i + 1, cl)`
-for a clause that `propagate()` moves up, and there is none for the steps
+clause.**  The entry is `(m, cl)` for the two blocking steps, `(n + 1, cl)`
+for a clause that `propagate()` moves up to level `n + 1`, and there is none for the steps
 that only touch the obligation queue and for `new_frame()`.
 
 The audit obligation on the C++ side is that `lemma_log` receives these
@@ -170,8 +170,8 @@ theorem Step.addsOnly {c c' : Config S} (hstep : Step ts c c') :
     exact ⟨[(m, cl)], Nat.le_refl _, Frames.AddsOnly.of_block hprov⟩
   | @blockAtZero o rest f' cl _ _ _ _ hprov _ =>
     exact ⟨[(0, cl)], Nat.le_refl _, Frames.AddsOnly.of_block hprov⟩
-  | @propagate f' i cl _ _ _ hmem =>
-    exact ⟨[(i + 1, cl)], Nat.le_refl _, Frames.AddsOnly.of_push hmem⟩
+  | @propagate f' i n cl _ _ _ _ hmem =>
+    exact ⟨[(n + 1, cl)], Nat.le_refl _, Frames.AddsOnly.of_push hmem⟩
 
 /-- A run of the engine together with a log of it: the log of a run is the
 concatenation of logs of its steps. -/
@@ -411,8 +411,10 @@ theorem not_justified_of_hit (hn : Denotes ts n) (hg : e.Genuine n)
 
 /-- **On a pool hit in `propagate()`, the clause cannot be pushed.**  The
 push query for a clause `cl` of the delta of `F_i` is `F_i ∧ T ∧ ¬cl'`; the
-lookup uses the cube `¬cl`.  The hypothesis `hquery` of `Step.propagate`
-does not hold, so skipping the SAT call skips no step. -/
+lookup uses the cube `¬cl`.  That query does not come back unsat, and by
+`Step.propagate_query_base` neither does the query at any level above, which
+is the hypothesis `hquery` of `Step.propagate`; so skipping the SAT call,
+and with it the eager-push loop, skips no step. -/
 theorem not_pushable_of_hit (hn : Denotes ts n) (hg : e.Genuine n)
     (hf : e.InFrames ts f) {i : Nat} {cl : Pred S}
     (hit : e.Hits i (fun s => ¬ cl s)) :
@@ -489,9 +491,10 @@ completion that is in `F_i` stays there for as long as the check passes. -/
 
 `src` is the set of completions of the witness of the clause `cl` in the
 delta of `F_i`: each has a successor that violates `cl`, and one of them is a
-state of `F_i`.  The push query `F_i ∧ T ∧ ¬cl'` is satisfiable, so the
-hypothesis `hquery` of `Step.propagate` does not hold, and `propagate()`
-skips no step when it skips the SAT call:
+state of `F_i`.  The push query `F_i ∧ T ∧ ¬cl'` is satisfiable, and by
+`Step.propagate_query_base` so is the query at any level above, which is the
+hypothesis `hquery` of `Step.propagate`; so `propagate()` skips no step when
+it skips the SAT call:
 
     if(valid)
     {

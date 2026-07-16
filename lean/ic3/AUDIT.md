@@ -18,9 +18,10 @@ changes, each re-audited:
 * `162c44de` (#2642), the lifting solver and the lift target (see 3.1).
 
 Four changes, #2698 to #2701, are audited in §7, against `00a99722`, the
-head of #2701.
+head of #2701.  Eager pushing in `propagate()`, #2018, is audited in §8,
+against the commit that adds §8.
 
-Line citations are for the revision above, except in §7.  The commit that adds this proof
+Line citations are for the revision above, except in §7 and §8.  The commit that adds this proof
 also gives the modelled functions comments that name their Lean model and
 theorems; those shift the line numbers and change no code.
 
@@ -56,7 +57,7 @@ Classification used below:
 | `block_frame`: `level == 0` → `add_clause(0, …)` | `Step.blockAtZero` | MATCH |
 | `block_frame`: predecessor found → two pushes | `Step.pushPredecessor` | MATCH |
 | `block_frame`: blocked → eager push to `push_to`, `add_clause(push_to, …)`, re-queue at `push_to+1` | `Step.block` (storage level `m`) | MATCH, see 3.7 |
-| `propagate()`: push a clause up | `Step.propagate` | MATCH |
+| `propagate()`: push a clause up, eagerly to `push_to` | `Step.propagate` (target level `n + 1`) | MATCH, see 8 |
 | `propagate()`: `frame_clauses[i].empty()` → converged | `F_succ_subset_of_empty_delta` | MATCH |
 | delta frames (`frame_clauses`, `get_solver`) | `Frames.F` | MATCH |
 | `relative_induction` unsat core → `core` | `justified_of_core` | MATCH |
@@ -653,7 +654,8 @@ What `Reuse.lean` takes from the C++, to be checked against the code:
   `add_clause` (`frame_clauses[level].push_back`, with
   `lemma_log.emplace_back(level, new_clause.clause)` at line 935 just
   before it) and `propagate` (`frame_clauses[i + 1].push_back(fc)`, with
-  `lemma_log.emplace_back(i + 1, fc.clause)` at line 1523).  `new_frame`
+  `lemma_log.emplace_back(i + 1, fc.clause)` at line 1523; since #2018 the
+  level is `push_to`, see §8).  `new_frame`
   appends an empty frame.  These are the entries of `Step.addsOnly`.  A
   later edit that adds a clause to a frame without logging it would make
   pool entries and push witnesses stale without any test noticing.
@@ -786,3 +788,92 @@ every other entry, so all completions satisfy the entry:
   (7.3) are audit obligations.
 * The trail argument is modelled by `Domain.Implied`, not derived from
   MiniSat's data structures.
+
+---
+
+## 8. Eager pushing in `propagate()` (#2018)
+
+Audited revision for this section: the commit that adds it, file
+`src/ic3/ic3_solver.cpp`; `propagate` is at line 1408.
+
+```cpp
+if(trivially_unsat || !solve_query(i, cube, {}, assumptions))
+{
+  std::size_t push_to = i + 1;
+  while(push_to + 1 < frame_clauses.size())
+  {
+    if(!trivially_unsat)
+    {
+      get_solver(push_to);
+      if(solve_query(push_to, cube, {}, assumptions))
+        break;
+    }
+    push_to++;
+  }
+  ...
+  frame_clauses[push_to].push_back(fc);
+  lemma_log.emplace_back(push_to, fc.clause);
+}
+```
+
+| C++ | Lean | Class |
+|---|---|---|
+| the push query at level `i` (line 1449) | `Step.propagate_query_base` | MATCH |
+| the eager-push loop (lines 1454 to 1464) | `Step.propagate`, `hin : i ≤ n`, `hquery` at `n = push_to - 1` | MATCH |
+| `trivially_unsat`: no query, the clause goes to the top frame | `hquery` from the constant next-state literal | MATCH |
+| the erase at level `i`, the append at level `push_to` (lines 1466 to 1473) | `Step.propagate`'s `hmem` | MATCH |
+| `lemma_log.emplace_back(push_to, fc.clause)` (line 1474) | `Frames.AddsOnly.of_push`, `Step.addsOnly` | MATCH |
+| the clauses of the delta sorted by size (line 1415) | `Step.propagate` takes any clause of the delta | SOUND-OPT: order only |
+| the solvers of the levels `i + 1` to `push_to - 1` are not given the clause | — | INCOMPLETENESS, open, see below |
+
+`Step.propagate` now moves the clause from level `i` to level `n + 1` for
+any `n ≥ i`, given
+
+    hquery : ∀ s s', F_n s → cl s → T s s' → cl s'
+
+which is the relative induction that the moved clause needs at level
+`n + 1`.  Only the last unsat query of the loop is a hypothesis: every
+lower frame is contained in `F_n`, and `Step.propagate_query_base` derives
+the query at level `i` from it.  The step of one level is `n = i`, and
+`hquery` is then the old hypothesis, weakened by `cl s`, which holds in
+`F_i` anyway.  The loop stops at the first satisfiable query, so `n` is
+`push_to - 1`; when the loop runs to the top frame, `push_to` is the top
+frame and its query is never asked.
+
+What the C++ has in hand: at `n = i` the solver of level `i` holds the
+clause, as the delta of `F_i` does, and the query is `F_i ∧ T ∧ cube'`.
+At `n > i` the solver of level `n` is built from the clauses of the levels
+`≥ n` (`get_solver`), which does not include the clause, still in
+`frame_clauses[i]`, and the query is `F_n ∧ T ∧ cube'`.  That is stronger
+than `hquery`, which also assumes `cl s`, so both are instances.  All of
+the loop's queries go through `solve_query`, so `prepare_query` makes the
+cones of the assumptions decision variables (§7.3).  No query of the loop
+consults the pool or adds an entry to it.
+
+`hmem` describes the new clause sets exactly, as before: the clause leaves
+level `i` and is at level `push_to`.  The membership reading removes every
+copy of the clause from level `i`, while `std::find` erases one; as for the
+step of one level, a clause is in the frames at most once, since
+`add_clause` rejects a clause that a clause at the same or a higher level
+subsumes and deletes the ones it subsumes at levels `≤ level`.
+`lemma_log` gets the single entry `(push_to, fc.clause)`, which is the
+entry of `Step.addsOnly` for the step; the intermediate levels need no
+entry, since the clause is never stored there.
+
+**Open: the solvers of the intermediate levels.**  The solver of a level
+`j` with `i < j < push_to` that exists already does not receive the clause,
+although the clause is in `F_j` now; only the solver of `push_to` does
+(line 1472).  Such a solver is weaker than `frame_clauses` says.  That
+cannot make a verdict wrong: an unsat answer of a weaker solver holds for
+`F_j`, and a cube that `block_frame` pushes need not lie in its frame
+(§2.4).  But it breaks two things that the model does not see:
+
+* a predecessor that the solver returns can be one that the frame clauses
+  block already; `block_frame` drops it (`is_blocked`), asks the same
+  solver again and gets the same predecessor, so the inner loop of
+  `block_frame` need not terminate (`regression/ebmc/ic3/eager_push1`);
+* `pool_insert(S, j)` records a model of that solver as valid from level
+  `j` and after the log entry `(push_to, cl)`, so `Stored.InFrames`, which
+  `query_sat_of_hit` needs, can fail for it (§7.2, "An entry is valid from
+  the level of its query"); a stale hit costs a push or a literal, not a
+  verdict.

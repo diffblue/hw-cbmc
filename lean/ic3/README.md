@@ -41,6 +41,15 @@ the head of #2701:
 
 The line-cited audit is in [`AUDIT.md`](AUDIT.md); §7 is about these four.
 
+#2018, eager pushing in `propagate()`, is covered as well, in `AUDIT.md`
+§8: a clause that can be pushed from `F_i` is pushed on to the first level
+whose push query is satisfiable, or to the top frame.  `Step.propagate`
+takes that level as `n + 1`, with the unsat query at level `n ≥ i` as its
+hypothesis; the step of one level is `n = i`.  The frames of the solvers
+between `i + 1` and the final level are not given the clause, so they are
+weaker than `frame_clauses` says; that cannot make a verdict wrong, but
+see the open item in `AUDIT.md` §8.
+
 ```bash
 cd lean/ic3 && lake build
 LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
@@ -123,6 +132,7 @@ lists them, and §5.1–§5.3 the three arguments that remain open.
 | `IC3.counterexample_of_bad_initial_state` | the `initial_state_is_bad()` exit reports length 1 correctly |
 | `IC3.Step.preserves_valid` | every action of `solve`/`block_frame`/`propagate` preserves the frame and queue invariants |
 | `IC3.Step.pop_any` | every queued obligation can be the one a step consumes, so the priority-queue pop order is covered |
+| `IC3.Step.propagate_query_base` | the eager push of `propagate()` (#2018) needs no other first query: if the query of `Step.propagate` at a level `n ≥ i` is unsat, so is the push query at level `i`; so a clause whose push query at `i` is satisfiable, or is skipped after a pool hit or a valid witness, cannot move by any `Step.propagate` |
 | `IC3.liftsInto_of_query`, `IC3.bad_of_query` | the lifting query of `lift` delivers what the two obligation-pushing steps assume: a cube of predecessors, and in `solve_bad` a cube of bad states |
 | `IC3.justified_of_core` and friends | the *semantic* step from a query answer to `Justified` — the literal-level bookkeeping of `repair_init` and MIC supplies its `cube ⊆ reduced ⊆ core` hypotheses and is audited, not proved |
 | `IC3.query_sat_of_hit`, `IC3.not_justified_of_hit`, `IC3.not_pushable_of_hit` | **a pool hit is the answer of the SAT oracle** (#2699): a valid entry that passes the test of `pool_lookup` is a model of the query, so "unsat" is not an answer the oracle could give |

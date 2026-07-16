@@ -27,6 +27,7 @@ import IC3
 #print axioms IC3.valid_of_reachable
 #print axioms IC3.Step.depth_le
 #print axioms IC3.Step.frames_shrink
+#print axioms IC3.Step.propagate_query_base
 #print axioms IC3.Steps.badBlocked
 #print axioms IC3.BadBlocked.of_shrink
 #print axioms IC3.safe_of_converged
@@ -120,3 +121,4 @@ import IC3
 #print axioms IC3.Sanity.replay_retires_stale_entry
 #print axioms IC3.Sanity.push_witness_is_reachable
 #print axioms IC3.Sanity.pool_witness_is_partial
+#print axioms IC3.Sanity.eager_propagate_step

@@ -1398,17 +1398,25 @@ cubet ic3_solvert::generalize(std::size_t level, cubet cube)
 }
 
 // Lean model, in lean/ic3/IC3:
-//   Algorithm.lean: Step.propagate
+//   Algorithm.lean: Step.propagate, which moves a clause from level i to
+//     level push_to = n + 1 given the unsatisfiable query at level n
 // Lean theorems:
 //   Soundness.lean: F_succ_subset_of_empty_delta, safe_of_converged,
 //     converged_frame_is_inductive_invariant
-//   Algorithm.lean: Steps.badBlocked
+//   Algorithm.lean: Steps.badBlocked, Step.propagate_query_base
+//   Reuse.lean: Frames.AddsOnly.of_push, the entry (push_to, fc.clause)
 bool ic3_solvert::propagate()
 {
   for(std::size_t i = 1; i + 1 < frame_clauses.size(); i++)
   {
     // The clauses of F_i's delta; a copy, since pushing mutates the frame.
+    // Sort by size: shorter (more general) clauses push more easily.
     auto clauses = frame_clauses[i];
+    std::sort(
+      clauses.begin(),
+      clauses.end(),
+      [](const frame_clauset &a, const frame_clauset &b)
+      { return a.clause.size() < b.clause.size(); });
 
     for(const auto &fc : clauses)
     {
@@ -1440,17 +1448,30 @@ bool ic3_solvert::propagate()
 
       if(trivially_unsat || !solve_query(i, cube, {}, assumptions))
       {
-        // Holds at F_{i+1}: move the delta entry up. The solvers at
-        // levels <= i contain the clause already; only level i+1 needs it.
+        // Holds at F_{i+1}. Push as far forward as possible: the clause
+        // holds at F_{push_to + 1} when F_push_to ∧ T ∧ cube' is
+        // unsatisfiable.
+        std::size_t push_to = i + 1;
+        while(push_to + 1 < frame_clauses.size())
+        {
+          if(!trivially_unsat)
+          {
+            get_solver(push_to);
+            if(solve_query(push_to, cube, {}, assumptions))
+              break;
+          }
+          push_to++;
+        }
+
         auto &cls = frame_clauses[i];
         auto it = std::find(cls.begin(), cls.end(), fc);
         if(it != cls.end())
           cls.erase(it);
 
-        if(i + 1 < frame_solvers.size() && frame_solvers[i + 1])
-          add_lemma_to_solver(i + 1, fc.clause);
-        frame_clauses[i + 1].push_back(fc);
-        lemma_log.emplace_back(i + 1, fc.clause);
+        if(push_to < frame_solvers.size() && frame_solvers[push_to])
+          add_lemma_to_solver(push_to, fc.clause);
+        frame_clauses[push_to].push_back(fc);
+        lemma_log.emplace_back(push_to, fc.clause);
       }
       else
         pool_insert(S, i);

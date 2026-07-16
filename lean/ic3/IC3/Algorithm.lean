@@ -181,15 +181,34 @@ inductive Step (ts : TS S) : Config S → Config S → Prop
       (hprov : ∀ j, ∀ d ∈ f'.lemmas j, d ∈ c.frames.lemmas j ∨ (j = 0 ∧ d = cl))
       (hshrink : ∀ j, f'.F ts j ⊆ c.frames.F ts j) :
       Step ts c ⟨f', rest⟩
-  /-- `propagate()`: a clause moves from level `i` to level `i + 1` because
-  the query `F_i ∧ T ∧ cube'` came back unsat.  Here the new clause sets are
-  described exactly, since no subsumption is involved. -/
-  | propagate {c : Config S} {f' : Frames S} {i : Nat} {cl : Pred S}
+  /-- `propagate()`: a clause of the delta of `F_i` moves up to level
+  `n + 1`, for some `n ≥ i`, because the query at level `n` came back unsat.
+
+  The query `F_i ∧ T ∧ cube'` has to be unsat for the clause to move at all.
+  Then the eager-push loop
+  `while(push_to + 1 < frame_clauses.size()) ... solve_query(push_to, …)`
+  asks the same query of the solvers of the levels above, and stores the
+  clause at the first level `push_to` whose query is satisfiable, or at the
+  top frame; so `n = push_to - 1`, and `n = i` is the loop stopping at once.
+  Only the last unsat query is needed: it is relative induction against
+  `F_n`, which is what the moved clause has to satisfy at level `n + 1`, and
+  every lower frame is contained in `F_n`.  `hquery` may assume `cl s`,
+  since the moved clause is part of `F_n` once it is stored at `n + 1`.  At
+  `n = i` the solver has the clause already, as its delta holds it; a solver
+  above level `i` is not given the clause, and its query
+  `F_n ∧ T ∧ cube'` without it establishes more than `hquery` asks for.
+
+  Here the new clause sets are described exactly, since no subsumption is
+  involved: the clause leaves level `i`, and arrives at level `n + 1`.
+  `lemma_log` gets the one entry `(push_to, fc.clause)`, which is
+  `Step.addsOnly`'s `(n + 1, cl)`. -/
+  | propagate {c : Config S} {f' : Frames S} {i n : Nat} {cl : Pred S}
       (hcl : cl ∈ c.frames.lemmas i)
-      (hquery : ∀ s s', c.frames.F ts i s → ts.next s s' → cl s')
+      (hin : i ≤ n)
+      (hquery : ∀ s s', c.frames.F ts n s → cl s → ts.next s s' → cl s')
       (hdepth : f'.depth = c.frames.depth)
       (hmem : ∀ j d, d ∈ f'.lemmas j ↔
-        ((d ∈ c.frames.lemmas j ∧ ¬ (j = i ∧ d = cl)) ∨ (j = i + 1 ∧ d = cl))) :
+        ((d ∈ c.frames.lemmas j ∧ ¬ (j = i ∧ d = cl)) ∨ (j = n + 1 ∧ d = cl))) :
       Step ts c ⟨f', c.queue⟩
 
 /-- **Every step preserves validity.**  This is the theorem that connects the
@@ -238,18 +257,33 @@ theorem Step.preserves_valid {c c' : Config S} (hv : Valid ts c) (hstep : Step t
           rw [hdcl, hj0]
           exact ⟨hinit, by intro j' hj'; exact absurd hj' (by omega)⟩)
     · exact fun o ho => hv.queue_sound o (hq.mem_iff.2 (List.mem_cons_of_mem _ ho))
-  | @propagate f' i cl hcl hquery hdepth hmem =>
+  | @propagate f' i n cl hcl hin hquery hdepth hmem =>
     refine ⟨?_, hv.queue_sound⟩
-    refine hv.frames_invariant.of_strengthening ?_ (fun j => Frames.F_subset_of_push hmem j)
+    refine hv.frames_invariant.of_strengthening ?_
+      (fun j => Frames.F_subset_of_push (Nat.le_succ_of_le hin) hmem j)
     intro j d hd
-    rcases (hmem j d).1 hd with ⟨hold, -⟩ | ⟨hji, hdcl⟩
+    rcases (hmem j d).1 hd with ⟨hold, -⟩ | ⟨hjn, hdcl⟩
     · exact Or.inl hold
     · refine Or.inr ⟨?_, ?_⟩
       · rw [hdcl]; exact hv.frames_invariant.lemmas_hold_initially _ _ hcl
-      · intro j' hj' s s' hs _ step
-        rw [hdcl]
-        have hij : j' = i := by omega
-        exact hquery s s' (by rw [← hij]; exact hs) step
+      · intro j' hj' s s' hs hc step
+        rw [hdcl] at hc ⊢
+        have hjn' : j' = n := by omega
+        exact hquery s s' (by rw [← hjn']; exact hs) hc step
+
+/-- **The eager push needs the first push query.**  If the query of
+`Step.propagate` at level `n ≥ i` is unsat for a clause of the delta of
+`F_i`, so is the query `F_i ∧ T ∧ cube'` at level `i`, as `F_i ⊆ F_n` and the
+states of `F_i` satisfy the clause.  So a clause whose level-`i` query is
+satisfiable cannot move by any `Step.propagate`: `propagate()` may skip it,
+as it does after a pool hit or a valid push witness (`Reuse.lean`), and the
+eager-push loop is only entered after that query came back unsat. -/
+theorem Step.propagate_query_base {f : Frames S} {i n : Nat} {cl : Pred S}
+    (hcl : cl ∈ f.lemmas i) (hin : i ≤ n)
+    (hquery : ∀ s s', f.F ts n s → cl s → ts.next s s' → cl s') :
+    ∀ s s', f.F ts i s → ts.next s s' → cl s' :=
+  fun s s' hs step =>
+    hquery s s' (Frames.F_mono hin s hs) (Frames.lemma_mem hs (Nat.le_refl i) hcl) step
 
 /-- **Any queued obligation can be popped.**  Whatever order the priority queue
 uses, the obligation `obligations.top()` returns is a member of the queue, and
@@ -271,7 +305,7 @@ theorem Step.depth_le {c c' : Config S} (hstep : Step ts c c') :
   | pushPredecessor _ _ _ => exact Nat.le_refl _
   | @block o rest f' cl m level' _ _ _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
   | @blockAtZero o rest f' cl _ _ _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
-  | @propagate f' i cl _ _ hdepth _ => exact Nat.le_of_eq hdepth.symm
+  | @propagate f' i n cl _ _ _ hdepth _ => exact Nat.le_of_eq hdepth.symm
 
 /-- A step that does not append a frame only removes states from the frames.
 
@@ -288,7 +322,8 @@ theorem Step.frames_shrink {c c' : Config S} (hstep : Step ts c c')
   | pushPredecessor _ _ _ => exact fun j => Pred.subset_refl _
   | block _ _ _ _ _ hshrink => exact hshrink
   | blockAtZero _ _ _ _ _ hshrink => exact hshrink
-  | @propagate f' i cl _ _ _ hmem => exact fun j => Frames.F_subset_of_push hmem j
+  | @propagate f' i n cl _ hin _ _ hmem =>
+    exact fun j => Frames.F_subset_of_push (Nat.le_succ_of_le hin) hmem j
 
 /-- Reflexive-transitive closure of `Step`: the configurations the engine can
 be in after any number of actions. -/

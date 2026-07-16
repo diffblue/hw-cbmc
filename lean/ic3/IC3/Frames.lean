@@ -154,7 +154,7 @@ end BadBlocked
 /-! ## Frame updates
 
 The engine changes the frames in three ways: `add_clause` stores a new clause,
-`propagate` moves a clause one level up, and `new_frame` appends a frame.  Each
+`propagate` moves a clause up by one or more levels, and `new_frame` appends a frame.  Each
 update is specified here by *characterising* the resulting clause sets, not by
 computing them — a clause is a state predicate, equality of which is
 undecidable, and the implementation's bookkeeping (subsumption, the Bloom
@@ -226,20 +226,20 @@ theorem F_subset_of_addLemma {L : Nat} {c : Pred S}
   intro s ⟨hinit, hcl⟩
   exact ⟨hinit, fun j' hj' d hd => hcl j' hj' d ((hmem j' d).2 (Or.inl hd))⟩
 
-/-- Moving a clause from level `i` to level `i + 1` only removes states from
-the frames: the clause is still enforced in every frame that enforced it
-before, because those are the frames at levels `≤ i < i + 1`. -/
-theorem F_subset_of_push {i : Nat} {c : Pred S}
+/-- Moving a clause from level `i` up to a level `m ≥ i` only removes states
+from the frames: the clause is still enforced in every frame that enforced it
+before, because those are the frames at levels `≤ i ≤ m`. -/
+theorem F_subset_of_push {i m : Nat} {c : Pred S} (him : i ≤ m)
     (hmem : ∀ j d, d ∈ f'.lemmas j ↔
-      ((d ∈ f.lemmas j ∧ ¬ (j = i ∧ d = c)) ∨ (j = i + 1 ∧ d = c)))
+      ((d ∈ f.lemmas j ∧ ¬ (j = i ∧ d = c)) ∨ (j = m ∧ d = c)))
     (j : Nat) : f'.F ts j ⊆ f.F ts j := by
   intro s ⟨hinit, hcl⟩
   refine ⟨hinit, ?_⟩
   intro j' hj' d hd
   by_cases hmoved : j' = i ∧ d = c
-  · -- The clause moved up to level `i + 1`, which is still at or above `j`.
+  · -- The clause moved up to level `m`, which is still at or above `j`.
     obtain ⟨hlevel, hclause⟩ := hmoved
-    exact hcl (i + 1) (by omega) d ((hmem (i + 1) d).2 (Or.inr ⟨rfl, hclause⟩))
+    exact hcl m (by omega) d ((hmem m d).2 (Or.inr ⟨rfl, hclause⟩))
   · exact hcl j' hj' d ((hmem j' d).2 (Or.inl ⟨hd, hmoved⟩))
 
 /-- Appending a frame leaves every frame unchanged: `F_i` depends on the

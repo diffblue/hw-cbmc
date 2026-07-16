@@ -17,7 +17,9 @@ guard against it:
   replay that keeps a pool entry valid is shown to be indispensable;
 * a push witness from the pool is shown to have a completion that violates
   the new clause, so only one completion can be required to be in the
-  frame.
+  frame;
+* a clause is moved up by two levels in one `propagate` step, as the
+  eager push of `propagate()` does.
 
 Nothing else in the development may depend on this module.
 -/
@@ -351,6 +353,37 @@ theorem latch_block_strengthens :
   · -- `true` is bad, and the stored clause excludes exactly the bad states.
     intro hs
     exact hs.2 1 (Nat.le_refl 1) latchClause (by simp [level1Frames]) rfl
+
+/-! ## A clause can move up by more than one level -/
+
+/-- The latch's clause, stored at level 3 of four frames. -/
+def latchFrames3 : Frames Bool where
+  depth := 3
+  lemmas := fun j => if j = 3 then [latchClause] else []
+  lemmas_empty_above := by
+    intro j hj
+    have : j ≠ 3 := by omega
+    simp [this]
+
+/-- **The eager push of `propagate()` is a step.**  With the latch's clause
+at level 1 and four frames, the queries at levels 1 and 2 are unsat, and the
+eager-push loop stops at the top frame: the clause moves from level 1 to
+level 3 in one `Step.propagate`, with `n = 2 > i = 1`.  So the constructor's
+hypotheses are satisfiable for a push by more than one level. -/
+theorem eager_propagate_step :
+    Step latch ⟨level1Frames latchClause 3 (by decide), []⟩ ⟨latchFrames3, []⟩ :=
+  Step.propagate (i := 1) (n := 2) (cl := latchClause)
+    (by simp [level1Frames]) (by decide)
+    (fun _ s' _ _ step hbad => by
+      rw [show s' = false from step] at hbad; exact Bool.noConfusion hbad)
+    rfl
+    (by
+      intro j d
+      by_cases h1 : j = 1
+      · subst h1; simp [level1Frames, latchFrames3]
+      · by_cases h3 : j = 3
+        · subst h3; simp [level1Frames, latchFrames3]
+        · simp [level1Frames, latchFrames3, h1, h3])
 
 /-! ## The hypotheses carry weight
 
