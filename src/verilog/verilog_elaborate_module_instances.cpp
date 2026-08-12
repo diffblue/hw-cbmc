@@ -394,9 +394,10 @@ void verilog_typecheckt::elaborate_module_instances(
   }
   else if(module_item.id() == ID_set_genvars)
   {
+    // Port connections may use genvars, which hence need to be in scope.
     auto old_genvars = genvars;
     auto &set_genvars = to_verilog_set_genvars(module_item);
-    genvars = set_genvars.build_map();
+    genvars = build_genvars(set_genvars);
     elaborate_module_instances(set_genvars.module_item());
     genvars = std::move(old_genvars);
   }
@@ -478,11 +479,12 @@ void verilog_typecheckt::process_parameter_override(
   }
   else if(item.id() == ID_set_genvars)
   {
-    for(auto &sub_item : item.operands())
-    {
-      if(sub_item.id() == ID_parameter_override)
-        process_parameter_override(to_verilog_parameter_override(sub_item));
-    }
+    // Parameter overrides may use genvars, which hence need to be in scope.
+    auto old_genvars = genvars;
+    auto &set_genvars = to_verilog_set_genvars(item);
+    genvars = build_genvars(set_genvars);
+    process_parameter_override(set_genvars.module_item());
+    genvars = std::move(old_genvars);
   }
 }
 
@@ -529,9 +531,10 @@ void verilog_typecheckt::for_each_instantiation(
   }
   else if(module_item.id() == ID_set_genvars)
   {
+    // Instantiations may use genvars, which hence need to be in scope.
     auto old_genvars = genvars;
     auto &set_genvars = to_verilog_set_genvars(module_item);
-    genvars = set_genvars.build_map();
+    genvars = build_genvars(set_genvars);
     for_each_instantiation(set_genvars.module_item(), f);
     genvars = std::move(old_genvars);
   }
