@@ -1,3 +1,11 @@
+# EBMC 6.6
+
+* Verilog: upward name referencing (1800-2017 23.8): a hierarchical
+  reference may start at the name of an enclosing or top-level module, or
+  of an instance or generate block in an enclosing module; a defparam
+  whose instance is not in the module that contains the defparam is
+  rejected instead of ignored
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the

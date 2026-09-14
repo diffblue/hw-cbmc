@@ -1,0 +1,15 @@
+CORE
+upward_name_referencing8.sv
+--bound 1
+^\[top\.l\.a\] always top\.g\.u\.x == 3: PROVED up to bound 1$
+^\[top\.l\.b\] always top\.g\.y == 2: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Upward name referencing (1800-2017 23.8) into a named generate block of
+an enclosing module, both to an item of an instance in the block and to
+a net declared in the block. The symbol of the block is created when the
+block is elaborated, before the submodules are, so that it is visible
+from within them.

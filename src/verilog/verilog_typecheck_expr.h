@@ -217,6 +217,17 @@ protected:
   void expand_assignment_pattern_replication(exprt &);
   [[nodiscard]] exprt convert_constant(constant_exprt);
   [[nodiscard]] const symbolt *resolve(irep_idt base_name);
+  // The top-level instance with the given name, or nullptr
+  [[nodiscard]] const symbolt *top_level_instance(irep_idt base_name) const;
+  // The scope that the first name of a hierarchical reference denotes
+  // when it is not an identifier in the current scope (1800-2017 23.8),
+  // or nullptr
+  [[nodiscard]] const symbolt *upward_scope(irep_idt base_name) const;
+  // Whether the symbols of the module instances and generate blocks of
+  // the current design element exist, which upward name referencing
+  // (1800-2017 23.8) requires; they do not during the elaboration of the
+  // constants of the design element.
+  bool scope_symbols_exist = false;
   [[nodiscard]] exprt convert_verilog_identifier(
     verilog_identifier_exprt,
     const std::optional<typet> &implicit_net_type);

@@ -1,0 +1,12 @@
+CORE
+upward_name_referencing2.sv
+--bound 0
+^\[top\.s\.assert\.1\] always top\.s\.w == pkg::top\.x: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A wildcard-imported package item takes precedence over the name of a
+top-level module (1800-2017 26.3); upward name referencing (23.8) must
+only be tried when the first name does not resolve otherwise.

@@ -1,0 +1,14 @@
+CORE
+defparam_upward1.sv
+--bound 1
+^file .* line 10: defparam must refer to an instance within the module that contains the defparam$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A defparam whose hierarchical name starts at the top-level module
+(1800-2017 23.8, 23.10.1) names an instance outside of the module that
+contains the defparam, and is rejected: the defparams are only read by
+the typechecker of the module that contains the defparam, so the
+override would be silently ignored.

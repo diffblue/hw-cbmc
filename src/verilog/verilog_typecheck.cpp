@@ -2188,8 +2188,13 @@ void verilog_typecheckt::preresolve_identifiers(exprt &expr)
   {
     auto &identifier_expr = to_verilog_identifier_expr(expr);
     auto base_name = identifier_expr.base_name();
-    auto symbol_ptr = resolve(base_name);
-    if(symbol_ptr != nullptr)
+
+    if(!identifier_expr.import().empty())
+    {
+      // An item imported from a package (1800-2017 26.3), resolved
+      // by convert_verilog_identifier.
+    }
+    else if(auto symbol_ptr = resolve(base_name); symbol_ptr != nullptr)
     {
       identifier_expr.preresolved(symbol_ptr->name);
     }
@@ -2204,7 +2209,37 @@ void verilog_typecheckt::preresolve_identifiers(exprt &expr)
     // The identifier on the rhs of the '.' is a member or an
     // identifier in the scope given by the lhs; it is resolved
     // once the type of the lhs is known.
-    preresolve_identifiers(to_hierarchical_identifier_expr(expr).lhs());
+    auto &lhs = to_hierarchical_identifier_expr(expr).lhs();
+
+    if(lhs.id() == ID_verilog_identifier)
+    {
+      // The first name of a hierarchical reference may also be $root,
+      // or the name of an enclosing or top-level module, or of a scope
+      // in an enclosing module (1800-2017 23.8).
+      auto &identifier_expr = to_verilog_identifier_expr(lhs);
+      auto base_name = identifier_expr.base_name();
+
+      if(!identifier_expr.import().empty())
+      {
+        // An item imported from a package (1800-2017 26.3), resolved
+        // by convert_verilog_identifier.
+      }
+      else if(base_name == verilog_root_module_name())
+      {
+        // resolved by convert_hierarchical_identifier
+      }
+      else if(auto symbol_ptr = resolve(base_name); symbol_ptr != nullptr)
+        identifier_expr.preresolved(symbol_ptr->name);
+      else if(auto scope_ptr = upward_scope(base_name); scope_ptr != nullptr)
+        identifier_expr.preresolved(scope_ptr->name);
+      else
+      {
+        throw errort().with_location(lhs.source_location())
+          << "unknown identifier " << base_name;
+      }
+    }
+    else
+      preresolve_identifiers(lhs);
   }
   else if(
     expr.id() == ID_function_call &&
@@ -2374,6 +2409,11 @@ void verilog_typecheckt::typecheck_design_element(
 
   // instantiate and parameterize submodules, interfaces, etc.
   process_design_element_instantiations(verilog_module_expr);
+
+  // The symbols of the module instances and generate blocks of this
+  // design element now exist; upward name references (1800-2017 23.8)
+  // can be resolved from here on.
+  scope_symbols_exist = true;
 
   // Create symbols for the functions, tasks, registers/variables and wires.
   for(auto &module_item : verilog_module_expr.module_items())

@@ -1,0 +1,14 @@
+CORE
+upward_name_referencing6.sv
+--bound 1
+^file .* line 10: unknown identifier top$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A localparam that selects from a generate block of the same module named
+like the top-level module. The symbols of the scopes of the module do
+not exist yet when the localparam is elaborated, so the reference is
+rejected instead of resolving to the local generate block; it must, in
+particular, not resolve to the top-level module of the same name.

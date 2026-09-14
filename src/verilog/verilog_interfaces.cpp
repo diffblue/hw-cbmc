@@ -875,13 +875,8 @@ void verilog_typecheckt::interface_generate_block(
 
   if(is_named)
   {
-    irep_idt base_name = generate_block.base_name();
-
-    // 1800-2017 27.6: the name of a generate block is part of the
-    // hierarchy, and hence must be visible to hierarchical identifiers.
-    add_named_block_symbol(base_name, generate_block.source_location());
-
-    enter_named_block(base_name);
+    // The symbol for the block was added by elaborate_generate_block.
+    enter_named_block(generate_block.base_name());
   }
 
   for(auto &item : generate_block.module_items())

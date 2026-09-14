@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 defparam_absolute1.sv
 --bound 0
 ^\[main\.p0\] .*: PROVED .*$
@@ -8,6 +8,6 @@ defparam_absolute1.sv
 --
 ^warning: ignoring
 --
-The name main is resolved by convert_expr in defparam_scope, which looks
-it up in the scope of the module, and hence, gives "unknown identifier
-main". An upwards name reference (1800-2017 23.8) is not supported.
+A defparam whose hierarchical name starts with the name of the module
+that contains the defparam (1800-2017 23.8, 23.10.1), naming an instance
+directly in the module and one in a generate block of the module.

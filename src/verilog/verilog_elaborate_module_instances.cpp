@@ -20,22 +20,6 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <optional>
 #include <set>
 
-/// Returns true iff the given module item is or contains a defparam
-static bool has_defparam(const verilog_module_itemt &item)
-{
-  if(item.id() == ID_parameter_override)
-    return true;
-  else if(item.id() == ID_set_genvars)
-    return has_defparam(to_verilog_set_genvars(item).module_item());
-  else if(item.id() == ID_generate_block)
-  {
-    auto &items = to_verilog_generate_block(item).module_items();
-    return std::any_of(items.begin(), items.end(), has_defparam);
-  }
-  else
-    return false;
-}
-
 /// Returns true iff the first location is after the second one in the
 /// same file
 static bool
@@ -80,26 +64,10 @@ void verilog_typecheckt::process_design_element_instantiations(
     elaborate_module_instances(module_item);
 
   // defparam. The hierarchical identifiers in these may refer to generate
-  // blocks, 1800-2017 27.6, whose symbols are created once the design
-  // elements are parameterized, see interface_generate_block. Until then,
-  // they must not be visible elsewhere: a port connection to an interface
-  // instance in a generate block would not get the parameters of that
-  // instance.
-  std::vector<irep_idt> block_identifiers;
-
-  // These symbols are only needed when there is a defparam.
-  auto &module_items = verilog_module_expr.module_items();
-  if(std::any_of(module_items.begin(), module_items.end(), has_defparam))
-  {
-    for(auto &module_item : module_items)
-      add_generate_block_symbols(module_item, block_identifiers);
-  }
-
+  // blocks, 1800-2017 27.6, whose symbols are created by
+  // elaborate_generate_block.
   for(auto &module_item : verilog_module_expr.module_items())
     process_parameter_override(module_item);
-
-  for(auto &identifier : block_identifiers)
-    symbol_table.remove(identifier);
 
   // now parameterize the instantiated design elements
   for(auto &module_item : verilog_module_expr.module_items())
@@ -453,44 +421,6 @@ void verilog_typecheckt::elaborate_module_instances(
 
 /*******************************************************************\
 
-Function: verilog_typecheckt::add_generate_block_symbols
-
-  Inputs: a module item
-
- Outputs: the identifiers of the symbols, appended to dest
-
- Purpose: Add the symbols for the scopes introduced by the generate
-          blocks in the given module item.
-
-\*******************************************************************/
-
-void verilog_typecheckt::add_generate_block_symbols(
-  const verilog_module_itemt &module_item,
-  std::vector<irep_idt> &dest)
-{
-  if(module_item.id() != ID_generate_block)
-    return;
-
-  auto &generate_block = to_verilog_generate_block(module_item);
-  bool is_named = generate_block.is_named();
-
-  if(is_named)
-  {
-    auto &base_name = generate_block.base_name();
-    add_named_block_symbol(base_name, generate_block.source_location());
-    dest.push_back(hierarchical_identifier(base_name));
-    enter_named_block(base_name);
-  }
-
-  for(auto &item : generate_block.module_items())
-    add_generate_block_symbols(item, dest);
-
-  if(is_named)
-    named_blocks.pop_back();
-}
-
-/*******************************************************************\
-
 Function: verilog_typecheckt::defparam_scope
 
   Inputs: the hierarchical name of an instance in a defparam
@@ -629,6 +559,37 @@ verilog_typecheckt::defparam_scope(const exprt &expr)
   }
   else
   {
+    if(expr.id() == ID_verilog_identifier)
+    {
+      auto base_name = to_verilog_identifier_expr(expr).base_name();
+
+      if(
+        base_name != verilog_root_module_name() &&
+        resolve(base_name) == nullptr)
+      {
+        auto scope_ptr = upward_scope(base_name);
+
+        if(scope_ptr != nullptr && scope_ptr->name == module_instance)
+        {
+          // The name of the module that contains the defparam
+          // (1800-2017 23.8), e.g., defparam main.instance1.P when the
+          // defparam is in main itself.
+          return symbol_scope(*scope_ptr);
+        }
+        else if(scope_ptr != nullptr)
+        {
+          // Reject other upward name references (1800-2017 23.8): the
+          // defparams are only read by the typechecker of the design
+          // element that contains the defparam, and an entry for an
+          // instance elsewhere in the hierarchy would be silently
+          // ignored.
+          throw errort().with_location(expr.source_location())
+            << "defparam must refer to an instance within the module "
+               "that contains the defparam";
+        }
+      }
+    }
+
     exprt tmp = expr;
     convert_expr(tmp);
 
