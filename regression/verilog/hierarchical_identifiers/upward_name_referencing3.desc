@@ -1,0 +1,14 @@
+CORE
+upward_name_referencing3.sv
+--bound 5
+^\[top\.cons\.p_ok\] always top\.cons\.p_ok_prop: PROVED up to bound 5$
+^\[top\.cons\.p_bad\] always top\.cons\.s_bad: REFUTED$
+^\[top\.cons\.p_root\] always top\.cons\.p_root_prop: PROVED up to bound 5$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Upward name referencing (1800-2017 23.8), and references starting with
+$root, in the bodies of named property and sequence declarations, whose
+identifiers are resolved before the declaration is instantiated.

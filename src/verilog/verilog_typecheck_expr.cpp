@@ -2489,6 +2489,35 @@ exprt verilog_typecheck_exprt::convert_verilog_identifier(
 
 /*******************************************************************\
 
+Function: verilog_typecheck_exprt::top_level_instance
+
+  Inputs: the base name of a top-level module
+
+ Outputs: the symbol of the top-level instance of that module, or nullptr
+
+ Purpose: top-level instances are registered under $root (1800-2017 23.3.1)
+
+\*******************************************************************/
+
+const symbolt *
+verilog_typecheck_exprt::top_level_instance(irep_idt base_name) const
+{
+  const irep_idt full_instance_identifier =
+    id2string(verilog_root_module_identifier()) + '.' + id2string(base_name);
+
+  const symbolt *symbol;
+  if(
+    !ns.lookup(full_instance_identifier, symbol) &&
+    symbol->type.id() == ID_verilog_module_instance)
+  {
+    return symbol;
+  }
+  else
+    return nullptr;
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheck_exprt::convert_hierarchical_identifier
 
   Inputs:
@@ -2512,12 +2541,8 @@ exprt verilog_typecheck_exprt::convert_hierarchical_identifier(
 
     auto module_base_name = to_verilog_identifier_expr(expr.rhs()).base_name();
 
-    const irep_idt full_instance_identifier =
-      id2string(verilog_root_module_identifier()) + '.' +
-      id2string(module_base_name);
-
-    const symbolt *symbol;
-    if(ns.lookup(full_instance_identifier, symbol))
+    auto symbol = top_level_instance(module_base_name);
+    if(symbol == nullptr)
     {
       throw errort().with_location(expr.source_location())
         << "failed to find top module " << module_base_name;
@@ -2526,7 +2551,35 @@ exprt verilog_typecheck_exprt::convert_hierarchical_identifier(
     return symbol->symbol_expr().with_source_location(expr);
   }
 
-  convert_expr(expr.lhs());
+  // Upward name referencing (1800-2017 23.8): a hierarchical reference may
+  // start at the name of a top-level module, from where it descends into
+  // the instance hierarchy, e.g. `top.prod.sig' used from within a sibling
+  // instance. We only treat the first name this way when it is not an
+  // identifier in the current scope, which includes the names imported
+  // from packages (1800-2017 26.3), and names that have been resolved
+  // already in the scope of a named property or sequence.
+  if(expr.lhs().id() == ID_verilog_identifier)
+  {
+    auto &lhs_identifier_expr = to_verilog_identifier_expr(expr.lhs());
+    auto lhs_base_name = lhs_identifier_expr.base_name();
+
+    if(
+      lhs_identifier_expr.import().empty() &&
+      lhs_identifier_expr.preresolved().empty() &&
+      resolve(lhs_base_name) == nullptr)
+    {
+      auto symbol = top_level_instance(lhs_base_name);
+      if(symbol != nullptr)
+      {
+        // Replace the leading identifier by the top-level instance, then
+        // fall through to the ordinary module-instance handling below.
+        expr.lhs() = symbol->symbol_expr().with_source_location(expr.lhs());
+      }
+    }
+  }
+
+  if(expr.lhs().id() != ID_symbol)
+    convert_expr(expr.lhs());
 
   DATA_INVARIANT(
     expr.rhs().id() == ID_verilog_identifier,

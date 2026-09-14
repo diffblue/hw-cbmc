@@ -209,6 +209,8 @@ protected:
   void expand_assignment_pattern_replication(exprt &);
   [[nodiscard]] exprt convert_constant(constant_exprt);
   [[nodiscard]] const symbolt *resolve(irep_idt base_name);
+  // The top-level instance with the given name, or nullptr
+  [[nodiscard]] const symbolt *top_level_instance(irep_idt base_name) const;
   [[nodiscard]] exprt convert_verilog_identifier(
     verilog_identifier_exprt,
     const std::optional<typet> &implicit_net_type);
