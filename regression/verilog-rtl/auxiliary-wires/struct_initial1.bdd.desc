@@ -1,0 +1,11 @@
+CORE
+struct_initial1.sv
+--bdd
+^\[main\.p0\] always main\.s\.f == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The values in an initial construct are not named by auxiliary wires.
+A wire with the type of s is not supported by the netlist.

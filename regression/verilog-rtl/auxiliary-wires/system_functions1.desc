@@ -1,0 +1,12 @@
+CORE lean-frontend-unsupported
+system_functions1.sv
+--bound 0
+^\[main\.p0\] always main\.op == 7 && main\.a == 3 -> main\.ones == 2: PROVED up to bound 0$
+^\[main\.p1\] always main\.ones \+ main\.zeros == 8: PROVED up to bound 0$
+^\[main\.p2\] always !main\.unknown: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The constant folding of system functions looks up the auxiliary wires.

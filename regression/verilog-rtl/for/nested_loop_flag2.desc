@@ -1,0 +1,13 @@
+CORE
+nested_loop_flag2.sv
+--show-properties
+^main\.p0: always main\.ok -> main\.used == 16'hFFFF$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The values of the bits of 'used' are read by selects with a constant
+index, and are updated conditionally. The RTL builder must name these
+values as well to avoid exponential growth
+(https://github.com/diffblue/hw-cbmc/issues/2196).

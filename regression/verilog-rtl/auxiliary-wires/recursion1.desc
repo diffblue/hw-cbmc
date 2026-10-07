@@ -1,0 +1,13 @@
+CORE
+recursion1.sv
+--bound 0
+^\[main\.p0\] always main\.y <= 32: PROVED up to bound 0$
+^\[main\.p1\] always main\.a\[31:0\] == '1 -> main\.y == 32: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A value without any symbol is not named by an auxiliary wire, whatever
+its size. The value of n is 32 - 1 - 1 ..., and must remain a constant
+for the recursion to end.
