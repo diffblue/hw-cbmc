@@ -35,6 +35,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_types.h"
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <ostream>
 #include <set>
@@ -235,7 +236,21 @@ protected:
   void build_compound_assign(const verilog_assignt &, statet &, irep_idt op_id);
   void
   build_case(const verilog_case_statement_baset &, statet &, const framest &);
+  /// Unrolls a loop; shared by for, while and repeat loops.
+  /// \p next_iteration is called at the start of each iteration, and
+  /// returns false when the loop is left. \p step is executed after each
+  /// iteration of the body, if given.
+  void unroll_loop(
+    const verilog_statementt &body,
+    statet &,
+    const framest &,
+    const std::function<bool()> &next_iteration,
+    const std::function<void(const framest &)> &step);
+  /// Evaluates the guard of a loop to a constant.
+  bool loop_guard_holds(const exprt &condition, statet &);
   void build_for(const verilog_fort &, statet &, const framest &);
+  void build_while(const verilog_whilet &, statet &, const framest &);
+  void build_repeat(const verilog_repeatt &, statet &, const framest &);
   void build_function_call(
     const verilog_function_callt &,
     statet &,
@@ -3492,6 +3507,145 @@ void verilog_rtl_buildert::build_incdec(
 
 /*******************************************************************\
 
+Function: verilog_rtl_buildert::loop_guard_holds
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Evaluates the guard of a for or while loop, which must
+          be an elaboration-time constant in every iteration.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::loop_guard_holds(
+  const exprt &condition,
+  statet &state)
+{
+  auto guard = fold_and_simplify(
+    typecast_exprt::conditional_cast(
+      substitute(condition, state), bool_typet{}),
+    true);
+
+  if(guard == false)
+    return false;
+
+  if(guard != true)
+  {
+    throw errort().with_location(condition.source_location())
+      << "RTL construction failed to evaluate loop guard: `"
+      << to_string(condition) << '\'';
+  }
+
+  return true;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::unroll_loop
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Unrolls a loop (1800-2017 12.7). The loop-specific part is
+          given by next_iteration and step; the handling of break,
+          continue and return statements, and of the path condition,
+          is common to all loops.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::unroll_loop(
+  const verilog_statementt &body,
+  statet &state,
+  const framest &frames,
+  const std::function<bool()> &next_iteration,
+  const std::function<void(const framest &)> &step)
+{
+  // the frame for the break and continue statements of this loop
+  loop_framet loop_frame;
+  framest body_frames{&loop_frame, frames.tf};
+
+  // The path condition on entry to the loop. The iterations of the
+  // loop may narrow the path condition, by means of break, continue
+  // and return statements (1800-2017 12.8).
+  const auto entry_guard = state.guard;
+
+  // the number of return statements seen before the loop
+  const std::size_t returns_before =
+    frames.tf == nullptr ? 0 : frames.tf->return_states.size();
+
+  while(true)
+  {
+    loop_frame.continue_states.clear();
+
+    // The path is dead once the loop has been left by means of
+    // a break or return statement.
+    if(is_dead(state))
+      break;
+
+    if(!next_iteration())
+      break;
+
+    // execute the body
+    build_statement(body, state, body_frames);
+
+    // merge in edges from 'continue' statements, if any
+    if(!loop_frame.continue_states.empty())
+    {
+      std::vector<const statet *> joined_states{&state};
+
+      for(auto &continue_state : loop_frame.continue_states)
+      {
+        statet current(state);
+        merge(
+          conjunction(continue_state.guard), continue_state, current, state);
+        joined_states.push_back(&continue_state);
+      }
+
+      // The path condition after the body is the disjunction of the
+      // path conditions of the paths that reach the end of the body.
+      merge_guards(entry_guard, joined_states, state);
+    }
+
+    // execute the step statement, if any
+    if(step)
+      step(body_frames);
+  }
+
+  // Merge in edges from 'break' statements, if any. These come
+  // in program order, hence process in reverse order.
+  auto &break_states = loop_frame.break_states;
+
+  for(auto state_it = break_states.rbegin(); state_it != break_states.rend();
+      ++state_it)
+  {
+    statet current(state);
+    merge(conjunction(state_it->guard), *state_it, current, state);
+  }
+
+  // The path condition after the loop is the disjunction of the path
+  // conditions of the paths that leave the loop, i.e., the path on
+  // which the loop guard is false and the paths through the break
+  // statements. Unless the body contains a return statement, this is
+  // the path condition on entry to the loop.
+  if(frames.tf == nullptr || frames.tf->return_states.size() == returns_before)
+  {
+    state.guard = entry_guard;
+  }
+  else
+  {
+    std::vector<const statet *> exit_states{&state};
+
+    for(auto &break_state : break_states)
+      exit_states.push_back(&break_state);
+
+    merge_guards(entry_guard, exit_states, state);
+  }
+}
+
+/*******************************************************************\
+
 Function: verilog_rtl_buildert::build_for
 
   Inputs:
@@ -3539,97 +3693,88 @@ void verilog_rtl_buildert::build_for(
     }
   }
 
-  // the frame for the break and continue statements of this loop
-  loop_framet loop_frame;
-  framest body_frames{&loop_frame, frames.tf};
+  unroll_loop(
+    statement.body(),
+    state,
+    frames,
+    [this, &statement, &state]()
+    { return loop_guard_holds(statement.condition(), state); },
+    [this, &statement, &state](const framest &body_frames)
+    { build_statement(statement.inc_statement(), state, body_frames); });
+}
 
-  // The path condition on entry to the loop. The iterations of the
-  // loop may narrow the path condition, by means of break, continue
-  // and return statements (1800-2017 12.8).
-  const auto entry_guard = state.guard;
+/*******************************************************************\
 
-  // the number of return statements seen before the loop
-  const std::size_t returns_before =
-    frames.tf == nullptr ? 0 : frames.tf->return_states.size();
+Function: verilog_rtl_buildert::build_while
 
-  while(true)
+  Inputs:
+
+ Outputs:
+
+ Purpose: Unrolls a while loop (1800-2017 12.7.4). The loop guard
+          must evaluate to a constant in every iteration.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::build_while(
+  const verilog_whilet &statement,
+  statet &state,
+  const framest &frames)
+{
+  unroll_loop(
+    statement.body(),
+    state,
+    frames,
+    [this, &statement, &state]()
+    { return loop_guard_holds(statement.condition(), state); },
+    {});
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::build_repeat
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Unrolls a repeat loop (1800-2017 12.7.2). The repeat count
+          must be an elaboration-time constant; the body is executed
+          that many times.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::build_repeat(
+  const verilog_repeatt &statement,
+  statet &state,
+  const framest &frames)
+{
+  // The repeat count is evaluated once, before the loop (1800-2017
+  // 12.7.2), and must be an elaboration-time constant.
+  auto count_opt = constant_index(statement.condition(), state);
+
+  if(!count_opt.has_value())
   {
-    loop_frame.continue_states.clear();
+    throw errort().with_location(statement.condition().source_location())
+      << "RTL construction failed to evaluate repeat count: `"
+      << to_string(statement.condition()) << '\'';
+  }
 
-    // The path is dead once the loop has been left by means of
-    // a break or return statement.
-    if(is_dead(state))
-      break;
+  // A negative or zero count executes the body zero times.
+  auto count = *count_opt;
 
-    auto guard = fold_and_simplify(
-      typecast_exprt::conditional_cast(
-        substitute(statement.condition(), state), bool_typet{}),
-      true);
+  mp_integer iterations = 0;
 
-    if(guard == false)
-      break;
-
-    if(guard != true)
+  unroll_loop(
+    statement.body(),
+    state,
+    frames,
+    [&iterations, &count]()
     {
-      throw errort().with_location(statement.condition().source_location())
-        << "RTL construction failed to evaluate loop guard: `"
-        << to_string(statement.condition()) << '\'';
-    }
-
-    // execute the body
-    build_statement(statement.body(), state, body_frames);
-
-    // merge in edges from 'continue' statements, if any
-    if(!loop_frame.continue_states.empty())
-    {
-      std::vector<const statet *> joined_states{&state};
-
-      for(auto &continue_state : loop_frame.continue_states)
-      {
-        statet current(state);
-        merge(
-          conjunction(continue_state.guard), continue_state, current, state);
-        joined_states.push_back(&continue_state);
-      }
-
-      // The path condition after the body is the disjunction of the
-      // path conditions of the paths that reach the end of the body.
-      merge_guards(entry_guard, joined_states, state);
-    }
-
-    // execute the step statement
-    build_statement(statement.inc_statement(), state, body_frames);
-  }
-
-  // Merge in edges from 'break' statements, if any. These come
-  // in program order, hence process in reverse order.
-  auto &break_states = loop_frame.break_states;
-
-  for(auto state_it = break_states.rbegin(); state_it != break_states.rend();
-      ++state_it)
-  {
-    statet current(state);
-    merge(conjunction(state_it->guard), *state_it, current, state);
-  }
-
-  // The path condition after the loop is the disjunction of the path
-  // conditions of the paths that leave the loop, i.e., the path on
-  // which the loop guard is false and the paths through the break
-  // statements. Unless the body contains a return statement, this is
-  // the path condition on entry to the loop.
-  if(frames.tf == nullptr || frames.tf->return_states.size() == returns_before)
-  {
-    state.guard = entry_guard;
-  }
-  else
-  {
-    std::vector<const statet *> exit_states{&state};
-
-    for(auto &break_state : break_states)
-      exit_states.push_back(&break_state);
-
-    merge_guards(entry_guard, exit_states, state);
-  }
+      ++iterations;
+      return iterations <= count;
+    },
+    {});
 }
 
 /*******************************************************************\
@@ -3886,6 +4031,14 @@ void verilog_rtl_buildert::build_statement(
   else if(statement.id() == ID_for)
   {
     build_for(to_verilog_for(statement), state, frames);
+  }
+  else if(statement.id() == ID_while)
+  {
+    build_while(to_verilog_while(statement), state, frames);
+  }
+  else if(statement.id() == ID_repeat)
+  {
+    build_repeat(to_verilog_repeat(statement), state, frames);
   }
   else if(statement.id() == ID_break)
   {

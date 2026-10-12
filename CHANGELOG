@@ -1,5 +1,6 @@
 # EBMC 6.5
 
+* Verilog: while and repeat loops with constant bounds in procedural blocks
 * EBMC: --aiger writes the state invariant constraints, e.g., the
   connections between the ports of module instances, which were dropped
 * EBMC: --cvc3 and --cvc4 are rejected instead of silently using the
