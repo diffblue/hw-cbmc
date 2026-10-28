@@ -1,6 +1,6 @@
 KNOWNBUG
 passing3.sv
---liveness-to-safety --new-ic3
+--liveness-to-safety --ic3
 ^\[m\.assert\.1\] always s_eventually m\.r: PROVED$
 ^EXIT=0$
 ^SIGNAL=0$

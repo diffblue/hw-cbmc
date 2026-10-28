@@ -8,6 +8,7 @@
   equal precedence where needed, e.g., a - (b - c)
 * SystemVerilog: $past with a gating expression
 * Buechi: liveness-only automata no longer get a redundant safety condition
+* Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
 # EBMC 6.3
 
