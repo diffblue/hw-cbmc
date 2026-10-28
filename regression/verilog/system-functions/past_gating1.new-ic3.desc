@@ -1,6 +1,6 @@
 CORE
 past_gating1.sv
---new-ic3
+--ic3
 ^\[main\.p0\] always \(main\.q == 2 \|-> \$past\(main\.q, 1, !main\.q\[0\]\) == 1\): REFUTED$
 ^\[main\.p1\] always \(main\.q == 2 \|-> \$past\(main\.q, 1, !main\.q\[0\]\) == 0\): PROVED$
 ^\[main\.p2\] always \(main\.q == 3 \|-> \$past\(main\.q, 1, !main\.q\[0\]\) == 2\): PROVED$
