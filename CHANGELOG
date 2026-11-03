@@ -13,6 +13,8 @@
   line and file of the macro use
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
+* IC3: generalized blocking clauses are pushed eagerly to the highest frame
+  where they are relatively inductive
 
 # EBMC 6.3
 
