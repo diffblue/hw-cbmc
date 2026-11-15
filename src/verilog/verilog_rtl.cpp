@@ -3443,8 +3443,9 @@ Function: verilog_rtl_buildert::merge_guards
           given paths join, e.g., after an if statement or after
           a loop. The paths share the path condition \p base_guard
           at the point where they fork. The joined path condition is
-          \p base_guard conjoined with the disjunction of the
-          conditions the given paths have added since the fork.
+          \p base_guard, conjoined with the conditions that all
+          given paths have added since the fork, and with the
+          disjunction of the further conditions the paths have added.
 
 \*******************************************************************/
 
@@ -3455,45 +3456,84 @@ void verilog_rtl_buildert::merge_guards(
 {
   // base_guard may alias dest.guard
   exprt::operandst result = base_guard;
-  exprt::operandst disjuncts;
-  bool have_unconditional = false;
+
+  // dead paths do not contribute
+  std::vector<const statet *> live_states;
 
   for(auto state : states)
-  {
-    auto relative = relative_guard(*state, base_guard.size());
+    if(!is_dead(*state))
+      live_states.push_back(state);
 
-    if(relative == true)
-    {
-      // The paths that join are mutually exclusive, hence
-      // at most one of them can be unconditional.
-      DATA_INVARIANT(
-        !have_unconditional, "at most one joining path is unconditional");
-      have_unconditional = true;
-    }
-    else if(relative != false) // dead paths do not contribute
-      disjuncts.push_back(std::move(relative));
-  }
-
-  if(have_unconditional)
-  {
-    // one of the paths is unconditional
-  }
-  else if(disjuncts.empty())
+  if(live_states.empty())
   {
     // all paths are dead
     result.push_back(false_exprt{});
+    dest.guard = std::move(result);
+    return;
   }
-  else
-  {
-    // The constant folding recognises complementary disjuncts, e.g.
-    // c || !c, which arise when neither branch of an if statement
-    // alters the path condition.
-    auto disjunction_simplified =
-      fold_and_simplify(disjunction(std::move(disjuncts)), true);
 
-    if(disjunction_simplified != true)
-      result.push_back(std::move(disjunction_simplified));
+  // The conditions that all paths have added since the fork, e.g.,
+  // the conditions of the iterations of a loop before a continue
+  // statement, are conjoined as they are, rather than being repeated
+  // in every disjunct. The disjuncts are otherwise copied into the
+  // path condition at every join, and the path condition, which is
+  // linear in size as a DAG, grows exponentially as a tree, e.g.,
+  // with the number of iterations of a loop with a continue statement.
+  // The paths share these conditions, as they share the path condition
+  // up to the point where they fork.
+  std::size_t common_size = base_guard.size();
+
+  while(true)
+  {
+    auto &first_guard = live_states.front()->guard;
+
+    if(common_size >= first_guard.size())
+      break;
+
+    auto &conjunct = first_guard[common_size];
+
+    bool in_all = std::all_of(
+      live_states.begin(),
+      live_states.end(),
+      [common_size, &conjunct](const statet *state)
+      {
+        return common_size < state->guard.size() &&
+               &state->guard[common_size].read() == &conjunct.read();
+      });
+
+    if(!in_all)
+      break;
+
+    result.push_back(conjunct);
+    common_size++;
   }
+
+  exprt::operandst disjuncts;
+
+  for(auto state : live_states)
+  {
+    auto relative = relative_guard(*state, common_size);
+
+    // A path that adds no further condition makes the disjunction
+    // true; the paths that join are mutually exclusive, and the
+    // other paths are then subsumed.
+    if(relative == true)
+    {
+      dest.guard = std::move(result);
+      return;
+    }
+
+    disjuncts.push_back(std::move(relative));
+  }
+
+  // The constant folding recognises complementary disjuncts, e.g.
+  // c || !c, which arise when neither branch of an if statement
+  // alters the path condition.
+  auto disjunction_simplified =
+    fold_and_simplify(disjunction(std::move(disjuncts)), true);
+
+  if(disjunction_simplified != true)
+    result.push_back(std::move(disjunction_simplified));
 
   dest.guard = std::move(result);
 }
