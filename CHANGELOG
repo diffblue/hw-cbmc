@@ -107,6 +107,9 @@
   bits of wires before they are set when a select with a constant index
   takes only some operands of a concatenation, e.g., in the next state of
   a packed array that is reset element by element
+* Verilog: time and memory no longer grow exponentially with the number of
+  if statements, or of loop iterations with break or continue, that update
+  a variable
 
 # EBMC 6.4
 

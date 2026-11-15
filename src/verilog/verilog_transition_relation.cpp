@@ -11,6 +11,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/expr_dag_cache.h>
 #include <util/expr_iterator.h>
 #include <util/expr_util.h>
 #include <util/mathematical_expr.h>
@@ -131,6 +132,17 @@ protected:
   exprt lower_to(exprt, const typet &lowered_type);
 
   exprt lower_system_functions(exprt);
+
+  /// Lowers the system function calls in the given expression,
+  /// rewriting each node of the DAG once, except for the nodes whose
+  /// result contains fresh nondeterministic choices, which are
+  /// not cached; \p fresh is set when the result does.
+  exprt
+  lower_system_functions_rec(const exprt &, expr_dag_cachet &, bool &fresh);
+
+  /// Lowers the system function calls in the given node, whose
+  /// operands are lowered already.
+  exprt lower_system_functions_node(exprt, bool &fresh);
 
   /// the symbol, with lowered type
   exprt symbol_expr(const symbolt &, bool next) const;
@@ -362,9 +374,72 @@ Function: verilog_transition_relationt::lower_system_functions
 
 exprt verilog_transition_relationt::lower_system_functions(exprt expr)
 {
-  for(auto &op : expr.operands())
-    op = lower_system_functions(std::move(op));
+  // The expression may be a DAG with shared subexpressions, which
+  // are lowered once, keeping them shared.
+  expr_dag_cachet cache;
+  bool fresh = false;
+  return lower_system_functions_rec(expr, cache, fresh);
+}
 
+/*******************************************************************\
+
+Function: verilog_transition_relationt::lower_system_functions_rec
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+exprt verilog_transition_relationt::lower_system_functions_rec(
+  const exprt &expr,
+  expr_dag_cachet &cache,
+  bool &fresh)
+{
+  if(!expr.has_operands())
+    return lower_system_functions_node(expr, fresh);
+
+  if(auto cached = cache.find(expr))
+    return *cached;
+
+  exprt result = expr;
+  bool fresh_operands = false;
+
+  for(auto &op : result.operands())
+    op = lower_system_functions_rec(op, cache, fresh_operands);
+
+  bool fresh_node = false;
+  result = lower_system_functions_node(std::move(result), fresh_node);
+
+  // Each occurrence of a system function call that yields a
+  // nondeterministic choice, e.g. $ND, yields a separate choice.
+  // Such results are hence not cached.
+  if(fresh_operands || fresh_node)
+    fresh = true;
+  else
+    cache.insert(expr, result);
+
+  return result;
+}
+
+/*******************************************************************\
+
+Function: verilog_transition_relationt::lower_system_functions_node
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+exprt verilog_transition_relationt::lower_system_functions_node(
+  exprt expr,
+  bool &fresh)
+{
   if(expr.id() == ID_function_call)
   {
     auto &call = to_function_call_expr(expr);
@@ -379,6 +454,7 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
 
     if(base_name == "$ND")
     {
+      fresh = true;
       std::string identifier =
         id2string(module) + "::nondet::" + std::to_string(nondet_count++);
 
@@ -483,6 +559,7 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
       // IEEE 1800-2017 section 20.3, simulation time system functions.
       // EBMC has no notion of continuous simulation time, so we give a
       // nondeterministic result.
+      fresh = true;
       std::string identifier =
         id2string(module) + "::nondet::" + std::to_string(nondet_count++);
 

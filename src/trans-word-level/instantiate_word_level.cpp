@@ -9,6 +9,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "instantiate_word_level.h"
 
 #include <util/ebmc_util.h>
+#include <util/expr_dag_cache.h>
 #include <util/expr_util.h>
 
 #include <ebmc/ebmc_error.h>
@@ -77,16 +78,26 @@ public:
   }
 
   /// Instantiate the given expression for timeframe t
-  [[nodiscard]] exprt operator()(exprt expr, const mp_integer &t) const
+  [[nodiscard]] exprt operator()(const exprt &expr, const mp_integer &t) const
   {
-    return instantiate_rec(std::move(expr), t);
+    // The expression may be a DAG with shared subexpressions, which
+    // are instantiated once, keeping them shared.
+    expr_dag_cachet cache;
+    return instantiate_rec(expr, t, cache);
   }
 
 protected:
   const mp_integer &no_timeframes;
   bool next_symbol_allowed;
 
-  [[nodiscard]] exprt instantiate_rec(exprt, const mp_integer &t) const;
+  /// The cache holds the instantiations for timeframe t.
+  [[nodiscard]] exprt
+  instantiate_rec(const exprt &, const mp_integer &t, expr_dag_cachet &) const;
+
+  /// Instantiates the given node, and its operands using the cache.
+  [[nodiscard]] exprt
+  instantiate_node(exprt, const mp_integer &t, expr_dag_cachet &) const;
+
   [[nodiscard]] typet instantiate_rec(typet, const mp_integer &t) const;
 };
 
@@ -102,7 +113,38 @@ Function: wl_instantiatet::instantiate_rec
 
 \*******************************************************************/
 
-exprt wl_instantiatet::instantiate_rec(exprt expr, const mp_integer &t) const
+exprt wl_instantiatet::instantiate_rec(
+  const exprt &expr,
+  const mp_integer &t,
+  expr_dag_cachet &cache) const
+{
+  if(!expr.has_operands())
+    return instantiate_node(expr, t, cache);
+
+  if(auto cached = cache.find(expr))
+    return *cached;
+
+  auto result = instantiate_node(expr, t, cache);
+  cache.insert(expr, result);
+  return result;
+}
+
+/*******************************************************************\
+
+Function: wl_instantiatet::instantiate_node
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+exprt wl_instantiatet::instantiate_node(
+  exprt expr,
+  const mp_integer &t,
+  expr_dag_cachet &cache) const
 {
   expr.type() = instantiate_rec(expr.type(), t);
 
@@ -162,7 +204,8 @@ exprt wl_instantiatet::instantiate_rec(exprt expr, const mp_integer &t) const
     }
     else
     {
-      return instantiate_rec(verilog_past.what(), t - ticks);
+      // a different timeframe, hence a different cache
+      return (*this)(verilog_past.what(), t - ticks);
     }
   }
   else if(is_temporal_operator(expr))
@@ -175,7 +218,7 @@ exprt wl_instantiatet::instantiate_rec(exprt expr, const mp_integer &t) const
   {
     for(auto &op : expr.operands())
     {
-      op = instantiate_rec(op, t);
+      op = instantiate_rec(op, t, cache);
     }
 
     return expr;

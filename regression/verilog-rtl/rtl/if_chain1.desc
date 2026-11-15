@@ -1,0 +1,25 @@
+CORE broken-smt-backend
+if_chain1.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A sequence of 64 if statements that update the same variable in both
+branches. The value of the variable is linear in size as a DAG, but
+exponential as a tree. The simplifier, the lowering, the time frame
+instantiation and the collection of the reads of a wire must not expand
+the DAG into a tree; otherwise, this test runs out of memory.
+
+The test is excluded from the SMT back-ends: the SMT2 conversion writes
+the formula as a tree, without sharing the subexpressions, and hence the
+formula is exponential in size, with and without this test's fix (e.g.,
+1.4 MB for the first 16 of the if statements, doubling with every
+further if statement). This is to be addressed in the SMT2
+back-end.
