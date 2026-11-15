@@ -12,6 +12,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
 #include <util/c_types.h>
+#include <util/expr_dag_cache.h>
 #include <util/expr_util.h>
 #include <util/floatbv_expr.h>
 #include <util/ieee_float.h>
@@ -1151,8 +1152,26 @@ static exprt packed_array_internal_index(
     std::move(in_range), typecast_exprt{internal, internal_type}, out_of_range};
 }
 
-exprt verilog_lowering(exprt expr)
+static std::optional<exprt>
+verilog_lowering_rec(const exprt &, expr_dag_cachet &);
+
+/// Lowers the node \p expr, whose operands are lowered already, and whose
+/// operands had the Verilog types of those of \p verilog_expr.
+/// This function is large and has a large stack frame. It is not inlined,
+/// so that its frame is not on the stack while the operands are lowered.
+[[gnu::noinline]] static exprt verilog_lowering_operator(
+  exprt expr,
+  const exprt &verilog_expr,
+  expr_dag_cachet &cache);
+
+/// Lowers the given node, and its operands using the cache.
+/// \return {} if lowering leaves \p src as it is
+static std::optional<exprt>
+verilog_lowering_node(const exprt &src, expr_dag_cachet &cache)
 {
+  exprt expr = src;
+  bool changed = false;
+
   // lowered already
   PRECONDITION(expr.id() != ID_floatbv_typecast);
 
@@ -1167,6 +1186,7 @@ exprt verilog_lowering(exprt expr)
     // The lowering uses wildcard equality, which needs to be further lowered
     auto &inside = to_verilog_inside_expr(expr);
     expr = inside.lower();
+    changed = true;
   }
   else if(expr.id() == ID_function_call)
   {
@@ -1179,30 +1199,94 @@ exprt verilog_lowering(exprt expr)
         // Don't touch.
         // Will be expanded by elaborate_constant_system_function_call,
         // and we want the argument type as is.
-        return expr;
+        return {};
       }
     }
   }
 
   // Enum types are replaced by their annotated base type.
   // The lowering of the expression then proceeds as for the base type.
-  if(expr.type().id() == ID_verilog_enum)
-    expr.type() = to_verilog_enum_type(expr.type()).annotated_base_type();
-
-  for(auto &op : expr.operands())
+  // The non-const type() copies the node. Use it for enums only.
+  if(std::as_const(expr).type().id() == ID_verilog_enum)
   {
-    if(op.type().id() == ID_verilog_enum)
-      op.type() = to_verilog_enum_type(op.type()).annotated_base_type();
+    expr.type() = to_verilog_enum_type(expr.type()).annotated_base_type();
+    changed = true;
+  }
+
+  // The operands as given. They are lowered using the cache, which finds
+  // them by identity, and hence, they must not be copied before.
+  const exprt original = expr;
+
+  // As above, the non-const operands() and type() are used for enum operands
+  // only.
+  for(std::size_t i = 0; i < original.operands().size(); i++)
+  {
+    const typet &type = original.operands()[i].type();
+    if(type.id() == ID_verilog_enum)
+    {
+      expr.operands()[i].type() =
+        to_verilog_enum_type(type).annotated_base_type();
+      changed = true;
+    }
   }
 
   // The Verilog types of the expression and of the operands are needed
   // after lowering the operands. This is a shallow copy.
   const exprt verilog_expr = expr;
-  const typet &verilog_type = verilog_expr.type();
 
-  // Do the operands recursively
-  for(auto &op : expr.operands())
-    op = verilog_lowering(op);
+  // Do the operands recursively. An enum operand replaces its own type.
+  // An operand that lowering leaves as it is keeps its node.
+  // The operands are all lowered before expr is modified, which would add
+  // references to them, see is_shared_node.
+  std::vector<std::optional<exprt>> lowered_operands;
+  lowered_operands.reserve(original.operands().size());
+
+  for(auto &op : original.operands())
+    lowered_operands.push_back(verilog_lowering_rec(op, cache));
+
+  for(std::size_t i = 0; i < lowered_operands.size(); i++)
+  {
+    if(lowered_operands[i].has_value())
+    {
+      expr.operands()[i] = std::move(*lowered_operands[i]);
+      changed = true;
+    }
+  }
+
+  const exprt with_lowered_operands = expr;
+  exprt result =
+    verilog_lowering_operator(std::move(expr), verilog_expr, cache);
+
+  // If neither the node nor its operands have changed before the lowering
+  // of the operator, then the comparison is cheap, as \p result shares the
+  // operands of \p with_lowered_operands.
+  if(!changed && result.full_eq(with_lowered_operands))
+    return {};
+
+  // The lowering of the operator copies an operand node when it merely uses
+  // a non-const accessor on it, e.g. type(). Put the lowered operand back
+  // then, so that it stays shared with its other uses.
+  const auto &operands = with_lowered_operands.operands();
+
+  if(std::as_const(result).operands().size() == operands.size())
+  {
+    for(std::size_t i = 0; i < operands.size(); i++)
+    {
+      const exprt &op = std::as_const(result).operands()[i];
+      if(&op.read() != &operands[i].read() && op.full_eq(operands[i]))
+        result.operands()[i] = operands[i];
+    }
+  }
+
+  return result;
+}
+
+static exprt verilog_lowering_operator(
+  exprt expr,
+  const exprt &verilog_expr,
+  expr_dag_cachet &cache)
+{
+  const typet &verilog_type = verilog_expr.type();
 
   // Helpers for the operands. The lowering of a four-valued operator is
   // the aval/bval encoding if any of its lowered operands is aval/bval
@@ -1639,8 +1723,10 @@ exprt verilog_lowering(exprt expr)
 
         // The element comparison is lowered recursively, so that nested
         // arrays and four-valued element types are handled correctly.
-        conjuncts.push_back(verilog_lowering(
-          equal_exprt{std::move(lhs_element), std::move(rhs_element)}));
+        const equal_exprt element_equal{
+          std::move(lhs_element), std::move(rhs_element)};
+        conjuncts.push_back(
+          verilog_lowering_rec(element_equal, cache).value_or(element_equal));
       }
 
       exprt result = conjunction(conjuncts);
@@ -2257,13 +2343,14 @@ exprt verilog_lowering(exprt expr)
   else if(expr.id() == ID_verilog_unbased_unsized_literal)
   {
     // '0, '1, 'x, 'z
-    return verilog_lowering(
-      to_verilog_unbased_unsized_literal_expr(expr).expand());
+    const exprt expanded =
+      to_verilog_unbased_unsized_literal_expr(expr).expand();
+    return verilog_lowering_rec(expanded, cache).value_or(expanded);
   }
   else if(expr.id() == ID_verilog_based_unsized_literal)
   {
-    return verilog_lowering(
-      to_verilog_based_unsized_literal_expr(expr).expand());
+    const exprt expanded = to_verilog_based_unsized_literal_expr(expr).expand();
+    return verilog_lowering_rec(expanded, cache).value_or(expanded);
   }
   else if(expr.id() == ID_union)
   {
@@ -2395,4 +2482,34 @@ exprt verilog_lowering(exprt expr)
   }
 
   UNREACHABLE;
+}
+
+/// Lowers the given expression, lowering each node of the DAG once.
+/// \return {} if lowering leaves \p expr as it is
+static std::optional<exprt>
+verilog_lowering_rec(const exprt &expr, expr_dag_cachet &cache)
+{
+  // Nodes without operands, or with only one reference, are lowered without
+  // a cache lookup.
+  if(!expr.has_operands() || !is_shared_node(expr))
+    return verilog_lowering_node(expr, cache);
+
+  if(auto cached = cache.find(expr))
+    return *cached;
+
+  auto result = verilog_lowering_node(expr, cache);
+  cache.insert(expr, result);
+  return result;
+}
+
+exprt verilog_lowering(exprt expr)
+{
+  // The expression may be a DAG with shared subexpressions, which
+  // are lowered once, keeping them shared.
+  expr_dag_cachet cache;
+
+  if(auto lowered = verilog_lowering_rec(expr, cache))
+    return std::move(*lowered);
+  else
+    return expr;
 }

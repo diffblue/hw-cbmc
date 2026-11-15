@@ -11,6 +11,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/expr_dag_cache.h>
 #include <util/expr_iterator.h>
 #include <util/expr_util.h>
 #include <util/find_symbols.h>
@@ -40,6 +41,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <ostream>
 #include <set>
 #include <string_view>
+#include <unordered_set>
 
 /*******************************************************************\
 
@@ -482,6 +484,15 @@ protected:
     const verilog_rtl_slicet &whole,
     std::vector<verilog_rtl_slicet> &dest);
 
+  /// as above; the nodes of the expression in \p visited are skipped,
+  /// as their reads have been collected already
+  void collect_reads(
+    const exprt &,
+    const irep_idt &,
+    const verilog_rtl_slicet &whole,
+    std::vector<verilog_rtl_slicet> &dest,
+    std::unordered_set<const void *> &visited);
+
   /// mark the wire slices that depend on themselves
   void mark_self_dependent_wires();
 
@@ -725,6 +736,60 @@ exprt verilog_rtl_buildert::fold_system_functions(exprt expr) const
   return expr;
 }
 
+/// True iff the given expression, expanded into a tree, has more than the
+/// given number of nodes.
+static bool tree_size_exceeds(const exprt &expr, std::size_t bound)
+{
+  std::size_t count = 0;
+  std::vector<const exprt *> stack{&expr};
+
+  while(!stack.empty())
+  {
+    const exprt &top = *stack.back();
+    stack.pop_back();
+
+    if(++count > bound)
+      return true;
+
+    for(auto &op : top.operands())
+      stack.push_back(&op);
+  }
+
+  return false;
+}
+
+/// True iff the expression refers to a variable or net. Each node of the DAG
+/// is visited once.
+static bool refers_to_symbol(const exprt &expr)
+{
+  std::unordered_set<const void *> visited;
+  std::vector<const exprt *> stack{&expr};
+
+  while(!stack.empty())
+  {
+    const exprt &top = *stack.back();
+    stack.pop_back();
+
+    if(top.id() == ID_symbol || top.id() == ID_nondet_symbol)
+      return true;
+
+    if(
+      top.has_operands() &&
+      (!is_shared_node(top) || visited.insert(&top.read()).second))
+    {
+      for(auto &op : top.operands())
+        stack.push_back(&op);
+    }
+  }
+
+  return false;
+}
+
+/// The values of the variables are DAGs, which may be exponentially larger
+/// as trees, e.g., after a sequence of if statements that update the same
+/// variable. Folding visits an expression as a tree and returns a tree.
+static const std::size_t fold_bound = 10000;
+
 /*******************************************************************\
 
 Function: verilog_rtl_buildert::fold_and_simplify
@@ -744,6 +809,11 @@ exprt verilog_rtl_buildert::fold_and_simplify(const exprt &expr, bool thorough)
   if(expr.is_constant() || expr.id() == ID_symbol)
     return expr;
 
+  // A large expression that refers to a variable or net is kept as it is.
+  // It is rarely a constant.
+  if(tree_size_exceeds(expr, fold_bound) && refers_to_symbol(expr))
+    return expr;
+
   // The same expression, e.g. an index, is folded many times.
   auto &cache = fold_cache[thorough ? 1 : 0];
   auto cache_it = cache.find(expr);
@@ -755,17 +825,9 @@ exprt verilog_rtl_buildert::fold_and_simplify(const exprt &expr, bool thorough)
   // Elaboration-time constants have been substituted; an expression that
   // still refers to a variable or net is a constant only in degenerate
   // cases, e.g. x & 0.
-  auto has_symbol = [](const exprt &expr) -> bool
-  {
-    for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
-      if(it->id() == ID_symbol || it->id() == ID_nondet_symbol)
-        return true;
-    return false;
-  };
-
   exprt result;
 
-  if(!thorough && has_symbol(folded))
+  if(!thorough && refers_to_symbol(folded))
     result = std::move(folded);
   else
   {
@@ -4799,6 +4861,28 @@ void verilog_rtl_buildert::collect_reads(
   const verilog_rtl_slicet &whole,
   std::vector<verilog_rtl_slicet> &dest)
 {
+  // The expression may be a DAG with shared subexpressions, whose
+  // reads are collected once.
+  std::unordered_set<const void *> visited;
+  collect_reads(expr, identifier, whole, dest, visited);
+}
+
+void verilog_rtl_buildert::collect_reads(
+  const exprt &expr,
+  const irep_idt &identifier,
+  const verilog_rtl_slicet &whole,
+  std::vector<verilog_rtl_slicet> &dest,
+  std::unordered_set<const void *> &visited)
+{
+  // The expression is alive during the traversal; hence, the
+  // addresses of its nodes are not reused.
+  if(
+    expr.has_operands() && is_shared_node(expr) &&
+    !visited.insert(&expr.read()).second)
+  {
+    return;
+  }
+
   if(
     expr.id() == ID_symbol || expr.id() == ID_verilog_bit_select ||
     expr.id() == ID_verilog_non_indexed_part_select ||
@@ -4845,7 +4929,7 @@ void verilog_rtl_buildert::collect_reads(
   }
 
   for(auto &op : expr.operands())
-    collect_reads(op, identifier, whole, dest);
+    collect_reads(op, identifier, whole, dest, visited);
 }
 
 /*******************************************************************\

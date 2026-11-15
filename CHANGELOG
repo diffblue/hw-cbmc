@@ -3,6 +3,9 @@
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now
   named by auxiliary wires
+* Verilog: time and memory no longer grow exponentially with the number of
+  if statements, or of loop iterations with break or continue, that update
+  a variable
 
 # EBMC 6.5
 

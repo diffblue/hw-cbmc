@@ -11,6 +11,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/ebmc_util.h>
+#include <util/expr_dag_cache.h>
 #include <util/expr_util.h>
 #include <util/mathematical_expr.h>
 #include <util/namespace.h>
@@ -32,6 +33,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "netlist_boolbv.h"
 
 #include <algorithm>
+#include <set>
+#include <tuple>
 #include <vector>
 
 /*******************************************************************\
@@ -151,6 +154,18 @@ protected:
     std::size_t from,
     std::size_t to,
     lhs_dependenciest &dependencies);
+
+  /// the nodes of an expression, with the bits, that have been visited
+  using visitedt = std::set<std::tuple<const void *, std::size_t, std::size_t>>;
+
+  /// as above; the given bits of the nodes in \p visited are skipped,
+  /// as their dependencies have been collected already
+  void collect_lhs_rec(
+    const exprt &expr,
+    std::size_t from,
+    std::size_t to,
+    lhs_dependenciest &dependencies,
+    visitedt &visited);
 
   void convert_constraints();
 
@@ -803,7 +818,29 @@ void convert_trans_to_netlistt::collect_lhs_rec(
   std::size_t to,
   lhs_dependenciest &dependencies)
 {
+  // The expression may be a DAG with shared subexpressions, whose
+  // dependencies are collected once.
+  visitedt visited;
+  collect_lhs_rec(expr, from, to, dependencies, visited);
+}
+
+void convert_trans_to_netlistt::collect_lhs_rec(
+  const exprt &expr,
+  std::size_t from,
+  std::size_t to,
+  lhs_dependenciest &dependencies,
+  visitedt &visited)
+{
   PRECONDITION(from <= to);
+
+  // The expression is alive during the traversal; hence, the
+  // addresses of its nodes are not reused.
+  if(
+    expr.has_operands() && is_shared_node(expr) &&
+    !visited.emplace(&expr.read(), from, to).second)
+  {
+    return;
+  }
 
   if(expr.id()==ID_symbol)
   {
@@ -863,7 +900,8 @@ void convert_trans_to_netlistt::collect_lhs_rec(
     for(auto &slice : *slices)
     {
       if(slice.expr != nullptr)
-        collect_lhs_rec(*slice.expr, slice.from, slice.to, dependencies);
+        collect_lhs_rec(
+          *slice.expr, slice.from, slice.to, dependencies, visited);
     }
 
     return;
@@ -882,7 +920,7 @@ void convert_trans_to_netlistt::collect_lhs_rec(
     if(width==0)
       continue;
 
-    collect_lhs_rec(*it, 0, width - 1, dependencies);
+    collect_lhs_rec(*it, 0, width - 1, dependencies, visited);
   }
 }
 
