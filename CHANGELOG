@@ -8,6 +8,8 @@
   shared expressions, e.g., bit-wise writes into memories in loops
 * the instrumentation of $past no longer takes exponential time on
   shared expressions
+* Verilog: RTL construction of loops whose iterations read values that
+  earlier iterations assigned no longer takes exponential time
 
 # EBMC 6.5
 
