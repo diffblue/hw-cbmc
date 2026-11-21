@@ -86,6 +86,9 @@
 * Verilog: elements of unpacked arrays with negative indices no longer
   share their storage with other elements, e.g., t[0] and t[-2] for the
   range [-2:1]
+* Verilog: lowering and simplification visit each distinct subexpression
+  once, which avoids exponential time and memory on designs that build
+  shared expressions, e.g., bit-wise writes into memories in loops
 
 # EBMC 6.4
 
