@@ -46,6 +46,9 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* Verilog: lowering and simplification visit each distinct subexpression
+  once, which avoids exponential time and memory on designs that build
+  shared expressions, e.g., bit-wise writes into memories in loops
 
 # EBMC 6.4
 
