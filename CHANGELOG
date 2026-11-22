@@ -41,6 +41,8 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* SystemVerilog: type parameter overrides are resolved in the instantiating
+  module, e.g., sub #(.T(T))
 
 # EBMC 6.4
 
