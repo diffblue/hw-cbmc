@@ -34,6 +34,8 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <algorithm>
 #include <map>
+#include <set>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -158,11 +160,17 @@ protected:
 
   using lhs_dependenciest = std::vector<lhs_mapt::iterator>;
 
+  // The pairs of an expression node and a bit range done already.
+  // The definitions are DAGs with much sharing.
+  using collect_lhs_visitedt =
+    std::set<std::tuple<const void *, std::size_t, std::size_t>>;
+
   void collect_lhs_rec(
     const exprt &expr,
     std::size_t from,
     std::size_t to,
-    lhs_dependenciest &dependencies);
+    lhs_dependenciest &dependencies,
+    collect_lhs_visitedt &visited);
 
   void convert_constraints();
 
@@ -716,8 +724,13 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
         // get all lhs symbols this depends on
         if(frame.needs_conversion())
         {
+          collect_lhs_visitedt visited;
           collect_lhs_rec(
-            rhs_entry.expr, 0, rhs_entry.width - 1, frame.dependencies());
+            rhs_entry.expr,
+            0,
+            rhs_entry.width - 1,
+            frame.dependencies(),
+            visited);
         }
       }
 
@@ -813,9 +826,15 @@ void convert_trans_to_netlistt::collect_lhs_rec(
   const exprt &expr,
   std::size_t from,
   std::size_t to,
-  lhs_dependenciest &dependencies)
+  lhs_dependenciest &dependencies,
+  collect_lhs_visitedt &visited)
 {
   PRECONDITION(from <= to);
+
+  // Each bit range of a node is done once. The dependencies are only
+  // added to, hence the second visit adds nothing new.
+  if(!visited.emplace(&expr.read(), from, to).second)
+    return;
 
   if(expr.id()==ID_symbol)
   {
@@ -875,7 +894,10 @@ void convert_trans_to_netlistt::collect_lhs_rec(
     for(auto &slice : *slices)
     {
       if(slice.expr != nullptr)
-        collect_lhs_rec(*slice.expr, slice.from, slice.to, dependencies);
+      {
+        collect_lhs_rec(
+          *slice.expr, slice.from, slice.to, dependencies, visited);
+      }
     }
 
     return;
@@ -894,7 +916,7 @@ void convert_trans_to_netlistt::collect_lhs_rec(
     if(width==0)
       continue;
 
-    collect_lhs_rec(*it, 0, width - 1, dependencies);
+    collect_lhs_rec(*it, 0, width - 1, dependencies, visited);
   }
 }
 

@@ -10,6 +10,8 @@
   shared expressions
 * Verilog: RTL construction of loops whose iterations read values that
   earlier iterations assigned no longer takes exponential time
+* netlist conversion no longer takes exponential time on definitions
+  that share subexpressions
 
 # EBMC 6.5
 
