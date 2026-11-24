@@ -54,6 +54,9 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* netlist conversion: the elements of an unpacked array that is written
+  with a variable index are no longer partly unconstrained, which could
+  refute properties that hold
 
 # EBMC 6.2
 
