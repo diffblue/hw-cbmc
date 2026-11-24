@@ -16,6 +16,8 @@
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
   operand is no longer shown as >>
+* Verilog: writes of a constant into an element of an unpacked array of
+  1-bit variables are now typed properly
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
