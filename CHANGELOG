@@ -21,6 +21,8 @@
   line and file of the macro use
 * SystemVerilog: several generate loops in one scope may declare a genvar
   with the same name in their header
+* netlist conversion: the elements of an unpacked array that is written
+  with a variable index are no longer partly unconstrained
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
