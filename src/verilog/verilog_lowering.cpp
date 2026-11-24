@@ -547,7 +547,7 @@ exprt to_bitvector(const exprt &src)
     // An array constructor: use its operands, rather than index
     // expressions on the constructor, which would replicate the entire
     // constructor once per element.
-    auto element = [&src](std::size_t index) -> exprt
+    auto element = [&src, &array_type](std::size_t index) -> exprt
     {
       if(src.id() == ID_array)
       {
@@ -557,7 +557,8 @@ exprt to_bitvector(const exprt &src)
         return src.operands()[index];
       }
       else
-        return index_exprt{src, from_integer(index, integer_typet{})};
+        return index_exprt{
+          src, from_integer(index, verilog_array_index_type(array_type))};
     };
 
     if(element_zero_first)
