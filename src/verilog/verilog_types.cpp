@@ -79,6 +79,20 @@ constant_exprt verilog_unsignedbv_typet::all_z_expr() const
   return constant_exprt{std::string(get_width(), 'z'), *this};
 }
 
+typet verilog_array_index_type(const array_typet &array_type)
+{
+  auto verilog_type = array_type.get(ID_C_verilog_type);
+  if(
+    verilog_type == ID_verilog_unpacked_array ||
+    verilog_type == ID_verilog_packed_array)
+  {
+    return to_verilog_array_type(array_type).index_type();
+  }
+
+  auto size = numeric_cast_v<mp_integer>(to_constant_expr(array_type.size()));
+  return unsignedbv_typet{numeric_cast_v<std::size_t>(address_bits(size))};
+}
+
 bool is_interface_array_type(const typet &type)
 {
   if(type.id() != ID_array)

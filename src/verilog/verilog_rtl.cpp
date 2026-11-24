@@ -1660,7 +1660,9 @@ extract_bits(const exprt &value, const mp_integer &offset, std::size_t width)
       exprt part =
         value.id() == ID_array
           ? value.operands()[index]
-          : exprt{index_exprt{value, from_integer(index, integer_typet{})}};
+          : exprt{index_exprt{
+              value,
+              from_integer(index, verilog_array_index_type(array_type))}};
       add_part(std::move(part), array_type.element_type());
     }
   }

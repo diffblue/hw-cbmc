@@ -1149,6 +1149,14 @@ bool is_unbounded_array_type(const typet &);
 
 bool is_interface_array_type(const typet &);
 
+/// The type of the constant indices of the element selects that EBMC
+/// generates for an array of type \p array_type, e.g., to split an array
+/// value into its elements: the index type of the Verilog array, which
+/// the writes into it use, or an unsigned type wide enough for every
+/// element when \p array_type is not a Verilog array. Unlike the
+/// mathematical integer type, the back-ends support it.
+typet verilog_array_index_type(const array_typet &array_type);
+
 /// The two-valued modelling of a variable or net of the given type: all
 /// four-valued vector types are replaced by their corresponding two-valued
 /// type, and unsigned vectors with a single bit and no declared range by
