@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* BMC: counterexamples to until and release properties extend to the state
+  with the violation
 
 # EBMC 6.2
 
