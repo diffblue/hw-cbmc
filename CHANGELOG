@@ -13,6 +13,8 @@
   line and file of the macro use
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
+* SystemVerilog: several generate loops in one scope may declare a genvar
+  with the same name in their header
 
 # EBMC 6.3
 
