@@ -41,6 +41,7 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 
 # EBMC 6.4
 
