@@ -1,0 +1,9 @@
+CORE
+aggregate_positional_after_named.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file aggregate_positional_after_named\.vhd line 8 column 19: positional association after named association$
+^CONVERSION ERROR$
+--
+^warning: ignoring

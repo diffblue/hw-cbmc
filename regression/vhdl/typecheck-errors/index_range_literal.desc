@@ -1,0 +1,9 @@
+CORE
+index_range_literal.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file index_range_literal\.vhd line 9 column \d+: the index range 1 to 5 is outside of the index subtype idx range 1 to 3$
+^CONVERSION ERROR$
+--
+^warning: ignoring

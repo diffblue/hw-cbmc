@@ -1,0 +1,9 @@
+CORE
+index_range_constraint.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file index_range_constraint\.vhd line 8 column \d+: the index range 0 to 2 is outside of the index subtype idx range 1 to 3$
+^CONVERSION ERROR$
+--
+^warning: ignoring
