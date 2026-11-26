@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* SystemVerilog: triple-quoted string literals (1800-2023, requires
+  --1800-2023)
 
 # EBMC 6.2
 
