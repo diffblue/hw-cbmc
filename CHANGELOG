@@ -46,6 +46,8 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* Verilog: initial values assigned through an interface port or a ref port
+  no longer contradict the initial value of the bound variable
 
 # EBMC 6.4
 
