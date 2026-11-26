@@ -15,6 +15,8 @@
 * Verilog: '?' as z digit in decimal, octal and hex literals
 * Verilog: the conditional operator with a condition that contains x/z
   combines the operands bit-wise
+* Verilog: case generate constructs outside of generate regions, and
+  library modules that are instantiated in case generate constructs
 * SystemVerilog: interface ports with a modport in non-ANSI port declarations
 * SystemVerilog: default values for function and task arguments
 * SystemVerilog: named arguments in task calls
