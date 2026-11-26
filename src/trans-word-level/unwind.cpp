@@ -32,10 +32,16 @@ void unwind(
   const transt &trans,
   message_handlert &message_handler,
   decision_proceduret &decision_procedure,
-  std::size_t no_timeframes,
+  const mp_integer &from_timeframe,
+  const mp_integer &to_timeframe,
+  const mp_integer &no_timeframes,
   const namespacet &ns,
   word_level_unwind_optionst options)
 {
+  PRECONDITION(from_timeframe >= 0);
+  PRECONDITION(from_timeframe <= to_timeframe);
+  PRECONDITION(to_timeframe <= no_timeframes);
+
   messaget message{message_handler};
   const exprt &op_invar=trans.invar();
   const exprt &op_init=trans.init();
@@ -48,13 +54,13 @@ void unwind(
     message.progress() << "In-state constraints" << messaget::eom;
 
     if(op_invar != true)
-      for(std::size_t c = 0; c < no_timeframes; c++)
+      for(mp_integer c = from_timeframe; c < to_timeframe; ++c)
         decision_procedure.set_to_true(instantiate(op_invar, c, no_timeframes));
   }
 
   // initial state
 
-  if(options.add_initial_state)
+  if(options.add_initial_state && from_timeframe == 0)
   {
     message.progress() << "Initial state" << messaget::eom;
 
@@ -67,10 +73,10 @@ void unwind(
   message.progress() << "Transition relation" << messaget::eom;
 
   if(op_trans != true)
-    for(std::size_t t = 0; t < no_timeframes; t++)
+    for(mp_integer t = from_timeframe; t < to_timeframe; ++t)
     {
       // do transitions
-      bool last=(t==no_timeframes-1);
+      bool last = (t == no_timeframes - 1);
 
       if(last)
         message.progress() << "Transition " << t << messaget::eom;
@@ -80,4 +86,35 @@ void unwind(
 
       decision_procedure.set_to_true(instantiate(op_trans, t, no_timeframes));
     }
+}
+
+/*******************************************************************\
+
+Function: unwind
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+void unwind(
+  const transt &trans,
+  message_handlert &message_handler,
+  decision_proceduret &decision_procedure,
+  const mp_integer &no_timeframes,
+  const namespacet &ns,
+  word_level_unwind_optionst options)
+{
+  unwind(
+    trans,
+    message_handler,
+    decision_procedure,
+    0,
+    no_timeframes,
+    no_timeframes,
+    ns,
+    options);
 }
