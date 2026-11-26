@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* SystemVerilog: forward type restrictions on type parameters (1800-2023,
+  requires --1800-2023), e.g., parameter type enum T
 
 # EBMC 6.2
 
