@@ -59,6 +59,7 @@
 * SystemVerilog: function calls cast to void as statements, e.g.,
   void'(f(1));
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
+* SystemVerilog: forward type restrictions on type parameters
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 
 # EBMC 6.4
