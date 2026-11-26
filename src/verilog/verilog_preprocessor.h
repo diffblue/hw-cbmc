@@ -74,6 +74,10 @@ protected:
   definest defines;
 
   void directive();
+
+  // The condition of `ifdef, `ifndef and `elsif: an identifier, or a
+  // Boolean expression over identifiers (1800-2023 22.6).
+  bool parse_ifdef_condition(const std::string &directive);
   std::filesystem::path find_include_file(
     const std::filesystem::path &including_file,
     const std::string &given_filename,
