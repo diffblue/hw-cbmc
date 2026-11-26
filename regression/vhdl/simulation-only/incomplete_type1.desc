@@ -1,0 +1,9 @@
+CORE
+incomplete_type1.vhd
+--bound 0
+^EXIT=2$
+^SIGNAL=0$
+^file incomplete_type1\.vhd line 8 column 5: incomplete type declarations are not supported yet$
+^CONVERSION ERROR$
+--
+^warning: ignoring
