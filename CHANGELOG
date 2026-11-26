@@ -41,6 +41,7 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* BMC: faster word-level unwinding, with less memory
 
 # EBMC 6.4
 
