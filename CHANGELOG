@@ -1,5 +1,7 @@
 # EBMC 6.4
 
+* BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
+  counterexamples
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * SystemVerilog: $past with a gating expression
