@@ -174,6 +174,9 @@ preserve the types of the values they return.
   after any change to the type checker or the synthesis.
 * `unit/vhdl`: the parse tree, parser, expression and type classes,
   the lowering, the synthesis and `expr2vhdl`.
+* `regression/vhdl-compliance`: the VESTs VHDL-93 suites through the
+  parser and the type checker, with baselines for both, run in CI with
+  a published report.
 
 ## References
 
