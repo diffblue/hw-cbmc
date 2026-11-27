@@ -1,0 +1,12 @@
+CORE lean-frontend-unsupported
+instance_order2.sv
+--bound 1
+^\[main\.p0\] always \$bits\(main\.i\.d\) == 8: PROVED up to bound 1$
+^\[main\.p1\] always \$bits\(main\.i\.d\) == 9: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An instance whose parameter values refer to another instance is
+parameterized after that instance.

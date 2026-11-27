@@ -3,6 +3,12 @@
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now
   named by auxiliary wires
+* SystemVerilog: interface instances with parameters may be declared after
+  the instances whose interface ports they are bound to
+* Verilog: port connections may refer to the members of instances that are
+  declared later, e.g., and g(o, a, gen.clk_out); clkgen gen(...);
+* Verilog: parameter values may refer to the members of instances that are
+  declared later, e.g., I #($bits(f.q)) i(); foo f();
 
 # EBMC 6.5
 

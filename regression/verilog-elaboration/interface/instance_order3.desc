@@ -1,0 +1,12 @@
+CORE lean-frontend-unsupported
+instance_order3.sv
+--bound 1
+^\[main\.p0\] always main\.bus\.req: PROVED up to bound 1$
+^\[main\.p1\] always main\.bus\.clk: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A port connection may refer to the members of an instance that depends on
+the instance with the connection.

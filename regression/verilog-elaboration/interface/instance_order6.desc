@@ -1,0 +1,13 @@
+CORE lean-frontend-unsupported
+instance_order6.sv
+--bound 1
+^\[main\.p0\] always \$bits\(main\.i\.d\) == 8: PROVED up to bound 1$
+^\[main\.p1\] always \$bits\(main\.i\.d\) == 9: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Each instance is parameterized on its own, also when an instantiation has
+several; otherwise, the dependencies of u would be taken to be those of v,
+which gives a cycle with i.

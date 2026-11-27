@@ -1,0 +1,13 @@
+CORE lean-frontend-unsupported
+parameter19.sv
+--bound 1
+^\[main\.p0\] always \$bits\(main\.i\.d\) == 8: PROVED up to bound 1$
+^\[main\.p1\] always \$bits\(main\.i\.d\) == 9: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+u waits for i, whose parameter value calls a function that refers to a
+member of f, which is declared later. f is parameterized when the member
+is looked up.

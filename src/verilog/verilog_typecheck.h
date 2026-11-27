@@ -21,6 +21,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <functional>
 #include <optional>
+#include <set>
 
 bool verilog_typecheck(
   symbol_table_baset &,
@@ -174,7 +175,81 @@ protected:
   void for_each_instantiation(
     verilog_module_itemt &,
     const std::function<void(verilog_module_itemt &)> &);
-  void parameterize_instantiated_design_elements(class verilog_instt &);
+
+  // The instances of a design element are parameterized on demand: an
+  // instance after the interface instances that are bound to its
+  // interface ports, since the interface type of a port is that of the
+  // bound instance, and when one of its members is referred to before,
+  // e.g., by $bits(f.q) in a parameter value of another instance.
+  // Otherwise, the order is that of the instantiations. The port
+  // connections are type checked afterwards, in the order of the
+  // instantiations.
+  struct instance_sitet
+  {
+    verilog_instt *inst;
+    verilog_instt::instancet *instance;
+
+    // the scope of the instantiation
+    named_blockst named_blocks;
+    std::map<irep_idt, mp_integer> genvars;
+
+    enum class statet
+    {
+      TO_DO,
+      // The parameter values or the connections of the interface ports
+      // are evaluated, or the instance is completed, see
+      // complete_instance; a reference to a member of the instance is
+      // a cycle.
+      IN_PROGRESS,
+      // The instance waits for the interface instances bound to its
+      // interface ports. A reference to one of its members completes
+      // it right away.
+      WAITING,
+      DONE
+    } state = statet::TO_DO;
+
+    // the parameter values, constant-folded
+    exprt::operandst parameter_assignments;
+
+    // the interface instances bound to the interface ports
+    std::map<irep_idt, exprt> interface_port_actuals;
+  };
+
+  struct instance_sitest
+  {
+    std::vector<instance_sitet> sites;
+    std::map<irep_idt, std::size_t> site_of_instance;
+
+    // the sites being parameterized, innermost last
+    std::vector<std::size_t> stack;
+
+    // The interface ports that were given the default interface type
+    // since the bound instance was not parameterized yet, by site.
+    std::vector<std::pair<std::size_t, irep_idt>> default_ports;
+  };
+
+  // while the instances of the design element are parameterized
+  std::optional<instance_sitest> instance_sites;
+
+  std::optional<std::size_t> instance_site(const irep_idt &) const;
+  std::set<std::size_t> instance_site_dependencies(std::size_t) const;
+  void in_instance_scope(std::size_t site, const std::function<void()> &);
+  void parameterize_instance(std::size_t site);
+  void wait_for_instance(std::size_t dependency);
+  void complete_instance(std::size_t site);
+  void instantiate_instance(std::size_t site);
+  bool parameterize_instance_on_demand(
+    const irep_idt &instance_identifier,
+    const source_locationt &) override;
+  void check_default_interface_types();
+  bool same_interface_type(
+    const irep_idt &port_identifier,
+    const typet &port_type,
+    const exprt &actual);
+  bool same_interface_parameters(const irep_idt &, const irep_idt &);
+  exprt::operandst
+  folded_parameter_assignments(exprt::operandst parameter_assignments);
+  void typecheck_instance_connections(class verilog_instt &);
   void parameterize_instantiated_design_elements(class verilog_inst_builtint &);
 
   void elaborate_inst(const verilog_inst_baset &);
@@ -208,11 +283,14 @@ protected:
     const verilog_inst_baset &,
     const verilog_instt::instancet &);
 
-  void expand_instance_array(
+  void parameterize_instance_array(
     const verilog_instt &,
     const verilog_instt::instancet &,
     const irep_idt &design_element_identifier,
-    const exprt::operandst &parameter_assignments,
+    const exprt::operandst &parameter_assignments);
+
+  void expand_instance_array(
+    const verilog_instt::instancet &,
     verilog_instt::instancest &dest);
 
   exprt instance_array_element_connection(
@@ -276,9 +354,8 @@ protected:
     const irep_idt &module_identifier,
     const verilog_instt::instancet &);
   exprt interface_port_actual(const exprt &);
-  exprt::operandst interface_port_assignments(
-    const irep_idt &module_identifier,
-    const verilog_instt::instancet &);
+  exprt::operandst
+  interface_port_assignments(const std::map<irep_idt, exprt> &actuals) const;
   irept interface_type_of_actual(const exprt &actual) const;
   void instantiate_interface_ports(const verilog_declt &port_decl);
   void interface_members(
