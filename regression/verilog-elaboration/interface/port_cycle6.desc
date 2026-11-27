@@ -1,0 +1,11 @@
+CORE lean-frontend-error-message
+port_cycle6.sv
+
+^file .* line 6: cyclic interface port connections: port `s' of `main\.u' is bound to an interface instance whose interface type depends on `main\.u'$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The elements of the port get the default interface type, which differs
+from that of the elements of arr.

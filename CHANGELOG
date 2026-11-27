@@ -9,6 +9,9 @@
   declared later, e.g., and g(o, a, gen.clk_out); clkgen gen(...);
 * Verilog: parameter values may refer to the members of instances that are
   declared later, e.g., I #($bits(f.q)) i(); foo f();
+* SystemVerilog: arrays of interface ports, and interface ports bound to
+  elements of arrays of interface instances, have the parameters of the
+  bound instances
 
 # EBMC 6.5
 

@@ -1,0 +1,12 @@
+CORE lean-frontend-unsupported
+parameter17.sv
+--bound 1
+^\[main\.u\.p0\] always \$bits\(main\.u\.t\[0\]\.d\) == 4 && \$bits\(main\.u\.t\[1\]\.d\) == 6 && \$bits\(main\.u\.t\[2\]\.d\) == 4 && \$bits\(main\.u\.t\[3\]\.d\) == 6: PROVED up to bound 1$
+^\[main\.u\.p1\] always \$bits\(main\.u\.t\[1\]\.d\) == 4: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The interface instances of a replication in an assignment pattern give the
+parameters of the elements of an array of interface ports.

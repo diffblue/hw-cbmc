@@ -1,0 +1,12 @@
+CORE lean-frontend-unsupported
+instance_order4.sv
+--bound 1
+^\[main\.p0\] always main\.bus\[0\]\.req: PROVED up to bound 1$
+^\[main\.p1\] always !main\.bus\[0\]\.clk: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The port connections of an array of interface instances are type checked
+after all instances are parameterized.
