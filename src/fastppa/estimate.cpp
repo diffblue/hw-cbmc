@@ -1208,8 +1208,13 @@ protected:
     }
     else if(id == ID_typecast)
     {
-      if(node.type.id() == ID_bool && graph.nodes[ops[0]].type.id() != ID_bool)
+      // a conversion of a single bit to bool is a wire
+      if(
+        node.type.id() == ID_bool && graph.nodes[ops[0]].type.id() != ID_bool &&
+        op_width(0) > 1)
+      {
         return simple_node(n, "reduction_or", op_width(0), 0, ops);
+      }
       return free_node(n, ops);
     }
     else if(
@@ -1217,6 +1222,9 @@ protected:
       id == ID_reduction_or || id == ID_reduction_nor ||
       id == ID_reduction_xor || id == ID_reduction_xnor)
     {
+      // a reduction of a single bit is a wire
+      if(op_width(0) <= 1)
+        return free_node(n, ops);
       const std::string kind =
         (id == ID_reduction_and || id == ID_reduction_nand) ? "reduction_and"
         : (id == ID_reduction_or || id == ID_reduction_nor) ? "reduction_or"
