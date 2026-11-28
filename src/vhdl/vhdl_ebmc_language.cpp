@@ -154,8 +154,29 @@ std::optional<transition_systemt> vhdl_ebmc_languaget::transition_system()
 
   const std::string module_identifier = "vhdl::" + id2string(top);
 
+  // the revision of IEEE 1076 whose semantics apply
+  auto standard = default_vhdl_standard;
+  bool standard_given = false;
+
+  for(auto &option : cmdline.option_names())
+  {
+    auto option_standard = vhdl_standard_from_string(option);
+    if(option_standard.has_value())
+    {
+      if(standard_given)
+        throw ebmc_errort{}.with_exit_code(1)
+          << "more than one VHDL standard given on the command line";
+      standard = *option_standard;
+      standard_given = true;
+    }
+  }
+
   if(vhdl_typecheck(
-       parse_tree, result.symbol_table, id2string(top), message_handler))
+       parse_tree,
+       result.symbol_table,
+       id2string(top),
+       standard,
+       message_handler))
   {
     message.error() << "CONVERSION ERROR" << messaget::eom;
     throw ebmc_errort{}.with_exit_code(2);

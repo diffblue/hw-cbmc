@@ -8,4 +8,4 @@ shared_variable_not_protected.vhd
 --
 ^warning: ignoring
 --
-The type checker currently accepts this.. Legal under --vhdl-std 93.
+The type checker currently accepts this.. Legal under --1076-1993.

@@ -1,6 +1,6 @@
 KNOWNBUG
 sensitivity_out_port.vhd
---vhdl-std 93 --show-symbol-table
+--1076-1993 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
 ^file sensitivity_out_port\.vhd line 8 column \d+: cannot read output port `b'$
@@ -8,4 +8,4 @@ sensitivity_out_port.vhd
 --
 ^warning: ignoring
 --
-Legal in VHDL-2008 (the default); illegal under --vhdl-std 93, which the type checker does not enforce.
+Legal in VHDL-2008 (the default); illegal under --1076-1993, which the type checker does not enforce.
