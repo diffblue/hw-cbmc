@@ -19,6 +19,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <trans-netlist/ldg.h>
 #include <trans-netlist/smv_netlist.h>
 #include <verilog/verilog_standard.h>
+#include <vhdl/vhdl_standard.h>
 
 #include "build_transition_system.h"
 #include "command_file.h"
@@ -578,6 +579,8 @@ void ebmc_parse_optionst::help()
     "                             \t use the given SystemVerilog standard\n"
     " {y--1364-2005}, {y--1364-2001}, {y--1364-2001-noconfig}, {y--1364-1995}\n"
     "                             \t use the given Verilog standard\n"
+    " {y--1076-2008}, {y--1076-1993}, {y--1076-1987}\n"
+    "                             \t use the given VHDL standard (default " + as_string(default_vhdl_standard) + ")\n"
     " {y--reset} {uexpr}             \t set up module reset\n"
     " {y--ignore-initial}            \t disregard initial blocks\n"
     " {y--initial-zero}              \t initialize variables with zero\n"

@@ -2,7 +2,9 @@
 
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004):
   entities, architectures, packages, clocked and combinational processes,
-  concurrent signal assignments, and assertions as properties
+  concurrent signal assignments, and assertions as properties;
+  --1076-1987, --1076-1993 and --1076-2008 select the semantics of the
+  constructs that differ between these revisions of IEEE 1076
 
 # EBMC 6.3
 
