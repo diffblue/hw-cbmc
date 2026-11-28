@@ -1,3 +1,8 @@
+# EBMC 6.6
+
+* VHDL: --1076-1987, --1076-1993 and --1076-2008 select the semantics of the
+  constructs that differ between these revisions of IEEE 1076
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the
