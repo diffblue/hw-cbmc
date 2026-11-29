@@ -1,0 +1,9 @@
+CORE
+shared_variable_not_protected.vhd
+--1076-1993 --show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::shared_variable_not_protected$
+--
+^warning: ignoring
+^CONVERSION ERROR

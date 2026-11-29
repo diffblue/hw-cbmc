@@ -4,9 +4,11 @@
   entities, architectures, packages, clocked and combinational processes,
   concurrent signal assignments, and assertions as properties;
   --1076-1987, --1076-1993 and --1076-2008 select the semantics of the
-  constructs that differ between these revisions of IEEE 1076, and
-  --1076-1987 accepts the VHDL-87 replacement characters % for ", ! for
-  | and : for #
+  constructs that differ between these revisions of IEEE 1076
+  (concatenation bounds, reading out ports, non-boolean conditions,
+  conditional and selected assignments in processes, unconstrained array
+  elements, shared variables), and --1076-1987 accepts the VHDL-87
+  replacement characters % for ", ! for | and : for #
 
 # EBMC 6.3
 

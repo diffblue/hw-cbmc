@@ -850,6 +850,8 @@ variable_declaration:
        {
          init($$, ID_vhdl_variable);
          $2.set_location(stack($$));
+         if(stack($1).id() == ID_vhdl_shared)
+           stack($$).set(ID_vhdl_shared, true);
          stack($$).add(ID_vhdl_declarators).get_sub().swap(stack($3).get_sub());
          stack($$).add(ID_type) = stack($5);
          stack($$).add(ID_init) = stack($6);
@@ -858,7 +860,13 @@ variable_declaration:
 
 shared_opt:
          /* Empty */
+       {
+         init($$, ID_nil);
+       }
        | TOK_SHARED
+       {
+         init($$, ID_vhdl_shared);
+       }
        ;
 
 /* IEEE 1076-2008 6.2 */
