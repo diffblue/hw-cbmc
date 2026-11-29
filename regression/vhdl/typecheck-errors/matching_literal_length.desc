@@ -1,0 +1,9 @@
+CORE
+matching_literal_length.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file matching_literal_length\.vhd line 10 column 14: string literal has 3 elements, but std_logic_vector\(3 downto 0\) has 4$
+^CONVERSION ERROR$
+--
+^warning: ignoring

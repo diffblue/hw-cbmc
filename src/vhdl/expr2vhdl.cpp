@@ -15,6 +15,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/lispirep.h>
 #include <util/std_expr.h>
 
+#include "vhdl_expr.h"
+
 #include <cstdlib>
 #include <optional>
 #include <sstream>
@@ -715,6 +717,10 @@ std::string expr2vhdlt::convert(const exprt &src, unsigned &precedence)
 
   else if(src.id() == ID_notequal)
     return convert_binary(to_notequal_expr(src), "!=", precedence = 9);
+
+  else if(is_vhdl_matching_operator(src.id()))
+    return convert_binary(
+      src, vhdl_matching_operator_symbol(src.id()), precedence = 9);
 
   else if(src.id() == ID_not)
     return convert_unary(to_not_expr(src), "!", precedence = 16);
