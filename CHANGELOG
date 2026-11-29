@@ -41,6 +41,8 @@
   match no longer abort
 * SVA: ##n with empty matches of both operands matches (lhs ##n empty) as
   well as (empty ##n rhs)
+* SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
+  BMC and --buechi
 
 # EBMC 6.2
 

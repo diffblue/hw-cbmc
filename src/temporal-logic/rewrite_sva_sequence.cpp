@@ -285,19 +285,13 @@ exprt rewrite_sva_sequence(exprt expr)
   }
   else if(expr.id() == ID_sva_cycle_delay_star)
   {
-    auto &cycle_delay = to_sva_cycle_delay_star_expr(expr);
-    if(cycle_delay.lhs().is_not_nil())
-      cycle_delay.lhs() = rewrite_sva_sequence(cycle_delay.lhs());
-    cycle_delay.rhs() = rewrite_sva_sequence(cycle_delay.rhs());
-    return expr;
+    // ##[*] is ##[0:$], which has the empty match rules of ##n.
+    return rewrite_sva_sequence(to_sva_cycle_delay_star_expr(expr).lower());
   }
   else if(expr.id() == ID_sva_cycle_delay_plus)
   {
-    auto &cycle_delay = to_sva_cycle_delay_plus_expr(expr);
-    if(cycle_delay.lhs().is_not_nil())
-      cycle_delay.lhs() = rewrite_sva_sequence(cycle_delay.lhs());
-    cycle_delay.rhs() = rewrite_sva_sequence(cycle_delay.rhs());
-    return expr;
+    // ##[+] is ##[1:$], which has the empty match rules of ##n.
+    return rewrite_sva_sequence(to_sva_cycle_delay_plus_expr(expr).lower());
   }
   else if(expr.id() == ID_sva_sequence_throughout)
   {
