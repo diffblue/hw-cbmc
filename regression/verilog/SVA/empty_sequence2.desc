@@ -1,0 +1,20 @@
+KNOWNBUG
+empty_sequence2.sv
+--bound 10
+^\[main\.p0\] \(\(1 \[\*0\]\) intersect main\.c == 0\) \|-> 0: PROVED up to bound 10$
+^\[main\.p1\] \(\(1 \[\*0\]\) and \(1 \[\*0\]\)\) \|-> 0: PROVED up to bound 10$
+^\[main\.p2\] \(main\.c == 0 throughout \(1 \[\*0\]\)\) \|-> 0: PROVED up to bound 10$
+^\[main\.p3\] \(main\.c == 0 within \(1 \[\*0\]\)\) \|-> 0: PROVED up to bound 10$
+^\[main\.p4\] \(\(1 \[\*0\]\) and main\.c == 0\) \|-> 0: REFUTED$
+^\[main\.p5\] \(\(1 \[\*0\]\) or main\.c == 0\) \|-> 0: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+instantiate_sequence_rec (src/trans-word-level/sequence.cpp) identifies
+a match by its end time only.  An empty match at t and a one-letter
+match at t have the same end time, so intersect, and, throughout and
+within combine them as if they had equal length, and the result is
+emitted with emplace_back(end_time, cond), which drops the empty flag.
+p0 to p3 are reported as REFUTED.
