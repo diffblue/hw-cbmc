@@ -7,11 +7,13 @@
 #
 # Two stages are measured per test: whether the parser accepts the test
 # (ebmc --show-parse), and whether every entity in it type checks
-# (ebmc --top <entity> --show-symbol-table). Synthesis is not exercised:
-# the tests are simulation testbenches, not RTL designs. The "compliant"
-# tests should pass both stages; the number accepted by each stage must
-# not fall below the baselines in baseline.txt, which are raised as the
-# front-end grows. For the "non_compliant" tests, the numbers are only
+# (ebmc --top <entity> --show-symbol-table). The tests are VHDL-93, so
+# ebmc runs with --1076-1993 (VHDL_STD=1076-2008 etc. overrides this).
+# Synthesis is not exercised: the tests are simulation testbenches, not
+# RTL designs.
+# The "compliant" tests should pass both stages; the number accepted by
+# each stage must not fall below the baselines in baseline.txt, which
+# are raised as the front-end grows. For the "non_compliant" tests, the numbers are only
 # reported; these are mostly semantic errors, some of which the type
 # checker detects.
 #
@@ -28,6 +30,7 @@ EBMC=$(realpath "$EBMC")
 REPORT=${2:-}
 BASELINE=$(dirname "$0")/baseline.txt
 VESTS_DIR=${VESTS_DIR:-/tmp/ghdl-vests}
+VHDL_STD=${VHDL_STD:-1076-1993}
 VESTS_URL=https://github.com/ghdl/ghdl
 # the GHDL commit the suite is taken from, for reproducible results
 VESTS_COMMIT=${VESTS_COMMIT:-39bd39022684411317f5903dd8c0723b22e3618f}
@@ -72,7 +75,7 @@ run_parser()
 {
   local f=$1
   local output status
-  output=$(timeout 10 "$EBMC" "$f" --show-parse 2>&1) && status=0 || status=$?
+  output=$(timeout 10 "$EBMC" "$f" "--$VHDL_STD" --show-parse 2>&1) && status=0 || status=$?
 
   if [ "$status" -eq 0 ]; then
     STAGE_RESULT=ok; MESSAGE="accepted"
@@ -91,7 +94,7 @@ run_typecheck()
 {
   local f=$1
   local output status
-  output=$(timeout 10 "$EBMC" "$f" --show-modules 2>&1) && status=0 || status=$?
+  output=$(timeout 10 "$EBMC" "$f" "--$VHDL_STD" --show-modules 2>&1) && status=0 || status=$?
   if [ "$status" -ne 0 ]; then
     STAGE_RESULT=fail; MESSAGE="show-modules: $(failure "$status" "$output")"
     return
@@ -106,7 +109,7 @@ run_typecheck()
 
   local entity
   for entity in $entities; do
-    output=$(timeout 10 "$EBMC" "$f" --top "$entity" --show-symbol-table 2>&1) && status=0 || status=$?
+    output=$(timeout 10 "$EBMC" "$f" "--$VHDL_STD" --top "$entity" --show-symbol-table 2>&1) && status=0 || status=$?
     if [ "$status" -eq 0 ]; then
       continue
     elif [ "$status" -eq 2 ] && echo "$output" | grep -qE "$LOCATION_RE"; then
@@ -231,7 +234,8 @@ if [ -n "$REPORT" ]; then
   The VHDL front-end is run over the tests of
   <a href="$VESTS_URL/tree/$VESTS_COMMIT/testsuite/vests/vhdl-93">VESTs</a>
   (Vhdl tESTs, University of Cincinnati / Clifton Labs) for
-  IEEE 1076-1993, in two stages: a test is accepted by the parser when
+  IEEE 1076-1993, with <code>--$VHDL_STD</code>, in two stages:
+  a test is accepted by the parser when
   <code>ebmc --show-parse</code> succeeds, and type checked when
   <code>ebmc --top &lt;entity&gt; --show-symbol-table</code> succeeds for
   every entity in it. Synthesis is not exercised: the tests are

@@ -1,0 +1,9 @@
+CORE
+conditional_variable_assignment.vhd
+--1076-2008 --show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::conditional_variable_assignment$
+--
+^warning: ignoring
+^CONVERSION ERROR

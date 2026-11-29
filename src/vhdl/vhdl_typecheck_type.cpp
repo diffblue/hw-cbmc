@@ -332,6 +332,25 @@ typet vhdl_typecheckt::typecheck_type(const typet &type)
     auto &definition = static_cast<const vhdl_array_type_definitiont &>(type);
     auto element_type = typecheck_subtype_indication(definition.element_type());
 
+    // IEEE 1076-1993 3.2.1: the element subtype of an array must be
+    // constrained. IEEE 1076-2008 5.3.2.1 allows an unconstrained element
+    // subtype, whose constraint comes from the object; this is not
+    // supported.
+    if(is_unconstrained_array(element_type))
+    {
+      auto &element_location = definition.element_type().source_location();
+      auto &location =
+        element_location.is_nil() ? type.source_location() : element_location;
+      if(standard < vhdl_standardt::VHDL2008)
+        throw errort{}.with_location(location)
+          << "array element type " << vhdl_type_to_string(element_type)
+          << " requires a constraint before VHDL-2008";
+      else
+        throw errort{}.with_location(location)
+          << "arrays with the unconstrained element type "
+          << vhdl_type_to_string(element_type) << " are not supported yet";
+    }
+
     auto &index_constraint = definition.index_constraint();
 
     if(index_constraint.size() != 1)

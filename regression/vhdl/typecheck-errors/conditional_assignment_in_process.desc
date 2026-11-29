@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 conditional_assignment_in_process.vhd
 --1076-1993 --show-symbol-table
 ^EXIT=2$
@@ -7,5 +7,3 @@ conditional_assignment_in_process.vhd
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-Legal in VHDL-2008 (the default); illegal under --1076-1993, which the type checker does not enforce.

@@ -1,0 +1,9 @@
+CORE
+array_element_unconstrained.vhd
+--1076-1987 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file array_element_unconstrained\.vhd line 9 column \d+: array element type a1 requires a constraint before VHDL-2008$
+^CONVERSION ERROR$
+--
+^warning: ignoring

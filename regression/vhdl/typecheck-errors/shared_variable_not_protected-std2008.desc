@@ -1,0 +1,9 @@
+CORE
+shared_variable_not_protected.vhd
+--1076-2008 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file shared_variable_not_protected\.vhd line 9 column \d+: shared variable `v' must be of a protected type since VHDL-2000$
+^CONVERSION ERROR$
+--
+^warning: ignoring
