@@ -1,0 +1,8 @@
+CORE
+end_name_if1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file end_name_if1\.vhd line 10 column 12: end label `wrong' does not match if statement label `l1'$
+--
+^warning: ignoring

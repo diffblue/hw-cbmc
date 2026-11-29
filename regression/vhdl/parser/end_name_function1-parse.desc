@@ -1,0 +1,8 @@
+CORE
+end_name_function1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file end_name_function1\.vhd line 8 column 16: end name `g' does not match function name `f'$
+--
+^warning: ignoring

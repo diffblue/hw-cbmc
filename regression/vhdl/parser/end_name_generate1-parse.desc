@@ -1,0 +1,8 @@
+CORE
+end_name_generate1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file end_name_generate1\.vhd line 8 column 16: end label `g1' does not match generate statement label `g0'$
+--
+^warning: ignoring
