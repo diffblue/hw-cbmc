@@ -211,14 +211,19 @@ exprt rewrite_sva_sequence(exprt expr)
 
     auto &[shifted_from, shifted_to] = shifted_opt.value();
 
+    // The union of the match without empty matches and the alternatives
+    // for the empty matches of the operands.
+    exprt result = cycle_delay_expr;
+
     if(lhs_admits_empty)
     {
       // (empty ##n seq) is (##(n-1) seq)
       auto empty_match_case = sva_cycle_delay_exprt{
         nil_exprt{}, shifted_from, shifted_to, cycle_delay_expr.rhs()};
-      return sva_or_exprt{empty_match_case, cycle_delay_expr, expr.type()};
+      result = sva_or_exprt{empty_match_case, result, expr.type()};
     }
-    else
+
+    if(rhs_admits_empty)
     {
       // (seq ##n empty) is (seq ##(n-1) `true)
       auto empty_match_case = sva_cycle_delay_exprt{
@@ -226,8 +231,10 @@ exprt rewrite_sva_sequence(exprt expr)
         shifted_from,
         shifted_to,
         sva_boolean_exprt{true_exprt{}, expr.type()}};
-      return sva_or_exprt{empty_match_case, cycle_delay_expr, expr.type()};
+      result = sva_or_exprt{empty_match_case, result, expr.type()};
     }
+
+    return result;
   }
   else if(expr.id() == ID_sva_sequence_repetition_star)
   {
