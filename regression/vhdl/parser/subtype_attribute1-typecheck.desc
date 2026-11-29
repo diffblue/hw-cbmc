@@ -1,0 +1,10 @@
+CORE
+subtype_attribute1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::subtype_attribute1$
+^  vhdl::subtype_attribute1\.t$
+--
+^warning: ignoring
+^CONVERSION ERROR

@@ -1,0 +1,20 @@
+KNOWNBUG
+subtype_attribute2.vhd
+--bound 0
+^EXIT=0$
+^SIGNAL=0$
+^\[subtype_attribute2\.p1\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p2\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p3\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p4\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p5\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p6\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p7\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p8\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p9\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p10\] .* PROVED up to bound 0$
+^\[subtype_attribute2\.p11\] .* PROVED up to bound 0$
+--
+^warning: ignoring
+--
+Needs the synthesis of #2445.

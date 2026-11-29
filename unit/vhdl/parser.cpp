@@ -150,6 +150,60 @@ SCENARIO("Parsing VHDL design units")
     REQUIRE(qualified.op().get(ID_value) == "1");
   }
 
+  GIVEN("The attributes 'subtype and 'element as type marks")
+  {
+    // IEEE 1076-2008 16.2.2: the designator subtype is a reserved word;
+    // the tick after it starts a qualified expression, not a character
+    // literal
+    bool error;
+    auto parse_tree = parse(
+      "entity e is end;\n"
+      "architecture a of e is\n"
+      "  signal x : v'subtype;\n"
+      "  signal y : v'element;\n"
+      "begin\n"
+      "  y <= v'element'('1');\n"
+      "  assert v'subtype'length = w'subtype'('1')'length;\n"
+      "end;\n",
+      error);
+
+    REQUIRE(!error);
+    auto &architecture = parse_tree.items.back();
+
+    auto &decl = architecture.find(ID_decl).get_sub();
+    REQUIRE(decl.size() == 2);
+    auto &x_type = to_vhdl_subtype_indication(
+      static_cast<const typet &>(decl[0].find(ID_type)));
+    auto &x_mark = to_vhdl_attribute_expr(x_type.type_mark());
+    REQUIRE(x_mark.attribute() == "subtype");
+    REQUIRE(x_mark.prefix().get(ID_identifier) == "v");
+    auto &y_type = to_vhdl_subtype_indication(
+      static_cast<const typet &>(decl[1].find(ID_type)));
+    REQUIRE(
+      to_vhdl_attribute_expr(y_type.type_mark()).attribute() == "element");
+
+    auto &body = architecture.find(ID_body).get_sub();
+    REQUIRE(body.size() == 2);
+    auto &assignment =
+      to_vhdl_signal_assign(static_cast<const exprt &>(body[0]));
+    auto &qualified = to_vhdl_qualified_expr(assignment.value());
+    REQUIRE(
+      to_vhdl_attribute_expr(qualified.type_mark()).attribute() == "element");
+    REQUIRE(qualified.op().get(ID_value) == "1");
+
+    auto &assertion = to_vhdl_assert(static_cast<const exprt &>(body[1]));
+    auto &equal = to_binary_expr(assertion.condition());
+    auto &length = to_vhdl_attribute_expr(equal.lhs());
+    REQUIRE(length.attribute() == "length");
+    REQUIRE(to_vhdl_attribute_expr(length.prefix()).attribute() == "subtype");
+    auto &rhs = to_vhdl_attribute_expr(equal.rhs());
+    auto &rhs_qualified = to_vhdl_qualified_expr(rhs.prefix());
+    REQUIRE(
+      to_vhdl_attribute_expr(rhs_qualified.type_mark()).attribute() ==
+      "subtype");
+    REQUIRE(rhs_qualified.op().get(ID_value) == "1");
+  }
+
   GIVEN("A syntax error")
   {
     bool error;

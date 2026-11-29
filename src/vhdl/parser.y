@@ -2290,6 +2290,14 @@ name:
          stack($$) = vhdl_attribute_exprt{std::move(stack($1)), "range"};
          $2.set_location(stack($$));
        }
+       | name '\'' TOK_SUBTYPE
+       {
+         // IEEE 1076-2008 16.2.2: O'subtype; the designator is a
+         // reserved word
+         init($$);
+         stack($$) = vhdl_attribute_exprt{std::move(stack($1)), "subtype"};
+         $2.set_location(stack($$));
+       }
        | name '\'' '(' expr ')'
        {
          // qualified expression
