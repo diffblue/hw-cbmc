@@ -1,0 +1,9 @@
+CORE
+attribute_pred_descending.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file attribute_pred_descending\.vhd line 9 column 23: 'leftof of the last value of integer$
+^CONVERSION ERROR$
+--
+^warning: ignoring

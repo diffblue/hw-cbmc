@@ -173,6 +173,17 @@ protected:
   exprt typecheck_indexed(exprt);
   exprt typecheck_slice(exprt);
   exprt typecheck_attribute(exprt);
+  /// IEEE 1076-2008 16.2.2: the attributes of discrete types that take
+  /// an argument: 'pos, 'val, 'succ, 'pred, 'leftof and 'rightof
+  static bool is_discrete_attribute(irep_idt lower_case_attribute);
+  exprt typecheck_discrete_attribute(
+    const vhdl_attribute_exprt &,
+    exprt::operandst arguments);
+  /// T'pos(x), folded when x is static
+  exprt position_of(exprt);
+  /// T'val(n) for the base type T, folded when n is static; an error
+  /// if a static n is not a position of a value of T
+  exprt value_at(exprt position, const typet &, const source_locationt &);
   /// the functions of the IEEE packages that are supported
   bool is_known_function(irep_idt name) const;
   exprt typecheck_function_call(
