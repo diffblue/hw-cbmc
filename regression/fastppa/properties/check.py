@@ -103,7 +103,7 @@ check(all(a > b for a, b in zip(areas, areas[1:])),
 LIMITS = {
     # mode: quantity -> (largest median error, smallest share within 2x)
     "graph": {"area": (1.5, 0.75), "delay": (1.5, 0.70)},
-    "netlist": {"area": (1.5, 0.80)},
+    "netlist": {"area": (1.5, 0.80), "delay": (1.75, 0.70)},
 }
 reference = []
 for line in open(os.path.join(HERE, "reference.tsv")):

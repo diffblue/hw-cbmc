@@ -191,10 +191,17 @@ def main():
     a_and = per_gate(0, ra)
     e_and = per_gate(3, re_)
     l_and = per_gate(4, rl)
+    # The delay per level is the geometric mean of delay / levels over
+    # the combinational designs. Minimising the squared relative error
+    # instead would weigh the designs whose synthesized circuit is much
+    # shallower than the AIG (e.g., comparators, whose carry chain
+    # synthesis restructures) far more than the others. Division and
+    # remainder are left out: they are encoded relationally, and their
+    # levels are those of the circuit that checks the result.
     level_pts = [(lv, gt[n][1]) for n, (a, la, lv) in counts.items()
-                 if n in gt and la == 0 and lv > 0]
-    d_and = sum(l / y for l, y in level_pts) / \
-        sum((l / y) ** 2 for l, y in level_pts)
+                 if n in gt and la == 0 and lv > 0 and
+                 params[n][0] not in ("div", "mod")]
+    d_and = math.exp(np.mean([math.log(y / l) for l, y in level_pts]))
     table["aig_and"] = ("w", [0.0, a_and], "1", [d_and, 0.0], [0.0, e_and],
                         [0.0, l_and])
     report.append(f"{'aig_and':14s} area {a_and:.4g} delay/level {d_and:.4g}"

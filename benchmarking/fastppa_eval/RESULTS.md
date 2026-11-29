@@ -111,7 +111,10 @@ ground-truth flow handle: 60 of E3 and 138 of E1.
 
 - before: the model above, at f4a46365;
 - instance inputs: the inputs of instantiated modules stand for what they
-  are connected to (the ISCAS89 flip-flops are instances).
+  are connected to (the ISCAS89 flip-flops are instances);
+- delay fit: the delay per level of AND gates is the geometric mean of
+  delay / levels on C, without division and remainder (15.2 ps instead of
+  5.5 ps for NanGate45).
 
 | Set | Quantity | Version | bias | median error | p90 error | w2 | Spearman |
 |---|---|---|---|---|---|---|---|
@@ -119,6 +122,20 @@ ground-truth flow handle: 60 of E3 and 138 of E1.
 | | | instance inputs | 0.94 | 1.23x | 1.72x | 95% | 0.98 |
 | E1 | Area | before | 1.04 | 1.34x | 3.06x | 84% | 0.92 |
 | | | instance inputs | 1.25 | 1.33x | 2.26x | 87% | 0.96 |
+| E3 | Delay | before | 0.23 | 4.06x | 12.35x | 3% | 0.85 |
+| | | instance inputs | 0.26 | 3.60x | 10.43x | 3% | 0.84 |
+| | | delay fit | 0.62 | 1.46x | 4.11x | 75% | 0.88 |
+| E1 | Delay | before | 0.27 | 2.60x | 17.73x | 36% | 0.58 |
+| | | instance inputs | 0.32 | 2.46x | 11.34x | 38% | 0.67 |
+| | | delay fit | 0.81 | 1.68x | 7.36x | 62% | 0.65 |
+
+Balancing the AIG before measuring its depth (trees of AND gates and of
+XOR gates, with a delay per level refitted on C) was tried as well. It
+fits C better (median error 1.43x instead of 1.71x), and improves delay
+on E3 (median 1.27x, 82% within 2x), but makes it worse on E1 (median
+1.94x, 52% within 2x), which has more arithmetic: after balancing, the
+fitted delay per level is that of logic rather than of carry chains.
+It is not included.
 
 ## Rocket core (PrimeTime, post-route, NanGate45)
 
