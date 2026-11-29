@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 if_negation1.sv
 --bound 5
 ^\[main\.p0\] not \(if\(main\.c == 0\) nexttime main\.c == 1 else nexttime main\.c == 3\): REFUTED$
@@ -10,10 +10,5 @@ if_negation1.sv
 --
 ^warning: ignoring
 --
-The BMC back-end relies on negation normal form.  trivial_sva turns the
-SVA 'if' into if_exprt, and property_obligations_rec handles if_exprt in
-positive position, but negate_property_node in src/temporal-logic/nnf.cpp
-has no case for ID_if.  A negated 'if' with temporal branches then falls
-through to the state-predicate path and fails with
-"instantiate_word_level got temporal operator sva_ranged_always".
-The dual is: not (if (c) p else q) == if (c) not p else not q.
+The BMC back-end relies on negation normal form.  This checks the
+dual of the SVA 'if': not (if (c) p else q) == if (c) not p else not q.

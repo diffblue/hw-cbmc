@@ -69,6 +69,25 @@ std::optional<exprt> negate_property_node(const exprt &expr)
   {
     return to_not_expr(expr).op();
   }
+  else if(expr.id() == ID_if)
+  {
+    // ¬(c ? a : b) ≡ (c ? ¬a : ¬b)
+    auto &if_expr = to_if_expr(expr);
+    return if_exprt{
+      if_expr.cond(),
+      not_exprt{if_expr.true_case()},
+      not_exprt{if_expr.false_case()},
+      if_expr.type()};
+  }
+  else if(
+    expr.id() == ID_equal && to_equal_expr(expr).lhs().type().id() == ID_bool)
+  {
+    // ¬(a ↔ b) ≡ (a ∧ ¬b) ∨ (¬a ∧ b)
+    auto &equal = to_equal_expr(expr);
+    return or_exprt{
+      and_exprt{equal.lhs(), not_exprt{equal.rhs()}},
+      and_exprt{not_exprt{equal.lhs()}, equal.rhs()}};
+  }
   else if(expr.id() == ID_sva_always)
   {
     // not always p --> s_eventually not p
@@ -93,12 +112,40 @@ std::optional<exprt> negate_property_node(const exprt &expr)
     // not s_eventually p --> always not p
     return sva_always_exprt{not_exprt{to_sva_s_eventually_expr(expr).op()}};
   }
+  else if(expr.id() == ID_sva_ranged_s_eventually)
+  {
+    // not s_eventually [x:y] p --> always [x:y] not p
+    auto &s_eventually = to_sva_ranged_s_eventually_expr(expr);
+    return sva_ranged_always_exprt{
+      s_eventually.from(), s_eventually.to(), not_exprt{s_eventually.op()}};
+  }
   else if(expr.id() == ID_sva_eventually)
   {
     // not eventually[i:j] p --> s_always[i:j] not p
     auto &eventually = to_sva_eventually_expr(expr);
     return sva_s_always_exprt{
       eventually.from(), eventually.to(), not_exprt{eventually.op()}};
+  }
+  else if(
+    expr.id() == ID_sva_accept_on || expr.id() == ID_sva_reject_on ||
+    expr.id() == ID_sva_sync_accept_on || expr.id() == ID_sva_sync_reject_on)
+  {
+    // 1800 2017 16.12.14
+    // not accept_on(c) p --> reject_on(c) not p
+    // not reject_on(c) p --> accept_on(c) not p
+    // and the same for the sync_ variants
+    auto &abort = to_sva_abort_expr(expr);
+    irep_idt dual_id;
+    if(expr.id() == ID_sva_accept_on)
+      dual_id = ID_sva_reject_on;
+    else if(expr.id() == ID_sva_reject_on)
+      dual_id = ID_sva_accept_on;
+    else if(expr.id() == ID_sva_sync_accept_on)
+      dual_id = ID_sva_sync_reject_on;
+    else
+      dual_id = ID_sva_sync_accept_on;
+    return sva_abort_exprt{
+      dual_id, abort.condition(), not_exprt{abort.property()}};
   }
   else if(expr.id() == ID_sva_until)
   {
