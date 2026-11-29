@@ -85,6 +85,13 @@ A declaration hides a homograph in an outer region, whatever its kind;
 a second declaration in the same region is an error. Enumeration
 literals may be overloaded; the type of an overloaded literal is
 determined by the context. Statement labels are declarations.
+Object aliases (IEEE 1076-2008 6.6.2) are declarations whose value is
+the type-checked aliased name; a use of the alias, as an expression or
+as an assignment target, is a use of the object. When the subtype
+indication of the alias gives a different index range, the aliased
+name is wrapped in a `vhdl_alias_exprt` (a typecast) with the subtype
+of the alias, so that the alias is indexed with its own range while
+the object keeps its range. Type aliases (6.6.3) are type declarations.
 
 Objects become symbols named `vhdl::<entity>.<name>`, and
 `vhdl::<entity>.<process>.<name>` for process variables, which are
