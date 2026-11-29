@@ -1,0 +1,9 @@
+CORE
+to_x01_package.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file to_x01_package\.vhd line 8 column 14: `to_x01' is not declared; it is in package std_logic_1164$
+^CONVERSION ERROR$
+--
+^warning: ignoring

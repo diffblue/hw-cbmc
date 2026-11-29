@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 std_logic_subtypes1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ std_logic_subtypes1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-The subtypes X01, X01Z, UX01, UX01Z of std_logic_1164 are unknown types.

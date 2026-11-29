@@ -311,6 +311,25 @@ SCENARIO("VHDL types")
     REQUIRE(cool == color);
   }
 
+  GIVEN("The subtypes of std_ulogic of IEEE 1164")
+  {
+    auto x01 = vhdl_std_ulogic_subtype("x01");
+    REQUIRE(x01.name() == "x01");
+    REQUIRE(x01.base_name() == "std_ulogic");
+    REQUIRE(x01.elements().size() == 9);
+    REQUIRE(x01.has_range());
+    REQUIRE(x01.range_to_string() == "'X' to '1'");
+    REQUIRE(x01.in_range(*x01.position("'0'")));
+    REQUIRE(!x01.in_range(*x01.position("'Z'")));
+    REQUIRE(vhdl_types_compatible(x01, vhdl_std_logic_type()));
+    REQUIRE(is_vhdl_scalar_bit_type(x01));
+
+    REQUIRE(vhdl_std_ulogic_subtype("x01z").range_to_string() == "'X' to 'Z'");
+    REQUIRE(vhdl_std_ulogic_subtype("ux01").range_to_string() == "'U' to '1'");
+    REQUIRE(vhdl_std_ulogic_subtype("ux01z").range_to_string() == "'U' to 'Z'");
+    REQUIRE(vhdl_std_ulogic_subtype("ux01z").range().length() == 5);
+  }
+
   GIVEN("Universal types")
   {
     REQUIRE(is_vhdl_universal_type(typet{ID_natural}));
