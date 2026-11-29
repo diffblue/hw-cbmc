@@ -1,0 +1,8 @@
+CORE
+percent_string_quote87.vhd
+--1076-1987 --show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file percent_string_quote87\.vhd line 6 column 36: syntax error before `"'$
+--
+^warning: ignoring

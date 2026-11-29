@@ -1,0 +1,8 @@
+CORE
+replacement_characters87.vhd
+--1076-2008 --show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file replacement_characters87\.vhd line 10 column 36: syntax error before `:'$
+--
+^warning: ignoring

@@ -1,0 +1,9 @@
+CORE
+replacement_characters87_exponent.vhd
+--1076-1987 --show-parse
+^EXIT=0$
+^SIGNAL=0$
+^ENTITY replacement_characters87_exponent$
+--
+^warning: ignoring
+^syntax error

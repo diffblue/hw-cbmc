@@ -1,0 +1,10 @@
+CORE
+replacement_characters87.vhd
+--1076-1987 --show-parse
+^EXIT=0$
+^SIGNAL=0$
+^ENTITY replacement_characters87$
+^ARCHITECTURE rtl OF replacement_characters87$
+--
+^warning: ignoring
+^syntax error
