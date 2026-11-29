@@ -1,0 +1,9 @@
+CORE
+alias_assign_input.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file alias_assign_input\.vhd line 9 column 7: cannot assign to input port `v'$
+^CONVERSION ERROR$
+--
+^warning: ignoring

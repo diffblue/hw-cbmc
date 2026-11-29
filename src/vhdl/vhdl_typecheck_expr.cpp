@@ -169,6 +169,11 @@ exprt vhdl_typecheckt::typecheck_symbol(symbol_exprt symbol_expr)
     result = declaration->value;
     break;
 
+  case declarationt::ALIAS:
+    // IEEE 1076-2008 6.6.2: an object alias denotes the object
+    result = declaration->value;
+    break;
+
   case declarationt::OBJECT:
   {
     // signals, ports, variables

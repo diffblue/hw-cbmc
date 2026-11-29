@@ -1,0 +1,9 @@
+CORE
+alias_nonstatic.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file alias_nonstatic\.vhd line 8 column 21: the name in an alias declaration must be a static name$
+^CONVERSION ERROR$
+--
+^warning: ignoring

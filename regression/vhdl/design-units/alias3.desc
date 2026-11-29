@@ -1,0 +1,15 @@
+KNOWNBUG
+alias3.vhd
+--bound 0
+^EXIT=0$
+^SIGNAL=0$
+^\[alias3\.p1\] .* PROVED up to bound 0$
+^\[alias3\.p2\] .* PROVED up to bound 0$
+^\[alias3\.p3\] .* PROVED up to bound 0$
+^\[alias3\.p4\] .* PROVED up to bound 0$
+^\[alias3\.p5\] .* PROVED up to bound 0$
+^\[alias3\.p6\] .* PROVED up to bound 0$
+--
+^warning: ignoring
+--
+Needs the synthesis of #2445.

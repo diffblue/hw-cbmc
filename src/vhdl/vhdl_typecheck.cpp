@@ -325,12 +325,174 @@ void vhdl_typecheckt::typecheck_declaration(const irept &decl_irep)
   }
   else if(decl.id() == ID_alias)
   {
-    throw errort{}.with_location(source_location)
-      << "alias declarations are not supported yet";
+    typecheck_alias_declaration(to_vhdl_alias_declaration(decl));
   }
   else
     throw errort{}.with_location(source_location)
       << "unexpected declaration: " << decl.id();
+}
+
+bool vhdl_typecheckt::is_static_name(const exprt &expr) const
+{
+  // IEEE 1076-2008 8.1: a name is static if it denotes an object and
+  // every index of an indexed name is a static expression. The ranges
+  // of slices are static already, and so are selected names.
+  for(const exprt *e = &expr;;)
+  {
+    if(e->id() == ID_index)
+    {
+      auto &index = to_binary_expr(*e);
+      if(!constant_value(index.rhs()).has_value())
+        return false;
+      e = &index.lhs();
+    }
+    else if(e->id() == ID_vhdl_slice)
+      e = &to_vhdl_slice_expr(*e).prefix();
+    else if(e->id() == ID_member)
+      e = &to_vhdl_member_expr(*e).compound();
+    else if(is_vhdl_alias_expr(*e))
+      e = &to_vhdl_alias_expr(*e).object();
+    else
+      return true;
+  }
+}
+
+/// IEEE 1076-2008 6.6: an alias declaration. An object alias (6.6.2)
+/// denotes an object, or a static part of one; the alias is a
+/// declaration whose value is the type-checked aliased name, so that
+/// the uses of the alias, as expression or as assignment target, are
+/// uses of the object. A non-object alias of a type (6.6.3) is a
+/// declaration of the same type.
+void vhdl_typecheckt::typecheck_alias_declaration(
+  const vhdl_alias_declarationt &decl)
+{
+  auto &name = decl.name();
+  auto base_name = name.get_identifier();
+  auto &aliased_name = decl.aliased_name();
+  auto &subtype_indication = decl.subtype_indication();
+
+  // IEEE 1076-2008 6.6.1: the subprogram and enumeration literal
+  // aliases carry a signature; the grammar does not accept these.
+
+  // the root of the aliased name, which determines the kind of alias
+  const exprt *root = &aliased_name;
+  while(true)
+  {
+    if(root->id() == ID_vhdl_indexed)
+      root = &to_vhdl_indexed_expr(*root).prefix();
+    else if(root->id() == ID_vhdl_slice)
+      root = &to_vhdl_slice_expr(*root).prefix();
+    else if(root->id() == ID_member)
+      root = &to_member_expr(*root).compound();
+    else
+      break;
+  }
+
+  if(root->id() != ID_symbol)
+    throw errort{}.with_location(aliased_name.source_location())
+      << "the name in an alias declaration must denote an object or a type";
+
+  auto root_identifier = to_symbol_expr(*root).get_identifier();
+  auto root_declaration = lookup(to_lower(root_identifier));
+
+  if(!root_declaration.has_value())
+    throw errort{}.with_location(root->source_location())
+      << "`" << root_identifier << "' is not declared";
+
+  switch(root_declaration->kind)
+  {
+  case declarationt::TYPE:
+  {
+    // IEEE 1076-2008 6.6.3: a non-object alias of a type; the name is
+    // a type mark, and there is no subtype indication
+    if(root != &aliased_name)
+      throw errort{}.with_location(aliased_name.source_location())
+        << "the name in an alias declaration of a type must be a type mark";
+
+    if(subtype_indication.is_not_nil())
+      throw errort{}.with_location(name.source_location())
+        << "an alias of a type cannot have a subtype indication";
+
+    declarationt declaration;
+    declaration.kind = declarationt::TYPE;
+    declaration.type = root_declaration->type;
+    declare(base_name, std::move(declaration), name.source_location());
+    return;
+  }
+
+  case declarationt::LITERALS:
+    throw errort{}.with_location(aliased_name.source_location())
+      << "aliases of enumeration literals are not supported yet";
+
+  case declarationt::LABEL:
+    throw errort{}.with_location(root->source_location())
+      << "`" << root_identifier << "' is a label";
+
+  case declarationt::OBJECT:
+  case declarationt::CONSTANT:
+  case declarationt::ALIAS:
+    break;
+  }
+
+  // IEEE 1076-2008 6.6.2: an object alias
+  auto object = typecheck_expr(aliased_name);
+
+  // 6.6.2 b): the name must be a static name
+  if(!is_static_name(object))
+    throw errort{}.with_location(aliased_name.source_location())
+      << "the name in an alias declaration must be a static name";
+
+  if(subtype_indication.is_not_nil())
+  {
+    auto alias_type = typecheck_subtype_indication(subtype_indication);
+
+    // 6.6.2 c): the base types must agree
+    if(!vhdl_types_compatible(alias_type, object.type()))
+      throw errort{}.with_location(name.source_location())
+        << "the subtype of alias `" << base_name << "' is `"
+        << vhdl_type_to_string(alias_type) << "', but the aliased name is `"
+        << vhdl_type_to_string(object.type()) << "'";
+
+    // 6.6.2: with a constrained array subtype, the alias denotes the
+    // object as if it were of that subtype, as in a type conversion
+    // (9.3.6): the numbers of elements must match, and the elements are
+    // matched left to right. With an unconstrained array subtype, or a
+    // scalar subtype, the alias has the subtype of the object; the range
+    // check for scalar subtypes is a run-time check, which is not done.
+    if(
+      alias_type.id() == ID_vhdl_array &&
+      to_vhdl_array_type(alias_type).is_constrained())
+    {
+      auto &alias_array_type = to_vhdl_array_type(alias_type);
+      auto &object_array_type = to_vhdl_array_type(object.type());
+
+      if(alias_array_type.length() != object_array_type.length())
+        throw errort{}.with_location(name.source_location())
+          << "alias `" << base_name << "' has " << alias_array_type.length()
+          << " elements, but the aliased name has "
+          << object_array_type.length();
+
+      auto alias_range = alias_array_type.range();
+      auto object_range = object_array_type.range();
+
+      // The aliased name keeps its own range; the view with the range of
+      // the alias is a vhdl_alias_exprt. The lowering drops it.
+      if(
+        alias_range.left != object_range.left ||
+        alias_range.right != object_range.right ||
+        alias_range.direction != object_range.direction)
+      {
+        auto source_location = object.source_location();
+        object = vhdl_alias_exprt{std::move(object), std::move(alias_type)};
+        object.add_source_location() = source_location;
+      }
+    }
+  }
+
+  declarationt declaration;
+  declaration.kind = declarationt::ALIAS;
+  declaration.value = std::move(object);
+  declare(base_name, std::move(declaration), name.source_location());
 }
 
 void vhdl_typecheckt::typecheck_object_declaration(
@@ -640,10 +802,11 @@ codet vhdl_typecheckt::typecheck_assign(exprt assignment, bool is_signal)
   auto target = typecheck_expr(binary.lhs());
 
   // the target must be an object of the right class
-  // the object is operand 0 of these
+  // the object is operand 0 of these; an alias (IEEE 1076-2008 6.6.2)
+  // denotes the object
   exprt base = target;
   while(base.id() == ID_index || base.id() == ID_vhdl_slice ||
-        base.id() == ID_member)
+        base.id() == ID_member || is_vhdl_alias_expr(base))
     base = base.operands().front();
 
   if(base.id() != ID_symbol)
@@ -1173,14 +1336,14 @@ void vhdl_typecheckt::typecheck_architecture(
   new_symbol->value.add(ID_body) = std::move(body);
 }
 
-/// We only support constants, types and subtypes in packages.
+/// We only support constants, types, subtypes and aliases in packages.
 void vhdl_typecheckt::typecheck_package(const vhdl_parse_treet::itemt &package)
 {
   for(auto &d : package.declarations().get_sub())
   {
     if(
       d.id() == ID_constant || d.id() == ID_vhdl_type_decl ||
-      d.id() == ID_vhdl_subtype_decl)
+      d.id() == ID_vhdl_subtype_decl || d.id() == ID_alias)
     {
       typecheck_declaration(d);
     }

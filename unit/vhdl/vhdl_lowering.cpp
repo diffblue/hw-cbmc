@@ -242,6 +242,30 @@ SCENARIO("VHDL lowering of expressions")
       from_integer(3, signedbv_typet{32}));
   }
 
+  GIVEN("An object alias with a different index range (IEEE 1076-2008 6.6.2)")
+  {
+    // alias rev : std_logic_vector(0 to 3) is v; rev(0) is v(3)
+    auto rev_type =
+      vhdl_vector_type("std_logic_vector", {0, 3, vhdl_directiont::TO});
+    vhdl_alias_exprt rev{v, rev_type};
+    REQUIRE(is_vhdl_alias_expr(rev));
+
+    // the typecast is dropped; the CBMC types agree
+    REQUIRE(vhdl_lowering(rev) == vhdl_lowering(v));
+
+    binary_exprt index{
+      rev,
+      ID_index,
+      vhdl_integer_constant(0, vhdl_integer_type()),
+      vhdl_std_logic_type()};
+    auto lowered = vhdl_lowering(index);
+    REQUIRE(lowered.id() == ID_extractbit);
+    REQUIRE(
+      to_extractbit_expr(lowered).index() ==
+      from_integer(3, signedbv_typet{32}));
+    REQUIRE(to_extractbit_expr(lowered).src() == vhdl_lowering(v));
+  }
+
   GIVEN("Relational operators")
   {
     // the predefined operators on arrays are lexicographic
