@@ -1,0 +1,13 @@
+CORE
+extended_identifier1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::extended_identifier1$
+^  vhdl::extended_identifier1\.\\Count\\$
+^  vhdl::extended_identifier1\.count$
+^  vhdl::extended_identifier1\.\\count\\$
+^  vhdl::extended_identifier1\.\\a\\b\\$
+--
+^warning: ignoring
+^CONVERSION ERROR
