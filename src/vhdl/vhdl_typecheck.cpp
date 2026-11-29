@@ -193,8 +193,7 @@ void vhdl_typecheckt::collect_use_clauses()
           packages_used.insert(
             to_lower(to_member_expr(package).get_component_name()));
         else if(package.id() == ID_symbol)
-          packages_used.insert(
-            to_lower(to_symbol_expr(package).get_identifier()));
+          packages_used.insert(to_lower(to_symbol_expr(package).identifier()));
       }
 }
 
@@ -241,7 +240,7 @@ void vhdl_typecheckt::typecheck_interface_list(
     {
       auto &declarator =
         to_symbol_expr(static_cast<const exprt &>(declarator_irep));
-      auto base_name = declarator.get_identifier();
+      auto base_name = declarator.identifier();
       auto &source_location = declarator.source_location();
 
       if(is_generic)
@@ -358,7 +357,7 @@ void vhdl_typecheckt::typecheck_object_declaration(
   {
     auto &declarator =
       to_symbol_expr(static_cast<const exprt &>(declarator_irep));
-    auto base_name = declarator.get_identifier();
+    auto base_name = declarator.identifier();
     auto &source_location = declarator.source_location();
 
     if(decl.id() == ID_constant)
@@ -384,7 +383,7 @@ void vhdl_typecheckt::typecheck_type_declaration(
   const vhdl_type_declarationt &decl)
 {
   auto &name = decl.name();
-  auto base_name = name.get_identifier();
+  auto base_name = name.identifier();
   auto lower_case_name = to_lower(base_name);
 
   auto type = typecheck_type(decl.definition());
@@ -426,7 +425,7 @@ void vhdl_typecheckt::typecheck_subtype_declaration(
   const vhdl_type_declarationt &decl)
 {
   auto &name = decl.name();
-  auto base_name = name.get_identifier();
+  auto base_name = name.identifier();
 
   auto type = typecheck_subtype_indication(decl.definition());
   static_cast<vhdl_typet &>(type).set_name(to_lower(base_name));
@@ -1023,8 +1022,7 @@ codet vhdl_typecheckt::typecheck_for(exprt expr)
 
   // The loop is unrolled; the loop variable is a constant in each copy.
   auto range = typecheck_range(for_statement.range());
-  auto lower_case_name =
-    to_lower(for_statement.loop_variable().get_identifier());
+  auto lower_case_name = to_lower(for_statement.loop_variable().identifier());
 
   if(range.length() > 10000)
     throw errort{}.with_location(for_statement.source_location())

@@ -143,7 +143,7 @@ exprt vhdl_typecheckt::typecheck_expr_rec(exprt expr)
 
 exprt vhdl_typecheckt::typecheck_symbol(symbol_exprt symbol_expr)
 {
-  irep_idt identifier = symbol_expr.get_identifier();
+  irep_idt identifier = symbol_expr.identifier();
   auto declaration = lookup(to_lower(identifier));
 
   if(!declaration.has_value())
@@ -227,8 +227,7 @@ exprt vhdl_typecheckt::typecheck_indexed(exprt expr)
 
   if(prefix.id() == ID_symbol)
   {
-    irep_idt lower_case_name =
-      to_lower(to_symbol_expr(prefix).get_identifier());
+    irep_idt lower_case_name = to_lower(to_symbol_expr(prefix).identifier());
     auto declaration = lookup(lower_case_name);
 
     if(declaration.has_value() && declaration->kind == declarationt::TYPE)
@@ -247,8 +246,7 @@ exprt vhdl_typecheckt::typecheck_indexed(exprt expr)
     {
       if(!is_known_function(lower_case_name))
         throw errort{}.with_location(prefix.source_location())
-          << "`" << to_symbol_expr(prefix).get_identifier()
-          << "' is not declared";
+          << "`" << to_symbol_expr(prefix).identifier() << "' is not declared";
 
       return typecheck_function_call(
         lower_case_name, std::move(arguments), expr.source_location());
@@ -350,7 +348,7 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
   std::optional<exprt> prefix_expr;
 
   if(prefix.id() == ID_symbol)
-    type = lookup_type(to_lower(to_symbol_expr(prefix).get_identifier()));
+    type = lookup_type(to_lower(to_symbol_expr(prefix).identifier()));
 
   if(!type.has_value())
   {
@@ -1154,7 +1152,7 @@ exprt vhdl_typecheckt::typecheck_aggregate(exprt expr, const typet &type)
 
             named = true;
 
-            auto name = to_lower(to_symbol_expr(choice).get_identifier());
+            auto name = to_lower(to_symbol_expr(choice).identifier());
             bool found = false;
 
             for(std::size_t c = 0; c < components.size(); c++)

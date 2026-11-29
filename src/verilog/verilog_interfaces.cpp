@@ -182,7 +182,7 @@ static exprt::operandst interface_array_elements(const symbol_exprt &array)
   {
     auto index = array_type.increasing() ? offset + i : offset + size - 1 - i;
     result.push_back(symbol_exprt{
-      id2string(array.get_identifier()) + '[' + integer2string(index) + ']',
+      id2string(array.identifier()) + '[' + integer2string(index) + ']',
       array_type.element_type()});
   }
 
@@ -354,7 +354,7 @@ void verilog_typecheckt::interface_members(
         interface_array_elements(symbol_exprt{identifier, type}))
     {
       interface_members(
-        to_symbol_expr(element).get_identifier(), element.type(), dest);
+        to_symbol_expr(element).identifier(), element.type(), dest);
     }
 
     return;
@@ -461,7 +461,7 @@ void verilog_typecheckt::connect_interface_members(
   {
     auto &named_connection = to_verilog_named_port_connection(connection);
     auto &port = to_symbol_expr(named_connection.port());
-    auto members_it = members.find(port.get_identifier());
+    auto members_it = members.find(port.identifier());
 
     if(members_it != members.end() && named_connection.value().is_not_nil())
     {
@@ -524,8 +524,8 @@ void verilog_typecheckt::connect_interface_members(
 
   // The members of the port are those of its interface, and the actual
   // is an instance of the same interface, with the same members.
-  auto prefix = id2string(port.get_identifier()) + '.';
-  auto &actual_identifier = id2string(to_symbol_expr(actual).get_identifier());
+  auto prefix = id2string(port.identifier()) + '.';
+  auto &actual_identifier = id2string(to_symbol_expr(actual).identifier());
 
   for(auto member : members)
   {

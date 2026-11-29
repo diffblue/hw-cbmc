@@ -289,7 +289,7 @@ protected:
   {
     if(lhs.id() == ID_symbol)
     {
-      auto &identifier = to_symbol_expr(lhs).get_identifier();
+      auto &identifier = to_symbol_expr(lhs).identifier();
       if(!identifier.starts_with(id2string(instance_identifier) + '.'))
         rtl.forced.insert(identifier);
     }
@@ -1076,7 +1076,7 @@ exprt verilog_rtl_buildert::read_lhs(exprt expr, statet &state, bool blocking)
     const auto &value_map = blocking ? state.blocking_values : state.values;
 
     return composed_value(
-      slice_values_of(value_map, symbol_expr.get_identifier()), symbol_expr);
+      slice_values_of(value_map, symbol_expr.identifier()), symbol_expr);
   }
 
   // an lvalue-shaped expression: the first operand is the base
@@ -1684,7 +1684,7 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
 
     // Elaboration-time constants, e.g. parameters, are substituted.
     const symbolt *symbol;
-    if(!ns.lookup(symbol_expr.get_identifier(), symbol))
+    if(!ns.lookup(symbol_expr.identifier(), symbol))
     {
       if(symbol->is_macro && symbol->value.is_not_nil())
       {
@@ -1693,7 +1693,7 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
       }
     }
 
-    auto value_it = state.blocking_values.find(symbol_expr.get_identifier());
+    auto value_it = state.blocking_values.find(symbol_expr.identifier());
 
     if(value_it != state.blocking_values.end())
     {
@@ -1742,7 +1742,7 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
     if(read_opt.has_value())
     {
       auto &symbol = read_opt->symbol;
-      auto value_it = state.blocking_values.find(symbol.get_identifier());
+      auto value_it = state.blocking_values.find(symbol.identifier());
 
       if(value_it != state.blocking_values.end())
       {
@@ -1938,7 +1938,7 @@ exprt verilog_rtl_buildert::expand_function_call(
   statet &state)
 {
   auto &function = to_symbol_expr(call.function());
-  const symbolt &symbol = ns.lookup(function.get_identifier());
+  const symbolt &symbol = ns.lookup(function.identifier());
 
   if(symbol.type.id() != ID_code)
   {
@@ -2442,7 +2442,7 @@ void verilog_rtl_buildert::record_assignment(
   bool blocking,
   bool direct_slice)
 {
-  auto &identifier = symbol.get_identifier();
+  auto &identifier = symbol.identifier();
 
   if(blocking)
   {
@@ -3527,7 +3527,7 @@ void verilog_rtl_buildert::build_function_call(
   }
 
   auto &function = to_symbol_expr(call.function());
-  const symbolt &symbol = ns.lookup(function.get_identifier());
+  const symbolt &symbol = ns.lookup(function.identifier());
 
   if(symbol.type.id() != ID_code)
   {
@@ -3866,7 +3866,7 @@ void verilog_rtl_buildert::build_statement(
       for(auto &declarator : decl.declarators())
       {
         auto lhs = declarator.symbol_expr();
-        record_variable(lhs.get_identifier());
+        record_variable(lhs.identifier());
 
         // A static variable declared inside a procedural block with an
         // initializer yields an initial value, exactly like a
@@ -3881,7 +3881,7 @@ void verilog_rtl_buildert::build_statement(
 
           statet init_state;
           write_slice(
-            rtl.initial_values[lhs.get_identifier()],
+            rtl.initial_values[lhs.identifier()],
             whole_slice(lhs),
             substitute(declarator.value(), init_state));
         }
@@ -4130,7 +4130,7 @@ void verilog_rtl_buildert::collect_reads(
     // hence the only symbol that is read is the base symbol.
     if(read_opt.has_value())
     {
-      if(read_opt->symbol.get_identifier() == identifier)
+      if(read_opt->symbol.identifier() == identifier)
       {
         // clip to the width of the identifier
         auto lower = std::max(read_opt->slice.lower, whole.lower);
@@ -4146,7 +4146,7 @@ void verilog_rtl_buildert::collect_reads(
   // Unresolved: any read of the identifier reads all of its bits.
   if(expr.id() == ID_symbol)
   {
-    if(to_symbol_expr(expr).get_identifier() == identifier)
+    if(to_symbol_expr(expr).identifier() == identifier)
       dest.push_back(whole);
     return;
   }
@@ -4334,7 +4334,7 @@ void verilog_rtl_buildert::build_module_item_decl(
       DATA_INVARIANT(declarator.id() == ID_declarator, "must have declarator");
 
       auto lhs = declarator.symbol_expr();
-      const symbolt &symbol = ns.lookup(lhs.get_identifier());
+      const symbolt &symbol = ns.lookup(lhs.identifier());
 
       if(!symbol.is_lvalue)
       {
@@ -4350,7 +4350,7 @@ void verilog_rtl_buildert::build_module_item_decl(
   {
     DATA_INVARIANT(declarator.id() == ID_declarator, "must have declarator");
 
-    record_variable(declarator.symbol_expr().get_identifier());
+    record_variable(declarator.symbol_expr().identifier());
 
     if(declarator.has_value())
     {
@@ -4360,7 +4360,7 @@ void verilog_rtl_buildert::build_module_item_decl(
       if(lhs.type().id() == ID_verilog_realtime)
         continue;
 
-      const symbolt &symbol = ns.lookup(lhs.get_identifier());
+      const symbolt &symbol = ns.lookup(lhs.identifier());
 
       if(!symbol.is_lvalue)
       {
@@ -4374,7 +4374,7 @@ void verilog_rtl_buildert::build_module_item_decl(
         // a variable declaration with a value yields an initial value
         statet state;
         write_slice(
-          rtl.initial_values[lhs.get_identifier()],
+          rtl.initial_values[lhs.identifier()],
           whole_slice(lhs),
           substitute(declarator.value(), state));
       }
@@ -4498,7 +4498,7 @@ void verilog_rtl_buildert::build_port_connection(
   if(port.ref() && value.id() == ID_symbol)
   {
     interface_port_connections.emplace_back(
-      port.identifier(), to_symbol_expr(value).get_identifier());
+      port.identifier(), to_symbol_expr(value).identifier());
   }
 
   // Much like

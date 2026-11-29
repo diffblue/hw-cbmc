@@ -65,7 +65,7 @@ void add_next_timeframe(
     struct_type.components();
 
   symbol_exprt struct_symbol_expr{struct_type};
-  struct_symbol_expr.set_identifier(struct_symbol.name);
+  struct_symbol_expr.identifier(struct_symbol.name);
 
   for(struct_typet::componentst::const_iterator
       c_it=components.begin();
