@@ -1,0 +1,9 @@
+CORE
+type_conversion_string.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file type_conversion_string\.vhd line 11 column \d+: cannot determine the type of the operand of the type conversion to bit_vector; use a qualified expression$
+^CONVERSION ERROR$
+--
+^warning: ignoring
