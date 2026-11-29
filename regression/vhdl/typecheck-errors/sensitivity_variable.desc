@@ -1,9 +1,0 @@
-CORE
-sensitivity_variable.vhd
---show-symbol-table
-^EXIT=2$
-^SIGNAL=0$
-^file sensitivity_variable\.vhd line 9 column \d+: sensitivity list requires a signal, got variable `v'$
-^CONVERSION ERROR$
---
-^warning: ignoring

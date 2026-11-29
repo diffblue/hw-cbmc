@@ -648,6 +648,12 @@ public:
   {
     return get(ID_class);
   }
+
+  /// IEEE 1076-2008 6.4.2.4: variable declarations may be shared
+  bool is_shared() const
+  {
+    return get_bool(ID_vhdl_shared);
+  }
 };
 
 inline const vhdl_object_declarationt &
