@@ -1,0 +1,9 @@
+CORE
+subtype_attribute_type.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file subtype_attribute_type\.vhd line 7 column 21: 'subtype requires an object as prefix, but `integer' is a type$
+^CONVERSION ERROR$
+--
+^warning: ignoring
