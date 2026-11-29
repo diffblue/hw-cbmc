@@ -92,6 +92,9 @@ public:
   /// Throws ebmc_errort if \p kind is not in the table.
   const cost_functiont &operator()(const std::string &kind) const;
 
+  /// False if the table gives no leakage, as for the derived tables.
+  bool has_leakage() const;
+
 protected:
   std::map<std::string, cost_functiont> table;
 };

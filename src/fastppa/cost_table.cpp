@@ -142,12 +142,12 @@ const builtin_tablet builtin_tables[] = {
   },
   {
     "90nm",
-    "derived from nangate45 with DeepScaleTool factors",
+    "derived (area interpolated, delays scaled; no leakage)",
 #include "cost_table_90nm.inc"
   },
   {
     "65nm",
-    "derived from nangate45 with DeepScaleTool factors",
+    "derived (area interpolated, delays scaled; no leakage)",
 #include "cost_table_65nm.inc"
   },
   {
@@ -157,12 +157,12 @@ const builtin_tablet builtin_tables[] = {
   },
   {
     "28nm",
-    "derived from nangate45 with DeepScaleTool factors",
+    "derived (area interpolated, delays scaled; no leakage)",
 #include "cost_table_28nm.inc"
   },
   {
     "14nm",
-    "derived from nangate45 with DeepScaleTool factors",
+    "derived (area interpolated, delays scaled; no leakage)",
 #include "cost_table_14nm.inc"
   },
   {
@@ -172,12 +172,12 @@ const builtin_tablet builtin_tables[] = {
   },
   {
     "5nm",
-    "derived from asap7 with TSMC's N7 to N5 figures",
+    "derived from asap7 with TSMC's N7 to N5 figures; no leakage",
 #include "cost_table_5nm.inc"
   },
   {
     "3nm",
-    "derived from asap7 with TSMC's N7 to N3 figures",
+    "derived from asap7 with TSMC's N7 to N3 figures; no leakage",
 #include "cost_table_3nm.inc"
   },
   {
@@ -233,4 +233,13 @@ const cost_functiont &cost_tablet::operator()(const std::string &kind) const
   if(it == table.end())
     throw ebmc_errort{} << "cost table has no entry for " << kind;
   return it->second;
+}
+
+bool cost_tablet::has_leakage() const
+{
+  return std::any_of(
+    table.begin(),
+    table.end(),
+    [](const auto &entry)
+    { return entry.second.l0 != 0 || entry.second.l1 != 0; });
 }
