@@ -1,0 +1,9 @@
+CORE
+case_real.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file case_real\.vhd line 11 column 10: case selector must be of a discrete type or a one-dimensional character array type, got real$
+^CONVERSION ERROR$
+--
+^warning: ignoring

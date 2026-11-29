@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 real1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ real1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-The type real is not supported by the type checker.

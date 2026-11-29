@@ -11,6 +11,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>
+#include <util/ieee_float.h>
 #include <util/lispexpr.h>
 #include <util/lispirep.h>
 #include <util/std_expr.h>
@@ -583,6 +584,10 @@ expr2vhdlt::convert_constant(const constant_exprt &src, unsigned &precedence)
   }
   else if(type.id() == ID_integer || type.id() == ID_natural)
     dest = value;
+  else if(type.id() == ID_real || type.id() == ID_vhdl_real)
+    dest = value;
+  else if(type.id() == ID_floatbv)
+    dest = ieee_float_valuet{src}.to_ansi_c_string();
   else if(type.id() == ID_char)
   {
     dest = '\'' + value + '\'';
@@ -852,7 +857,9 @@ std::string expr2vhdlt::convert(const typet &type)
   }
   else if(type.id() == ID_integer)
     return "integer";
-  else if(type.id() == ID_real)
+  else if(type.id() == ID_real || type.id() == ID_vhdl_real)
+    return "real";
+  else if(type.id() == ID_floatbv)
     return "real";
 
   return "IREP(" + type.pretty() + ")";

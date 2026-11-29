@@ -14,6 +14,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/floatbv_expr.h>
+#include <util/ieee_float.h>
 #include <util/mathematical_expr.h>
 #include <util/namespace.h>
 #include <util/simplify_expr.h>
@@ -55,6 +57,11 @@ typet vhdl_lowering(const typet &type)
   else if(type.id() == ID_vhdl_integer)
   {
     return signedbv_typet{32};
+  }
+  else if(type.id() == ID_vhdl_real)
+  {
+    // IEEE 754 double precision
+    return vhdl_real_spec().to_type();
   }
   else if(type.id() == ID_vhdl_array)
   {
@@ -502,6 +509,8 @@ exprt vhdl_lowering(exprt expr)
     else if(vhdl_type.id() == ID_vhdl_integer)
       return from_integer(
         vhdl_integer_value(to_constant_expr(vhdl_expr)), lowered_type);
+    else if(vhdl_type.id() == ID_vhdl_real)
+      return vhdl_real_value(to_constant_expr(vhdl_expr)).to_expr();
     else
       return expr;
   }
@@ -602,6 +611,37 @@ exprt vhdl_lowering(exprt expr)
       return with_exprt{
         with.old(), array_position(where, range), with.new_value()};
   }
+  else if(
+    id == ID_typecast && (vhdl_type.id() == ID_vhdl_real ||
+                          vhdl_operand_type(0).id() == ID_vhdl_real))
+  {
+    // IEEE 1076-2008 9.3.6: the conversions between the abstract
+    // numeric types
+    auto &op = to_typecast_expr(expr).op();
+
+    if(op.type() == lowered_type)
+      return op; // between subtypes of real
+    else if(vhdl_type.id() == ID_vhdl_real)
+    {
+      // integer to real, rounded to nearest, ties to even
+      return floatbv_typecast_exprt{
+        op,
+        ieee_floatt::rounding_mode_expr(ieee_floatt::ROUND_TO_EVEN),
+        lowered_type};
+    }
+    else
+    {
+      // real to integer: rounded to the nearest integer, ties away from
+      // zero (the LRM leaves the direction of ties open); the integral
+      // value is then converted exactly
+      exprt rounded = floatbv_round_to_integral_exprt{
+        op, ieee_floatt::rounding_mode_expr(ieee_floatt::ROUND_TO_AWAY)};
+      return floatbv_typecast_exprt{
+        std::move(rounded),
+        ieee_floatt::rounding_mode_expr(ieee_floatt::ROUND_TO_ZERO),
+        lowered_type};
+    }
+  }
   else if(id == ID_typecast)
   {
     // type conversions, to_integer, to_unsigned, ??, and the
@@ -665,6 +705,23 @@ exprt vhdl_lowering(exprt expr)
   else if(id == ID_not && vhdl_type.id() == ID_vhdl_enumeration)
   {
     return not_exprt{to_unary_expr(expr).op()};
+  }
+  else if(
+    (id == ID_equal || id == ID_notequal || id == ID_lt || id == ID_le ||
+     id == ID_gt || id == ID_ge) &&
+    expr.operands().size() == 2 && vhdl_operand_type(0).id() == ID_vhdl_real)
+  {
+    // IEEE 1076-2008 9.2.3 on floating-point types: IEEE 754
+    // comparisons, so that 0.0 = -0.0
+    auto &lhs = to_binary_expr(expr).op0();
+    auto &rhs = to_binary_expr(expr).op1();
+
+    if(id == ID_equal)
+      return ieee_float_equal_exprt{lhs, rhs};
+    else if(id == ID_notequal)
+      return ieee_float_notequal_exprt{lhs, rhs};
+    else
+      return binary_relation_exprt{lhs, id, rhs};
   }
   else if(
     (id == ID_equal || id == ID_notequal || id == ID_lt || id == ID_le ||
@@ -737,6 +794,22 @@ exprt vhdl_lowering(exprt expr)
       return binary_relation_exprt{
         enumeration_position(lhs), id, enumeration_position(rhs)};
     }
+  }
+  else if(
+    (id == ID_plus || id == ID_minus || id == ID_mult || id == ID_div) &&
+    expr.operands().size() == 2 && vhdl_type.id() == ID_vhdl_real)
+  {
+    // IEEE 1076-2008 9.2.6, 9.2.7 on floating-point types: IEEE 754
+    // double precision arithmetic, rounded to nearest, ties to even
+    irep_idt float_id = id == ID_plus    ? ID_floatbv_plus
+                        : id == ID_minus ? ID_floatbv_minus
+                        : id == ID_mult  ? ID_floatbv_mult
+                                         : ID_floatbv_div;
+    return ieee_float_op_exprt{
+      to_binary_expr(expr).op0(),
+      float_id,
+      to_binary_expr(expr).op1(),
+      ieee_floatt::rounding_mode_expr(ieee_floatt::ROUND_TO_EVEN)};
   }
   else if(
     (id == ID_plus || id == ID_minus || id == ID_mult || id == ID_div ||
