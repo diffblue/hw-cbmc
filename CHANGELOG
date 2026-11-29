@@ -33,6 +33,9 @@
 * SVA: property case with a default item no longer crashes, and the
   default applies when no pattern matches, irrespective of its position
 * SVA: s_eventually [i:$] and not always [i:$] in the word-level BMC engine
+* VHDL: range constraints on enumeration types, e.g., subtype lowercase
+  is character range 'a' to 'z', and type marks as the discrete range of
+  for loops and case choices, e.g., for c in color loop
 
 # EBMC 6.2
 
