@@ -1,0 +1,17 @@
+KNOWNBUG
+disable_iff3.sv
+--bound 10
+^\[main\.c0\] cover \(disable iff \(main\.c == 1\) main\.c == 0 ##1 main\.c == 1 ##1 main\.c == 2\): REFUTED up to bound 10$
+^\[main\.c1\] cover \(disable iff \(main\.c == 3\) main\.c == 0 ##1 main\.c == 1 ##1 main\.c == 2\): PROVED$
+^\[main\.c2\] cover \(disable iff \(main\.c == 1\) main\.c == 0 ##1 main\.c == 1 ##1 main\.c == 2\): REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+rewrite_disable_iff (src/temporal-logic/normalize_property.cpp) turns
+"cover (disable iff (b) Q)" into "cover (not b and Q)", which checks the
+disable condition in the first cycle of the attempt only.  Per 1800-2017
+F.5.3.1, the attempt is disabled, and hence not covered, if b holds at
+any tick before Q is decided.  This is cover (reject_on(b) Q).  c0 and
+c2 are reported as covered.
