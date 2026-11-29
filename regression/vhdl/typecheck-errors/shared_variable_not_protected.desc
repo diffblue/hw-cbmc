@@ -1,0 +1,11 @@
+KNOWNBUG
+shared_variable_not_protected.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file shared_variable_not_protected\.vhd line 9 column \d+: shared variable `v' must be of a protected type$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this.. Legal under --vhdl-std 93.

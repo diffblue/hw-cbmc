@@ -1,0 +1,11 @@
+KNOWNBUG
+based_literal_digit.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file based_literal_digit\.vhd line 9 column \d+: digit `2' is not valid in base 2$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this; integer_literal_value does not validate the digits.

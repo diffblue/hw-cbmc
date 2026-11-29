@@ -1,0 +1,10 @@
+KNOWNBUG
+nor_chain.vhd
+--show-symbol-table
+^EXIT=1$
+^SIGNAL=0$
+^file nor_chain\.vhd line 10 column \d+: syntax error.*$
+--
+^warning: ignoring
+--
+The parser currently accepts this; the grammar treats nor and nand like and/or.

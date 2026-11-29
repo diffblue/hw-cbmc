@@ -1,0 +1,11 @@
+KNOWNBUG
+end_name_package.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file end_name_package\.vhd line 5 column \d+: end name `wrong' does not match package name `pk'$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The parser currently accepts this; end names are discarded.

@@ -1,0 +1,11 @@
+KNOWNBUG
+sensitivity_out_port.vhd
+--vhdl-std 93 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file sensitivity_out_port\.vhd line 8 column \d+: cannot read output port `b'$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+Legal in VHDL-2008 (the default); illegal under --vhdl-std 93, which the type checker does not enforce.
