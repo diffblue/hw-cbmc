@@ -9,7 +9,12 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/floatbv_expr.h>
+#include <util/ieee_float.h>
+#include <util/namespace.h>
+#include <util/simplify_expr.h>
 #include <util/std_expr.h>
+#include <util/symbol_table.h>
 
 #include <testing-utils/use_catch.h>
 #include <vhdl/vhdl_expr.h>
@@ -68,6 +73,19 @@ SCENARIO("VHDL lowering of types")
     REQUIRE(to_struct_type(lowered).get_component("a").type() == bool_typet{});
     REQUIRE(
       to_struct_type(lowered).get_component("b").type() == signedbv_typet{32});
+  }
+
+  GIVEN("The floating-point type real")
+  {
+    // IEEE 754 double precision, with or without a range constraint
+    auto double_type = ieee_float_spect::double_precision().to_type();
+    REQUIRE(vhdl_lowering(vhdl_real_type()) == double_type);
+    vhdl_real_typet unit_interval{
+      "unit_interval",
+      {*vhdl_real_literal_value("0.0"),
+       *vhdl_real_literal_value("1.0"),
+       vhdl_directiont::TO}};
+    REQUIRE(vhdl_lowering(unit_interval) == double_type);
   }
 
   GIVEN("A CBMC type")
@@ -426,5 +444,98 @@ SCENARIO("VHDL lowering of expressions")
     REQUIRE(
       to_update_bit_expr(lowered_with).index() ==
       from_integer(0, signedbv_typet{32}));
+  }
+
+  GIVEN("Real arithmetic, relations and conversions")
+  {
+    const auto real = vhdl_real_type();
+    const auto double_type = ieee_float_spect::double_precision().to_type();
+    const symbol_exprt r{"r", real};
+    const symbol_tablet symbol_table;
+    const namespacet ns{symbol_table};
+
+    auto literal = [&real](const char *text)
+    { return vhdl_real_constant(*vhdl_real_literal_value(text), real); };
+
+    // a literal becomes an IEEE 754 constant
+    auto half = vhdl_lowering(literal("0.5"));
+    REQUIRE(half.is_constant());
+    REQUIRE(half.type() == double_type);
+    REQUIRE(ieee_float_valuet{to_constant_expr(half)}.to_double() == 0.5);
+
+    // the operators, with round to nearest, ties to even
+    binary_exprt sum{r, ID_plus, literal("0.5"), real};
+    auto lowered_sum = vhdl_lowering(sum);
+    REQUIRE(lowered_sum.id() == ID_floatbv_plus);
+    REQUIRE(lowered_sum.type() == double_type);
+    REQUIRE(
+      to_ieee_float_op_expr(lowered_sum).rounding_mode() ==
+      ieee_floatt::rounding_mode_expr(ieee_floatt::ROUND_TO_EVEN));
+    REQUIRE(
+      vhdl_lowering(binary_exprt{r, ID_minus, r, real}).id() ==
+      ID_floatbv_minus);
+    REQUIRE(
+      vhdl_lowering(binary_exprt{r, ID_mult, r, real}).id() == ID_floatbv_mult);
+    REQUIRE(
+      vhdl_lowering(binary_exprt{r, ID_div, r, real}).id() == ID_floatbv_div);
+    REQUIRE(vhdl_lowering(unary_exprt{ID_abs, r, real}).id() == ID_abs);
+    REQUIRE(
+      vhdl_lowering(unary_exprt{ID_unary_minus, r, real}).id() ==
+      ID_unary_minus);
+
+    // the relations use IEEE 754 equality
+    binary_relation_exprt eq{r, ID_equal, literal("0.0")};
+    eq.type() = vhdl_boolean_type();
+    REQUIRE(vhdl_lowering(eq).id() == ID_ieee_float_equal);
+    binary_relation_exprt lt{r, ID_lt, literal("0.0")};
+    lt.type() = vhdl_boolean_type();
+    REQUIRE(vhdl_lowering(lt).id() == ID_lt);
+
+    // a static expression folds, with double precision arithmetic:
+    // 0.1 + 0.2 is not 0.3
+    binary_exprt tenth_plus_fifth{
+      literal("0.1"), ID_plus, literal("0.2"), real};
+    auto folded = simplify_expr(vhdl_lowering(tenth_plus_fifth), ns);
+    REQUIRE(folded.is_constant());
+    REQUIRE(
+      ieee_float_valuet{to_constant_expr(folded)}.to_double() == 0.1 + 0.2);
+    REQUIRE(ieee_float_valuet{to_constant_expr(folded)}.to_double() != 0.3);
+
+    // IEEE 1076-2008 9.3.6: integer(r) rounds to the nearest integer,
+    // ties away from zero; real(i) is exact for 32-bit integers
+    auto to_integer = [&](const char *text)
+    {
+      typecast_exprt conversion{literal(text), vhdl_integer_type()};
+      auto lowered = vhdl_lowering(conversion);
+      REQUIRE(lowered.id() == ID_floatbv_typecast);
+      REQUIRE(lowered.type() == signedbv_typet{32});
+      return numeric_cast_v<mp_integer>(
+        to_constant_expr(simplify_expr(lowered, ns)));
+    };
+    REQUIRE(to_integer("2.5") == 3);
+    REQUIRE(to_integer("-2.5") == -3);
+    REQUIRE(to_integer("2.4") == 2);
+    REQUIRE(to_integer("-2.6") == -3);
+    REQUIRE(to_integer("0.0") == 0);
+
+    typecast_exprt to_real{
+      vhdl_integer_constant(-7, vhdl_integer_type()), real};
+    auto lowered_to_real = vhdl_lowering(to_real);
+    REQUIRE(lowered_to_real.id() == ID_floatbv_typecast);
+    REQUIRE(lowered_to_real.type() == double_type);
+    auto folded_to_real = simplify_expr(lowered_to_real, ns);
+    REQUIRE(folded_to_real.is_constant());
+    REQUIRE(
+      ieee_float_valuet{to_constant_expr(folded_to_real)}.to_double() == -7.0);
+
+    // a conversion between subtypes of real is the identity
+    vhdl_real_typet unit_interval{
+      "unit_interval",
+      {*vhdl_real_literal_value("0.0"),
+       *vhdl_real_literal_value("1.0"),
+       vhdl_directiont::TO}};
+    REQUIRE(
+      vhdl_lowering(typecast_exprt{r, unit_interval}) ==
+      symbol_exprt{"r", double_type});
   }
 }

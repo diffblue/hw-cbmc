@@ -14,6 +14,11 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/invariant.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
 irep_idt to_irep_id(vhdl_directiont direction)
 {
   return direction == vhdl_directiont::TO ? ID_to : ID_vhdl_downto;
@@ -98,6 +103,51 @@ vhdl_ranget vhdl_integer_typet::range() const
 void vhdl_integer_typet::set_range(const vhdl_ranget &range)
 {
   ::set_range(*this, range);
+}
+
+bool vhdl_real_ranget::contains(const ieee_floatt &value) const
+{
+  return low() <= value && value <= high();
+}
+
+std::string vhdl_real_ranget::to_string() const
+{
+  return vhdl_real_to_string(left) +
+         (direction == vhdl_directiont::TO ? " to " : " downto ") +
+         vhdl_real_to_string(right);
+}
+
+vhdl_real_typet::vhdl_real_typet(irep_idt _name, const vhdl_real_ranget &range)
+  : vhdl_typet(ID_vhdl_real, _name)
+{
+  set_range(range);
+}
+
+vhdl_real_ranget vhdl_real_typet::range() const
+{
+  PRECONDITION(has_range());
+  // the bounds are stored as decimal strings, which read back exactly
+  vhdl_real_ranget result{
+    *vhdl_real_literal_value(get_string(ID_vhdl_left)),
+    *vhdl_real_literal_value(get_string(ID_vhdl_right)),
+    to_vhdl_direction(get(ID_vhdl_direction))};
+  return result;
+}
+
+void vhdl_real_typet::set_range(const vhdl_real_ranget &range)
+{
+  set(ID_vhdl_left, vhdl_real_to_string(range.left));
+  set(ID_vhdl_right, vhdl_real_to_string(range.right));
+  set(ID_vhdl_direction, to_irep_id(range.direction));
+}
+
+vhdl_real_typet vhdl_real_typet::unconstrained() const
+{
+  auto result = *this;
+  result.remove(ID_vhdl_left);
+  result.remove(ID_vhdl_right);
+  result.remove(ID_vhdl_direction);
+  return result;
 }
 
 vhdl_array_typet::vhdl_array_typet(
@@ -305,6 +355,22 @@ vhdl_integer_typet vhdl_positive_type()
   return result;
 }
 
+vhdl_real_typet vhdl_real_type()
+{
+  return vhdl_real_typet{"real"};
+}
+
+ieee_float_spect vhdl_real_spec()
+{
+  return ieee_float_spect::double_precision();
+}
+
+ieee_floatt vhdl_real_high()
+{
+  return ieee_floatt{
+    ieee_float_valuet::fltmax(vhdl_real_spec()), ieee_floatt::ROUND_TO_EVEN};
+}
+
 vhdl_array_typet vhdl_unconstrained_array_type(irep_idt name)
 {
   // the index subtype of all of these is natural
@@ -379,6 +445,11 @@ bool is_vhdl_integer_type(const typet &type)
   return type.id() == ID_vhdl_integer;
 }
 
+bool is_vhdl_real_type(const typet &type)
+{
+  return type.id() == ID_vhdl_real;
+}
+
 bool is_vhdl_universal_type(const typet &type)
 {
   return type.id() == ID_natural || type.id() == ID_char ||
@@ -394,7 +465,8 @@ bool vhdl_types_compatible(const typet &a, const typet &b)
 
   if(
     a.id() != ID_vhdl_enumeration && a.id() != ID_vhdl_integer &&
-    a.id() != ID_vhdl_array && a.id() != ID_vhdl_record)
+    a.id() != ID_vhdl_real && a.id() != ID_vhdl_array &&
+    a.id() != ID_vhdl_record)
     return a == b;
 
   // the same base type; the subtypes may differ
@@ -418,6 +490,13 @@ typet vhdl_base_type(const typet &type)
     result.remove_range();
     return std::move(result);
   }
+  else if(type.id() == ID_vhdl_real)
+  {
+    // the base type has no range constraint
+    auto result = to_vhdl_real_type(type).unconstrained();
+    result.set_name(result.base_name());
+    return std::move(result);
+  }
   else
     return type;
 }
@@ -432,6 +511,119 @@ mp_integer vhdl_integer_value(const constant_exprt &expr)
 {
   PRECONDITION(expr.type().id() == ID_vhdl_integer);
   return string2integer(id2string(expr.get_value()));
+}
+
+std::string vhdl_real_to_string(const ieee_floatt &value)
+{
+  PRECONDITION(value.spec == vhdl_real_spec());
+
+  if(value.is_NaN() || value.is_infinity())
+    return value.to_ansi_c_string();
+
+  // the shortest decimal representation that reads back as the same
+  // double (binary64) value; 17 significant digits always do
+  double d = value.to_double();
+  std::string result;
+
+  if(d == 0)
+    return std::signbit(d) ? "-0.0" : "0.0";
+
+  int precision = 1;
+  for(; precision < 17; precision++)
+  {
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.*e", precision - 1, d);
+    if(std::strtod(buffer, nullptr) == d)
+      break;
+  }
+
+  // %g uses the exponent notation for magnitudes below 1e-4 or at
+  // least 10^precision; use fixed notation up to 1e17 by raising the
+  // precision to the number of digits before the point, e.g. 1000.0
+  // rather than 1e+03
+  int exponent = static_cast<int>(std::floor(std::log10(std::fabs(d))));
+  if(exponent >= 0 && exponent < 17)
+    precision = std::max(precision, exponent + 1);
+
+  char buffer[64];
+  std::snprintf(buffer, sizeof(buffer), "%.*g", precision, d);
+  result = buffer;
+
+  // a real literal has a point (IEEE 1076-2008 15.5.2): 1000 -> 1000.0,
+  // 1e+300 -> 1.0e+300
+  if(result.find('.') == std::string::npos)
+  {
+    auto e = result.find('e');
+    if(e == std::string::npos)
+      result += ".0";
+    else
+      result.insert(e, ".0");
+  }
+
+  return result;
+}
+
+std::optional<ieee_floatt> vhdl_real_literal_value(const std::string &literal)
+{
+  // remove underscores
+  std::string text = literal;
+  text.erase(std::remove(text.begin(), text.end(), '_'), text.end());
+
+  // [-]digits[.digits][(e|E)[+|-]digits]; based literals (15.5.3) are
+  // not accepted here
+  std::size_t i = 0;
+  if(i < text.size() && text[i] == '-')
+    i++;
+  auto digits = [&text, &i]() -> bool
+  {
+    std::size_t start = i;
+    while(i < text.size() && isdigit(text[i]))
+      i++;
+    return i > start;
+  };
+  if(!digits())
+    return {};
+  if(i < text.size() && text[i] == '.')
+  {
+    i++;
+    if(!digits())
+      return {};
+  }
+  if(i < text.size() && (text[i] == 'e' || text[i] == 'E'))
+  {
+    i++;
+    if(i < text.size() && (text[i] == '+' || text[i] == '-'))
+      i++;
+    if(!digits())
+      return {};
+  }
+  if(i != text.size())
+    return {};
+
+  // strtod rounds to the nearest double, ties to even (C11 7.22.1.3,
+  // in the default rounding mode); values beyond the range give
+  // infinity, which the caller rejects
+  double d = std::strtod(text.c_str(), nullptr);
+
+  ieee_floatt result{vhdl_real_spec(), ieee_floatt::ROUND_TO_EVEN};
+  result.from_double(d);
+  return result;
+}
+
+constant_exprt vhdl_real_constant(const ieee_floatt &value, const typet &type)
+{
+  PRECONDITION(type.id() == ID_vhdl_real);
+  // the values of real are the finite numbers
+  PRECONDITION(!value.is_NaN() && !value.is_infinity());
+  return constant_exprt{vhdl_real_to_string(value), type};
+}
+
+ieee_floatt vhdl_real_value(const constant_exprt &expr)
+{
+  PRECONDITION(expr.type().id() == ID_vhdl_real);
+  auto value = vhdl_real_literal_value(id2string(expr.get_value()));
+  DATA_INVARIANT(value.has_value(), "real constants have a decimal value");
+  return *value;
 }
 
 std::string vhdl_type_to_string(const typet &type)
@@ -469,6 +661,15 @@ std::string vhdl_type_to_string(const typet &type)
              enumeration_type.range_to_string();
     else
       return id2string(enumeration_type.name());
+  }
+  else if(type.id() == ID_vhdl_real)
+  {
+    auto &real_type = to_vhdl_real_type(type);
+    if(real_type.has_range())
+      return id2string(real_type.name()) + " range " +
+             real_type.range().to_string();
+    else
+      return id2string(real_type.name());
   }
   else if(type.id() == ID_vhdl_record)
     return id2string(static_cast<const vhdl_typet &>(type).name());

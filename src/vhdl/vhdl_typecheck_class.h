@@ -162,10 +162,24 @@ protected:
   /// an integer type
   static constant_exprt
   discrete_value(const mp_integer &position, const typet &);
+  /// IEEE 1076-2008 5.2.5: a range with static real bounds of the
+  /// given floating-point type
+  vhdl_real_ranget typecheck_real_range(const exprt &, const typet &);
+  /// true if the left bound of a range is a real expression
+  bool range_is_real(const exprt &);
   /// type check an expression that must be a static integer
   mp_integer typecheck_static_integer(const exprt &);
+  /// type check an expression that must be a static real of the
+  /// given floating-point type
+  ieee_floatt typecheck_static_real(const exprt &, const typet &);
   /// the value of a type checked expression, if it is static
   std::optional<mp_integer> constant_value(const exprt &) const;
+  /// the value of a type checked real expression, if it is static;
+  /// IEEE 754 double precision, rounded to nearest, ties to even
+  std::optional<ieee_floatt> constant_real_value(const exprt &) const;
+  /// IEEE 1076-2008 9.3.6: the conversion of a real to an integer
+  /// rounds to the nearest integer; ties are rounded away from zero
+  static mp_integer real_to_integer(const ieee_floatt &);
 
   /// the default initial value of a type (T'left), or nil
   exprt default_value(const typet &);
@@ -235,6 +249,12 @@ protected:
   void check_range(
     const exprt &,
     const vhdl_enumeration_typet &,
+    const source_locationt &);
+  /// IEEE 1076-2008 5.2.1, 5.2.5: a static real value must be finite
+  /// and in the range of the subtype
+  void check_real_range(
+    const exprt &,
+    const vhdl_real_typet &,
     const source_locationt &);
   /// an array value from element literals, e.g., a string literal
   exprt array_from_literals(
