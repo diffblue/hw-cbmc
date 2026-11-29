@@ -299,6 +299,15 @@ bool is_unconstrained_array(const typet &);
 bool is_vhdl_numeric_vector_type(const typet &);
 /// true for integer, its subtypes, and user-defined integer types
 bool is_vhdl_integer_type(const typet &);
+/// IEEE 1076-2008 5.2.1: true for the enumeration and integer types
+bool is_vhdl_discrete_type(const typet &);
+/// IEEE 1076-2008 5.2.2.1: true for an enumeration type with at least
+/// one character literal, e.g., bit, std_ulogic, character
+bool is_vhdl_character_type(const typet &);
+/// IEEE 1076-2008 10.9: true for a one-dimensional array type whose
+/// element base type is a character type, e.g., bit_vector,
+/// std_logic_vector, string
+bool is_vhdl_character_array_type(const typet &);
 /// true for the types of literals whose type depends on the context:
 /// the universal types, aggregates, and overloaded enumeration literals
 bool is_vhdl_universal_type(const typet &);

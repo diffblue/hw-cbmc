@@ -1,11 +1,9 @@
-KNOWNBUG
+CORE
 case_choice_other_type.vhd
 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
-^file case_choice_other_type\.vhd line 13 column \d+: type mismatch: expected integer, got t$
+^file case_choice_other_type\.vhd line 13 column \d+: type mismatch: expected integer, got t range 0 to 100$
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this; VESTs tc1476.
