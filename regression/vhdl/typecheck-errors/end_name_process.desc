@@ -1,0 +1,11 @@
+KNOWNBUG
+end_name_process.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file end_name_process\.vhd line 11 column \d+: end label `p2' does not match process label `p1'$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The parser currently accepts this; end names are discarded.

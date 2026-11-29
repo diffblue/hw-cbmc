@@ -1,0 +1,11 @@
+KNOWNBUG
+multiple_drivers.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file multiple_drivers\.vhd line 12 column \d+: signal `o' has multiple sources but is not resolved$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this; the LRM makes this an elaboration-time check.

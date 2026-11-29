@@ -1,0 +1,11 @@
+KNOWNBUG
+severity_undeclared.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file severity_undeclared\.vhd line 11 column \d+: `fatal' is not declared$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this; the severity clause is ignored.

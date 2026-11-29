@@ -1,0 +1,11 @@
+KNOWNBUG
+bit_string_underscore.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file bit_string_underscore\.vhd line 9 column \d+: misplaced underline in bit string literal$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The scanner and type checker currently accept this; underlines are removed without checking their position.

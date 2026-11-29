@@ -1,0 +1,11 @@
+KNOWNBUG
+duplicate_sequential_label.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file duplicate_sequential_label\.vhd line 12 column \d+: `l1' is already declared$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this; sequential statement labels are not declared.

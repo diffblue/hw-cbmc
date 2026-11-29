@@ -1,0 +1,11 @@
+KNOWNBUG
+case_record.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file case_record\.vhd line 16 column \d+: case expression requires a discrete type or a one-dimensional character array type, got r$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this.
