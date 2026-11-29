@@ -1,0 +1,16 @@
+CORE
+replacement_characters87.vhd
+--1076-1987 --bound 0
+^EXIT=0$
+^SIGNAL=0$
+^\[replacement_characters87\.p1\] .* PROVED up to bound 0$
+^\[replacement_characters87\.p2\] .* PROVED up to bound 0$
+^\[replacement_characters87\.p3\] .* PROVED up to bound 0$
+^\[replacement_characters87\.p4\] .* PROVED up to bound 0$
+^\[replacement_characters87\.p5\] .* PROVED up to bound 0$
+^\[replacement_characters87\.p6\] .* PROVED up to bound 0$
+^\[replacement_characters87\.p7\] .* PROVED up to bound 0$
+^\[replacement_characters87\.p8\] .* PROVED up to bound 0$
+--
+^warning: ignoring
+^CONVERSION ERROR

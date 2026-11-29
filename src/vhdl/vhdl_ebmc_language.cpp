@@ -28,6 +28,28 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <fstream>
 #include <iostream>
 
+vhdl_standardt vhdl_ebmc_languaget::standard()
+{
+  // the revision of IEEE 1076 whose semantics apply
+  auto standard = default_vhdl_standard;
+  bool standard_given = false;
+
+  for(auto &option : cmdline.option_names())
+  {
+    auto option_standard = vhdl_standard_from_string(option);
+    if(option_standard.has_value())
+    {
+      if(standard_given)
+        throw ebmc_errort{}.with_exit_code(1)
+          << "more than one VHDL standard given on the command line";
+      standard = *option_standard;
+      standard_given = true;
+    }
+  }
+
+  return standard;
+}
+
 void vhdl_ebmc_languaget::parse(
   const std::filesystem::path &path,
   vhdl_parse_treet &parse_tree)
@@ -42,6 +64,7 @@ void vhdl_ebmc_languaget::parse(
   vhdl_parser.set_file(path.u8string());
   vhdl_parser.in = &infile;
   vhdl_parser.grammar = vhdl_parsert::LANGUAGE;
+  vhdl_parser.standard = standard();
 
   if(vhdl_parser.parse())
     throw ebmc_errort{}.with_exit_code(1);
@@ -154,28 +177,11 @@ std::optional<transition_systemt> vhdl_ebmc_languaget::transition_system()
 
   const std::string module_identifier = "vhdl::" + id2string(top);
 
-  // the revision of IEEE 1076 whose semantics apply
-  auto standard = default_vhdl_standard;
-  bool standard_given = false;
-
-  for(auto &option : cmdline.option_names())
-  {
-    auto option_standard = vhdl_standard_from_string(option);
-    if(option_standard.has_value())
-    {
-      if(standard_given)
-        throw ebmc_errort{}.with_exit_code(1)
-          << "more than one VHDL standard given on the command line";
-      standard = *option_standard;
-      standard_given = true;
-    }
-  }
-
   if(vhdl_typecheck(
        parse_tree,
        result.symbol_table,
        id2string(top),
-       standard,
+       standard(),
        message_handler))
   {
     message.error() << "CONVERSION ERROR" << messaget::eom;
