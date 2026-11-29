@@ -39,6 +39,8 @@
   under a negation, on the left-hand side of implies, and in cover
 * SVA: range cycle delays ##[m:n] with an operand that admits an empty
   match no longer abort
+* SVA: ##n with empty matches of both operands matches (lhs ##n empty) as
+  well as (empty ##n rhs)
 
 # EBMC 6.2
 
