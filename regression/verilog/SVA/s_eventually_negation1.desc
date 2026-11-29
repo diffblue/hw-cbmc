@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 s_eventually_negation1.sv
 --bound 5
 ^\[main\.p0\] not \(s_eventually \[1:3\] main\.c == 2\): REFUTED$
@@ -10,10 +10,6 @@ s_eventually_negation1.sv
 --
 ^warning: ignoring
 --
-The BMC back-end relies on negation normal form, but negate_property_node
-in src/temporal-logic/nnf.cpp has no case for the ranged s_eventually
-(sva_ranged_s_eventually).  It is produced by the parser for
-s_eventually [i:j] p and by NNF itself for not always [i:j] p.  Any
-occurrence under a negation fails with
-"failed to make NNF for sva_ranged_s_eventually".
-The dual is: not s_eventually [i:j] p == always [i:j] not p.
+The BMC back-end relies on negation normal form.  This checks the
+dual of the ranged s_eventually:
+not s_eventually [i:j] p == always [i:j] not p.

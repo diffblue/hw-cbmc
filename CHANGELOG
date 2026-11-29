@@ -35,6 +35,8 @@
 * SVA: s_eventually [i:$] and not always [i:$] in the word-level BMC engine
 * SVA: BMC distinguishes the empty match from one-letter matches in
   intersect, and, throughout and within
+* SVA: BMC supports accept_on, reject_on, ranged s_eventually, if and iff
+  under a negation, on the left-hand side of implies, and in cover
 
 # EBMC 6.2
 
