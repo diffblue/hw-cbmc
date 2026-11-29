@@ -1,0 +1,9 @@
+CORE
+signal_in_process_entity.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file signal_in_process_entity\.vhd line 7 column \d+: signal declarations are not allowed in a process$
+^CONVERSION ERROR$
+--
+^warning: ignoring

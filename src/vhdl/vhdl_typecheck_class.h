@@ -66,14 +66,31 @@ protected:
 
   // design units
   void typecheck_architecture(const vhdl_parse_treet::itemt &);
-  void typecheck_entity(const vhdl_parse_treet::itemt &);
+  /// the entity's generics, ports, declarations and statements;
+  /// returns the type checked statements
+  exprt typecheck_entity(const vhdl_parse_treet::itemt &);
   void typecheck_package(const vhdl_parse_treet::itemt &);
 
   // declarations
   void typecheck_interface_list(const irept::subt &, bool is_generic);
-  void typecheck_declarations(const irept &decl);
-  void typecheck_declaration(const irept &decl);
-  void typecheck_object_declaration(const vhdl_object_declarationt &);
+
+  /// IEEE 1076-2008 12.1: the kinds of declarative region that have
+  /// declarative parts; which declarations are permitted depends on
+  /// the kind (3.2.3, 3.3.2, 4.7, 11.3)
+  enum class region_kindt
+  {
+    ENTITY,
+    ARCHITECTURE,
+    PACKAGE,
+    PROCESS
+  };
+
+  static std::string region_kind_to_string(region_kindt);
+
+  void typecheck_declarations(const irept &decl, region_kindt);
+  void typecheck_declaration(const irept &decl, region_kindt);
+  void
+  typecheck_object_declaration(const vhdl_object_declarationt &, region_kindt);
   void typecheck_type_declaration(const vhdl_type_declarationt &);
   void typecheck_subtype_declaration(const vhdl_type_declarationt &);
 
@@ -85,6 +102,10 @@ protected:
   exprt typecheck_process(exprt);
   /// IEEE 1076-2008 11.3: an entry of a sensitivity list
   exprt typecheck_sensitivity_name(const exprt &);
+
+  /// IEEE 1076-2008 3.2.4: the statements of an entity are passive,
+  /// i.e., they do not assign signals; set while checking them
+  bool in_entity_statement_part = false;
 
   // sequential statements
   codet typecheck_code(exprt);

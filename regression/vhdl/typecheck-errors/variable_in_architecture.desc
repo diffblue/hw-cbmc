@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 variable_in_architecture.vhd
 --show-symbol-table
 ^EXIT=2$
@@ -7,5 +7,3 @@ variable_in_architecture.vhd
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this.
