@@ -1,0 +1,9 @@
+CORE
+concat_literal_element.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file concat_literal_element\.vhd line 7 column 34: 'x' is not a value of bit$
+^CONVERSION ERROR$
+--
+^warning: ignoring
