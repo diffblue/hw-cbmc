@@ -535,6 +535,11 @@ public:
         std::move(op))
   {
   }
+
+  /// For the unbounded range, rewrite s_eventually [m:$] p into
+  /// s_nexttime[m] s_eventually p (1800-2017 F.3.4.3.9).
+  /// Precondition: is_unbounded()
+  exprt lower() const;
 };
 
 static inline const sva_ranged_s_eventually_exprt &

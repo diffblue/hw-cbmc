@@ -338,8 +338,19 @@ static obligationst property_obligations_rec(
 
     if(s_eventually.is_unbounded())
     {
-      throw ebmc_errort()
-        << "failed to convert SVA s_eventually to index (infinity)";
+      // 1800-2017 F.3.4.3.9:
+      // s_eventually [m:$] p is s_nexttime[m] s_eventually p.
+      // s_nexttime[m] is encoded as s_always[m:m], as in normalize_property.
+      auto s_eventually_op = sva_s_eventually_exprt{s_eventually.op()};
+      s_eventually_op.type() = bool_typet{};
+      exprt tmp = sva_s_always_exprt{
+        s_eventually.from(),
+        s_eventually.from(),
+        std::move(s_eventually_op),
+        bool_typet{}};
+
+      return property_obligations_rec(
+        tmp, allow_pending_matches, current, no_timeframes, lasso);
     }
     else
     {
@@ -1007,7 +1018,9 @@ obligationst property_obligations_lasso(
     return expr.id() == ID_F || expr.id() == ID_AF ||
            expr.id() == ID_sva_s_eventually || expr.id() == ID_sva_s_until ||
            expr.id() == ID_sva_s_until_with || expr.id() == ID_U ||
-           expr.id() == ID_strong_R;
+           expr.id() == ID_strong_R ||
+           (expr.id() == ID_sva_ranged_s_eventually &&
+            to_sva_ranged_s_eventually_expr(expr).is_unbounded());
   };
 
   // Does the property use a lasso? This assumes NNF.

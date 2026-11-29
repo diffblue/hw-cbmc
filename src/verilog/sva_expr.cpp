@@ -17,6 +17,26 @@ exprt sva_iff_exprt::implications() const
     sva_implies_exprt{lhs(), rhs()}, sva_implies_exprt{rhs(), lhs()}, type()};
 }
 
+exprt sva_ranged_s_eventually_exprt::lower() const
+{
+  PRECONDITION(is_unbounded());
+
+  // 1800-2017 F.3.4.3.9:
+  // s_eventually [m:$] p --> s_nexttime[m] s_eventually p, for m > 0
+  // s_eventually [0:$] p is s_eventually p
+  // The type is preserved, as it may have been changed to bool.
+  auto s_eventually = sva_s_eventually_exprt{op()};
+  s_eventually.type() = type();
+
+  if(from().is_zero())
+    return std::move(s_eventually);
+
+  auto s_nexttime =
+    sva_indexed_s_nexttime_exprt{from(), std::move(s_eventually)};
+  s_nexttime.type() = type();
+  return std::move(s_nexttime);
+}
+
 exprt sva_cycle_delay_plus_exprt::lower() const
 {
   // same as ##[1:$]
