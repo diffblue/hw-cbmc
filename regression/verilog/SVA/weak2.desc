@@ -1,0 +1,18 @@
+KNOWNBUG
+weak2.sv
+--bound 5
+^\[main\.p0\] always \(\(s_eventually main\.x\) or weak\(##\[1:\$\] main\.x\)\): PROVED up to bound 5$
+^\[main\.p1\] always \(\(s_eventually main\.x\) or \(##\[1:\$\] main\.x\)\): PROVED up to bound 5$
+^\[main\.p2\] always \(\(s_eventually main\.x\) or strong\(##\[1:\$\] main\.x\)\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+property_obligations_lasso (src/trans-word-level/property.cpp) encodes
+the property on a lasso with allow_pending_matches=false, and the
+sva_weak/sva_implicit_weak case then drops pending matches, i.e.,
+matches that would complete beyond the bound.  On a lasso this turns a
+weak sequence into a strong one: p0 and p1 are reported as REFUTED with
+a lasso on which x stays 0, although the weak sequence can never fail.
+The existing KNOWNBUG sva_or1.bmc.desc is another instance.
