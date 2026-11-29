@@ -907,21 +907,21 @@ exprt vhdl_typecheckt::case_condition(
     }
     else if(choice.id() == ID_range)
     {
-      auto range = typecheck_range(choice);
-      // the bounds get the location of the choice, for the range check
-      auto low_constant =
-        vhdl_integer_constant(range.low(), vhdl_integer_type());
-      low_constant.add_source_location() = choice.source_location();
-      auto high_constant =
-        vhdl_integer_constant(range.high(), vhdl_integer_type());
-      high_constant.add_source_location() = choice.source_location();
-      auto low = convert_to(std::move(low_constant), selector.type());
-      auto high = convert_to(std::move(high_constant), selector.type());
+      // IEEE 1076-2008 10.9: the bounds are locally static, and of the
+      // type of the expression
+      auto &range_expr = to_vhdl_range_expr(choice);
+      auto left = case_choice_value(range_expr.left(), selector.type());
+      auto right = case_choice_value(range_expr.right(), selector.type());
+      auto direction = to_vhdl_direction(range_expr.direction());
+      vhdl_ranget range{left.second, right.second, direction};
 
       // a null range covers nothing
       if(range.length() != 0)
         choices.intervals.push_back(
           {range.low(), range.high(), choice.source_location()});
+
+      auto &low = direction == vhdl_directiont::TO ? left.first : right.first;
+      auto &high = direction == vhdl_directiont::TO ? right.first : left.first;
 
       disjuncts.push_back(and_exprt{
         binary_relation_exprt{low, ID_le, selector},
@@ -929,22 +929,35 @@ exprt vhdl_typecheckt::case_condition(
     }
     else
     {
-      // IEEE 1076-2008 10.9: the choices are locally static
-      auto value = convert_to(typecheck_expr(choice), selector.type());
-      auto position = position_number(value);
-
-      if(!position.has_value())
-        throw errort{}.with_location(choice.source_location())
-          << "case choice must be a static expression";
+      auto value = case_choice_value(choice, selector.type());
 
       choices.intervals.push_back(
-        {*position, *position, choice.source_location()});
+        {value.second, value.second, choice.source_location()});
 
-      disjuncts.push_back(equal_exprt{selector, value});
+      disjuncts.push_back(equal_exprt{selector, std::move(value.first)});
     }
   }
 
   return disjunction(disjuncts);
+}
+
+/// IEEE 1076-2008 10.9: a choice, or the bound of a range choice, of a
+/// case statement or selected assignment. It is of the type of the
+/// expression, which is checked before the value is folded, and it is
+/// locally static. Returns the typed choice and its position number.
+std::pair<exprt, mp_integer>
+vhdl_typecheckt::case_choice_value(const exprt &choice, const typet &type)
+{
+  // convert_to checks the type of the choice against the type of the
+  // expression, and gives literals that type
+  auto value = convert_to(typecheck_expr(choice), type);
+  auto position = position_number(value);
+
+  if(!position.has_value())
+    throw errort{}.with_location(choice.source_location())
+      << "case choice must be a static expression";
+
+  return {std::move(value), std::move(*position)};
 }
 
 /// IEEE 1076-2008 10.9: each value of the type of the selector is
@@ -999,6 +1012,17 @@ std::vector<exprt> vhdl_typecheckt::case_conditions(
   if(is_vhdl_universal_type(selector.type()))
     throw errort{}.with_location(selector.source_location())
       << "cannot determine the type of the selector";
+
+  // IEEE 1076-2008 10.9: the expression is of a discrete type, or of a
+  // one-dimensional array type whose element base type is a character
+  // type; this excludes records and arrays of, e.g., integers
+  if(
+    !is_vhdl_discrete_type(selector.type()) &&
+    !is_vhdl_character_array_type(selector.type()))
+    throw errort{}.with_location(selector.source_location())
+      << "case expression requires a discrete type or a one-dimensional "
+         "character array type, got "
+      << vhdl_type_to_string(selector.type());
 
   choicest choices;
   std::vector<exprt> conditions;
