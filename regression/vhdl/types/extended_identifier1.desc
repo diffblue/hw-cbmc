@@ -1,0 +1,11 @@
+KNOWNBUG
+extended_identifier1.vhd
+--bound 0
+^EXIT=0$
+^SIGNAL=0$
+^\[extended_identifier1\.p1\] .* PROVED up to bound 0$
+^\[extended_identifier1\.p2\] .* PROVED up to bound 0$
+--
+^warning: ignoring
+--
+Needs the synthesis of #2445.
