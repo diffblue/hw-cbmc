@@ -1,10 +1,8 @@
-KNOWNBUG
+CORE
 qualified_expression_prefix.vhd
 --show-symbol-table
 ^EXIT=1$
 ^SIGNAL=0$
-^file qualified_expression_prefix\.vhd line 12 column \d+: syntax error.*$
+^file qualified_expression_prefix\.vhd line 12 column 20: syntax error before `\.'$
 --
 ^warning: ignoring
---
-The parser currently accepts this.
