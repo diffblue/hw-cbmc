@@ -1,0 +1,17 @@
+KNOWNBUG
+s_eventually_unbounded1.sv
+--bound 10
+^\[main\.p0\] always \(s_eventually \[1:\$\] main\.c == 5\): PROVED up to bound 10$
+^\[main\.p1\] always \(s_eventually \[1:\$\] main\.x\): REFUTED$
+^\[main\.p2\] always not \(always \[2:\$\] main\.c != 5\): PROVED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The BMC back-end rejects s_eventually [i:$] p with
+"failed to convert SVA s_eventually to index (infinity)"
+(src/trans-word-level/property.cpp).  The same error is hit by
+not always [i:$] p, which NNF turns into s_eventually [i:$] not p.
+The operator is unbounded liveness and must take part in the lasso
+search (uses_lasso_pred in property_obligations_lasso).
