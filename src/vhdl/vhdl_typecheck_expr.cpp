@@ -108,6 +108,14 @@ exprt vhdl_typecheckt::typecheck_expr_rec(exprt expr)
       std::move(prefix), component_name, component.type()};
   }
   else if(
+    (expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_nand ||
+     expr.id() == ID_nor || expr.id() == ID_xor || expr.id() == ID_xnor) &&
+    expr.operands().size() == 1)
+  {
+    // the VHDL-2008 unary (reduction) logical operators
+    return typecheck_unary(std::move(expr));
+  }
+  else if(
     expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_nand ||
     expr.id() == ID_nor || expr.id() == ID_xor || expr.id() == ID_xnor ||
     expr.id() == ID_equal || expr.id() == ID_notequal || expr.id() == ID_lt ||
@@ -1995,6 +2003,55 @@ exprt vhdl_typecheckt::typecheck_binary(exprt expr)
   }
 }
 
+/// IEEE 1076-2008 9.2.2: the VHDL-2008 unary logical operators and, or,
+/// nand, nor, xor and xnor reduce a one-dimensional array of bit,
+/// boolean or std_ulogic to one element: the result is the element type,
+/// and the value is the binary operator applied to the elements, from
+/// left to right. For a null array, the result is '1' (true) for and,
+/// nor and xnor, and '0' (false) for or, nand and xor.
+exprt vhdl_typecheckt::typecheck_reduction(
+  irep_idt id,
+  exprt op,
+  const source_locationt &source_location)
+{
+  if(is_vhdl_universal_type(op.type()))
+    throw errort{}.with_location(source_location)
+      << "cannot determine the type of the operand of the reduction "
+         "operator; use a qualified expression";
+
+  auto &type = op.type();
+
+  if(
+    type.id() != ID_vhdl_array ||
+    (!is_vhdl_scalar_bit_type(to_vhdl_array_type(type).element_type()) &&
+     base_name_of(to_vhdl_array_type(type).element_type()) != "boolean"))
+    throw errort{}.with_location(source_location)
+      << "reduction operator requires a one-dimensional array of bit, "
+         "boolean or std_ulogic, got "
+      << vhdl_type_to_string(type);
+
+  auto &array_type = to_vhdl_array_type(type);
+  auto result_type = vhdl_base_type(array_type.element_type());
+
+  // IEEE 1076-2008 9.2.2: the reduction of a null array
+  if(array_type.is_constrained() && array_type.length() == 0)
+  {
+    bool one = id == ID_and || id == ID_nor || id == ID_xnor;
+    irep_idt value;
+    if(base_name_of(result_type) == "boolean")
+      value = one ? "true" : "false";
+    else
+      value = one ? "'1'" : "'0'";
+    auto result = constant_exprt{value, result_type};
+    result.add_source_location() = source_location;
+    return std::move(result);
+  }
+
+  exprt result = unary_exprt{id, std::move(op), result_type};
+  result.add_source_location() = source_location;
+  return result;
+}
+
 exprt vhdl_typecheckt::typecheck_unary(exprt expr)
 {
   auto id = expr.id();
@@ -2026,6 +2083,13 @@ exprt vhdl_typecheckt::typecheck_unary(exprt expr)
     auto result = vhdl_integer_constant(value, vhdl_integer_type());
     result.add_source_location() = expr.source_location();
     return std::move(result);
+  }
+
+  if(
+    id == ID_and || id == ID_or || id == ID_nand || id == ID_nor ||
+    id == ID_xor || id == ID_xnor)
+  {
+    return typecheck_reduction(id, std::move(op), expr.source_location());
   }
 
   if(is_vhdl_universal_type(op.type()))

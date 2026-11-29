@@ -2447,6 +2447,14 @@ expr:
        | '+' expr %prec UPLUS  { unary($$, $1, $2, ID_unary_plus); }
        | TOK_ABS expr    { unary($$, $1, $2, ID_abs); }
        | TOK_NOT expr    { unary($$, $1, $2, ID_not); }
+       // IEEE 1076-2008 9.1: factor ::= logical_operator primary;
+       // the VHDL-2008 unary (reduction) logical operators bind like not
+       | TOK_AND expr %prec TOK_NOT  { unary($$, $1, $2, ID_and); }
+       | TOK_NAND expr %prec TOK_NOT { unary($$, $1, $2, ID_nand); }
+       | TOK_OR expr %prec TOK_NOT   { unary($$, $1, $2, ID_or); }
+       | TOK_NOR expr %prec TOK_NOT  { unary($$, $1, $2, ID_nor); }
+       | TOK_XOR expr %prec TOK_NOT  { unary($$, $1, $2, ID_xor); }
+       | TOK_XNOR expr %prec TOK_NOT { unary($$, $1, $2, ID_xnor); }
        | TOK_CONDITION expr { unary($$, $1, $2, ID_typecast); }
        | expr '+' expr   { binary($$, $1, $2, $3, ID_plus); }
        | expr '-' expr   { binary($$, $1, $2, $3, ID_minus); }
