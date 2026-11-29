@@ -16,6 +16,8 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <ebmc/ebmc_language.h>
 
+#include "vhdl_standard.h"
+
 #include <filesystem>
 
 class vhdl_parse_treet;
@@ -42,6 +44,10 @@ protected:
 
   /// the entity selected with --top, or the only entity
   irep_idt top_level_entity(const vhdl_parse_treet &);
+
+  /// the revision of IEEE 1076 selected on the command line, for the
+  /// parser and the type checker
+  vhdl_standardt standard();
 };
 
 #endif // CPROVER_VHDL_VHDL_EBMC_LANGUAGE_H
