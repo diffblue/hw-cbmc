@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 duplicate_entity.vhd
 --show-symbol-table
 ^EXIT=2$
@@ -7,5 +7,3 @@ duplicate_entity.vhd
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this.
