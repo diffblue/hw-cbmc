@@ -37,6 +37,8 @@
   intersect, and, throughout and within
 * SVA: BMC supports accept_on, reject_on, ranged s_eventually, if and iff
   under a negation, on the left-hand side of implies, and in cover
+* SVA: range cycle delays ##[m:n] with an operand that admits an empty
+  match no longer abort
 
 # EBMC 6.2
 
