@@ -1,0 +1,9 @@
+CORE
+string_doubled_quote.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file string_doubled_quote\.vhd line 9 column 8: '"' is not a value of bit$
+^CONVERSION ERROR$
+--
+^warning: ignoring

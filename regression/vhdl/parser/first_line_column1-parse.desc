@@ -1,0 +1,8 @@
+CORE
+first_line_column1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file first_line_column1\.vhd line 1 column 34: end name `wrong' does not match entity name `first_line_column1'$
+--
+^warning: ignoring
