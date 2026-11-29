@@ -1,0 +1,19 @@
+FUTURE buechi
+disable_iff4.sv
+--bound 20 --buechi
+^\[main\.p0\] always \(disable iff \(main\.c == 1\) main\.c == 0 \|=> main\.c == 7\): PROVED up to bound 20$
+^\[main\.p1\] always \(disable iff \(main\.c == 2\) main\.c == 0 \|=> main\.c == 7\): REFUTED$
+^\[main\.p2\] always \(disable iff \(main\.c == 5\) main\.c == 0 \|-> \(s_eventually main\.c == 20\)\): PROVED up to bound 20$
+^\[main\.p3\] always \(disable iff \(main\.c == 20\) main\.c == 0 \|-> \(s_eventually main\.c == 20\)\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+disable iff is normalised to accept_on (1800-2017 16.15, F.5.3.1), and
+trivial_sva reduces accept_on(b) p to b or p only when p is decided in
+the first cycle.  For any other operand the Buechi engine reports
+"sva_accept_on not convertible to Buechi": Spot's PSL has no abort
+operator, so the disable would have to be encoded in the automaton
+product (src/ebmc/instrument_buechi.cpp).  The expected verdicts are
+those of the word-level BMC engine, which supports accept_on.
