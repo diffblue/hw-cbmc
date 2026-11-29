@@ -1,11 +1,13 @@
-KNOWNBUG
+CORE
 generate_declarations1.vhd
 --show-parse
 ^EXIT=0$
 ^SIGNAL=0$
 ^ENTITY generate_declarations1$
+^  gen: IF GENERATE$
+^    IF$
+^      SIGNAL carry$
+^      ASSIGN carry$
 --
 ^warning: ignoring
 ^syntax error
---
-The declarative part of a generate statement body is not parsed.

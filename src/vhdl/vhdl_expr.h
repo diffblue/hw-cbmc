@@ -871,4 +871,254 @@ inline const vhdl_for_statementt &to_vhdl_for_statement(const exprt &expr)
   return static_cast<const vhdl_for_statementt &>(expr);
 }
 
+/// IEEE 1076-2008 11.8: the body of a generate statement or of one of
+/// its alternatives,
+///   [ block_declarative_part begin ] { concurrent_statement }
+///   [ end [ alternative_label ] ; ]
+/// The declarations follow the convention of architectures and processes
+/// (ID_decl); the operands are the concurrent statements.
+class vhdl_generate_bodyt : public exprt
+{
+public:
+  vhdl_generate_bodyt(irept _declarations, operandst _statements)
+    : exprt(ID_vhdl_generate_body, typet{}, std::move(_statements))
+  {
+    add(ID_decl) = std::move(_declarations);
+  }
+
+  const irept &declarations() const
+  {
+    return find(ID_decl);
+  }
+
+  irept &declarations()
+  {
+    return add(ID_decl);
+  }
+
+  const operandst &statements() const
+  {
+    return operands();
+  }
+
+  operandst &statements()
+  {
+    return operands();
+  }
+};
+
+inline const vhdl_generate_bodyt &to_vhdl_generate_body(const exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_vhdl_generate_body);
+  return static_cast<const vhdl_generate_bodyt &>(expr);
+}
+
+inline vhdl_generate_bodyt &to_vhdl_generate_body(exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_vhdl_generate_body);
+  return static_cast<vhdl_generate_bodyt &>(expr);
+}
+
+/// IEEE 1076-2008 11.8: an alternative of an if generate statement
+/// (if/elsif condition generate body, or else generate body) or of a
+/// case generate statement (when choices => body). Operand 0 is the
+/// condition, which is nil for an else alternative and for case
+/// alternatives; operand 1 is the body, a vhdl_generate_bodyt.
+/// The choices of a case alternative are an expression, a
+/// vhdl_range_exprt, or ID_vhdl_others each, as in a case statement.
+class vhdl_generate_alternativet : public exprt
+{
+public:
+  vhdl_generate_alternativet(exprt _condition, vhdl_generate_bodyt _body)
+    : exprt(
+        ID_vhdl_generate_alternative,
+        typet{},
+        {std::move(_condition), std::move(_body)})
+  {
+  }
+
+  /// the alternative label, or empty
+  irep_idt label() const
+  {
+    return get(ID_label);
+  }
+
+  bool has_label() const
+  {
+    return !label().empty();
+  }
+
+  void set_label(irep_idt _label)
+  {
+    set(ID_label, _label);
+  }
+
+  /// the condition of an if or elsif alternative, nil otherwise
+  const exprt &condition() const
+  {
+    return op0();
+  }
+
+  bool has_condition() const
+  {
+    return condition().is_not_nil();
+  }
+
+  const irept::subt &choices() const
+  {
+    return find(ID_vhdl_choices).get_sub();
+  }
+
+  irept::subt &choices()
+  {
+    return add(ID_vhdl_choices).get_sub();
+  }
+
+  const vhdl_generate_bodyt &body() const
+  {
+    return to_vhdl_generate_body(op1());
+  }
+
+  vhdl_generate_bodyt &body()
+  {
+    return to_vhdl_generate_body(op1());
+  }
+};
+
+inline const vhdl_generate_alternativet &
+to_vhdl_generate_alternative(const irept &irep)
+{
+  PRECONDITION(irep.id() == ID_vhdl_generate_alternative);
+  auto &expr = static_cast<const exprt &>(irep);
+  DATA_INVARIANT(
+    expr.operands().size() == 2, "generate alternative has condition and body");
+  return static_cast<const vhdl_generate_alternativet &>(expr);
+}
+
+inline vhdl_generate_alternativet &to_vhdl_generate_alternative(irept &irep)
+{
+  PRECONDITION(irep.id() == ID_vhdl_generate_alternative);
+  auto &expr = static_cast<exprt &>(irep);
+  DATA_INVARIANT(
+    expr.operands().size() == 2, "generate alternative has condition and body");
+  return static_cast<vhdl_generate_alternativet &>(expr);
+}
+
+/// IEEE 1076-2008 11.8: a for generate statement,
+///   label : for identifier in discrete_range generate body end generate ;
+/// The operand is the body, a vhdl_generate_bodyt.
+class vhdl_for_generatet : public vhdl_statementt
+{
+public:
+  vhdl_for_generatet(
+    symbol_exprt _loop_variable,
+    exprt _range,
+    vhdl_generate_bodyt _body)
+    : vhdl_statementt(ID_vhdl_generate_for, {std::move(_body)})
+  {
+    add(ID_vhdl_loop_variable) = std::move(_loop_variable);
+    add(ID_range) = std::move(_range);
+  }
+
+  const symbol_exprt &loop_variable() const
+  {
+    return to_symbol_expr(
+      static_cast<const exprt &>(find(ID_vhdl_loop_variable)));
+  }
+
+  /// a discrete range: a vhdl_range_exprt, a range attribute,
+  /// or a subtype indication
+  const exprt &range() const
+  {
+    return static_cast<const exprt &>(find(ID_range));
+  }
+
+  const vhdl_generate_bodyt &body() const
+  {
+    return to_vhdl_generate_body(op0());
+  }
+
+  vhdl_generate_bodyt &body()
+  {
+    return to_vhdl_generate_body(op0());
+  }
+};
+
+inline const vhdl_for_generatet &to_vhdl_for_generate(const exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_vhdl_generate_for);
+  DATA_INVARIANT(expr.operands().size() == 1, "for generate has a body");
+  return static_cast<const vhdl_for_generatet &>(expr);
+}
+
+/// IEEE 1076-2008 11.8: an if generate statement, with the VHDL-2008
+/// elsif and else alternatives. The operands are the alternatives, as
+/// vhdl_generate_alternativet, in textual order; only the last may have
+/// a nil condition (the else alternative).
+class vhdl_if_generatet : public vhdl_statementt
+{
+public:
+  explicit vhdl_if_generatet(operandst _alternatives)
+    : vhdl_statementt(ID_vhdl_generate_if, std::move(_alternatives))
+  {
+  }
+
+  const operandst &alternatives() const
+  {
+    return operands();
+  }
+
+  operandst &alternatives()
+  {
+    return operands();
+  }
+};
+
+inline const vhdl_if_generatet &to_vhdl_if_generate(const exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_vhdl_generate_if);
+  DATA_INVARIANT(
+    !expr.operands().empty(), "if generate has at least one alternative");
+  return static_cast<const vhdl_if_generatet &>(expr);
+}
+
+/// IEEE 1076-2008 11.8: a case generate statement (VHDL-2008). The
+/// operand is the selector expression; the alternatives, as
+/// vhdl_generate_alternativet with choices, are stored as in a case
+/// statement.
+class vhdl_case_generatet : public vhdl_statementt
+{
+public:
+  vhdl_case_generatet(exprt _selector, operandst _alternatives)
+    : vhdl_statementt(ID_vhdl_generate_case, {std::move(_selector)})
+  {
+    auto &sub = add(ID_case_item).get_sub();
+    sub.reserve(_alternatives.size());
+    for(auto &alternative : _alternatives)
+      sub.push_back(std::move(alternative));
+  }
+
+  const exprt &selector() const
+  {
+    return op0();
+  }
+
+  const irept::subt &alternatives() const
+  {
+    return find(ID_case_item).get_sub();
+  }
+
+  irept::subt &alternatives()
+  {
+    return add(ID_case_item).get_sub();
+  }
+};
+
+inline const vhdl_case_generatet &to_vhdl_case_generate(const exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_vhdl_generate_case);
+  DATA_INVARIANT(expr.operands().size() == 1, "case generate has a selector");
+  return static_cast<const vhdl_case_generatet &>(expr);
+}
+
 #endif // CPROVER_VHDL_VHDL_EXPR_H

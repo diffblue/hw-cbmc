@@ -487,7 +487,10 @@ exprt vhdl_typecheckt::typecheck_concurrent_statement(exprt statement)
     throw errort{}.with_location(statement.source_location())
       << "component instantiation is not supported yet";
   }
-  else if(statement.id() == ID_generate_if || statement.id() == ID_generate_for)
+  else if(
+    statement.id() == ID_vhdl_generate_if ||
+    statement.id() == ID_vhdl_generate_for ||
+    statement.id() == ID_vhdl_generate_case)
   {
     throw errort{}.with_location(statement.source_location())
       << "generate statements are not supported yet";
