@@ -155,7 +155,7 @@ void cone_of_influencet::collect_conjuncts(sectiont section, const exprt &expr)
     for(auto &op : expr.operands())
       collect_conjuncts(section, op);
   }
-  else if(expr.is_true())
+  else if(expr == true)
   {
     // skip
   }

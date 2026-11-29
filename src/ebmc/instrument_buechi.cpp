@@ -70,7 +70,7 @@ void instrument_buechi(
 
       bool have_liveness = false, have_safety = false;
 
-      if(!buechi.liveness_signal.is_false())
+      if(buechi.liveness_signal != false)
       {
         // Note that we have negated the property,
         // so this is the negation of the Buechi acceptance condition.
@@ -80,7 +80,7 @@ void instrument_buechi(
         have_liveness = true;
       }
 
-      if(!buechi.error_signal.is_true())
+      if(buechi.error_signal != true)
       {
         // We generate CTL, which is more broadly supported.
         property_conjuncts.push_back(AG_exprt{not_exprt{buechi.error_signal}});

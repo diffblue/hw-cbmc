@@ -27,7 +27,7 @@ static bool is_tautology(
   if(!has_temporal_operator(expr))
   {
     // State predicate. Let's ask the SAT solver.
-    if(expr.is_true())
+    if(expr == true)
       return true;
 
     symbol_tablet symbol_table;

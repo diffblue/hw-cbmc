@@ -2736,7 +2736,7 @@ Function: verilog_rtl_buildert::is_dead
 bool verilog_rtl_buildert::is_dead(const statet &state)
 {
   for(auto &conjunct : state.guard)
-    if(conjunct.is_false())
+    if(conjunct == false)
       return true;
 
   return false;
@@ -2798,7 +2798,7 @@ void verilog_rtl_buildert::merge_guards(
   {
     auto relative = relative_guard(*state, base_guard.size());
 
-    if(relative.is_true())
+    if(relative == true)
     {
       // The paths that join are mutually exclusive, hence
       // at most one of them can be unconditional.
@@ -2806,7 +2806,7 @@ void verilog_rtl_buildert::merge_guards(
         !have_unconditional, "at most one joining path is unconditional");
       have_unconditional = true;
     }
-    else if(!relative.is_false()) // dead paths do not contribute
+    else if(relative != false) // dead paths do not contribute
       disjuncts.push_back(std::move(relative));
   }
 
@@ -2827,7 +2827,7 @@ void verilog_rtl_buildert::merge_guards(
     auto disjunction_simplified =
       fold_and_simplify(disjunction(std::move(disjuncts)), true);
 
-    if(!disjunction_simplified.is_true())
+    if(disjunction_simplified != true)
       result.push_back(std::move(disjunction_simplified));
   }
 
@@ -2859,12 +2859,12 @@ void verilog_rtl_buildert::build_if(
   // that is taken becomes the path condition of the if statement.
   auto cond_simplified = fold_and_simplify(cond, true);
 
-  if(cond_simplified.is_true())
+  if(cond_simplified == true)
   {
     build_statement(if_statement.then_case(), state, frames);
     return;
   }
-  else if(cond_simplified.is_false())
+  else if(cond_simplified == false)
   {
     if(if_statement.has_else_case())
       build_statement(if_statement.else_case(), state, frames);
@@ -3436,10 +3436,10 @@ void verilog_rtl_buildert::build_for(
         substitute(statement.condition(), state), bool_typet{}),
       true);
 
-    if(guard.is_false())
+    if(guard == false)
       break;
 
-    if(!guard.is_true())
+    if(guard != true)
     {
       throw errort().with_location(statement.condition().source_location())
         << "RTL construction failed to evaluate loop guard: `"

@@ -28,7 +28,7 @@ bool admits_empty(const exprt &expr)
   {
     auto &cycle_delay = to_sva_cycle_delay_expr(expr);
 
-    if(cycle_delay.from().is_zero() && !cycle_delay.is_range())
+    if(cycle_delay.from() == 0 && !cycle_delay.is_range())
     {
       // admits_empty((r1 ##0 r2)) = 0
       return false;
@@ -104,7 +104,7 @@ bool admits_empty(const exprt &expr)
     }
     else if(repetition_expr.is_range())
     {
-      if(repetition_expr.from().is_zero())
+      if(repetition_expr.from() == 0)
         return true;
       else
         return admits_empty(repetition_expr.op());
@@ -114,7 +114,7 @@ bool admits_empty(const exprt &expr)
       DATA_INVARIANT(
         repetition_expr.is_singleton(),
         "repetition must be singleton if not range");
-      if(repetition_expr.repetitions().is_zero())
+      if(repetition_expr.repetitions() == 0)
         return true;
       else
         return admits_empty(repetition_expr.op());
@@ -242,7 +242,7 @@ exprt rewrite_sva_sequence(exprt expr)
         from_integer(1, integer_typet{}),
         infinity_exprt{integer_typet{}}};
     }
-    else if(repetition_expr.is_range() && repetition_expr.from().is_zero())
+    else if(repetition_expr.is_range() && repetition_expr.from() == 0)
     {
       // f [*0:x] g ---> f [*1:x] g
       repetition_expr.from() = from_integer(1, repetition_expr.from().type());

@@ -453,7 +453,7 @@ bool bdd_enginet::assumption_supported(const exprt &expr)
   // A trivially-true assumption imposes no constraint. This is the shape
   // that a fairness assumption takes after the liveness-to-safety
   // translation has folded it into the asserted properties.
-  if(expr.is_true())
+  if(expr == true)
     return true;
 
   // The BDD engine can only add assumptions of the form "always p" with a
@@ -647,9 +647,9 @@ Function: bdd_enginet::CTL
 
 bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
 {
-  if(expr.is_true())
+  if(expr == true)
     return mgr.True();
-  else if(expr.is_false())
+  else if(expr == false)
     return mgr.False();
   else if(expr.id()==ID_not)
   {

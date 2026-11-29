@@ -18,9 +18,9 @@ bool btor_languaget::from_expr(
   std::string &code,
   const namespacet &ns)
 {
-  if(expr.is_true())
+  if(expr == true)
     code = "TRUE";
-  else if(expr.is_false())
+  else if(expr == false)
     code = "FALSE";
   else if(expr.is_constant())
   {

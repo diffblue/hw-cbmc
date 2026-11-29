@@ -955,7 +955,7 @@ codet vhdl_typecheckt::typecheck_selected_assign(
       exprt{selected_assignment.target()}, exprt{alternative.body()});
     auto assignment_code = typecheck_assign(plain_assignment, is_signal);
 
-    if(conditions[i - 1].is_true()) // the last alternative
+    if(conditions[i - 1] == true) // the last alternative
       result = std::move(assignment_code);
     else
       result = code_ifthenelset{
@@ -1002,7 +1002,7 @@ codet vhdl_typecheckt::typecheck_case(exprt expr)
     auto &alternative = to_vhdl_case_alternative(alternatives[i - 1]);
     auto body = typecheck_code(alternative.body());
 
-    if(conditions[i - 1].is_true()) // the last alternative
+    if(conditions[i - 1] == true) // the last alternative
       result = std::move(body);
     else
     {

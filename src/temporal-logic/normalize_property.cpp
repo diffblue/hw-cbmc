@@ -99,7 +99,7 @@ exprt normalize_property_rec(exprt expr)
   // post-traversal
   if(expr.id() == ID_R)
   {
-    if(to_R_expr(expr).lhs().is_false())
+    if(to_R_expr(expr).lhs() == false)
     {
       // false R ψ ≡ G ψ
       expr = G_exprt{to_R_expr(expr).rhs()};

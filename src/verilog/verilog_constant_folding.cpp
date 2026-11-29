@@ -41,7 +41,7 @@ static constant_exprt lift_four_valued(
     if(lowered.type().id() == ID_bool)
     {
       DATA_INVARIANT(width == 1, "Boolean constant must have width 1");
-      return from_integer(lowered.is_true() ? 1 : 0, two_valued_type);
+      return from_integer(lowered == true ? 1 : 0, two_valued_type);
     }
 
     auto lowered_width = to_bitvector_type(lowered.type()).get_width();
