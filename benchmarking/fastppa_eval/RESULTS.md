@@ -103,6 +103,23 @@ leakage do not.
 | Data energy | pr1927 | 76.3x | 0% |
 | | graph | 1.41x | 77% |
 
+## `--netlist` after E3 (in sample; NanGate45)
+
+`--netlist` was changed after it had been run on E1 and E3, so these
+results are in sample. They are over the designs that `--netlist` and the
+ground-truth flow handle: 60 of E3 and 138 of E1.
+
+- before: the model above, at f4a46365;
+- instance inputs: the inputs of instantiated modules stand for what they
+  are connected to (the ISCAS89 flip-flops are instances).
+
+| Set | Quantity | Version | bias | median error | p90 error | w2 | Spearman |
+|---|---|---|---|---|---|---|---|
+| E3 | Area | before | 0.53 | 1.60x | 6.39x | 62% | 0.94 |
+| | | instance inputs | 0.94 | 1.23x | 1.72x | 95% | 0.98 |
+| E1 | Area | before | 1.04 | 1.34x | 3.06x | 84% | 0.92 |
+| | | instance inputs | 1.25 | 1.33x | 2.26x | 87% | 0.96 |
+
 ## Rocket core (PrimeTime, post-route, NanGate45)
 
 From `benchmarking/rocket_core/compare_primetime.py`:

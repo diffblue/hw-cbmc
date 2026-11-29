@@ -41,7 +41,7 @@ Output
 - Power: dynamic (switching energy x toggle rate x frequency), clock (the
   registers' clock pins, which toggle every cycle), and leakage.
 - Accuracy: the range (10th to 90th percentile) of estimate / synthesis
-  measured on held-out designs.
+  measured on the LogikBench designs of `benchmarking/fastppa_eval`.
 
 Process nodes
 -------------
@@ -58,9 +58,11 @@ Accuracy
 On 93 LogikBench designs that no part of the model was tuned on, at
 45nm, the median error factor against Yosys+ABC and OpenSTA is 2.25x for
 area and 1.27x for delay; areas are too large by about 2.3x on average,
-with a rank correlation of 0.97. `--netlist` estimates area better (median
-1.60x) but delay much worse. The full results, and how they were obtained,
-are in `benchmarking/fastppa_eval/RESULTS.md`.
+with a rank correlation of 0.97. `--netlist` estimated area better
+(median 1.60x) but delay much worse; it has been changed since, and its
+median area error on these designs is now 1.23x (in sample). The full
+results, and how they were obtained, are in
+`benchmarking/fastppa_eval/RESULTS.md`.
 
 Further reading
 ---------------
