@@ -1,0 +1,11 @@
+KNOWNBUG
+std_logic_subtypes1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::std_logic_subtypes1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+The subtypes X01, X01Z, UX01, UX01Z of std_logic_1164 are unknown types.

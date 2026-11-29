@@ -1,0 +1,11 @@
+KNOWNBUG
+enumeration_attributes1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::enumeration_attributes1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+The attributes 'pos, 'val, 'succ, 'pred, 'leftof and 'rightof are unsupported.

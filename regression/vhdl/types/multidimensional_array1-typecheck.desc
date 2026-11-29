@@ -1,0 +1,11 @@
+KNOWNBUG
+multidimensional_array1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::multidimensional_array1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+Only one-dimensional arrays are supported.

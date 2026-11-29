@@ -1,0 +1,11 @@
+KNOWNBUG
+procedure1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::procedure1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+Subprogram declarations and procedure calls are not supported yet.
