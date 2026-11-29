@@ -150,12 +150,11 @@ static exprt array_position(const exprt &index, const vhdl_ranget &range)
 }
 
 /// IEEE 1076-2008 5.2.2.1: the position number of an enumeration
-/// value, as a bit-vector, for the relational operators; the
-/// expression has been lowered
-static exprt enumeration_position(const exprt &expr)
+/// value, as a bit-vector of the given type; the expression has been
+/// lowered to an enumeration type
+static exprt enumeration_position(const exprt &expr, const typet &position_type)
 {
   auto &elements = to_enumeration_type(expr.type()).elements();
-  unsignedbv_typet position_type{address_bits(elements.size()) + 1};
 
   // the last literal has the highest position
   exprt result = from_integer(elements.size() - 1, position_type);
@@ -219,7 +218,98 @@ static exprt index_position(const exprt &index, const typet &vhdl_index_type)
       from_integer(*zero, integer_type)};
   }
 
-  return typecast_exprt{enumeration_position(index), integer_type};
+  return enumeration_position(index, integer_type);
+}
+
+/// the position number of an enumeration value, for the relational
+/// operators
+static exprt enumeration_position(const exprt &expr)
+{
+  auto &elements = to_enumeration_type(expr.type()).elements();
+  return enumeration_position(
+    expr, unsignedbv_typet{address_bits(elements.size()) + 1});
+}
+
+/// The positions of the two values of an enumeration type that is
+/// lowered to bool: false and true, '0' and '1'. The first is the
+/// position of the value lowered to false.
+static std::pair<std::size_t, std::size_t>
+bool_positions(const vhdl_enumeration_typet &enumeration_type)
+{
+  auto false_position = enumeration_type.position("false");
+  auto true_position = enumeration_type.position("true");
+  if(!false_position.has_value())
+    false_position = enumeration_type.position("'0'");
+  if(!true_position.has_value())
+    true_position = enumeration_type.position("'1'");
+  DATA_INVARIANT(
+    false_position.has_value() && true_position.has_value(),
+    "types lowered to bool have the values false/true or '0'/'1'");
+  return {*false_position, *true_position};
+}
+
+/// IEEE 1076-2008 16.2.2: T'pos(X); the operand has been lowered, its
+/// VHDL type is given
+static exprt
+lower_pos(const exprt &op, const typet &vhdl_op_type, const typet &type)
+{
+  if(vhdl_op_type.id() == ID_vhdl_integer)
+  {
+    // the position number of an integer is the integer
+    return typecast_exprt::conditional_cast(op, type);
+  }
+
+  DATA_INVARIANT(
+    vhdl_op_type.id() == ID_vhdl_enumeration, "'pos requires a discrete type");
+
+  if(op.type().id() == ID_bool)
+  {
+    // boolean, bit, std_(u)logic
+    auto positions = bool_positions(to_vhdl_enumeration_type(vhdl_op_type));
+    return if_exprt{
+      op,
+      from_integer(positions.second, type),
+      from_integer(positions.first, type)};
+  }
+  else
+    return enumeration_position(op, type);
+}
+
+/// IEEE 1076-2008 16.2.2: T'val(N) for an enumeration type T, with N
+/// lowered to a bit-vector. N is a position number of T; for any other
+/// N, which is an error in VHDL, the result is the last value.
+static exprt lower_val(
+  const exprt &position,
+  const vhdl_enumeration_typet &vhdl_type,
+  const typet &type,
+  const source_locationt &source_location)
+{
+  auto &elements = vhdl_type.elements();
+
+  if(type.id() == ID_bool)
+  {
+    // The two values of boolean and bit; std_ulogic has nine values,
+    // of which the design models two.
+    if(elements.size() != 2)
+      throw ebmc_errort{}.with_location(source_location)
+        << "'val of " << vhdl_type.name() << " requires a static argument";
+
+    auto positions = bool_positions(vhdl_type);
+    return equal_exprt{
+      position, from_integer(positions.second, position.type())};
+  }
+
+  exprt result = constant_exprt{elements.back().id(), type};
+
+  for(std::size_t i = elements.size() - 1; i > 0; i--)
+  {
+    result = if_exprt{
+      equal_exprt{position, from_integer(i - 1, position.type())},
+      constant_exprt{elements[i - 1].id(), type},
+      std::move(result)};
+  }
+
+  return result;
 }
 
 /// IEEE 1076-2008 9.2.3: the predefined relational operators on
@@ -717,6 +807,23 @@ exprt vhdl_lowering(exprt expr)
     else
       throw ebmc_errort{}.with_location(source_location)
         << "concatenation is only supported for vectors";
+  }
+  else if(id == ID_vhdl_pos)
+  {
+    return lower_pos(
+      to_unary_expr(expr).op(), vhdl_operand_type(0), lowered_type);
+  }
+  else if(id == ID_vhdl_val)
+  {
+    auto &position = to_unary_expr(expr).op();
+    if(vhdl_type.id() == ID_vhdl_integer)
+      return typecast_exprt::conditional_cast(position, lowered_type);
+    else
+      return lower_val(
+        position,
+        to_vhdl_enumeration_type(vhdl_type),
+        lowered_type,
+        source_location);
   }
   else if(
     id == ID_vhdl_event || id == ID_vhdl_rising_edge ||

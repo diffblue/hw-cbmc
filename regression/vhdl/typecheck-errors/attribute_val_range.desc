@@ -1,0 +1,9 @@
+CORE
+attribute_val_range.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file attribute_val_range\.vhd line 8 column 19: position 9 is outside of the range 0 to 3 of color$
+^CONVERSION ERROR$
+--
+^warning: ignoring

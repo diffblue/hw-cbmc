@@ -256,6 +256,14 @@ exprt vhdl_typecheckt::typecheck_indexed(exprt expr)
     }
   }
 
+  // an attribute with an argument, e.g., color'pos(x)
+  if(prefix.id() == ID_vhdl_attribute)
+  {
+    auto &attribute_expr = to_vhdl_attribute_expr(prefix);
+    if(is_discrete_attribute(to_lower(attribute_expr.attribute())))
+      return typecheck_discrete_attribute(attribute_expr, std::move(arguments));
+  }
+
   // an indexed name
   auto prefix_typed = typecheck_expr(prefix);
 
@@ -442,9 +450,215 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
     throw errort{}.with_location(expr.source_location())
       << "range attribute outside of a range context";
   }
+  else if(is_discrete_attribute(attribute))
+  {
+    throw errort{}.with_location(expr.source_location())
+      << "'" << attribute << " requires an argument";
+  }
   else
     throw errort{}.with_location(expr.source_location())
       << "unsupported attribute `" << attribute << "'";
+}
+
+bool vhdl_typecheckt::is_discrete_attribute(irep_idt attribute)
+{
+  return attribute == "pos" || attribute == "val" || attribute == "succ" ||
+         attribute == "pred" || attribute == "leftof" || attribute == "rightof";
+}
+
+/// IEEE 1076-2008 16.2.2: T'pos(X) is the position number of X,
+/// a universal integer; folded when X is static
+exprt vhdl_typecheckt::position_of(exprt argument)
+{
+  auto source_location = argument.source_location();
+  exprt result =
+    unary_exprt{ID_vhdl_pos, std::move(argument), vhdl_integer_type()};
+  result.add_source_location() = source_location;
+
+  auto value = constant_value(result);
+  if(!value.has_value())
+    return result;
+
+  auto constant = vhdl_integer_constant(*value, vhdl_integer_type());
+  constant.add_source_location() = source_location;
+  return std::move(constant);
+}
+
+/// IEEE 1076-2008 16.2.2: T'val(N) is the value of the base type of T
+/// whose position number is N; folded when N is static. The result
+/// has the base type; a static position must be that of a value of
+/// the base type.
+exprt vhdl_typecheckt::value_at(
+  exprt position,
+  const typet &base_type,
+  const source_locationt &source_location)
+{
+  PRECONDITION(is_vhdl_integer_type(position.type()));
+
+  auto value = constant_value(position);
+
+  if(base_type.id() == ID_vhdl_enumeration)
+  {
+    auto &enumeration_type = to_vhdl_enumeration_type(base_type);
+    auto &elements = enumeration_type.elements();
+
+    if(value.has_value())
+    {
+      if(*value < 0 || *value >= elements.size())
+        throw errort{}.with_location(source_location)
+          << "position " << *value << " is outside of the range 0 to "
+          << elements.size() - 1 << " of " << enumeration_type.name();
+
+      constant_exprt result{
+        enumeration_type.literal(numeric_cast_v<std::size_t>(*value)),
+        base_type};
+      result.add_source_location() = source_location;
+      return std::move(result);
+    }
+  }
+  else
+  {
+    DATA_INVARIANT(
+      base_type.id() == ID_vhdl_integer, "'val requires a discrete type");
+
+    if(value.has_value())
+    {
+      check_range(position, to_vhdl_integer_type(base_type), source_location);
+      auto result = vhdl_integer_constant(*value, base_type);
+      result.add_source_location() = source_location;
+      return std::move(result);
+    }
+  }
+
+  exprt result = unary_exprt{ID_vhdl_val, std::move(position), base_type};
+  result.add_source_location() = source_location;
+  return result;
+}
+
+/// IEEE 1076-2008 16.2.2: the attributes 'pos, 'val, 'succ, 'pred,
+/// 'leftof and 'rightof of a discrete type or subtype T. The argument
+/// of 'val is of an integer type, the argument of the others of the
+/// base type of T; the results of 'val, 'succ, 'pred, 'leftof and
+/// 'rightof are of the base type of T, the result of 'pos is a
+/// universal integer. 'succ and 'pred step by one position number;
+/// 'leftof and 'rightof step in the direction of the range of T, i.e.,
+/// they are 'pred and 'succ for an ascending range, and swapped for a
+/// descending one. Beyond the first and last value of the base type
+/// there is no value, which is an error when static.
+exprt vhdl_typecheckt::typecheck_discrete_attribute(
+  const vhdl_attribute_exprt &attribute_expr,
+  exprt::operandst arguments)
+{
+  irep_idt attribute = to_lower(attribute_expr.attribute());
+  auto &source_location = attribute_expr.source_location();
+  auto &prefix = attribute_expr.prefix();
+
+  // the prefix is a type mark
+  std::optional<typet> type;
+
+  if(prefix.id() == ID_symbol)
+  {
+    irep_idt lower_case_name =
+      to_lower(to_symbol_expr(prefix).get_identifier());
+    if(!lookup(lower_case_name).has_value())
+      throw errort{}.with_location(prefix.source_location())
+        << "`" << to_symbol_expr(prefix).get_identifier()
+        << "' is not declared";
+    type = lookup_type(lower_case_name);
+  }
+
+  if(!type.has_value())
+    throw errort{}.with_location(source_location)
+      << "the prefix of '" << attribute << " must be a type";
+
+  if(type->id() != ID_vhdl_enumeration && type->id() != ID_vhdl_integer)
+    throw errort{}.with_location(source_location)
+      << "'" << attribute << " requires a discrete type, got "
+      << vhdl_type_to_string(*type);
+
+  if(arguments.size() != 1)
+    throw errort{}.with_location(source_location)
+      << "'" << attribute << " takes one argument";
+
+  auto base_type = vhdl_base_type(*type);
+  auto argument = typecheck_expr(arguments.front());
+
+  if(attribute == "val")
+  {
+    // the argument is of any integer type
+    if(is_vhdl_universal_type(argument.type()))
+      argument = convert_to(std::move(argument), vhdl_integer_type());
+
+    if(!is_vhdl_integer_type(argument.type()))
+      throw errort{}.with_location(source_location)
+        << "'val requires an integer argument, got "
+        << vhdl_type_to_string(argument.type());
+
+    return value_at(std::move(argument), base_type, source_location);
+  }
+
+  // the argument is of the base type of T
+  argument = convert_to(std::move(argument), base_type);
+
+  auto position = position_of(std::move(argument));
+
+  if(attribute == "pos")
+    return position;
+
+  // 'succ, 'pred, 'leftof, 'rightof: one position up or down
+  bool up;
+
+  if(attribute == "succ")
+    up = true;
+  else if(attribute == "pred")
+    up = false;
+  else
+  {
+    // enumeration types are ascending; integer subtypes may be
+    // descending, e.g., integer range 7 downto 0
+    bool ascending =
+      type->id() != ID_vhdl_integer ||
+      to_vhdl_integer_type(*type).range().direction == vhdl_directiont::TO;
+    up = (attribute == "rightof") == ascending;
+  }
+
+  // the first and last position of the base type
+  mp_integer first, last;
+  irep_idt base_name;
+
+  if(base_type.id() == ID_vhdl_enumeration)
+  {
+    auto &enumeration_type = to_vhdl_enumeration_type(base_type);
+    first = 0;
+    last = enumeration_type.elements().size() - 1;
+    base_name = enumeration_type.name();
+  }
+  else
+  {
+    auto &integer_type = to_vhdl_integer_type(base_type);
+    auto range = integer_type.range();
+    first = range.low();
+    last = range.high();
+    base_name = integer_type.name();
+  }
+
+  auto static_position = constant_value(position);
+
+  if(
+    static_position.has_value() &&
+    (up ? *static_position >= last : *static_position <= first))
+    throw errort{}.with_location(source_location)
+      << "'" << attribute << " of the " << (up ? "last" : "first")
+      << " value of " << base_name;
+
+  auto one = vhdl_integer_constant(1, vhdl_integer_type());
+  exprt stepped =
+    up ? static_cast<exprt>(
+           plus_exprt{std::move(position), one, vhdl_integer_type()})
+       : static_cast<exprt>(minus_exprt{std::move(position), one});
+  stepped.add_source_location() = source_location;
+
+  return value_at(std::move(stepped), base_type, source_location);
 }
 
 /// The functions of std_logic_1164, numeric_std, std_logic_arith and
