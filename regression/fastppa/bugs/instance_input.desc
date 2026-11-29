@@ -1,0 +1,7 @@
+CORE
+instance_input.sv
+--top main --netlist
+^Netlist: 8 AND gates, 8 latches, 1 levels$
+^EXIT=0$
+^SIGNAL=0$
+--

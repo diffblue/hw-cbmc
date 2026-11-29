@@ -18,6 +18,7 @@ Author: Kiro
 #include <ebmc/ebmc_error.h>
 #include <trans-netlist/netlist.h>
 #include <trans-netlist/trans_to_netlist.h>
+#include <verilog/verilog_types.h>
 
 #include "cost_table.h"
 #include "estimate.h"
@@ -27,6 +28,8 @@ Author: Kiro
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <optional>
+#include <set>
 #include <sstream>
 
 /// Parse a floating-point command-line option, rejecting values with
@@ -112,6 +115,74 @@ static estimation_resultt estimate_from_netlist(
       outputs.push_back(bit.current);
   }
 
+  auto is_and = [&](literalt l)
+  {
+    return !l.is_constant() && l.var_no() < n_nodes &&
+           netlist.nodes[l.var_no()].is_and();
+  };
+
+  // The operands p, q if the gate v is !(p & q) & !(!p & !q), i.e.,
+  // p XOR q.
+  auto xor_operands =
+    [&](std::size_t v) -> std::optional<std::pair<literalt, literalt>>
+  {
+    const auto &node = netlist.nodes[v];
+    if(!node.is_and() || !node.a.sign() || !node.b.sign())
+      return {};
+    if(!is_and(node.a) || !is_and(node.b))
+      return {};
+    const auto &x = netlist.nodes[node.a.var_no()];
+    const auto &y = netlist.nodes[node.b.var_no()];
+    if((x.a == !y.a && x.b == !y.b) || (x.a == !y.b && x.b == !y.a))
+      return std::pair<literalt, literalt>{x.a, x.b};
+    return {};
+  };
+
+  // The inputs of instantiated modules are inputs of the netlist, and
+  // are connected by constraints x == e or by equivalences. Such an input
+  // stands for the literal e.
+  std::set<irep_idt> top_level_inputs;
+  for(auto &port :
+      to_module_type(model.transition_system.main_symbol->type).ports())
+  {
+    if(port.input())
+      top_level_inputs.insert(port.identifier());
+  }
+  std::vector<bool> is_instance_input(n_nodes, false);
+  for(const auto &[id, var] : netlist.var_map.map)
+    if(var.is_input() && top_level_inputs.count(id) == 0)
+      for(const auto &bit : var.bits)
+        if(bit.current.var_no() < n_nodes)
+          is_instance_input[bit.current.var_no()] = true;
+
+  std::map<std::size_t, literalt> connected_to;
+  // records x == e, where x is a literal of an input of an instance
+  auto connect = [&](literalt x, literalt e)
+  {
+    if(x.is_constant() || x.var_no() >= n_nodes)
+      return false;
+    if(!is_instance_input[x.var_no()] || connected_to.count(x.var_no()) != 0)
+      return false;
+    connected_to[x.var_no()] = e ^ x.sign();
+    return true;
+  };
+  std::vector<bool> is_connection(netlist.constraints.size(), false);
+  for(std::size_t i = 0; i < netlist.constraints.size(); ++i)
+  {
+    const auto c = netlist.constraints[i];
+    if(c.is_constant() || c.var_no() >= n_nodes)
+      continue;
+    auto operands = xor_operands(c.var_no());
+    if(!operands.has_value())
+      continue;
+    // c holds: p XOR q is !c.sign(), i.e., p == q ^ !c.sign()
+    auto [p, q] = *operands;
+    is_connection[i] = connect(p, q ^ !c.sign()) || connect(q, p ^ !c.sign());
+  }
+  for(auto &[a, b] : netlist.equivalences)
+    if(!connect(a, b))
+      connect(b, a);
+
   // Cone of influence of the outputs. The bit-blaster encodes some
   // operators (e.g., division, and array accesses) relationally: their
   // results are fresh variables, constrained by netlist.constraints and
@@ -124,6 +195,11 @@ static estimation_resultt estimate_from_netlist(
       for(const auto &bit : var.bits)
         if(bit.current.var_no() < n_nodes)
           is_nondet[bit.current.var_no()] = true;
+  // an input of an instance that is not connected is constrained in some
+  // other way
+  for(std::size_t v = 0; v < n_nodes; ++v)
+    if(is_instance_input[v] && connected_to.count(v) == 0)
+      is_nondet[v] = true;
 
   std::vector<bool> live(n_nodes, false);
   std::vector<std::size_t> stack;
@@ -150,11 +226,14 @@ static estimation_resultt estimate_from_netlist(
     }
     else if(auto it = latch_next.find(v); it != latch_next.end())
       push(it->second);
+    else if(auto c = connected_to.find(v); c != connected_to.end())
+      push(c->second);
     else if(is_nondet[v] && !constraints_added)
     {
       constraints_added = true;
-      for(auto l : netlist.constraints)
-        push(l);
+      for(std::size_t i = 0; i < netlist.constraints.size(); ++i)
+        if(!is_connection[i])
+          push(netlist.constraints[i]);
       for(auto &[a, b] : netlist.equivalences)
       {
         push(a);
@@ -180,33 +259,107 @@ static estimation_resultt estimate_from_netlist(
       endpoints.push_back(next);
 
   // Longest paths, in a given delay per AND gate, starting at a given
-  // time at the latches. The nodes are in dependency order, except that
-  // a relationally encoded result (a nondet variable) only becomes
+  // time at the latches. A connected input of an instance arrives when
+  // the literal it is connected to does, which may come later in the
+  // order of the nodes; the arrival times are therefore computed depth
+  // first. A relationally encoded result (a nondet variable) only becomes
   // available when its constraints do; this needs a second pass.
   auto longest = [&](double and_delay, double latch_start)
   {
     std::vector<double> t(n_nodes, 0);
     auto t_of = [&](literalt l)
-    { return l.is_constant() ? 0.0 : t[l.var_no()]; };
+    { return l.is_constant() || l.var_no() >= n_nodes ? 0.0 : t[l.var_no()]; };
     double nondet_start = 0;
+
+    auto dependencies = [&](std::size_t v, std::vector<literalt> &dest)
+    {
+      const auto &node = netlist.nodes[v];
+      if(node.is_and())
+      {
+        dest.push_back(node.a);
+        dest.push_back(node.b);
+      }
+      else if(auto c = connected_to.find(v); c != connected_to.end())
+        dest.push_back(c->second);
+    };
+
+    auto arrival = [&](std::size_t v)
+    {
+      const auto &node = netlist.nodes[v];
+      if(node.is_and())
+        return std::max(t_of(node.a), t_of(node.b)) + and_delay;
+      else if(latch_next.count(v) != 0)
+        return latch_start;
+      else if(auto c = connected_to.find(v); c != connected_to.end())
+        return t_of(c->second);
+      else if(is_nondet[v])
+        return nondet_start;
+      else
+        return 0.0;
+    };
+
+    enum class statet : char
+    {
+      NEW,
+      ACTIVE,
+      DONE
+    };
+    std::vector<statet> state;
+    std::vector<std::pair<std::size_t, bool>> work; // node, expanded
+    std::vector<literalt> deps;
+    auto evaluate = [&](literalt l)
+    {
+      if(l.is_constant() || l.var_no() >= n_nodes)
+        return;
+      work.push_back({l.var_no(), false});
+      while(!work.empty())
+      {
+        const auto [v, expanded] = work.back();
+        if(
+          state[v] == statet::DONE || (!expanded && state[v] == statet::ACTIVE))
+        {
+          // done, or a combinational cycle
+          work.pop_back();
+          continue;
+        }
+        if(!expanded)
+        {
+          work.back().second = true;
+          state[v] = statet::ACTIVE;
+          deps.clear();
+          dependencies(v, deps);
+          for(auto d : deps)
+            if(
+              !d.is_constant() && d.var_no() < n_nodes &&
+              state[d.var_no()] == statet::NEW)
+            {
+              work.push_back({d.var_no(), false});
+            }
+        }
+        else
+        {
+          work.pop_back();
+          t[v] = arrival(v);
+          state[v] = statet::DONE;
+        }
+      }
+    };
+
     for(int pass = 0; pass < 2; ++pass)
     {
-      for(std::size_t v = 0; v < n_nodes; ++v)
-      {
-        if(!live[v])
-          continue;
-        const auto &node = netlist.nodes[v];
-        if(node.is_and())
-          t[v] = std::max(t_of(node.a), t_of(node.b)) + and_delay;
-        else if(latch_next.count(v) != 0)
-          t[v] = latch_start;
-        else if(is_nondet[v])
-          t[v] = nondet_start;
-      }
+      state.assign(n_nodes, statet::NEW);
+      for(auto l : endpoints)
+        evaluate(l);
       if(!constraints_added)
         break;
-      for(auto l : netlist.constraints)
-        nondet_start = std::max(nondet_start, t_of(l));
+      double start = 0;
+      for(std::size_t i = 0; i < netlist.constraints.size(); ++i)
+        if(!is_connection[i])
+        {
+          evaluate(netlist.constraints[i]);
+          start = std::max(start, t_of(netlist.constraints[i]));
+        }
+      nondet_start = start;
     }
     double worst = 0;
     for(auto l : endpoints)
@@ -283,8 +436,9 @@ parse_unsigned_option(const cmdlinet &cmdline, const char *option)
 }
 
 /// The 10th and 90th percentile of estimate / synthesis, measured on the
-/// LogikBench designs of the held-out sets E1 and E3 with NanGate45
-/// (benchmarking/fastppa_eval/RESULTS.md).
+/// LogikBench designs of the sets E1 and E3 with NanGate45
+/// (benchmarking/fastppa_eval/RESULTS.md). They were held out for the
+/// graph estimator, but not for the later changes of --netlist.
 struct accuracyt
 {
   const char *quantity;
@@ -300,11 +454,11 @@ static const std::vector<accuracyt> &accuracy(bool netlist)
     {"clock power", 0.54, 1.00},
     {"leakage", 1.00, 3.79}};
   static const std::vector<accuracyt> aig = {
-    {"area", 0.37, 1.97},
-    {"delay", 0.06, 0.81},
-    {"dynamic power", 0.12, 1.76},
-    {"clock power", 0.16, 0.95},
-    {"leakage", 0.32, 1.91}};
+    {"area", 0.68, 1.98},
+    {"delay", 0.09, 0.86},
+    {"dynamic power", 0.15, 1.99},
+    {"clock power", 0.53, 0.95},
+    {"leakage", 0.62, 2.02}};
   return netlist ? aig : graph;
 }
 
@@ -531,8 +685,8 @@ int run_fastppa_estimation(
   out << "\n";
 
   out << "Accuracy (estimate / synthesis, 10th to 90th percentile over "
-      << (cmdline.isset("netlist") ? 197 : 188)
-      << "\nheld-out designs, NanGate45):\n";
+      << (cmdline.isset("netlist") ? 198 : 188)
+      << "\nLogikBench designs, NanGate45):\n";
   out << std::setprecision(2);
   for(auto &a : accuracy(cmdline.isset("netlist")))
     out << "  " << std::left << std::setw(21) << (std::string{a.quantity} + ':')
