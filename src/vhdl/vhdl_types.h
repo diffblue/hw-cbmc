@@ -77,6 +77,17 @@ struct vhdl_ranget
   }
 
   std::string to_string() const;
+
+  bool operator==(const vhdl_ranget &other) const
+  {
+    return left == other.left && right == other.right &&
+           direction == other.direction;
+  }
+
+  bool operator!=(const vhdl_ranget &other) const
+  {
+    return !(*this == other);
+  }
 };
 
 /// The base class of the VHDL types. The identifier is the name of the
@@ -197,19 +208,27 @@ inline const vhdl_integer_typet &to_vhdl_integer_type(const typet &type)
 
 /// IEEE 1076-2008 5.3.2: a one-dimensional array type or subtype, with
 /// an element type, an index subtype, and, when constrained, an index
-/// range. The index subtype is an integer subtype, e.g., natural for
-/// bit_vector; its left bound and direction give the index range of
-/// values whose range is not given by the context (9.3.2, 9.2.5).
+/// range. The index subtype is a discrete subtype: an integer subtype,
+/// e.g., natural for bit_vector, or an enumeration subtype, e.g.,
+/// for array (color) of bit (5.3.2.1). The index range of an array
+/// with an enumeration index subtype is a range of position numbers.
+/// The left bound and direction of the index subtype give the index
+/// range of values whose range is not given by the context (9.3.2,
+/// 9.2.5).
 class vhdl_array_typet : public vhdl_typet
 {
 public:
-  /// an unconstrained array type, e.g., array (positive range <>) of bit
+  /// an unconstrained array type, e.g., array (positive range <>) of
+  /// bit; the index type is an integer or enumeration type
   vhdl_array_typet(
     irep_idt _name,
     typet _element_type,
-    const vhdl_integer_typet &_index_type)
+    const typet &_index_type)
     : vhdl_typet(ID_vhdl_array, _name)
   {
+    PRECONDITION(
+      _index_type.id() == ID_vhdl_integer ||
+      _index_type.id() == ID_vhdl_enumeration);
     add(ID_element_type) = std::move(_element_type);
     add(ID_vhdl_index_type) = _index_type;
   }
@@ -218,15 +237,29 @@ public:
   /// subtype is integer with the given range
   vhdl_array_typet(irep_idt _name, typet _element_type, const vhdl_ranget &);
 
+  /// a constrained array type with the given index subtype and range,
+  /// e.g., array (color range red to green) of bit; the range is a
+  /// range of position numbers for an enumeration index subtype
+  vhdl_array_typet(
+    irep_idt _name,
+    typet _element_type,
+    const typet &_index_type,
+    const vhdl_ranget &);
+
   const typet &element_type() const
   {
     return static_cast<const typet &>(find(ID_element_type));
   }
 
-  const vhdl_integer_typet &index_type() const
+  /// the index subtype: a vhdl_integer_typet or a vhdl_enumeration_typet
+  const typet &index_type() const
   {
-    return static_cast<const vhdl_integer_typet &>(find(ID_vhdl_index_type));
+    return static_cast<const typet &>(find(ID_vhdl_index_type));
   }
+
+  /// the range of the index subtype, as position numbers for an
+  /// enumeration index subtype
+  vhdl_ranget index_range() const;
 
   bool is_constrained() const
   {

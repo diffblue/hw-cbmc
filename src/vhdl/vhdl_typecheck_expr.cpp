@@ -196,15 +196,18 @@ void vhdl_typecheckt::check_index(
   const vhdl_array_typet &array_type,
   const source_locationt &source_location)
 {
-  auto value = constant_value(index);
+  // the position number for an enumeration index
+  auto value = position_number(index);
   if(!value.has_value())
     return;
 
   auto range = array_type.range();
   if(*value < range.low() || *value > range.high())
     throw errort{}.with_location(source_location)
-      << "index " << *value << " is outside of the range " << range.to_string()
-      << " of " << array_type.name();
+      << "index " << vhdl_value_to_string(*value, array_type.index_type())
+      << " is outside of the range "
+      << vhdl_range_to_string(range, array_type.index_type()) << " of "
+      << array_type.name();
 }
 
 /// An indexed name, a function call, or a type conversion; these
@@ -282,8 +285,11 @@ exprt vhdl_typecheckt::typecheck_indexed(exprt expr)
     throw errort{}.with_location(expr.source_location())
       << "indexing requires an array, got " << vhdl_type_to_string(prefix_type);
 
+  // IEEE 1076-2008 8.4: the index is of the index type, which is an
+  // integer type or an enumeration type
   auto &array_type = to_vhdl_array_type(prefix_type);
-  auto index = convert_to(typecheck_expr(argument), vhdl_integer_type());
+  auto index = convert_to(
+    typecheck_expr(argument), vhdl_base_type(array_type.index_type()));
   check_index(index, array_type, expr.source_location());
 
   // as index_exprt, but with the VHDL types
@@ -301,7 +307,6 @@ exprt vhdl_typecheckt::typecheck_slice(exprt expr)
 {
   auto &slice = to_vhdl_slice_expr(expr);
   auto prefix = typecheck_expr(slice.prefix());
-  auto range = typecheck_range(slice.range());
 
   auto &prefix_type = prefix.type();
 
@@ -312,6 +317,18 @@ exprt vhdl_typecheckt::typecheck_slice(exprt expr)
 
   auto &array_type = to_vhdl_array_type(prefix_type);
   auto prefix_range = array_type.range();
+  auto &index_type = array_type.index_type();
+
+  // the discrete range is of the index type
+  auto discrete_range =
+    typecheck_discrete_range(slice.range(), vhdl_base_type(index_type));
+  auto &range = discrete_range.range;
+
+  if(!vhdl_types_compatible(discrete_range.type, index_type))
+    throw errort{}.with_location(expr.source_location())
+      << "the range of the slice is of type "
+      << vhdl_type_to_string(discrete_range.type)
+      << ", but the index subtype is " << vhdl_type_to_string(index_type);
 
   if(range.direction != prefix_range.direction)
     throw errort{}.with_location(expr.source_location())
@@ -322,13 +339,15 @@ exprt vhdl_typecheckt::typecheck_slice(exprt expr)
     range.length() != 0 &&
     (range.low() < prefix_range.low() || range.high() > prefix_range.high()))
     throw errort{}.with_location(expr.source_location())
-      << "the slice " << range.to_string() << " is outside of the range "
-      << prefix_range.to_string() << " of " << array_type.name();
+      << "the slice " << vhdl_range_to_string(range, index_type)
+      << " is outside of the range "
+      << vhdl_range_to_string(prefix_range, index_type) << " of "
+      << array_type.name();
 
   vhdl_range_exprt typed_range{
-    vhdl_integer_constant(range.left, vhdl_integer_type()),
+    discrete_value(range.left, vhdl_base_type(index_type)),
     to_irep_id(range.direction),
-    vhdl_integer_constant(range.right, vhdl_integer_type())};
+    discrete_value(range.right, vhdl_base_type(index_type))};
 
   vhdl_slice_exprt result{std::move(prefix), std::move(typed_range)};
   result.type() = vhdl_constrained_array_type(array_type, range);
@@ -415,7 +434,8 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
       prefix_type.id() == ID_vhdl_enumeration)
       return discrete_value(value, prefix_type);
     else
-      return vhdl_integer_constant(value, vhdl_integer_type());
+      return discrete_value(
+        value, vhdl_base_type(to_vhdl_array_type(prefix_type).index_type()));
   }
   else if(attribute == "range" || attribute == "reverse_range")
   {
@@ -811,13 +831,23 @@ exprt vhdl_typecheckt::typecheck_function_call(
 }
 
 /// IEEE 1076-2008 9.3.6: array types are closely related if they have
-/// the same dimensionality and closely related element types; std_logic
-/// and std_ulogic are the same type, and bit is a different type
+/// the same dimensionality, closely related index types, and closely
+/// related element types; std_logic and std_ulogic are the same type,
+/// and bit is a different type; any two integer types are closely
+/// related
 static bool closely_related_vectors(const typet &a, const typet &b)
 {
   auto a_bit = base_name_of(a) == "bit_vector";
   auto b_bit = base_name_of(b) == "bit_vector";
-  return a_bit == b_bit;
+  if(a_bit != b_bit)
+    return false;
+
+  auto &a_index = to_vhdl_array_type(a).index_type();
+  auto &b_index = to_vhdl_array_type(b).index_type();
+  if(a_index.id() == ID_vhdl_integer && b_index.id() == ID_vhdl_integer)
+    return true;
+  else
+    return vhdl_types_compatible(a_index, b_index);
 }
 
 /// IEEE 1076-2008 9.3.6: type conversion
@@ -986,6 +1016,10 @@ std::vector<exprt> vhdl_typecheckt::aggregate_elements(
   auto size = numeric_cast_v<std::size_t>(range.length());
   auto &associations = aggregate.operands();
   auto &element_type = type.element_type();
+  // the choices are of the index type; the index is a position
+  // number for an enumeration index type
+  auto &index_type = type.index_type();
+  auto index_base_type = vhdl_base_type(index_type);
 
   std::vector<std::optional<exprt>> elements(size);
   std::optional<exprt> others;
@@ -999,14 +1033,15 @@ std::vector<exprt> vhdl_typecheckt::aggregate_elements(
   {
     if(index < range.low() || index > range.high())
       throw errort{}.with_location(source_location)
-        << "the index " << index << " is outside of the range of "
-        << vhdl_type_to_string(type);
+        << "the index " << vhdl_value_to_string(index, index_type)
+        << " is outside of the range of " << vhdl_type_to_string(type);
 
     auto &element = elements[numeric_cast_v<std::size_t>(index - range.low())];
 
     if(element.has_value())
       throw errort{}.with_location(source_location)
-        << "element " << index << " is given more than once";
+        << "element " << vhdl_value_to_string(index, index_type)
+        << " is given more than once";
 
     element = value;
   };
@@ -1059,17 +1094,23 @@ std::vector<exprt> vhdl_typecheckt::aggregate_elements(
 
           if(choice.id() == ID_range)
           {
-            auto choice_range = typecheck_range(choice);
+            auto choice_range =
+              typecheck_discrete_range(choice, index_base_type).range;
             for(mp_integer index = choice_range.low();
                 index <= choice_range.high();
                 ++index)
               set_element(index, value, choice.source_location());
           }
           else
-            set_element(
-              typecheck_static_integer(choice),
-              value,
-              choice.source_location());
+          {
+            // IEEE 1076-2008 9.3.3.3: the choices are static
+            auto index = position_number(
+              convert_to(typecheck_expr(choice), index_base_type));
+            if(!index.has_value())
+              throw errort{}.with_location(choice.source_location())
+                << "expected a static expression";
+            set_element(*index, value, choice.source_location());
+          }
         }
       }
     }
@@ -1086,7 +1127,8 @@ std::vector<exprt> vhdl_typecheckt::aggregate_elements(
       result.push_back(*others);
     else
       throw errort{}.with_location(aggregate.source_location())
-        << "aggregate gives no value for element " << range.low() + i << " of "
+        << "aggregate gives no value for element "
+        << vhdl_value_to_string(range.low() + i, index_type) << " of "
         << vhdl_type_to_string(type);
   }
 

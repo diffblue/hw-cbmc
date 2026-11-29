@@ -263,4 +263,69 @@ SCENARIO("VHDL lowering of expressions")
     REQUIRE(lowered.id() == ID_update_bit);
     REQUIRE(lowered.type() == unsignedbv_typet{4});
   }
+
+  GIVEN("An array indexed by an enumeration type (IEEE 1076-2008 5.3.2.1)")
+  {
+    irept::subt literals;
+    for(auto l : {"red", "green", "blue"})
+      literals.push_back(irept{l});
+    vhdl_enumeration_typet color{"color", literals};
+
+    // type flags is array (color) of bit; the range is 0 to 2, as
+    // position numbers, so the left-most element, red, is bit 2
+    vhdl_array_typet flags{
+      "flags", vhdl_bit_type(), color, {0, 2, vhdl_directiont::TO}};
+    REQUIRE(vhdl_lowering(flags) == unsignedbv_typet{3});
+    symbol_exprt f{"f", flags};
+
+    // f(green): a static index folds to a constant bit position
+    binary_exprt index_green{
+      f, ID_index, constant_exprt{"green", color}, vhdl_bit_type()};
+    auto lowered = vhdl_lowering(index_green);
+    REQUIRE(lowered.id() == ID_extractbit);
+    REQUIRE(
+      to_extractbit_expr(lowered).index() ==
+      from_integer(1, signedbv_typet{32}));
+
+    // f(c) with a symbol: the position number of c
+    symbol_exprt c{"c", color};
+    binary_exprt index_c{f, ID_index, c, vhdl_bit_type()};
+    auto lowered_c = vhdl_lowering(index_c);
+    REQUIRE(lowered_c.id() == ID_extractbit);
+    REQUIRE(!to_extractbit_expr(lowered_c).index().is_constant());
+
+    // type counts is array (boolean) of integer; the index is a bool
+    vhdl_array_typet counts{
+      "counts",
+      vhdl_integer_type(),
+      vhdl_boolean_type(),
+      {0, 1, vhdl_directiont::TO}};
+    symbol_exprt cnt{"cnt", counts};
+    binary_exprt index_true{
+      cnt,
+      ID_index,
+      constant_exprt{"true", vhdl_boolean_type()},
+      vhdl_integer_type()};
+    auto lowered_true = vhdl_lowering(index_true);
+    REQUIRE(lowered_true.id() == ID_index);
+    REQUIRE(
+      to_index_expr(lowered_true).index() ==
+      from_integer(1, signedbv_typet{32}));
+
+    symbol_exprt b{"b", vhdl_boolean_type()};
+    binary_exprt index_b{cnt, ID_index, b, vhdl_integer_type()};
+    auto lowered_b = vhdl_lowering(index_b);
+    REQUIRE(lowered_b.id() == ID_index);
+    REQUIRE(to_index_expr(lowered_b).index().type() == signedbv_typet{32});
+
+    // a partial assignment f(blue) := '1'
+    with_exprt with{
+      f, constant_exprt{"blue", color}, constant_exprt{"'1'", vhdl_bit_type()}};
+    with.type() = flags;
+    auto lowered_with = vhdl_lowering(with);
+    REQUIRE(lowered_with.id() == ID_update_bit);
+    REQUIRE(
+      to_update_bit_expr(lowered_with).index() ==
+      from_integer(0, signedbv_typet{32}));
+  }
 }

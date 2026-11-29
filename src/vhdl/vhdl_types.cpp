@@ -111,9 +111,24 @@ vhdl_array_typet::vhdl_array_typet(
   set_range(range);
 }
 
+vhdl_array_typet::vhdl_array_typet(
+  irep_idt _name,
+  typet _element_type,
+  const typet &_index_type,
+  const vhdl_ranget &range)
+  : vhdl_array_typet(_name, std::move(_element_type), _index_type)
+{
+  set_range(range);
+}
+
+vhdl_ranget vhdl_array_typet::index_range() const
+{
+  return vhdl_scalar_range(index_type());
+}
+
 vhdl_ranget vhdl_array_typet::range_for_length(const mp_integer &length) const
 {
-  auto index_range = index_type().range();
+  auto index_range = this->index_range();
   vhdl_ranget result;
   result.left = index_range.left;
   result.direction = index_range.direction;
@@ -426,7 +441,8 @@ std::string vhdl_type_to_string(const typet &type)
     auto &array_type = to_vhdl_array_type(type);
     if(array_type.is_constrained())
       return id2string(array_type.name()) + "(" +
-             array_type.range().to_string() + ")";
+             vhdl_range_to_string(array_type.range(), array_type.index_type()) +
+             ")";
     else
       return id2string(array_type.name());
   }
