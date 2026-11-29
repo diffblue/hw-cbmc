@@ -1,0 +1,18 @@
+KNOWNBUG
+empty_sequence5.sv
+--bound 10
+^\[main\.p0\] \(\(main\.c == 1 \[\*0:1\]\) ##\[\+\] main\.c == 2\) \|-> main\.c == 9: REFUTED$
+^\[main\.p1\] \(\(main\.c == 1 \[\*0:1\]\) ##\[\*\] main\.c == 2\) \|-> main\.c == 9: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+rewrite_sva_sequence (src/temporal-logic/rewrite_sva_sequence.cpp)
+applies the empty-match rules of 1800-2017 16.9.2 to sva_cycle_delay
+only.  sva_cycle_delay_plus and sva_cycle_delay_star are lowered to a
+cycle delay afterwards, in instantiate_sequence_rec, which then drops
+the empty match of the left operand.  The match of the antecedent at
+t=2 is missed and both properties are reported as PROVED up to the
+bound.  The equivalent ##[1:$] form currently aborts (see
+empty_sequence3).
