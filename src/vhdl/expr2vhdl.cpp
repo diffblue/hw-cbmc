@@ -725,6 +725,16 @@ std::string expr2vhdlt::convert(const exprt &src, unsigned &precedence)
   else if(src.id() == ID_typecast)
     return convert_typecast(to_typecast_expr(src), precedence);
 
+  else if(
+    (src.id() == ID_and || src.id() == ID_or || src.id() == ID_nand ||
+     src.id() == ID_nor || src.id() == ID_xor || src.id() == ID_xnor) &&
+    src.operands().size() == 1)
+  {
+    // the VHDL-2008 unary logical operators
+    return convert_unary(
+      to_unary_expr(src), src.id_string() + " ", precedence = 16);
+  }
+
   else if(src.id() == ID_and)
     return convert_binary(src, "&&", precedence = 7);
 

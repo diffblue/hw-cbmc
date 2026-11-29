@@ -1,0 +1,9 @@
+CORE
+reduction_operators1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::reduction_operators1$
+--
+^warning: ignoring
+^CONVERSION ERROR
