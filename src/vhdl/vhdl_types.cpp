@@ -277,6 +277,30 @@ bool is_vhdl_integer_type(const typet &type)
   return type.id() == ID_vhdl_integer;
 }
 
+bool is_vhdl_discrete_type(const typet &type)
+{
+  return type.id() == ID_vhdl_enumeration || type.id() == ID_vhdl_integer;
+}
+
+bool is_vhdl_character_type(const typet &type)
+{
+  if(type.id() != ID_vhdl_enumeration)
+    return false;
+
+  for(auto &element : to_vhdl_enumeration_type(type).elements())
+    if(vhdl_enumeration_typet::is_character_literal(element.id()))
+      return true;
+
+  return false;
+}
+
+bool is_vhdl_character_array_type(const typet &type)
+{
+  // all array types are one-dimensional
+  return type.id() == ID_vhdl_array &&
+         is_vhdl_character_type(to_vhdl_array_type(type).element_type());
+}
+
 bool is_vhdl_universal_type(const typet &type)
 {
   return type.id() == ID_natural || type.id() == ID_char ||

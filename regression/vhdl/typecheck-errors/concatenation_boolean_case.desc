@@ -1,11 +1,9 @@
-KNOWNBUG
+CORE
 concatenation_boolean_case.vhd
 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
-^file concatenation_boolean_case\.vhd line 13 column \d+: case expression requires a discrete type or a one-dimensional character array type, got boolean_vector$
+^file concatenation_boolean_case\.vhd line 14 column \d+: no array type for concatenating two values of type boolean$
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this; concatenation yields an anonymous array type and the case expression type is not checked.
