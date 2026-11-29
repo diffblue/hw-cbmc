@@ -158,6 +158,10 @@ void vhdl_typecheckt::add_predefined_types()
   add_type("character", vhdl_character_type());
   add_type("string", vhdl_string_type());
 
+  // IEEE 1164: the subtypes of std_ulogic with a range constraint
+  for(auto name : {"x01", "x01z", "ux01", "ux01z"})
+    add_type(name, vhdl_std_ulogic_subtype(name));
+
   // the unconstrained array types; the range is set when constrained
   for(auto name :
       {"bit_vector",

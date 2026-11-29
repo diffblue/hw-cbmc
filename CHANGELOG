@@ -3,6 +3,8 @@
 * VHDL: range constraints on enumeration types, e.g., subtype lowercase
   is character range 'a' to 'z', and type marks as the discrete range of
   for loops and case choices, e.g., for c in color loop
+* VHDL: the subtypes X01, X01Z, UX01 and UX01Z of std_logic_1164, and the
+  functions to_X01, to_X01Z, to_UX01 and to_01
 
 # EBMC 6.3
 

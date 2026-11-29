@@ -1,0 +1,14 @@
+KNOWNBUG
+std_logic_subtypes1.vhd
+--bound 0
+^EXIT=0$
+^SIGNAL=0$
+^\[std_logic_subtypes1\.p1\] .* PROVED up to bound 0$
+^\[std_logic_subtypes1\.p2\] .* PROVED up to bound 0$
+^\[std_logic_subtypes1\.p3\] .* PROVED up to bound 0$
+^\[std_logic_subtypes1\.p4\] .* PROVED up to bound 0$
+^\[std_logic_subtypes1\.p5\] .* PROVED up to bound 0$
+--
+^warning: ignoring
+--
+Needs the synthesis of #2445.
