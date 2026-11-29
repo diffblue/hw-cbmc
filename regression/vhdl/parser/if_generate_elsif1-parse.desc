@@ -1,0 +1,18 @@
+CORE
+if_generate_elsif1.vhd
+--show-parse
+^EXIT=0$
+^SIGNAL=0$
+^ARCHITECTURE rtl OF if_generate_elsif1$
+^  gen: IF GENERATE$
+^    IF$
+^      ASSIGN y$
+^    ELSIF$
+^      SIGNAL t$
+^      ASSIGN t$
+^      ASSIGN y$
+^    ELSE$
+^      ASSIGN y$
+--
+^warning: ignoring
+^syntax error
