@@ -546,6 +546,8 @@ int run_fastppa_estimation(
   }
 
   auto power = power_estimate(result, clock_freq, toggle_rate);
+  // the derived tables give no leakage
+  const bool leakage_known = table.has_leakage();
 
   std::size_t number_of_paths = 3;
   if(cmdline.isset("paths"))
@@ -566,7 +568,8 @@ int run_fastppa_estimation(
     json["power_mw"] = json_objectt{
       {"dynamic", number(power.dynamic_mw)},
       {"clock", number(power.clock_mw)},
-      {"leakage", number(power.leakage_mw)},
+      {"leakage",
+       leakage_known ? jsont{number(power.leakage_mw)} : jsont{json_nullt{}}},
       {"total", number(power.total_mw())}};
     json_arrayt paths;
     for(std::size_t i = 0;
@@ -680,8 +683,17 @@ int run_fastppa_estimation(
   out << "  Dynamic:             " << std::setprecision(6) << power.dynamic_mw
       << " mW\n";
   out << "  Clock:               " << power.clock_mw << " mW\n";
-  out << "  Leakage:             " << power.leakage_mw << " mW\n";
-  out << "  Total:               " << power.total_mw() << " mW\n";
+  if(leakage_known)
+  {
+    out << "  Leakage:             " << power.leakage_mw << " mW\n";
+    out << "  Total:               " << power.total_mw() << " mW\n";
+  }
+  else
+  {
+    out << "  Leakage:             unknown for " << process << "\n";
+    out << "  Total:               " << power.total_mw()
+        << " mW (without leakage)\n";
+  }
   out << "\n";
 
   out << "Accuracy (estimate / synthesis, 10th to 90th percentile over "

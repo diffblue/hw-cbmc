@@ -30,7 +30,8 @@ mature planar nodes:
 | `nangate45`, `45nm` | Nangate Open Cell Library (FreePDK45), typical | measured |
 | `asap7`, `7nm` | ASAP7 (predictive 7nm FinFET), RVT, typical | measured (predictive PDK) |
 | `gt2n`, `2nm` | GT2N (predictive 2nm nanosheet), LVT, w31, typical | measured (predictive PDK) |
-| `90nm`, `65nm`, `28nm`, `14nm` | `nangate45` with DeepScaleTool factors | derived |
+| `90nm`, `65nm` | area between `sky130` and `nangate45`; delay and energy `nangate45` with DeepScaleTool factors | derived |
+| `28nm`, `14nm` | area between `nangate45` and `asap7`; delay and energy `nangate45` with DeepScaleTool factors | derived |
 | `5nm`, `3nm` | `asap7` with TSMC's published N7→N5→N3 figures | derived |
 
 "Measured" tables are fitted by `fit.py` on the ground truth of the
@@ -55,17 +56,29 @@ to its own reference node, fitted to published Intel and TSMC data:
 | 14nm | 0.08 | 0.60 | 0.19 |
 | 7nm | 0.011 | 0.53 | 0.11 |
 
-A table for node x is the `nangate45` table with areas multiplied by
-Area(x)/Area(45nm), delays by Delay(x)/Delay(45nm), and energies by
-Energy(x)/Energy(45nm). Leakage is scaled like area, i.e. leakage per
-µm² is kept; DeepScaleTool has no leakage factors.
+`derive.py` writes the ground truth of the calibration designs for a
+derived node, and `fit.py` fits the node's table on it as for a measured
+library:
+
+- The area of each design is interpolated geometrically in the node size
+  between the two measured libraries that bracket the node, `sky130`
+  (130nm) and `nangate45` for 90nm and 65nm, `nangate45` and `asap7`
+  (7nm) for 28nm and 14nm: a(x) = a1^(1-t) a2^t, with t = log(n1/x) /
+  log(n1/n2).
+- Delays are the `nangate45` delays times Delay(x)/Delay(45nm), and
+  energies the `nangate45` energies times Energy(x)/Energy(45nm).
+- Leakage is unknown, and fastppa reports it as such: leakage per µm²
+  differs by orders of magnitude between the measured libraries.
+
+Areas scaled with DeepScaleTool's factors instead were far too small
+where this can be checked (0.12x of the ASAP7 table at 7nm), while
+interpolated areas, delays scaled with DeepScaleTool, and the energies
+are within about 2x; see `RESULTS.md`, "Derived tables".
 
 For 5nm and 3nm, TSMC states for N5 relative to N7: 1.8x logic density,
 15% higher speed at the same power, 30% lower power at the same speed;
 and for N3 relative to N5: 1.6x logic density, 10–15% higher speed, 25–30%
 lower power (TSMC technology symposium 2020, as reported by Tom's Hardware
 and AnandTech). The tables use area factors 1/1.8 and 1/1.6, delay factors
-1/1.15 and 1/1.125, and energy factors 0.70 and 0.725, applied to `asap7`.
-
-The derivation is checked where measured tables exist on both ends: see
-`RESULTS.md`, "Derived tables".
+1/1.15 and 1/1.125, and energy factors 0.70 and 0.725, applied to `asap7`;
+leakage is unknown, as above.

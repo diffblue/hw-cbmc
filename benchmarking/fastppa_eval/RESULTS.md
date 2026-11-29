@@ -76,18 +76,25 @@ only.
 
 ## Derived tables
 
-Where a measured table exists at the target, the derivation of
-`derive.py` can be checked: the NanGate45 table scaled to 130nm and 7nm,
-against synthesis with sky130, IHP SG13G2 and ASAP7, on E1 (graph):
+A derivation can be checked by deriving a table for a library that is
+measured, without using that library, and comparing the estimates with
+synthesis to that library. On E1 (graph), bias (geometric mean of
+estimate / synthesis):
 
-| Target | Area bias (measured table) | Delay bias | Clock energy bias | Leakage bias |
-|---|---|---|---|---|
-| sky130 | 2.83 (1.80) | 0.57 (1.06) | 0.36 (1.01) | 1.8·10^5 (1.99) |
-| ihp-sg13g2 | 1.57 (1.75) | 0.87 (1.14) | 0.29 (1.17) | 2.8·10^3 (1.84) |
-| asap7 | 0.22 (1.80) | 0.95 (1.02) | 0.60 (1.03) | 6.10 (1.82) |
+| Target | Derived from | Area, interpolated | Area, DeepScaleTool | Delay, DeepScaleTool | Delay, interpolated | Clock energy | Data energy |
+|---|---|---|---|---|---|---|---|
+| nangate45 | sky130 (and asap7 for interpolation) | 2.06 | 1.10 | 1.71 | 2.13 | 2.09 | 1.15 |
+| asap7 | nangate45 (and gt2n for interpolation) | 2.34 | 0.22 | 0.98 | 0.66 | 0.60 | 1.27 |
+| nangate45, measured table | | 1.72 | | 0.92 | | 0.74 | 1.50 |
+| asap7, measured table | | 1.78 | | 1.06 | | 1.03 | 1.46 |
 
-Delay and data energy scale acceptably; area, clock energy and above all
-leakage do not.
+Relative to the measured tables, interpolated areas are 1.20x and 1.31x,
+while areas scaled with DeepScaleTool are 0.64x and 0.12x; delays scaled
+with DeepScaleTool are 1.86x and 0.93x, interpolated delays 2.32x and
+0.63x. `derive.py` therefore interpolates areas, and scales delays and
+energies (clock energy within 2.8x, data energy within 1.3x). Leakage
+scaled like area was off by factors of 6 (asap7) to 10^5 (sky130, from
+nangate45), and is left unknown.
 
 ## E2 (regression/fastppa; in sample for pr1927)
 

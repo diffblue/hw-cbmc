@@ -37,18 +37,15 @@ Accuracy
 Process nodes
 -------------
 
-- **Derived tables are poor where they can be checked.** Deriving the
-  130nm and 7nm tables from NanGate45 with DeepScaleTool's factors and
-  comparing with the measured sky130, IHP SG13G2 and ASAP7 tables on E1:
-  - area: 7nm is 0.22x of ASAP7 synthesis (median error 5.75x); 130nm is
-    2.83x of sky130 and 1.57x of IHP;
-  - leakage: off by factors of 5 (7nm) to over 10^5 (sky130), because
-    leakage per µm² differs by orders of magnitude between libraries;
-  - clock energy: off by 1.8x to 3.7x;
-  - delay and data energy are within the error of the measured tables.
-  The `90nm`, `65nm`, `28nm`, `14nm`, `5nm` and `3nm` tables should
-  therefore be read as rough relative figures, and their leakage not at
-  all.
+- **Derived tables are rough.** Deriving the NanGate45 and ASAP7 tables
+  as `derive.py` derives those of nodes without an open library, and
+  comparing with synthesis to those libraries on E1, gives area biases
+  1.2x and 1.3x those of the measured tables, delay biases 1.9x and
+  0.9x, clock energies 2.8x and 0.6x, and data energies 0.8x and 0.9x
+  (`benchmarking/fastppa_eval/RESULTS.md`). Leakage cannot be derived,
+  as leakage per µm² differs by orders of magnitude between libraries;
+  for `90nm`, `65nm`, `28nm`, `14nm`, `5nm` and `3nm` fastppa reports it
+  as unknown.
 - **ASAP7 and GT2N are predictive PDKs**, not production processes.
 - **One corner, one threshold voltage, one track height** per library
   (typical; see `benchmarking/fastppa_eval/platforms.sh`).

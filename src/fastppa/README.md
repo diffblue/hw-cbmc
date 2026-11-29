@@ -48,9 +48,11 @@ Process nodes
 
 Tables measured on open cell libraries: `gf180` (`180nm`), `sky130`
 (`130nm`), `ihp-sg13g2`, `nangate45` (`45nm`), `asap7` (`7nm`), `gt2n`
-(`2nm`). Tables derived by published scaling factors: `90nm`, `65nm`,
-`28nm`, `14nm` (from NanGate45), `5nm`, `3nm` (from ASAP7). The derived
-tables are much less accurate; see `LIMITATIONS.md`.
+(`2nm`). Derived tables, with areas interpolated between the measured
+libraries and delays and energies scaled by published factors: `90nm`,
+`65nm`, `28nm`, `14nm`; `5nm`, `3nm` are ASAP7 scaled by TSMC's figures.
+The derived tables are less accurate, and have no leakage; see
+`LIMITATIONS.md`.
 
 Accuracy
 --------

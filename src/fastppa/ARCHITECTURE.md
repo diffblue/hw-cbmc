@@ -84,7 +84,7 @@ register bit (`clock`) and the costs of one AIG AND gate (`aig_and`). The
 measured tables are fitted by `benchmarking/fastppa_eval/fit.py` on
 designs with a single operator each, synthesized to the library; for each
 kind, the form is the one with the smallest leave-one-out error. The
-derived tables are produced by `derive.py` (see
+derived tables are fitted on ground truth derived by `derive.py` (see
 `benchmarking/fastppa_eval/PROCESS_NODES.md`). All tables are compiled
 in; `make_tables.sh` regenerates them.
 
