@@ -1193,8 +1193,10 @@ exprt vhdl_typecheckt::typecheck_aggregate(exprt expr, const typet &type)
       << vhdl_type_to_string(type);
 }
 
-/// IEEE 1076-2008 15.5.2: the value of a decimal or based integer
-/// literal
+/// IEEE 1076-2008 15.5.2, 15.5.3: the value of a decimal or based
+/// integer literal. The exponent of a based literal is decimal and
+/// scales by a power of the base (2#1#E3 = 8, 16#A#E1 = 160); for an
+/// integer literal it must not be negative.
 mp_integer vhdl_typecheckt::integer_literal_value(const constant_exprt &expr)
 {
   PRECONDITION(expr.type().id() == ID_natural);
@@ -1205,20 +1207,53 @@ mp_integer vhdl_typecheckt::integer_literal_value(const constant_exprt &expr)
     std::remove(value_string.begin(), value_string.end(), '_'),
     value_string.end());
 
+  // the exponent, if any, scaled by the given base
+  auto scale = [&](
+                 const mp_integer &mantissa,
+                 const std::string &exponent_string,
+                 const mp_integer &base) -> mp_integer
+  {
+    PRECONDITION(!exponent_string.empty());
+
+    // 15.5.2: the exponent of an integer literal has no minus sign
+    if(exponent_string[0] == '-')
+      throw errort{}.with_location(expr.source_location())
+        << "a negative exponent requires a real literal";
+
+    auto exponent = string2integer(
+      exponent_string[0] == '+' ? exponent_string.substr(1) : exponent_string);
+
+    // integer is 32 bits; anything beyond is out of range anyway
+    if(exponent > 40)
+      throw errort{}.with_location(expr.source_location())
+        << "the value " << value_string
+        << " is outside of the range of integer";
+
+    return mantissa * power(base, exponent);
+  };
+
   auto hash = value_string.find('#');
   if(hash != std::string::npos)
   {
-    // based literal: base#digits#
+    // based literal: base#digits#[E exponent]
     auto base = string2integer(value_string.substr(0, hash));
     auto last_hash = value_string.rfind('#');
     auto digits = value_string.substr(hash + 1, last_hash - hash - 1);
     if(digits.find('.') != std::string::npos)
       throw errort{}.with_location(expr.source_location())
         << "based real literals are not supported";
+    auto mantissa = string2integer(digits, numeric_cast_v<unsigned>(base));
     if(last_hash + 1 < value_string.size())
-      throw errort{}.with_location(expr.source_location())
-        << "exponents on based literals are not supported";
-    return string2integer(digits, numeric_cast_v<unsigned>(base));
+    {
+      // the character after the closing # is the E
+      DATA_INVARIANT(
+        last_hash + 2 <= value_string.size() &&
+          tolower(value_string[last_hash + 1]) == 'e',
+        "based literal exponent starts with E");
+      return scale(mantissa, value_string.substr(last_hash + 2), base);
+    }
+    else
+      return mantissa;
   }
   else
   {
@@ -1226,13 +1261,7 @@ mp_integer vhdl_typecheckt::integer_literal_value(const constant_exprt &expr)
     if(e != std::string::npos)
     {
       auto mantissa = string2integer(value_string.substr(0, e));
-      auto exponent = string2integer(value_string.substr(e + 1));
-      // integer is 32 bits; anything beyond is out of range anyway
-      if(exponent > 40)
-        throw errort{}.with_location(expr.source_location())
-          << "the value " << value_string
-          << " is outside of the range of integer";
-      return mantissa * power(10, exponent);
+      return scale(mantissa, value_string.substr(e + 1), 10);
     }
     else
       return string2integer(value_string);
