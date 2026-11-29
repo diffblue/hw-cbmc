@@ -11,6 +11,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/mp_arith.h>
 #include <util/parser.h>
+#include <util/std_expr.h>
 
 #include <string>
 
@@ -151,11 +152,25 @@ public:
     log.error() << messaget::eom;
   }
 
+  /// an error at a given location
+  void error_at(const source_locationt &location, const std::string &message)
+  {
+    log.error().source_location = location;
+    log.error() << message << messaget::eom;
+  }
+
   // for escaped identifiers and string literals
   std::string scanner_buffer;
 
   // the previous token, to disambiguate the tick
   int last_token = 0;
+
+  // The name or label after the "end" of the statement or type definition
+  // reduced last, or nil. The label of a statement and the name of a type
+  // are known only to the enclosing rule, which checks the end name
+  // against them and then resets this (IEEE 1076-2008 5.3.3, 10.8, 10.9,
+  // 10.10, 11.3, 11.8).
+  exprt end_name = nil_exprt{};
 };
 
 bool parse_vhdl_file(const std::string &filename);

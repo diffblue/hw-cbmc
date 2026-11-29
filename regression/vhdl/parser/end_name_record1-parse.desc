@@ -1,0 +1,8 @@
+CORE
+end_name_record1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file end_name_record1\.vhd line 6 column 14: end name `wrong' does not match type name `pair_t'$
+--
+^warning: ignoring
