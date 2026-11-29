@@ -41,28 +41,35 @@ exprt sva_case_exprt::lower() const
 {
   auto &case_items = this->case_items();
 
-  // base case
-  if(case_items.empty())
-    return true_exprt();
+  // The default item, if any, applies when none of the patterns match,
+  // irrespective of its position among the case items.  Without a
+  // default, the case property is true when no pattern matches.
+  exprt result = true_exprt{};
 
-  // remove one case item, then do recursive call
-  exprt::operandst disjuncts;
-  disjuncts.reserve(case_items.front().patterns().size());
+  for(auto &case_item : case_items)
+    if(case_item.is_default())
+      result = case_item.result();
 
-  for(auto &pattern : case_items.front().patterns())
+  // Build the if-then-else chain from the last item to the first,
+  // skipping the default.
+  for(auto it = case_items.rbegin(); it != case_items.rend(); ++it)
   {
-    disjuncts.push_back(equal_exprt{
-      typecast_exprt::conditional_cast(case_op(), pattern.type()), pattern});
+    if(it->is_default())
+      continue;
+
+    exprt::operandst disjuncts;
+    disjuncts.reserve(it->patterns().size());
+
+    for(auto &pattern : it->patterns())
+    {
+      disjuncts.push_back(equal_exprt{
+        typecast_exprt::conditional_cast(case_op(), pattern.type()), pattern});
+    }
+
+    result = if_exprt{disjunction(disjuncts), it->result(), std::move(result)};
   }
 
-  sva_case_exprt reduced = *this;
-  reduced.case_items().erase(reduced.case_items().begin());
-
-  // rec. call
-  auto reduced_rec = reduced.lower();
-
-  return if_exprt{
-    disjunction(disjuncts), case_items.front().result(), reduced_rec};
+  return result;
 }
 
 exprt sva_sequence_repetition_plus_exprt::lower() const

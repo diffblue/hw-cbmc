@@ -3464,7 +3464,15 @@ property_case_item:
           expression_or_dist_brace TOK_COLON property_expr ';'
                 { init($$, ID_case_item); mto($$, $1); mto($$, $3); }
         | "default" TOK_COLON property_expr ';'
-                { init($$, ID_case_item); mto($$, $3); }
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $3); }
+        | "default" property_expr ';'
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $2); }
         ;
 
 sequence_declaration:
