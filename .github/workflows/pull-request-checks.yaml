@@ -505,7 +505,23 @@ jobs:
       - name: Confirm z3 solver is available and log the version installed
         run: z3 --version
       - name: Initialise Developer Command Line
-        uses: ilammy/msvc-dev-cmd@v1
+        # Replaces ilammy/msvc-dev-cmd, which runs on the deprecated
+        # Node.js 20. Enter the VS developer shell and export every
+        # environment variable it changed to the subsequent steps.
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if(-not $vs)
+          {
+            Write-Output "::error ::No Visual Studio installation with VC tools found."
+            exit 1
+          }
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          Get-ChildItem env: | Where-Object { $before[$_.Name] -ne $_.Value } | ForEach-Object {
+            Add-Content -Path $env:GITHUB_ENV -Value "$($_.Name)=$($_.Value)"
+          }
       - name: Prepare ccache
         uses: actions/cache/restore@v6
         with:
