@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 string_concat1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ string_concat1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-The concatenation of two string literals assigned to a string does not take the type from the context: "'T' is not a value of std_logic".
