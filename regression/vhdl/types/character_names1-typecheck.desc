@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 character_names1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ character_names1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-The named characters of type character (NUL, CR, LF, ...) are not declared.

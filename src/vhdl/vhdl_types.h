@@ -273,6 +273,12 @@ vhdl_enumeration_typet vhdl_bit_type();
 vhdl_enumeration_typet vhdl_std_ulogic_type();
 /// std_logic is a subtype of std_ulogic with the same values
 vhdl_enumeration_typet vhdl_std_logic_type();
+/// IEEE 1076-2008 16.3: the 256 characters of ISO 8859-1, in the order
+/// of their codes; the non-graphic characters are identifiers (nul, cr,
+/// lf, del, c128, ...), the graphic characters are character literals
+vhdl_enumeration_typet vhdl_character_type();
+/// string, the unconstrained array (positive range <>) of character
+vhdl_array_typet vhdl_string_type();
 vhdl_integer_typet vhdl_integer_type();
 /// a subtype of integer with the given range
 vhdl_integer_typet vhdl_integer_type(const vhdl_ranget &);
