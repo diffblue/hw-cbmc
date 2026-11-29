@@ -1,0 +1,9 @@
+CORE
+use_unknown_item.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file use_unknown_item\.vhd line 6 column \d+: package `pk' has no declaration `x'$
+^CONVERSION ERROR$
+--
+^warning: ignoring
