@@ -467,17 +467,17 @@ ltl_sva_to_stringt::rec(const exprt &expr, modet mode)
   else if(expr.id() == ID_sva_cycle_delay_plus) // ##[+] something
   {
     // ##[+] x ---> 1[+] ; x
-    // w ##[+] x ---> w : 1[+] ; x
+    // w ##[+] x ---> w ##[1:$] x
     PRECONDITION(mode == SEQUENCE);
 
     auto &cycle_delay_expr = to_sva_cycle_delay_plus_expr(expr);
     if(cycle_delay_expr.has_lhs())
     {
-      auto new_expr = binary_exprt{
-        cycle_delay_expr.lhs(),
-        ID_sva_cycle_delay_plus,
-        cycle_delay_expr.rhs()};
-      return infix(" : 1[+] ; ", new_expr, mode);
+      // Emitting "w : 1[+] ; x" would be a fusion, which has no match if w
+      // matches the empty word.  (empty ##[1:$] x) is (##[0:$] x)
+      // (1800-2017 16.9.2), and concatenation, as used for ##[1:$], handles
+      // the empty word.
+      return rec(cycle_delay_expr.lower(), mode);
     }
     else
     {
