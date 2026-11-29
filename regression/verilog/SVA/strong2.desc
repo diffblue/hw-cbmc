@@ -1,0 +1,20 @@
+KNOWNBUG
+strong2.sv
+--bound 5
+^\[main\.p0\] always strong\(##\[1:\$\] main\.x\): REFUTED$
+^\[main\.p1\] always s_eventually main\.x: REFUTED$
+^\[main\.p2\] always \(main\.x \|-> strong\(\(main\.x \[\*1:\$\]\) ##1 !main\.x\)\): REFUTED$
+^\[main\.p3\] always \(main\.x \|-> \(s_eventually !main\.x\)\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A strong sequence property is a liveness property: it fails on an
+infinite trace on which the sequence never completes.  The BMC
+back-end only searches for lasso-shaped counterexamples when the
+property contains one of the operators listed in uses_lasso_pred
+(property_obligations_lasso in src/trans-word-level/property.cpp), and
+sva_strong/sva_implicit_strong are not among them.  Hence p0 and p2
+are reported as PROVED up to the bound, while p1 and p3, which differ
+only by also admitting the current tick, are REFUTED.
