@@ -19,6 +19,7 @@ Author: Daniel Kroening, dkr@amazon.com
 /// sva_nexttime[i] φ --> sva_always[i:i] φ
 /// sva_s_nexttime φ --> sva_always[1:1] φ
 /// sva_s_nexttime[i] φ --> sva_s_always[i:i] φ
+/// sva_s_eventually[i:$] φ --> sva_s_nexttime[i] sva_s_eventually φ
 /// cover φ --> sva_always_exprt ¬φ
 /// a sva_disable_iff b --> a ∨ b  unless used in cover φ
 /// a sva_disable_iff b --> ¬a ∧ b  when used in cover φ

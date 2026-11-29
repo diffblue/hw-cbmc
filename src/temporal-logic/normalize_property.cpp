@@ -51,6 +51,15 @@ exprt normalize_pre_sva_overlapped_implication(
 exprt normalize_property_rec(exprt expr)
 {
   // pre-traversal
+  if(expr.id() == ID_sva_ranged_s_eventually)
+  {
+    // s_eventually [m:$] φ --> s_nexttime[m] s_eventually φ
+    // The s_nexttime is rewritten further below.
+    auto &s_eventually = to_sva_ranged_s_eventually_expr(expr);
+    if(s_eventually.is_unbounded())
+      expr = s_eventually.lower();
+  }
+
   if(expr.id() == ID_sva_non_overlapped_implication)
   {
     expr = normalize_pre_sva_non_overlapped_implication(

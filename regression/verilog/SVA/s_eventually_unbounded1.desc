@@ -1,17 +1,20 @@
-KNOWNBUG
+CORE
 s_eventually_unbounded1.sv
---bound 10
-^\[main\.p0\] always \(s_eventually \[1:\$\] main\.c == 5\): PROVED up to bound 10$
+--bound 12
+^\[main\.p0\] always \(s_eventually \[1:\$\] main\.c == 5\): PROVED up to bound 12$
 ^\[main\.p1\] always \(s_eventually \[1:\$\] main\.x\): REFUTED$
-^\[main\.p2\] always not \(always \[2:\$\] main\.c != 5\): PROVED up to bound 10$
+^\[main\.p2\] always not \(always \[2:\$\] main\.c != 5\): PROVED up to bound 12$
+^\[main\.p3\] s_eventually \[2:\$\] main\.n == 2: PROVED up to bound 12$
+^\[main\.p4\] s_eventually \[3:\$\] main\.n == 2: REFUTED$
+^\[main\.p5\] not \(always \[3:\$\] main\.n != 2\): REFUTED$
+^\[main\.p6\] s_eventually \[0:\$\] main\.n == 0: PROVED up to bound 12$
 ^EXIT=10$
 ^SIGNAL=0$
 --
 ^warning: ignoring
 --
-The BMC back-end rejects s_eventually [i:$] p with
-"failed to convert SVA s_eventually to index (infinity)"
-(src/trans-word-level/property.cpp).  The same error is hit by
-not always [i:$] p, which NNF turns into s_eventually [i:$] not p.
-The operator is unbounded liveness and must take part in the lasso
-search (uses_lasso_pred in property_obligations_lasso).
+s_eventually [i:$] p is s_nexttime[i] s_eventually p (1800-2017
+F.3.4.3.9).  not always [i:$] p is s_eventually [i:$] not p and takes the
+same path.  p1, p4 and p5 need a lasso-shaped counterexample; the state
+of the design repeats after 8 cycles once n has saturated at t=3, hence
+the bound.
