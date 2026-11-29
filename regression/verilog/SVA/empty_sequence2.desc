@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 empty_sequence2.sv
 --bound 10
 ^\[main\.p0\] \(\(1 \[\*0\]\) intersect main\.c == 0\) \|-> 0: PROVED up to bound 10$
@@ -12,9 +12,6 @@ empty_sequence2.sv
 --
 ^warning: ignoring
 --
-instantiate_sequence_rec (src/trans-word-level/sequence.cpp) identifies
-a match by its end time only.  An empty match at t and a one-letter
-match at t have the same end time, so intersect, and, throughout and
-within combine them as if they had equal length, and the result is
-emitted with emplace_back(end_time, cond), which drops the empty flag.
-p0 to p3 are reported as REFUTED.
+Empty matches are tracked separately from one-letter matches, which have
+the same end time.  1800-2017 F.5.2 and F.3.4.2.4 define intersect,
+throughout and within in terms of the lengths of the matches.
