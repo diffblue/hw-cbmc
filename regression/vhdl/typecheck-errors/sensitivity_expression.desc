@@ -1,9 +1,8 @@
 CORE
 sensitivity_expression.vhd
 --show-symbol-table
-^EXIT=2$
+^EXIT=1$
 ^SIGNAL=0$
-^file sensitivity_expression\.vhd line 8 column \d+: sensitivity list requires a static signal name$
-^CONVERSION ERROR$
+^file sensitivity_expression\.vhd line 8 column \d+: syntax error
 --
 ^warning: ignoring

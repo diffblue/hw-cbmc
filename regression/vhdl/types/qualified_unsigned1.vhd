@@ -7,8 +7,11 @@ entity qualified_unsigned1 is
   port(y : out unsigned(3 downto 0));
 end;
 architecture rtl of qualified_unsigned1 is
+  -- a qualified expression is a primary, not a name, and hence cannot
+  -- be the prefix of an attribute name (8.1); the constant can
+  constant c : unsigned := unsigned'("0011");
 begin
   y <= unsigned'("0011");
   p1: assert y = 3;
-  p2: assert unsigned'("0011")'length = 4;
+  p2: assert c'length = 4;
 end;

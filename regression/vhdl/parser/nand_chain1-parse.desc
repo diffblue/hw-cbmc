@@ -1,0 +1,8 @@
+CORE
+nand_chain1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file nand_chain1\.vhd line 6 column 17: syntax error before `nand'$
+--
+^warning: ignoring
