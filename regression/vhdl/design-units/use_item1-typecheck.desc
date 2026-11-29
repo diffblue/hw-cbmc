@@ -1,0 +1,9 @@
+CORE
+use_item1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::use_item1$
+--
+^warning: ignoring
+^CONVERSION ERROR

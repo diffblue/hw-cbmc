@@ -124,8 +124,8 @@ vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
     // the prefix may be a type or an object
     std::optional<typet> type;
 
-    if(prefix.id() == ID_symbol)
-      type = lookup_type(to_lower(to_symbol_expr(prefix).identifier()));
+    if(prefix.id() == ID_symbol || prefix.id() == ID_member)
+      type = lookup_type_name(prefix);
 
     if(!type.has_value())
       type = typecheck_expr(prefix).type();
@@ -162,8 +162,26 @@ vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
     throw errort{}.with_location(range.source_location()) << "expected a range";
 }
 
+/// The type denoted by a simple name or by a selected name such as
+/// work.pk.t or ieee.std_logic_1164.std_logic (IEEE 1076-2008 8.3),
+/// if the name denotes a type
+std::optional<typet> vhdl_typecheckt::lookup_type_name(const exprt &name)
+{
+  std::optional<declarationt> declaration;
+
+  if(name.id() == ID_symbol)
+    declaration = lookup(to_lower(to_symbol_expr(name).get_identifier()));
+  else if(name.id() == ID_member)
+    declaration = lookup_selected_name(name);
+
+  if(declaration.has_value() && declaration->kind == declarationt::TYPE)
+    return declaration->type;
+  else
+    return {};
+}
+
 /// The name of a type, possibly a selected name such as
-/// ieee.std_logic_1164.std_logic; only the last component is used.
+/// ieee.std_logic_1164.std_logic or work.pk.t.
 typet vhdl_typecheckt::typecheck_type_mark(const exprt &name)
 {
   irep_idt base_name;
@@ -176,11 +194,23 @@ typet vhdl_typecheckt::typecheck_type_mark(const exprt &name)
     throw errort{}.with_location(name.source_location())
       << "expected a type name";
 
-  auto type = lookup_type(to_lower(base_name));
+  auto type = lookup_type_name(name);
 
   if(!type.has_value())
+  {
+    // a selected name that denotes something else gets its own error
+    if(name.id() == ID_member)
+    {
+      auto declaration = lookup_selected_name(name);
+      if(declaration.has_value())
+        throw errort{}.with_location(name.source_location())
+          << "`" << base_name << "' is not a type";
+    }
+
     throw errort{}.with_location(name.source_location())
-      << "unknown type `" << base_name << "'";
+      << "unknown type `" << base_name << "'"
+      << package_hint(to_lower(base_name));
+  }
 
   return *type;
 }

@@ -135,9 +135,9 @@ symbolt &vhdl_typecheckt::add_object(
   return *symbol_ptr;
 }
 
-/// The predefined types of package STANDARD (IEEE 1076-2008 16.3), and
-/// the types of the IEEE packages std_logic_1164 and numeric_std.
-/// Use clauses are not checked.
+/// The predefined types of package STANDARD (IEEE 1076-2008 16.3),
+/// which are visible in every design unit (13.2: use STD.STANDARD.all
+/// is implicit).
 void vhdl_typecheckt::add_predefined_types()
 {
   auto add_type = [this](irep_idt name, typet type)
@@ -154,17 +154,9 @@ void vhdl_typecheckt::add_predefined_types()
   add_type("integer", vhdl_integer_type());
   add_type("natural", vhdl_natural_type());
   add_type("positive", vhdl_positive_type());
-  add_type("std_logic", vhdl_std_logic_type());
-  add_type("std_ulogic", vhdl_std_ulogic_type());
 
-  // the unconstrained array types; the range is set when constrained
-  for(auto name :
-      {"bit_vector",
-       "std_logic_vector",
-       "std_ulogic_vector",
-       "unsigned",
-       "signed"})
-    add_type(name, vhdl_unconstrained_array_type(name));
+  // the unconstrained array type; the range is set when constrained
+  add_type("bit_vector", vhdl_unconstrained_array_type("bit_vector"));
 
   // the literals of boolean and severity_level, which may be
   // overloaded (IEEE 1076-2008 5.2.2.1); those of bit and std_ulogic
@@ -184,24 +176,524 @@ void vhdl_typecheckt::add_predefined_types()
   add_literals(vhdl_severity_level_type());
 }
 
-/// IEEE 1076-2008 12.4: the use clauses in the design file, which
-/// determine which operators of the IEEE packages are available
-void vhdl_typecheckt::collect_use_clauses()
+/// The packages of the libraries STD and IEEE that are known. The types
+/// of std_logic_1164 (IEEE 1164), numeric_std (IEEE 1076.3) and
+/// std_logic_arith are declared; their functions and operators are
+/// provided by typecheck_function_call and typecheck_numeric_binary,
+/// gated on uses_package. The other packages have no supported
+/// declarations, but may be named in use clauses.
+void vhdl_typecheckt::add_ieee_packages()
 {
-  for(auto &item : parse_tree.items)
-    if(item.is_use())
-      for(auto &name : item.use_names())
+  auto add_package = [this](
+                       irep_idt library,
+                       irep_idt name,
+                       std::initializer_list<std::pair<irep_idt, typet>> types)
+  {
+    packaget package;
+    package.library = library;
+    package.name = name;
+
+    for(auto &[type_name, type] : types)
+    {
+      declarationt declaration;
+      declaration.kind = declarationt::TYPE;
+      declaration.type = type;
+      declaration.package = package.full_name();
+      package.declarations.emplace(type_name, std::move(declaration));
+    }
+
+    packages.emplace(package.full_name(), std::move(package));
+  };
+
+  // IEEE 1076-2008 16.3: STANDARD has the predefined declarations,
+  // which are in the root scope already
+  add_package("std", "standard", {});
+  {
+    auto &standard = packages.at("std.standard");
+    PRECONDITION(scopes.size() == 1);
+    standard.declarations = scopes.front().declarations;
+    for(auto &[name, declaration] : standard.declarations)
+      declaration.package = standard.full_name();
+  }
+
+  // IEEE 1076-2008 16.4, 16.5
+  add_package("std", "textio", {});
+  add_package("std", "env", {});
+
+  // IEEE 1164
+  add_package(
+    "ieee",
+    "std_logic_1164",
+    {{"std_ulogic", vhdl_std_ulogic_type()},
+     {"std_logic", vhdl_std_logic_type()},
+     {"std_ulogic_vector", vhdl_unconstrained_array_type("std_ulogic_vector")},
+     {"std_logic_vector", vhdl_unconstrained_array_type("std_logic_vector")}});
+
+  // IEEE 1076.3
+  add_package(
+    "ieee",
+    "numeric_std",
+    {{"unsigned", vhdl_unconstrained_array_type("unsigned")},
+     {"signed", vhdl_unconstrained_array_type("signed")}});
+
+  // the Synopsys packages
+  add_package(
+    "ieee",
+    "std_logic_arith",
+    {{"unsigned", vhdl_unconstrained_array_type("unsigned")},
+     {"signed", vhdl_unconstrained_array_type("signed")}});
+
+  for(auto name :
+      {"std_logic_unsigned",
+       "std_logic_signed",
+       "std_logic_misc",
+       "std_logic_textio",
+       "numeric_std_unsigned",
+       "numeric_bit",
+       "numeric_bit_unsigned",
+       "math_real",
+       "math_complex",
+       "fixed_float_types",
+       "fixed_pkg",
+       "float_pkg"})
+    add_package("ieee", name, {});
+}
+
+const vhdl_typecheckt::packaget *
+vhdl_typecheckt::find_package(irep_idt library, irep_idt name) const
+{
+  auto p_it = packages.find(id2string(library) + "." + id2string(name));
+  if(p_it == packages.end())
+    return nullptr;
+  else
+    return &p_it->second;
+}
+
+/// IEEE 1076-2008 13.2: a library clause makes the libraries visible
+/// in the design unit that follows
+void vhdl_typecheckt::typecheck_library_clause(
+  const vhdl_parse_treet::itemt &item,
+  contextt &context)
+{
+  for(auto &name : item.get_sub())
+    context.libraries.insert(to_lower(
+      to_symbol_expr(static_cast<const exprt &>(name)).get_identifier()));
+}
+
+/// The package denoted by library.package or by package. The library
+/// must be visible (IEEE 1076-2008 13.2), and the package must have
+/// been analysed (13.1).
+const vhdl_typecheckt::packaget &
+vhdl_typecheckt::package_of(const exprt &name, const contextt &context)
+{
+  if(name.id() == ID_member)
+  {
+    auto &member = to_member_expr(name);
+    auto &library_name = member.compound();
+
+    if(library_name.id() != ID_symbol)
+      throw errort{}.with_location(name.source_location())
+        << "expected a library name";
+
+    auto library = to_lower(to_symbol_expr(library_name).get_identifier());
+    irep_idt package = to_lower(member.get_component_name());
+
+    if(context.libraries.count(library) == 0)
+      throw errort{}.with_location(library_name.source_location())
+        << "library `" << to_symbol_expr(library_name).get_identifier()
+        << "' is not declared";
+
+    auto package_ptr = find_package(library, package);
+
+    if(package_ptr == nullptr)
+    {
+      if(library == "work")
+        throw errort{}.with_location(name.source_location())
+          << "package `" << member.get_component_name() << "' is not declared";
+      else
+        throw errort{}.with_location(name.source_location())
+          << "library `" << library << "' has no package `"
+          << member.get_component_name() << "'";
+    }
+
+    return *package_ptr;
+  }
+  else if(name.id() == ID_symbol)
+  {
+    // a package of one of the visible libraries
+    auto package = to_lower(to_symbol_expr(name).get_identifier());
+
+    for(auto &library : context.libraries)
+    {
+      auto package_ptr = find_package(library, package);
+      if(package_ptr != nullptr)
+        return *package_ptr;
+    }
+
+    throw errort{}.with_location(name.source_location())
+      << "package `" << to_symbol_expr(name).get_identifier()
+      << "' is not declared";
+  }
+  else
+    throw errort{}.with_location(name.source_location())
+      << "expected a package name";
+}
+
+/// IEEE 1076-2008 12.4: a use clause names library.package.all, which
+/// makes all declarations of the package potentially visible, or
+/// library.package.item, which makes only that item potentially
+/// visible. library.all and library.package make the library units
+/// or the package potentially visible, but not their declarations.
+void vhdl_typecheckt::typecheck_use_clause(
+  const vhdl_parse_treet::itemt &item,
+  contextt &context)
+{
+  for(auto &name_irep : item.use_names())
+  {
+    auto &name = static_cast<const exprt &>(name_irep);
+
+    if(name.id() == ID_all)
+    {
+      auto &prefix = to_unary_expr(name).op();
+
+      if(prefix.id() == ID_symbol)
       {
-        // library.package.all or library.package.item
-        exprt package = static_cast<const exprt &>(name);
-        if(package.id() == ID_all || package.id() == ID_member)
-          package = to_unary_expr(package).op();
-        if(package.id() == ID_member)
-          packages_used.insert(
-            to_lower(to_member_expr(package).get_component_name()));
-        else if(package.id() == ID_symbol)
-          packages_used.insert(to_lower(to_symbol_expr(package).identifier()));
+        // library.all: the library units of the library become
+        // potentially visible; package names are resolved against
+        // the visible libraries in any case
+        auto library = to_lower(to_symbol_expr(prefix).identifier());
+        if(context.libraries.count(library) == 0)
+          throw errort{}.with_location(prefix.source_location())
+            << "library `" << to_symbol_expr(prefix).identifier()
+            << "' is not declared";
       }
+      else
+      {
+        auto &package = package_of(prefix, context);
+        context.uses.push_back({&package, irep_idt{}});
+      }
+    }
+    else if(name.id() == ID_member)
+    {
+      auto &member = to_member_expr(name);
+      auto &prefix = member.compound();
+      irep_idt component = to_lower(member.get_component_name());
+
+      if(
+        prefix.id() == ID_symbol &&
+        context.libraries.count(
+          to_lower(to_symbol_expr(prefix).get_identifier())) != 0)
+      {
+        // library.unit: the primary unit becomes potentially visible,
+        // but not its declarations
+        auto library = to_lower(to_symbol_expr(prefix).get_identifier());
+        if(library == "work")
+        {
+          if(work_units.find(component) == work_units.end())
+            throw errort{}.with_location(name.source_location())
+              << "`" << member.get_component_name()
+              << "' is not declared in library work";
+        }
+        else
+          package_of(name, context);
+        continue;
+      }
+
+      auto &package = package_of(prefix, context);
+
+      // The declarations of the packages of the design file are known;
+      // the functions of the IEEE packages are not declarations here,
+      // and are gated on the package being used instead.
+      if(
+        package.library == "work" &&
+        package.declarations.find(component) == package.declarations.end())
+        throw errort{}.with_location(name.source_location())
+          << "package `" << package.name << "' has no declaration `"
+          << member.get_component_name() << "'";
+
+      context.uses.push_back({&package, component});
+    }
+    else
+      throw errort{}.with_location(name.source_location())
+        << "expected a selected name in use clause";
+  }
+}
+
+/// IEEE 1076-2008 12.4: a declaration made potentially visible by a
+/// use clause, in the current scope. The same declaration may be made
+/// potentially visible by several use clauses; homographs from
+/// different packages are not made directly visible, unless they are
+/// enumeration literals, which are overloadable.
+void vhdl_typecheckt::use_declaration(irep_idt name, declarationt declaration)
+{
+  auto &declarations = current_scope().declarations;
+  auto d_it = declarations.find(name);
+
+  if(d_it == declarations.end())
+  {
+    declarations.emplace(name, std::move(declaration));
+    return;
+  }
+
+  auto &existing = d_it->second;
+
+  if(existing.kind == declarationt::HIDDEN)
+    return;
+
+  if(
+    existing.kind == declarationt::LITERALS &&
+    declaration.kind == declarationt::LITERALS)
+  {
+    // overloadable; a literal may have been made visible already
+    for(auto &literal : declaration.literals)
+      if(
+        std::find(
+          existing.literals.begin(), existing.literals.end(), literal) ==
+        existing.literals.end())
+        existing.literals.push_back(std::move(literal));
+    return;
+  }
+
+  if(existing.package == declaration.package)
+    return; // the same declaration
+
+  declarationt hidden;
+  hidden.kind = declarationt::HIDDEN;
+  hidden.package = existing.package;
+  hidden.other_package = declaration.package;
+  existing = std::move(hidden);
+}
+
+void vhdl_typecheckt::apply_context(const contextt &context)
+{
+  current_context = context;
+  packages_used.clear();
+
+  for(auto &use : context.uses)
+  {
+    // the operators and functions of the IEEE packages
+    packages_used.insert(use.package->name);
+
+    if(use.item.empty())
+    {
+      for(auto &[name, declaration] : use.package->declarations)
+        use_declaration(name, declaration);
+    }
+    else
+    {
+      auto d_it = use.package->declarations.find(use.item);
+      if(d_it != use.package->declarations.end())
+      {
+        use_declaration(use.item, d_it->second);
+
+        // IEEE 1076-2008 12.4: when the suffix denotes an enumeration
+        // type, its literals are also potentially visible
+        if(
+          d_it->second.kind == declarationt::TYPE &&
+          d_it->second.type.id() == ID_vhdl_enumeration)
+        {
+          for(auto &element :
+              to_vhdl_enumeration_type(d_it->second.type).elements())
+          {
+            irep_idt literal = element.id();
+            if(vhdl_enumeration_typet::is_character_literal(literal))
+              continue;
+            declarationt declaration;
+            declaration.kind = declarationt::LITERALS;
+            declaration.literals.push_back(
+              constant_exprt{literal, d_it->second.type});
+            declaration.package = d_it->second.package;
+            use_declaration(to_lower(literal), std::move(declaration));
+          }
+        }
+      }
+    }
+  }
+}
+
+bool vhdl_typecheckt::declared_in_unit(irep_idt lower_case_name) const
+{
+  auto declaration = lookup(lower_case_name);
+  return declaration.has_value() && declaration->package.empty();
+}
+
+std::optional<vhdl_typecheckt::declarationt>
+vhdl_typecheckt::lookup_selected_name(const exprt &expr)
+{
+  auto &member = to_member_expr(expr);
+  auto &prefix = member.compound();
+  irep_idt component = to_lower(member.get_component_name());
+  const packaget *package = nullptr;
+
+  if(prefix.id() == ID_symbol)
+  {
+    // package.item, when the package is in a visible library and the
+    // name does not denote a declaration; IEEE 1076-2008 12.4 requires
+    // "use library.all" for this, which is not enforced
+    auto prefix_name = to_lower(to_symbol_expr(prefix).get_identifier());
+
+    if(declared_in_unit(prefix_name))
+      return {};
+
+    for(auto &library : current_context.libraries)
+    {
+      package = find_package(library, prefix_name);
+      if(package != nullptr)
+        break;
+    }
+
+    if(package == nullptr)
+      return {};
+  }
+  else if(prefix.id() == ID_member)
+  {
+    // library.package.item
+    auto &inner = to_member_expr(prefix);
+    if(inner.compound().id() != ID_symbol)
+      return {};
+
+    auto library = to_lower(to_symbol_expr(inner.compound()).get_identifier());
+
+    if(
+      declared_in_unit(library) ||
+      current_context.libraries.count(library) == 0)
+      return {};
+
+    package = &package_of(prefix, current_context);
+  }
+  else
+    return {};
+
+  auto d_it = package->declarations.find(component);
+
+  if(d_it == package->declarations.end())
+  {
+    if(package->library == "work")
+      throw errort{}.with_location(expr.source_location())
+        << "package `" << package->name << "' has no declaration `"
+        << member.get_component_name() << "'";
+    else
+      throw errort{}.with_location(expr.source_location())
+        << "`" << member.get_component_name() << "' of package "
+        << package->full_name() << " is not supported yet";
+  }
+
+  return d_it->second;
+}
+
+/// IEEE 1076-2008 13.1: the design units of the design file are
+/// analysed in file order, so that a unit may only refer to the units
+/// before it. The primary units of library work have distinct names;
+/// an architecture requires its entity, and a package body its package
+/// (3.3.1, 4.8). The packages are type checked here; the entity named
+/// by --top and its architecture afterwards.
+void vhdl_typecheckt::typecheck_design_units()
+{
+  // the context clause of the next library unit
+  std::vector<const vhdl_parse_treet::itemt *> context_items;
+
+  auto resolve_context = [this, &context_items](contextt context)
+  {
+    for(auto item : context_items)
+      if(item->is_library())
+        typecheck_library_clause(*item, context);
+      else
+        typecheck_use_clause(*item, context);
+
+    context_items.clear();
+    return context;
+  };
+
+  for(auto &item : parse_tree.items)
+  {
+    if(item.is_library() || item.is_use())
+    {
+      context_items.push_back(&item);
+      continue;
+    }
+
+    if(item.is_entity() || item.is_package())
+    {
+      // a primary unit
+      auto name = item.get_identifier();
+      auto kind =
+        item.is_entity() ? design_unitt::ENTITY : design_unitt::PACKAGE;
+
+      if(work_units.find(name) != work_units.end())
+        throw errort{}.with_location(item.source_location())
+          << (item.is_entity() ? "entity" : "package") << " `"
+          << item.get_pretty_name() << "' is already declared";
+
+      auto &unit = work_units[name];
+      unit.kind = kind;
+      unit.item = &item;
+      unit.context = resolve_context(contextt{});
+
+      if(item.is_package())
+        typecheck_package(item, unit.context);
+    }
+    else if(item.is_architecture())
+    {
+      auto entity_name = item.get_entity_identifier();
+      auto name = item.get_identifier();
+      auto e_it = work_units.find(entity_name);
+
+      if(e_it == work_units.end() || e_it->second.kind != design_unitt::ENTITY)
+      {
+        // is the entity declared later in the file?
+        bool declared_later = false;
+        for(auto &e : parse_tree.items)
+          if(e.is_entity() && e.get_identifier() == entity_name)
+            declared_later = true;
+
+        if(declared_later)
+          throw errort{}.with_location(item.source_location())
+            << "architecture `" << item.get_pretty_name()
+            << "' precedes the declaration of entity `"
+            << vhdl_parse_treet::itemt::pretty_name(item.find(ID_entity))
+            << "'";
+        else
+          throw errort{}.with_location(item.source_location())
+            << "entity `"
+            << vhdl_parse_treet::itemt::pretty_name(item.find(ID_entity))
+            << "' is not declared";
+      }
+
+      auto &architectures = e_it->second.architectures;
+
+      for(auto &a : architectures)
+        if(a.item->get_identifier() == name)
+          throw errort{}.with_location(item.source_location())
+            << "architecture `" << item.get_pretty_name() << "' of `"
+            << vhdl_parse_treet::itemt::pretty_name(item.find(ID_entity))
+            << "' is already declared";
+
+      // The entity and its architecture are one declarative region
+      // (12.1), and the context clause of the entity also applies in
+      // the architecture (13.1); the architecture's own context clause
+      // is resolved within it.
+      architectures.push_back(
+        {design_unitt::ARCHITECTURE,
+         &item,
+         resolve_context(e_it->second.context),
+         {}});
+    }
+    else if(item.is_package_body())
+    {
+      auto name = item.get_identifier();
+      auto p_it = work_units.find(name);
+
+      if(p_it == work_units.end() || p_it->second.kind != design_unitt::PACKAGE)
+        throw errort{}.with_location(item.source_location())
+          << "package `" << item.get_pretty_name() << "' is not declared";
+
+      // the body is not type checked: subprograms are not supported yet
+      resolve_context(p_it->second.context);
+    }
+    else
+      throw errort{}.with_location(item.source_location())
+        << "unexpected design unit " << item.get_item_type();
+  }
 }
 
 void vhdl_typecheckt::typecheck_interface_list(
@@ -1254,8 +1746,13 @@ codet vhdl_typecheckt::typecheck_for(exprt expr)
 }
 
 void vhdl_typecheckt::typecheck_architecture(
-  const vhdl_parse_treet::itemt &item)
+  const design_unitt &entity,
+  const design_unitt &architecture)
 {
+  auto &item = *architecture.item;
+  PRECONDITION(entity.kind == design_unitt::ENTITY);
+  PRECONDITION(architecture.kind == design_unitt::ARCHITECTURE);
+
   // create the module symbol
 
   symbolt symbol;
@@ -1276,36 +1773,17 @@ void vhdl_typecheckt::typecheck_architecture(
 
   module_symbol = new_symbol;
 
-  collect_use_clauses();
-
-  // IEEE 1076-2008 12.1, 12.3: the predefined declarations, the
-  // packages in the design file, the entity, and its architecture are
-  // in nested declarative regions, so that an inner declaration hides
-  // an outer one. The entity is checked before the architecture's
-  // declarations are added, as these are not visible in the entity.
+  // The declarations made potentially visible by the use clauses, the
+  // entity, and the architecture are in nested declarative regions, so
+  // that an inner declaration hides an outer one (IEEE 1076-2008 12.3,
+  // 12.4). The context of the architecture includes that of the entity.
   push_scope(module_symbol->name);
-  add_predefined_types();
+  apply_context(architecture.context);
 
   push_scope(module_symbol->name);
-  for(auto &p : parse_tree.items)
-    if(p.is_package())
-      typecheck_package(p);
-
-  push_scope(module_symbol->name);
-
-  // find the entity
-  const vhdl_parse_treet::itemt *entity = nullptr;
-  for(auto &e : parse_tree.items)
-    if(e.is_entity() && e.get_identifier() == module_name)
-      entity = &e;
-
-  if(entity == nullptr)
-    throw errort{}.with_location(item.source_location())
-      << "entity `" << module_name << "' not found";
-
   // IEEE 1076-2008 3.2.4: the statements of the entity are part of
   // every architecture of the entity
-  auto body = typecheck_entity(*entity);
+  auto body = typecheck_entity(*entity.item);
 
   // now the architecture
   push_scope(module_symbol->name);
@@ -1320,15 +1798,23 @@ void vhdl_typecheckt::typecheck_architecture(
   pop_scope();
   pop_scope();
   pop_scope();
-  pop_scope();
 
   new_symbol->value.id(ID_module);
   new_symbol->value.add(ID_body) = std::move(body);
 }
 
-/// We only support constants, types and subtypes in packages.
-void vhdl_typecheckt::typecheck_package(const vhdl_parse_treet::itemt &package)
+/// We only support constants, types and subtypes in packages. The
+/// package is type checked in its own declarative region, with its
+/// context clause; its declarations are recorded for use clauses and
+/// selected names (IEEE 1076-2008 12.4, 8.3).
+void vhdl_typecheckt::typecheck_package(
+  const vhdl_parse_treet::itemt &package,
+  const contextt &context)
 {
+  push_scope(irep_idt{});
+  apply_context(context);
+  push_scope(irep_idt{});
+
   for(auto &d : package.declarations().get_sub())
   {
     if(
@@ -1346,33 +1832,49 @@ void vhdl_typecheckt::typecheck_package(const vhdl_parse_treet::itemt &package)
         static_cast<const exprt &>(d).source_location())
         << "unsupported package declaration: " << d.id();
   }
+
+  packaget result;
+  result.library = "work";
+  result.name = package.get_identifier();
+  result.source_location = package.source_location();
+  result.declarations = std::move(current_scope().declarations);
+
+  for(auto &[name, declaration] : result.declarations)
+    declaration.package = result.full_name();
+
+  pop_scope();
+  pop_scope();
+
+  packages[result.full_name()] = std::move(result);
 }
 
 void vhdl_typecheckt::typecheck()
 {
-  // The module is an entity. Find the architecture for the entity
-  // in the parse tree; when there are multiple, the last one is used.
-  const vhdl_parse_treet::itemt *architecture = nullptr;
-  const vhdl_parse_treet::itemt *entity = nullptr;
+  // the root declarative region: package STANDARD (IEEE 1076-2008 12.1)
+  push_scope(irep_idt{});
+  add_predefined_types();
+  add_ieee_packages();
 
-  for(const auto &item : parse_tree.items)
-  {
-    if(item.is_architecture() && module_name == item.get_entity_identifier())
-      architecture = &item;
-    else if(item.is_entity() && module_name == item.get_identifier())
-      entity = &item;
-  }
+  // the design units of the design file, in order
+  typecheck_design_units();
 
-  if(architecture == nullptr)
-  {
-    // the error is reported at the entity, if there is one
-    auto location =
-      entity != nullptr ? entity->source_location() : source_locationt::nil();
-    throw errort{}.with_location(location)
+  // The module is an entity. Find the entity and its architecture;
+  // when there are multiple, the last one is used.
+  auto e_it = work_units.find(module_name);
+
+  if(e_it == work_units.end() || e_it->second.kind != design_unitt::ENTITY)
+    throw errort{}.with_location(source_locationt::nil())
+      << "entity `" << module_name << "' not found";
+
+  auto &entity = e_it->second;
+
+  if(entity.architectures.empty())
+    throw errort{}.with_location(entity.item->source_location())
       << "no architecture found for entity `" << module_name << "'";
-  }
 
-  typecheck_architecture(*architecture);
+  typecheck_architecture(entity, entity.architectures.back());
+
+  pop_scope();
 }
 
 bool vhdl_typecheck(

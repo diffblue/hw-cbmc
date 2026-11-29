@@ -1,0 +1,9 @@
+CORE
+use_hidden_homograph.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file use_hidden_homograph\.vhd line 12 column \d+: unknown type `unsigned'; it is declared in both ieee\.numeric_std and ieee\.std_logic_arith$
+^CONVERSION ERROR$
+--
+^warning: ignoring

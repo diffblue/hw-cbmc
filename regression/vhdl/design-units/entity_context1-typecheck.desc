@@ -1,0 +1,9 @@
+CORE
+entity_context1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::entity_context1$
+--
+^warning: ignoring
+^CONVERSION ERROR
