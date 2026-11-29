@@ -49,12 +49,16 @@ The driver is `vhdl_ebmc_language.cpp` (for `ebmc`) and `vhdl_language.cpp`
 
 The grammar and the typing rules are those of IEEE 1076-2008 for every
 input. `--1076-1987`, `--1076-1993` and `--1076-2008` (`vhdl_standard.h`,
-default 2008) select the semantics of the constructs whose meaning changed between
-the revisions; the type checker consults it where the revisions differ.
-Currently that is the index range of a concatenation: VHDL-87 takes the
-direction and left bound from the left operand, VHDL-93 and later from
-the index subtype of the base type (9.2.5). Each such difference has a
-regression test per standard.
+default 2008) select the semantics of the constructs whose meaning
+changed between the revisions; the scanner and the type checker consult
+it where the revisions differ. Currently that is the index range of a
+concatenation: VHDL-87 takes the direction and left bound from the left
+operand, VHDL-93 and later from the index subtype of the base type
+(9.2.5); and the replacement characters of IEEE 1076-1987 13.10 (`%` for
+the quotation marks of a string or bit string literal, `!` for `|`
+between choices, `:` for the `#` of a based literal), which the scanner
+accepts for `--1076-1987` only. Each such difference has a regression
+test per standard.
 
 ## Parsing
 

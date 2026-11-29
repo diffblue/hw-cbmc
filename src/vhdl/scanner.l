@@ -19,6 +19,16 @@ static int isatty(int) { return 0; }
 #define YYSTYPE vhdl_parsert::yystypet
 #define set_loc() PARSER.set_location(yyvhdllval, yyleng)
 
+// Keep the first n characters of the match as the token and rescan the
+// rest. YY_USER_ACTION has already advanced the column by the length of
+// the whole match, so the column is moved back accordingly.
+#define keep_prefix(n)                                                         \
+  do                                                                           \
+  {                                                                            \
+    PARSER.set_column(PARSER.get_column() - (yyleng - (n)));                   \
+    yyless(n);                                                                 \
+  } while(0)
+
 #include "vhdl_parser.h"
 #include "vhdl_y.tab.h"
 
@@ -26,10 +36,18 @@ static int isatty(int) { return 0; }
 // vhdl_scannert (see flex_interface.h). The input is read through
 // the parser, which keeps track of the line and column, using the
 // YY_INPUT macro of util/parser.h.
+//
+// The replacement characters of IEEE 1076-1987 13.10 (still in IEEE
+// 1076-2008 15.10): % for the quotation marks of a string or bit string
+// literal (with %% for a % inside), ! for | between choices, and : for
+// both # of a based literal. They produce the same tokens as the
+// characters they replace, and are accepted for --1076-1987 only;
+// otherwise they are returned unchanged and are syntax errors.
 %}
 
 %x GRAMMAR
 %s STRING
+%x PERCENT_STRING
 %s ESCAPED_IDENTIFIER
 
 %%
@@ -179,6 +197,46 @@ static int isatty(int) { return 0; }
   return TOK_BIT_STRING;
 }
 
+"%" {
+  // string literal delimited by % (IEEE 1076-1987 13.10)
+  set_loc();
+
+  if(PARSER.standard != vhdl_standardt::VHDL87)
+    return yytext[0];
+
+  PARSER.scanner_buffer.clear();
+  BEGIN(PERCENT_STRING);
+}
+
+[bBoOxX]"%"[ \!#$&-~]*"%" {
+  // bit string literal delimited by % (IEEE 1076-1987 13.10)
+  if(PARSER.standard != vhdl_standardt::VHDL87)
+  {
+    // the base specifier is an identifier; the % is rescanned
+    keep_prefix(1);
+    set_loc();
+    yyvhdllval.text=yytext;
+    return TOK_IDENTIFIER;
+  }
+
+  set_loc();
+  std::string text = yytext;
+  text[1] = '"';
+  text.back() = '"';
+  yyvhdllval.text = text;
+  return TOK_BIT_STRING;
+}
+
+"!" {
+  // ! for | between choices (IEEE 1076-1987 13.10)
+  set_loc();
+
+  if(PARSER.standard != vhdl_standardt::VHDL87)
+    return yytext[0];
+
+  return '|';
+}
+
 \'.\' { 
   // A tick following an identifier or a closing parenthesis is
   // an attribute or qualified expression, not a character literal
@@ -199,6 +257,29 @@ static int isatty(int) { return 0; }
   // based literal, IEEE 1076-2008 15.5.3
   set_loc();
   yyvhdllval.text=yytext;
+  return TOK_BASED_INTEGER;
+}
+
+[0-9](_?[0-9])*:[0-9a-fA-F](_?[0-9a-fA-F])*(\.[0-9a-fA-F](_?[0-9a-fA-F])*)?:([eE][+-]?[0-9](_?[0-9])*)? {
+  // based literal with : for both # (IEEE 1076-1987 13.10); the
+  // second : is what tells it from a decimal literal followed by a
+  // colon, e.g. in a declaration
+  std::string text = yytext;
+
+  if(PARSER.standard != vhdl_standardt::VHDL87)
+  {
+    // the leading digits are a decimal literal; the rest is rescanned
+    keep_prefix(static_cast<int>(text.find(':')));
+    set_loc();
+    yyvhdllval.text=yytext;
+    return TOK_NATURAL;
+  }
+
+  set_loc();
+  for(auto &ch : text)
+    if(ch == ':')
+      ch = '#';
+  yyvhdllval.text = text;
   return TOK_BASED_INTEGER;
 }
 
@@ -242,6 +323,26 @@ static int isatty(int) { return 0; }
   yyvhdllval.text=PARSER.scanner_buffer;
   BEGIN(GRAMMAR);
   return TOK_STRING;
+}
+. { PARSER.scanner_buffer+=yytext[0]; }
+}
+
+<PERCENT_STRING>{
+"%%" {
+  // a doubled % stands for one % (IEEE 1076-1987 13.10)
+  PARSER.scanner_buffer+='%';
+}
+"%" {
+  // end of string
+  yyvhdllval.text=PARSER.scanner_buffer;
+  BEGIN(GRAMMAR);
+  return TOK_STRING;
+}
+\" {
+  // not allowed in a string literal delimited by %; the parser
+  // reports the syntax error
+  BEGIN(GRAMMAR);
+  return yytext[0];
 }
 . { PARSER.scanner_buffer+=yytext[0]; }
 }

@@ -18,6 +18,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <verilog/flex_interface.h>
 
 #include "vhdl_parse_tree.h"
+#include "vhdl_standard.h"
 
 #include <memory>
 
@@ -163,6 +164,11 @@ public:
 
   // the previous token, to disambiguate the tick
   int last_token = 0;
+
+  /// The revision of IEEE 1076 being parsed. The scanner accepts the
+  /// replacement characters of IEEE 1076-1987 13.10 (% for ", ! for |,
+  /// : for #) only for VHDL87.
+  vhdl_standardt standard = default_vhdl_standard;
 };
 
 bool parse_vhdl_file(const std::string &filename);
