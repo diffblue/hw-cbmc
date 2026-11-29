@@ -274,6 +274,7 @@ void vhdl_typecheckt::typecheck_interface_list(
           mode == ID_output || mode == ID_vhdl_buffer || mode == ID_inout;
         symbol.is_state_var = !symbol.is_input;
         symbol.value = init_value;
+        port_modes[symbol.name] = mode;
 
         // add to the ports of the module
         irep_idt direction = mode == ID_input   ? ID_input
@@ -374,6 +375,20 @@ void vhdl_typecheckt::typecheck_object_declaration(
   else if(decl.id() == ID_constant)
     throw errort{}.with_location(source_location)
       << "constant declaration requires a value";
+
+  // IEEE 1076-2008 6.4.2.4: the type of a shared variable "shall be a
+  // protected type", which we do not support. IEEE 1076-1993 4.3.1.3
+  // permits shared variables of any type.
+  if(
+    decl.id() == ID_vhdl_variable && decl.is_shared() &&
+    standard >= vhdl_standardt::VHDL2008)
+  {
+    auto &first_declarator =
+      to_symbol_expr(static_cast<const exprt &>(decl.declarators().front()));
+    throw errort{}.with_location(first_declarator.source_location())
+      << "shared variable `" << first_declarator.get_identifier()
+      << "' must be of a protected type since VHDL-2000";
+  }
 
   // IEEE 1076-2008 6.4.2.3: signals and variables require a constrained
   // subtype
@@ -515,11 +530,11 @@ exprt vhdl_typecheckt::typecheck_concurrent_statement(exprt statement)
   }
   else if(statement.id() == ID_vhdl_signal_assign)
   {
-    return typecheck_assign(std::move(statement), true);
+    return typecheck_assign(std::move(statement), true, false);
   }
   else if(statement.id() == ID_vhdl_selected_assign)
   {
-    return typecheck_selected_assign(std::move(statement), true);
+    return typecheck_selected_assign(std::move(statement), true, false);
   }
   else if(statement.id() == ID_inst)
   {
@@ -555,19 +570,26 @@ exprt vhdl_typecheckt::typecheck_process(exprt expr)
 
   typecheck_declarations(process.declarations());
 
-  // the sensitivity list; we check that the names resolve
+  // The sensitivity list is not type checked yet; the parser gives a
+  // list of names, or ID_all. IEEE 1076-1993 4.3.2: a signal in a
+  // sensitivity list is read, which matters for ports; we check this
+  // for the simple names.
   auto &sensitivity = process.sensitivity();
 
-  if(sensitivity.id() != ID_all && sensitivity.is_not_nil())
-  {
-    exprt new_sensitivity{ID_vhdl_sensitivity};
-    for(auto &name : sensitivity.get_sub())
+  if(sensitivity.id() != ID_all)
+    for(auto &name_irep : sensitivity.get_sub())
     {
-      auto typed = typecheck_expr(static_cast<const exprt &>(name));
-      new_sensitivity.move_to_sub(typed);
+      auto &name = static_cast<const exprt &>(name_irep);
+      if(name.id() == ID_symbol)
+      {
+        auto declaration =
+          lookup(to_lower(to_symbol_expr(name).get_identifier()));
+        if(declaration.has_value() && declaration->kind == declarationt::OBJECT)
+          check_read(
+            symbol_table.lookup_ref(declaration->symbol),
+            name.source_location());
+      }
     }
-    sensitivity = std::move(new_sensitivity);
-  }
 
   // the body
   process.body() = typecheck_code(std::move(process.body()));
@@ -584,13 +606,17 @@ codet vhdl_typecheckt::typecheck_code(exprt statement)
   else if(statement.id() == ID_assert)
     return typecheck_assert(std::move(statement));
   else if(statement.id() == ID_assign)
-    return typecheck_assign(std::move(statement), false);
+    return typecheck_assign(std::move(statement), false, true);
   else if(statement.id() == ID_vhdl_signal_assign)
-    return typecheck_assign(std::move(statement), true);
+    return typecheck_assign(std::move(statement), true, true);
   else if(statement.id() == ID_vhdl_selected_assign)
-    return typecheck_selected_assign(
-      std::move(statement),
-      !to_vhdl_selected_assign(statement).is_variable_assignment());
+  {
+    // determined before the statement is moved; the evaluation order of
+    // the arguments is unspecified
+    bool is_signal =
+      !to_vhdl_selected_assign(statement).is_variable_assignment();
+    return typecheck_selected_assign(std::move(statement), is_signal, true);
+  }
   else if(statement.id() == ID_ifthenelse)
     return typecheck_if(std::move(statement));
   else if(statement.id() == ID_switch_case)
@@ -632,13 +658,22 @@ codet vhdl_typecheckt::typecheck_block(exprt block)
 
 /// IEEE 1076-2008 9.2.9: a condition is a boolean expression, or, with
 /// the implicit condition operator ??, an expression of type bit or
-/// std_ulogic, where '1' is true
+/// std_ulogic, where '1' is true. Before VHDL-2008 there is no condition
+/// operator, and a condition "must be of type BOOLEAN" (IEEE 1076-1993
+/// 8.2 assertion, 8.7 if, 8.1 wait, 9.5.1 conditional signal assignment).
 exprt vhdl_typecheckt::typecheck_condition(exprt expr)
 {
   auto result = typecheck_expr(std::move(expr));
 
   if(is_vhdl_scalar_bit_type(result.type()))
+  {
+    if(standard < vhdl_standardt::VHDL2008)
+      throw errort{}.with_location(result.source_location())
+        << "the condition must be boolean before VHDL-2008, got "
+        << vhdl_type_to_string(result.type());
+
     return typecast_exprt{std::move(result), vhdl_boolean_type()};
+  }
   else
     return convert_to(std::move(result), vhdl_boolean_type());
 }
@@ -665,7 +700,10 @@ codet vhdl_typecheckt::typecheck_assert(exprt expr)
   return std::move(result);
 }
 
-codet vhdl_typecheckt::typecheck_assign(exprt assignment, bool is_signal)
+codet vhdl_typecheckt::typecheck_assign(
+  exprt assignment,
+  bool is_signal,
+  bool is_sequential)
 {
   auto &binary = to_binary_expr(assignment);
 
@@ -673,7 +711,10 @@ codet vhdl_typecheckt::typecheck_assign(exprt assignment, bool is_signal)
     throw errort{}.with_location(assignment.source_location())
       << "aggregates as assignment targets are not supported yet";
 
+  // the target is updated, not read (IEEE 1076-2008 6.5.2)
+  reads_object = false;
   auto target = typecheck_expr(binary.lhs());
+  reads_object = true;
 
   // the target must be an object of the right class
   // the object is operand 0 of these
@@ -693,6 +734,14 @@ codet vhdl_typecheckt::typecheck_assign(exprt assignment, bool is_signal)
     throw errort{}.with_location(target.source_location())
       << "cannot assign to input port `" << symbol.base_name << "'";
 
+  // IEEE 1076-2008 6.5.2 (likewise IEEE 1076-1993 4.3.2): the value of a
+  // linkage port may be read or updated only through an association
+  // with a linkage port
+  if(port_mode(symbol) == ID_linkage)
+    throw errort{}.with_location(target.source_location())
+      << "port `" << symbol.base_name
+      << "' has mode linkage and cannot be assigned";
+
   if(is_signal && !target_is_signal)
     throw errort{}.with_location(target.source_location())
       << "signal assignment to variable `" << symbol.base_name << "'";
@@ -704,12 +753,25 @@ codet vhdl_typecheckt::typecheck_assign(exprt assignment, bool is_signal)
   // The value is an expression, or a conditional, i.e., nested if
   // expressions with a nil else branch when there is none, for the
   // VHDL-2008 conditional assignment.
-  auto convert_value = [this, &target](exprt value) -> exprt
+  auto convert_value =
+    [this, &target, is_signal, is_sequential](exprt value) -> exprt
   {
     std::function<exprt(exprt)> rec = [&](exprt v) -> exprt
     {
       if(v.id() == ID_if)
       {
+        // IEEE 1076-1993 8.4, 8.5: a sequential signal or variable
+        // assignment has a single waveform or expression; the
+        // conditional form is a concurrent statement (9.5.1).
+        // IEEE 1076-2008 10.5.3 and 10.6.2.2 add the sequential
+        // conditional assignments.
+        if(is_sequential && standard < vhdl_standardt::VHDL2008)
+          throw errort{}.with_location(v.source_location())
+            << "a conditional "
+            << (is_signal ? "signal assignment in a process"
+                          : "variable assignment")
+            << " requires VHDL-2008";
+
         auto &if_expr = to_if_expr(v);
         if_expr.cond() = typecheck_condition(if_expr.cond());
         if_expr.true_case() = rec(if_expr.true_case());
@@ -1000,8 +1062,18 @@ std::vector<exprt> vhdl_typecheckt::case_conditions(
 
 codet vhdl_typecheckt::typecheck_selected_assign(
   exprt assignment,
-  bool is_signal)
+  bool is_signal,
+  bool is_sequential)
 {
+  // IEEE 1076-1993 9.5.2: the selected signal assignment is a concurrent
+  // statement; IEEE 1076-2008 10.5.4 and 10.6.2.3 add the sequential
+  // selected assignments.
+  if(is_sequential && standard < vhdl_standardt::VHDL2008)
+    throw errort{}.with_location(assignment.source_location())
+      << "a selected "
+      << (is_signal ? "signal assignment in a process" : "variable assignment")
+      << " requires VHDL-2008";
+
   // We turn this into nested if statements.
   auto &selected_assignment = to_vhdl_selected_assign(assignment);
   auto selector = typecheck_expr(selected_assignment.selector());
@@ -1021,7 +1093,8 @@ codet vhdl_typecheckt::typecheck_selected_assign(
     plain_assignment.add_source_location() = alternative.source_location();
     plain_assignment.add_to_operands(
       exprt{selected_assignment.target()}, exprt{alternative.body()});
-    auto assignment_code = typecheck_assign(plain_assignment, is_signal);
+    auto assignment_code =
+      typecheck_assign(plain_assignment, is_signal, is_sequential);
 
     if(conditions[i - 1] == true) // the last alternative
       result = std::move(assignment_code);

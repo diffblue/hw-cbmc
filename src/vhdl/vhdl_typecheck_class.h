@@ -102,14 +102,17 @@ protected:
   codet typecheck_code(exprt);
   codet typecheck_block(exprt);
   codet typecheck_assert(exprt);
-  codet typecheck_assign(exprt, bool is_signal);
-  codet typecheck_selected_assign(exprt, bool is_signal);
+  /// an assignment; is_sequential distinguishes the statement in a
+  /// process from the concurrent signal assignment
+  codet typecheck_assign(exprt, bool is_signal, bool is_sequential);
+  codet typecheck_selected_assign(exprt, bool is_signal, bool is_sequential);
   codet typecheck_if(exprt);
   codet typecheck_case(exprt);
   codet typecheck_for(exprt);
   codet typecheck_wait(const vhdl_waitt &);
 
-  /// a condition, with the implicit condition operator ??
+  /// a condition, with the implicit condition operator ?? of
+  /// IEEE 1076-2008; boolean only before VHDL-2008
   exprt typecheck_condition(exprt);
 
   // IEEE 1076-2008 10.9: the choices of a case statement cover every
@@ -162,6 +165,20 @@ protected:
   exprt typecheck_expr(exprt);
   exprt typecheck_expr_rec(exprt);
   exprt typecheck_symbol(symbol_exprt);
+
+  // The modes of the ports (ID_input, ID_output, ID_inout,
+  // ID_vhdl_buffer, ID_linkage), by symbol name. IEEE 1076-1993 4.3.2
+  // forbids reading a port of mode out, IEEE 1076-2008 6.5.2 allows it;
+  // a linkage port is neither read nor updated in either revision.
+  std::map<irep_idt, irep_idt> port_modes;
+  /// the mode of a port, or nil for other objects
+  irep_idt port_mode(const symbolt &) const;
+  /// the check that an object may be read, when a name denotes its value
+  void check_read(const symbolt &, const source_locationt &);
+  /// false while type checking a name that does not read the value of
+  /// the object: the target of an assignment, or the prefix of an
+  /// attribute other than a signal attribute
+  bool reads_object = true;
   exprt typecheck_indexed(exprt);
   exprt typecheck_slice(exprt);
   exprt typecheck_attribute(exprt);

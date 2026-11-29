@@ -1,11 +1,9 @@
-KNOWNBUG
+CORE
 sensitivity_out_port.vhd
 --1076-1993 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
-^file sensitivity_out_port\.vhd line 8 column \d+: cannot read output port `b'$
+^file sensitivity_out_port\.vhd line 8 column \d+: port `b' has mode out and cannot be read before VHDL-2008$
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-Legal in VHDL-2008 (the default); illegal under --1076-1993, which the type checker does not enforce.
