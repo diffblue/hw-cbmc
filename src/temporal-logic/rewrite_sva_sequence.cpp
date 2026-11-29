@@ -15,6 +15,8 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "temporal_logic.h"
 
+#include <optional>
+
 /// 1800-2017 F.4.3
 /// Returns true iff the given SVA sequence admits an empty match.
 bool admits_empty(const exprt &expr)
@@ -132,6 +134,44 @@ bool admits_empty(const exprt &expr)
   }
 }
 
+/// Computes the delay of (empty ##n seq), which is (##(n-1) seq) for n > 0,
+/// for the delay n of the given cycle delay, which may be a singleton, a
+/// range, or unbounded.  For a range ##[m:n], this is the union over the
+/// delays in the range, i.e., ##[max(m,1)-1:n-1].
+/// Returns the new 'from' and 'to', where 'to' is nil for a singleton.
+/// Returns {} if there is no match, i.e., for ##0.
+static std::optional<std::pair<constant_exprt, exprt>>
+shift_delay(const sva_cycle_delay_exprt &cycle_delay)
+{
+  auto from = numeric_cast_v<mp_integer>(cycle_delay.from());
+  DATA_INVARIANT(from >= 0, "delay must not be negative");
+
+  if(!cycle_delay.is_range())
+  {
+    if(from == 0)
+      return {};
+
+    return std::pair<constant_exprt, exprt>{
+      from_integer(from - 1, cycle_delay.from().type()), nil_exprt{}};
+  }
+
+  auto new_from = from_integer(
+    from == 0 ? mp_integer{0} : from - 1, cycle_delay.from().type());
+
+  if(cycle_delay.is_unbounded())
+    return std::pair<constant_exprt, exprt>{
+      new_from, cycle_delay.operands()[2]};
+
+  auto to = numeric_cast_v<mp_integer>(cycle_delay.to());
+  DATA_INVARIANT(to >= from, "##[a:b] must have a<=b");
+
+  if(to == 0)
+    return {};
+
+  return std::pair<constant_exprt, exprt>{
+    new_from, from_integer(to - 1, cycle_delay.to().type())};
+}
+
 exprt rewrite_sva_sequence(exprt expr)
 {
   PRECONDITION(expr.type().id() == ID_verilog_sva_sequence);
@@ -161,69 +201,33 @@ exprt rewrite_sva_sequence(exprt expr)
     if(!lhs_admits_empty && !rhs_admits_empty)
       return cycle_delay_expr;
 
+    // 1800-2017 16.9.2: for a delay of n > 0 cycles, an empty match on one
+    // side turns ##n into ##(n-1), and ##0 does not result in a match.
+    // For a range, this applies to each delay in the range.
+    auto shifted_opt = shift_delay(cycle_delay_expr);
+
+    if(!shifted_opt.has_value())
+      return cycle_delay_expr; // ##0
+
+    auto &[shifted_from, shifted_to] = shifted_opt.value();
+
     if(lhs_admits_empty)
     {
-      if(cycle_delay_expr.is_range())
-      {
-        mp_integer from_int =
-          numeric_cast_v<mp_integer>(cycle_delay_expr.from());
-        DATA_INVARIANT(from_int >= 0, "delay must not be negative");
-        abort();
-      }
-      else // singleton
-      {
-        mp_integer delay_int =
-          numeric_cast_v<mp_integer>(cycle_delay_expr.from());
-        DATA_INVARIANT(delay_int >= 0, "delay must not be negative");
-
-        // lhs ##0 rhs
-        if(delay_int == 0)
-          return cycle_delay_expr;
-        else
-        {
-          // (empty ##n seq), where n is greater than 0, is equivalent to (##(n-1) seq).
-          auto delay =
-            from_integer(delay_int - 1, cycle_delay_expr.from().type());
-          auto empty_match_case =
-            sva_cycle_delay_exprt{delay, cycle_delay_expr.rhs()};
-          return sva_or_exprt{empty_match_case, cycle_delay_expr, expr.type()};
-        }
-      }
+      // (empty ##n seq) is (##(n-1) seq)
+      auto empty_match_case = sva_cycle_delay_exprt{
+        nil_exprt{}, shifted_from, shifted_to, cycle_delay_expr.rhs()};
+      return sva_or_exprt{empty_match_case, cycle_delay_expr, expr.type()};
     }
-    else if(rhs_admits_empty)
+    else
     {
-      if(cycle_delay_expr.is_range())
-      {
-        mp_integer from_int =
-          numeric_cast_v<mp_integer>(cycle_delay_expr.from());
-        DATA_INVARIANT(from_int >= 0, "delay must not be negative");
-        abort();
-      }
-      else // singleton
-      {
-        mp_integer delay_int =
-          numeric_cast_v<mp_integer>(cycle_delay_expr.from());
-        DATA_INVARIANT(delay_int >= 0, "delay must not be negative");
-
-        // lhs ##0 rhs
-        if(delay_int == 0)
-          return cycle_delay_expr;
-        else
-        {
-          // (seq ##n empty), where n is greater than 0, is equivalent to (seq ##(n-1) `true).
-          auto delay =
-            from_integer(delay_int - 1, cycle_delay_expr.from().type());
-          auto empty_match_case = sva_cycle_delay_exprt{
-            cycle_delay_expr.lhs(),
-            delay,
-            nil_exprt{},
-            sva_boolean_exprt{true_exprt{}, expr.type()}};
-          return sva_or_exprt{empty_match_case, cycle_delay_expr, expr.type()};
-        }
-      }
+      // (seq ##n empty) is (seq ##(n-1) `true)
+      auto empty_match_case = sva_cycle_delay_exprt{
+        cycle_delay_expr.lhs(),
+        shifted_from,
+        shifted_to,
+        sva_boolean_exprt{true_exprt{}, expr.type()}};
+      return sva_or_exprt{empty_match_case, cycle_delay_expr, expr.type()};
     }
-    else // neither lhs nor rhs admit an empty match
-      return cycle_delay_expr;
   }
   else if(expr.id() == ID_sva_sequence_repetition_star)
   {
