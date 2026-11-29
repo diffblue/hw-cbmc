@@ -90,6 +90,8 @@ protected:
   codet typecheck_code(exprt);
   codet typecheck_block(exprt);
   codet typecheck_assert(exprt);
+  /// the severity clause of an assertion or report statement, or nil
+  void typecheck_severity(const exprt &);
   codet typecheck_assign(exprt, bool is_signal);
   codet typecheck_selected_assign(exprt, bool is_signal);
   codet typecheck_if(exprt);
