@@ -89,14 +89,16 @@ determined by the context. Statement labels are declarations.
 Objects become symbols named `vhdl::<entity>.<name>`, and
 `vhdl::<entity>.<process>.<name>` for process variables, which are
 marked `is_auxiliary`. Constants are inlined, for loops with static
-ranges are unrolled, and generics are constants with their default
-value.
+ranges are unrolled (the loop parameter is a constant of the type of the
+discrete range, e.g., an enumeration literal for `for c in color loop`),
+and generics are constants with their default value.
 
 The result has **VHDL types** (the classes in the middle of
 `vhdl_types.h`): `vhdl_enumeration_typet` (boolean, bit, std_ulogic,
-character, user-defined enumerations), `vhdl_integer_typet` (always
-with its range), `vhdl_array_typet` (element type, index subtype, and
-the index range when constrained) and `vhdl_record_typet`. A type carries its name and the name of its base type; two
+character, user-defined enumerations; a subtype may carry a range
+constraint, as a range of position numbers), `vhdl_integer_typet`
+(always with its range), `vhdl_array_typet` (element type, index
+subtype, and the index range when constrained) and `vhdl_record_typet`. A type carries its name and the name of its base type; two
 types are compatible when the base types agree, which gives VHDL's
 strong typing: `bit` and `boolean`, or `std_logic_vector` and
 `unsigned`, are distinct.

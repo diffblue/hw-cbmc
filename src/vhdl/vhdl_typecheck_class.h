@@ -134,7 +134,30 @@ protected:
     const vhdl_ranget &,
     const source_locationt &);
   typet typecheck_type_mark(const exprt &name);
+
+  /// IEEE 1076-2008 5.2.1: a discrete range, with the type of its
+  /// bounds, which is an integer or enumeration (sub)type; the bounds
+  /// of an enumeration range are position numbers
+  struct discrete_ranget
+  {
+    vhdl_ranget range;
+    typet type;
+  };
+
+  /// A discrete range: two bounds with a direction, a range attribute,
+  /// a discrete subtype indication, or the name of a discrete type.
+  /// The context type, if given, is the type of the bounds, e.g., the
+  /// base type of a range constraint.
+  discrete_ranget typecheck_discrete_range(
+    const exprt &,
+    const std::optional<typet> &context = {});
+  /// a discrete range over integers
   vhdl_ranget typecheck_range(const exprt &);
+  /// the value of a discrete type with the given position number, as
+  /// a constant: the literal for an enumeration type, the number for
+  /// an integer type
+  static constant_exprt
+  discrete_value(const mp_integer &position, const typet &);
   /// type check an expression that must be a static integer
   mp_integer typecheck_static_integer(const exprt &);
   /// the value of a type checked expression, if it is static
@@ -191,6 +214,12 @@ protected:
   void check_range(
     const exprt &,
     const vhdl_integer_typet &,
+    const source_locationt &);
+  /// IEEE 1076-2008 5.2.1: a static value of an enumeration type must
+  /// be in the range of the subtype
+  void check_range(
+    const exprt &,
+    const vhdl_enumeration_typet &,
     const source_locationt &);
   /// an array value from element literals, e.g., a string literal
   exprt array_from_literals(

@@ -1,0 +1,11 @@
+KNOWNBUG
+for_loop_type1.vhd
+--bound 1
+^EXIT=0$
+^SIGNAL=0$
+^\[for_loop_type1\.p1\] .* PROVED up to bound 1$
+^\[for_loop_type1\.p2\] .* PROVED up to bound 1$
+--
+^warning: ignoring
+--
+Needs the synthesis of #2445.

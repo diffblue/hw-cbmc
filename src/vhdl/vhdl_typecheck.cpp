@@ -743,7 +743,7 @@ vhdl_typecheckt::position_number(const exprt &expr) const
 std::optional<mp_integer> vhdl_typecheckt::number_of_values(const typet &type)
 {
   if(type.id() == ID_vhdl_enumeration)
-    return to_vhdl_enumeration_type(type).elements().size();
+    return to_vhdl_enumeration_type(type).range().length();
   else if(type.id() == ID_vhdl_integer)
     return to_vhdl_integer_type(type).range().length();
   else if(
@@ -845,16 +845,27 @@ exprt vhdl_typecheckt::case_condition(
     }
     else if(choice.id() == ID_range)
     {
-      auto range = typecheck_range(choice);
-      // the bounds get the location of the choice, for the range check
+      // IEEE 1076-2008 10.9: a discrete range of the type of the
+      // selector; the bounds get the location of the choice, for the
+      // range check
+      auto &selector_type = selector.type();
+      if(
+        selector_type.id() != ID_vhdl_integer &&
+        selector_type.id() != ID_vhdl_enumeration)
+        throw errort{}.with_location(choice.source_location())
+          << "a range choice requires a discrete selector, got "
+          << vhdl_type_to_string(selector_type);
+
+      auto range =
+        typecheck_discrete_range(choice, vhdl_base_type(selector_type)).range;
       auto low_constant =
-        vhdl_integer_constant(range.low(), vhdl_integer_type());
+        discrete_value(range.low(), vhdl_base_type(selector_type));
       low_constant.add_source_location() = choice.source_location();
       auto high_constant =
-        vhdl_integer_constant(range.high(), vhdl_integer_type());
+        discrete_value(range.high(), vhdl_base_type(selector_type));
       high_constant.add_source_location() = choice.source_location();
-      auto low = convert_to(std::move(low_constant), selector.type());
-      auto high = convert_to(std::move(high_constant), selector.type());
+      auto low = convert_to(std::move(low_constant), selector_type);
+      auto high = convert_to(std::move(high_constant), selector_type);
 
       // a null range covers nothing
       if(range.length() != 0)
@@ -1054,8 +1065,11 @@ codet vhdl_typecheckt::typecheck_for(exprt expr)
 {
   auto &for_statement = to_vhdl_for_statement(expr);
 
-  // The loop is unrolled; the loop variable is a constant in each copy.
-  auto range = typecheck_range(for_statement.range());
+  // The loop is unrolled; the loop parameter is a constant in each
+  // copy, of the type of the discrete range (IEEE 1076-2008 10.10),
+  // e.g., an enumeration literal for a range over an enumeration type.
+  auto discrete_range = typecheck_discrete_range(for_statement.range());
+  auto &range = discrete_range.range;
   auto lower_case_name = to_lower(for_statement.loop_variable().identifier());
 
   if(range.length() > 10000)
@@ -1077,7 +1091,7 @@ codet vhdl_typecheckt::typecheck_for(exprt expr)
     push_scope(current_scope().prefix);
     declarationt loop_constant;
     loop_constant.kind = declarationt::CONSTANT;
-    loop_constant.value = vhdl_integer_constant(i, vhdl_integer_type());
+    loop_constant.value = discrete_value(i, discrete_range.type);
     declare(
       lower_case_name,
       std::move(loop_constant),

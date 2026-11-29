@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 for_loop_type1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ for_loop_type1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-A type name as the range of a for loop is rejected: "expected a range".
