@@ -1,11 +1,9 @@
-KNOWNBUG
+CORE
 read_out_port_event.vhd
 --1076-1993 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
-^file read_out_port_event\.vhd line 11 column \d+: cannot read output port `b'$
+^file read_out_port_event\.vhd line 11 column \d+: port `b' has mode out and cannot be read before VHDL-2008$
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-Legal in VHDL-2008 (the default); illegal under --1076-1993, which the type checker does not enforce.

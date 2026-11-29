@@ -1,0 +1,9 @@
+CORE
+condition_std_logic_wait.vhd
+--1076-1987 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file condition_std_logic_wait\.vhd line 13 column \d+: the condition must be boolean before VHDL-2008, got std_logic$
+^CONVERSION ERROR$
+--
+^warning: ignoring

@@ -200,6 +200,8 @@ exprt vhdl_typecheckt::typecheck_symbol(symbol_exprt symbol_expr)
   {
     // signals, ports, variables
     auto &symbol = symbol_table.lookup_ref(declaration->symbol);
+    if(reads_object)
+      check_read(symbol, symbol_expr.source_location());
     result = symbol_exprt{symbol.name, symbol.type};
     break;
   }
@@ -215,6 +217,34 @@ exprt vhdl_typecheckt::typecheck_symbol(symbol_exprt symbol_expr)
 
   result.add_source_location() = symbol_expr.source_location();
   return result;
+}
+
+irep_idt vhdl_typecheckt::port_mode(const symbolt &symbol) const
+{
+  auto it = port_modes.find(symbol.name);
+  return it == port_modes.end() ? irep_idt{} : it->second;
+}
+
+/// IEEE 1076-1993 4.3.2: "out. The value of the interface object is
+/// allowed to be updated, but it shall not be read." IEEE 1076-2008
+/// 6.5.2 allows reading a port of mode out. In both revisions, the value
+/// of a linkage port "may be read or updated, but only by appearing as an
+/// actual corresponding to an interface object of mode linkage".
+void vhdl_typecheckt::check_read(
+  const symbolt &symbol,
+  const source_locationt &source_location)
+{
+  auto mode = port_mode(symbol);
+
+  if(mode == ID_linkage)
+    throw errort{}.with_location(source_location)
+      << "port `" << symbol.base_name
+      << "' has mode linkage and cannot be read";
+
+  if(mode == ID_output && standard < vhdl_standardt::VHDL2008)
+    throw errort{}.with_location(source_location)
+      << "port `" << symbol.base_name
+      << "' has mode out and cannot be read before VHDL-2008";
 }
 
 /// IEEE 1076-2008 8.4: a static index must be in the index range
@@ -310,7 +340,13 @@ exprt vhdl_typecheckt::typecheck_indexed(exprt expr)
       << "indexing requires an array, got " << vhdl_type_to_string(prefix_type);
 
   auto &array_type = to_vhdl_array_type(prefix_type);
+
+  // the index is read, also when the indexed name is an assignment target
+  auto old_reads_object = reads_object;
+  reads_object = true;
   auto index = convert_to(typecheck_expr(argument), vhdl_integer_type());
+  reads_object = old_reads_object;
+
   check_index(index, array_type, expr.source_location());
 
   // as index_exprt, but with the VHDL types
@@ -328,7 +364,12 @@ exprt vhdl_typecheckt::typecheck_slice(exprt expr)
 {
   auto &slice = to_vhdl_slice_expr(expr);
   auto prefix = typecheck_expr(slice.prefix());
+
+  // the range is read, also when the slice is an assignment target
+  auto old_reads_object = reads_object;
+  reads_object = true;
   auto range = typecheck_range(slice.range());
+  reads_object = old_reads_object;
 
   auto &prefix_type = prefix.type();
 
@@ -379,7 +420,13 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
 
   if(!type.has_value())
   {
+    // IEEE 1076-1993 4.3.2, 1076-2008 6.5.2: the value of a signal is
+    // read by the signal attributes, 'event, but not by the attributes
+    // of its type or range, 'length, 'left, ...
+    auto old_reads_object = reads_object;
+    reads_object = attribute == "event";
     prefix_expr = typecheck_expr(prefix);
+    reads_object = old_reads_object;
     type = prefix_expr->type();
   }
 

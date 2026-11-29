@@ -51,14 +51,35 @@ The grammar and the typing rules are those of IEEE 1076-2008 for every
 input. `--1076-1987`, `--1076-1993` and `--1076-2008` (`vhdl_standard.h`,
 default 2008) select the semantics of the constructs whose meaning
 changed between the revisions; the scanner and the type checker consult
-it where the revisions differ. Currently that is the index range of a
-concatenation: VHDL-87 takes the direction and left bound from the left
-operand, VHDL-93 and later from the index subtype of the base type
-(9.2.5); and the replacement characters of IEEE 1076-1987 13.10 (`%` for
-the quotation marks of a string or bit string literal, `!` for `|`
-between choices, `:` for the `#` of a based literal), which the scanner
-accepts for `--1076-1987` only. Each such difference has a regression
-test per standard.
+it where the revisions differ. Currently these are:
+
+* the index range of a concatenation: VHDL-87 takes the direction and
+  left bound from the left operand, VHDL-93 and later from the index
+  subtype of the base type (9.2.5);
+* the replacement characters of IEEE 1076-1987 13.10 (`%` for the
+  quotation marks of a string or bit string literal, `!` for `|` between
+  choices, `:` for the `#` of a based literal), which the scanner
+  accepts for `--1076-1987` only;
+* reading a port of mode `out`, in an expression, a sensitivity list or
+  with `'event`, which IEEE 1076-1993 4.3.2 forbids and IEEE 1076-2008
+  6.5.2 allows (a `linkage` port is neither read nor assigned in any
+  revision);
+* conditions, which must be boolean before VHDL-2008 (1076-1993 8.1,
+  8.2, 8.7, 9.5.1); the implicit condition operator `??` on `bit` and
+  `std_ulogic` is IEEE 1076-2008 9.2.9;
+* conditional and selected signal and variable assignments in a
+  process, which IEEE 1076-2008 10.5.3, 10.5.4 and 10.6.2 add; before
+  that the conditional and selected forms are concurrent statements
+  only (1076-1993 9.5);
+* the element subtype of an array type, which must be constrained
+  before VHDL-2008 (1076-1993 3.2.1; IEEE 1076-2008 5.3.2.1 allows an
+  unconstrained element subtype, which is not supported yet);
+* shared variables, which IEEE 1076-1993 4.3.1.3 permits for any type
+  and which must be of a protected type since VHDL-2000 (IEEE 1076-2008
+  6.4.2.4); protected types are not supported, so a shared variable is
+  an error under `--1076-2008`.
+
+Each such difference has a regression test per standard.
 
 ## Parsing
 
@@ -188,8 +209,8 @@ preserve the types of the values they return.
 * `unit/vhdl`: the parse tree, parser, expression and type classes,
   the lowering, the synthesis and `expr2vhdl`.
 * `regression/vhdl-compliance`: the VESTs VHDL-93 suites through the
-  parser and the type checker, with baselines for both, run in CI with
-  a published report.
+  parser and the type checker under `--1076-1993`, with baselines for
+  both, run in CI with a published report.
 
 ## References
 

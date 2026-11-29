@@ -4,7 +4,8 @@
 -- left operand); if both operands are null arrays, the result is the
 -- right operand
 entity concatenation_bounds1 is
-  port(y : out bit);
+  -- buffer, not out: p7 reads y, which VHDL-87 and -93 forbid for out ports
+  port(y : buffer bit);
 end;
 architecture rtl of concatenation_bounds1 is
   constant a : bit_vector(7 downto 4) := "1100";
