@@ -172,6 +172,56 @@ static exprt enumeration_position(const exprt &expr)
   return result;
 }
 
+/// IEEE 1076-2008 5.3.2.1: an index into an array with an enumeration
+/// index subtype is mapped to its position number, as signedbv(32), as
+/// for an integer index; the index has been lowered. A static index
+/// yields a constant.
+static exprt index_position(const exprt &index, const typet &vhdl_index_type)
+{
+  if(vhdl_index_type.id() != ID_vhdl_enumeration)
+    return index; // an integer
+
+  signedbv_typet integer_type{32};
+  auto &enumeration_type = to_vhdl_enumeration_type(vhdl_index_type);
+
+  if(index.is_constant())
+  {
+    auto &constant = to_constant_expr(index);
+    std::optional<std::size_t> position;
+
+    if(index.type().id() == ID_bool)
+    {
+      // boolean, bit, std_ulogic: the positions of false/'0' and true/'1'
+      position = enumeration_type.position(
+        enumeration_type.base_name() == "boolean"
+          ? irep_idt{constant.is_true() ? "true" : "false"}
+          : vhdl_enumeration_typet::character_literal(
+              constant.is_true() ? '1' : '0'));
+    }
+    else
+      position = enumeration_type.position(constant.get_value());
+
+    CHECK_RETURN(position.has_value());
+    return from_integer(*position, integer_type);
+  }
+
+  if(index.type().id() == ID_bool)
+  {
+    // the position of false/'0', and one more for true/'1'
+    auto base = enumeration_type.base_name();
+    auto zero = enumeration_type.position(
+      base == "boolean" ? irep_idt{"false"}
+                        : vhdl_enumeration_typet::character_literal('0'));
+    CHECK_RETURN(zero.has_value());
+    return if_exprt{
+      index,
+      from_integer(*zero + 1, integer_type),
+      from_integer(*zero, integer_type)};
+  }
+
+  return typecast_exprt{enumeration_position(index), integer_type};
+}
+
 /// IEEE 1076-2008 9.2.3: the predefined relational operators on
 /// one-dimensional arrays compare lexicographically, from the left.
 /// The operands are lowered bit-vectors, most significant (left-most)
@@ -414,7 +464,8 @@ exprt vhdl_lowering(exprt expr)
   else if(id == ID_index && vhdl_operand_type(0).id() == ID_vhdl_array)
   {
     auto &array = to_binary_expr(expr).op0();
-    auto &index = to_binary_expr(expr).op1();
+    auto index =
+      index_position(to_binary_expr(expr).op1(), vhdl_operand_type(1));
     auto range = to_vhdl_array_type(vhdl_operand_type(0)).range();
 
     if(lowers_to_bitvector(vhdl_operand_type(0)))
@@ -452,13 +503,14 @@ exprt vhdl_lowering(exprt expr)
     // an array with one element replaced, from the synthesis
     auto &with = to_with_expr(expr);
     auto range = to_vhdl_array_type(vhdl_operand_type(0)).range();
+    auto where = index_position(with.where(), vhdl_operand_type(1));
 
     if(lowers_to_bitvector(vhdl_operand_type(0)))
       return update_bit_exprt{
-        with.old(), bit_position(with.where(), range), with.new_value()};
+        with.old(), bit_position(where, range), with.new_value()};
     else
       return with_exprt{
-        with.old(), array_position(with.where(), range), with.new_value()};
+        with.old(), array_position(where, range), with.new_value()};
   }
   else if(id == ID_typecast)
   {

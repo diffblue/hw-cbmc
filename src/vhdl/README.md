@@ -98,7 +98,9 @@ The result has **VHDL types** (the classes in the middle of
 character, user-defined enumerations; a subtype may carry a range
 constraint, as a range of position numbers), `vhdl_integer_typet`
 (always with its range), `vhdl_array_typet` (element type, index
-subtype, and the index range when constrained) and `vhdl_record_typet`. A type carries its name and the name of its base type; two
+subtype, which is an integer or enumeration subtype, and the index
+range when constrained, as position numbers for an enumeration index
+subtype) and `vhdl_record_typet`. A type carries its name and the name of its base type; two
 types are compatible when the base types agree, which gives VHDL's
 strong typing: `bit` and `boolean`, or `std_logic_vector` and
 `unsigned`, are distinct.
@@ -132,7 +134,8 @@ synthesis: boolean, bit and std_(u)logic become `bool`, integer types
 `signedbv(32)`, arrays of bits `unsignedbv`/`signedbv`, other arrays
 `array`, enumerations `enumeration`, records `struct`. It implements
 the VHDL operators on these: index positions (the left-most element is
-the most significant bit, so `v(i)` of `v(7 downto 0)` is bit `i`),
+the most significant bit, so `v(i)` of `v(7 downto 0)` is bit `i`; an
+index of an enumeration type is mapped to its position number),
 lexicographic array comparisons, the widths and full-precision
 comparisons of numeric_std, `mod` and `rem`, enumeration ordering,
 and `update_bit` for partial assignments. The design is two-valued:

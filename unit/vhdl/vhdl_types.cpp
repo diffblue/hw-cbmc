@@ -330,6 +330,40 @@ SCENARIO("VHDL types")
     REQUIRE(vhdl_std_ulogic_subtype("ux01z").range().length() == 5);
   }
 
+  GIVEN("An array indexed by an enumeration type (IEEE 1076-2008 5.3.2.1)")
+  {
+    irept::subt literals;
+    for(auto l : {"red", "green", "blue"})
+      literals.push_back(irept{l});
+    vhdl_enumeration_typet color{"color", literals};
+
+    // type uflags is array (color range <>) of bit
+    vhdl_array_typet uflags{"uflags", vhdl_bit_type(), color};
+    REQUIRE(!uflags.is_constrained());
+    REQUIRE(uflags.index_type() == color);
+    REQUIRE(uflags.index_range().left == 0);
+    REQUIRE(uflags.index_range().right == 2);
+    // a value of two elements gets red to green
+    REQUIRE(uflags.range_for_length(2).left == 0);
+    REQUIRE(uflags.range_for_length(2).right == 1);
+
+    // type flags is array (color) of bit
+    vhdl_array_typet flags{
+      "flags", vhdl_bit_type(), color, {0, 2, vhdl_directiont::TO}};
+    REQUIRE(flags.is_constrained());
+    REQUIRE(flags.length() == 3);
+    REQUIRE(is_vhdl_vector_type(flags));
+    REQUIRE(vhdl_type_to_string(flags) == "flags(red to blue)");
+    REQUIRE(flags.unconstrained().index_type() == color);
+
+    // the predefined vectors have an integer index subtype
+    REQUIRE(
+      vhdl_unconstrained_array_type("bit_vector").index_type().id() ==
+      ID_vhdl_integer);
+    REQUIRE(
+      vhdl_unconstrained_array_type("bit_vector").index_range().low() == 0);
+  }
+
   GIVEN("Universal types")
   {
     REQUIRE(is_vhdl_universal_type(typet{ID_natural}));
