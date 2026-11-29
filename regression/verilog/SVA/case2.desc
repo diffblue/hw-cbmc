@@ -1,0 +1,17 @@
+KNOWNBUG
+case2.sv
+--bound 10
+^\[main\.p0\] always \(case\(main\.c\) .*default: .*endcase\): PROVED up to bound 10$
+^\[main\.p1\] always \(case\(main\.c\) .*default: .*endcase\): REFUTED$
+^\[main\.p2\] always \(case\(main\.c\) .*default: .*endcase\): PROVED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A property 'case' with a 'default' item crashes ebmc (SIGSEGV) during
+type checking.  The parser (property_case_item in src/verilog/parser.y)
+builds the default item with a single operand, the result, whereas
+sva_case_exprt::case_itemt is a binary_exprt whose patterns() is op0()
+and result() is op1().  expr2verilog likewise does not print the
+'default' keyword for an item without patterns.
