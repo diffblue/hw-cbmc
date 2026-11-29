@@ -1,0 +1,20 @@
+KNOWNBUG
+accept_on_negation1.sv
+--bound 5
+^\[main\.p0\] not \(accept_on \(main\.c == 1\) main\.c == 0 \|=> main\.c == 5\): REFUTED$
+^\[main\.p1\] not \(accept_on \(main\.c == 7\) main\.c == 0 \|=> main\.c == 5\): PROVED up to bound 5$
+^\[main\.p2\] not \(reject_on \(main\.c == 1\) main\.c == 0 \|=> main\.c == 1\): PROVED up to bound 5$
+^\[main\.p3\] not \(reject_on \(main\.c == 7\) main\.c == 0 \|=> main\.c == 1\): REFUTED$
+^\[main\.c0\] cover \(accept_on \(main\.c == 1\) main\.c == 0 \|=> main\.c == 5\): PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The BMC back-end relies on negation normal form, but negate_property_node
+in src/temporal-logic/nnf.cpp has no case for accept_on/reject_on (and
+the sync_ variants).  Any accept_on/reject_on under a negation, on the
+left-hand side of 'implies', inside 'iff', or inside a cover property
+(which is 'always not ...') fails with
+"failed to make NNF for sva_accept_on".
+The dual is: not accept_on(c) p == reject_on(c) not p.
