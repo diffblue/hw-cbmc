@@ -43,7 +43,7 @@ static transition_systemt make_transition_system(
   };
 
   for(auto &input : inputs)
-    declare(input.get_identifier(), input.type());
+    declare(input.identifier(), input.type());
 
   exprt::operandst invar_conjuncts;
 

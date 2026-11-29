@@ -597,7 +597,7 @@ void verilog_transition_relationt::initial_nondet(exprt &expr)
   if(expr.id() == ID_symbol)
   {
     const symbolt *symbol;
-    if(!ns.lookup(to_symbol_expr(expr).get_identifier(), symbol))
+    if(!ns.lookup(to_symbol_expr(expr).identifier(), symbol))
     {
       if(symbol->is_lvalue)
       {

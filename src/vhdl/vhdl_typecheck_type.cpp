@@ -125,7 +125,7 @@ vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
     std::optional<typet> type;
 
     if(prefix.id() == ID_symbol)
-      type = lookup_type(to_lower(to_symbol_expr(prefix).get_identifier()));
+      type = lookup_type(to_lower(to_symbol_expr(prefix).identifier()));
 
     if(!type.has_value())
       type = typecheck_expr(prefix).type();
@@ -169,7 +169,7 @@ typet vhdl_typecheckt::typecheck_type_mark(const exprt &name)
   irep_idt base_name;
 
   if(name.id() == ID_symbol)
-    base_name = to_symbol_expr(name).get_identifier();
+    base_name = to_symbol_expr(name).identifier();
   else if(name.id() == ID_member)
     base_name = to_member_expr(name).get_component_name();
   else
@@ -288,7 +288,7 @@ typet vhdl_typecheckt::typecheck_type(const typet &type)
       irep_idt literal;
 
       if(element_expr.id() == ID_symbol)
-        literal = to_lower(to_symbol_expr(element_expr).get_identifier());
+        literal = to_lower(to_symbol_expr(element_expr).identifier());
       else if(element_expr.id() == ID_constant)
       {
         // a character literal, keyed with its quotes
@@ -379,7 +379,7 @@ typet vhdl_typecheckt::typecheck_type(const typet &type)
       {
         auto &declarator =
           to_symbol_expr(static_cast<const exprt &>(declarator_irep));
-        irep_idt name = to_lower(declarator.get_identifier());
+        irep_idt name = to_lower(declarator.identifier());
 
         // IEEE 1076-2008 5.3.3 permits unconstrained elements, whose
         // constraint comes from the object; this is not supported

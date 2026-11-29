@@ -554,11 +554,11 @@ exprt verilog_typecheck_exprt::flatten_named_sequence_property(
   // recursive properties only under restrictions that we do not
   // support, so reject them with a diagnostic instead of recursing
   // until the stack overflows.
-  auto identifier = instance.symbol().get_identifier();
+  auto identifier = instance.symbol().identifier();
   if(!sva_flatten_stack.insert(identifier).second)
   {
     throw errort().with_location(instance.symbol().source_location())
-      << "recursive property/sequence `" << instance.symbol().get_identifier()
+      << "recursive property/sequence `" << instance.symbol().identifier()
       << "' is not supported";
   }
 
@@ -582,21 +582,21 @@ exprt verilog_typecheck_exprt::flatten_named_sequence_property(
   if(arguments.size() > expected_args)
   {
     throw errort().with_location(instance.symbol().source_location())
-      << "too many arguments for " << instance.symbol().get_identifier()
+      << "too many arguments for " << instance.symbol().identifier()
       << " (expected " << expected_args << ", got " << arguments.size() << ")";
   }
 
   if(arguments.size() < required_args)
   {
     throw errort().with_location(instance.symbol().source_location())
-      << "too few arguments for " << instance.symbol().get_identifier()
+      << "too few arguments for " << instance.symbol().identifier()
       << " (expected at least " << required_args << ", got " << arguments.size()
       << ")";
   }
 
   // Build a map from port identifier to unconverted argument.
   // Both arguments and default values are not yet converted.
-  auto symbol_name = instance.symbol().get_identifier();
+  auto symbol_name = instance.symbol().identifier();
   std::map<irep_idt, exprt> substitution_map;
   std::size_t arg_index = 0;
   for(auto &port : ports)

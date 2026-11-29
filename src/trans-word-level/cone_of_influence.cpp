@@ -130,7 +130,7 @@ void cone_of_influencet::collect_symbols(
     [&current, &next](const exprt &node)
     {
       if(node.id() == ID_symbol)
-        current.insert(to_symbol_expr(node).get_identifier());
+        current.insert(to_symbol_expr(node).identifier());
       else if(node.id() == ID_next_symbol)
         next.insert(to_next_symbol_expr(node).identifier());
     });
@@ -235,13 +235,13 @@ void cone_of_influencet::classify(conjunctt &conjunct)
     if(lhs.id() == ID_symbol && conjunct.section == sectiont::INVAR)
     {
       conjunct.definitional = true;
-      conjunct.variable = to_symbol_expr(lhs).get_identifier();
+      conjunct.variable = to_symbol_expr(lhs).identifier();
       conjunct.kind = kindt::INVAR;
     }
     else if(lhs.id() == ID_symbol && conjunct.section == sectiont::INIT)
     {
       conjunct.definitional = true;
-      conjunct.variable = to_symbol_expr(lhs).get_identifier();
+      conjunct.variable = to_symbol_expr(lhs).identifier();
       conjunct.kind = kindt::INIT;
     }
     else if(lhs.id() == ID_symbol && conjunct.section == sectiont::TRANS)
@@ -251,7 +251,7 @@ void cone_of_influencet::classify(conjunctt &conjunct)
       // timeframe, and are thus invariant definitions, provided
       // that the rhs does not depend on the next state.
       conjunct.definitional = true;
-      conjunct.variable = to_symbol_expr(lhs).get_identifier();
+      conjunct.variable = to_symbol_expr(lhs).identifier();
       conjunct.kind = kindt::INVAR;
     }
     else if(lhs.id() == ID_next_symbol && conjunct.section == sectiont::TRANS)

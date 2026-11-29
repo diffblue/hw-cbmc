@@ -161,7 +161,7 @@ SCENARIO("RTL construction for a register")
       REQUIRE(!definition.is_wire());
       REQUIRE(definition.value.id() == ID_symbol);
       REQUIRE(
-        to_symbol_expr(definition.value).get_identifier() ==
+        to_symbol_expr(definition.value).identifier() ==
         "Verilog::$root.main.d");
     }
   }
@@ -343,11 +343,11 @@ SCENARIO("RTL construction with conditionals")
       auto &if_expr = to_if_expr(definition.value);
       REQUIRE(if_expr.true_case().id() == ID_symbol);
       REQUIRE(
-        to_symbol_expr(if_expr.true_case()).get_identifier() ==
+        to_symbol_expr(if_expr.true_case()).identifier() ==
         "Verilog::$root.main.d");
       REQUIRE(if_expr.false_case().id() == ID_symbol);
       REQUIRE(
-        to_symbol_expr(if_expr.false_case()).get_identifier() ==
+        to_symbol_expr(if_expr.false_case()).identifier() ==
         "Verilog::$root.main.q");
     }
   }
@@ -401,7 +401,7 @@ SCENARIO("RTL construction with case statements")
       auto &if_expr = to_if_expr(definition.value);
       REQUIRE(if_expr.false_case().id() == ID_symbol);
       REQUIRE(
-        to_symbol_expr(if_expr.false_case()).get_identifier() ==
+        to_symbol_expr(if_expr.false_case()).identifier() ==
         "Verilog::$root.main.q");
     }
   }
@@ -807,7 +807,7 @@ SCENARIO("RTL construction with blocking assignments")
       REQUIRE(q_definition.is_state_holding());
       REQUIRE(peel_typecasts(q_definition.value).id() == ID_symbol);
       REQUIRE(
-        to_symbol_expr(peel_typecasts(q_definition.value)).get_identifier() ==
+        to_symbol_expr(peel_typecasts(q_definition.value)).identifier() ==
         "Verilog::$root.main.a");
 
       // t itself is also state-holding

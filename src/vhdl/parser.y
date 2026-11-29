@@ -159,7 +159,7 @@ Function: set_label
 inline static void set_label(YYSTYPE &statement, YYSTYPE &label)
 {
   to_vhdl_statement(stack(statement))
-    .set_label(to_symbol_expr(stack(label)).get_identifier());
+    .set_label(to_symbol_expr(stack(label)).identifier());
 }
 
 /*******************************************************************\

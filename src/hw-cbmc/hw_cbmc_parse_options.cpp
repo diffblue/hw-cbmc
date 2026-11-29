@@ -247,7 +247,7 @@ static code_blockt build_hw_cbmc_assumptions(
       continue;
 
     const auto &array_identifier =
-      to_symbol_expr(index_expr.array()).get_identifier();
+      to_symbol_expr(index_expr.array()).identifier();
     if(array_identifier != id2string(symbol.name) + "_array")
       continue;
 
