@@ -60,7 +60,8 @@ On 93 LogikBench designs that no part of the model was tuned on, at
 area and 1.27x for delay; areas are too large by about 2.3x on average,
 with a rank correlation of 0.97. `--netlist` estimated area better
 (median 1.60x) but delay much worse; it has been changed since, and its
-median area error on these designs is now 1.23x (in sample). The full
+median errors on these designs are now 1.23x for area and 1.46x for
+delay (in sample). The full
 results, and how they were obtained, are in
 `benchmarking/fastppa_eval/RESULTS.md`.
 

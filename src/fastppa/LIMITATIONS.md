@@ -16,9 +16,13 @@ Accuracy
   the word-level model: tables of constants (`memory/rom`, 21x), XOR
   networks selected by elaboration-time masks (`blocks/lfsr`, 67x). The
   `--netlist` estimate avoids some of this.
-- **`--netlist` delays are too short** (median ratio 0.25 on E3): the AIG
-  is not restructured, and a 2-input AND gate is a poor stand-in for the
-  cells ABC maps to. Use `--netlist` for area only.
+- **`--netlist` delays are a fixed delay per level of AND gates**
+  (median error 1.46x on E3 and 1.68x on E1, in sample). The AIG is not
+  restructured, nor mapped to cells: the bit-blaster builds reductions and
+  comparisons as chains, which synthesis balances, while ABC maps several
+  levels of a carry chain into one cell. A delay per level fitted on the
+  calibration designs therefore lies between that of carry chains (about
+  12 ps per level with NanGate45) and that of other logic (about 25 ps).
 - **Data power** is fitted per operator with random inputs at a fixed
   toggle rate; it does not see glitches or correlated activity. Median
   error 1.77x on E3.
