@@ -64,6 +64,12 @@ static int isatty(int) { return 0; }
 ">>"            { set_loc(); return TOK_RIGHT_LABEL_BRACKET; }
 "<>"            { set_loc(); return TOK_BOX; }
 "??"            { set_loc(); return TOK_CONDITION; }
+"?="            { set_loc(); return TOK_MATCHING_EQ; }
+"?/="           { set_loc(); return TOK_MATCHING_NE; }
+"?<"            { set_loc(); return TOK_MATCHING_LT; }
+"?<="           { set_loc(); return TOK_MATCHING_LE; }
+"?>"            { set_loc(); return TOK_MATCHING_GT; }
+"?>="           { set_loc(); return TOK_MATCHING_GE; }
 
 [ \n\r\t] { /* eat */ }
 

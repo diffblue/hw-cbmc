@@ -1,0 +1,9 @@
+CORE
+matching_ordering_vector.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file matching_ordering_vector\.vhd line 10 column 10: \?< is only defined on bit and std_ulogic, got std_logic_vector\(3 downto 0\)$
+^CONVERSION ERROR$
+--
+^warning: ignoring

@@ -1,0 +1,9 @@
+CORE
+matching_length.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file matching_length\.vhd line 12 column 8: the operands have different lengths: std_logic_vector\(3 downto 0\) and std_logic_vector\(2 downto 0\)$
+^CONVERSION ERROR$
+--
+^warning: ignoring

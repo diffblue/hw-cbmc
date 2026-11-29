@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 matching_equality1.vhd
 --show-parse
 ^EXIT=0$
@@ -7,5 +7,3 @@ matching_equality1.vhd
 --
 ^warning: ignoring
 ^syntax error
---
-The VHDL-2008 matching relational operators are not parsed.

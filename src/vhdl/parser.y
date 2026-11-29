@@ -359,7 +359,7 @@ inline static void make_for_generate(
 %}
 
 %left TOK_OR TOK_NOR TOK_XOR TOK_XNOR TOK_AND TOK_NAND
-%nonassoc '=' TOK_NE '<' '>' TOK_GE TOK_LE
+%nonassoc '=' TOK_NE '<' '>' TOK_GE TOK_LE TOK_MATCHING_EQ TOK_MATCHING_NE TOK_MATCHING_LT TOK_MATCHING_LE TOK_MATCHING_GT TOK_MATCHING_GE
 %left TOK_SLL TOK_SRL TOK_SLA TOK_SRA TOK_ROL TOK_ROR
 %left '+' '-' '&'
 %right UMINUS UPLUS
@@ -376,6 +376,12 @@ inline static void make_for_generate(
 %token TOK_RIGHT_LABEL_BRACKET ">>"
 %token TOK_BOX "<>"
 %token TOK_CONDITION "??"
+%token TOK_MATCHING_EQ "?="
+%token TOK_MATCHING_NE "?/="
+%token TOK_MATCHING_LT "?<"
+%token TOK_MATCHING_LE "?<="
+%token TOK_MATCHING_GT "?>"
+%token TOK_MATCHING_GE "?>="
 
 %token TOK_ABS "ABS"
 %token TOK_ACCESS "ACCESS" 
@@ -2481,4 +2487,10 @@ expr:
        | expr TOK_LE expr { binary($$, $1, $2, $3, ID_le); }
        | expr '>' expr    { binary($$, $1, $2, $3, ID_gt); }
        | expr TOK_GE expr { binary($$, $1, $2, $3, ID_ge); }
+       | expr TOK_MATCHING_EQ expr { binary($$, $1, $2, $3, ID_vhdl_matching_equal); }
+       | expr TOK_MATCHING_NE expr { binary($$, $1, $2, $3, ID_vhdl_matching_notequal); }
+       | expr TOK_MATCHING_LT expr { binary($$, $1, $2, $3, ID_vhdl_matching_lt); }
+       | expr TOK_MATCHING_LE expr { binary($$, $1, $2, $3, ID_vhdl_matching_le); }
+       | expr TOK_MATCHING_GT expr { binary($$, $1, $2, $3, ID_vhdl_matching_gt); }
+       | expr TOK_MATCHING_GE expr { binary($$, $1, $2, $3, ID_vhdl_matching_ge); }
        ;
