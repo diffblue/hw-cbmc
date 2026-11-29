@@ -104,10 +104,10 @@ static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
     auto &if_expr = to_if_expr(expr);
     if_expr.cond() = verilog_simplifier_rec(if_expr.cond(), ns);
 
-    if(if_expr.cond().is_true())
+    if(if_expr.cond() == true)
       return restore_annotations(
         verilog_simplifier_rec(if_expr.true_case(), ns));
-    else if(if_expr.cond().is_false())
+    else if(if_expr.cond() == false)
       return restore_annotations(
         verilog_simplifier_rec(if_expr.false_case(), ns));
   }

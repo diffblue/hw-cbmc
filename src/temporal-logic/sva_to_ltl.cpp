@@ -33,7 +33,7 @@ static exprt ltl(const sva_sequence_matcht &match)
   for(std::size_t i = 0; i < match.cond_vector.size(); i++)
   {
     auto &c = match.cond_vector[i];
-    if(!c.is_true())
+    if(c != true)
       conjuncts.push_back(n_Xes(i, c));
   }
   return conjunction(conjuncts);

@@ -160,7 +160,7 @@ property_checker_resultt liveness_lemma_engine(
 
     for(const auto &lemma : lemmas)
     {
-      if(simplify_expr(equal_exprt{lemma.live, *live_opt}, ns).is_true())
+      if(simplify_expr(equal_exprt{lemma.live, *live_opt}, ns) == true)
       {
         property.proved("ranking function lemma");
         break;

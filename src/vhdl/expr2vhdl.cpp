@@ -567,7 +567,7 @@ expr2vhdlt::convert_constant(const constant_exprt &src, unsigned &precedence)
 
   if(type.id() == ID_bool)
   {
-    if(src.is_true())
+    if(src == true)
       dest += "1";
     else
       dest += "0";

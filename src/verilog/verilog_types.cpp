@@ -178,7 +178,7 @@ std::optional<mp_integer> verilog_numeric_cast(const constant_exprt &src)
     return binary2integer(value, type.id() == ID_verilog_signedbv);
   }
   else if(type.id() == ID_bool)
-    return src.is_true() ? 1 : 0;
+    return src == true ? 1 : 0;
   else
     return numeric_cast<mp_integer>(src);
 }

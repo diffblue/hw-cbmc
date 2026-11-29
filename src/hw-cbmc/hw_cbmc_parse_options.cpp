@@ -265,7 +265,7 @@ static code_blockt build_hw_cbmc_assumptions(
 
   if(trans.has_value() && unwind_no_timeframes != 0)
   {
-    if(!trans->invar().is_true())
+    if(trans->invar() != true)
     {
       for(std::size_t timeframe = 0; timeframe < unwind_no_timeframes;
           ++timeframe)
@@ -275,13 +275,13 @@ static code_blockt build_hw_cbmc_assumptions(
       }
     }
 
-    if(!trans->init().is_true())
+    if(trans->init() != true)
     {
       assumptions.add(
         code_assumet(instantiate(trans->init(), 0, unwind_no_timeframes)));
     }
 
-    if(!trans->trans().is_true())
+    if(trans->trans() != true)
     {
       for(std::size_t timeframe = 0; timeframe < unwind_no_timeframes;
           ++timeframe)

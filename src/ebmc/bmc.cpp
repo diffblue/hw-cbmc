@@ -108,7 +108,7 @@ void bmc_with_iterative_constraint_strengthening(
   auto trace_found = [&solver](const ebmc_propertiest::propertyt &property)
   {
     for(auto &h : property.timeframe_handles)
-      if(solver.get(h).is_false())
+      if(solver.get(h) == false)
         return true;
     return false;
   };

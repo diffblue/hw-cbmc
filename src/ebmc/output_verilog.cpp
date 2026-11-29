@@ -870,7 +870,7 @@ void output_verilog_baset::invariant(const exprt &expr)
   {
     module_instantiation(expr);
   }
-  else if(expr.is_true())
+  else if(expr == true)
   {
     // nothing to do
   }
@@ -927,7 +927,7 @@ void output_verilog_baset::next_state(const exprt &expr)
       next_state(*it);
     return;
   }
-  else if(expr.is_true())
+  else if(expr == true)
     return;
 
   DATA_INVARIANT(

@@ -835,7 +835,7 @@ expr2smvt::resultt expr2smvt::convert_constant(const constant_exprt &src)
 
   if(type.id()==ID_bool)
   {
-    if(src.is_true())
+    if(src == true)
       dest+="TRUE";
     else
       dest+="FALSE";

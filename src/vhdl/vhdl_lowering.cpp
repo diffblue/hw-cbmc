@@ -264,16 +264,16 @@ constant_bits(const exprt::operandst &bits, const typet &type)
   mp_integer value = 0;
   for(auto &bit : bits)
   {
-    if(bit.is_true())
+    if(bit == true)
       value = value * 2 + 1;
-    else if(bit.is_false())
+    else if(bit == false)
       value = value * 2;
     else
       return {};
   }
 
   // the signed case: the top bit is the sign
-  if(type.id() == ID_signedbv && !bits.empty() && bits.front().is_true())
+  if(type.id() == ID_signedbv && !bits.empty() && bits.front() == true)
     value -= power(2, bits.size());
 
   return from_integer(value, type);

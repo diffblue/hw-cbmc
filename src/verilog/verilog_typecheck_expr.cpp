@@ -2612,9 +2612,9 @@ verilog_typecheck_exprt::convert_integer_constant_expression(exprt expr)
 
   const auto &tmp_constant = to_constant_expr(tmp);
 
-  if(tmp_constant.is_true())
+  if(tmp_constant == true)
     return 1;
-  else if(tmp_constant.is_false())
+  else if(tmp_constant == false)
     return 0;
   else
   {
@@ -3017,9 +3017,9 @@ verilog_typecheck_exprt::is_constant_integer_post_convert(const exprt &expr)
   if(!tmp.is_constant())
     return {};
 
-  if(tmp.is_true())
+  if(tmp == true)
     return 1;
-  else if(tmp.is_false())
+  else if(tmp == false)
     return 0;
   else
     return numeric_cast<mp_integer>(to_constant_expr(tmp));
@@ -3102,8 +3102,8 @@ void verilog_typecheck_exprt::implicit_typecast(
     else if(dest_type.id()==ID_unsignedbv ||
             dest_type.id()==ID_signedbv)
     {
-      if(expr.is_true() || expr.is_false())
-        expr=from_integer(expr.is_true()?1:0, dest_type);
+      if(expr == true || expr == false)
+        expr = from_integer(expr == true ? 1 : 0, dest_type);
       else if(expr.is_constant())
       {
         mp_integer i;

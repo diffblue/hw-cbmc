@@ -47,7 +47,7 @@ void unwind(
   {
     message.progress() << "In-state constraints" << messaget::eom;
 
-    if(!op_invar.is_true())
+    if(op_invar != true)
       for(std::size_t c = 0; c < no_timeframes; c++)
         decision_procedure.set_to_true(instantiate(op_invar, c, no_timeframes));
   }
@@ -58,7 +58,7 @@ void unwind(
   {
     message.progress() << "Initial state" << messaget::eom;
 
-    if(!op_init.is_true())
+    if(op_init != true)
       decision_procedure.set_to_true(instantiate(op_init, 0, no_timeframes));
   }
 
@@ -66,7 +66,7 @@ void unwind(
 
   message.progress() << "Transition relation" << messaget::eom;
 
-  if(!op_trans.is_true())
+  if(op_trans != true)
     for(std::size_t t = 0; t < no_timeframes; t++)
     {
       // do transitions

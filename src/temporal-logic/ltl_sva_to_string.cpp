@@ -108,12 +108,12 @@ ltl_sva_to_stringt::rec(const exprt &expr, modet mode)
   {
     return prefix("!", to_not_expr(expr), mode);
   }
-  else if(expr.is_true())
+  else if(expr == true)
   {
     // 1 is preferred, but G1 is parsed as an atom
     return resultt{precedencet::ATOM, "true"};
   }
-  else if(expr.is_false())
+  else if(expr == false)
   {
     // 0 is preferred, but G0 is parsed as an atom
     return resultt{precedencet::ATOM, "false"};

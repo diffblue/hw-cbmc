@@ -64,9 +64,9 @@ void verilog_typecheckt::verilog_interpreter(
     {
       exprt cond = elaborate_constant_expression(verilog_for.condition());
 
-      if(cond.is_false())
+      if(cond == false)
         break;
-      else if(cond.is_true())
+      else if(cond == true)
       {
       }
       else
@@ -94,9 +94,9 @@ void verilog_typecheckt::verilog_interpreter(
 
     bool taken;
 
-    if(cond.is_true())
+    if(cond == true)
       taken = true;
-    else if(cond.is_false())
+    else if(cond == false)
       taken = false;
     else
     {

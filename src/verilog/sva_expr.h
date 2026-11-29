@@ -1648,7 +1648,7 @@ public:
   /// op[*0] is a special case, denoting the empty match
   bool is_empty_match() const
   {
-    return is_singleton() && op1().is_zero();
+    return is_singleton() && op1() == 0;
   }
 
   // The number of repetitions must be a constant after elaboration.

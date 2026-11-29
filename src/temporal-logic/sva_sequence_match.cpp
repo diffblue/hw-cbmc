@@ -48,7 +48,7 @@ overlapping_concat(sva_sequence_matcht a, sva_sequence_matcht b)
   PRECONDITION(!b.empty_match());
   auto a_last = a.cond_vector.back();
   a.cond_vector.pop_back();
-  if(!a_last.is_true())
+  if(a_last != true)
     b.cond_vector.front() = conjunction({a_last, b.cond_vector.front()});
   return concat(std::move(a), b);
 }

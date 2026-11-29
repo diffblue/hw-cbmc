@@ -208,7 +208,7 @@ static void smv_initial_states(
     for(auto &conjunct : expr.operands())
       smv_initial_states(conjunct, identifier_map, out);
   }
-  else if(expr.is_true())
+  else if(expr == true)
   {
     // ignore
   }
@@ -236,7 +236,7 @@ static void smv_invar_rec(
     for(auto &conjunct : expr.operands())
       smv_invar_rec(conjunct, identifier_map, out);
   }
-  else if(expr.is_true())
+  else if(expr == true)
   {
     // ignore
   }
@@ -264,7 +264,7 @@ static void smv_transition_relation_rec(
     for(auto &conjunct : expr.operands())
       smv_transition_relation_rec(conjunct, identifier_map, out);
   }
-  else if(expr.is_true())
+  else if(expr == true)
   {
     // ignore
   }
