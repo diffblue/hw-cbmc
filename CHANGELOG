@@ -1,3 +1,11 @@
+# EBMC 6.6
+
+* BMC: strong sequences of unbounded length, e.g., strong(##[1:$] p), are
+  refuted by lasso-shaped counterexamples, like s_eventually
+* BMC: sequences with ##[n:$] no longer yield a false refutation when the
+  delay starts at the end of the unwinding
+* BMC: fix an invariant violation for [*n:$] at the end of the unwinding
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the
