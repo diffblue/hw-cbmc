@@ -1,5 +1,5 @@
 register       area w      a0=    0.000 a1=   0.3353 loo=1.000x   delay 1     d0=   50.80 d1=   0.000 loo=1.000x   energy e1=1.539   leakage l1=0.0002553
-clock          energy per bit e0=5.269e-06 e1=1.095
+clock          energy per bit e0=4.462e-06 e1=1.223
 plus           area wlogw  a0=    0.706 a1=   0.1009 loo=1.092x   delay w     d0=   12.06 d1=  24.720 loo=1.148x   energy e1=1.175   leakage l1=7.524e-05
 minus          area wlogw  a0=    0.748 a1=   0.1182 loo=1.183x   delay w     d0=   22.94 d1=  23.077 loo=1.106x   energy e1=1.322   leakage l1=8.316e-05
 plus_c         area w      a0=    0.000 a1=   0.2151 loo=1.163x   delay w     d0=    0.00 d1=  13.180 loo=1.085x   energy e1=1.906   leakage l1=0.0001657
