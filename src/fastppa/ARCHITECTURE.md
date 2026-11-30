@@ -70,10 +70,12 @@ array accesses are encoded relationally: their results are fresh variables
 constrained by the AIG's constraints, which are therefore added to the
 cone when such a variable is reached, and the variable arrives when its
 constraints do. The inputs of instantiated modules are inputs of the AIG,
-connected by constraints x == e; such an input stands for e, so the cone
-continues at e, and the input arrives when e does. Area, energy and
-leakage are per AND gate and per latch; delay is the longest path in AND
-gates times a fitted delay per gate.
+connected by constraints x == e (for an input of several bits, the
+conjunction of the equalities of its bits; for a constant, the literal x
+or !x); such an input stands for e, so the cone continues at e, and the
+input arrives when e does. Area, energy and leakage are per AND gate and
+per latch; delay is the longest path in AND gates times a fitted delay
+per gate.
 
 Cost tables (`cost_table.cpp`)
 ------------------------------

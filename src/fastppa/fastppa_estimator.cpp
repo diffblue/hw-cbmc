@@ -284,11 +284,11 @@ static const std::vector<accuracyt> &accuracy(bool netlist)
     {"clock power", 0.54, 1.00},
     {"leakage", 1.00, 3.79}};
   static const std::vector<accuracyt> aig = {
-    {"area", 0.68, 1.98},
-    {"delay", 0.21, 2.22},
-    {"dynamic power", 0.15, 1.99},
+    {"area", 0.67, 1.97},
+    {"delay", 0.20, 2.06},
+    {"dynamic power", 0.15, 1.93},
     {"clock power", 0.53, 0.95},
-    {"leakage", 0.62, 2.02}};
+    {"leakage", 0.62, 1.93}};
   return netlist ? aig : graph;
 }
 
