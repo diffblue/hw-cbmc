@@ -1,0 +1,10 @@
+CORE
+logic_in_v_file1.v
+--1800-2017
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The given standard applies irrespective of the file extension.

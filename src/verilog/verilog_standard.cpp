@@ -43,6 +43,27 @@ std::string as_string(verilog_standardt standard)
   UNREACHABLE;
 }
 
+std::optional<verilog_standardt>
+verilog_standard_from_string(const std::string &specifier)
+{
+  for(auto standard :
+      {verilog_standardt::V1995,
+       verilog_standardt::V2001_NOCONFIG,
+       verilog_standardt::V2001,
+       verilog_standardt::V2005,
+       verilog_standardt::SV2005,
+       verilog_standardt::SV2009,
+       verilog_standardt::SV2012,
+       verilog_standardt::SV2017,
+       verilog_standardt::SV2023})
+  {
+    if(as_string(standard) == specifier)
+      return standard;
+  }
+
+  return {};
+}
+
 verilog_standardt default_standard(const std::filesystem::path &path)
 {
   if(path.extension() == ".sv")

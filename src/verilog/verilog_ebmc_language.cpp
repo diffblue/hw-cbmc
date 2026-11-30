@@ -41,7 +41,32 @@ Author: Daniel Kroening, dkr@amazon.com
 verilog_standardt
 verilog_ebmc_languaget::standard(const std::filesystem::path &path) const
 {
-  if(cmdline.isset("systemverilog"))
+  // Is the standard given explicitly?
+  std::optional<verilog_standardt> explicit_standard;
+
+  for(auto &option : cmdline.option_names())
+  {
+    auto option_standard = verilog_standard_from_string(option);
+    if(option_standard.has_value())
+    {
+      if(explicit_standard.has_value())
+        throw ebmc_errort{}.with_exit_code(1)
+          << "more than one Verilog standard given on the command line";
+      explicit_standard = option_standard;
+    }
+  }
+
+  if(explicit_standard.has_value())
+  {
+    // Upgrade Verilog (but not SystemVerilog) to the SMV variant.
+    if(
+      *explicit_standard < verilog_standardt::SV2005 &&
+      cmdline.isset("vl2smv-extensions"))
+      return verilog_standardt::V2005_SMV;
+    else
+      return *explicit_standard;
+  }
+  else if(cmdline.isset("systemverilog"))
     return default_sv_standard;
   else
   {
