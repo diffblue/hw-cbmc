@@ -76,6 +76,10 @@ protected:
   void typecheck_object_declaration(const vhdl_object_declarationt &);
   void typecheck_type_declaration(const vhdl_type_declarationt &);
   void typecheck_subtype_declaration(const vhdl_type_declarationt &);
+  void typecheck_alias_declaration(const vhdl_alias_declarationt &);
+  /// IEEE 1076-2008 8.1: a type-checked name is static if every index
+  /// is static
+  bool is_static_name(const exprt &) const;
 
   // concurrent statements
   exprt typecheck_concurrent_statements(const irept &);
@@ -242,6 +246,8 @@ protected:
   // region hides a homograph in an outer region, whatever its kind;
   // enumeration literals may be overloaded. Statement labels are
   // declarations in the enclosing region (IEEE 1076-2008 12.1).
+  // Object aliases (IEEE 1076-2008 6.6.2) denote the type-checked
+  // aliased name; type aliases (6.6.3) are TYPE declarations.
   struct declarationt
   {
     enum kindt
@@ -250,11 +256,12 @@ protected:
       CONSTANT,
       TYPE,
       LITERALS,
-      LABEL
+      LABEL,
+      ALIAS
     } kind;
 
     irep_idt symbol;             // OBJECT: the symbol table identifier
-    exprt value;                 // CONSTANT
+    exprt value;                 // CONSTANT, ALIAS
     typet type;                  // TYPE
     std::vector<exprt> literals; // LITERALS: the overloaded literals
   };

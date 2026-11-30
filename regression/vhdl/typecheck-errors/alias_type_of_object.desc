@@ -1,0 +1,9 @@
+CORE
+alias_type_of_object.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file alias_type_of_object\.vhd line 8 column 14: unknown type `t'$
+^CONVERSION ERROR$
+--
+^warning: ignoring

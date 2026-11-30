@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 alias1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ alias1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-Alias declarations are not supported yet.
