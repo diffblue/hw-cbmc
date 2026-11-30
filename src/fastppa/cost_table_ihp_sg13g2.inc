@@ -3,7 +3,7 @@ R"(# kind area_form a0 a1 delay_form d0 d1 e0 e1 l0 l1
 # um2, ps, fJ per cycle per unit of activity, uW;
 # energy and leakage have the area form
 register w 0 48.9888 1 144.4 0 0 32.8058 0 0.000543299
-clock w 0 0 1 0 0 0 59.3402 0 0
+clock w 0 0 1 0 0 0 58.888 0 0
 plus w 0 45.9688 w 0 112.78 0 59.5228 0 0.00061097
 minus w 0 47.112 w 0 118.1 0 65.2103 0 0.000637669
 plus_c wlogw 29.2351 4.51141 w 0 61.6679 14.7801 4.72191 0.000387482 5.81213e-05
