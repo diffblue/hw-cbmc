@@ -1121,4 +1121,32 @@ inline const vhdl_case_generatet &to_vhdl_case_generate(const exprt &expr)
   return static_cast<const vhdl_case_generatet &>(expr);
 }
 
+/// IEEE 1076-2008 9.2.3: the matching relational operators ?=, ?/=,
+/// ?<, ?<=, ?> and ?>= are binary_exprt with one of these ids; the
+/// type checker gives them the type bit or std_ulogic
+inline bool is_vhdl_matching_operator(irep_idt id)
+{
+  return id == ID_vhdl_matching_equal || id == ID_vhdl_matching_notequal ||
+         id == ID_vhdl_matching_lt || id == ID_vhdl_matching_le ||
+         id == ID_vhdl_matching_gt || id == ID_vhdl_matching_ge;
+}
+
+/// the VHDL symbol of a matching relational operator, e.g., "?="
+inline std::string vhdl_matching_operator_symbol(irep_idt id)
+{
+  PRECONDITION(is_vhdl_matching_operator(id));
+  if(id == ID_vhdl_matching_equal)
+    return "?=";
+  else if(id == ID_vhdl_matching_notequal)
+    return "?/=";
+  else if(id == ID_vhdl_matching_lt)
+    return "?<";
+  else if(id == ID_vhdl_matching_le)
+    return "?<=";
+  else if(id == ID_vhdl_matching_gt)
+    return "?>";
+  else
+    return "?>=";
+}
+
 #endif // CPROVER_VHDL_VHDL_EXPR_H

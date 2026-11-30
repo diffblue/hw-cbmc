@@ -104,7 +104,9 @@ strong typing: `bit` and `boolean`, or `std_logic_vector` and
 The expressions use the generic CBMC operators (`ID_plus`, `ID_equal`,
 `ID_index`, `ID_concatenation`, ...) on VHDL-typed operands, with the
 result types of IEEE 1076-2008 9.2 and of the numeric packages; the
-exceptions are `vhdl_slice_exprt` for slices, and `ID_vhdl_event`,
+exceptions are `vhdl_slice_exprt` for slices, `ID_vhdl_matching_equal`
+and friends for the matching relational operators of VHDL-2008 (whose
+result is bit or std_ulogic rather than boolean), and `ID_vhdl_event`,
 `ID_vhdl_rising_edge` and `ID_vhdl_falling_edge` for the clock edges.
 The type checker decides what is legal (same types and lengths for the
 predefined operators, numeric_std operators only when the package is

@@ -124,7 +124,8 @@ exprt vhdl_typecheckt::typecheck_expr_rec(exprt expr)
     expr.id() == ID_div || expr.id() == ID_mod || expr.id() == ID_vhdl_rem ||
     expr.id() == ID_power || expr.id() == ID_concatenation ||
     expr.id() == ID_shl || expr.id() == ID_lshr || expr.id() == ID_ashr ||
-    expr.id() == ID_vhdl_sla || expr.id() == ID_rol || expr.id() == ID_ror)
+    expr.id() == ID_vhdl_sla || expr.id() == ID_rol || expr.id() == ID_ror ||
+    is_vhdl_matching_operator(expr.id()))
   {
     return typecheck_binary(std::move(expr));
   }
@@ -1800,6 +1801,70 @@ exprt vhdl_typecheckt::typecheck_numeric_binary(
     return result;
 }
 
+/// IEEE 1076-2008 9.2.3: the matching relational operators. ?= and ?/=
+/// are defined on bit, std_ulogic, and on one-dimensional arrays of
+/// these of the same length; the result has the (base) element type.
+/// The ordering operators ?<, ?<=, ?> and ?>= are defined on bit and
+/// std_ulogic only. The matching operators are not defined on boolean.
+exprt vhdl_typecheckt::typecheck_matching(
+  irep_idt id,
+  exprt lhs,
+  exprt rhs,
+  const source_locationt &source_location)
+{
+  // both operands have the same type, and arrays the same length; a
+  // string literal takes the type and length of the other operand
+  match_types(lhs, rhs);
+  auto type = vhdl_base_type(lhs.type());
+
+  auto symbol = vhdl_matching_operator_symbol(id);
+
+  if(base_name_of(type) == "boolean")
+    throw errort{}.with_location(source_location)
+      << "matching operators are not defined on boolean";
+
+  bool equality =
+    id == ID_vhdl_matching_equal || id == ID_vhdl_matching_notequal;
+
+  if(is_vhdl_scalar_bit_type(type))
+  {
+    exprt result = binary_exprt{std::move(lhs), id, std::move(rhs), type};
+    result.add_source_location() = source_location;
+    return result;
+  }
+  else if(is_vhdl_vector_type(type))
+  {
+    if(!equality)
+    {
+      // numeric_std-2008 (IEEE 1076-2008 16.8.2) also declares the
+      // matching ordering operators on unsigned and signed
+      if(has_numeric_operators(type))
+        throw errort{}.with_location(source_location)
+          << symbol << " on " << vhdl_type_to_string(type)
+          << " is not supported yet";
+
+      throw errort{}.with_location(source_location)
+        << symbol << " is only defined on bit and std_ulogic, got "
+        << vhdl_type_to_string(type);
+    }
+
+    // the result is of the element type, std_ulogic for std_logic_vector
+    auto element_type = vhdl_base_type(to_vhdl_array_type(type).element_type());
+    exprt result =
+      binary_exprt{std::move(lhs), id, std::move(rhs), element_type};
+    result.add_source_location() = source_location;
+    return result;
+  }
+  else if(equality)
+    throw errort{}.with_location(source_location)
+      << symbol << " requires bit, std_ulogic or vector operands, got "
+      << vhdl_type_to_string(type);
+  else
+    throw errort{}.with_location(source_location)
+      << symbol << " requires bit or std_ulogic operands, got "
+      << vhdl_type_to_string(type);
+}
+
 exprt vhdl_typecheckt::typecheck_binary(exprt expr)
 {
   auto &binary = to_binary_expr(expr);
@@ -1854,6 +1919,10 @@ exprt vhdl_typecheckt::typecheck_binary(exprt expr)
     result.add_source_location() = source_location;
     return result;
   }
+
+  if(is_vhdl_matching_operator(id))
+    return typecheck_matching(
+      id, std::move(lhs), std::move(rhs), source_location);
 
   bool relational = id == ID_equal || id == ID_notequal || id == ID_lt ||
                     id == ID_le || id == ID_gt || id == ID_ge;

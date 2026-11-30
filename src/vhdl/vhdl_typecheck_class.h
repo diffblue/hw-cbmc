@@ -159,6 +159,8 @@ protected:
   exprt typecheck_type_conversion(exprt, const typet &);
   exprt typecheck_binary(exprt);
   exprt typecheck_concatenation(exprt, exprt, const source_locationt &);
+  /// the matching relational operators of VHDL-2008
+  exprt typecheck_matching(irep_idt id, exprt, exprt, const source_locationt &);
   /// the operators of the numeric packages on vectors
   exprt
   typecheck_numeric_binary(irep_idt id, exprt, exprt, const source_locationt &);

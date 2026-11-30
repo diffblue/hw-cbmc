@@ -33,6 +33,8 @@
 * SVA: property case with a default item no longer crashes, and the
   default applies when no pattern matches, irrespective of its position
 * SVA: s_eventually [i:$] and not always [i:$] in the word-level BMC engine
+* VHDL: the matching relational operators ?=, ?/=, ?<, ?<=, ?>, ?>= of
+  VHDL-2008 on bit, std_ulogic and their vectors
 
 # EBMC 6.2
 
