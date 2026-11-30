@@ -186,10 +186,13 @@ static int isatty(int) { return 0; }
 }
 
 \'.\' { 
-  // A tick following an identifier or a closing parenthesis is
-  // an attribute or qualified expression, not a character literal
-  // (IEEE 1076-2008 15.6).
-  if(PARSER.last_token == TOK_IDENTIFIER || PARSER.last_token == ')')
+  // A tick following an identifier, a closing parenthesis or the
+  // attribute designator 'subtype is an attribute or qualified
+  // expression, not a character literal (IEEE 1076-2008 15.6), e.g.,
+  // s'subtype'('1').
+  if(
+    PARSER.last_token == TOK_IDENTIFIER || PARSER.last_token == ')' ||
+    PARSER.last_token == TOK_SUBTYPE)
   {
     yyless(1);
     set_loc();

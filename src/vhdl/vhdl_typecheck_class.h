@@ -134,6 +134,21 @@ protected:
     const vhdl_ranget &,
     const source_locationt &);
   typet typecheck_type_mark(const exprt &name);
+  /// IEEE 1076-2008 16.2.2: whether an expression is an attribute name
+  /// with designator subtype or element, which denotes a type
+  static bool is_type_attribute(const exprt &);
+  /// IEEE 1076-2008 16.2.2: the subtype of an object, O'subtype, or the
+  /// element subtype of an array object, O'element
+  typet typecheck_type_attribute(const exprt &);
+  /// The prefix of an attribute name denotes a type or an object
+  /// (IEEE 1076-2008 16.2.1); for an object, the type checked
+  /// expression is also returned.
+  struct attribute_prefixt
+  {
+    typet type;
+    std::optional<exprt> object;
+  };
+  attribute_prefixt typecheck_attribute_prefix(const exprt &);
   vhdl_ranget typecheck_range(const exprt &);
   /// type check an expression that must be a static integer
   mp_integer typecheck_static_integer(const exprt &);

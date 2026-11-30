@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 subtype_attribute1.vhd
 --show-parse
 ^EXIT=0$
@@ -7,5 +7,3 @@ subtype_attribute1.vhd
 --
 ^warning: ignoring
 ^syntax error
---
-The VHDL-2008 'subtype attribute is not parsed.

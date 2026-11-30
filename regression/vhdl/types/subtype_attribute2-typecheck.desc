@@ -1,0 +1,15 @@
+CORE
+subtype_attribute2.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::subtype_attribute2$
+^  vhdl::subtype_attribute2\.e$
+^  vhdl::subtype_attribute2\.g$
+^  vhdl::subtype_attribute2\.h$
+^  vhdl::subtype_attribute2\.m$
+^  vhdl::subtype_attribute2\.process#1\.x$
+^  vhdl::subtype_attribute2\.q$
+--
+^warning: ignoring
+^CONVERSION ERROR
