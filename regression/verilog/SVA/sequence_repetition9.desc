@@ -1,0 +1,17 @@
+KNOWNBUG
+sequence_repetition9.sv
+--bound 5
+^\[main\.p0\] always \(main\.x == 0 ##1 \(main\.x == 7 \[\*0:0\]\) ##1 main\.x == 1\): REFUTED$
+^\[main\.p1\] always \(main\.x == 0 ##1 \(main\.x == 7 \[\*0\]\) ##1 main\.x == 1\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+p0 aborts with the invariant "number of repetitions must be interval"
+(to_int >= from_int in sva_sequence_repetition_star_exprt::lower).
+rewrite_sva_sequence (src/temporal-logic/rewrite_sva_sequence.cpp)
+rewrites [*0:x] into [*1:x], which yields [*1:0] for x == 0.  The empty
+match is only recognised for the singleton [*0]
+(sva_sequence_repetition_exprt::is_empty_match).  [*0:0] must be treated
+as the empty match, like [*0].
