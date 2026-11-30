@@ -109,18 +109,48 @@ fastppa_netlistt::fastppa_netlistt(
     connected_to[x.var_no()] = e ^ x.sign();
     return true;
   };
+  // records the connection given by a conjunct c of a constraint, which
+  // holds: x == e or x != e (an XOR gate), or x or !x (a connection to a
+  // constant), where x is an input of an instance
+  auto connect_conjunct = [&](literalt c)
+  {
+    if(c.is_true())
+      return true;
+    if(c.is_constant() || c.var_no() >= n_nodes)
+      return false;
+    if(auto operands = xor_operands(c.var_no()); operands.has_value())
+    {
+      // p XOR q is !c.sign(), i.e., p == q ^ !c.sign()
+      auto [p, q] = *operands;
+      return connect(p, q ^ !c.sign()) || connect(q, p ^ !c.sign());
+    }
+    if(!netlist.nodes[c.var_no()].is_and())
+      return connect(c, const_literal(true));
+    return false;
+  };
+
+  // A connection of an input of several bits is the conjunction of the
+  // connections of its bits. A constraint is a connection if all its
+  // conjuncts are.
   is_connection.assign(netlist.constraints.size(), false);
+  std::vector<literalt> conjuncts;
   for(std::size_t i = 0; i < netlist.constraints.size(); ++i)
   {
-    const auto c = netlist.constraints[i];
-    if(c.is_constant() || c.var_no() >= n_nodes)
-      continue;
-    auto operands = xor_operands(c.var_no());
-    if(!operands.has_value())
-      continue;
-    // c holds: p XOR q is !c.sign(), i.e., p == q ^ !c.sign()
-    auto [p, q] = *operands;
-    is_connection[i] = connect(p, q ^ !c.sign()) || connect(q, p ^ !c.sign());
+    bool all_connected = true;
+    conjuncts.assign(1, netlist.constraints[i]);
+    while(!conjuncts.empty())
+    {
+      const auto c = conjuncts.back();
+      conjuncts.pop_back();
+      if(!c.sign() && is_and(c) && !xor_operands(c.var_no()).has_value())
+      {
+        conjuncts.push_back(netlist.nodes[c.var_no()].a);
+        conjuncts.push_back(netlist.nodes[c.var_no()].b);
+      }
+      else if(!connect_conjunct(c))
+        all_connected = false;
+    }
+    is_connection[i] = all_connected;
   }
   for(auto &[a, b] : netlist.equivalences)
     if(!connect(a, b))

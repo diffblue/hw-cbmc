@@ -36,9 +36,10 @@ public:
   std::vector<literalt> outputs;
 
   /// The inputs of instantiated modules are inputs of the netlist, and
-  /// are connected by constraints x == e or by equivalences. Such an
-  /// input stands for the literal e: connected_to maps the node of x to
-  /// e.
+  /// are connected by constraints x == e (conjunctions of these for
+  /// inputs of several bits, and x or !x for constants) or by
+  /// equivalences. Such an input stands for the literal e: connected_to
+  /// maps the node of x to e.
   std::vector<bool> is_instance_input;
   std::map<std::size_t, literalt> connected_to;
 
