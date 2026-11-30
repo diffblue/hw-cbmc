@@ -265,10 +265,11 @@ parse_unsigned_option(const cmdlinet &cmdline, const char *option)
   return std::stoul(value);
 }
 
-/// The 10th and 90th percentile of estimate / synthesis, measured on the
-/// LogikBench designs of the sets E1 and E3 with NanGate45
-/// (benchmarking/fastppa_eval/RESULTS.md). They were held out for the
-/// graph estimator, but not for the later changes of --netlist.
+/// The 10th and 90th percentile of estimate / synthesis, measured with
+/// the current estimators on the LogikBench designs of the sets E1 and E3
+/// with NanGate45 (benchmarking/fastppa_eval/RESULTS.md). The sets were
+/// held out for the first version of each estimator, but not for the
+/// changes made since.
 struct accuracyt
 {
   const char *quantity;
@@ -278,16 +279,16 @@ struct accuracyt
 static const std::vector<accuracyt> &accuracy(bool netlist)
 {
   static const std::vector<accuracyt> graph = {
-    {"area", 0.99, 3.94},
-    {"delay", 0.28, 2.31},
-    {"dynamic power", 0.47, 5.84},
-    {"clock power", 0.54, 1.00},
-    {"leakage", 1.00, 3.79}};
+    {"area", 0.97, 3.95},
+    {"delay", 0.28, 2.38},
+    {"dynamic power", 0.43, 5.48},
+    {"clock power", 0.97, 1.13},
+    {"leakage", 0.99, 3.80}};
   static const std::vector<accuracyt> aig = {
     {"area", 0.67, 1.97},
     {"delay", 0.20, 2.06},
     {"dynamic power", 0.15, 1.93},
-    {"clock power", 0.53, 0.95},
+    {"clock power", 0.97, 1.12},
     {"leakage", 0.62, 1.93}};
   return netlist ? aig : graph;
 }
@@ -527,7 +528,7 @@ int run_fastppa_estimation(
   out << "\n";
 
   out << "Accuracy (estimate / synthesis, 10th to 90th percentile over "
-      << (cmdline.isset("netlist") ? 198 : 188)
+      << (cmdline.isset("netlist") ? 198 : 195)
       << "\nLogikBench designs, NanGate45):\n";
   out << std::setprecision(2);
   for(auto &a : accuracy(cmdline.isset("netlist")))

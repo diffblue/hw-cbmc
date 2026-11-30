@@ -12,6 +12,16 @@ estimates in `est/`, full reports with every excluded design in
   `openroad/orfs@sha256:13f2e9da79b0`, with the libraries of
   `platforms.sh`. Energies are per cycle of a 50 ns clock: clock energy
   with constant inputs, data energy per unit of input toggle rate.
+- The clock energies of the tables for E3, E1 and the other cell
+  libraries below were measured with the inputs at activity 0 and duty
+  0.5, where OpenSTA gives NanGate45's flip-flops half of their clock-pin
+  energy: it weighs each state-dependent power table by the product of
+  the duties of the pins in its condition, as if Q and QN were
+  independent. `gt_flow.sh` now takes the clock energy from runs in which
+  every register holds 0, and holds 1 (`hold_power.tcl`), and the tables
+  are refitted. With the current model, the clock energy on E1 has a bias
+  of 1.06 and a median error of 1.01x with NanGate45 (before: 0.74 and
+  1.43x). Area, delay, data energy and leakage are not affected.
 - The error of an estimate is max(r, 1/r), r = estimate / truth.
   "bias" is the geometric mean of r; "w2" is the share of designs with an
   error of at most 2x.
@@ -83,16 +93,16 @@ estimate / synthesis):
 
 | Target | Derived from | Area, interpolated | Area, DeepScaleTool | Delay, DeepScaleTool | Delay, interpolated | Clock energy | Data energy |
 |---|---|---|---|---|---|---|---|
-| nangate45 | sky130 (and asap7 for interpolation) | 2.06 | 1.10 | 1.71 | 2.13 | 2.09 | 1.15 |
-| asap7 | nangate45 (and gt2n for interpolation) | 2.34 | 0.22 | 0.98 | 0.66 | 0.60 | 1.27 |
-| nangate45, measured table | | 1.72 | | 0.92 | | 0.74 | 1.50 |
-| asap7, measured table | | 1.78 | | 1.06 | | 1.03 | 1.46 |
+| nangate45 | sky130 (and asap7 for interpolation) | 2.06 | 1.10 | 1.71 | 2.13 | 1.55 | 1.15 |
+| asap7 | nangate45 (and gt2n for interpolation) | 2.34 | 0.22 | 0.98 | 0.66 | 1.04 | 1.27 |
+| nangate45, measured table | | 1.72 | | 0.92 | | 1.06 | 1.50 |
+| asap7, measured table | | 1.78 | | 1.06 | | 1.05 | 1.46 |
 
 Relative to the measured tables, interpolated areas are 1.20x and 1.31x,
 while areas scaled with DeepScaleTool are 0.64x and 0.12x; delays scaled
 with DeepScaleTool are 1.86x and 0.93x, interpolated delays 2.32x and
 0.63x. `derive.py` therefore interpolates areas, and scales delays and
-energies (clock energy within 2.8x, data energy within 1.3x). Leakage
+energies (clock energy within 1.5x, data energy within 1.3x). Leakage
 scaled like area was off by factors of 6 (asap7) to 10^5 (sky130, from
 nangate45), and is left unknown.
 

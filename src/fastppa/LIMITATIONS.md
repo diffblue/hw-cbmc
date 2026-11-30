@@ -41,7 +41,7 @@ Process nodes
   as `derive.py` derives those of nodes without an open library, and
   comparing with synthesis to those libraries on E1, gives area biases
   1.2x and 1.3x those of the measured tables, delay biases 1.9x and
-  0.9x, clock energies 2.8x and 0.6x, and data energies 0.8x and 0.9x
+  0.9x, clock energies 1.5x and 1.0x, and data energies 0.8x and 0.9x
   (`benchmarking/fastppa_eval/RESULTS.md`). Leakage cannot be derived,
   as leakage per µm² differs by orders of magnitude between libraries;
   for `90nm`, `65nm`, `28nm`, `14nm`, `5nm` and `3nm` fastppa reports it

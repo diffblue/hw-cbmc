@@ -36,6 +36,11 @@ coverage of each model is reported.
   netlist with the same liberty: a clock with a 50 ns period on the clock
   ports (a virtual clock for designs without registers), zero input and
   output delays, and the worst data arrival time over all path groups.
+  Power from OpenSTA's `report_power` on the same clock: the clock
+  energy per cycle is the mean of two runs in which every register holds
+  0, and holds 1, with only the clocks switching (`hold_power.tcl`); the
+  data energy is the difference of runs with an input activity of 0.1
+  and of 0, per unit of activity; leakage at duty 0.5.
 - G2 (secondary): LogikBench's published `yosys_freepdk45` results
   (`results/syn/asic/yosys_freepdk45.json`): cell area, and 1/fmax as the
   delay. These come from a flow outside our control.
