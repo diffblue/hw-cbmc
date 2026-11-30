@@ -1,0 +1,19 @@
+KNOWNBUG
+sva_abort3.sv
+--bound 10
+^\[main\.p0\] reject_on \(main\.c == 1\) main\.c == 0 or \(nexttime main\.c == 7\): PROVED up to bound 10$
+^\[main\.p1\] reject_on \(main\.c == 3\) main\.c == 0 \|-> \(##\[1:3\] main\.c == 1\): PROVED up to bound 10$
+^\[main\.p2\] reject_on \(main\.c == 1\) main\.c == 0 \|-> \(##\[1:3\] main\.c == 2\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+property_obligations_rec (src/trans-word-level/property.cpp) encodes
+reject_on(b) P as "P holds and b is false at every timeframe up to the
+last obligation of P".  This rejects attempts in which P was already
+decided true before b holds, e.g. by a disjunct or by an early match of
+a consequent.  Per 1800-2017 F.3.4.3.7, reject_on(b) P is
+not accept_on(b) not P, and accept_on (F.5.3.1) only accepts while the
+operand is undecided on the prefix before b.  p0 and p1 are reported as
+REFUTED.
