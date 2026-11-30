@@ -41,6 +41,9 @@ public:
   using parse_treest = std::list<parse_treet>;
 
 protected:
+  // The Verilog standard for the given file: the one given on the
+  // command line, if any, and otherwise a default based on the file
+  // extension.
   verilog_standardt standard(const std::filesystem::path &) const;
   void preprocess(const std::filesystem::path &, std::ostream &);
   void preprocess();

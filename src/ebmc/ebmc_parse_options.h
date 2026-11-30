@@ -59,6 +59,8 @@ public:
         "l:(libfile):"
         "y:(libdir):(libext):"
         "(preprocess)(systemverilog)(vl2smv-extensions)"
+        "(1800-2023)(1800-2017)(1800-2012)(1800-2009)(1800-2005)"
+        "(1364-2005)(1364-2001)(1364-2001-noconfig)(1364-1995)"
         "(warn-implicit-nets)",
         argc,
         argv,

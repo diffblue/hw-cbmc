@@ -1,0 +1,10 @@
+CORE
+logic_identifier1.sv
+--1364-2005
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+logic is not a keyword in 1364-2005, even in a .sv file.
