@@ -1,0 +1,9 @@
+CORE
+reduction_record.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file reduction_record\.vhd line 13 column 8: reduction operator requires a one-dimensional array of bit, boolean or std_ulogic, got rec_t$
+^CONVERSION ERROR$
+--
+^warning: ignoring
