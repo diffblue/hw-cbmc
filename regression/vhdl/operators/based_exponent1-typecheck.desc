@@ -1,0 +1,11 @@
+KNOWNBUG
+based_exponent1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::based_exponent1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+Exponents on based literals are not supported.

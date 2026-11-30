@@ -1,0 +1,11 @@
+KNOWNBUG
+loop_exit_next1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::loop_exit_next1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+next and exit statements are not supported yet.

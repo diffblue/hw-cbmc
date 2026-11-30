@@ -1,0 +1,11 @@
+KNOWNBUG
+array_enum_index1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::array_enum_index1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+Arrays indexed by an enumeration type are not supported yet.
