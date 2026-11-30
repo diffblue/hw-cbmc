@@ -709,6 +709,34 @@ static obligationst property_obligations_rec(
     {
       auto &sequence = to_sva_sequence_property_expr_base(op).sequence();
 
+      const bool weak =
+        op.id() == ID_sva_weak || op.id() == ID_sva_implicit_weak;
+
+      if(lasso.has_value())
+      {
+        // The path is infinite. We look for matches of the sequence
+        // along the loop of the lasso.
+        const auto matches = instantiate_sequence_lasso(
+          sequence, current, lasso->start, lasso->end);
+
+        obligationst obligations;
+
+        for(auto &match : matches)
+        {
+          // A pending match indicates that the sequence can run forever
+          // without failing. This satisfies a weak sequence, and thus
+          // refutes its negation, but does not satisfy a strong one.
+          if(match.is_pending() && !weak)
+            continue;
+
+          // The sequence must not match.
+          if(!match.empty_match())
+            obligations.add(lasso->end, not_exprt{match.condition()});
+        }
+
+        return obligations;
+      }
+
       const auto matches =
         instantiate_sequence(sequence, current, no_timeframes);
 
@@ -1058,9 +1086,18 @@ static bool uses_lasso(const exprt &expr)
   if(expr.id() == ID_not)
   {
     // In NNF, negation is only applied to state predicates and to
-    // sequence properties. A negated sequence property is refuted by
-    // a match, which is finite.
-    return false;
+    // sequence properties. A negated strong sequence is refuted by a
+    // match, which is finite. A negated weak sequence is also refuted
+    // by an infinite path on which the sequence runs forever without
+    // matching, which requires a lasso if the sequence is unbounded.
+    auto &op = to_not_expr(expr).op();
+    if(op.id() == ID_sva_weak || op.id() == ID_sva_implicit_weak)
+    {
+      return !is_bounded_sequence(
+        to_sva_sequence_property_expr_base(op).sequence());
+    }
+    else
+      return false;
   }
   else if(
     expr.id() == ID_F || expr.id() == ID_AF ||
