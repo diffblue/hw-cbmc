@@ -1,0 +1,9 @@
+CORE
+enum_subtype_value.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file enum_subtype_value\.vhd line 8 column 24: the value blue is outside of the range red to green of warm$
+^CONVERSION ERROR$
+--
+^warning: ignoring

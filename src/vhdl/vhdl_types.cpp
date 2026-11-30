@@ -59,6 +59,31 @@ vhdl_enumeration_typet::position(irep_idt literal) const
   return {};
 }
 
+vhdl_ranget vhdl_enumeration_typet::range() const
+{
+  if(has_range())
+    return get_range(*this);
+  else
+    return {0, mp_integer(elements().size()) - 1, vhdl_directiont::TO};
+}
+
+void vhdl_enumeration_typet::set_range(const vhdl_ranget &range)
+{
+  ::set_range(*this, range);
+}
+
+void vhdl_enumeration_typet::remove_range()
+{
+  remove(ID_vhdl_left);
+  remove(ID_vhdl_right);
+  remove(ID_vhdl_direction);
+}
+
+std::string vhdl_enumeration_typet::range_to_string() const
+{
+  return vhdl_range_to_string(range(), *this);
+}
+
 vhdl_integer_typet::vhdl_integer_typet(irep_idt _name, const vhdl_ranget &range)
   : vhdl_typet(ID_vhdl_integer, _name)
 {
@@ -344,6 +369,7 @@ typet vhdl_base_type(const typet &type)
   {
     auto result = to_vhdl_enumeration_type(type);
     result.set_name(result.base_name());
+    result.remove_range();
     return std::move(result);
   }
   else
@@ -388,8 +414,47 @@ std::string vhdl_type_to_string(const typet &type)
     else
       return id2string(name) + " range " + range.to_string();
   }
-  else if(type.id() == ID_vhdl_enumeration || type.id() == ID_vhdl_record)
+  else if(type.id() == ID_vhdl_enumeration)
+  {
+    auto &enumeration_type = to_vhdl_enumeration_type(type);
+    if(enumeration_type.has_range())
+      return id2string(enumeration_type.name()) + " range " +
+             enumeration_type.range_to_string();
+    else
+      return id2string(enumeration_type.name());
+  }
+  else if(type.id() == ID_vhdl_record)
     return id2string(static_cast<const vhdl_typet &>(type).name());
   else
     return id2string(type.id());
+}
+
+vhdl_ranget vhdl_scalar_range(const typet &type)
+{
+  if(type.id() == ID_vhdl_integer)
+    return to_vhdl_integer_type(type).range();
+  else if(type.id() == ID_vhdl_enumeration)
+    return to_vhdl_enumeration_type(type).range();
+  else
+    UNREACHABLE;
+}
+
+std::string vhdl_value_to_string(const mp_integer &value, const typet &type)
+{
+  if(type.id() == ID_vhdl_enumeration)
+  {
+    auto &enumeration_type = to_vhdl_enumeration_type(type);
+    if(value >= 0 && value < mp_integer(enumeration_type.elements().size()))
+      return id2string(
+        enumeration_type.literal(numeric_cast_v<std::size_t>(value)));
+  }
+
+  return integer2string(value);
+}
+
+std::string vhdl_range_to_string(const vhdl_ranget &range, const typet &type)
+{
+  return vhdl_value_to_string(range.left, type) +
+         (range.direction == vhdl_directiont::TO ? " to " : " downto ") +
+         vhdl_value_to_string(range.right, type);
 }

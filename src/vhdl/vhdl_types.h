@@ -113,7 +113,9 @@ protected:
 /// literals, in order: identifiers in lower case, or character literals
 /// with their quotes, e.g. '1', which keeps them apart from identifiers
 /// and case sensitive. boolean, bit and std_ulogic are enumeration
-/// types.
+/// types. A subtype may have a range constraint (5.2.1), e.g.
+/// character range 'a' to 'z', which is stored as a range of position
+/// numbers; the elements are always those of the base type.
 class vhdl_enumeration_typet : public vhdl_typet
 {
 public:
@@ -130,6 +132,29 @@ public:
 
   /// IEEE 1076-2008 5.2.2.1: the position number of a literal
   std::optional<std::size_t> position(irep_idt literal) const;
+
+  /// true if the subtype has a range constraint
+  bool has_range() const
+  {
+    return !get(ID_vhdl_direction).empty();
+  }
+
+  /// the range of the subtype, as position numbers; this is 0 to N-1
+  /// without a range constraint
+  vhdl_ranget range() const;
+  void set_range(const vhdl_ranget &);
+  /// remove the range constraint
+  void remove_range();
+
+  /// true if the literal with the given position is in the range
+  bool in_range(const mp_integer &position) const
+  {
+    auto r = range();
+    return position >= r.low() && position <= r.high();
+  }
+
+  /// the range, with the literals, e.g. 'a' to 'z', for messages
+  std::string range_to_string() const;
 
   /// the literal for a character, with its quotes
   static irep_idt character_literal(char ch)
@@ -319,6 +344,19 @@ typet vhdl_base_type(const typet &);
 
 /// the VHDL type, with its constraint, for messages
 std::string vhdl_type_to_string(const typet &);
+
+/// IEEE 1076-2008 5.2.1: the range of a scalar subtype, as position
+/// numbers for enumeration types; the type must be integer or
+/// enumeration
+vhdl_ranget vhdl_scalar_range(const typet &);
+
+/// a range of values of a discrete type for messages: the literals for
+/// an enumeration type, e.g. 'a' to 'z', the numbers for an integer type
+std::string vhdl_range_to_string(const vhdl_ranget &, const typet &);
+
+/// a value of a discrete type for messages; the value is the position
+/// number for enumeration types
+std::string vhdl_value_to_string(const mp_integer &, const typet &);
 
 /// a constant of a VHDL integer type; the value is kept in decimal
 constant_exprt vhdl_integer_constant(const mp_integer &, const typet &);
