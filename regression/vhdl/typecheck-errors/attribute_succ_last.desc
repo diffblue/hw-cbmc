@@ -1,0 +1,9 @@
+CORE
+attribute_succ_last.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file attribute_succ_last\.vhd line 8 column 19: 'succ of the last value of color$
+^CONVERSION ERROR$
+--
+^warning: ignoring

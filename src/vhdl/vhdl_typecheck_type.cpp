@@ -31,6 +31,16 @@ vhdl_typecheckt::constant_value(const exprt &expr) const
     // between integer subtypes
     return constant_value(to_typecast_expr(expr).op());
   }
+  else if(id == ID_vhdl_pos)
+  {
+    // IEEE 1076-2008 16.2.2: the position number of a static value
+    return position_number(to_unary_expr(expr).op());
+  }
+  else if(id == ID_vhdl_val)
+  {
+    // of an integer type: the position number is the value
+    return constant_value(to_unary_expr(expr).op());
+  }
   else if(id == ID_unary_minus || id == ID_abs)
   {
     auto op = constant_value(to_unary_expr(expr).op());

@@ -124,6 +124,81 @@ SCENARIO("VHDL lowering of expressions")
     REQUIRE(lowered.type() == unsignedbv_typet{4});
   }
 
+  GIVEN("The attributes 'pos and 'val (IEEE 1076-2008 16.2.2)")
+  {
+    const signedbv_typet integer{32};
+    vhdl_enumeration_typet color{
+      "color", {irept{"red"}, irept{"green"}, irept{"blue"}}};
+    auto lowered_color = vhdl_lowering(color);
+    symbol_exprt c{"c", color};
+
+    // 'pos of an enumeration value is a chain of comparisons with the
+    // literals, as a 32-bit integer
+    unary_exprt pos{ID_vhdl_pos, c, vhdl_integer_type()};
+    auto lowered_pos = vhdl_lowering(pos);
+    REQUIRE(lowered_pos.type() == integer);
+    REQUIRE(lowered_pos.id() == ID_if);
+    auto &pos_if = to_if_expr(lowered_pos);
+    REQUIRE(
+      pos_if.cond() == equal_exprt{
+                         symbol_exprt{"c", lowered_color},
+                         constant_exprt{"red", lowered_color}});
+    REQUIRE(pos_if.true_case() == from_integer(0, integer));
+    REQUIRE(pos_if.false_case().id() == ID_if);
+    REQUIRE(
+      to_if_expr(pos_if.false_case()).false_case() == from_integer(2, integer));
+
+    // 'pos of an integer is the integer
+    unary_exprt pos_n{ID_vhdl_pos, n, vhdl_integer_type()};
+    REQUIRE(vhdl_lowering(pos_n) == symbol_exprt{"n", integer});
+
+    // 'pos of bit and boolean: '1' and true have position 1
+    symbol_exprt b{"b", vhdl_bit_type()};
+    unary_exprt pos_b{ID_vhdl_pos, b, vhdl_integer_type()};
+    REQUIRE(
+      vhdl_lowering(pos_b) == if_exprt{
+                                symbol_exprt{"b", bool_typet{}},
+                                from_integer(1, integer),
+                                from_integer(0, integer)});
+
+    // 'pos of std_ulogic: '0' has position 2, '1' has position 3
+    symbol_exprt sl{"sl", vhdl_std_logic_type()};
+    unary_exprt pos_sl{ID_vhdl_pos, sl, vhdl_integer_type()};
+    REQUIRE(
+      vhdl_lowering(pos_sl) == if_exprt{
+                                 symbol_exprt{"sl", bool_typet{}},
+                                 from_integer(3, integer),
+                                 from_integer(2, integer)});
+
+    // 'val of an enumeration type selects the literal by position
+    unary_exprt val{ID_vhdl_val, n, color};
+    auto lowered_val = vhdl_lowering(val);
+    REQUIRE(lowered_val.type() == lowered_color);
+    REQUIRE(lowered_val.id() == ID_if);
+    auto &val_if = to_if_expr(lowered_val);
+    REQUIRE(
+      val_if.cond() ==
+      equal_exprt{symbol_exprt{"n", integer}, from_integer(0, integer)});
+    REQUIRE(val_if.true_case() == constant_exprt{"red", lowered_color});
+    REQUIRE(
+      to_if_expr(val_if.false_case()).false_case() ==
+      constant_exprt{"blue", lowered_color});
+
+    // 'val of an integer type is the integer
+    unary_exprt val_n{ID_vhdl_val, n, vhdl_natural_type()};
+    REQUIRE(vhdl_lowering(val_n) == symbol_exprt{"n", integer});
+
+    // 'val of boolean is true for position 1
+    unary_exprt val_b{ID_vhdl_val, n, vhdl_boolean_type()};
+    REQUIRE(
+      vhdl_lowering(val_b) ==
+      equal_exprt{symbol_exprt{"n", integer}, from_integer(1, integer)});
+
+    // std_ulogic has nine values, of which two are modelled
+    unary_exprt val_sl{ID_vhdl_val, n, vhdl_std_logic_type()};
+    REQUIRE_THROWS(vhdl_lowering(val_sl));
+  }
+
   GIVEN("Indexing and slicing (IEEE 1076-2008 8.4, 8.5)")
   {
     // v(3) is the most significant bit of v(3 downto 0)
