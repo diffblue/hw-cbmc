@@ -304,6 +304,10 @@ vhdl_enumeration_typet vhdl_std_logic_type();
 vhdl_enumeration_typet vhdl_character_type();
 /// string, the unconstrained array (positive range <>) of character
 vhdl_array_typet vhdl_string_type();
+/// IEEE 1164: the subtypes of std_ulogic with a range constraint,
+/// x01 ('X' to '1'), x01z ('X' to 'Z'), ux01 ('U' to '1') and ux01z
+/// ('U' to 'Z'); the name is lower case
+vhdl_enumeration_typet vhdl_std_ulogic_subtype(irep_idt name);
 vhdl_integer_typet vhdl_integer_type();
 /// a subtype of integer with the given range
 vhdl_integer_typet vhdl_integer_type(const vhdl_ranget &);

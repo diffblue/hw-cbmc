@@ -439,6 +439,10 @@ static const std::map<irep_idt, irep_idt> &known_functions()
     {"to_stdulogic", "std_logic_1164"},
     {"to_stdlogicvector", "std_logic_1164"},
     {"to_stdulogicvector", "std_logic_1164"},
+    {"to_01", "std_logic_1164"},
+    {"to_x01", "std_logic_1164"},
+    {"to_x01z", "std_logic_1164"},
+    {"to_ux01", "std_logic_1164"},
     {"to_integer", "numeric_std"},
     {"to_unsigned", "numeric_std"},
     {"to_signed", "numeric_std"},
@@ -554,6 +558,68 @@ exprt vhdl_typecheckt::typecheck_function_call(
                                                          : "std_ulogic_vector";
     return typecast_exprt{
       std::move(value), vhdl_vector_type(result_name, range)};
+  }
+  else if(
+    name == "to_01" || name == "to_x01" || name == "to_x01z" ||
+    name == "to_ux01")
+  {
+    // IEEE 1164: the conversions to the subtypes of std_ulogic:
+    //   to_X01 (std_ulogic) return X01;  to_X01 (bit) return X01;
+    //   to_X01 (std_ulogic_vector) return std_ulogic_vector;
+    //   to_X01 (bit_vector) return std_ulogic_vector;
+    // and the same for to_X01Z and to_UX01 with X01Z and UX01;
+    //   to_01 (std_ulogic | bit [, xmap : std_ulogic := '0']) return
+    //   std_ulogic; and on vectors return std_ulogic_vector.
+    // The design is two-valued; on '0' and '1' these are the identity.
+    if(name == "to_01")
+    {
+      if(arguments.size() != 1 && arguments.size() != 2)
+        throw errort{}.with_location(source_location)
+          << "function `" << name << "' expects 1 or 2 arguments";
+    }
+    else
+      expect_arguments(1);
+
+    auto value = typecheck_expr(arguments[0]);
+    auto base = base_name_of_arg(value);
+
+    if(arguments.size() == 2)
+    {
+      // xmap, the value for the metalogical values, has no effect
+      auto xmap = typecheck_expr(arguments[1]);
+      xmap = convert_to(std::move(xmap), vhdl_std_ulogic_type());
+    }
+
+    irep_idt subtype_name = name == "to_01"     ? "std_ulogic"
+                            : name == "to_x01"  ? "x01"
+                            : name == "to_x01z" ? "x01z"
+                                                : "ux01";
+
+    if(is_vhdl_scalar_bit_type(value.type()))
+    {
+      typet result_type = subtype_name == "std_ulogic"
+                            ? vhdl_std_ulogic_type()
+                            : vhdl_std_ulogic_subtype(subtype_name);
+      return typecast_exprt{std::move(value), result_type};
+    }
+    else if(
+      is_vhdl_vector_type(value.type()) &&
+      (base == "bit_vector" || base == "std_ulogic_vector"))
+    {
+      // std_logic_vector is a subtype of std_ulogic_vector, and the
+      // result keeps the subtype of the argument
+      auto range = to_vhdl_array_type(value.type()).range();
+      typet result_type = base == "bit_vector"
+                            ? vhdl_vector_type("std_ulogic_vector", range)
+                            : value.type();
+      return typecast_exprt{std::move(value), result_type};
+    }
+    else
+      throw errort{}.with_location(source_location)
+        << name
+        << " requires an argument of type std_ulogic, bit, "
+           "std_ulogic_vector or bit_vector, got "
+        << vhdl_type_to_string(value.type());
   }
   else if(name == "to_integer")
   {
