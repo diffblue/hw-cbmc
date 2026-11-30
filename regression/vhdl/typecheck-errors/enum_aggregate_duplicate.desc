@@ -1,0 +1,9 @@
+CORE
+enum_aggregate_duplicate.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file enum_aggregate_duplicate\.vhd line 9 column 42: element red is given more than once$
+^CONVERSION ERROR$
+--
+^warning: ignoring

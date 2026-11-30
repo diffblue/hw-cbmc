@@ -279,13 +279,13 @@ vhdl_array_typet vhdl_typecheckt::constrained_array_type(
   // with the index subtype: both bounds belong to it, or the range is
   // a null range
   auto &index_type = array_type.index_type();
-  auto index_range = index_type.range();
+  auto index_range = array_type.index_range();
 
   if(
     range.length() != 0 &&
     (range.low() < index_range.low() || range.high() > index_range.high()))
     throw errort{}.with_location(source_location)
-      << "the index range " << range.to_string()
+      << "the index range " << vhdl_range_to_string(range, index_type)
       << " is outside of the index subtype " << vhdl_type_to_string(index_type);
 
   return vhdl_constrained_array_type(array_type, range);
@@ -441,22 +441,37 @@ typet vhdl_typecheckt::typecheck_type(const typet &type)
       auto index_type =
         typecheck_type_mark(static_cast<const exprt &>(index.find(ID_type)));
 
-      // IEEE 1076-2008 5.3.2.1 permits any discrete type
-      if(index_type.id() != ID_vhdl_integer)
+      // IEEE 1076-2008 5.3.2.1: the index subtype is a discrete type
+      if(
+        index_type.id() != ID_vhdl_integer &&
+        index_type.id() != ID_vhdl_enumeration)
         throw errort{}.with_location(index.source_location())
-          << "arrays indexed by " << vhdl_type_to_string(index_type)
-          << " are not supported yet; the index subtype must be an "
-             "integer type";
+          << "the index subtype must be a discrete type, got "
+          << vhdl_type_to_string(index_type);
 
-      vhdl_array_typet result{
-        irep_idt{}, std::move(element_type), to_vhdl_integer_type(index_type)};
+      vhdl_array_typet result{irep_idt{}, std::move(element_type), index_type};
       result.add_source_location() = type.source_location();
       return std::move(result);
     }
     else
     {
-      auto range = typecheck_range(index);
-      vhdl_array_typet result{irep_idt{}, std::move(element_type), range};
+      // IEEE 1076-2008 5.3.2.2: a discrete range, e.g., 0 to 3,
+      // color, or color range red to green; the index subtype is the
+      // subtype of the discrete range
+      auto discrete_range = typecheck_discrete_range(index);
+      auto &range = discrete_range.range;
+      auto index_type = discrete_range.type;
+
+      if(vhdl_scalar_range(index_type) != range)
+      {
+        if(index_type.id() == ID_vhdl_integer)
+          static_cast<vhdl_integer_typet &>(index_type).set_range(range);
+        else
+          static_cast<vhdl_enumeration_typet &>(index_type).set_range(range);
+      }
+
+      vhdl_array_typet result{
+        irep_idt{}, std::move(element_type), index_type, range};
       result.add_source_location() = type.source_location();
       return std::move(result);
     }
