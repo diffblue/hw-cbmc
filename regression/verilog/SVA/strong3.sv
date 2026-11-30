@@ -40,4 +40,9 @@ module main(input clk);
   // a weak sequence that never completes conjoined with liveness
   p8: assert property (weak(##[1:$] x == 10) and s_eventually x == 3);
 
+  // The negation of a weak sequence that runs forever fails;
+  // the negation of a strong sequence that never matches holds.
+  p9: assert property (not weak(##[1:$] x == 10));
+  p10: assert property (not strong(##[1:$] x == 10));
+
 endmodule
