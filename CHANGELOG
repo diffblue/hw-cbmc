@@ -41,6 +41,11 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* BMC: strong sequences of unbounded length, e.g., strong(##[1:$] p), are
+  refuted by lasso-shaped counterexamples, like s_eventually
+* BMC: sequences with ##[n:$] no longer yield a false refutation when the
+  delay starts at the end of the unwinding
+* BMC: fix an invariant violation for [*n:$] at the end of the unwinding
 
 # EBMC 6.4
 
