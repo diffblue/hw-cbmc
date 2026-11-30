@@ -1,0 +1,9 @@
+CORE
+real_mixed_types.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file real_mixed_types\.vhd line 8 column 24: type mismatch: expected real, got voltage range -5\.0 to 5\.0$
+^CONVERSION ERROR$
+--
+^warning: ignoring

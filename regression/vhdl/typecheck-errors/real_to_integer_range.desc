@@ -1,0 +1,9 @@
+CORE
+real_to_integer_range.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file real_to_integer_range\.vhd line 6 column 35: the value -1 is outside of the range 0 to 2147483647 of natural$
+^CONVERSION ERROR$
+--
+^warning: ignoring

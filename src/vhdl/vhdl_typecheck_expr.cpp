@@ -417,6 +417,31 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
     attribute == "low")
   {
     // IEEE 1076-2008 16.2.2 for scalar types, 16.2.3 for arrays
+    if(prefix_type.id() == ID_vhdl_real)
+    {
+      // the bounds of a floating-point subtype; those of real itself
+      // are the largest finite double precision numbers (5.2.5.2)
+      auto &real_type = to_vhdl_real_type(prefix_type);
+      ieee_floatt value{vhdl_real_spec(), ieee_floatt::ROUND_TO_EVEN};
+
+      if(real_type.has_range())
+      {
+        auto range = real_type.range();
+        value = attribute == "left"    ? range.left
+                : attribute == "right" ? range.right
+                : attribute == "high"  ? range.high()
+                                       : range.low();
+      }
+      else
+      {
+        value = vhdl_real_high();
+        if(attribute == "left" || attribute == "low")
+          value.negate();
+      }
+
+      return vhdl_real_constant(value, prefix_type);
+    }
+
     vhdl_ranget range;
     if(
       prefix_type.id() == ID_vhdl_integer ||
@@ -705,7 +730,8 @@ static irep_idt base_name_of(const typet &type)
 {
   if(
     type.id() == ID_vhdl_array || type.id() == ID_vhdl_enumeration ||
-    type.id() == ID_vhdl_integer || type.id() == ID_vhdl_record)
+    type.id() == ID_vhdl_integer || type.id() == ID_vhdl_real ||
+    type.id() == ID_vhdl_record)
     return static_cast<const vhdl_typet &>(type).base_name();
   else
     return irep_idt{};
@@ -1073,9 +1099,20 @@ static bool closely_related_vectors(const typet &a, const typet &b)
 exprt vhdl_typecheckt::typecheck_type_conversion(exprt expr, const typet &type)
 {
   if(is_vhdl_universal_type(expr.type()))
-    return convert_to(std::move(expr), type);
+  {
+    // IEEE 1076-2008 9.3.6: a universal literal is of the type it
+    // converts to, except that real(1) and integer(2.5) convert
+    // between the abstract numeric types
+    if(expr.type().id() == ID_natural && is_vhdl_real_type(type))
+      expr = convert_to(std::move(expr), vhdl_integer_type());
+    else if(expr.type().id() == ID_real && is_vhdl_integer_type(type))
+      expr = convert_to(std::move(expr), vhdl_real_type());
+    else
+      return convert_to(std::move(expr), type);
+  }
 
   auto &source_type = expr.type();
+  const auto source_location = expr.source_location();
 
   if(type.id() == ID_vhdl_array)
   {
@@ -1108,11 +1145,38 @@ exprt vhdl_typecheckt::typecheck_type_conversion(exprt expr, const typet &type)
   }
   else if(is_vhdl_integer_type(type))
   {
+    // IEEE 1076-2008 9.3.6: the abstract numeric types are closely
+    // related; a real is rounded to the nearest integer
+    if(is_vhdl_real_type(source_type))
+    {
+      auto value = constant_real_value(expr);
+      if(value.has_value() && (value->is_NaN() || value->is_infinity()))
+        throw errort{}.with_location(expr.source_location())
+          << "the value of the expression is outside of the range of real";
+
+      typecast_exprt result{std::move(expr), type};
+      result.add_source_location() = source_location;
+      check_range(result, to_vhdl_integer_type(type), source_location);
+      return std::move(result);
+    }
+
     if(!is_vhdl_integer_type(source_type))
       throw errort{}.with_location(expr.source_location())
-        << "conversion to integer requires an integer";
+        << "conversion to integer requires an integer or real";
 
     return typecast_exprt{std::move(expr), type};
+  }
+  else if(is_vhdl_real_type(type))
+  {
+    // IEEE 1076-2008 9.3.6: from an integer or a real type
+    if(!is_vhdl_integer_type(source_type) && !is_vhdl_real_type(source_type))
+      throw errort{}.with_location(expr.source_location())
+        << "conversion to real requires an integer or real";
+
+    typecast_exprt result{std::move(expr), type};
+    result.add_source_location() = source_location;
+    check_real_range(result, to_vhdl_real_type(type), source_location);
+    return std::move(result);
   }
   else if(is_vhdl_scalar_bit_type(type))
   {
@@ -1599,6 +1663,8 @@ exprt vhdl_typecheckt::literal_with_default_type(exprt literal)
 
   if(id == ID_natural)
     return convert_to(std::move(literal), vhdl_integer_type());
+  else if(id == ID_real)
+    return convert_to(std::move(literal), vhdl_real_type());
   else if(id == ID_char)
     return convert_to(std::move(literal), vhdl_std_logic_type());
   else if(id == ID_string || id == ID_vhdl_bit_string)
@@ -1648,6 +1714,28 @@ void vhdl_typecheckt::check_range(
       << type.name();
 }
 
+/// IEEE 1076-2008 5.2.1, 5.2.5: a static real value must be a finite
+/// number, i.e., in the range of real, and in the range of the subtype
+void vhdl_typecheckt::check_real_range(
+  const exprt &expr,
+  const vhdl_real_typet &type,
+  const source_locationt &source_location)
+{
+  auto value = constant_real_value(expr);
+  if(!value.has_value())
+    return;
+
+  if(value->is_NaN() || value->is_infinity())
+    throw errort{}.with_location(source_location)
+      << "the value of the expression is outside of the range of real";
+
+  if(type.has_range() && !type.range().contains(*value))
+    throw errort{}.with_location(source_location)
+      << "the value " << vhdl_real_to_string(*value)
+      << " is outside of the range " << type.range().to_string() << " of "
+      << type.name();
+}
+
 /// Implicit conversion of a universal literal to the given type, and
 /// type matching for typed expressions.
 exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
@@ -1657,10 +1745,10 @@ exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
 
   if(vhdl_types_compatible(source_type, type))
   {
-    // The subtypes may differ. An integer value takes the target
-    // subtype, after a range check. An array value keeps its own index
-    // range (IEEE 1076-2008 10.5.2.2: the elements correspond by
-    // position, the ranges may differ), which the lowering of slices
+    // The subtypes may differ. An integer or real value takes the
+    // target subtype, after a range check. An array value keeps its
+    // own index range (IEEE 1076-2008 10.5.2.2: the elements correspond
+    // by position, the ranges may differ), which the lowering of slices
     // and indexed names relies on; only the lengths must agree.
     if(type.id() == ID_vhdl_array)
     {
@@ -1684,6 +1772,8 @@ exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
       check_range(expr, to_vhdl_integer_type(type), source_location);
     else if(type.id() == ID_vhdl_enumeration)
       check_range(expr, to_vhdl_enumeration_type(type), source_location);
+    else if(is_vhdl_real_type(type))
+      check_real_range(expr, to_vhdl_real_type(type), source_location);
 
     expr.type() = type;
     return expr;
@@ -1706,6 +1796,16 @@ exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
       auto result = vhdl_integer_constant(value, type);
       result.add_source_location() = source_location;
       return std::move(result);
+    }
+    else if(is_vhdl_real_type(type))
+    {
+      // IEEE 1076-2008 9.3.2, 15.5.2: an integer literal is not a
+      // real; there is no implicit conversion
+      throw errort{}.with_location(source_location)
+        << "integer literal where " << vhdl_type_to_string(type)
+        << " is expected; an integer literal cannot be converted to real, "
+           "write "
+        << value << ".0";
     }
     else
       throw errort{}.with_location(source_location)
@@ -1792,8 +1892,27 @@ exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
   }
   else if(source_type.id() == ID_real)
   {
-    throw errort{}.with_location(source_location)
-      << "real literals are not supported";
+    // IEEE 1076-2008 9.3.2: a real literal is of a floating-point
+    // type; it is not converted to any other type
+    if(!is_vhdl_real_type(type))
+      throw errort{}.with_location(source_location)
+        << "real literal where " << vhdl_type_to_string(type) << " is expected";
+
+    auto value =
+      vhdl_real_literal_value(id2string(to_constant_expr(expr).get_value()));
+
+    if(!value.has_value())
+      throw errort{}.with_location(source_location) << "malformed real literal";
+
+    if(value->is_infinity())
+      throw errort{}.with_location(source_location)
+        << "the value " << to_constant_expr(expr).get_value()
+        << " is outside of the range of real";
+
+    auto result = vhdl_real_constant(*value, type);
+    result.add_source_location() = source_location;
+    check_real_range(result, to_vhdl_real_type(type), source_location);
+    return std::move(result);
   }
   else if(source_type.id() == ID_vhdl_overloaded_literal)
   {
@@ -2307,6 +2426,64 @@ exprt vhdl_typecheckt::typecheck_binary(exprt expr)
          "std_logic_unsigned";
   }
 
+  // IEEE 1076-2008 9.2.8: real ** integer; the exponent may be negative
+  if(
+    id == ID_power &&
+    (lhs.type().id() == ID_real || is_vhdl_real_type(lhs.type())))
+  {
+    if(lhs.type().id() == ID_real)
+      lhs = convert_to(std::move(lhs), vhdl_real_type());
+    rhs = convert_to(std::move(rhs), vhdl_integer_type());
+
+    // we require static operands, as for integers
+    auto base = constant_real_value(lhs);
+    auto exponent = constant_value(rhs);
+
+    if(!base.has_value() || !exponent.has_value())
+      throw errort{}.with_location(source_location)
+        << "** requires static operands";
+
+    // by repeated squaring, each product rounded to nearest, ties to
+    // even; a negative exponent gives the reciprocal of the power
+    auto negative = *exponent < 0;
+    auto remaining = negative ? -*exponent : *exponent;
+    ieee_floatt result{vhdl_real_spec(), ieee_floatt::ROUND_TO_EVEN, 1};
+    ieee_floatt factor = *base;
+
+    while(remaining > 0)
+    {
+      if(remaining % 2 == 1)
+        result *= factor;
+      remaining /= 2;
+      if(remaining > 0)
+      {
+        // the operands must not alias
+        ieee_floatt square = factor;
+        square *= factor;
+        factor = square;
+      }
+    }
+
+    if(negative)
+    {
+      if(result.is_zero())
+        throw errort{}.with_location(source_location)
+          << "division by zero in **";
+      ieee_floatt one{vhdl_real_spec(), ieee_floatt::ROUND_TO_EVEN, 1};
+      one /= result;
+      result = one;
+    }
+
+    if(result.is_infinity() || result.is_NaN())
+      throw errort{}.with_location(source_location)
+        << "the value of the expression is outside of the range of real";
+
+    auto type = vhdl_base_type(lhs.type());
+    auto constant = vhdl_real_constant(result, type);
+    constant.add_source_location() = source_location;
+    return std::move(constant);
+  }
+
   // two literals, e.g., "1" < "10"
   if(is_vhdl_universal_type(lhs.type()) && is_vhdl_universal_type(rhs.type()))
   {
@@ -2351,7 +2528,9 @@ exprt vhdl_typecheckt::typecheck_binary(exprt expr)
   else if(relational)
   {
     // the ordering relations on the scalar types
-    if(type.id() != ID_vhdl_enumeration && type.id() != ID_vhdl_integer)
+    if(
+      type.id() != ID_vhdl_enumeration && type.id() != ID_vhdl_integer &&
+      type.id() != ID_vhdl_real)
       throw errort{}.with_location(source_location)
         << "relational operator requires scalar or vector operands, got "
         << vhdl_type_to_string(type);
@@ -2359,6 +2538,26 @@ exprt vhdl_typecheckt::typecheck_binary(exprt expr)
     exprt result = binary_relation_exprt{std::move(lhs), id, std::move(rhs)};
     result.type() = vhdl_boolean_type();
     result.add_source_location() = source_location;
+    return result;
+  }
+  else if(is_vhdl_real_type(type))
+  {
+    // IEEE 1076-2008 9.2.6, 9.2.7: + - * / on floating-point types;
+    // mod, rem and ** (handled above) are not predefined on them
+    if(id == ID_mod || id == ID_vhdl_rem)
+      throw errort{}.with_location(source_location)
+        << id << " requires integer operands, got "
+        << vhdl_type_to_string(type);
+
+    exprt result = binary_exprt{std::move(lhs), id, std::move(rhs), type};
+    result.add_source_location() = source_location;
+
+    // a static result must be in the range of real
+    auto value = constant_real_value(result);
+    if(value.has_value() && (value->is_infinity() || value->is_NaN()))
+      throw errort{}.with_location(source_location)
+        << "the value of the expression is outside of the range of real";
+
     return result;
   }
   else // arithmetic
@@ -2439,6 +2638,27 @@ exprt vhdl_typecheckt::typecheck_unary(exprt expr)
     return std::move(result);
   }
 
+  if(
+    (id == ID_unary_minus || id == ID_unary_plus || id == ID_abs) &&
+    op.type().id() == ID_real)
+  {
+    // The negation of a real literal stays a universal literal, so that
+    // -5.0 converts to any floating-point type, e.g., voltage'left =
+    // -5.0; the value is kept as text, with a sign.
+    auto value = id2string(to_constant_expr(op).get_value());
+    bool negative = !value.empty() && value[0] == '-';
+    if(negative)
+      value.erase(0, 1);
+    bool result_negative = id == ID_unary_minus  ? !negative
+                           : id == ID_unary_plus ? negative
+                                                 : false;
+    if(result_negative)
+      value = "-" + value;
+    auto result = constant_exprt{value, typet{ID_real}};
+    result.add_source_location() = expr.source_location();
+    return std::move(result);
+  }
+
   if(is_vhdl_universal_type(op.type()))
     op = literal_with_default_type(std::move(op));
 
@@ -2457,17 +2677,24 @@ exprt vhdl_typecheckt::typecheck_unary(exprt expr)
   }
   else if(id == ID_unary_minus || id == ID_unary_plus || id == ID_abs)
   {
-    // IEEE 1076-2008 9.2.6, numeric_std: integers, and signed
+    // IEEE 1076-2008 9.2.6, numeric_std: integers, reals, and signed
     bool numeric_signed = has_numeric_operators(type) &&
                           base_name_of(numeric_type_of(type)) == "signed";
 
-    if(!is_vhdl_integer_type(type) && !numeric_signed)
+    if(
+      !is_vhdl_integer_type(type) && !is_vhdl_real_type(type) &&
+      !numeric_signed)
       throw errort{}.with_location(expr.source_location())
-        << "arithmetic operator requires an integer or signed operand, got "
+        << "arithmetic operator requires an integer, real or signed "
+           "operand, got "
         << vhdl_type_to_string(type);
 
     if(id == ID_unary_plus)
       return op;
+
+    // the result has the base type (IEEE 1076-2008 9.2.6)
+    if(is_vhdl_real_type(type))
+      return unary_exprt{id, std::move(op), vhdl_base_type(type)};
 
     if(numeric_signed && !is_vhdl_numeric_vector_type(type))
     {

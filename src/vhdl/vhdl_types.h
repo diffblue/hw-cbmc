@@ -16,19 +16,22 @@ Author: Daniel Kroening, dkr@amazon.com
 ///    resolves these into
 ///
 /// 2. the VHDL types: vhdl_enumeration_typet, vhdl_integer_typet,
-///    vhdl_array_typet and vhdl_record_typet. These carry the names of
-///    the type and of its base type, and the constraint, and are the
-///    types of the expressions produced by the type checker and
-///    consumed by the synthesis. They are mapped by vhdl_lowering to
+///    vhdl_real_typet, vhdl_array_typet and vhdl_record_typet. These
+///    carry the names of the type and of its base type, and the
+///    constraint, and are the types of the expressions produced by the
+///    type checker and consumed by the synthesis. They are mapped by
+///    vhdl_lowering to
 ///
 /// 3. CBMC types: boolean, bit and std_(u)logic become bool, integer
-///    types signedbv(32), arrays of bit or std_(u)logic unsignedbv
-///    (signedbv for signed), other arrays array types, enumeration
-///    types enumeration types, and records struct types.
+///    types signedbv(32), real IEEE 754 double precision (floatbv),
+///    arrays of bit or std_(u)logic unsignedbv (signedbv for signed),
+///    other arrays array types, enumeration types enumeration types,
+///    and records struct types.
 
 #ifndef CPROVER_VHDL_VHDL_TYPES_H
 #define CPROVER_VHDL_VHDL_TYPES_H
 
+#include <util/ieee_float.h>
 #include <util/mp_arith.h>
 #include <util/std_expr.h>
 #include <util/std_types.h>
@@ -206,6 +209,69 @@ inline const vhdl_integer_typet &to_vhdl_integer_type(const typet &type)
   return static_cast<const vhdl_integer_typet &>(type);
 }
 
+/// the range of a floating-point subtype (IEEE 1076-2008 5.2.5); the
+/// bounds are IEEE 754 double precision values
+struct vhdl_real_ranget
+{
+  ieee_floatt left, right;
+  vhdl_directiont direction;
+
+  const ieee_floatt &low() const
+  {
+    return direction == vhdl_directiont::TO ? left : right;
+  }
+
+  const ieee_floatt &high() const
+  {
+    return direction == vhdl_directiont::TO ? right : left;
+  }
+
+  /// IEEE 1076-2008 5.2.1: a range is null if left > right (to) or
+  /// left < right (downto)
+  bool is_null() const
+  {
+    return high() < low();
+  }
+
+  /// true if the value is within the bounds
+  bool contains(const ieee_floatt &) const;
+
+  std::string to_string() const;
+};
+
+/// IEEE 1076-2008 5.2.5: a floating-point type or subtype. The
+/// predefined type real has no explicit range; its values are the
+/// finite IEEE 754 double precision numbers (5.2.5.2 requires at least
+/// -1.0E308 to 1.0E308). A subtype may carry a range constraint,
+/// e.g. real range 0.0 to 1.0.
+class vhdl_real_typet : public vhdl_typet
+{
+public:
+  explicit vhdl_real_typet(irep_idt _name) : vhdl_typet(ID_vhdl_real, _name)
+  {
+  }
+
+  vhdl_real_typet(irep_idt _name, const vhdl_real_ranget &);
+
+  bool has_range() const
+  {
+    return !get(ID_vhdl_direction).empty();
+  }
+
+  /// the range; the subtype must have a range constraint
+  vhdl_real_ranget range() const;
+  void set_range(const vhdl_real_ranget &);
+
+  /// the same type, without the range constraint
+  vhdl_real_typet unconstrained() const;
+};
+
+inline const vhdl_real_typet &to_vhdl_real_type(const typet &type)
+{
+  PRECONDITION(type.id() == ID_vhdl_real);
+  return static_cast<const vhdl_real_typet &>(type);
+}
+
 /// IEEE 1076-2008 5.3.2: a one-dimensional array type or subtype, with
 /// an element type, an index subtype, and, when constrained, an index
 /// range. The index subtype is a discrete subtype: an integer subtype,
@@ -346,6 +412,12 @@ vhdl_integer_typet vhdl_integer_type();
 vhdl_integer_typet vhdl_integer_type(const vhdl_ranget &);
 vhdl_integer_typet vhdl_natural_type();
 vhdl_integer_typet vhdl_positive_type();
+/// the predefined floating-point type real (IEEE 1076-2008 16.3)
+vhdl_real_typet vhdl_real_type();
+/// the IEEE 754 format of real: double precision
+ieee_float_spect vhdl_real_spec();
+/// the largest finite value of real, real'high; real'low is its negation
+ieee_floatt vhdl_real_high();
 /// bit_vector, std_logic_vector, std_ulogic_vector, unsigned, signed
 vhdl_array_typet vhdl_unconstrained_array_type(irep_idt name);
 /// one of the above, constrained to the given range
@@ -365,6 +437,8 @@ bool is_unconstrained_array(const typet &);
 bool is_vhdl_numeric_vector_type(const typet &);
 /// true for integer, its subtypes, and user-defined integer types
 bool is_vhdl_integer_type(const typet &);
+/// true for real, its subtypes, and user-defined floating-point types
+bool is_vhdl_real_type(const typet &);
 /// true for the types of literals whose type depends on the context:
 /// the universal types, aggregates, and overloaded enumeration literals
 bool is_vhdl_universal_type(const typet &);
@@ -398,6 +472,20 @@ std::string vhdl_value_to_string(const mp_integer &, const typet &);
 /// a constant of a VHDL integer type; the value is kept in decimal
 constant_exprt vhdl_integer_constant(const mp_integer &, const typet &);
 mp_integer vhdl_integer_value(const constant_exprt &);
+
+/// A constant of a VHDL floating-point type. The value is kept as the
+/// shortest decimal string that reads back as the same double precision
+/// number, e.g. 3.14159 or 1.0e300, so that the representation is
+/// exact and readable.
+constant_exprt vhdl_real_constant(const ieee_floatt &, const typet &);
+ieee_floatt vhdl_real_value(const constant_exprt &);
+/// the decimal string of a double precision value, as above
+std::string vhdl_real_to_string(const ieee_floatt &);
+/// IEEE 1076-2008 15.5.2: the value of a decimal real literal, e.g.
+/// 1_000.5E-3, rounded to the nearest double precision number (ties to
+/// even); nothing if the literal is malformed. The result is infinite
+/// if the value is outside of the range of real.
+std::optional<ieee_floatt> vhdl_real_literal_value(const std::string &);
 
 /// IEEE 1076-2008 6.3: a subtype indication, i.e., a type mark with an
 /// optional range constraint (e.g. integer range 0 to 7) or index

@@ -187,6 +187,84 @@ SCENARIO("VHDL types")
     REQUIRE(d_range.direction == vhdl_directiont::DOWNTO);
   }
 
+  GIVEN("The floating-point type real (IEEE 1076-2008 5.2.5)")
+  {
+    auto real = vhdl_real_type();
+    REQUIRE(real.id() == ID_vhdl_real);
+    REQUIRE(is_vhdl_real_type(real));
+    REQUIRE(!is_vhdl_integer_type(real));
+    REQUIRE(real.name() == "real");
+    REQUIRE(real.base_name() == "real");
+    REQUIRE(!real.has_range());
+    REQUIRE(vhdl_type_to_string(real) == "real");
+    REQUIRE(vhdl_base_type(real) == real);
+
+    // the literals are rounded to the nearest double, ties to even
+    auto pi = vhdl_real_literal_value("3.14159");
+    REQUIRE(pi.has_value());
+    REQUIRE(pi->spec == vhdl_real_spec());
+    REQUIRE(pi->to_double() == 3.14159);
+    REQUIRE(vhdl_real_literal_value("1_000.5E-3")->to_double() == 1.0005);
+    REQUIRE(vhdl_real_literal_value("6.02E+23")->to_double() == 6.02e23);
+    REQUIRE(vhdl_real_literal_value("-2.5")->to_double() == -2.5);
+    REQUIRE(vhdl_real_literal_value("1.0E400")->is_infinity());
+    REQUIRE(!vhdl_real_literal_value("1.").has_value());
+    REQUIRE(!vhdl_real_literal_value("abc").has_value());
+
+    // constants keep the shortest decimal that reads back exactly
+    auto c = vhdl_real_constant(*pi, real);
+    REQUIRE(c.get_value() == "3.14159");
+    REQUIRE(vhdl_real_value(c) == *pi);
+    ieee_floatt thousand{vhdl_real_spec(), ieee_floatt::ROUND_TO_EVEN, 1000};
+    REQUIRE(vhdl_real_to_string(thousand) == "1000.0");
+    REQUIRE(
+      vhdl_real_to_string(*vhdl_real_literal_value("1.0e300")) == "1.0e+300");
+    REQUIRE(vhdl_real_to_string(*vhdl_real_literal_value("0.1")) == "0.1");
+    REQUIRE(vhdl_real_to_string(vhdl_real_high()) == "1.7976931348623157e+308");
+
+    // a subtype with a range constraint
+    vhdl_real_ranget unit{
+      *vhdl_real_literal_value("0.0"),
+      *vhdl_real_literal_value("1.0"),
+      vhdl_directiont::TO};
+    REQUIRE(!unit.is_null());
+    REQUIRE(unit.contains(*vhdl_real_literal_value("0.5")));
+    REQUIRE(unit.contains(*vhdl_real_literal_value("1.0")));
+    REQUIRE(!unit.contains(*vhdl_real_literal_value("1.5")));
+    REQUIRE(!unit.contains(*vhdl_real_literal_value("-0.5")));
+    REQUIRE(unit.to_string() == "0.0 to 1.0");
+
+    auto unit_interval = real;
+    unit_interval.set_name("unit_interval");
+    unit_interval.set_range(unit);
+    REQUIRE(unit_interval.has_range());
+    REQUIRE(unit_interval.range().low() == unit.low());
+    REQUIRE(unit_interval.range().high() == unit.high());
+    REQUIRE(
+      vhdl_type_to_string(unit_interval) == "unit_interval range 0.0 to 1.0");
+    REQUIRE(vhdl_types_compatible(unit_interval, real));
+    REQUIRE(vhdl_base_type(unit_interval) == real);
+    REQUIRE(!unit_interval.unconstrained().has_range());
+
+    // a downto range, and a null range
+    vhdl_real_ranget reversed{
+      *vhdl_real_literal_value("1.0"),
+      *vhdl_real_literal_value("0.0"),
+      vhdl_directiont::DOWNTO};
+    REQUIRE(!reversed.is_null());
+    REQUIRE(reversed.low() == unit.low());
+    vhdl_real_ranget null_range{
+      *vhdl_real_literal_value("1.0"),
+      *vhdl_real_literal_value("0.0"),
+      vhdl_directiont::TO};
+    REQUIRE(null_range.is_null());
+
+    // a user-defined floating-point type is a distinct type
+    vhdl_real_typet voltage{"voltage", reversed};
+    REQUIRE(voltage.base_name() == "voltage");
+    REQUIRE(!vhdl_types_compatible(voltage, real));
+  }
+
   GIVEN("A user-defined array and a record type")
   {
     vhdl_array_typet mem{

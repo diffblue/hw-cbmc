@@ -28,8 +28,19 @@ vhdl_typecheckt::constant_value(const exprt &expr) const
     return vhdl_integer_value(to_constant_expr(expr));
   else if(id == ID_typecast)
   {
+    auto &op = to_typecast_expr(expr).op();
+
+    if(is_vhdl_real_type(op.type()))
+    {
+      // IEEE 1076-2008 9.3.6: real to integer, rounded to the nearest
+      auto value = constant_real_value(op);
+      if(!value.has_value())
+        return {};
+      return real_to_integer(*value);
+    }
+
     // between integer subtypes
-    return constant_value(to_typecast_expr(expr).op());
+    return constant_value(op);
   }
   else if(id == ID_vhdl_pos)
   {
@@ -86,6 +97,105 @@ vhdl_typecheckt::constant_value(const exprt &expr) const
   }
   else
     return {};
+}
+
+/// The value of a type checked real expression, if it is static
+/// (IEEE 1076-2008 9.4.2). The arithmetic is IEEE 754 double precision,
+/// rounded to nearest, ties to even, as in the lowering.
+std::optional<ieee_floatt>
+vhdl_typecheckt::constant_real_value(const exprt &expr) const
+{
+  if(!is_vhdl_real_type(expr.type()))
+    return {};
+
+  auto id = expr.id();
+
+  if(id == ID_constant)
+    return vhdl_real_value(to_constant_expr(expr));
+  else if(id == ID_typecast)
+  {
+    auto &op = to_typecast_expr(expr).op();
+
+    if(is_vhdl_integer_type(op.type()))
+    {
+      // IEEE 1076-2008 9.3.6: integer to real
+      auto value = constant_value(op);
+      if(!value.has_value())
+        return {};
+      return ieee_floatt{vhdl_real_spec(), ieee_floatt::ROUND_TO_EVEN, *value};
+    }
+
+    // between real subtypes
+    return constant_real_value(op);
+  }
+  else if(id == ID_unary_minus || id == ID_abs)
+  {
+    auto op = constant_real_value(to_unary_expr(expr).op());
+    if(!op.has_value())
+      return {};
+    if(id == ID_unary_minus)
+      op->negate();
+    else if(op->is_negative())
+      op->negate();
+    return op;
+  }
+  else if(id == ID_plus || id == ID_minus || id == ID_mult || id == ID_div)
+  {
+    auto &binary = to_binary_expr(expr);
+    auto lhs = constant_real_value(binary.lhs());
+    auto rhs = constant_real_value(binary.rhs());
+    if(!lhs.has_value() || !rhs.has_value())
+      return {};
+
+    if(id == ID_plus)
+      *lhs += *rhs;
+    else if(id == ID_minus)
+      *lhs -= *rhs;
+    else if(id == ID_mult)
+      *lhs *= *rhs;
+    else
+    {
+      if(rhs->is_zero())
+        return {}; // division by zero is a run-time error
+      *lhs /= *rhs;
+    }
+
+    return lhs;
+  }
+  else
+    return {};
+}
+
+/// IEEE 1076-2008 9.3.6: the conversion of a floating-point value to
+/// an integer type rounds to the nearest integer; when the value is
+/// exactly halfway between two integers, the LRM permits rounding up
+/// or down. We round away from zero, so integer(2.5) is 3 and
+/// integer(-2.5) is -3.
+mp_integer vhdl_typecheckt::real_to_integer(const ieee_floatt &value)
+{
+  ieee_floatt rounded{value, ieee_floatt::ROUND_TO_AWAY};
+  return rounded.round_to_integral().to_integer();
+}
+
+/// IEEE 1076-2008 9.4.2: a static real expression over literals and
+/// constants, of the given floating-point type
+ieee_floatt
+vhdl_typecheckt::typecheck_static_real(const exprt &expr, const typet &type)
+{
+  PRECONDITION(is_vhdl_real_type(type));
+  auto typed = convert_to(typecheck_expr(expr), type);
+
+  auto value = constant_real_value(typed);
+
+  if(!value.has_value())
+    throw errort{}.with_location(expr.source_location())
+      << "expected a static expression";
+
+  if(value->is_NaN() || value->is_infinity())
+    throw errort{}.with_location(expr.source_location())
+      << "the value of the expression is outside of the range of real";
+
+  return *value;
 }
 
 /// IEEE 1076-2008 9.4.2: a static expression over literals and constants
@@ -257,6 +367,34 @@ vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
   return discrete_range.range;
 }
 
+/// true if the left bound of a range is a real literal or expression,
+/// which makes a range of a floating-point type (IEEE 1076-2008 5.2.5)
+bool vhdl_typecheckt::range_is_real(const exprt &range)
+{
+  if(range.id() != ID_range)
+    return false;
+
+  auto left = typecheck_expr(to_vhdl_range_expr(range).left());
+  return left.type().id() == ID_real || is_vhdl_real_type(left.type());
+}
+
+/// IEEE 1076-2008 5.2.5, 5.2.1: a range with real bounds, e.g., 0.0 to
+/// 1.0; the bounds are of the given floating-point type
+vhdl_real_ranget
+vhdl_typecheckt::typecheck_real_range(const exprt &range, const typet &type)
+{
+  if(range.id() != ID_range)
+    throw errort{}.with_location(range.source_location())
+      << "expected a range with real bounds";
+
+  auto &range_expr = to_vhdl_range_expr(range);
+  vhdl_real_ranget result{
+    typecheck_static_real(range_expr.left(), type),
+    typecheck_static_real(range_expr.right(), type),
+    to_vhdl_direction(range_expr.direction())};
+  return result;
+}
+
 /// The name of a type, possibly a selected name such as
 /// ieee.std_logic_1164.std_logic; only the last component is used.
 typet vhdl_typecheckt::typecheck_type_mark(const exprt &name)
@@ -315,6 +453,19 @@ typet vhdl_typecheckt::typecheck_subtype_indication(const typet &type)
 
   if(range_constraint.is_not_nil())
   {
+    if(is_vhdl_real_type(base))
+    {
+      // e.g., real range 0.0 to 1.0
+      auto &base_type = to_vhdl_real_type(base);
+      // IEEE 1076-2008 5.2.1: the bounds are of the base subtype, which
+      // is checked for static bounds by the conversion
+      auto range = typecheck_real_range(range_constraint, base);
+
+      auto result = base_type;
+      result.set_range(range);
+      return std::move(result);
+    }
+
     // IEEE 1076-2008 5.2.1: e.g., integer range 0 to 7, or
     // character range 'a' to 'z'; the bounds are of the base type
     if(!is_vhdl_integer_type(base) && base.id() != ID_vhdl_enumeration)
@@ -423,8 +574,18 @@ typet vhdl_typecheckt::typecheck_type(const typet &type)
   }
   else if(type.id() == ID_range)
   {
-    // an integer type
     auto &definition = static_cast<const vhdl_integer_type_definitiont &>(type);
+
+    if(range_is_real(definition.range()))
+    {
+      // IEEE 1076-2008 5.2.5: a floating-point type definition
+      auto range = typecheck_real_range(definition.range(), vhdl_real_type());
+      vhdl_real_typet result{irep_idt{}, range};
+      result.add_source_location() = type.source_location();
+      return std::move(result);
+    }
+
+    // an integer type
     auto range = typecheck_range(definition.range());
     vhdl_integer_typet result{irep_idt{}, range};
     result.add_source_location() = type.source_location();
@@ -543,6 +704,16 @@ exprt vhdl_typecheckt::default_value(const typet &type)
   else if(type.id() == ID_vhdl_integer)
   {
     return vhdl_integer_constant(to_vhdl_integer_type(type).range().left, type);
+  }
+  else if(type.id() == ID_vhdl_real)
+  {
+    // real'left is the most negative value
+    auto &real_type = to_vhdl_real_type(type);
+    if(real_type.has_range())
+      return vhdl_real_constant(real_type.range().left, type);
+    auto low = vhdl_real_high();
+    low.negate();
+    return vhdl_real_constant(low, type);
   }
   else if(type.id() == ID_vhdl_array)
   {
