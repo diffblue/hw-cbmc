@@ -338,6 +338,18 @@ ltl_sva_to_stringt::rec(const exprt &expr, modet mode)
     PRECONDITION(mode == SEQUENCE);
     return infix("&&", expr, mode);
   }
+  else if(expr.id() == ID_sva_sequence_throughout)
+  {
+    // lowered to intersect
+    PRECONDITION(mode == SEQUENCE);
+    return rec(to_sva_sequence_throughout_expr(expr).lower(), mode);
+  }
+  else if(expr.id() == ID_sva_sequence_within)
+  {
+    // lowered to intersect
+    PRECONDITION(mode == SEQUENCE);
+    return rec(to_sva_sequence_within_expr(expr).lower(), mode);
+  }
   else if(expr.id() == ID_sva_boolean)
   {
     // can be sequence or property

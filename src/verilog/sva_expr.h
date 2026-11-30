@@ -1936,6 +1936,10 @@ public:
         verilog_sva_sequence_typet{})
   {
   }
+
+  /// 1800-2017 16.9.10:
+  /// seq1 within seq2 ---> (1[*0:$] ##1 seq1 ##1 1[*0:$]) intersect seq2
+  exprt lower() const;
 };
 
 static inline const sva_sequence_within_exprt &
@@ -1971,6 +1975,10 @@ public:
   {
     return op1();
   }
+
+  /// 1800-2017 16.9.9:
+  /// exp throughout seq ---> (exp[*0:$]) intersect seq
+  exprt lower() const;
 };
 
 static inline const sva_sequence_throughout_exprt &

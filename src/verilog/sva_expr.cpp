@@ -159,3 +159,27 @@ exprt sva_sequence_repetition_star_exprt::lower() const
     return result;
   }
 }
+
+exprt sva_sequence_throughout_exprt::lower() const
+{
+  // 1800-2017 16.9.9: exp throughout seq is (exp[*0:$]) intersect seq
+  auto repetition = sva_sequence_repetition_star_exprt{
+    sva_boolean_exprt{lhs(), verilog_sva_sequence_typet{}}};
+
+  return sva_sequence_intersect_exprt{std::move(repetition), sequence()};
+}
+
+exprt sva_sequence_within_exprt::lower() const
+{
+  // 1800-2017 16.9.10: seq1 within seq2 is
+  // (1[*0:$] ##1 seq1 ##1 1[*0:$]) intersect seq2
+  auto any = sva_sequence_repetition_star_exprt{
+    sva_boolean_exprt{true_exprt{}, verilog_sva_sequence_typet{}}};
+
+  auto padded = sva_cycle_delay_exprt{
+    sva_cycle_delay_exprt{any, from_integer(1, integer_typet{}), lhs()},
+    from_integer(1, integer_typet{}),
+    any};
+
+  return sva_sequence_intersect_exprt{std::move(padded), rhs()};
+}
