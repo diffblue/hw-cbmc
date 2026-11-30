@@ -513,6 +513,9 @@ expr2verilogt::convert_sva_case(const sva_case_exprt &src)
 
   for(auto &case_item : src.case_items())
   {
+    if(case_item.is_default())
+      cases += "default";
+
     bool first = true;
     for(auto &pattern : case_item.patterns())
     {

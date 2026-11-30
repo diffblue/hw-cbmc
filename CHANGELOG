@@ -28,6 +28,8 @@
   interface port
 * SystemVerilog: elements of arrays of interface instances and blocks of
   generate loops can be selected with an expression over a genvar
+* SVA: property case with a default item no longer crashes, and the
+  default applies when no pattern matches, irrespective of its position
 
 # EBMC 6.2
 

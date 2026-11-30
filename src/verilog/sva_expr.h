@@ -1512,6 +1512,12 @@ public:
   class case_itemt : public binary_exprt
   {
   public:
+    /// true if this is the 'default' item, which has no patterns
+    bool is_default() const
+    {
+      return op0().id() == ID_default;
+    }
+
     const exprt::operandst &patterns() const
     {
       return op0().operands();
