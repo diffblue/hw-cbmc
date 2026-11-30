@@ -62,6 +62,8 @@ host.
 - `platforms.sh`: the cell libraries of the ground-truth flow.
 - `gt_flow.sh`: synthesizes, times and measures the power of one design;
   runs in the container.
+- `hold_power.tcl`: the OpenSTA runs with every register holding its
+  value, from which `gt_flow.sh` takes the clock energy.
 - `run_gt.sh`: runs `gt_flow.sh` over a manifest, in parallel, in one
   container.
 - `netlist_counts.py`: AIG statistics of the calibration designs.
