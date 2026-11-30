@@ -10,6 +10,8 @@ strong3.sv
 ^\[main\.p6\] always strong\(##\[1:\$\] \(main\.x == 3 \[\*5\]\)\): PROVED up to bound 10$
 ^\[main\.p7\] always strong\(##\[1:\$\] \(main\.x == 3 \[\*5\]\) ##1 main\.x == 2\): REFUTED$
 ^\[main\.p8\] always \(weak\(##\[1:\$\] main\.x == 10\) and \(s_eventually main\.x == 3\)\): PROVED up to bound 10$
+^\[main\.p9\] always not weak\(##\[1:\$\] main\.x == 10\): REFUTED$
+^\[main\.p10\] always not strong\(##\[1:\$\] main\.x == 10\): PROVED up to bound 10$
 ^EXIT=10$
 ^SIGNAL=0$
 --
