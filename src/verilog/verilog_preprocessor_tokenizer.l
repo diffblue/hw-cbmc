@@ -40,6 +40,10 @@ EOL		\r?\n
 <INITIAL>"/*"           { BEGIN MLCOMMENT; /* multi-line comment */ }
 <INITIAL>{String}	{ return tokent::STRING_LITERAL; }
 <INITIAL>{Identifier}	{ return tokent::IDENTIFIER; }
+<INITIAL>"&&"		{ return tokent::AMPERSAND_AMPERSAND; }
+<INITIAL>"||"		{ return tokent::VERTICAL_BAR_VERTICAL_BAR; }
+<INITIAL>"->"		{ return tokent::MINUS_GREATER; }
+<INITIAL>"<->"		{ return tokent::LESS_MINUS_GREATER; }
 <INITIAL>{EOL}		{ return '\n'; /* CRLF or LF */ }
 <INITIAL>.		{ return yytext[0]; /* anything else */ }
 <SLCOMMENT>{EOL}	{ BEGIN INITIAL; return '\n'; }

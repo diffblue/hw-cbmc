@@ -18,6 +18,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 
 /*******************************************************************\
 
@@ -311,6 +312,127 @@ void verilog_preprocessort::preprocessor()
 
   if(error_found)
     throw 0;
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::parse_ifdef_condition
+
+  Inputs:
+
+ Outputs: The value of the condition
+
+ Purpose: Parses and evaluates the condition of `ifdef, `ifndef and
+          `elsif. This is an identifier, which is true when a macro
+          of that name is defined. 1800-2023 22.6 also allows Boolean
+          expressions over such identifiers, with the operators
+          !, &&, ||, -> and <->, and parentheses. Precedence, from
+          high to low: !, &&, ||, then -> and <-> (right-associative).
+
+\*******************************************************************/
+
+bool verilog_preprocessort::parse_ifdef_condition(const std::string &directive)
+{
+  auto &t = tokenizer();
+
+  auto error = [&directive]()
+  {
+    return verilog_preprocessor_errort()
+           << "expecting an identifier or expression after " << directive;
+  };
+
+  // consumes the next non-whitespace token if it has the given kind
+  auto accept = [&t](int kind)
+  {
+    t.skip_ws();
+    if(static_cast<int>(t.peek().kind) == kind)
+    {
+      t.next_token();
+      return true;
+    }
+    return false;
+  };
+
+  std::function<bool()> parse_implication;
+
+  std::function<bool()> parse_primary = [&]() -> bool
+  {
+    if(accept('!'))
+      return !parse_primary();
+
+    if(accept('('))
+    {
+      bool value = parse_implication();
+      if(!accept(')'))
+        throw error();
+      return value;
+    }
+
+    if(!t.peek().is_identifier())
+      throw error();
+
+    const std::string identifier = t.next_token().text;
+    return defines.find(identifier) != defines.end();
+  };
+
+  std::function<bool()> parse_and = [&]() -> bool
+  {
+    bool value = parse_primary();
+    while(accept(tokent::AMPERSAND_AMPERSAND))
+    {
+      const bool rhs = parse_primary();
+      value = value && rhs;
+    }
+    return value;
+  };
+
+  std::function<bool()> parse_or = [&]() -> bool
+  {
+    bool value = parse_and();
+    while(accept(tokent::VERTICAL_BAR_VERTICAL_BAR))
+    {
+      const bool rhs = parse_and();
+      value = value || rhs;
+    }
+    return value;
+  };
+
+  parse_implication = [&]() -> bool
+  {
+    const bool lhs = parse_or();
+
+    if(accept(tokent::MINUS_GREATER))
+    {
+      const bool rhs = parse_implication();
+      return !lhs || rhs;
+    }
+    else if(accept(tokent::LESS_MINUS_GREATER))
+    {
+      const bool rhs = parse_implication();
+      return lhs == rhs;
+    }
+    else
+      return lhs;
+  };
+
+  t.skip_ws();
+
+  // A plain identifier, or an expression in parentheses.
+  if(t.peek() == '(')
+  {
+    // Accepted in any SystemVerilog file, not only 1800-2023, since
+    // .sv files default to an older SystemVerilog standard.
+    if(standard < verilog_standardt::SV2005)
+      throw verilog_preprocessor_errort()
+        << "Boolean expressions in " << directive
+        << " require SystemVerilog 2023";
+
+    return parse_primary();
+  }
+  else if(t.peek().is_identifier())
+    return defines.find(t.next_token().text) != defines.end();
+  else
+    throw error();
 }
 
 /*******************************************************************\
@@ -841,17 +963,7 @@ void verilog_preprocessort::directive()
   {
     bool ifdef = text == "ifdef";
 
-    // skip whitespace
-    tokenizer().skip_ws();
-
-    // we expect an identifier
-    const auto identifier_token = tokenizer().next_token();
-
-    if(!identifier_token.is_identifier())
-      throw verilog_preprocessor_errort()
-        << "expecting an identifier after ifdef";
-
-    auto &identifier = identifier_token.text;
+    const bool defined = parse_ifdef_condition("ifdef");
 
     // Only skip trailing whitespace, not the rest of the line: any further
     // tokens (in particular a nested `ifdef/`endif on the same line) must
@@ -859,8 +971,6 @@ void verilog_preprocessort::directive()
     // directives and, inside a FALSE region, silently swallow the remainder
     // of the file.
     tokenizer().skip_ws();
-
-    bool defined = defines.find(identifier) != defines.end();
 
     conditionalt conditional;
 
@@ -898,23 +1008,11 @@ void verilog_preprocessort::directive()
     if(conditionals.empty())
       throw verilog_preprocessor_errort() << "`elsif without `ifdef/`ifndef";
 
-    // skip whitespace
-    tokenizer().skip_ws();
-
-    // we expect an identifier
-    const auto identifier_token = tokenizer().next_token();
-
-    if(!identifier_token.is_identifier())
-      throw verilog_preprocessor_errort()
-        << "expecting an identifier after `elsif";
-
-    auto &identifier = identifier_token.text;
+    const bool defined = parse_ifdef_condition("`elsif");
 
     // Only skip trailing whitespace; inline directives on the same line
     // must still be processed.
     tokenizer().skip_ws();
-
-    bool defined = defines.find(identifier) != defines.end();
 
     conditionalt &conditional = conditionals.back();
 

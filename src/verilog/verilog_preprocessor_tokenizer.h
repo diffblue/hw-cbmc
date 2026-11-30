@@ -40,7 +40,12 @@ public:
       END_OF_FILE = 0, // defined by flex
       NONE = 256,
       IDENTIFIER,
-      STRING_LITERAL
+      STRING_LITERAL,
+      // the Boolean connectives of `ifdef conditions (1800-2023 22.6)
+      AMPERSAND_AMPERSAND,       // &&
+      VERTICAL_BAR_VERTICAL_BAR, // ||
+      MINUS_GREATER,             // ->
+      LESS_MINUS_GREATER         // <->
     };
     kindt kind = NONE;
     std::string text;
