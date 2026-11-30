@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 followed-by6.sv
 --bound 10
 ^\[main\.p0\] always \(\(##\[1:\$\] main\.x == 3\) #-# main\.x == 3\): PROVED up to bound 10$
@@ -7,13 +7,3 @@ followed-by6.sv
 ^SIGNAL=0$
 --
 ^warning: ignoring
---
-Both properties hold, but are REFUTED with a counterexample of 11 states,
-i.e., at the last timeframe of the unwinding.  The followed-by branch of
-property_obligations_rec (src/trans-word-level/property.cpp) drops the
-pending matches of the antecedent.  At the last timeframe every match of
-##[1:$] x == 3 is pending, since the delay cannot complete within the
-bound, so no disjunct is left and the followed-by evaluates to false.  A
-pending antecedent is inconclusive and must not refute the property; the
-same situation in the sequence-property branch yields a pending match,
-which is vacuously true for an assertion.
