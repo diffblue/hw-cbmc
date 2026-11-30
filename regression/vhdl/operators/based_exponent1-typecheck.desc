@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 based_exponent1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ based_exponent1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-Exponents on based literals are not supported.
