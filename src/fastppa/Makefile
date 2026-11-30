@@ -4,6 +4,7 @@ SRC = \
       main.cpp \
       fastppa_estimator.cpp \
       fastppa_frontend.cpp \
+      fastppa_netlist.cpp \
       fastppa_parse_options.cpp \
       #empty line
 

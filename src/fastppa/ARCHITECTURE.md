@@ -61,8 +61,8 @@ registers (the cone of influence), each once:
   path is the latest arrival at an output or register input. The path to
   each endpoint is traced back for the report.
 
-The `--netlist` estimator (`fastppa_estimator.cpp`)
----------------------------------------------------
+The `--netlist` estimator (`fastppa_netlist.cpp`, `fastppa_estimator.cpp`)
+--------------------------------------------------------------------------
 
 The transition system is bit-blasted into an AIG. The AND gates and
 latches in the cone of influence of the outputs are counted. Division and
