@@ -338,6 +338,17 @@ void vhdl_typecheckt::typecheck_object_declaration(
 
   exprt init_value;
 
+  if(init.is_nil() && decl.id() == ID_constant)
+    throw errort{}.with_location(source_location)
+      << "constant declaration requires a value";
+
+  // IEEE 1076-2008 6.4.2.3, 6.4.2.4: the subtype indication of a signal
+  // or variable declaration denotes a constrained subtype; unlike for
+  // constants, the initial value does not supply the constraint
+  if(decl.id() != ID_constant && is_unconstrained_array(type))
+    throw errort{}.with_location(source_location)
+      << "type `" << vhdl_type_to_string(type) << "' requires a constraint";
+
   if(init.is_not_nil())
   {
     init_value = convert_to(typecheck_expr(init), type);
@@ -347,17 +358,7 @@ void vhdl_typecheckt::typecheck_object_declaration(
     if(is_unconstrained_array(type))
       type = init_value.type();
   }
-  else if(decl.id() == ID_constant)
-    throw errort{}.with_location(source_location)
-      << "constant declaration requires a value";
-
-  // IEEE 1076-2008 6.4.2.3: signals and variables require a constrained
-  // subtype
-  if(is_unconstrained_array(type))
-    throw errort{}.with_location(source_location)
-      << "type `" << vhdl_type_to_string(type) << "' requires a constraint";
-
-  if(init.is_nil())
+  else
     init_value = default_value(type);
 
   for(auto &declarator_irep : decl.declarators())
