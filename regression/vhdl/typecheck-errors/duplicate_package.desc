@@ -1,0 +1,9 @@
+CORE
+duplicate_package.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file duplicate_package\.vhd line 5 column \d+: package `pk' is already declared$
+^CONVERSION ERROR$
+--
+^warning: ignoring

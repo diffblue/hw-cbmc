@@ -1,0 +1,9 @@
+CORE
+architecture_of_unknown_entity.vhd
+--show-symbol-table --top architecture_of_unknown_entity
+^EXIT=2$
+^SIGNAL=0$
+^file architecture_of_unknown_entity\.vhd line 8 column \d+: entity `nonexistent' is not declared$
+^CONVERSION ERROR$
+--
+^warning: ignoring

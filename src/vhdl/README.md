@@ -75,16 +75,33 @@ irep ids are prefixed `vhdl_` and declared in `src/hw_cbmc_irep_ids.h`.
 `vhdl_typecheckt` (`vhdl_typecheck_class.h`, implemented in
 `vhdl_typecheck.cpp` for declarations and statements,
 `vhdl_typecheck_expr.cpp` for expressions and `vhdl_typecheck_type.cpp`
-for types) checks the entity and architecture of the top-level entity,
-and the packages of the design file.
+for types) checks the packages of the design file, and the entity and
+architecture of the top-level entity.
+
+The design units are analysed in file order (IEEE 1076-2008 13.1): an
+architecture requires its entity, a package body its package, and the
+primary units of the library `work` have distinct names. Each design
+unit has its own context clause; the library clauses and use clauses of
+an entity also apply in its architectures. The libraries `std` and
+`work` are implicit (13.2), `ieee` requires a library clause. The
+declarations of a package are visible only through a use clause
+(`use work.pk.all`, or `use work.pk.item` for one item, with the
+literals of an enumeration type) or a selected name (`work.pk.item`,
+`pk.item`, `ieee.std_logic_1164.std_logic`; 12.4, 8.3). The packages
+`std_logic_1164`, `numeric_std` and `std_logic_arith` of `ieee` are
+built in; their types are declared when the package is used, and their
+operators and functions are provided by the type checker, gated on the
+use clauses. Homographs made potentially visible from two different
+packages hide each other, as in 12.4.
 
 Scoping follows IEEE 1076-2008 12.3: each declarative region (the
-predefined types, the packages, the entity, the architecture, each
-process and block) is a map from lower-case names to declarations.
-A declaration hides a homograph in an outer region, whatever its kind;
-a second declaration in the same region is an error. Enumeration
-literals may be overloaded; the type of an overloaded literal is
-determined by the context. Statement labels are declarations.
+predefined types, the declarations made visible by the use clauses, the
+entity, the architecture, each process and block) is a map from
+lower-case names to declarations. A declaration hides a homograph in an
+outer region, whatever its kind; a second declaration in the same
+region is an error. Enumeration literals may be overloaded; the type of
+an overloaded literal is determined by the context. Statement labels
+are declarations.
 
 Objects become symbols named `vhdl::<entity>.<name>`, and
 `vhdl::<entity>.<process>.<name>` for process variables, which are
