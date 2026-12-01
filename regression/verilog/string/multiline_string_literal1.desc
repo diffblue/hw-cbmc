@@ -1,6 +1,6 @@
 KNOWNBUG
 multiline_string_literal1.sv
-
+--1800-2023
 ^\[main\.p0\] always .*: PROVED .*$
 ^\[main\.p1\] always .*: PROVED .*$
 ^EXIT=0$

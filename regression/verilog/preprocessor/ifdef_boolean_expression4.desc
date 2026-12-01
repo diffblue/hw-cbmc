@@ -1,7 +1,7 @@
 CORE
 ifdef_boolean_expression4.v
 
-^file ifdef_boolean_expression4\.v line 3: Boolean expressions in ifdef require SystemVerilog 2023$
+^file ifdef_boolean_expression4\.v line 3: a Boolean expression in ifdef requires 1800-2023 or higher$
 ^EXIT=1$
 ^SIGNAL=0$
 --

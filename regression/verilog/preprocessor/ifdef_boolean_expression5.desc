@@ -1,0 +1,10 @@
+CORE
+ifdef_boolean_expression5.sv
+
+^file ifdef_boolean_expression5\.sv line 3: a Boolean expression in ifdef requires 1800-2023 or higher$
+^EXIT=1$
+^SIGNAL=0$
+--
+--
+.sv files default to 1800-2017; Boolean expressions in `ifdef require
+--1800-2023.
