@@ -1,0 +1,9 @@
+CORE
+read_linkage_port.vhd
+--1076-1987 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file read_linkage_port\.vhd line 9 column \d+: port `a' has mode linkage and cannot be read$
+^CONVERSION ERROR$
+--
+^warning: ignoring

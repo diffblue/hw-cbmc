@@ -3,7 +3,8 @@
 -- element; VHDL-93 and later take them from the index subtype (see
 -- concatenation_bounds1.vhd)
 entity concatenation_bounds87 is
-  port(y : out bit);
+  -- buffer, not out: p7 reads y, which VHDL-87 and -93 forbid for out ports
+  port(y : buffer bit);
 end;
 architecture rtl of concatenation_bounds87 is
   constant a : bit_vector(7 downto 4) := "1100";

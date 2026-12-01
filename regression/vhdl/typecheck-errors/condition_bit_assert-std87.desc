@@ -1,0 +1,9 @@
+CORE
+condition_bit_assert.vhd
+--1076-1987 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file condition_bit_assert\.vhd line 11 column \d+: the condition must be boolean before VHDL-2008, got bit$
+^CONVERSION ERROR$
+--
+^warning: ignoring
