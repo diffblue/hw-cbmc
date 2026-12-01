@@ -15,6 +15,9 @@
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
   where they are relatively inductive
+* netlist conversion no longer reuses stale bits of a wire that is read
+  through a select with a constant index before all its bits are defined,
+  which made the netlist-based engines, e.g., --aig, refute true properties
 
 # EBMC 6.3
 
