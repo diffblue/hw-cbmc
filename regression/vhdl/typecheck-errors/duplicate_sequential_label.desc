@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 duplicate_sequential_label.vhd
 --show-symbol-table
 ^EXIT=2$
@@ -7,5 +7,3 @@ duplicate_sequential_label.vhd
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this; sequential statement labels are not declared.
