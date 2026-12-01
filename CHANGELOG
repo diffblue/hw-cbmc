@@ -41,6 +41,9 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* netlist conversion no longer reuses stale bits of a wire that is read
+  through a select with a constant index before all its bits are defined,
+  which made the netlist-based engines, e.g., --aig, refute true properties
 
 # EBMC 6.4
 
