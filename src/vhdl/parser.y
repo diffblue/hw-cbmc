@@ -4,6 +4,7 @@
 // restricted to the constructs needed for RTL synthesis
 // (IEEE 1076.6-2004).
 
+#include <algorithm>
 #include <cstring>
 #include <iostream>
 
@@ -160,6 +161,138 @@ inline static void set_label(YYSTYPE &statement, YYSTYPE &label)
 {
   to_vhdl_statement(stack(statement))
     .set_label(to_symbol_expr(stack(label)).identifier());
+}
+
+/*******************************************************************\
+
+Function: identifiers_equal
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Basic identifiers are case insensitive (IEEE 1076-2008
+          15.4.2), extended identifiers are not (15.4.3).
+
+\*******************************************************************/
+
+static bool identifiers_equal(const irep_idt &a, const irep_idt &b)
+{
+  std::string a_string = id2string(a), b_string = id2string(b);
+
+  if(
+    (!a_string.empty() && a_string[0] == '\\') ||
+    (!b_string.empty() && b_string[0] == '\\'))
+  {
+    return a_string == b_string;
+  }
+
+  std::transform(a_string.begin(), a_string.end(), a_string.begin(), ::tolower);
+  std::transform(b_string.begin(), b_string.end(), b_string.begin(), ::tolower);
+  return a_string == b_string;
+}
+
+/*******************************************************************\
+
+Function: check_end_name
+
+  Inputs: the name after "end", or nil; the name of the construct, or
+          nil when a statement has no label; what the construct is,
+          e.g. "entity"; and what the name is called, "name" or "label"
+
+ Outputs: true if there is an error, which has been reported
+
+ Purpose: If a simple name or label appears after "end", it shall repeat
+          the name or label of the construct (IEEE 1076-2008 3.2.1,
+          3.3.1, 4.3, 4.7, 4.8, 5.2.4.1, 5.3.3, 6.8, 10.8, 10.9, 10.10,
+          11.3, 11.8).
+
+\*******************************************************************/
+
+static bool check_end_name(
+  const exprt &end_name,
+  const exprt &name,
+  const std::string &construct,
+  const std::string &kind)
+{
+  if(end_name.is_nil())
+    return false;
+
+  if(end_name.id() != ID_symbol)
+  {
+    PARSER.error_at(
+      end_name.source_location(),
+      "the " + kind + " after `end' is not a simple name");
+    return true;
+  }
+
+  auto end_identifier = to_symbol_expr(end_name).get_identifier();
+
+  if(name.is_nil())
+  {
+    bool vowel = std::string("aeiou").find(construct[0]) != std::string::npos;
+    PARSER.error_at(
+      end_name.source_location(),
+      "end " + kind + " `" + id2string(end_identifier) + "' on " +
+        (vowel ? "an " : "a ") + construct + " without a " + kind);
+    return true;
+  }
+
+  auto identifier = to_symbol_expr(name).get_identifier();
+
+  if(!identifiers_equal(end_identifier, identifier))
+  {
+    PARSER.error_at(
+      end_name.source_location(),
+      "end " + kind + " `" + id2string(end_identifier) +
+        "' does not match " + construct + " " + kind + " `" +
+        id2string(identifier) + "'");
+    return true;
+  }
+
+  return false;
+}
+
+/*******************************************************************\
+
+Function: check_end_label
+
+  Inputs: the statement, and its label, or nil when there is none
+
+ Outputs: true if there is an error, which has been reported
+
+ Purpose: Check the label after the "end" of a process, generate, if,
+          case or loop statement, which the statement rule has left in
+          PARSER.end_name, against the label of the statement.
+
+\*******************************************************************/
+
+static bool check_end_label(const exprt &statement, const exprt &label)
+{
+  exprt end_name = std::move(PARSER.end_name);
+  PARSER.end_name = nil_exprt{};
+
+  auto id = statement.id();
+  std::string construct;
+
+  if(id == ID_process)
+    construct = "process";
+  else if(id == ID_generate_for || id == ID_generate_if)
+    construct = "generate statement";
+  else if(id == ID_ifthenelse)
+    construct = "if statement";
+  else if(id == ID_switch_case)
+    construct = "case statement";
+  else if(id == ID_while || id == ID_for)
+    construct = "loop";
+  else
+  {
+    // other statements do not have an end label
+    PRECONDITION(end_name.is_nil());
+    return false;
+  }
+
+  return check_end_name(end_name, label, construct, "label");
 }
 
 /*******************************************************************\
@@ -415,6 +548,8 @@ package_declaration:
          TOK_PACKAGE identifier TOK_IS declarative_part
          TOK_END package_opt name_opt ';'
        {
+         if(check_end_name(stack($7), stack($2), "package", "name"))
+           YYERROR;
          vhdl_parse_treet::itemt &p=PARSER.new_package_item();
          $1.set_location(p);
          p.set_name(stack($2));
@@ -432,6 +567,8 @@ package_body:
          TOK_PACKAGE TOK_BODY identifier TOK_IS declarative_part
          TOK_END package_body_opt name_opt ';'
        {
+         if(check_end_name(stack($8), stack($3), "package body", "name"))
+           YYERROR;
          vhdl_parse_treet::itemt &p=PARSER.new_package_body_item();
          $1.set_location(p);
          p.set_name(stack($3));
@@ -453,6 +590,8 @@ entity_declaration:
          entity_statement_part_opt
          TOK_END entity_opt name_opt ';'
        {
+         if(check_end_name(stack($10), stack($2), "entity", "name"))
+           YYERROR;
          vhdl_parse_treet::itemt &e=PARSER.new_entity_item();
          $1.set_location(e);
          e.set_name(stack($2));
@@ -600,6 +739,8 @@ architecture_body:
          TOK_BEGIN concurrent_statement_list
          TOK_END architecture_opt name_opt ';'
        {
+         if(check_end_name(stack($11), stack($2), "architecture", "name"))
+           YYERROR;
          vhdl_parse_treet::itemt &a=PARSER.new_architecture_item();
          $1.set_location(a);
          a.set_name(stack($2));
@@ -728,6 +869,12 @@ shared_opt:
 type_declaration:
          TOK_TYPE identifier TOK_IS type_definition ';'
        {
+         // IEEE 1076-2008 5.2.4.1, 5.3.3: the name after "end units" or
+         // "end record", left in PARSER.end_name by the type definition
+         exprt end_name = std::move(PARSER.end_name);
+         PARSER.end_name = nil_exprt{};
+         if(check_end_name(end_name, stack($2), "type", "name"))
+           YYERROR;
          init($$, ID_vhdl_type_decl);
          $1.set_location(stack($$));
          stack($$).add(ID_name) = stack($2);
@@ -793,6 +940,9 @@ range_type_definition:
 physical_units_opt:
          /* Empty */
        | TOK_UNITS identifier ';' secondary_units TOK_END TOK_UNITS name_opt
+       {
+         PARSER.end_name = std::move(stack($7));
+       }
        ;
 
 secondary_units:
@@ -885,6 +1035,7 @@ updown:
 record_type_definition:
          TOK_RECORD element_declaration_list TOK_END TOK_RECORD name_opt
        {
+         PARSER.end_name = std::move(stack($5));
          init($$);
          vhdl_record_type_definitiont result;
          result.elements().swap(stack($2).get_sub());
@@ -951,6 +1102,8 @@ component_declaration:
          port_clause_opt
          TOK_END TOK_COMPONENT name_opt ';'
        {
+         if(check_end_name(stack($8), stack($2), "component", "name"))
+           YYERROR;
          init($$, ID_component);
          $1.set_location(stack($$));
          stack($$).add(ID_name) = stack($2);
@@ -1035,6 +1188,14 @@ subprogram_body:
          TOK_BEGIN sequence_of_statements
          TOK_END subprogram_kind_opt designator_opt ';'
        {
+         // IEEE 1076-2008 4.3: the designator after "end" repeats the
+         // designator of the subprogram specification
+         if(check_end_name(
+              stack($8),
+              static_cast<const exprt &>(stack($1).find(ID_name)),
+              stack($1).id() == ID_vhdl_function ? "function" : "procedure",
+              "name"))
+           YYERROR;
          $$=$1;
          stack($$).add(ID_decl).get_sub().swap(stack($3).get_sub());
          stack($$).add(ID_body) = stack($5);
@@ -1043,6 +1204,9 @@ subprogram_body:
 
 designator_opt:
          /* Empty */
+       {
+         init($$, ID_nil);
+       }
        | designator
        ;
 
@@ -1118,11 +1282,16 @@ concurrent_statement_list:
 concurrent_statement:
          identifier ':' concurrent_statement_body
        {
+         if(check_end_label(stack($3), stack($1)))
+           YYERROR;
          $$=$3;
          set_label($$, $1);
        }
        | concurrent_statement_body
        {
+         if(check_end_label(stack($$), nil_exprt{}))
+           YYERROR;
+
          // IEEE 1076-2008 11.7, 11.8: instantiations and generate
          // statements must be labelled
          if(stack($$).id() == ID_inst ||
@@ -1154,6 +1323,7 @@ process_statement:
          TOK_BEGIN sequence_of_statements
          TOK_END postponed_opt TOK_PROCESS name_opt ';'
        {
+         PARSER.end_name = std::move(stack($10));
          init($$);
          irept declarations;
          declarations.get_sub().swap(stack($4).get_sub());
@@ -1426,6 +1596,7 @@ generate_statement:
          generate_statement_body
          TOK_END TOK_GENERATE name_opt ';'
        {
+         PARSER.end_name = std::move(stack($9));
          init($$, ID_generate_for);
          $1.set_location(stack($$));
          stack($$).add(ID_vhdl_loop_variable) = stack($2);
@@ -1436,6 +1607,7 @@ generate_statement:
          generate_statement_body
          TOK_END TOK_GENERATE name_opt ';'
        {
+         PARSER.end_name = std::move(stack($7));
          init($$, ID_generate_if);
          $1.set_location(stack($$));
          mto($$, $2);
@@ -1471,10 +1643,16 @@ sequence_of_statements:
 sequential_statement:
          identifier ':' sequential_statement_body
        {
+         if(check_end_label(stack($3), stack($1)))
+           YYERROR;
          $$=$3;
          set_label($$, $1);
        }
        | sequential_statement_body
+       {
+         if(check_end_label(stack($$), nil_exprt{}))
+           YYERROR;
+       }
        ;
 
 sequential_statement_body:
@@ -1642,6 +1820,8 @@ if_statement:
          elsif_list else_opt
          TOK_END TOK_IF name_opt ';'
        {
+         PARSER.end_name = std::move(stack($9));
+
          // The elsif chain is turned into nested if statements,
          // starting from the innermost else branch.
          exprt else_part = std::move(stack($6));
@@ -1693,6 +1873,7 @@ else_opt:
 case_statement:
          TOK_CASE expr TOK_IS case_statement_alternatives TOK_END TOK_CASE name_opt ';'
        {
+         PARSER.end_name = std::move(stack($7));
          init($$, ID_switch_case);
          $1.set_location(stack($$));
          mto($$, $2);
@@ -1757,6 +1938,7 @@ choice:
 loop_statement:
          TOK_WHILE expr TOK_LOOP sequence_of_statements TOK_END TOK_LOOP name_opt ';'
        {
+         PARSER.end_name = std::move(stack($7));
          init($$, ID_while);
          $1.set_location(stack($$));
          mto2($$, $2, $4);
@@ -1764,6 +1946,7 @@ loop_statement:
        | TOK_FOR identifier TOK_IN discrete_range TOK_LOOP sequence_of_statements
          TOK_END TOK_LOOP name_opt ';'
        {
+         PARSER.end_name = std::move(stack($9));
          init($$, ID_for);
          $1.set_location(stack($$));
          stack($$).add(ID_vhdl_loop_variable) = stack($2);
@@ -1772,6 +1955,7 @@ loop_statement:
        }
        | TOK_LOOP sequence_of_statements TOK_END TOK_LOOP name_opt ';'
        {
+         PARSER.end_name = std::move(stack($5));
          init($$, ID_while);
          $1.set_location(stack($$));
          stack($$).operands().emplace_back(true_exprt{});

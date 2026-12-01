@@ -1,11 +1,8 @@
-KNOWNBUG
+CORE
 end_name_process_unlabelled.vhd
 --show-symbol-table
-^EXIT=2$
+^EXIT=1$
 ^SIGNAL=0$
 ^file end_name_process_unlabelled\.vhd line 11 column \d+: end label `p1' on a process without a label$
-^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The parser currently accepts this; end names are discarded.

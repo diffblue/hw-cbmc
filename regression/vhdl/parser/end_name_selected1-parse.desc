@@ -1,0 +1,8 @@
+CORE
+end_name_selected1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file end_name_selected1\.vhd line 4 column 9: the name after `end' is not a simple name$
+--
+^warning: ignoring
