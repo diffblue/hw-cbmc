@@ -19,6 +19,17 @@ static int isatty(int) { return 0; }
 #define YYSTYPE vhdl_parsert::yystypet
 #define set_loc() PARSER.set_location(yyvhdllval, yyleng)
 
+// yyless(n) keeps the first n characters of the match and returns the
+// others to the input, where they are matched again. YY_USER_ACTION has
+// already advanced the column by the length of the entire match, so
+// the returned characters are taken off the column again.
+#define yyless_column(n) \
+  do \
+  { \
+    PARSER.set_column(PARSER.get_column() - (yyleng - (n))); \
+    yyless(n); \
+  } while(0)
+
 #include "vhdl_parser.h"
 #include "vhdl_y.tab.h"
 
@@ -34,7 +45,7 @@ static int isatty(int) { return 0; }
 
 %%
 
-<INITIAL>.|\n { BEGIN GRAMMAR; yyless(0); }
+<INITIAL>.|\n { BEGIN GRAMMAR; yyless_column(0); }
 
 <GRAMMAR>{
 
@@ -185,7 +196,7 @@ static int isatty(int) { return 0; }
   // (IEEE 1076-2008 15.6).
   if(PARSER.last_token == TOK_IDENTIFIER || PARSER.last_token == ')')
   {
-    yyless(1);
+    yyless_column(1);
     set_loc();
     return '\'';
   }
@@ -209,9 +220,12 @@ static int isatty(int) { return 0; }
 } 
 
 \\ { 
+  // extended identifier, IEEE 1076-2008 15.4.3; the identifier is
+  // kept with its backslashes, which distinguish it from a basic
+  // identifier
   BEGIN(ESCAPED_IDENTIFIER);
   set_loc();
-  PARSER.scanner_buffer.clear();
+  PARSER.scanner_buffer = "\\";
 }
 
 [0-9](_?[0-9])*\.[0-9](_?[0-9])*([eE][+-]?[0-9](_?[0-9])*)? {
@@ -234,8 +248,9 @@ static int isatty(int) { return 0; }
 
 <STRING>{
 \"\" {
-  // escaped double quote
-  PARSER.scanner_buffer+='\\';
+  // a doubled double quote stands for one double quote
+  // in a string literal, IEEE 1076-2008 15.7
+  PARSER.scanner_buffer+='"';
 }
 \" {
   // end of string

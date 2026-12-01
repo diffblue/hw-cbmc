@@ -16,9 +16,9 @@ Author: Daniel Kroening, kroening@kroening.com
 
 irep_idt vhdl_typecheckt::to_lower(irep_idt src)
 {
-  std::string data = id2string(src);
-  std::transform(data.begin(), data.end(), data.begin(), ::tolower);
-  return data;
+  // basic identifiers are case insensitive, extended identifiers
+  // are not (IEEE 1076-2008 15.4.2, 15.4.3)
+  return vhdl_parse_treet::itemt::to_lower(src);
 }
 
 std::optional<vhdl_typecheckt::declarationt>
