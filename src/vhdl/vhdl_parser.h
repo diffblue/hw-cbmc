@@ -140,12 +140,18 @@ public:
     dest.column = get_column() - token_length;
   }
 
+  /// the location of the current token, given its length
+  source_locationt current_token_location(std::size_t token_length)
+  {
+    source_locationt location = source_location();
+    location.set_column(get_column() - token_length);
+    return location;
+  }
+
   /// a syntax error at the current token, with line and column
   void syntax_error(const std::string &message, const std::string &before)
   {
-    source_locationt location = source_location();
-    location.set_column(get_column() - before.size());
-    log.error().source_location = location;
+    log.error().source_location = current_token_location(before.size());
     log.error() << message;
     if(!before.empty())
       log.error() << " before `" << before << "'";

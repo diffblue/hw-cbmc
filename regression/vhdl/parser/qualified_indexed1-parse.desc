@@ -1,0 +1,8 @@
+CORE
+qualified_indexed1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file qualified_indexed1\.vhd line 6 column 25: syntax error before `\('$
+--
+^warning: ignoring

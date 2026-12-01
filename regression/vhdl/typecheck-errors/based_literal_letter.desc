@@ -1,0 +1,9 @@
+CORE
+based_literal_letter.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file based_literal_letter\.vhd line 6 column 8: digit `f' is not valid in base 10$
+^CONVERSION ERROR$
+--
+^warning: ignoring
