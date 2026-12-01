@@ -150,6 +150,7 @@ void vhdl_typecheckt::add_predefined_types()
 
   add_type("boolean", vhdl_boolean_type());
   add_type("bit", vhdl_bit_type());
+  add_type("severity_level", vhdl_severity_level_type());
   add_type("integer", vhdl_integer_type());
   add_type("natural", vhdl_natural_type());
   add_type("positive", vhdl_positive_type());
@@ -165,16 +166,22 @@ void vhdl_typecheckt::add_predefined_types()
        "signed"})
     add_type(name, vhdl_unconstrained_array_type(name));
 
-  // the literals of boolean; those of bit and std_ulogic are
-  // character literals, which are not names
-  for(auto literal : {"false", "true"})
+  // the literals of boolean and severity_level, which may be
+  // overloaded (IEEE 1076-2008 5.2.2.1); those of bit and std_ulogic
+  // are character literals, which are not names
+  auto add_literals = [this](const vhdl_enumeration_typet &type)
   {
-    declarationt declaration;
-    declaration.kind = declarationt::LITERALS;
-    declaration.literals.push_back(
-      constant_exprt{literal, vhdl_boolean_type()});
-    declare(literal, std::move(declaration), source_locationt::nil());
-  }
+    for(auto &element : type.elements())
+    {
+      declarationt declaration;
+      declaration.kind = declarationt::LITERALS;
+      declaration.literals.push_back(constant_exprt{element.id(), type});
+      declare(element.id(), std::move(declaration), source_locationt::nil());
+    }
+  };
+
+  add_literals(vhdl_boolean_type());
+  add_literals(vhdl_severity_level_type());
 }
 
 /// IEEE 1076-2008 12.4: the use clauses in the design file, which
@@ -621,7 +628,13 @@ codet vhdl_typecheckt::typecheck_code(exprt statement)
   else if(statement.id() == ID_skip)
     return code_skipt{};
   else if(statement.id() == ID_vhdl_report)
-    return code_skipt{}; // no effect on the hardware
+  {
+    // IEEE 1076-2008 10.4: no effect on the hardware; the severity
+    // expression is of type severity_level
+    typecheck_severity(
+      static_cast<const exprt &>(statement.find(ID_vhdl_severity)));
+    return code_skipt{};
+  }
   else if(statement.id() == ID_wait)
     throw errort{}.with_location(statement.source_location())
       << "wait statements are not supported";
@@ -665,6 +678,14 @@ exprt vhdl_typecheckt::typecheck_condition(exprt expr)
     return convert_to(std::move(result), vhdl_boolean_type());
 }
 
+/// IEEE 1076-2008 10.3: the expression of a severity clause "shall be
+/// of the predefined type SEVERITY_LEVEL"
+void vhdl_typecheckt::typecheck_severity(const exprt &severity)
+{
+  if(severity.is_not_nil())
+    convert_to(typecheck_expr(severity), vhdl_severity_level_type());
+}
+
 codet vhdl_typecheckt::typecheck_assert(exprt expr)
 {
   auto &assertion = to_vhdl_assert(expr);
@@ -680,7 +701,9 @@ codet vhdl_typecheckt::typecheck_assert(exprt expr)
     throw errort{}.with_location(report.source_location())
       << "only string literals are supported in report clauses";
 
-  // the severity level is ignored
+  // IEEE 1076-2008 10.3: the severity expression is of type
+  // severity_level; the synthesis ignores it
+  typecheck_severity(assertion.severity());
 
   vhdl_code_assertt result{std::move(condition), assertion.label(), report};
   result.add_source_location() = assertion.source_location();

@@ -701,6 +701,12 @@ public:
   {
     return static_cast<const exprt &>(find(ID_vhdl_report));
   }
+
+  /// the severity expression, or nil
+  const exprt &severity() const
+  {
+    return static_cast<const exprt &>(find(ID_vhdl_severity));
+  }
 };
 
 inline const vhdl_assertt &to_vhdl_assert(const exprt &expr)
