@@ -420,12 +420,8 @@ bool verilog_preprocessort::parse_ifdef_condition(const std::string &directive)
   // A plain identifier, or an expression in parentheses.
   if(t.peek() == '(')
   {
-    // Accepted in any SystemVerilog file, not only 1800-2023, since
-    // .sv files default to an older SystemVerilog standard.
-    if(standard < verilog_standardt::SV2005)
-      throw verilog_preprocessor_errort()
-        << "Boolean expressions in " << directive
-        << " require SystemVerilog 2023";
+    require_standard(
+      verilog_standardt::SV2023, "a Boolean expression in " + directive);
 
     return parse_primary();
   }

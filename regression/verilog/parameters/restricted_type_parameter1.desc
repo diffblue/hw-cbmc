@@ -1,6 +1,6 @@
 KNOWNBUG
 restricted_type_parameter1.sv
-
+--1800-2023
 ^\[main\.p0\] always .*: PROVED .*$
 ^EXIT=0$
 ^SIGNAL=0$
