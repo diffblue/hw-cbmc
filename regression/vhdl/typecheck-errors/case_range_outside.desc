@@ -3,7 +3,7 @@ case_range_outside.vhd
 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
-^file case_range_outside\.vhd line 11 column 14: the value 0 is outside of the range 20 to 45 of integer$
+^file case_range_outside\.vhd line 11 column 12: the value 0 is outside of the range 20 to 45 of integer$
 ^CONVERSION ERROR$
 --
 ^warning: ignoring

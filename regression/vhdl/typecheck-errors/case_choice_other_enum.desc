@@ -1,0 +1,9 @@
+CORE
+case_choice_other_enum.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file case_choice_other_enum\.vhd line 16 column \d+: type mismatch: expected colour, got size$
+^CONVERSION ERROR$
+--
+^warning: ignoring
