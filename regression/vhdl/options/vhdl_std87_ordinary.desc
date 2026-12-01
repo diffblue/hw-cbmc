@@ -1,0 +1,12 @@
+CORE
+vhdl_std87_ordinary.vhd
+--1076-1987 --bound 0
+^EXIT=0$
+^SIGNAL=0$
+^\[vhdl_std87_ordinary\.p1\] .* PROVED up to bound 0$
+^\[vhdl_std87_ordinary\.p2\] .* PROVED up to bound 0$
+^\[vhdl_std87_ordinary\.p3\] .* PROVED up to bound 0$
+^\[vhdl_std87_ordinary\.p4\] .* PROVED up to bound 0$
+--
+^warning: ignoring
+^CONVERSION ERROR

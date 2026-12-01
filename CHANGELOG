@@ -8,7 +8,9 @@
   entities, architectures, packages, clocked and combinational processes,
   concurrent signal assignments, and assertions as properties;
   --1076-1987, --1076-1993 and --1076-2008 select the semantics of the
-  constructs that differ between these revisions of IEEE 1076
+  constructs that differ between these revisions of IEEE 1076, and
+  --1076-1987 accepts the VHDL-87 replacement characters % for ", ! for
+  | and : for #
 * AIGER output: latches have the initial value given by the design instead
   of zero, and latches without initial value are uninitialised
 * netlist conversion no longer overflows the stack on long chains of
