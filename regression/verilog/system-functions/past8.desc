@@ -1,0 +1,16 @@
+KNOWNBUG
+past8.sv
+--bound 3
+^\[main\.p0\] \$past\(main\.b\) == 0: PROVED up to bound 3$
+^\[main\.p1\] \$past\(main\.b == 0\): PROVED up to bound 3$
+^\[main\.p2\] !\$past\(main\.b != 0\): PROVED up to bound 3$
+^\[main\.p3\] \$past\(main\.b \+ 1\) == 1: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+When there is no prior clock tick, $past(e) returns the zero value of the
+type of e (verilog_past_exprt::default_value), instead of e evaluated over
+the default sampled values of its variables (1800-2017 16.9.3, 16.5.1).
+Hence $past(b == 0) and $past(b != 0) are both false, and $past(b + 1) is 0.
