@@ -8,6 +8,9 @@
   of zero, and latches without initial value are uninitialised
 * netlist conversion no longer overflows the stack on long chains of
   combinational definitions, e.g., deep AIGs
+* netlist conversion no longer reuses stale bits of a wire that is read
+  through a select with a constant index before all its bits are defined,
+  which made the netlist-based engines, e.g., --aig, refute true properties
 * BMC: followed-by (#-# and #=#) no longer fails when the antecedent may
   match beyond the bound
 * Verilog: command-line options --1800-2023, --1800-2017, --1800-2012,
