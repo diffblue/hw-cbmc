@@ -1,0 +1,9 @@
+CORE
+entity_selected_assignment.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file entity_selected_assignment\.vhd line \d+ column \d+: signal assignment in an entity statement part; entity statements must be passive$
+^CONVERSION ERROR$
+--
+^warning: ignoring
