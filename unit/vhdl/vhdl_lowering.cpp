@@ -252,6 +252,47 @@ SCENARIO("VHDL lowering of expressions")
     REQUIRE(lowered.type() == unsignedbv_typet{5});
   }
 
+  GIVEN("The unary logical operators (IEEE 1076-2008 9.2.2)")
+  {
+    // the reduction of a std_logic_vector is a bit-vector reduction
+    auto lowered_v = vhdl_lowering(v);
+    REQUIRE(
+      vhdl_lowering(unary_exprt{ID_and, v, vhdl_std_logic_type()}) ==
+      reduction_and_exprt{lowered_v});
+    REQUIRE(
+      vhdl_lowering(unary_exprt{ID_or, v, vhdl_std_logic_type()}) ==
+      reduction_or_exprt{lowered_v});
+    REQUIRE(
+      vhdl_lowering(unary_exprt{ID_nand, v, vhdl_std_logic_type()}) ==
+      reduction_nand_exprt{lowered_v});
+    REQUIRE(
+      vhdl_lowering(unary_exprt{ID_nor, v, vhdl_std_logic_type()}) ==
+      reduction_nor_exprt{lowered_v});
+    REQUIRE(
+      vhdl_lowering(unary_exprt{ID_xor, v, vhdl_std_logic_type()}) ==
+      reduction_xor_exprt{lowered_v});
+    REQUIRE(
+      vhdl_lowering(unary_exprt{ID_xnor, v, vhdl_std_logic_type()}) ==
+      reduction_xnor_exprt{lowered_v});
+
+    // an array of boolean is a bit-vector after lowering, too
+    vhdl_array_typet booleans{
+      "boolean_array", vhdl_boolean_type(), {0, 2, vhdl_directiont::TO}};
+    symbol_exprt b{"b", booleans};
+    auto lowered_b = vhdl_lowering(unary_exprt{ID_xor, b, vhdl_boolean_type()});
+    REQUIRE(lowered_b == reduction_xor_exprt{vhdl_lowering(b)});
+    REQUIRE(to_unary_expr(lowered_b).op().type() == unsignedbv_typet{3});
+    REQUIRE(lowered_b.type() == bool_typet{});
+
+    // signed is a signed bit-vector
+    symbol_exprt s{
+      "s", vhdl_vector_type("signed", {3, 0, vhdl_directiont::DOWNTO})};
+    auto lowered_s =
+      vhdl_lowering(unary_exprt{ID_or, s, vhdl_std_logic_type()});
+    REQUIRE(lowered_s.id() == ID_reduction_or);
+    REQUIRE(to_unary_expr(lowered_s).op().type() == signedbv_typet{4});
+  }
+
   GIVEN("A partial assignment, as produced by the synthesis")
   {
     with_exprt with{

@@ -166,6 +166,7 @@ protected:
   /// unsigned or signed, for the vectors with numeric operators
   typet numeric_type_of(const typet &) const;
   exprt typecheck_unary(exprt);
+  exprt typecheck_reduction(irep_idt, exprt, const source_locationt &);
   exprt typecheck_aggregate(exprt, const typet &);
   /// the elements of an array aggregate, from the low index
   std::vector<exprt>
