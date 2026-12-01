@@ -1,0 +1,17 @@
+KNOWNBUG
+immediate6.sv
+--bound 1
+^\[main\.A0\] always main\.a: PROVED up to bound 1$
+^\[main\.A1\] always main\.a: PROVED up to bound 1$
+^\[main\.A2\] always main\.a: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An immediate assertion in a branch of an if statement whose condition
+is constant crashes ebmc with an invariant violation in
+instantiate_state_predicate (instantiate_word_level.cpp).
+build_if (src/verilog/verilog_rtl.cpp) does not build the branch that is
+not taken, so the property symbol created by the type checker is never
+given a condition.  The assertion is never executed, and hence holds.
