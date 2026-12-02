@@ -141,6 +141,10 @@ protected:
   void check_AGp(propertyt &);
   void check_CTL(propertyt &);
   BDD CTL(const exprt &, bdd_model_checkert &);
+
+  // BDD variables for AIG nodes that are created while converting
+  // atomic propositions, after the BDD variable map has been built.
+  std::vector<bdd_transition_relationt::variable_pairt> auxiliary_variables;
 };
 
 /*******************************************************************\
@@ -674,6 +678,60 @@ bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
       result = result | CTL(op, mc);
     return result;
   }
+  else if(expr.id() == ID_xor)
+  {
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result ^ CTL(op, mc);
+    return result;
+  }
+  else if(expr.id() == ID_xnor)
+  {
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result ^ CTL(op, mc);
+    return !result;
+  }
+  else if(expr.id() == ID_nand)
+  {
+    BDD result = mgr.True();
+    for(const auto &op : expr.operands())
+      result = result & CTL(op, mc);
+    return !result;
+  }
+  else if(expr.id() == ID_nor)
+  {
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result | CTL(op, mc);
+    return !result;
+  }
+  else if(expr.id() == ID_if)
+  {
+    auto &if_expr = to_if_expr(expr);
+    BDD cond = CTL(if_expr.cond(), mc);
+    BDD then_bdd = CTL(if_expr.true_case(), mc);
+    BDD else_bdd = CTL(if_expr.false_case(), mc);
+    return (cond & then_bdd) | ((!cond) & else_bdd);
+  }
+  else if(expr.id() == ID_cond)
+  {
+    // A cond expression is a cascade of if-then-else, with the last
+    // value as the default.
+    auto &cond_expr = to_cond_expr(expr);
+    auto &operands = cond_expr.operands();
+    DATA_INVARIANT(
+      !operands.empty() && operands.size() % 2 == 0,
+      "cond must have pairs of conditions and values");
+    BDD result = CTL(operands.back(), mc);
+    for(std::size_t i = operands.size() - 2; i > 0; i -= 2)
+    {
+      BDD cond = CTL(operands[i - 2], mc);
+      BDD value = CTL(operands[i - 1], mc);
+      result = (cond & value) | ((!cond) & result);
+    }
+    return result;
+  }
   else if(
     expr.id() == ID_equal && to_equal_expr(expr).lhs().type().id() == ID_bool)
   {
@@ -755,7 +813,9 @@ void bdd_enginet::get_atomic_propositions(const exprt &expr)
 {
   if(
     expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_not ||
-    expr.id() == ID_implies ||
+    expr.id() == ID_xor || expr.id() == ID_xnor || expr.id() == ID_nand ||
+    expr.id() == ID_nor || expr.id() == ID_implies || expr.id() == ID_if ||
+    expr.id() == ID_cond ||
     (expr.id() == ID_equal &&
      to_equal_expr(expr).lhs().type().id() == ID_bool) ||
     is_temporal_operator(expr))
@@ -825,10 +885,17 @@ void bdd_enginet::build_BDDs()
     
       BDDs[i]=a & b;
     }
-    else
+    else if(!BDDs[i].is_initialized())
     {
-      // already done above
-      DATA_INVARIANT(BDDs[i].is_initialized(), "non-AND BDD already done");
+      // The node was created while converting an atomic proposition,
+      // after the BDD variables for the netlist variables had been
+      // allocated.  It is a primary input of the AIG, and hence an
+      // unconstrained Boolean variable.
+      std::string name = "BDD::aux" + std::to_string(i);
+      auto current_bdd = mgr.Var(name);
+      auto next_bdd = mgr.Var(name + "'");
+      BDDs[i] = current_bdd;
+      auxiliary_variables.push_back({current_bdd, next_bdd, true});
     }
   }
 
@@ -838,6 +905,9 @@ void bdd_enginet::build_BDDs()
     transition_relation.variables.push_back(
       {v.second.current_bdd, v.second.next_bdd, v.second.is_input});
   }
+
+  for(const auto &v : auxiliary_variables)
+    transition_relation.variables.push_back(v);
 
   // Add the next-state variable constraints for
   // the state-holding elements.
