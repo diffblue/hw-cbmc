@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 wire_array_elements2.sv
 --bdd
 ^\[main\.p0\] .*: PROVED$
@@ -10,7 +10,6 @@ wire_array_elements2.sv
 ^EXIT=10$
 ^SIGNAL=0$
 --
-^Invariant check failed$
+^warning: ignoring
 --
-As wire_array_elements2.desc, with the bdd engine. The engine fails the
-invariant "non-AND BDD already done", also on main.
+As wire_array_elements2.desc, with the bdd engine.

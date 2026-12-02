@@ -1,5 +1,7 @@
 # EBMC 6.3
 
+* BDD: properties that create AIG nodes during conversion, e.g., xor
+  or variable-index array reads, are supported instead of aborting
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
   after a sequence, e.g., a ##[0:$] b, are supported
 * k-induction: a cover with no witness within the bound stays refuted up
