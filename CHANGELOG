@@ -1,5 +1,8 @@
 # EBMC 6.4
 
+* BDD: correct operand order of guarded until formulas in the
+  LTL-to-CTL conversion
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
