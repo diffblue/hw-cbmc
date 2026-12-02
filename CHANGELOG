@@ -1,5 +1,6 @@
 # EBMC 6.3
 
+* SMV: enum constants no longer capture same-named variables in other modules
 * SMV: word constants validate their digits and width
 * SMV: array indices and bit-select bounds are checked, and arrays of
   enumeration types are lowered

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 enum_name_shadowing1.smv
 --bound 1
 ^file .* line 5: identifier a already used as enum$
@@ -7,7 +7,6 @@ enum_name_shadowing1.smv
 --
 --
 smv_indext::enum_names is a single global set of enum element names.
-An enum constant `a` in module `other` therefore captures the unrelated
-variable `a` of module `main` (smv_typecheck.cpp convert() and
-instantiate() consult the global set), producing "no type union for types
-{ a } and boolean" or crashes instead of a clean diagnostic.
+The type checker now resolves names declared in the module being
+converted first, and diagnoses a same-named variable in another module
+instead of silently turning it into an enum constant.

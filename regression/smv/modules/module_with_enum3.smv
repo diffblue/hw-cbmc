@@ -1,0 +1,22 @@
+MODULE main
+
+VAR sub : other;
+
+SPEC AG sub.x
+
+MODULE other
+
+VAR x : boolean;
+
+-- collides with the global enum constant a from module third
+VAR a : boolean;
+
+ASSIGN init(x) := TRUE;
+ASSIGN next(x) := x;
+
+ASSIGN init(a) := TRUE;
+ASSIGN next(a) := a;
+
+MODULE third
+
+VAR e : { a, b };

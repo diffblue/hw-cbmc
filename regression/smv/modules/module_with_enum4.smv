@@ -1,0 +1,11 @@
+MODULE main
+
+-- the same enum constant may be declared in more than one module
+VAR e1 : { a, b };
+
+MODULE other
+
+VAR e2 : { a, b };
+
+ASSIGN init(e2) := a;
+ASSIGN next(e2) := e2;
