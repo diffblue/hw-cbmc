@@ -15,6 +15,8 @@
 * SystemVerilog: assignments to realtime variables are no longer ignored,
   and realtime combined with real or shortreal yields real
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
+* BDD: correct operand order of guarded until formulas in the
+  LTL-to-CTL conversion
 
 # EBMC 6.5
 
