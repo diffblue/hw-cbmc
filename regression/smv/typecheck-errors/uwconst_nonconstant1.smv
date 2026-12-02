@@ -1,0 +1,10 @@
+MODULE main
+
+VAR x : 0..3;
+
+ASSIGN init(x) := 0;
+ASSIGN next(x) := x;
+
+-- uwconst arguments must be constants; this aborts with a precondition
+-- violation instead of a diagnostic.
+CTLSPEC uwconst(x, 8) = 0

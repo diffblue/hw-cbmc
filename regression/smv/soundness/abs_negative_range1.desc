@@ -1,0 +1,14 @@
+KNOWNBUG
+abs_negative_range1.smv
+--bound 1
+^\[spec1\] abs\(0 - 2\) = 2: PROVED up to bound 1$
+^\[spec2\] abs\(1 - 2\) = 1: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The type of abs is computed as [abs(from), abs(to)] in
+smv_typecheck.cpp, which is wrong when the operand range spans zero.
+In addition, unary minus on ranges is mis-evaluated by the flattening
+backend (offset-binary encoding is negated directly), so the negative
+branch of abs is wrong even after correcting the type.

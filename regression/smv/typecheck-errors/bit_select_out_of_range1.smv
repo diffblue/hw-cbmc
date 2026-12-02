@@ -1,0 +1,4 @@
+MODULE main
+
+-- The operand is 8 bits wide, so bit 8 does not exist.
+CTLSPEC uwconst(1, 8)[8:8] = uwconst(0, 1)

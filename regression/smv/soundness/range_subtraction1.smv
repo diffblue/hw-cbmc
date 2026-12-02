@@ -1,0 +1,15 @@
+MODULE main
+
+VAR a : 0..3;
+VAR b : 0..5;
+
+ASSIGN init(a) := 0;
+ASSIGN next(a) := a;
+
+ASSIGN init(b) := 5;
+ASSIGN next(b) := b;
+
+-- a - b is -5. The type of a - b is wrongly inferred as 0..5,
+-- which truncates the negative result.
+CTLSPEC AG (a - b = -5)
+CTLSPEC AG (a - b < 0)

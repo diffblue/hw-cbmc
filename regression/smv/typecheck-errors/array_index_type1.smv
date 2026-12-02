@@ -1,0 +1,8 @@
+MODULE main
+
+VAR a : array 0..2 of boolean;
+
+INIT a[0] = TRUE & a[1] = FALSE & a[2] = TRUE
+
+-- the index must be an integer, not a Boolean
+CTLSPEC a[FALSE]
