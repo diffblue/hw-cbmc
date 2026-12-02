@@ -84,6 +84,27 @@ SCENARIO("LTL_to_CTL accepts the supported fragment")
         or_exprt{and_exprt{p, AX_exprt{q}}, and_exprt{not_exprt{p}, r}}});
   }
 
+  THEN("guarded until with the guard on the right-hand side maps to AU")
+  {
+    auto ltl = U_exprt{and_exprt{not_exprt{p}, q}, and_exprt{p, r}};
+    auto ctl = LTL_to_CTL(ltl);
+    REQUIRE(ctl.has_value());
+    REQUIRE(*ctl == AU_exprt{and_exprt{not_exprt{p}, q}, and_exprt{p, r}});
+  }
+
+  THEN("guarded weak until with the guard on the right-hand side maps to AR")
+  {
+    auto ltl =
+      weak_U_exprt{and_exprt{not_exprt{p}, q}, and_exprt{p, X_exprt{r}}};
+    auto ctl = LTL_to_CTL(ltl);
+    REQUIRE(ctl.has_value());
+    REQUIRE(
+      *ctl ==
+      AR_exprt{
+        and_exprt{p, AX_exprt{r}},
+        or_exprt{and_exprt{not_exprt{p}, q}, and_exprt{p, AX_exprt{r}}}});
+  }
+
   THEN("nested supported formulas remain supported")
   {
     auto ltl = G_exprt{
