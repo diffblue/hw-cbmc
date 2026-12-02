@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 ltl_until_guard1.smv
 --bdd
 ^\[spec1\] .*: PROVED$
