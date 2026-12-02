@@ -1,5 +1,7 @@
 # EBMC 6.3
 
+* SMV: a duplicate current-state assignment is rejected
+* SMV: bool() accepts signed words
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
   after a sequence, e.g., a ##[0:$] b, are supported
 * k-induction: a cover with no witness within the bound stays refuted up
