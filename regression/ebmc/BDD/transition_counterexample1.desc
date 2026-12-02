@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 transition_counterexample1.smv
 --bdd
 ^\[spec1\] AG .*: REFUTED$
