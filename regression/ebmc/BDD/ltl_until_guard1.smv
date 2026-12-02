@@ -1,0 +1,18 @@
+MODULE main
+
+VAR p : boolean;
+VAR q : boolean;
+VAR r : boolean;
+
+ASSIGN init(p) := TRUE;
+ASSIGN next(p) := TRUE;
+
+ASSIGN init(q) := FALSE;
+ASSIGN next(q) := FALSE;
+
+ASSIGN init(r) := TRUE;
+ASSIGN next(r) := TRUE;
+
+-- p is true at time 0, and hence the right-hand side of the until
+-- holds immediately.  The property is therefore true.
+LTLSPEC ((!p) & q) U (p & r)

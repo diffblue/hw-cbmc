@@ -1,0 +1,13 @@
+KNOWNBUG
+ltl_until_guard1.smv
+--bdd
+^\[spec1\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The guarded LTL-to-CTL conversion in convert_guarded_binary
+(src/temporal-logic/temporal_logic.cpp) passes the operands of the
+until to AU in the wrong order.  The property is true at time 0, but
+the BDD engine reports REFUTED.
