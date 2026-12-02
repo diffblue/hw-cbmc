@@ -1,5 +1,8 @@
 # EBMC 6.4
 
+* BDD: counterexamples are no longer required to end in a state with a
+  successor, and are reported instead of failing with "SAT solver says
+  UNSAT!"
 * BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
   counterexamples
 * BMC: the bit-level engine (--aig) reports a reachable cover property as
