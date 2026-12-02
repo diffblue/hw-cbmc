@@ -1,5 +1,8 @@
 # EBMC 6.3
 
+* BDD: counterexamples are no longer required to end in a state with a
+  successor, and are reported instead of failing with "SAT solver says
+  UNSAT!"
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
   after a sequence, e.g., a ##[0:$] b, are supported
 * k-induction: a cover with no witness within the bound stays refuted up
