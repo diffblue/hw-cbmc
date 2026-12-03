@@ -421,6 +421,28 @@ expr2verilogt::convert_function(const std::string &name, const exprt &src)
 
 /*******************************************************************\
 
+Function: expr2verilogt::convert_past
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+expr2verilogt::resultt
+expr2verilogt::convert_past(const verilog_past_exprt &src)
+{
+  // The default sampled value is not shown.
+  return {
+    verilog_precedencet::MAX,
+    "$past(" + convert_rec(src.what()).s + ", " + convert_rec(src.ticks()).s +
+      ")"};
+}
+
+/*******************************************************************\
+
 Function: expr2verilogt::convert_function_call
 
   Inputs:
@@ -2031,7 +2053,7 @@ expr2verilogt::resultt expr2verilogt::convert_rec(const exprt &src)
     return expr2verilog.convert_function("$ND", src); } },
 
     { ID_verilog_past, [](expr2verilogt &expr2verilog, const exprt &src) { 
-    return expr2verilog.convert_function("$past", src); } },
+    return expr2verilog.convert_past(to_verilog_past_expr(src)); } },
 
     { ID_onehot, [](expr2verilogt &expr2verilog, const exprt &src) { 
     return expr2verilog.convert_function("$onehot", src); } },

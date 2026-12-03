@@ -134,6 +134,7 @@ protected:
   convert_concatenation(const concatenation_exprt &, verilog_precedencet);
 
   resultt convert_function(const std::string &name, const exprt &src);
+  resultt convert_past(const class verilog_past_exprt &);
 
   resultt convert_sva_case(const sva_case_exprt &);
 

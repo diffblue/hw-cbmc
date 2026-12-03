@@ -3121,11 +3121,22 @@ to_verilog_implicit_typecast_expr(exprt &expr)
   return static_cast<verilog_implicit_typecast_exprt &>(expr);
 }
 
-class verilog_past_exprt : public binary_exprt
+/// $past(what, ticks) (1800-2017 16.9.3). The third operand is the
+/// value of the expression when there are fewer than \p ticks prior
+/// clock ticks, i.e., the default sampled value of \p what (16.5.1).
+/// It is computed by the front-end: the expression is evaluated over
+/// the default sampled values of the variables in it, which are their
+/// declaration initializers, or the default values of their types.
+class verilog_past_exprt : public ternary_exprt
 {
 public:
-  verilog_past_exprt(exprt __what, exprt __ticks)
-    : binary_exprt(__what, ID_verilog_past, std::move(__ticks), __what.type())
+  verilog_past_exprt(exprt __what, exprt __ticks, exprt __default_value)
+    : ternary_exprt(
+        ID_verilog_past,
+        __what,
+        std::move(__ticks),
+        std::move(__default_value),
+        __what.type())
   {
   }
 
@@ -3150,7 +3161,15 @@ public:
   }
 
   /// value when going beyond the initial time frame
-  exprt default_value() const;
+  const exprt &default_value() const
+  {
+    return op2();
+  }
+
+  exprt &default_value()
+  {
+    return op2();
+  }
 };
 
 inline const verilog_past_exprt &to_verilog_past_expr(const exprt &expr)
