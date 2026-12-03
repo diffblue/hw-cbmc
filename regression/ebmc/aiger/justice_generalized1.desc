@@ -1,0 +1,17 @@
+KNOWNBUG
+justice_generalized1.aag
+--bound 10
+^\[justice0\] : REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+AIGER justice sets are generalized-Büchi acceptance conditions for
+witnesses: a witness exists iff every literal in the set holds
+infinitely often. The latch toggles, and the AND gate computes
+!toggle, so the justice set {toggle, !toggle} is satisfied infinitely
+often on the unique trace and the correct verdict is REFUTED. EBMC
+currently proves the acceptance condition itself as a universal
+property and reports PROVED (aiger_ebmc_language.cpp). This is the
+multi-literal/AND variant of the justice polarity bug.
