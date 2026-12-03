@@ -153,7 +153,8 @@ exprt wl_instantiatet::instantiate_rec(exprt expr, const mp_integer &t) const
 
     if(ticks > t)
     {
-      // return the 'default value' for the type
+      // There are fewer than 'ticks' prior clock ticks; the value is
+      // the default sampled value of the argument (1800-2017 16.9.3).
       return verilog_past.default_value();
     }
     else

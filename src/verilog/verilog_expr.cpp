@@ -15,7 +15,6 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/mathematical_types.h>
 #include <util/prefix.h>
 
-#include "verilog_initializer.h"
 #include "verilog_typecheck_base.h"
 #include "verilog_types.h"
 
@@ -471,13 +470,6 @@ exprt verilog_inside_exprt::lower() const
   }
 
   return disjunction(disjuncts);
-}
-
-exprt verilog_past_exprt::default_value() const
-{
-  auto value_opt = verilog_default_initializer(type());
-  CHECK_RETURN(value_opt.has_value());
-  return *value_opt;
 }
 
 bool verilog_fort::has_scope() const

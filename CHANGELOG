@@ -10,6 +10,9 @@
   combinational definitions, e.g., deep AIGs
 * BMC: followed-by (#-# and #=#) no longer fails when the antecedent may
   match beyond the bound
+* Verilog: before the first clock tick, $past, $stable, $rose, $fell and
+  $changed use the default sampled value of their argument, i.e., the
+  argument evaluated over the declaration initializers of its variables
 * Verilog: command-line options --1800-2023, --1800-2017, --1800-2012,
   --1800-2009, --1800-2005, --1364-2005, --1364-2001, --1364-2001-noconfig
   and --1364-1995 select the Verilog standard for all input files
