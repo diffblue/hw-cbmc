@@ -1,0 +1,14 @@
+KNOWNBUG
+bad_reset1.aag
+--bound 2
+^error: AIGER parsing error: .*$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The AIGER ASCII reader passes the latch reset literal to
+aiger_add_reset without validating it. aiger_add_reset asserts
+reset <= 1 || reset == lit, so this malformed reset aborts ebmc with
+SIGABRT (exit 134) instead of producing a diagnostic. The reader should
+reject the invalid reset and return an AIGER parsing error.
