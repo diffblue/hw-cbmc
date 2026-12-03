@@ -12,6 +12,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "verilog_ebmc_language.h"
 
 #include <util/cmdline.h>
+#include <util/exit_codes.h>
+#include <util/find_symbols.h>
 #include <util/get_module.h>
 #include <util/output_file.h>
 #include <util/unicode.h>
@@ -37,6 +39,9 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 verilog_standardt
 verilog_ebmc_languaget::standard(const std::filesystem::path &path) const
@@ -608,6 +613,60 @@ void verilog_ebmc_languaget::resolve_library_modules(parse_treest &parse_trees)
   }
 }
 
+/// The first state variable that \p expr depends on, directly or through
+/// the definitions `symbol == expression` among the state constraints
+/// \p invar (wires and port connections), or nullptr if there is none.
+static const symbolt *
+state_variable_read(const exprt &expr, const exprt &invar, const namespacet &ns)
+{
+  std::unordered_map<irep_idt, exprt> definitions;
+  std::vector<const exprt *> constraints{&invar};
+  while(!constraints.empty())
+  {
+    const exprt &constraint = *constraints.back();
+    constraints.pop_back();
+    if(constraint.id() == ID_and)
+    {
+      for(const auto &op : constraint.operands())
+        constraints.push_back(&op);
+    }
+    else if(
+      constraint.id() == ID_equal &&
+      to_equal_expr(constraint).lhs().id() == ID_symbol)
+    {
+      const auto &equal = to_equal_expr(constraint);
+      definitions.emplace(
+        to_symbol_expr(equal.lhs()).identifier(), equal.rhs());
+    }
+  }
+
+  std::unordered_set<irep_idt> visited;
+  std::vector<irep_idt> stack;
+  for(const auto &identifier : find_symbol_identifiers(expr))
+    stack.push_back(identifier);
+
+  while(!stack.empty())
+  {
+    const irep_idt identifier = stack.back();
+    stack.pop_back();
+    if(!visited.insert(identifier).second)
+      continue;
+
+    const symbolt *symbol;
+    if(!ns.lookup(identifier, symbol) && symbol->is_state_var)
+      return symbol;
+
+    const auto definition = definitions.find(identifier);
+    if(definition != definitions.end())
+    {
+      for(const auto &read : find_symbol_identifiers(definition->second))
+        stack.push_back(read);
+    }
+  }
+
+  return nullptr;
+}
+
 void verilog_ebmc_languaget::create_reset_logic(
   const std::string &reset_constraint_string,
   transition_systemt &transition_system)
@@ -629,6 +688,20 @@ void verilog_ebmc_languaget::create_reset_logic(
   // must be boolean, and we lower it
   auto reset_constraint_lowered = verilog_lowering(
     typecast_exprt::conditional_cast(reset_constraint, bool_typet{}));
+
+  // The negation of the condition in every state after the first is meant
+  // to constrain the inputs, i.e., to release the reset. A condition that
+  // depends on a state variable would constrain the state instead, which
+  // is an assumption on the design that may leave no path at all.
+  if(
+    const symbolt *state_variable = state_variable_read(
+      reset_constraint_lowered, transition_system.trans_expr.invar(), ns))
+  {
+    throw ebmc_errort{}.with_exit_code(CPROVER_EXIT_USAGE_ERROR)
+      << "the reset condition depends on the state variable "
+      << state_variable->display_name()
+      << "; --reset expects a condition on inputs";
+  }
 
   // true in initial state
   transt new_trans_expr = transition_system.trans_expr;

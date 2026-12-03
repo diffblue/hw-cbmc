@@ -1,0 +1,11 @@
+CORE
+reset7.sv
+--bound 5 --reset "main.rst || main.counter == 3"
+^error: the reset condition depends on the state variable main\.counter; --reset expects a condition on inputs$
+^EXIT=1$
+^SIGNAL=0$
+--
+^\[main\.
+--
+The reset condition reads an input, but it also depends on the state:
+its negation in every later state would require counter != 3.
