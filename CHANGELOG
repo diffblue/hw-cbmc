@@ -46,6 +46,8 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* --reset: a reset condition that depends on a state variable, directly or
+  through wires, is an error
 
 # EBMC 6.4
 
