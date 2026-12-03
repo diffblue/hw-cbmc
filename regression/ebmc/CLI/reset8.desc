@@ -1,0 +1,12 @@
+CORE
+reset8.sv
+--bound 5 --reset main.rst
+^\[main\.assert\.1\] ##1 main\.counter == 0: PROVED up to bound 5$
+^\[main\.assert\.2\] ##3 main\.counter == 2: PROVED up to bound 5$
+^\[main\.assert\.3\] always main\.counter != 3: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+A reset condition that depends on inputs through the definition of a
+wire is accepted.
