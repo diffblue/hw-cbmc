@@ -1,13 +1,16 @@
-CORE
+KNOWNBUG
 justice-fairness1.aag
 --bound 5
-^\[justice0\] : PROVED up to bound 5$
-^\[fairness0\] : PROVED up to bound 5$
-^EXIT=0$
+^\[justice0\] : REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
 ^warning: ignoring
 --
-AIGER regression covering a model with an always-true latch used as a
-justice condition and a fairness condition.  Both properties are
-reported as PROVED up to the bound.
+AIGER justice sets are witness acceptance conditions, and fairness
+constraints are assumptions that restrict the witness loops; neither
+is a standalone universal property. The "alive" latch is constantly 1,
+so a witness exists for justice0 and the correct verdict is REFUTED.
+No fairness0 property should be reported at all. EBMC currently proves
+GF(alive) for both entries and reports PROVED for two fabricated
+properties (aiger_ebmc_language.cpp).
