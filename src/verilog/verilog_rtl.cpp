@@ -1867,6 +1867,22 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
         // not constant; leave as is
       }
     }
+    else if(
+      (base_name == "$past" || base_name == "$stable" || base_name == "$rose" ||
+       base_name == "$fell" || base_name == "$changed") &&
+      !call.arguments().empty())
+    {
+      // When there is no prior clock tick, these functions yield the
+      // default sampled value of their argument (1800-2017 16.9.3), which
+      // is defined over the variables in the argument (16.5.1). Record
+      // the argument with the variables, i.e., without the values of
+      // preceding blocking assignments in a procedural block, for the
+      // transition relation.
+      statet variables_state;
+      auto variables = substitute(call.arguments()[0], variables_state);
+      static_cast<exprt &>(call).add(ID_verilog_past_variables) =
+        std::move(variables);
+    }
   }
 
   for(auto &op : expr.operands())
@@ -3946,10 +3962,12 @@ void verilog_rtl_buildert::build_statement(
             continue;
 
           statet init_state;
+          auto value = substitute(declarator.value(), init_state);
+          rtl.declaration_initializers[lhs.identifier()] = value;
           write_slice(
             rtl.initial_values[lhs.identifier()],
             whole_slice(lhs),
-            substitute(declarator.value(), init_state));
+            std::move(value));
         }
       }
     }
@@ -4439,10 +4457,12 @@ void verilog_rtl_buildert::build_module_item_decl(
       {
         // a variable declaration with a value yields an initial value
         statet state;
+        auto value = substitute(declarator.value(), state);
+        rtl.declaration_initializers[lhs.identifier()] = value;
         write_slice(
           rtl.initial_values[lhs.identifier()],
           whole_slice(lhs),
-          substitute(declarator.value(), state));
+          std::move(value));
       }
     }
   }

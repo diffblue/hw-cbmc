@@ -118,7 +118,7 @@ model_past(const past_sett &past_set, transition_systemt &transition_system)
     {
       auto symbol_expr = past_map[past_expr];
 
-      // These start with zero
+      // These start with the default sampled value of the argument
       init_conjuncts.push_back(
         equal_exprt{symbol_expr, past_expr.default_value()});
     }

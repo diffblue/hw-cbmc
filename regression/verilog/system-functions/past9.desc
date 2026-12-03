@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 past9.sv
 --bound 3
 ^\[main\.p0\] \$past\(main\.a\) == 5: PROVED up to bound 3$

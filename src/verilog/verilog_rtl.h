@@ -211,6 +211,11 @@ public:
   /// declarations with an initializer
   std::map<irep_idt, slice_value_mapt> initial_values;
 
+  /// the values of the variable declarations with an initializer;
+  /// these are the default sampled values of the variables
+  /// (1800-2017 16.5.1)
+  std::map<irep_idt, exprt> declaration_initializers;
+
   /// Boolean constraints that hold in every state,
   /// e.g. from primitive gates
   std::vector<exprt> constraints;
