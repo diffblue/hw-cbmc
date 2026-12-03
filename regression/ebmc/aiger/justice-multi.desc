@@ -1,16 +1,17 @@
-CORE
+KNOWNBUG
 justice-multi.aag
 --bound 10
-^\[justice0\] : PROVED up to bound 10$
-^EXIT=0$
+^\[justice0\] : REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
+^warning: ignoring
 --
-AIGER regression for a justice set with more than one literal. The latch
-"toggle" alternates between 0 and 1, so both literals of the justice set
-{toggle, !toggle} hold infinitely often, but never simultaneously.
-
-A justice set is a generalized Büchi condition and must be encoded as
-GF(l1) & ... & GF(ln), not GF(l1 & ... & ln). The correct encoding
-reports PROVED; the (previously buggy) simultaneous encoding would
-compute GF(toggle & !toggle) = GF(false) and spuriously report REFUTED.
+AIGER justice sets describe fair-loop witness conditions: a witness
+exists iff every literal in the set holds infinitely often. The toggle
+latch satisfies both GF(toggle) and GF(!toggle) on its unique trace, so
+a witness exists and the correct verdict is REFUTED. EBMC currently
+proves the acceptance condition GF(toggle) & GF(!toggle) as a universal
+property and reports PROVED (aiger_ebmc_language.cpp). The per-literal
+GF encoding is the right acceptance condition, but it must be negated
+as a property.

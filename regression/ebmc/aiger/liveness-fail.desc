@@ -1,9 +1,13 @@
-CORE
+KNOWNBUG
 liveness-fail.aig
---bound 10 --numbered-trace
-^\[liveness0\] : REFUTED$
-^stuck@0 = FALSE$
-^stuck@1 = FALSE$
-^EXIT=10$
+--bound 10
+^\[liveness0\] : PROVED up to bound 10$
+^EXIT=0$
 ^SIGNAL=0$
 --
+^warning: ignoring
+--
+The latch "stuck" is constantly 0, so no path satisfies GF(stuck) and no
+justice witness exists. The correct verdict is therefore PROVED. EBMC
+currently proves GF(stuck) as a universal property and reports REFUTED
+(aiger_ebmc_language.cpp).
