@@ -1,0 +1,14 @@
+KNOWNBUG
+xor_ctl1.smv
+--bdd
+^\[spec1\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The conversion of an atomic proposition may create new AIG nodes after
+the BDD variable map has been built (get_atomic_propositions in
+src/ebmc/bdd_engine.cpp).  build_BDDs then aborts with the invariant
+violation "non-AND BDD already done", as the new nodes have no BDD
+variable.  The property is true.
