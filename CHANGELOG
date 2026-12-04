@@ -65,6 +65,7 @@
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * AIGER: fairness constraints are assumptions of the justice properties
   instead of separate properties
+* AIGER: outputs are not properties when the file has justice properties
 
 # EBMC 6.4
 
