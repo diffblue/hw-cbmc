@@ -54,6 +54,10 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* Verilog: unnamed generate blocks are named genblk<n> following
+  1800-2017 27.6, which allows several unnamed generate loops in a module
+* Verilog: generate blocks without begin-end are scopes, following
+  1800-2017 27.5
 
 # EBMC 6.2
 
