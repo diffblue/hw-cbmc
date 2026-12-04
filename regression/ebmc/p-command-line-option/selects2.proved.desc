@@ -1,0 +1,10 @@
+KNOWNBUG
+selects2.sv
+--bound 2 -p "!main.r[2]"
+^\[command-line assertion\] always !main\.r\[2\]: PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The input reaches r[2] only in the fourth state.

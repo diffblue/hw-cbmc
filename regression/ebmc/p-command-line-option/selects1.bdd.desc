@@ -1,0 +1,11 @@
+KNOWNBUG
+selects1.sv
+--bdd -p "!main.r[1]"
+^\[command-line assertion\] always !main\.r\[1\]: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The BDD engine failed an invariant on the bit-select, which is not
+lowered.
