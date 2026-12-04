@@ -104,11 +104,13 @@ std::optional<exprt> convert_guarded_binary(
   op_convertert op_converter)
 {
   auto guarded = match_guarded_formula(lhs, rhs);
+  bool swapped = false;
   if(!guarded.has_value())
   {
     guarded = match_guarded_formula(rhs, lhs);
     if(!guarded.has_value())
       return {};
+    swapped = true;
   }
 
   auto positive_case = LTL_to_CTL(guarded->positive_case);
@@ -123,7 +125,14 @@ std::optional<exprt> convert_guarded_binary(
   exprt negative_branch =
     and_exprt{not_exprt{guarded->guard}, std::move(*negative_case)};
 
-  return op_converter(std::move(positive_branch), std::move(negative_branch));
+  // The branches are named after the guard, not after their position in
+  // the original formula.  Restore the original operand order when the
+  // guard was found in the right-hand side, as the order matters for
+  // operators such as until.
+  if(swapped)
+    return op_converter(std::move(negative_branch), std::move(positive_branch));
+  else
+    return op_converter(std::move(positive_branch), std::move(negative_branch));
 }
 
 } // namespace
