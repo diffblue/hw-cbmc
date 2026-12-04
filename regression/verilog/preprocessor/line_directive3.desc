@@ -1,0 +1,7 @@
+CORE
+line_directive3.sv
+
+^file line_directive3\.sv line 2: expecting a level of 0, 1 or 2 after `line$
+^EXIT=1$
+^SIGNAL=0$
+--
