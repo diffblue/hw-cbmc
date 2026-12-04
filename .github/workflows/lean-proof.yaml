@@ -25,6 +25,7 @@ jobs:
         lean/buechi
         lean/systemverilog
         lean/ic3
+        lean/temporal_logic
     steps:
       - uses: actions/checkout@v7
       - name: Install elan
