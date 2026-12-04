@@ -289,10 +289,13 @@ static transition_systemt build_transition_system(const struct aiger &model)
   }
 
   // Justice properties (liveness). A justice set {l1, ..., ln} is a
-  // generalized Büchi condition: a run is accepting iff *each* signal
-  // in the set is true infinitely often, i.e. GF(l1) ∧ ... ∧ GF(ln).
-  // Note this is NOT the same as GF(l1 ∧ ... ∧ ln), which would require
-  // all signals to be true simultaneously.
+  // generalized Büchi acceptance condition for a witness: a path is a
+  // witness iff *each* signal in the set is true infinitely often,
+  // i.e., GF(l1) ∧ ... ∧ GF(ln). Note this is NOT the same as
+  // GF(l1 ∧ ... ∧ ln), which would require all signals to be true
+  // simultaneously. The justice property holds iff no witness exists,
+  // hence the property is the negation of the acceptance condition
+  // (AIGER 1.9 report, Section 4; aigtosmv emits the same).
   for(std::size_t i = 0; i < model.num_justice; i++)
   {
     std::string name = lit_name(model.justice[i].name, "justice", i);
@@ -309,7 +312,7 @@ static transition_systemt build_transition_system(const struct aiger &model)
     prop_symbol.pretty_name = name;
     prop_symbol.module = module_id;
     prop_symbol.is_property = true;
-    prop_symbol.value = conjunction(conjuncts);
+    prop_symbol.value = not_exprt{conjunction(conjuncts)};
 
     add_symbol(std::move(prop_symbol));
   }

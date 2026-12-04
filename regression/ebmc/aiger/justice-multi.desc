@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 justice-multi.aag
 --bound 10
 ^\[justice0\] : REFUTED$
@@ -10,8 +10,4 @@ justice-multi.aag
 AIGER justice sets describe fair-loop witness conditions: a witness
 exists iff every literal in the set holds infinitely often. The toggle
 latch satisfies both GF(toggle) and GF(!toggle) on its unique trace, so
-a witness exists and the correct verdict is REFUTED. EBMC currently
-proves the acceptance condition GF(toggle) & GF(!toggle) as a universal
-property and reports PROVED (aiger_ebmc_language.cpp). The per-literal
-GF encoding is the right acceptance condition, but it must be negated
-as a property.
+a witness exists and the correct verdict is REFUTED.
