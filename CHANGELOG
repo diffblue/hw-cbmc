@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* Verilog: the bits of a net that a driver drives with z are left to the
+  other drivers of the net, when the net is connected to an inout port
 
 # EBMC 6.2
 
