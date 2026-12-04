@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 line_directive1.sv
 
 ^file .*line_directive1\.sv line 4: Making main\.l1 a wire$
@@ -9,8 +9,3 @@ line_directive1.sv
 ^SIGNAL=0$
 --
 ^warning: ignoring
---
-The `line directive (1800-2017 22.12) sets the line number and file name of
-the following line, and thereby changes `__LINE__ and `__FILE__ (22.13).
-verilog_preprocessort::directive does not know `line, and reports it as an
-unknown preprocessor directive.
