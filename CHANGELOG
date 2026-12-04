@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* Verilog: initial values assigned through an interface port or a ref port
+  no longer contradict the initial value of the bound variable
 
 # EBMC 6.2
 
