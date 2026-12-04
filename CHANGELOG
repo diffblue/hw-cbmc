@@ -10,6 +10,8 @@
   combinational definitions, e.g., deep AIGs
 * BMC: followed-by (#-# and #=#) no longer fails when the antecedent may
   match beyond the bound
+* BMC: counterexamples to until and release properties extend to the state
+  with the violation
 * Verilog: command-line options --1800-2023, --1800-2017, --1800-2012,
   --1800-2009, --1800-2005, --1364-2005, --1364-2001, --1364-2001-noconfig
   and --1364-1995 select the Verilog standard for all input files
@@ -24,6 +26,8 @@
   library modules that are instantiated in case generate constructs
 * Verilog: unnamed generate blocks are named genblk<n> following
   1800-2017 27.6, which allows several unnamed generate loops in a module
+* Verilog: fix for specific properties and ranking functions
+  given on the command line
 * SystemVerilog: interface ports with a modport in non-ANSI port declarations
 * SystemVerilog: default values for function and task arguments
 * SystemVerilog: named arguments in task calls
@@ -58,8 +62,6 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
-* BMC: counterexamples to until and release properties extend to the state
-  with the violation
 
 # EBMC 6.2
 

@@ -12,6 +12,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/symbol_table.h>
 
 #include "expr2verilog.h"
+#include "verilog_lowering.h"
 #include "verilog_parser.h"
 #include "verilog_preprocessor.h"
 #include "verilog_typecheck.h"
@@ -301,7 +302,15 @@ bool verilog_languaget::to_expr(
 
   // typecheck it; this also resolves references to signals within
   // module instances into symbol expressions
-  return verilog_typecheck(expr, module, module, standard, message_handler, ns);
+  if(verilog_typecheck(expr, module, module, standard, message_handler, ns))
+    return true;
+
+  // Lower it, as the properties and the transition relation of the design
+  // are; the back-ends do not know Verilog-specific expressions such as
+  // bit-selects and part-selects.
+  expr = verilog_lowering(std::move(expr));
+
+  return false;
 }
 
 /*******************************************************************\
