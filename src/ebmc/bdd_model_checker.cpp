@@ -21,12 +21,70 @@ bdd_model_checkert::bdd_model_checkert(
 
 mini_bddt bdd_model_checkert::current_to_next(const mini_bddt &bdd) const
 {
-  mini_bddt tmp = bdd;
+  // Map the current-state variables to their next-state partners.
+  std::unordered_map<unsigned, unsigned> var_map;
 
   for(const auto &v : transition_relation.variables)
-    tmp = substitute(tmp, v.current.var(), v.next);
+    var_map.emplace(v.current.var(), v.next.var());
 
-  return tmp;
+  mini_bdd_mgrt *mgr = bdd.node->mgr;
+
+  // Relabel the BDD in a single memoized pass. This replaces one
+  // substitute() call per variable, each of which traverses the BDD
+  // twice (plus apply operations), by one traversal in total.
+  //
+  // The relabeling preserves the variable ordering as long as only
+  // current-state variables occur in 'bdd', which is the case for the
+  // state sets the model checker operates on: the current->next
+  // mapping is strictly order-preserving, both for the engine's
+  // interleaved current/next ordering and for separated orderings.
+  // Should a variable occur for which the mapping breaks the ordering,
+  // we fall back to the apply-based implementation below, which is
+  // valid for any BDD.
+  bool ordering_ok = true;
+  std::unordered_map<unsigned, mini_bddt> memo;
+
+  auto relabel = [&](auto &&self, const mini_bddt &f) -> mini_bddt
+  {
+    if(f.is_constant())
+      return f;
+
+    auto memo_it = memo.find(f.node_number());
+    if(memo_it != memo.end())
+      return memo_it->second;
+
+    auto var_it = var_map.find(f.var());
+    const unsigned new_var = var_it == var_map.end() ? f.var() : var_it->second;
+
+    mini_bddt low = self(self, f.low());
+    mini_bddt high = self(self, f.high());
+
+    if(!ordering_ok)
+      return f;
+
+    // mini_bdd_mgrt::mk requires the children to be below the node.
+    if(low.var() <= new_var || high.var() <= new_var)
+    {
+      ordering_ok = false;
+      return f;
+    }
+
+    mini_bddt result = mgr->mk(new_var, low, high);
+    memo.emplace(f.node_number(), result);
+    return result;
+  };
+
+  mini_bddt result = relabel(relabel, bdd);
+
+  if(!ordering_ok)
+  {
+    result = bdd;
+
+    for(const auto &v : transition_relation.variables)
+      result = substitute(result, v.current.var(), v.next);
+  }
+
+  return result;
 }
 
 mini_bddt bdd_model_checkert::project_next(const mini_bddt &bdd) const
