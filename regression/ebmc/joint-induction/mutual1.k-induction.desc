@@ -1,0 +1,7 @@
+CORE
+mutual1.sv
+--k-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p1\] always main\.a == 0: INCONCLUSIVE$
+^\[main\.p2\] always main\.b == 0: INCONCLUSIVE$
