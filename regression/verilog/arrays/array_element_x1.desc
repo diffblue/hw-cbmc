@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 array_element_x1.sv
 --bound 3
 ^\[main\.p0\] always main\.w\[2\] == main\.a: PROVED up to bound 3$

@@ -64,6 +64,8 @@
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* Verilog: an x assigned to an element of an unpacked array, or to a member
+  of a struct, no longer displaces the other elements or members
 
 # EBMC 6.4
 
