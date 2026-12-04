@@ -163,6 +163,10 @@ protected:
     std::filesystem::path path;
     verilog_preprocessor_token_sourcet *tokenizer;
 
+    // The file name set by a `line directive (1800-2017 22.12). This
+    // does not change the path, which is used to find include files.
+    std::optional<std::string> line_directive_filename;
+
     std::string filename_as_string() const;
 
     // for `define with parameters
