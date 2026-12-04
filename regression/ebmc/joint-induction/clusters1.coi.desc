@@ -1,0 +1,12 @@
+CORE
+clusters1.sv
+--joint-induction --bound 1 --coi
+^EXIT=10$
+^SIGNAL=0$
+^Cluster 1 of 2: .*main\.p1 .*main\.p2$
+^Cluster 2 of 2: .*main\.p3$
+^\[main\.p1\] always main\.a == 0: PROVED$
+^\[main\.p2\] always main\.b == 0: PROVED$
+^\[main\.p3\] always main\.c != 7: INCONCLUSIVE$
+--
+^Cluster 1 of 1

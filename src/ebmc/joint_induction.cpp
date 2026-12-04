@@ -24,6 +24,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "instrument_past.h"
 
 #include <set>
+#include <unordered_map>
 
 /*******************************************************************\
 
@@ -56,14 +57,13 @@ class joint_inductiont
 {
 public:
   joint_inductiont(
-    std::size_t _k,
-    bool _cone_of_influence,
+    const joint_induction_optionst &_options,
     const transition_systemt &_transition_system,
     ebmc_propertiest &_properties,
     const ebmc_solver_factoryt &_solver_factory,
     message_handlert &_message_handler)
-    : k(_k),
-      cone_of_influence(_cone_of_influence),
+    : k(_options.k),
+      cone_of_influence(_options.cone_of_influence),
       transition_system(_transition_system),
       properties(_properties),
       solver_factory(_solver_factory),
@@ -97,10 +97,14 @@ protected:
 
   void induction_base();
 
+  /// Partition the properties into clusters of properties that
+  /// depend on common state.
+  std::vector<clustert> compute_clusters(clustert) const;
+
   /// Run the joint induction step for the given cluster. Properties of the
-  /// cluster that are proved are marked as such, the others are marked
-  /// as inconclusive.
-  void induction_step(clustert);
+  /// cluster that are proved are marked as such. The properties that
+  /// are not inductive together with the others are returned.
+  [[nodiscard]] clustert induction_step(clustert);
 
   /// The properties of the form AG p, where p has no temporal operator,
   /// that hold on all reachable states, and can thus be assumed.
@@ -147,8 +151,7 @@ Function: joint_induction
 \*******************************************************************/
 
 property_checker_resultt joint_induction(
-  std::size_t k,
-  bool cone_of_influence,
+  const joint_induction_optionst &options,
   const transition_systemt &transition_system,
   const ebmc_propertiest &properties,
   const ebmc_solver_factoryt &solver_factory,
@@ -174,8 +177,7 @@ property_checker_resultt joint_induction(
   }
 
   joint_inductiont(
-    k,
-    cone_of_influence,
+    options,
     transition_system,
     properties_copy,
     solver_factory,
@@ -227,13 +229,12 @@ property_checker_resultt joint_induction(
 
   auto solver_factory = ebmc_solver_factory(cmdline);
 
+  joint_induction_optionst options;
+  options.k = k;
+  options.cone_of_influence = cmdline.isset("coi");
+
   return joint_induction(
-    k,
-    cmdline.isset("coi"),
-    transition_system,
-    properties,
-    solver_factory,
-    message_handler);
+    options, transition_system, properties, solver_factory, message_handler);
 }
 
 /*******************************************************************\
@@ -294,9 +295,59 @@ void joint_inductiont::operator()()
     }
   }
 
-  // do induction step
-  if(!cluster.empty())
-    induction_step(std::move(cluster));
+  // Do the induction step, one cluster at a time.
+  auto clusters = compute_clusters(std::move(cluster));
+
+  // The properties of each cluster that are not inductive (yet)
+  std::vector<clustert> not_inductive(clusters.size());
+
+  // The number of properties proved when the cluster was last checked
+  std::vector<std::size_t> last_checked(clusters.size(), 0);
+
+  std::size_t no_proved = 0;
+  bool first_pass = true;
+  bool progress = true;
+
+  // Properties proved for one cluster can help another cluster, and
+  // can also help the properties that were dropped earlier. We thus
+  // repeat the step for the properties that were dropped, until no further
+  // property is proved.
+  while(progress)
+  {
+    progress = false;
+
+    for(std::size_t i = 0; i < clusters.size(); i++)
+    {
+      auto S = first_pass ? clusters[i] : not_inductive[i];
+
+      if(S.empty() || (!first_pass && last_checked[i] == no_proved))
+        continue;
+
+      message.status() << "Cluster " << i + 1 << " of " << clusters.size()
+                       << ':';
+      for(auto p : S)
+        message.status() << ' ' << p->identifier;
+      message.status() << messaget::eom;
+
+      last_checked[i] = no_proved;
+      auto size_before = S.size();
+      not_inductive[i] = induction_step(std::move(S));
+      auto newly_proved = size_before - not_inductive[i].size();
+
+      if(newly_proved != 0)
+      {
+        no_proved += newly_proved;
+        progress = true;
+      }
+    }
+
+    first_pass = false;
+  }
+
+  // The properties that are not inductive are inconclusive.
+  for(auto &dropped : not_inductive)
+    for(auto p : dropped)
+      p->inconclusive();
 
   // Any refuted properties are really inconclusive if there are
   // unsupported assumptions, as the assumption might have
@@ -338,6 +389,94 @@ void joint_inductiont::induction_base()
     message.get_message_handler());
 
   properties.properties = std::move(result.properties);
+}
+
+/*******************************************************************\
+
+Function: joint_inductiont::compute_clusters
+
+  Inputs: the properties that are checked
+
+ Outputs: a partition of the properties
+
+ Purpose: Two properties are in the same cluster if their cones of
+          influence share a variable that is defined by the design.
+          The clusters are the connected components of this relation.
+          Inputs do not connect properties.
+
+          The clustering is only a heuristic to keep the sets that are
+          checked together small, and has no influence on soundness:
+          the step for a cluster is done on the full transition system
+          (or a cone of influence of it), and every cluster is checked
+          against all the assumptions.
+
+\*******************************************************************/
+
+std::vector<joint_inductiont::clustert>
+joint_inductiont::compute_clusters(clustert all) const
+{
+  if(all.size() <= 1)
+  {
+    // a single cluster
+    std::vector<clustert> result;
+    result.push_back(std::move(all));
+    return result;
+  }
+
+  exprt::operandst seeds;
+  for(auto p : all)
+    seeds.push_back(p->normalized_expr);
+
+  const auto cones =
+    cone_of_influence_variables(transition_system.trans_expr, seeds);
+
+  // union-find over the properties
+  std::vector<std::size_t> parent(all.size());
+  for(std::size_t i = 0; i < parent.size(); i++)
+    parent[i] = i;
+
+  auto find = [&parent](std::size_t i)
+  {
+    while(parent[i] != i)
+    {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+
+  std::unordered_map<irep_idt, std::size_t> first_user;
+
+  for(std::size_t i = 0; i < all.size(); i++)
+  {
+    for(auto &variable : cones[i])
+    {
+      auto insertion = first_user.emplace(variable, i);
+      if(!insertion.second)
+      {
+        auto a = find(i), b = find(insertion.first->second);
+        // keep the smaller index as the root,
+        // to order the clusters by their first property
+        if(a < b)
+          parent[b] = a;
+        else
+          parent[a] = b;
+      }
+    }
+  }
+
+  std::vector<clustert> result;
+  std::unordered_map<std::size_t, std::size_t> root_to_cluster;
+
+  for(std::size_t i = 0; i < all.size(); i++)
+  {
+    auto insertion = root_to_cluster.emplace(find(i), result.size());
+    if(insertion.second)
+      result.emplace_back();
+    result[insertion.first->second].push_back(all[i]);
+  }
+
+  return result;
 }
 
 /*******************************************************************\
@@ -386,14 +525,15 @@ Function: joint_inductiont::induction_step
 
 \*******************************************************************/
 
-void joint_inductiont::induction_step(clustert S)
+joint_inductiont::clustert joint_inductiont::induction_step(clustert S)
 {
-  message.status() << "Joint Induction Step" << messaget::eom;
-
   const std::size_t no_timeframes = k + 1;
   const namespacet ns(transition_system.symbol_table);
 
+  message.status() << "Joint Induction Step" << messaget::eom;
+
   std::size_t iteration = 0;
+  clustert dropped;
 
   // S only shrinks, hence this terminates after at most |S|+1 iterations.
   // TODO: Each iteration unwinds the design again. When the counterexamples
@@ -476,7 +616,7 @@ void joint_inductiont::induction_step(clustert S)
         for(auto p : S)
           p->proved(engine);
       }
-      return;
+      return dropped;
 
     case decision_proceduret::resultt::D_SATISFIABLE:
     {
@@ -484,28 +624,25 @@ void joint_inductiont::induction_step(clustert S)
       // as they are not inductive together with the others.
       // The other properties remain, and the step is repeated for them.
       clustert remaining;
-      std::size_t dropped = 0;
+      const auto no_dropped_before = dropped.size();
 
       for(std::size_t i = 0; i < S.size(); i++)
       {
         if(solver.get(handles[i]).is_false())
-        {
-          S[i]->inconclusive();
-          dropped++;
-        }
+          dropped.push_back(S[i]);
         else
           remaining.push_back(S[i]);
       }
 
-      message.result() << "SAT: inductive step failed, dropping " << dropped
-                       << " properties" << messaget::eom;
+      message.result() << "SAT: inductive step failed, dropping "
+                       << dropped.size() - no_dropped_before << " properties"
+                       << messaget::eom;
 
       // If we can't tell which property is violated, give up on all of them.
-      if(dropped == 0)
+      if(dropped.size() == no_dropped_before)
       {
-        for(auto p : remaining)
-          p->inconclusive();
-        return;
+        dropped.insert(dropped.end(), remaining.begin(), remaining.end());
+        return dropped;
       }
 
       S = std::move(remaining);
@@ -519,4 +656,6 @@ void joint_inductiont::induction_step(clustert S)
       throw ebmc_errort() << "Unexpected result from decision procedure";
     }
   }
+
+  return dropped;
 }

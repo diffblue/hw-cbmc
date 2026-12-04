@@ -12,6 +12,9 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/mathematical_expr.h>
 #include <util/message.h>
 
+#include <unordered_set>
+#include <vector>
+
 /// The result of a cone-of-influence reduction
 struct cone_of_influence_resultt
 {
@@ -93,5 +96,16 @@ struct cone_of_influence_resultt
 /// revisited if assumptions are ever dropped as well.
 cone_of_influence_resultt
 cone_of_influence(const transt &, const exprt::operandst &seeds);
+
+/// For each of the \p seeds, compute the variables in the cone of
+/// influence of that seed. Only variables that are defined by the
+/// transition system are returned, i.e., inputs are not included.
+/// In contrast to cone_of_influence(...), the general constraints of the
+/// transition system do not contribute to the cone, and
+/// the result is hence specific to the seed. This is meant for
+/// grouping seeds that depend on common state, e.g., properties.
+/// The result is a vector with one entry per seed.
+std::vector<std::unordered_set<irep_idt>>
+cone_of_influence_variables(const transt &, const exprt::operandst &seeds);
 
 #endif // CPROVER_TRANS_WORD_LEVEL_CONE_OF_INFLUENCE_H

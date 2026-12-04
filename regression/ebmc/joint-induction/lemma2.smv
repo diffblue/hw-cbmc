@@ -1,0 +1,7 @@
+MODULE main
+VAR a : boolean; b : boolean;
+INIT !a & !b
+TRANS next(a) = a
+TRANS next(b) -> a
+SPEC AG !b
+SPEC AG !a

@@ -32,18 +32,29 @@ class ebmc_propertiest;
 ///
 /// Properties that are already refuted are disregarded, and properties
 /// that are already proved are used as additional assumptions.
+///
+/// The properties are partitioned into clusters. Two properties are in the
+/// same cluster when their cones of influence share a variable defined by
+/// the design. The joint step is done for each cluster separately.
 [[nodiscard]] property_checker_resultt joint_induction(
   const cmdlinet &,
   const transition_systemt &,
   ebmc_propertiest &,
   message_handlert &);
 
-/// Joint k-induction for given k and given solver.
-/// When \p cone_of_influence is set, the transition system is reduced
-/// to the cone of influence of the properties.
+struct joint_induction_optionst
+{
+  /// the number of timeframes assumed in the step
+  std::size_t k = 1;
+
+  /// Reduce the transition system to the cone of influence
+  /// of the properties.
+  bool cone_of_influence = false;
+};
+
+/// Joint k-induction for given options and given solver.
 [[nodiscard]] property_checker_resultt joint_induction(
-  std::size_t k,
-  bool cone_of_influence,
+  const joint_induction_optionst &,
   const transition_systemt &,
   const ebmc_propertiest &,
   const ebmc_solver_factoryt &,

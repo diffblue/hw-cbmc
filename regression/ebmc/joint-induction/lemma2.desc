@@ -1,0 +1,7 @@
+CORE
+lemma2.smv
+--joint-induction --bound 1
+^EXIT=0$
+^SIGNAL=0$
+^\[spec1\] AG !b: PROVED$
+^\[spec2\] AG !a: PROVED$

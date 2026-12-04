@@ -1,0 +1,9 @@
+CORE
+lemma1.smv
+--joint-induction --bound 1
+^EXIT=0$
+^SIGNAL=0$
+^Cluster 1 of 2: .*spec1$
+^Cluster 2 of 2: .*spec2$
+^\[spec1\] AG !a: PROVED$
+^\[spec2\] AG !b: PROVED$

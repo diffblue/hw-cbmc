@@ -29,6 +29,8 @@ Author: Daniel Kroening, dkr@amazon.com
 class cone_of_influencet
 {
 public:
+  typedef std::unordered_set<irep_idt> symbol_sett;
+
   cone_of_influencet(const transt &_trans, const exprt::operandst &_seeds)
     : trans(_trans), seeds(_seeds)
   {
@@ -36,11 +38,16 @@ public:
 
   cone_of_influence_resultt operator()();
 
+  /// see cone_of_influence_variables(...)
+  std::vector<symbol_sett> variables_in_cone_per_seed();
+
 protected:
   const transt &trans;
   const exprt::operandst &seeds;
 
-  typedef std::unordered_set<irep_idt> symbol_sett;
+  /// The variables that have a definition, before conflicting
+  /// and cyclic definitions are demoted
+  symbol_sett defined_variables;
 
   enum class sectiont
   {
@@ -297,6 +304,7 @@ Function: cone_of_influencet::find_definitions
 void cone_of_influencet::find_definitions()
 {
   definitions.clear();
+  defined_variables.clear();
 
   for(std::size_t i = 0; i < conjuncts.size(); i++)
   {
@@ -304,6 +312,8 @@ void cone_of_influencet::find_definitions()
 
     if(!conjunct.definitional)
       continue;
+
+    defined_variables.insert(conjunct.variable);
 
     auto &entry = definitions[conjunct.variable];
 
@@ -672,6 +682,86 @@ cone_of_influence_resultt cone_of_influencet::operator()()
 
 /*******************************************************************\
 
+Function: cone_of_influencet::variables_in_cone_per_seed
+
+  Inputs:
+
+ Outputs: for each seed, the defined variables in its cone
+
+ Purpose: The cone is computed by following the definitions only.
+          The general constraints are not taken into account.
+
+\*******************************************************************/
+
+std::vector<cone_of_influencet::symbol_sett>
+cone_of_influencet::variables_in_cone_per_seed()
+{
+  conjuncts.clear();
+  collect_conjuncts(sectiont::INVAR, trans.invar());
+  collect_conjuncts(sectiont::INIT, trans.init());
+  collect_conjuncts(sectiont::TRANS, trans.trans());
+
+  find_definitions();
+  demote_conflicting_definitions();
+  demote_cyclic_definitions();
+
+  std::vector<symbol_sett> result;
+  result.reserve(seeds.size());
+
+  for(auto &seed : seeds)
+  {
+    symbol_sett in_cone;
+    std::vector<irep_idt> worklist;
+
+    auto add = [&in_cone, &worklist](const symbol_sett &symbols)
+    {
+      for(auto &symbol : symbols)
+        if(in_cone.insert(symbol).second)
+          worklist.push_back(symbol);
+    };
+
+    {
+      symbol_sett current, next;
+      collect_symbols(seed, current, next);
+      add(current);
+      add(next);
+    }
+
+    while(!worklist.empty())
+    {
+      auto variable = worklist.back();
+      worklist.pop_back();
+
+      auto d_it = definitions.find(variable);
+      if(d_it == definitions.end())
+        continue; // no definition, e.g., an input
+
+      for(auto list :
+          {&d_it->second.invar, &d_it->second.init, &d_it->second.next})
+      {
+        for(auto index : *list)
+        {
+          add(conjuncts[index].current_symbols);
+          add(conjuncts[index].next_symbols);
+        }
+      }
+    }
+
+    // Variables that were defined originally, including those
+    // whose definitions became general constraints, are not inputs.
+    symbol_sett variables;
+    for(auto &symbol : in_cone)
+      if(defined_variables.find(symbol) != defined_variables.end())
+        variables.insert(symbol);
+
+    result.push_back(std::move(variables));
+  }
+
+  return result;
+}
+
+/*******************************************************************\
+
 Function: cone_of_influence
 
   Inputs:
@@ -686,6 +776,24 @@ cone_of_influence_resultt
 cone_of_influence(const transt &trans, const exprt::operandst &seeds)
 {
   return cone_of_influencet{trans, seeds}();
+}
+
+/*******************************************************************\
+
+Function: cone_of_influence_variables
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+std::vector<std::unordered_set<irep_idt>>
+cone_of_influence_variables(const transt &trans, const exprt::operandst &seeds)
+{
+  return cone_of_influencet{trans, seeds}.variables_in_cone_per_seed();
 }
 
 /*******************************************************************\

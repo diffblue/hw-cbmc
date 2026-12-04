@@ -1,0 +1,7 @@
+CORE
+lemma1.smv
+--k-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^\[spec1\] AG !a: PROVED$
+^\[spec2\] AG !b: INCONCLUSIVE$
