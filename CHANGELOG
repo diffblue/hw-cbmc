@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* Verilog: bit-selects and part-selects in properties and ranking functions
+  given on the command line
 
 # EBMC 6.2
 
