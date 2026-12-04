@@ -1,0 +1,8 @@
+CORE
+past1.sv
+--joint-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p1\] .*: PROVED$
+^\[main\.p2\] .*: PROVED$
+^\[main\.p3\] .*: REFUTED$
