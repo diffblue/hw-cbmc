@@ -46,6 +46,8 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* Verilog: an x assigned to an element of an unpacked array, or to a member
+  of a struct, no longer displaces the other elements or members
 
 # EBMC 6.4
 
