@@ -1,5 +1,8 @@
 # EBMC 6.4
 
+* BDD: growing fixed points for EF, EU and AG safety properties only
+  process the states added in the previous iteration
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
