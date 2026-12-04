@@ -1,0 +1,9 @@
+CORE
+assume-unsupported1.sv
+--joint-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.a1\] .*: UNSUPPORTED: unsupported by joint-induction$
+^\[main\.p1\] always main\.r == 0: INCONCLUSIVE$
+--
+^\[main\.p1\] .*: REFUTED$

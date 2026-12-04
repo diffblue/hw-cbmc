@@ -1,0 +1,7 @@
+CORE
+assume1.sv
+--joint-induction --bound 1
+^EXIT=0$
+^SIGNAL=0$
+^\[main\.a1\] always main\.i == 0: ASSUMED$
+^\[main\.p1\] always main\.r == 0: PROVED$

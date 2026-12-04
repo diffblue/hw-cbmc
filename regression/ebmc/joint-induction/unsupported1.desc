@@ -1,0 +1,10 @@
+CORE
+unsupported1.sv
+--joint-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p1\] always main\.a == 0: PROVED$
+^\[main\.p2\] always main\.b == 0: PROVED$
+^\[main\.p3\] .*: UNSUPPORTED: unsupported by joint-induction$
+^\[main\.p4\] .*: UNSUPPORTED: unsupported by joint-induction$
+^\[main\.p5\] .*: UNSUPPORTED: unsupported by joint-induction$

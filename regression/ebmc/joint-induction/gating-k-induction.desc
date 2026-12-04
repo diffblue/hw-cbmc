@@ -1,0 +1,6 @@
+CORE
+mutual1.sv
+--joint-induction --k-induction
+^EXIT=6$
+^SIGNAL=0$
+^error: --joint-induction cannot be combined with --k-induction$
