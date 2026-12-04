@@ -1,0 +1,8 @@
+name = "temporal-logic-proof"
+defaultTargets = ["TemporalLogic"]
+
+# No external dependencies: the development uses Lean core only, so that it
+# builds without network access.
+
+[[lean_lib]]
+name = "TemporalLogic"
