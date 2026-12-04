@@ -106,6 +106,12 @@ public:
     return _line_no;
   }
 
+  // for `line (1800-2017 22.12)
+  void set_line_no(std::size_t line_no)
+  {
+    _line_no = line_no;
+  }
+
 protected:
   std::size_t _line_no = 1;
   bool peeked = false;
