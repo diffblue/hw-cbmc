@@ -532,6 +532,9 @@ void bdd_enginet::check_AGp(propertyt &property)
   for(const auto &c : transition_relation.constraint_conjuncts)
     states = states & c;
 
+  // The previous iterate, for the frontier optimization below.
+  BDD states_prev = mgr.False();
+
   std::size_t peak_bdd_nodes = 0;
 
   while(true)
@@ -563,14 +566,18 @@ void bdd_enginet::check_AGp(propertyt &property)
       break;
     }
 
-    // EX(states) gives us the pre-image
-    BDD pre_image = model_checker.EX(states);
+    // EX distributes over union, so it is sufficient to compute the
+    // pre-image of the states added in the previous iteration; the
+    // pre-image of the older states is already contained in states.
+    BDD frontier = states & !states_prev;
+    BDD pre_image = model_checker.EX(frontier);
 
     // compute union
     BDD set_union = states | pre_image;
 
-    // have we saturated?
-    if((set_union == states).is_true())
+    // have we saturated? miniBDD is reduced and canonical, so structural
+    // equality is node identity, available in O(1).
+    if(set_union.node_number() == states.node_number())
     {
       if(property.is_exists_path())
       {
@@ -585,6 +592,7 @@ void bdd_enginet::check_AGp(propertyt &property)
       break;
     }
 
+    states_prev = states;
     states = set_union;
 
     peak_bdd_nodes = std::max(peak_bdd_nodes, mgr.number_of_nodes());
