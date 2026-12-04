@@ -1,5 +1,7 @@
 # EBMC 6.3
 
+* AIGER: fairness constraints are assumptions of the justice properties
+  instead of separate properties
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
 * Buechi: throughout, within, and cycle delays with a lower bound of zero

@@ -296,6 +296,14 @@ static transition_systemt build_transition_system(const struct aiger &model)
   // simultaneously. The justice property holds iff no witness exists,
   // hence the property is the negation of the acceptance condition
   // (AIGER 1.9 report, Section 4; aigtosmv emits the same).
+  // Fairness constraints are assumptions shared by all justice
+  // properties: a witness must also satisfy each fairness constraint
+  // infinitely often. They do not apply to bad-state properties.
+  exprt::operandst fairness_conjuncts;
+  for(std::size_t i = 0; i < model.num_fairness; i++)
+    fairness_conjuncts.push_back(
+      G_exprt{F_exprt{lit_to_expr(model.fairness[i].lit, var_map)}});
+
   for(std::size_t i = 0; i < model.num_justice; i++)
   {
     std::string name = lit_name(model.justice[i].name, "justice", i);
@@ -307,31 +315,15 @@ static transition_systemt build_transition_system(const struct aiger &model)
       conjuncts.push_back(
         G_exprt{F_exprt{lit_to_expr(model.justice[i].lits[j], var_map)}});
 
+    conjuncts.insert(
+      conjuncts.end(), fairness_conjuncts.begin(), fairness_conjuncts.end());
+
     symbolt prop_symbol{prop_id, bool_typet(), mode};
     prop_symbol.base_name = name;
     prop_symbol.pretty_name = name;
     prop_symbol.module = module_id;
     prop_symbol.is_property = true;
     prop_symbol.value = not_exprt{conjunction(conjuncts)};
-
-    add_symbol(std::move(prop_symbol));
-  }
-
-  // Fairness properties (liveness): GF(lit)
-  for(std::size_t i = 0; i < model.num_fairness; i++)
-  {
-    std::string name = lit_name(model.fairness[i].name, "fairness", i);
-    irep_idt prop_id =
-      id2string(module_id) + "::spec::fairness" + std::to_string(i);
-
-    exprt fair_expr = lit_to_expr(model.fairness[i].lit, var_map);
-
-    symbolt prop_symbol{prop_id, bool_typet(), mode};
-    prop_symbol.base_name = name;
-    prop_symbol.pretty_name = name;
-    prop_symbol.module = module_id;
-    prop_symbol.is_property = true;
-    prop_symbol.value = G_exprt{F_exprt{fair_expr}};
 
     add_symbol(std::move(prop_symbol));
   }
