@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* Verilog: a write to an unpacked array with a variable index outside of
+  the declared range performs no operation
 
 # EBMC 6.2
 
