@@ -129,9 +129,40 @@ mini_bddt bdd_model_checkert::fixedpoint(
   {
     mini_bddt image = tau(x);
 
-    if((image == x).is_true())
+    // miniBDD is reduced and canonical, so structural equality is the
+    // same as node identity, which is available in O(1).
+    if(image.node_number() == x.node_number())
       return x;
 
+    x = image;
+  }
+}
+
+/// Fixed-point iteration for image operators that distribute over union,
+/// such as EX. Let x_prev be the previous iterate and
+/// frontier = x & !x_prev the states added in the last step. Since
+/// tau(x_prev) is already contained in x,
+///   x | tau(x) = x | tau(frontier).
+/// Applying tau only to the frontier is therefore equivalent to applying
+/// it to all of x, but usually much cheaper. This is NOT valid for image
+/// operators that do not distribute over union, e.g., AX.
+mini_bddt bdd_model_checkert::fixedpoint_frontier(
+  std::function<mini_bddt(mini_bddt)> tau,
+  mini_bddt x)
+{
+  // Start with the empty set as previous iterate, so that the first
+  // frontier is all of x.
+  mini_bddt x_prev = x & !x;
+
+  while(true)
+  {
+    mini_bddt frontier = x & !x_prev;
+    mini_bddt image = x | tau(frontier);
+
+    if(image.node_number() == x.node_number())
+      return x;
+
+    x_prev = x;
     x = image;
   }
 }
@@ -191,22 +222,29 @@ mini_bddt bdd_model_checkert::EX_monolithic(mini_bddt f)
 
 mini_bddt bdd_model_checkert::EF(mini_bddt f)
 {
-  return fixedpoint([this](mini_bddt x) { return x | EX(x); }, f);
+  // EX distributes over union, so the frontier iteration applies.
+  return fixedpoint_frontier([this](mini_bddt x) { return EX(x); }, f);
 }
 
 mini_bddt bdd_model_checkert::EG(mini_bddt f)
 {
+  // Shrinking fixed point; the frontier iteration does not apply.
   return fixedpoint([this](mini_bddt x) { return x & EX(x); }, f);
 }
 
 mini_bddt bdd_model_checkert::EU(mini_bddt f1, mini_bddt f2)
 {
-  return fixedpoint(
-    [this, f1, f2](mini_bddt x) { return x | f2 | (f1 & EX(x)); }, f2);
+  // EX distributes over union, and the accumulated x already contains
+  // f2 and the previous f1 & EX(x), so the frontier iteration applies.
+  return fixedpoint_frontier(
+    [this, f1, f2](mini_bddt x) { return f2 | (f1 & EX(x)); }, f2);
 }
 
 mini_bddt bdd_model_checkert::AU(mini_bddt f1, mini_bddt f2)
 {
+  // AX does not distribute over union: AX(A ∪ B) is generally larger
+  // than AX(A) ∪ AX(B). Therefore the frontier iteration would be
+  // unsound here, and we keep the full-set iteration.
   return fixedpoint(
     [this, f1, f2](mini_bddt x) { return x | f2 | (f1 & AX(x)); }, f2);
 }
