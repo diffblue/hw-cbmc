@@ -1,5 +1,7 @@
 # EBMC 6.3
 
+* BDD: EX image computation relabels current-state variables to their
+  next-state partners in a single BDD traversal
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
   after a sequence, e.g., a ##[0:$] b, are supported
 * k-induction: a cover with no witness within the bound stays refuted up
