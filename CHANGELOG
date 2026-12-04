@@ -2,6 +2,11 @@
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
   after a sequence, e.g., a ##[0:$] b, are supported
+* BMC: strong sequences of unbounded length, e.g., strong(##[1:$] p), are
+  refuted by lasso-shaped counterexamples, like s_eventually
+* BMC: sequences with ##[n:$] no longer yield a false refutation when the
+  delay starts at the end of the unwinding
+* BMC: fix an invariant violation for [*n:$] at the end of the unwinding
 * k-induction: a cover with no witness within the bound stays refuted up
   to that bound when the inductive step fails, instead of INCONCLUSIVE
 * AIGER output: latches have the initial value given by the design instead

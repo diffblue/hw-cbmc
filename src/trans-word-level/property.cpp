@@ -695,6 +695,34 @@ static obligationst property_obligations_rec(
     {
       auto &sequence = to_sva_sequence_property_expr_base(op).sequence();
 
+      const bool weak =
+        op.id() == ID_sva_weak || op.id() == ID_sva_implicit_weak;
+
+      if(lasso.has_value())
+      {
+        // The path is infinite. We look for matches of the sequence
+        // along the loop of the lasso.
+        const auto matches = instantiate_sequence_lasso(
+          sequence, current, lasso->start, lasso->end);
+
+        obligationst obligations;
+
+        for(auto &match : matches)
+        {
+          // A pending match indicates that the sequence can run forever
+          // without failing. This satisfies a weak sequence, and thus
+          // refutes its negation, but does not satisfy a strong one.
+          if(match.is_pending() && !weak)
+            continue;
+
+          // The sequence must not match.
+          if(!match.empty_match())
+            obligations.add(lasso->end, not_exprt{match.condition()});
+        }
+
+        return obligations;
+      }
+
       const auto matches =
         instantiate_sequence(sequence, current, no_timeframes);
 
@@ -884,6 +912,36 @@ static obligationst property_obligations_rec(
     auto &sequence =
       to_sva_sequence_property_expr_base(property_expr).sequence();
 
+    const bool weak = property_expr.id() == ID_sva_weak ||
+                      property_expr.id() == ID_sva_implicit_weak;
+
+    if(lasso.has_value())
+    {
+      // The path is infinite. We look for matches of the sequence
+      // along the loop of the lasso.
+      const auto matches =
+        instantiate_sequence_lasso(sequence, current, lasso->start, lasso->end);
+
+      exprt::operandst disjuncts;
+      disjuncts.reserve(matches.size());
+
+      for(auto &match : matches)
+      {
+        // A pending match indicates that the sequence can run forever
+        // without failing. This satisfies a weak sequence, but not a
+        // strong one, which requires a match.
+        if(match.is_pending() && !weak)
+          continue;
+
+        // empty matches are not considered
+        if(!match.empty_match())
+          disjuncts.push_back(match.condition());
+      }
+
+      // We want the counterexample to end with state l.end.
+      return obligationst{lasso->end, disjunction(disjuncts)};
+    }
+
     const auto matches = instantiate_sequence(sequence, current, no_timeframes);
     exprt::operandst disjuncts;
     disjuncts.reserve(matches.size());
@@ -1007,24 +1065,63 @@ Function: property_obligations_lasso
 
 \*******************************************************************/
 
+/// Does the property have counterexamples that are infinite paths,
+/// which we search for in the form of a lasso? This assumes NNF.
+static bool uses_lasso(const exprt &expr)
+{
+  if(expr.id() == ID_not)
+  {
+    // In NNF, negation is only applied to state predicates and to
+    // sequence properties. A negated strong sequence is refuted by a
+    // match, which is finite. A negated weak sequence is also refuted
+    // by an infinite path on which the sequence runs forever without
+    // matching, which requires a lasso if the sequence is unbounded.
+    auto &op = to_not_expr(expr).op();
+    if(op.id() == ID_sva_weak || op.id() == ID_sva_implicit_weak)
+    {
+      return !is_bounded_sequence(
+        to_sva_sequence_property_expr_base(op).sequence());
+    }
+    else
+      return false;
+  }
+  else if(
+    expr.id() == ID_F || expr.id() == ID_AF ||
+    expr.id() == ID_sva_s_eventually || expr.id() == ID_sva_s_until ||
+    expr.id() == ID_sva_s_until_with || expr.id() == ID_U ||
+    expr.id() == ID_strong_R ||
+    (expr.id() == ID_sva_ranged_s_eventually &&
+     to_sva_ranged_s_eventually_expr(expr).is_unbounded()))
+  {
+    return true;
+  }
+  else if(expr.id() == ID_sva_strong || expr.id() == ID_sva_implicit_strong)
+  {
+    // A strong sequence requires a match. The counterexample to a strong
+    // sequence of unbounded length is an infinite path without a match.
+    // A strong sequence of bounded length either matches or fails within
+    // a bounded number of cycles, and thus does not need a lasso.
+    return !is_bounded_sequence(
+      to_sva_sequence_property_expr_base(expr).sequence());
+  }
+  else
+  {
+    for(auto &op : expr.operands())
+      if(uses_lasso(op))
+        return true;
+
+    return false;
+  }
+}
+
 obligationst property_obligations_lasso(
   const exprt &property_expr,
   const mp_integer &no_timeframes)
 {
   PRECONDITION(no_timeframes >= 1);
 
-  auto uses_lasso_pred = [](const exprt &expr)
-  {
-    return expr.id() == ID_F || expr.id() == ID_AF ||
-           expr.id() == ID_sva_s_eventually || expr.id() == ID_sva_s_until ||
-           expr.id() == ID_sva_s_until_with || expr.id() == ID_U ||
-           expr.id() == ID_strong_R ||
-           (expr.id() == ID_sva_ranged_s_eventually &&
-            to_sva_ranged_s_eventually_expr(expr).is_unbounded());
-  };
-
-  // Does the property use a lasso? This assumes NNF.
-  if(!has_subexpr(property_expr, uses_lasso_pred))
+  // Does the property use a lasso?
+  if(!uses_lasso(property_expr))
     return {};
 
   obligationst obligations;
