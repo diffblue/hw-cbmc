@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* Verilog: an x assigned to an element of an unpacked array no longer
+  displaces the other elements
 
 # EBMC 6.2
 
