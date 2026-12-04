@@ -6,11 +6,12 @@ justice-fairness1.aag
 ^SIGNAL=0$
 --
 ^warning: ignoring
+^\[fairness0\]
 --
 AIGER justice sets are witness acceptance conditions, and fairness
 constraints are assumptions that restrict the witness loops; neither
 is a standalone universal property. The "alive" latch is constantly 1,
 so a witness exists for justice0 and the correct verdict is REFUTED.
-No fairness0 property should be reported at all. EBMC currently proves
-GF(alive) for both entries and reports PROVED for two fabricated
-properties (aiger_ebmc_language.cpp).
+No fairness0 property should be reported at all. EBMC currently turns
+the fairness constraint into a fabricated fairness0 property
+(aiger_ebmc_language.cpp).

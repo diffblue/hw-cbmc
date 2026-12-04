@@ -6,11 +6,10 @@ outputs_justice1.aag
 ^SIGNAL=0$
 --
 ^warning: ignoring
+^\[observed\]
 --
 In AIGER 1.9, outputs are observables when the file contains justice
 properties; only the output-only AIGER 1.0 format uses outputs as
 bad-state signals. EBMC currently treats outputs as bad whenever there
 is no 'bad' entry, even if justice entries exist, and fabricates an
-"observed" property. It also proves the justice acceptance condition
-instead of looking for a witness, so justice0 is reported PROVED
-instead of REFUTED (aiger_ebmc_language.cpp).
+"observed" property (aiger_ebmc_language.cpp).

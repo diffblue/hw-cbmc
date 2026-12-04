@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 liveness.aig
 --bound 10
 ^\[liveness0\] : REFUTED$
@@ -12,5 +12,4 @@ witnesses, not universal LTL properties. A witness is an infinite path
 on which every literal in the set holds infinitely often, and the
 property holds iff no such witness exists. The toggle latch in this
 model satisfies GF(toggle) on its unique trace, so a witness exists and
-the correct verdict is REFUTED. EBMC currently proves GF(toggle) as a
-universal property and reports PROVED (aiger_ebmc_language.cpp).
+the correct verdict is REFUTED.

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 liveness-fail.aig
 --bound 10
 ^\[liveness0\] : PROVED up to bound 10$
@@ -8,6 +8,4 @@ liveness-fail.aig
 ^warning: ignoring
 --
 The latch "stuck" is constantly 0, so no path satisfies GF(stuck) and no
-justice witness exists. The correct verdict is therefore PROVED. EBMC
-currently proves GF(stuck) as a universal property and reports REFUTED
-(aiger_ebmc_language.cpp).
+justice witness exists. The correct verdict is therefore PROVED.
