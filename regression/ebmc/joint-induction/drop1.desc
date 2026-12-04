@@ -1,0 +1,10 @@
+CORE
+drop1.sv
+--joint-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^SAT: inductive step failed, dropping 1 properties$
+^UNSAT: joint inductive proof successful for 2 properties$
+^\[main\.p1\] always main\.a == 0: PROVED$
+^\[main\.p2\] always main\.b == 0: PROVED$
+^\[main\.p3\] always main\.c != 7: INCONCLUSIVE$
