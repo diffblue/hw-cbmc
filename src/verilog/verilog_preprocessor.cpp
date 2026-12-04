@@ -34,6 +34,9 @@ Function: verilog_preprocessort::contextt::filename_as_string
 
 std::string verilog_preprocessort::contextt::filename_as_string() const
 {
+  if(line_directive_filename.has_value())
+    return *line_directive_filename;
+
 #ifdef _WIN32
   return narrow(path.native());
 #else
@@ -1143,6 +1146,69 @@ void verilog_preprocessort::directive()
     context_stack.emplace_back(true, in, full_path);
     emit_line_directive(1); // 'enter'
     // we now continue in the new context
+  }
+  else if(text == "line")
+  {
+    // 1800-2017 22.12
+    if(!condition)
+    {
+      if(context().is_file())
+        tokenizer().skip_until_eol();
+      return;
+    }
+
+    if(!context().is_file())
+      throw verilog_preprocessor_errort()
+        << "`line in the text of a macro is not supported";
+
+    auto is_digit = [](const tokent &token)
+    {
+      return token.text.size() == 1 &&
+             std::isdigit(static_cast<unsigned char>(token.text[0]));
+    };
+
+    // The digits of a number are separate tokens.
+    tokenizer().skip_ws();
+    std::string number;
+    while(!tokenizer().eof() && is_digit(tokenizer().peek()))
+      number += tokenizer().next_token().text;
+
+    if(number.empty() || number.size() > 9 || std::stoul(number) == 0)
+      throw verilog_preprocessor_errort()
+        << "expecting a positive line number after `line";
+
+    tokenizer().skip_ws();
+    if(tokenizer().eof() || !tokenizer().peek().is_string_literal())
+      throw verilog_preprocessor_errort()
+        << "expecting a file name after `line";
+
+    auto filename = tokenizer().next_token().string_literal_value();
+
+    tokenizer().skip_ws();
+    if(
+      tokenizer().eof() || !is_digit(tokenizer().peek()) ||
+      tokenizer().peek().text[0] > '2')
+    {
+      throw verilog_preprocessor_errort()
+        << "expecting a level of 0, 1 or 2 after `line";
+    }
+
+    const unsigned level = tokenizer().next_token().text[0] - '0';
+
+    // Only white space may follow on the same line.
+    tokenizer().skip_ws();
+    if(!tokenizer().eof())
+    {
+      if(tokenizer().peek() != '\n')
+        throw verilog_preprocessor_errort()
+          << "unexpected text after `line directive";
+      tokenizer().next_token(); // eat the \n
+    }
+
+    // The number and the file name apply to the following line.
+    context().line_directive_filename = std::move(filename);
+    tokenizer().set_line_no(std::stoul(number));
+    emit_line_directive(level);
   }
   else if(text=="resetall")
   {
