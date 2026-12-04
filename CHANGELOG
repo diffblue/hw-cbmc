@@ -1,5 +1,6 @@
 # EBMC 6.3
 
+* AIGER: outputs are not properties when the file has justice properties
 * AIGER: fairness constraints are assumptions of the justice properties
   instead of separate properties
 * AIGER: justice properties are refuted when a justice witness exists,
