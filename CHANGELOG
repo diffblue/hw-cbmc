@@ -1,5 +1,7 @@
 # EBMC 6.3
 
+* Verilog: `__LINE__ and `__FILE__ in the text of a macro yield the line
+  and file of the macro use
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
   after a sequence, e.g., a ##[0:$] b, are supported
 * k-induction: a cover with no witness within the bound stays refuted up
