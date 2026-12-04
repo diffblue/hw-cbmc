@@ -1,0 +1,8 @@
+CORE
+late-cex1.sv
+--joint-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^Induction Base, bound 5$
+^\[main\.p1\] always main\.c != 5: REFUTED$
+^\[main\.p2\] always main\.c != 8: PROVED$

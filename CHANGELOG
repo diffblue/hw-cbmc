@@ -5,6 +5,8 @@
   jointly with the others
 * EBMC: --joint-induction checks clusters of properties that depend on
   common state separately
+* EBMC: --joint-induction checks the induction base beyond the bound to
+  refute false properties early
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
   after a sequence, e.g., a ##[0:$] b, are supported
 * k-induction: a cover with no witness within the bound stays refuted up

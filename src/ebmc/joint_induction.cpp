@@ -376,10 +376,17 @@ Function: joint_inductiont::induction_base
 
 void joint_inductiont::induction_base()
 {
-  message.status() << "Induction Base" << messaget::eom;
+  // The base case up to bound k + extra_depth implies the base case for k.
+  // This is a heuristic: properties that are false, but have no
+  // counterexample of length k, are refuted here, and are thus not
+  // dropped from the step later. It does not affect soundness.
+  const std::size_t extra_depth = 4;
+  const std::size_t base_bound = k + extra_depth;
+
+  message.status() << "Induction Base, bound " << base_bound << messaget::eom;
 
   auto result = bmc(
-    k,
+    base_bound,
     false, // convert_only
     false, // bmc_with_assumptions
     cone_of_influence,
