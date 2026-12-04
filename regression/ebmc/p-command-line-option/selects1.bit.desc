@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 selects1.sv
 --bound 3 -p "!main.r[1]"
 ^\[command-line assertion\] always !main\.r\[1\]: PROVED up to bound 3$
