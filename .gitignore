@@ -32,3 +32,4 @@ regression/vhdl/**/modules.xml
 # Lean proof build outputs
 lean/*/.lake/
 lean/bdd_engine/lake-manifest.json
+lean/ic3/lake-manifest.json

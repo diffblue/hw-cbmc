@@ -1,0 +1,8 @@
+name = "ic3-proof"
+defaultTargets = ["IC3"]
+
+# No external dependencies: the development uses Lean core only, so that it
+# builds without network access.
+
+[[lean_lib]]
+name = "IC3"

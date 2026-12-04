@@ -21,6 +21,7 @@ jobs:
       # directory must contain.
       PROOFS: >-
         lean/bdd_engine
+        lean/ic3
     steps:
       - uses: actions/checkout@v7
       - name: Install elan
