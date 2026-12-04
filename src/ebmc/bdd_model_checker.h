@@ -66,6 +66,7 @@ protected:
     const std::vector<mini_bddt> &conjuncts,
     const std::unordered_set<unsigned> &quantified_vars) const;
   mini_bddt fixedpoint(std::function<mini_bddt(mini_bddt)>, mini_bddt);
+  mini_bddt fixedpoint_frontier(std::function<mini_bddt(mini_bddt)>, mini_bddt);
 };
 
 #endif // CPROVER_EBMC_BDD_MODEL_CHECKER_H
