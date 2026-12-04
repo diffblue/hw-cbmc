@@ -1,0 +1,15 @@
+KNOWNBUG
+array_element_x1.sv
+--bound 3
+^\[main\.p0\] always main\.w\[2\] == main\.a: PROVED up to bound 3$
+^\[main\.p1\] always main\.w\[1\] == main\.b: PROVED up to bound 3$
+^\[main\.p2\] always main\.initialized -> main\.r\[1\] == main\.a_old: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An x assigned to an element of an unpacked array is concatenated with
+the other elements in its four-valued encoding, which is twice as wide
+as the element, and shifts the elements above it out: p0 and p1 are
+refuted for the array of wires, and p2 for the array of registers.
