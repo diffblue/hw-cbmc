@@ -2,6 +2,9 @@
 
 * BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
   counterexamples
+* EBMC: experimental --joint-induction engine, which does the inductive step
+  for all properties together and drops properties that are not inductive
+  jointly with the others
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * Verilog: expressions are printed with parentheses around operands of

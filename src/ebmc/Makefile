@@ -24,6 +24,7 @@ SRC = \
       format_hooks.cpp \
       instrument_past.cpp \
       instrument_buechi.cpp \
+      joint_induction.cpp \
       k_induction.cpp \
       liveness_to_safety.cpp \
       liveness_lemma_engine.cpp \

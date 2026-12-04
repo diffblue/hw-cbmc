@@ -1,0 +1,6 @@
+CORE
+mutual1.sv
+--joint-induction --bound 1
+^EXIT=0$
+^SIGNAL=0$
+^--joint-induction is experimental$
