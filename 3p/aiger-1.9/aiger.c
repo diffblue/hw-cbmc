@@ -2152,6 +2152,13 @@ aiger_read_header (aiger * public, aiger_reader * reader)
 	  if (error)
 	    return error;
 
+	  /* the reset literal must be 0, 1, or the latch literal;
+	     the terminating newline has already been consumed */
+	  if (reset > 1 && reset != lit)
+	    return aiger_error_uu (private,
+				   "line %u: invalid reset literal %u",
+				   reader->lineno - 1, reset);
+
 	  aiger_add_reset (public, lit, reset);
 	}
     }

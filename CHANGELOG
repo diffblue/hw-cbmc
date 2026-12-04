@@ -48,6 +48,8 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* AIGER: invalid latch reset literals are a parsing error instead of an
+  assertion failure
 
 # EBMC 6.4
 
