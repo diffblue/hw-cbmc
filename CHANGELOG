@@ -1,5 +1,8 @@
 # EBMC 6.5
 
+* AIGER: invalid latch reset literals are a parsing error instead of an
+  assertion failure
+
 # EBMC 6.4
 
 * BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
