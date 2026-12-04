@@ -16,6 +16,18 @@ therefore not modelled as a function at all: the proofs hold for any solver
 whose answers mean what the implementation takes them to mean, and the
 hypotheses are the audit obligations on the C++ side.
 
+A constructor hypothesis must state *exactly* what the implementation has in
+hand at that point — no more.  Demanding more is the dangerous direction: the
+real transition then fails to be an instance of `Step` at all, and the
+soundness theorems quietly stop applying to the shipped code, with nothing in
+the build to show it.  `Justified` is weakened for precisely this reason (see
+`Frames.lean`), and the frame updates below are stated as a one-directional
+provenance plus a containment, rather than as an exact description of the new
+clause sets, so that the clause *deletion* in `add_clause` is covered:
+
+    // Remove clauses the new one subsumes; they are at levels <= level,
+    cls.erase(std::remove_if(...), cls.end());
+
 Heuristics are deliberately absent.  Which obligation the priority queue hands
 out next, how `generalize` chooses literals to drop, the activity order, the
 MIC early abort and the Bloom-filter subsumption test all influence *which*
@@ -71,10 +83,18 @@ theorem Config.start_valid : Valid ts (Config.start S) where
 /-- One state-changing action of the engine.
 
 Each constructor names the C++ statement it transcribes.  A frame update is
-specified by characterising the clause sets of the new frames (`hmem`), not by
-computing them: clauses are state predicates, and the implementation's
-bookkeeping — subsumption, the Bloom signature, the delta erase in
-`propagate` — is detail the specification should not have to mirror. -/
+described by two facts only — where each surviving clause came from
+(`hprov`), and that no state was added to any frame (`hshrink`) — so that the
+whole of `add_clause` is covered: the append, the deletion of subsumed
+clauses, and the early return when the new clause is already subsumed.
+
+`hshrink` is an **audit obligation**, not something the model can prove. For
+the deletion it amounts to "the clause that subsumes implies the clause that
+was deleted", i.e. the step from `subsumes`'s sorted-vector inclusion to
+semantic implication. Clauses here are opaque state predicates, so that step
+has no vocabulary in this model; it is discharged by inspecting `subsumes`
+and `negate_cube`, and a cube/clause syntax layer is what would turn it into
+a theorem. -/
 inductive Step (ts : TS S) : Config S → Config S → Prop
   /-- `solve()`: `new_frame()` appends a frame.  The clauses are unchanged;
   only `depth` grows. -/
@@ -84,23 +104,34 @@ inductive Step (ts : TS S) : Config S → Config S → Prop
       Step ts c ⟨f', c.queue⟩
   /-- `block_frame`: `obligations.push({bad_cube.value(), k, 0})`.  The cube
   comes from `solve_bad(k)`, which lifts the satisfying state against the
-  property clause, so every state of the cube is bad. -/
+  property clause, so every state of the cube is bad; the query ran in the
+  level-`k` solver, so every state of the cube is in `F_k`. -/
   | pushBad {c : Config S} {cube : Pred S} {k : Nat}
-      (hbad : cube ⊆ ts.bad) :
+      (hbad : cube ⊆ ts.bad)
+      (hframe : cube ⊆ c.frames.F ts k) :
       Step ts c ⟨c.frames, ⟨cube, k, 0⟩ :: c.queue⟩
   /-- `block_frame`: `if(is_blocked(cube, level)) continue;` — the obligation
-  is discarded.  Nothing needs to be known about it. -/
+  is discarded.  Nothing needs to be known about it: a wrongly dropped
+  obligation costs a repeated `solve_bad(k)`, never a wrong verdict, which is
+  why `is_blocked`'s incompleteness cannot hurt. -/
   | drop {c : Config S} {o : Obligation S} {rest : List (Obligation S)}
       (hq : c.queue = o :: rest) :
       Step ts c ⟨c.frames, rest⟩
   /-- `block_frame`: a predecessor was found, so
   `obligations.push({pred.value(), level - 1, depth + 1})` and the obligation
-  itself goes back on the queue.  `hlift` is the postcondition of
-  `ic3_solvert::lift`. -/
+  itself goes back on the queue.
+
+  `hlift` is the postcondition of `ic3_solvert::lift`.  `hlevel` records that
+  `solve_relative` is only reached when `level > 0` — the `level == 0` case is
+  dispatched to `blockAtZero` above it — without which the relation would
+  admit a level-0 obligation re-pushing itself at level `0 - 1 = 0` forever.
+  `hframe` records that the query ran in the level-`(level-1)` solver. -/
   | pushPredecessor {c : Config S} {o : Obligation S} {rest : List (Obligation S)}
       {pred : Pred S}
       (hq : c.queue = o :: rest)
-      (hlift : Obligation.LiftsInto ts pred o.cube) :
+      (hlevel : 0 < o.level)
+      (hlift : Obligation.LiftsInto ts pred o.cube)
+      (hframe : pred ⊆ c.frames.F ts (o.level - 1)) :
       Step ts c ⟨c.frames, ⟨pred, o.level - 1, o.depth + 1⟩ :: o :: rest⟩
   /-- `block_frame`: the obligation is inductively blocked, so
   `add_clause(level, negate_cube(generalized))`, and the cube is re-queued at
@@ -115,8 +146,9 @@ inductive Step (ts : TS S) : Config S → Config S → Prop
       (hq : c.queue = o :: rest)
       (hjust : Justified ts c.frames cl o.level)
       (hdepth : f'.depth = c.frames.depth)
-      (hmem : ∀ j d, d ∈ f'.lemmas j ↔
-        (d ∈ c.frames.lemmas j ∨ (j = o.level ∧ d = cl))) :
+      (hprov : ∀ j, ∀ d ∈ f'.lemmas j,
+        d ∈ c.frames.lemmas j ∨ (j = o.level ∧ d = cl))
+      (hshrink : ∀ j, f'.F ts j ⊆ c.frames.F ts j) :
       Step ts c ⟨f', ⟨o.cube, level', o.depth⟩ :: rest⟩
   /-- `block_frame`: the `level == 0` branch, which blocks and does *not*
   re-queue.  A level-0 clause needs no relative induction, and `Justified`
@@ -127,10 +159,12 @@ inductive Step (ts : TS S) : Config S → Config S → Prop
       (hlevel : o.level = 0)
       (hinit : ts.init ⊆ cl)
       (hdepth : f'.depth = c.frames.depth)
-      (hmem : ∀ j d, d ∈ f'.lemmas j ↔ (d ∈ c.frames.lemmas j ∨ (j = 0 ∧ d = cl))) :
+      (hprov : ∀ j, ∀ d ∈ f'.lemmas j, d ∈ c.frames.lemmas j ∨ (j = 0 ∧ d = cl))
+      (hshrink : ∀ j, f'.F ts j ⊆ c.frames.F ts j) :
       Step ts c ⟨f', rest⟩
   /-- `propagate()`: a clause moves from level `i` to level `i + 1` because
-  the query `F_i ∧ T ∧ cube'` came back unsat. -/
+  the query `F_i ∧ T ∧ cube'` came back unsat.  Here the new clause sets are
+  described exactly, since no subsumption is involved. -/
   | propagate {c : Config S} {f' : Frames S} {i : Nat} {cl : Pred S}
       (hcl : cl ∈ c.frames.lemmas i)
       (hquery : ∀ s s', c.frames.F ts i s → ts.next s s' → cl s')
@@ -138,17 +172,6 @@ inductive Step (ts : TS S) : Config S → Config S → Prop
       (hmem : ∀ j d, d ∈ f'.lemmas j ↔
         ((d ∈ c.frames.lemmas j ∧ ¬ (j = i ∧ d = cl)) ∨ (j = i + 1 ∧ d = cl))) :
       Step ts c ⟨f', c.queue⟩
-
-/-- Storing one justified clause preserves the frame invariant. -/
-private theorem invariant_of_addLemma {f f' : Frames S} {cl : Pred S} {L : Nat}
-    (inv : Invariant f ts) (hjust : Justified ts f cl L)
-    (hmem : ∀ j d, d ∈ f'.lemmas j ↔ (d ∈ f.lemmas j ∨ (j = L ∧ d = cl))) :
-    Invariant f' ts := by
-  refine inv.of_strengthening ?_ (fun j => Frames.F_subset_of_addLemma hmem j)
-  intro j d hd
-  rcases (hmem j d).1 hd with hold | ⟨hjL, hdcl⟩
-  · exact Or.inl hold
-  · exact Or.inr (by rw [hdcl, hjL]; exact hjust)
 
 /-- **Every step preserves validity.**  This is the theorem that connects the
 implementation's actions to the hypotheses of `safe_of_converged` and
@@ -160,33 +183,42 @@ theorem Step.preserves_valid {c c' : Config S} (hv : Valid ts c) (hstep : Step t
     refine ⟨?_, hv.queue_sound⟩
     refine hv.frames_invariant.of_strengthening (fun j d hd => Or.inl ((hmem j d).1 hd)) ?_
     exact fun j s hs => (Frames.F_eq_of_newFrame hmem j s).1 hs
-  | @pushBad cube k hbad =>
+  | @pushBad cube k hbad hframe =>
     refine ⟨hv.frames_invariant, ?_⟩
     intro o ho
     rcases List.mem_cons.1 ho with rfl | ho
     · exact Obligation.sound_bad hbad
     · exact hv.queue_sound o ho
   | @drop o rest hq =>
-    exact ⟨hv.frames_invariant, fun o ho => hv.queue_sound o (by rw [hq]; exact List.mem_cons_of_mem _ ho)⟩
-  | @pushPredecessor o rest pred hq hlift =>
+    exact ⟨hv.frames_invariant,
+      fun o ho => hv.queue_sound o (by rw [hq]; exact List.mem_cons_of_mem _ ho)⟩
+  | @pushPredecessor o rest pred hq hlevel hlift hframe =>
     refine ⟨hv.frames_invariant, ?_⟩
     intro o' ho'
     have hoq : o ∈ c.queue := by rw [hq]; simp
     rcases List.mem_cons.1 ho' with rfl | ho'
     · exact Obligation.sound_predecessor (hv.queue_sound o hoq) hlift
     · exact hv.queue_sound o' (by rw [hq]; exact ho')
-  | @block o rest f' cl level' hq hjust hdepth hmem =>
-    refine ⟨invariant_of_addLemma hv.frames_invariant hjust hmem, ?_⟩
-    intro o' ho'
-    have hoq : o ∈ c.queue := by rw [hq]; simp
-    rcases List.mem_cons.1 ho' with rfl | ho'
-    · exact Obligation.sound_requeue (hv.queue_sound o hoq) _
-    · exact hv.queue_sound o' (by rw [hq]; exact List.mem_cons_of_mem _ ho')
-  | @blockAtZero o rest f' cl hq hlevel hinit hdepth hmem =>
-    refine ⟨invariant_of_addLemma hv.frames_invariant
-      (cl := cl) (L := 0) ⟨hinit, by intro j' hj'; exact absurd hj' (by omega)⟩
-      hmem, ?_⟩
-    exact fun o ho => hv.queue_sound o (by rw [hq]; exact List.mem_cons_of_mem _ ho)
+  | @block o rest f' cl level' hq hjust hdepth hprov hshrink =>
+    refine ⟨hv.frames_invariant.of_strengthening ?_ hshrink, ?_⟩
+    · intro j d hd
+      rcases hprov j d hd with hold | ⟨hjl, hdcl⟩
+      · exact Or.inl hold
+      · exact Or.inr (by rw [hdcl, hjl]; exact hjust)
+    · intro o' ho'
+      have hoq : o ∈ c.queue := by rw [hq]; simp
+      rcases List.mem_cons.1 ho' with rfl | ho'
+      · exact Obligation.sound_requeue (hv.queue_sound o hoq) _
+      · exact hv.queue_sound o' (by rw [hq]; exact List.mem_cons_of_mem _ ho')
+  | @blockAtZero o rest f' cl hq hlevel hinit hdepth hprov hshrink =>
+    refine ⟨hv.frames_invariant.of_strengthening ?_ hshrink, ?_⟩
+    · intro j d hd
+      rcases hprov j d hd with hold | ⟨hj0, hdcl⟩
+      · exact Or.inl hold
+      · exact Or.inr (by
+          rw [hdcl, hj0]
+          exact ⟨hinit, by intro j' hj'; exact absurd hj' (by omega)⟩)
+    · exact fun o ho => hv.queue_sound o (by rw [hq]; exact List.mem_cons_of_mem _ ho)
   | @propagate f' i cl hcl hquery hdepth hmem =>
     refine ⟨?_, hv.queue_sound⟩
     refine hv.frames_invariant.of_strengthening ?_ (fun j => Frames.F_subset_of_push hmem j)
@@ -199,6 +231,36 @@ theorem Step.preserves_valid {c c' : Config S} (hv : Valid ts c) (hstep : Step t
         rw [hdcl]
         have hij : j' = i := by omega
         exact hquery s s' (by rw [← hij]; exact hs) step
+
+/-- No step removes a frame: `depth` never decreases. -/
+theorem Step.depth_le {c c' : Config S} (hstep : Step ts c c') :
+    c.frames.depth ≤ c'.frames.depth := by
+  cases hstep with
+  | @newFrame f' hdepth _ =>
+    exact Nat.le_trans (Nat.le_succ _) (Nat.le_of_eq hdepth.symm)
+  | pushBad _ _ => exact Nat.le_refl _
+  | drop _ => exact Nat.le_refl _
+  | pushPredecessor _ _ _ _ => exact Nat.le_refl _
+  | @block o rest f' cl level' _ _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
+  | @blockAtZero o rest f' cl _ _ _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
+  | @propagate f' i cl _ _ hdepth _ => exact Nat.le_of_eq hdepth.symm
+
+/-- A step that does not append a frame only removes states from the frames.
+
+For the two blocking steps this is their `hshrink` hypothesis; for
+`propagate` it is a consequence of the clause move; the three queue-only
+steps do not touch the frames at all. -/
+theorem Step.frames_shrink {c c' : Config S} (hstep : Step ts c c')
+    (hdepth : c'.frames.depth = c.frames.depth) :
+    ∀ j, c'.frames.F ts j ⊆ c.frames.F ts j := by
+  cases hstep with
+  | @newFrame f' hd _ => exact absurd (hd.symm.trans hdepth) (by omega)
+  | pushBad _ _ => exact fun j => Pred.subset_refl _
+  | drop _ => exact fun j => Pred.subset_refl _
+  | pushPredecessor _ _ _ _ => exact fun j => Pred.subset_refl _
+  | block _ _ _ _ hshrink => exact hshrink
+  | blockAtZero _ _ _ _ _ hshrink => exact hshrink
+  | @propagate f' i cl _ _ _ hmem => exact fun j => Frames.F_subset_of_push hmem j
 
 /-- Reflexive-transitive closure of `Step`: the configurations the engine can
 be in after any number of actions. -/
@@ -213,6 +275,38 @@ theorem Steps.preserves_valid {c c' : Config S} (hv : Valid ts c) (hsteps : Step
   | refl => exact hv
   | tail _ h ih => exact h.preserves_valid ih
 
+/-- Runs compose. -/
+theorem Steps.trans {c c' c'' : Config S} (h₁ : Steps ts c c') (h₂ : Steps ts c' c'') :
+    Steps ts c c'' := by
+  induction h₂ with
+  | refl => exact h₁
+  | tail _ h ih => exact Steps.tail ih h
+
+theorem Steps.depth_le {c c' : Config S} (hsteps : Steps ts c c') :
+    c.frames.depth ≤ c'.frames.depth := by
+  induction hsteps with
+  | refl => exact Nat.le_refl _
+  | tail _ h ih => exact Nat.le_trans ih h.depth_le
+
+/-- **`BadBlocked` survives a run that appends no frame.**
+
+This is what connects the program point where `block_frame(k)` establishes
+that the top frame excludes the bad states to the point, several clause moves
+later inside `propagate()`, where convergence is tested. -/
+theorem Steps.badBlocked {c c' : Config S} (hsteps : Steps ts c c')
+    (hbad : BadBlocked c.frames ts) :
+    c'.frames.depth = c.frames.depth → BadBlocked c'.frames ts := by
+  induction hsteps with
+  | refl => exact fun _ => hbad
+  | @tail c₁ c₂ hs h ih =>
+    intro he
+    -- Depth never decreases, so equal endpoints force every step to keep it.
+    have h1 : c.frames.depth ≤ c₁.frames.depth := hs.depth_le
+    have h2 : c₁.frames.depth ≤ c₂.frames.depth := h.depth_le
+    have e1 : c₁.frames.depth = c.frames.depth := by omega
+    have e2 : c₂.frames.depth = c₁.frames.depth := by omega
+    exact BadBlocked.of_shrink (ih e1) e2 (h.frames_shrink e2)
+
 /-- Every configuration the engine can reach is valid. -/
 theorem valid_of_reachable {c : Config S} (h : Steps ts (Config.start S) c) : Valid ts c :=
   h.preserves_valid Config.start_valid
@@ -220,17 +314,35 @@ theorem valid_of_reachable {c : Config S} (h : Steps ts (Config.start S) c) : Va
 /-! ## The verdicts, end to end -/
 
 /-- **`PROVED` is correct.**  If the engine reaches a configuration in which
-`propagate()` finds an empty delta at a level `1 ≤ i ≤ depth` and
-`block_frame` has blocked the bad states at the top frame, the property holds.
+`propagate()` finds an empty delta at a level `1 ≤ i ≤ depth` and the bad
+states are blocked at the top frame, the property holds.
 
 Both remaining hypotheses are results of SAT queries, not claims about the
 implementation's bookkeeping: `hbad` is `solve_bad(k)` reporting unsat, and
-`hconv` is the `frame_clauses[i].empty()` test. -/
+`hconv` is the `frame_clauses[i].empty()` test.  `safe_of_run_after_block`
+below is the form that matches *when* the implementation knows each of
+them. -/
 theorem safe_of_run {c : Config S} (hrun : Steps ts (Config.start S) c)
     (hbad : BadBlocked c.frames ts) {i : Nat}
     (hlow : 1 ≤ i) (hhigh : i ≤ c.frames.depth) (hconv : c.frames.lemmas i = []) :
     Safe ts :=
   safe_of_converged (valid_of_reachable hrun).frames_invariant hbad hlow hhigh hconv
+
+/-- **`PROVED` is correct, with each hypothesis taken where the engine
+actually has it.**
+
+`block_frame(k)` returns without a verdict, which is where `solve_bad(k)`
+reports unsat and so where `hbad` holds.  `solve()` then runs `propagate()`,
+whose clause moves are the steps of `hprop`, and only then tests
+`frame_clauses[i].empty()`.  `hdepth` is what distinguishes those moves from
+a `new_frame()`: `propagate` never appends a frame, and appending one would
+indeed invalidate `hbad`. -/
+theorem safe_of_run_after_block {c c' : Config S}
+    (hrun : Steps ts (Config.start S) c) (hbad : BadBlocked c.frames ts)
+    (hprop : Steps ts c c') (hdepth : c'.frames.depth = c.frames.depth)
+    {i : Nat} (hlow : 1 ≤ i) (hhigh : i ≤ c'.frames.depth)
+    (hconv : c'.frames.lemmas i = []) : Safe ts :=
+  safe_of_run (hrun.trans hprop) (hprop.badBlocked hbad hdepth) hlow hhigh hconv
 
 /-- **`REFUTED` is correct.**  If the engine reaches a configuration whose
 queue holds an obligation with an initial state in its cube — the

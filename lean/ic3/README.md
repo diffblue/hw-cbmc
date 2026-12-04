@@ -38,28 +38,53 @@ lists them, and §5.1–§5.3 the three arguments that remain open.
 
 | Theorem | Statement |
 |---|---|
-| `IC3.safe_of_run` | **`PROVED` is correct**: in any configuration the engine can reach, an empty delta at a level `1 ≤ i ≤ depth` plus a blocked top frame implies no reachable state is bad |
+| `IC3.safe_of_run_after_block` | **`PROVED` is correct**, with each hypothesis taken at the program point where the engine has it: `solve_bad(k)` unsat at the end of `block_frame`, then the clause moves of `propagate()`, then the empty-delta test |
+| `IC3.safe_of_run` | the same, with both facts taken at one configuration |
+| `IC3.converged_frame_is_inductive_invariant` | the converged frame as an emittable safety certificate: it contains `init`, is closed under transitions, excludes `bad` |
 | `IC3.counterexample_of_run` | **`REFUTED` is correct**: a queued obligation whose cube contains an initial state yields a genuine counterexample with exactly `depth + 1` states |
 | `IC3.counterexample_of_bad_initial_state` | the `initial_state_is_bad()` exit reports length 1 correctly |
 | `IC3.Step.preserves_valid` | every action of `solve`/`block_frame`/`propagate` preserves the frame and queue invariants |
-| `IC3.justified_of_core` and friends | the clauses `relative_induction`, `repair_init`, MIC and `ctg_down` store are justified |
-| `IC3.no_infinite_strengthening` | at a fixed depth, only finitely many steps can strengthen a frame |
+| `IC3.justified_of_core` and friends | the *semantic* step from a query answer to `Justified` — the literal-level bookkeeping of `repair_init` and MIC supplies its `cube ⊆ reduced ⊆ core` hypotheses and is audited, not proved |
+| `IC3.no_infinite_strengthening` | at a fixed depth, only finitely many *effective* steps are possible |
+| `IC3.measure_le` | the explicit bound on those: `(depth + 1) · |S|` |
 
-The soundness chain is closed end to end at the algorithm level: from the
-initial configuration, every step the implementation can take preserves the
-invariants, and both verdicts are correct in any configuration those steps can
-reach. The clause a `block` step stores is left free subject to `Justified`,
-so every choice the generalization heuristics could make is admissible, and
-`Generalize.lean` shows that what the implementation produces meets it.
+From the initial configuration, every step the implementation can take
+preserves the invariants, and both verdicts are correct in any configuration
+those steps can reach. The clause a `block` step stores is left free subject
+to `Justified`, so every choice the generalization heuristics could make is
+admissible, and `Generalize.lean` supplies the semantic half of that
+obligation from the query answers.
+
+Two links in that chain are hypotheses rather than theorems, and both are
+visible in the statements rather than buried:
+
+* **`hshrink` on the two blocking steps** — that `add_clause`'s deletion of
+  subsumed clauses removes no state from any frame. For a deletion this is
+  the step from `subsumes`'s sorted-vector inclusion to semantic implication,
+  and clauses here are opaque state predicates, so the model has no
+  vocabulary for it. Carried as an explicit audit obligation; a cube/clause
+  syntax layer would turn it into a theorem.
+* **`cube ⊆ reduced ⊆ core` in `Generalize.lean`** — the literal bookkeeping
+  of `repair_init` and MIC, same reason.
+
+Everything else between the C++ and the two verdict theorems is proved.
 
 ### Open: termination of the inner loop
 
-The frame half is proved: the measure "states left in the frames" strictly
-decreases on every strengthening step, so only finitely many can happen at a
-fixed depth (`no_infinite_strengthening`). The missing half is that
-`block_frame`'s loop cannot cycle *without* strengthening a frame. It is the
-known hard spot, because the loop re-pushes the same cube at the same level
-after finding a predecessor:
+One half is proved: the measure "states left in the frames" strictly
+decreases on every *effective* step, so only finitely many of those can happen
+at a fixed depth (`no_infinite_strengthening`, bounded by `measure_le`).
+
+The missing half is that the loop cannot cycle while taking steps that are
+*not* effective. `is_blocked` does not rule them out: it is a syntactic
+subsumption test, so when `F_level` already excludes a cube by a conjunction
+of stored clauses and no single one subsumes it, the engine blocks it again
+and no frame loses a state. The genuine bound there is combinatorial —
+finitely many distinct clauses over finitely many latches — and needs the
+clause syntax layer.
+
+The second gap is the queue. The loop re-pushes the same cube at the same
+level after finding a predecessor:
 
 ```cpp
 obligations.push({pred.value(), level - 1, depth + 1});
@@ -102,6 +127,13 @@ priority-queue heuristic.
 * **The frame sequence is not a safety certificate between `new_frame()` and
   the end of `block_frame`**, which is why `BadBlocked` is separate from
   `Invariant`.
+* **A constructor hypothesis must not be stronger than what the query
+  delivers.** That direction is silent: the proofs still go through, but the
+  real transition stops being an instance of `Step` and the theorems quietly
+  stop applying to the code. Two instances were caught this way — `Justified`
+  (above), and the frame updates, which originally described the new clause
+  sets *exactly* and so excluded every run in which `add_clause` deleted a
+  subsumed clause, i.e. the common case.
 * **`extract_state`'s don't-care skipping is sound only because every latch is
   a decision variable.** The unsat-core path of `lift` is safe either way, but
   its SAT fallback `return result.empty() ? full_state : result;` is sound

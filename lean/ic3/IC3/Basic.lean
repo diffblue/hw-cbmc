@@ -45,7 +45,13 @@ every state in it has *some* input leading into the target. -/
 structure TS (S : Type) where
   /-- The initial states. -/
   init : Pred S
-  /-- `next s s'`: some input drives `s` to `s'` in one step. -/
+  /-- `next s s'`: some input drives `s` to `s'` in one step.
+
+  The invariant constraints are absorbed here: the engine's frame solvers
+  assert `constraint_lit` as a unit, so a query answer only covers
+  constraint-satisfying source states, and `next` has to be read as carrying
+  the source state's constraints for the query postconditions to mean what
+  this model takes them to mean.  `AUDIT.md` §5.1 is the open item. -/
   next : S → S → Prop
   /-- The states that violate the property.
 

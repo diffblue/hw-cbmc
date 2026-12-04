@@ -135,6 +135,20 @@ theorem excludes_bad (hbad : BadBlocked f ts) {i : Nat} (hi : i ≤ f.depth) :
     ∀ s, f.F ts i s → ¬ ts.bad s :=
   fun s hs => hbad s (Frames.F_mono hi s hs)
 
+/-- An update that keeps the depth and only removes states preserves the
+property.
+
+This is what carries `BadBlocked` from the program point where
+`block_frame(k)` establishes it — `solve_bad(k)` unsat — across the clause
+moves of `propagate()` to the point where `frame_clauses[i].empty()` is
+tested.  Without it the two facts `safe_of_converged` needs would be known at
+different configurations. -/
+theorem of_shrink (hbad : BadBlocked f ts) {f' : Frames S}
+    (hdepth : f'.depth = f.depth) (hshrink : ∀ j, f'.F ts j ⊆ f.F ts j) :
+    BadBlocked f' ts := by
+  intro s hs
+  exact hbad s (hshrink f.depth s (by rw [← hdepth]; exact hs))
+
 end BadBlocked
 
 /-! ## Frame updates

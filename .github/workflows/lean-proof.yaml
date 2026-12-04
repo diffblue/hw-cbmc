@@ -50,7 +50,7 @@ jobs:
             # trust assumptions, and "partial def" makes a definition opaque,
             # so that theorems about it say nothing.
             if git ls-files -z '*.lean' | xargs -0 grep -n -E \
-                 '\bsorry\b|^axiom |partial def|native_decide' ; then
+                 '\bsorry\b|^[[:space:]]*(private |protected )?(axiom|opaque) |partial def|native_decide' ; then
               echo "$proof: must not use sorry, axiom, partial def or native_decide"
               return 1
             fi

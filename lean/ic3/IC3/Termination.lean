@@ -167,24 +167,38 @@ noncomputable def Frames.measure [Enumerated S] (f : Frames S) (ts : TS S) : Nat
 
 /-! ## Progress -/
 
-/-- A step that genuinely strengthens a frame: it keeps the depth, removes no
-constraint, and excludes at least one state that a frame at or below `depth`
+/-- A step of the algorithm that genuinely strengthens a frame: it appends no
+frame, and it excludes at least one state that a frame at or below `depth`
 used to contain.
 
-In the implementation these are the `add_clause` and `propagate` steps that
-are not redundant.  The `is_blocked(cube, level)` test at the top of
-`block_frame`'s loop is what guarantees effectiveness for blocking steps: a
-cube that is already excluded is dropped instead of being blocked again. -/
+Only two fields are needed: that no state is *added* to a frame follows from
+the step itself (`Step.frames_shrink`), so `shrinks` below is a theorem rather
+than an assumption.
+
+`effective` is an assumption about the step, and the implementation does
+**not** guarantee it.  `is_blocked` is a syntactic subsumption test, so when
+`F_level` already excludes the cube by a *conjunction* of stored clauses and
+no single one subsumes `negate_cube(cube)`, the engine blocks it again and the
+new clause removes no state from any frame.  Such a step keeps the depth,
+shrinks nothing, and leaves the measure where it was.  The genuine bound on
+blocking steps at a fixed depth is therefore combinatorial — finitely many
+distinct clauses over finitely many latches — and is not proved here; what is
+proved is that the *effective* ones cannot go on forever. -/
 structure Strengthens (ts : TS S) (c c' : Config S) : Prop where
   /-- It is a step of the algorithm. -/
   step : Step ts c c'
   /-- `add_clause` and `propagate` leave `depth` alone. -/
   same_depth : c'.frames.depth = c.frames.depth
-  /-- No constraint is lost. -/
-  shrinks : ∀ j, c'.frames.F ts j ⊆ c.frames.F ts j
   /-- Some state is newly excluded. -/
   effective : ∃ (i : Nat) (s : S),
     i ≤ c.frames.depth ∧ c.frames.F ts i s ∧ ¬ c'.frames.F ts i s
+
+/-- A strengthening step loses no constraint.  This is where the structure is
+tied to the algorithm: the containment comes from the step, not from an
+assumption. -/
+theorem Strengthens.shrinks {ts : TS S} {c c' : Config S} (h : Strengthens ts c c') :
+    ∀ j, c'.frames.F ts j ⊆ c.frames.F ts j :=
+  h.step.frames_shrink h.same_depth
 
 /-- Every strengthening step strictly decreases the measure. -/
 theorem Strengthens.measure_lt [Enumerated S] {ts : TS S} {c c' : Config S}
@@ -211,10 +225,10 @@ private theorem no_infinite_descent (m : Nat → Nat) (h : ∀ n, m (n + 1) < m 
 fixed depth there is no infinite run of `add_clause`/`propagate` steps that
 each exclude a state.
 
-Consequently every `while(true)` loop inside `block_frame` must eventually
-either reach a verdict, stop strengthening (and so return, letting `solve`
-call `new_frame`), or take a step that is not effective — and the
-`is_blocked` test turns the last case into a dropped obligation. -/
+Consequently a `block_frame` loop that runs forever must, from some point on,
+take only steps that are *not* effective: ones that add a clause no frame was
+missing.  Ruling those out needs the combinatorial argument of the structure
+docstring above, which is not proved here. -/
 theorem no_infinite_strengthening [Enumerated S] {ts : TS S} (run : Nat → Config S)
     (h : ∀ n, Strengthens ts (run n) (run (n + 1))) : False :=
   no_infinite_descent (fun n => (run n).frames.measure ts) (fun n => (h n).measure_lt)

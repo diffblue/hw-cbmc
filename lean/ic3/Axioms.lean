@@ -17,12 +17,17 @@ import IC3
 
 -- The two verdicts, as the engine reports them.
 #print axioms IC3.safe_of_run
+#print axioms IC3.safe_of_run_after_block
 #print axioms IC3.counterexample_of_run
 #print axioms IC3.counterexample_of_bad_initial_state
 
 -- The invariants, and that the algorithm's steps maintain them.
 #print axioms IC3.Step.preserves_valid
 #print axioms IC3.valid_of_reachable
+#print axioms IC3.Step.depth_le
+#print axioms IC3.Step.frames_shrink
+#print axioms IC3.Steps.badBlocked
+#print axioms IC3.BadBlocked.of_shrink
 #print axioms IC3.safe_of_converged
 #print axioms IC3.counterexample_of_initial_obligation
 #print axioms IC3.converged_frame_is_inductive_invariant
@@ -46,6 +51,7 @@ import IC3
 #print axioms IC3.Obligation.sound_requeue
 
 -- Progress.
+#print axioms IC3.Strengthens.shrinks
 #print axioms IC3.Strengthens.measure_lt
 #print axioms IC3.no_infinite_strengthening
 #print axioms IC3.measure_le

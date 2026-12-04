@@ -43,12 +43,13 @@ Classification used below:
 | `repair_init` | `justified_of_core` (the `reduced` parameter) | MATCH |
 | `generalize` / MIC literal dropping | `justified_of_core` + `blocked_of_superset` | MATCH |
 | `ctg_down` join step | `justified_of_core` | MATCH |
-| `ctg_down` CTG `add_clause(min(level+1, size-1), …)` | `Justified.mono_down` | MATCH |
+| `ctg_down` CTG `add_clause(min(level+1, size-1), …)` | `Justified.mono_down` for the level only | UNMODELLED, dead at `CTG_MAX = 0`, see 4.3 |
 | `lift` (predecessor) | `Obligation.LiftsInto` | MATCH, see 3.1 |
 | `lift` (against the property, in `solve_bad`) | `Step.pushBad`'s `cube ⊆ ts.bad` | MATCH, see 2.1 |
-| `add_clause` subsumption deletion | `Invariant.of_strengthening` | SOUND-OPT, see 3.2 |
+| `add_clause` subsumption deletion | `Step.block`'s `hshrink` | MATCH + audit obligation, see 3.2 |
+| `add_clause` redundancy early return | `Step.block` with `f' = f` | MATCH, see 3.6 |
 | `is_blocked` syntactic subsumption | `blocked_of_superset` | INCOMPLETENESS, see 4.1 |
-| `init_intersects` fast path | — | SOUND-OPT, see 3.3 |
+| `init_intersects` fast path | — | UNMODELLED, can flip a verdict, see 3.3 |
 | level-ordered `std::priority_queue` | `Obligation.sound_requeue`, queue as a list | SOUND-OPT, see 3.4 |
 | `MIC_FAIL_MAX`, activity sort, `JOIN_MAX`, `CTG_MAX` | clause left free in `Step.block` | INCOMPLETENESS, see 4.2 |
 | `extract_state` skipping don't-care bits | — | SOUND-OPT with a precondition, see 3.5 |
@@ -138,11 +139,25 @@ assumes.
 
 Deleting from `frame_clauses[j]` a clause that the new one subsumes does not
 change any frame's denotation, because the subsuming clause is stored at a
-level `≥ j`. `Invariant.of_strengthening` covers it: its hypotheses are
-provenance and frame containment, both of which hold. The comment "The
-subsumed clauses stay in already-built solvers, which is harmless" is correct
-for the same reason — a solver holding a redundant clause decides the same
-queries.
+level `≥ j`. The comment "The subsumed clauses stay in already-built solvers,
+which is harmless" is correct for the same reason — a solver holding a
+redundant clause decides the same queries.
+
+The model covers the deletion, but not for free. An earlier version of
+`Step.block` described the new clause sets with an *iff*, which forbids any
+removal: every `Step` then preserved every stored clause, so a run in which
+the deletion fired was not a `Steps` chain at all and neither verdict theorem
+applied to it. That is the common case, not a corner — the deletion scans
+levels `0..level` while `is_blocked` scans `≥ level`, so it is not pre-empted.
+
+The frame updates are now stated as one-directional provenance plus
+`hshrink : ∀ j, f'.F ts j ⊆ f.F ts j`. `hshrink` is an **audit obligation**:
+for a deletion it is exactly "the clause that subsumes implies the clause
+deleted", i.e. the step from `subsumes`'s sorted-vector inclusion with its
+Bloom pre-filter to semantic implication. Clauses in the model are opaque
+state predicates, so this cannot be stated here; it is discharged by
+inspecting `subsumes` and `negate_cube`, and a cube/clause syntax layer is
+what would make it a theorem.
 
 ### 3.3 `init_intersects`'s syntactic fast path
 
@@ -152,6 +167,29 @@ from `init_values` without a solver call. The model has no counterpart: it uses
 property of `analyze_initial_state`, which establishes `init_values[i]` only
 when flipping bit `i` makes the init solver unsat. Not modelled, low risk,
 worth a unit test rather than a proof.
+
+### 3.6 `add_clause`'s redundancy early return
+
+```cpp
+for(std::size_t j = level; j < frame_clauses.size(); j++)
+  for(const auto &existing : frame_clauses[j])
+    if(subsumes(existing, new_clause))
+      return;
+```
+
+The frames are unchanged and the obligation is still re-queued. The general
+form of `Step.block` covers it with `f' = f`: provenance and `hshrink` hold
+trivially, and the constructor never requires the stored clause to appear in
+the new frames.
+
+At this revision the branch cannot fire from `block_frame` at all, and the
+argument is worth recording because it is not obvious and CTG breaks it:
+`is_blocked(cube, level)` has just returned false and scans exactly the levels
+`≥ level` that the redundancy check scans, and `generalize` only ever drops
+literals, so `negate_cube(generalized)` is a subset of `negate_cube(cube)` and
+no clause at those levels can subsume it. The argument depends on the frames
+not moving between the `is_blocked` test and the `add_clause` — which is
+precisely what a CTG `add_clause` inside `generalize` would do.
 
 ### 3.4 The priority queue is a heuristic
 
@@ -204,6 +242,31 @@ Semantic blocking by a conjunction of clauses is missed, so obligations are
 sometimes re-processed. `blocked_of_superset` is the soundness side; the
 incompleteness costs work, never correctness.
 
+It does, however, cost the termination argument. A re-blocked cube yields a
+clause that removes no state from any frame, so the step is not a
+`Strengthens` and the frame measure does not move. `Termination.lean` used to
+claim `is_blocked` supplied that effectiveness; it does not, and the
+docstring now says so.
+
+### 4.3 CTG's second `add_clause` is unmodelled, and dead
+
+`ctg_down` calls `add_clause` from inside `generalize`
+(`ic3_solver.cpp:694`), i.e. inside what the model treats as a single `block`
+step. `Step.block` stores one clause at one level, so a second addition
+cannot be expressed, and two `block` steps will not do either since each pops
+the queue head. `Justified.mono_down` justifies the *clamped level*, not the
+step.
+
+With `CTG_MAX = 0` the branch is dead. Enabling it needs a new constructor,
+and introduces a second problem in the same place: `Step.block`'s `hjust` is
+evaluated against the pre-step frames, but after a CTG `add_clause` the
+deciding `relative_induction` query runs against a strictly smaller
+`F_{level-1}`, so the fact the solver returns would be *weaker* than the
+constructor demands. That is the dangerous direction — the real transition
+would not be an instance of `Step`. Since the project notes record enabling
+CTG as the largest measured win available, this is the first thing to fix
+before it is turned on.
+
 ### 4.2 Generalization strength
 
 `MIC_FAIL_MAX = 2` aborts MIC after two consecutive failed drops, the activity
@@ -219,6 +282,19 @@ notes record that enabling it was the single largest measured improvement.
 
 ## 5. Open items
 
+### 5.0 Facts the C++ has and the model now records
+
+`solve_bad(k)` runs its query in the level-`k` solver, so the bad cube is
+contained in `F_k`; `solve_relative(level - 1, …)` likewise gives
+`pred ⊆ F_{level-1}`; and `block_frame` dispatches `level == 0` before
+`solve_relative` is ever called, so a predecessor step always has
+`level > 0`. None of the three is needed for soundness — weaker hypotheses
+only enlarge the relation — but without the last one the relation admits a
+level-0 obligation re-pushing itself at `0 - 1 = 0` forever, with the frames
+untouched, which no termination argument can survive. All three are now
+constructor hypotheses (`Step.pushBad`'s `hframe`, `Step.pushPredecessor`'s
+`hframe` and `hlevel`).
+
 ### 5.1 The `constraint_lit` five-case argument — partially modelled (LEAN-GAP)
 
 The constructor comment claims that every obligation chain is a genuine
@@ -232,6 +308,13 @@ read as already constrained. That is sound but it hides the argument, which is
 the most intricate claim in the file and spread over four call sites. Making
 it a theorem needs constraints as a separate component of `TS` and a lift
 postcondition that mentions them. Worth doing; not done.
+
+The absorption is also asymmetric and the required reading has to be stated:
+`Frames.F` is not constraint-restricted, while the C++ frame solvers assert
+`constraint_lit` as a unit, so a query postcondition quantified over
+`F ts j` covers more states than the unsat answer does. Sound only if
+`TS.next s s'` carries the source state's constraints, which `Basic.lean` now
+says.
 
 ### 5.2 `core` as shared mutable state — audit item, not a proof item
 
@@ -272,9 +355,18 @@ if the queries they feed answer correctly.
 
 ## 6. Summary
 
-No unsoundness found at this revision. Three findings were in the Lean model
-rather than the C++ (§2) — the `Justified`/negated-cube mismatch is the one
-that mattered, since the first model could not have justified a single real
-`block` step. One hazard is recorded for work in flight (§3.5), one argument
-in the C++ remains un-mechanised (§5.1), and one piece of coupling can only be
-watched, not proved (§5.2).
+No unsoundness found in the C++ at this revision. The findings were in the
+Lean model, and two of them would have made the theorems inapplicable to the
+shipped code while still compiling:
+
+* `Justified` was stronger than what the `relative_induction` query
+  establishes (§2.1);
+* the frame updates were stated exactly enough to exclude `add_clause`'s
+  deletion of subsumed clauses, i.e. most real runs (§3.2).
+
+Both are fixed. Two links remain hypotheses rather than theorems, both
+labelled in the statements: `hshrink` on the blocking steps, and the
+`cube ⊆ reduced ⊆ core` chain in `Generalize.lean`. One hazard is recorded
+for work in flight (§3.5), one argument in the C++ remains un-mechanised
+(§5.1), one piece of coupling can only be watched (§5.2), and the two halves
+of termination that are open are §5.3 and §4.1.
