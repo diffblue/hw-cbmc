@@ -1197,7 +1197,9 @@ void verilog_preprocessort::directive()
     if(condition)
     {
       require_standard(verilog_standardt::SV2009, "`__FILE__");
-      out << verilog_string_literal(context().filename_as_string());
+      // In the text of a macro, this is the file of the macro use.
+      out << verilog_string_literal(
+        topmost_file_context().filename_as_string());
     }
   }
   else if(text == "__LINE__")
@@ -1207,7 +1209,8 @@ void verilog_preprocessort::directive()
     if(condition)
     {
       require_standard(verilog_standardt::SV2009, "`__LINE__");
-      out << tokenizer().line_no();
+      // In the text of a macro, this is the line of the macro use.
+      out << topmost_file_context().tokenizer->line_no();
     }
   }
   else
