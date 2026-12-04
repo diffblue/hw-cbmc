@@ -83,9 +83,9 @@ extract_liveness_lemma(const exprt &normalized)
 
     const auto &past = to_verilog_past_expr(lt.rhs());
 
-    // $past with 1 tick
+    // $past with 1 tick, ungated
     auto ticks_opt = numeric_cast<mp_integer>(past.ticks());
-    if(!ticks_opt || *ticks_opt != 1)
+    if(!ticks_opt || *ticks_opt != 1 || past.has_gate())
       return {};
 
     // rank < $past(rank) — the two rank expressions must match

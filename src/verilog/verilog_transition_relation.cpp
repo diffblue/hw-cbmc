@@ -389,7 +389,14 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
       auto ticks = call.arguments().size() < 2
                      ? from_integer(1, integer_typet{})
                      : call.arguments()[1];
-      return verilog_past_exprt{what, ticks}.with_source_location(call);
+      if(call.arguments().size() >= 3)
+      {
+        // gated, 1800-2017 16.9.3
+        auto &gate = call.arguments()[2];
+        return verilog_past_exprt{what, ticks, gate}.with_source_location(call);
+      }
+      else
+        return verilog_past_exprt{what, ticks}.with_source_location(call);
     }
     else if(
       base_name == "$stable" || base_name == "$rose" || base_name == "$fell" ||

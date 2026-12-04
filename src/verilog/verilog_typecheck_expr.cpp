@@ -1918,6 +1918,10 @@ exprt verilog_typecheck_exprt::convert_system_function(function_call_exprt expr)
       arguments[1] = tmp;
     }
 
+    // The gating expression is Boolean, 1800-2017 16.9.3.
+    if(arguments.size() >= 3)
+      make_boolean(arguments[2]);
+
     expr.type() = arguments.front().type();
 
     return std::move(expr);

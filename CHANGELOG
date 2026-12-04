@@ -54,6 +54,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* Verilog: $past with a gating expression counts only the ticks at which
+  the gate holds, instead of ignoring the gate
 
 # EBMC 6.2
 

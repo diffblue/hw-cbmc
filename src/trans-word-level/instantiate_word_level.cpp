@@ -8,6 +8,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "instantiate_word_level.h"
 
+#include <util/arith_tools.h>
 #include <util/ebmc_util.h>
 #include <util/expr_util.h>
 
@@ -18,6 +19,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <verilog/verilog_expr.h>
 
 #include "sequence.h"
+
+#include <vector>
 
 /*******************************************************************\
 
@@ -151,7 +154,30 @@ exprt wl_instantiatet::instantiate_rec(exprt expr, const mp_integer &t) const
     if(to_integer_non_constant(verilog_past.ticks(), ticks))
       throw "failed to convert $past number of ticks";
 
-    if(ticks > t)
+    if(verilog_past.has_gate() && ticks >= 1)
+    {
+      // Only the ticks at which the gate holds count, 1800-2017 16.9.3.
+      // values[i] is $past(what, i+1, gate) in timeframe s, which
+      // we advance from s=0 to s=t.
+      std::vector<exprt> values(
+        numeric_cast_v<std::size_t>(ticks), verilog_past.default_value());
+
+      for(mp_integer s = 0; s < t; ++s)
+      {
+        auto gate = instantiate_rec(verilog_past.gate(), s);
+        exprt previous = instantiate_rec(verilog_past.what(), s);
+
+        for(auto &value : values)
+        {
+          auto new_value = if_exprt{gate, previous, value};
+          previous = std::move(value);
+          value = std::move(new_value);
+        }
+      }
+
+      return values.back();
+    }
+    else if(ticks > t)
     {
       // return the 'default value' for the type
       return verilog_past.default_value();
