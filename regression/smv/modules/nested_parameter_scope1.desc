@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-smt-backend
 nested_parameter_scope1.smv
 --bound 1
 ^\[spec1\] AG m\.l\.x = FALSE: PROVED up to bound 1$
