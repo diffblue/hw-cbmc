@@ -13,6 +13,8 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/string2int.h>
 
+#include <solvers/prop/prop_conv_solver.h>
+#include <solvers/stack_decision_procedure.h>
 #include <temporal-logic/temporal_logic.h>
 #include <trans-word-level/cone_of_influence.h>
 #include <trans-word-level/instantiate_word_level.h>
@@ -24,6 +26,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "instrument_past.h"
 
 #include <set>
+#include <unordered_map>
 
 /*******************************************************************\
 
@@ -97,10 +100,20 @@ protected:
 
   void induction_base();
 
-  /// Run the joint induction step for the given cluster. Properties of the
-  /// cluster that are proved are marked as such, the others are marked
-  /// as inconclusive.
+  /// Run the joint induction step for the given properties. Properties
+  /// that are proved are marked as such, the others are marked as
+  /// inconclusive.
   void induction_step(clustert);
+
+  /// The same, for decision procedures that do not support solving
+  /// under assumptions. The design is unwound in each iteration.
+  void induction_step_non_incremental(clustert);
+
+  /// The transition system for the step, reduced to the cone of
+  /// influence if asked to do so.
+  transt step_trans(
+    const clustert &,
+    const std::vector<const propertyt *> &assumptions);
 
   /// The properties of the form AG p, where p has no temporal operator,
   /// that hold on all reachable states, and can thus be assumed.
@@ -375,6 +388,36 @@ joint_inductiont::step_assumptions() const
 
 /*******************************************************************\
 
+Function: joint_inductiont::step_trans
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+transt joint_inductiont::step_trans(
+  const clustert &S,
+  const std::vector<const propertyt *> &assumptions)
+{
+  if(!cone_of_influence)
+    return transition_system.trans_expr;
+
+  exprt::operandst seeds;
+  for(auto p : S)
+    seeds.push_back(p->normalized_expr);
+  for(auto p : assumptions)
+    seeds.push_back(p->normalized_expr);
+
+  auto coi_result = ::cone_of_influence(transition_system.trans_expr, seeds);
+  coi_result.report(message);
+  return std::move(coi_result.trans);
+}
+
+/*******************************************************************\
+
 Function: joint_inductiont::induction_step
 
   Inputs: a set of properties, all of which passed the induction base
@@ -383,6 +426,15 @@ Function: joint_inductiont::induction_step
 
  Purpose: Joint induction step with dropping of properties that are
           not inductive together with the others.
+
+          The step is done incrementally. The design is unwound once,
+          for k+1 timeframes, without initial state. For each property
+          P there is a guard g_P with the constraint g_P ==> P in
+          timeframes 0, ..., k-1. The step for a set S is solved under
+          the assumptions g_P for P in S, and a fresh activation literal
+          for the constraint that a property of S is violated in
+          timeframe k. This is the same query as solving the step for S
+          with a new solver.
 
 \*******************************************************************/
 
@@ -393,15 +445,174 @@ void joint_inductiont::induction_step(clustert S)
   const std::size_t no_timeframes = k + 1;
   const namespacet ns(transition_system.symbol_table);
 
+  auto solver_wrapper = solver_factory(ns, message.get_message_handler());
+
+  // We solve under assumptions with the propositional solvers only.
+  auto prop_conv_solver =
+    dynamic_cast<prop_conv_solvert *>(&solver_wrapper.decision_procedure());
+
+  if(prop_conv_solver == nullptr)
+  {
+    induction_step_non_incremental(std::move(S));
+    return;
+  }
+
+  stack_decision_proceduret &solver = *prop_conv_solver;
+
+  const auto assumptions = step_assumptions();
+  const auto trans_expr = step_trans(S, assumptions);
+
+  // *no* initial state
+  word_level_unwind_optionst unwind_options;
+  unwind_options.add_initial_state = false;
+  unwind(
+    trans_expr,
+    message.get_message_handler(),
+    solver,
+    no_timeframes,
+    ns,
+    unwind_options);
+
+  // The assumptions hold in all timeframes.
+  for(auto p : assumptions)
+    for(std::size_t c = 0; c < no_timeframes; c++)
+      solver.set_to_true(instantiate(invariant(*p), c, no_timeframes));
+
+  // The guards, and the handles for timeframe k.
+  // Handles are frozen, and can thus be used after the solver
+  // has been called.
+  std::unordered_map<const propertyt *, exprt> guards, handles_k;
+
+  for(auto p : S)
+  {
+    // g_P ==> P in timeframes 0, ..., k-1
+    auto guard = solver.handle(symbol_exprt{
+      "joint_induction::guard::" + std::to_string(p->number), bool_typet{}});
+
+    for(std::size_t c = 0; c + 1 < no_timeframes; c++)
+    {
+      solver.set_to_true(
+        implies_exprt{guard, instantiate(invariant(*p), c, no_timeframes)});
+    }
+
+    guards.emplace(p, guard);
+    handles_k.emplace(
+      p,
+      solver.handle(
+        instantiate(invariant(*p), no_timeframes - 1, no_timeframes)));
+  }
+
   std::size_t iteration = 0;
 
   // S only shrinks, hence this terminates after at most |S|+1 iterations.
-  // TODO: Each iteration unwinds the design again. When the counterexamples
-  // to induction violate one property at a time (e.g., c != 200, c != 201,
-  // ...), this means one unwinding per property. Unwind once instead, and
-  // enable the assumptions and the frame-k obligations of the properties
-  // in S using guard literals passed as solver assumptions, where the
-  // decision procedure supports them.
+  while(!S.empty())
+  {
+    iteration++;
+
+    message.status() << "Iteration " << iteration << ": " << S.size()
+                     << " properties" << messaget::eom;
+
+    // a ==> at least one property of S is violated in timeframe k.
+    // The activation literal a is assumed in this iteration only.
+    exprt::operandst disjuncts;
+    for(auto p : S)
+      disjuncts.push_back(not_exprt{handles_k.at(p)});
+
+    auto activation = solver.handle(symbol_exprt{
+      "joint_induction::activation::" + std::to_string(iteration),
+      bool_typet{}});
+
+    solver.set_to_true(implies_exprt{activation, disjunction(disjuncts)});
+
+    // Assume the properties of S in timeframes 0, ..., k-1.
+    std::vector<exprt> solver_assumptions{activation};
+    for(auto p : S)
+      solver_assumptions.push_back(guards.at(p));
+
+    solver.push(solver_assumptions);
+    auto dec_result = solver();
+
+    switch(dec_result)
+    {
+    case decision_proceduret::resultt::D_UNSATISFIABLE:
+      solver.pop();
+      message.result() << "UNSAT: joint inductive proof successful for "
+                       << S.size() << " properties" << messaget::eom;
+      {
+        auto engine = "joint-" + std::to_string(k) + "-induction";
+        for(auto p : S)
+          p->proved(engine);
+      }
+      return;
+
+    case decision_proceduret::resultt::D_SATISFIABLE:
+    {
+      // Drop the properties that are violated in time frame k,
+      // as they are not inductive together with the others.
+      // The other properties remain, and the step is repeated for them.
+      clustert remaining;
+      std::size_t dropped = 0;
+
+      for(auto p : S)
+      {
+        if(solver.get(handles_k.at(p)).is_false())
+        {
+          p->inconclusive();
+          dropped++;
+        }
+        else
+          remaining.push_back(p);
+      }
+
+      solver.pop();
+
+      message.result() << "SAT: inductive step failed, dropping " << dropped
+                       << " properties" << messaget::eom;
+
+      // If we can't tell which property is violated, give up on all of them.
+      if(dropped == 0)
+      {
+        for(auto p : remaining)
+          p->inconclusive();
+        return;
+      }
+
+      S = std::move(remaining);
+    }
+    break;
+
+    case decision_proceduret::resultt::D_ERROR:
+      throw ebmc_errort() << "Error from decision procedure";
+
+    default:
+      throw ebmc_errort() << "Unexpected result from decision procedure";
+    }
+  }
+}
+
+/*******************************************************************\
+
+Function: joint_inductiont::induction_step_non_incremental
+
+  Inputs: a set of properties, all of which passed the induction base
+
+ Outputs:
+
+ Purpose: Joint induction step with dropping of properties that are
+          not inductive together with the others, for decision
+          procedures that do not support solving under assumptions.
+          The design is unwound again in each iteration.
+
+\*******************************************************************/
+
+void joint_inductiont::induction_step_non_incremental(clustert S)
+{
+  const std::size_t no_timeframes = k + 1;
+  const namespacet ns(transition_system.symbol_table);
+
+  std::size_t iteration = 0;
+
+  // S only shrinks, hence this terminates after at most |S|+1 iterations.
   while(!S.empty())
   {
     iteration++;
@@ -414,24 +625,7 @@ void joint_inductiont::induction_step(clustert S)
 
     const auto assumptions = step_assumptions();
 
-    // Reduce the transition system to the cone of influence
-    // of the properties and the assumptions, if asked to do so.
-    const auto trans_expr = [&]() -> transt
-    {
-      if(!cone_of_influence)
-        return transition_system.trans_expr;
-
-      exprt::operandst seeds;
-      for(auto p : S)
-        seeds.push_back(p->normalized_expr);
-      for(auto p : assumptions)
-        seeds.push_back(p->normalized_expr);
-
-      auto coi_result =
-        ::cone_of_influence(transition_system.trans_expr, seeds);
-      coi_result.report(message);
-      return std::move(coi_result.trans);
-    }();
+    const auto trans_expr = step_trans(S, assumptions);
 
     // *no* initial state
     word_level_unwind_optionst unwind_options;
