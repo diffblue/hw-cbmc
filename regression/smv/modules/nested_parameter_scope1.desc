@@ -1,0 +1,13 @@
+KNOWNBUG
+nested_parameter_scope1.smv
+--bound 1
+^\[spec1\] AG m\.l\.x = FALSE: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+flatten_hierarchy() converts the arguments of a module instance after
+the module was instantiated, so smv_identifier `v` in `leaf(v)` is
+resolved in the scope of main, not mid. main.v (TRUE) captures the
+argument and m.l.x becomes TRUE instead of mid.v (FALSE). If main has no
+such variable, EBMC errors with "variable `smv::main::var::v' not found".

@@ -1,0 +1,13 @@
+MODULE main
+
+-- `a` is a variable in module main. The enum constant `a` only exists
+-- in module other and must not capture main's variable.
+VAR a : boolean;
+
+INIT a = TRUE
+
+CTLSPEC a
+
+MODULE other
+
+VAR e : { a, b };

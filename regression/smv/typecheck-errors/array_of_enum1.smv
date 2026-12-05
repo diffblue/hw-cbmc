@@ -1,0 +1,9 @@
+MODULE main
+
+-- The element type of the array is an enumeration type. Lowering only
+-- converts the top-level type, leaving the element type unconverted.
+VAR a : array 0..1 of {x, y};
+
+INIT a[0] = x
+
+CTLSPEC a[0] = x

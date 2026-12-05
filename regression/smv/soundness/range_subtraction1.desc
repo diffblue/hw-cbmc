@@ -1,0 +1,13 @@
+KNOWNBUG
+range_subtraction1.smv
+--bound 1
+^\[spec1\] AG .*: PROVED up to bound 1$
+^\[spec2\] AG .*: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+smv_ranget::operator- (src/smvlang/smv_range.h) computes
+{from - other.from, to - other.to}, which is wrong for subtraction:
+the correct interval is [from - other.to, to - other.from]. Here a - b
+has range 0..5 instead of -5..-5, so the negative result is lost.
