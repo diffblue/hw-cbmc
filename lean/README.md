@@ -6,6 +6,7 @@ directory per proof:
 | Directory | Subject |
 |---|---|
 | [`bdd_engine`](bdd_engine) | the BDD engine: `src/ebmc/bdd_engine.cpp`, `src/ebmc/bdd_model_checker.cpp` |
+| [`ic3`](ic3) | the IC3 engine: `src/new-ic3/ic3_solver.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
 semantics of C++ here, and the step from the code to the Lean definitions is
