@@ -16,6 +16,8 @@
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others
+* EBMC: the step of --joint-induction is incremental when using a SAT
+  solver: the design is unwound once
 
 # EBMC 6.3
 
