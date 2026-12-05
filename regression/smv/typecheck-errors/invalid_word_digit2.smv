@@ -1,0 +1,5 @@
+MODULE main
+
+-- '8' is not an octal digit. The scanner and type checker accept it and
+-- silently build a value from it instead of rejecting the literal.
+CTLSPEC 0uo6_78 = 0uo6_0

@@ -1,5 +1,6 @@
 # EBMC 6.3
 
+* SMV: word constants validate their digits and width
 * SMV: array indices and bit-select bounds are checked, and arrays of
   enumeration types are lowered
 * SMV: swconst, uwconst, resize and extend diagnose non-constant and non-word

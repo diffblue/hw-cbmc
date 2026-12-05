@@ -1,0 +1,14 @@
+CORE broken-smt-backend
+word_constant_underscores1.smv
+--bound 1
+^\[spec1\] .*: PROVED up to bound 1$
+^\[spec2\] .*: PROVED up to bound 1$
+^\[spec3\] .*: PROVED up to bound 1$
+^\[spec4\] .*: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Digit validation must continue to allow underscores as digit
+separators, and must accept all letters a-f/A-F as valid hexadecimal
+digits.
