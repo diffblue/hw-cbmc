@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-smt-backend
 bool_signed_word1.smv
 --bound 1
 ^\[spec1\] bool\(-0sd8_1\): PROVED up to bound 1$
@@ -6,6 +6,5 @@ bool_signed_word1.smv
 ^SIGNAL=0$
 --
 --
-lower_node() for ID_smv_bool handles Boolean, range and unsigned words
-but not signed words, so it ends in PRECONDITION(false) and aborts EBMC.
-The fix is to lower bool() of a signed word to a comparison with zero.
+lower_node() for ID_smv_bool handles Boolean, range, unsigned and signed
+words, so bool() of a signed word is lowered to a comparison with zero.
