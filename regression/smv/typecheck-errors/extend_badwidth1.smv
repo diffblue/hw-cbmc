@@ -1,0 +1,5 @@
+MODULE main
+
+-- The extend width must not be negative. This used to build a word
+-- type with a negative width and abort in the type constructor.
+CTLSPEC extend(uwconst(1, 8), -1) = uwconst(0, 8)

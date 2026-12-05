@@ -1,5 +1,7 @@
 # EBMC 6.3
 
+* SMV: swconst, uwconst, resize and extend diagnose non-constant and non-word
+  operands
 * SMV: arguments of nested parameterized module instances are resolved in the
   instantiating scope
 * SMV: subtraction of integer ranges and abs() of ranges spanning zero
