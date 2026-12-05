@@ -23,6 +23,7 @@ jobs:
         lean/bdd_engine
         lean/ic3
         lean/temporal_logic
+        lean/trans_word_level
     steps:
       - uses: actions/checkout@v7
       - name: Install elan
