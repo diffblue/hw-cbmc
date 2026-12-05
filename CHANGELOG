@@ -1,5 +1,6 @@
 # EBMC 6.3
 
+* SMV: subtraction of integer ranges and abs() of ranges spanning zero
 * SMV: a duplicate current-state assignment is rejected
 * SMV: bool() accepts signed words
 * Buechi: throughout, within, and cycle delays with a lower bound of zero

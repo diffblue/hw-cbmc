@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-smt-backend
 smv_abs1.smv
 
 ^\[.*\] abs\(0\) = 0: PROVED .*$

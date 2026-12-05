@@ -1310,14 +1310,25 @@ void smv_typecheckt::typecheck_expr_node(exprt &expr, modet mode)
     {
       // ok
       auto &range_type = to_integer_range_type(op.type());
-      auto abs = [](mp_integer i)
+      auto from = range_type.from();
+      auto to = range_type.to();
+      mp_integer abs_from, abs_to;
+      if(from >= 0)
       {
-        if(i < 0)
-          i.negate();
-        return i;
-      };
-      expr.type() =
-        integer_range_typet{abs(range_type.from()), abs(range_type.to())};
+        abs_from = from;
+        abs_to = to;
+      }
+      else if(to < 0)
+      {
+        abs_from = -to;
+        abs_to = -from;
+      }
+      else
+      {
+        abs_from = 0;
+        abs_to = std::max(-from, to);
+      }
+      expr.type() = integer_range_typet{abs_from, abs_to};
     }
     else
     {
@@ -1681,15 +1692,21 @@ void smv_typecheckt::lower_node(exprt &expr) const
       expr = op; // no change
     else if(range_type.to() < 0)
     {
-      // always negative
-      expr = unary_minus_exprt{op, expr.type()};
+      // The operand type has no zero; use a range that includes 0 and
+      // the operand. Range unary minus is broken in the flattening
+      // backend, which negates the offset encoding directly.
+      auto calc_type = integer_range_typet{range_type.from(), 0};
+      expr = typecast_exprt{
+        minus_exprt{from_integer(0, calc_type), typecast_exprt{op, calc_type}},
+        expr.type()};
     }
     else
     {
       expr = if_exprt{
         binary_relation_exprt{op, ID_ge, from_integer(0, op.type())},
         typecast_exprt{op, expr.type()},
-        unary_minus_exprt{op, expr.type()},
+        minus_exprt{
+          from_integer(0, expr.type()), typecast_exprt{op, expr.type()}},
         expr.type()};
     }
   }
