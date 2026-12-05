@@ -1,0 +1,11 @@
+CORE
+netlist-conversion4.sv
+--bound 0 --aig
+^\[main\.p0\] always main\.out == \(main\.t\[7\] \? main\.t \+ 1 : main\.t - 1\): PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The definition of negy reads bit 7 of w[0], so only that bit of w is
+converted before it. The bits of w[0] that were converted with it must
+not be taken from the cache when the definition of w[1] reads w[0].
