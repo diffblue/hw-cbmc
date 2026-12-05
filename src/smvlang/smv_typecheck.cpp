@@ -1252,6 +1252,33 @@ void smv_typecheckt::typecheck_expr_node(exprt &expr, modet mode)
     }
 
     auto &array_type = to_array_type(index_expr.array().type());
+    auto &index = index_expr.index();
+
+    // The index must be an integer (Boolean, word and enumeration indices
+    // are not supported).
+    if(
+      index.type().id() != ID_range && index.type().id() != ID_integer &&
+      index.type().id() != ID_natural)
+    {
+      throw errort().with_location(index.source_location())
+        << "array index must be an integer";
+    }
+
+    // If the range of the index is entirely outside the bounds of the
+    // array, reject it. This also covers constant expressions such as
+    // `0 - 1`, which have a singleton range type but are not folded.
+    if(index.type().id() == ID_range)
+    {
+      auto &index_range = to_integer_range_type(index.type());
+      auto offset = string2integer(id2string(array_type.get(ID_offset)));
+      auto size = string2integer(id2string(array_type.get(ID_size)));
+
+      if(index_range.to() < offset || index_range.from() >= offset + size)
+      {
+        throw errort().with_location(index.source_location())
+          << "array index out of bounds";
+      }
+    }
 
     index_expr.type() = array_type.element_type();
   }
@@ -1425,10 +1452,17 @@ void smv_typecheckt::typecheck_expr_node(exprt &expr, modet mode)
       throw errort().with_location(expr.find_source_location())
         << "bit-select high must not be smaller than low";
 
-    auto width = numeric_cast_v<std::size_t>(high_int - low_int + 1);
+    // The bounds must fit the operand.
+    mp_integer width = to_bitvector_type(op.type()).get_width();
+
+    if(low_int < 0 || high_int >= width)
+      throw errort().with_location(expr.find_source_location())
+        << "bit-select out of range";
+
+    auto result_width = numeric_cast_v<std::size_t>(high_int - low_int + 1);
 
     // always unsigned, even if op is signed
-    expr.type() = unsignedbv_typet{width};
+    expr.type() = unsignedbv_typet{result_width};
   }
   else if(expr.id() == ID_smv_bool)
   {
@@ -1973,6 +2007,12 @@ void smv_typecheckt::lower(typet &type) const
   if(type.id() == ID_smv_enumeration)
   {
     type.id(ID_enumeration);
+  }
+  else
+  {
+    // Lower any subtypes, e.g., the element type of an array.
+    for(auto &subtype : type.get_sub())
+      lower(static_cast<typet &>(subtype));
   }
 }
 
