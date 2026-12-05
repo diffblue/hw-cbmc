@@ -8,6 +8,7 @@ directory per proof:
 | [`bdd_engine`](bdd_engine) | the BDD engine: `src/ebmc/bdd_engine.cpp`, `src/ebmc/bdd_model_checker.cpp` |
 | [`ic3`](ic3) | the IC3 engine: `src/new-ic3/ic3_solver.cpp` |
 | [`temporal_logic`](temporal_logic) | the negation rewrites: `src/temporal-logic/nnf.cpp` |
+| [`trans_word_level`](trans_word_level) | SVA windows that overrun the BMC bound: `src/trans-word-level/property.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
 semantics of C++ here, and the step from the code to the Lean definitions is
