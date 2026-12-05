@@ -1,0 +1,16 @@
+CORE
+incremental1.sv
+--joint-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^Iteration 8: 1 properties$
+^\[main\.p8\] always main\.c != 8: INCONCLUSIVE$
+^\[main\.p9\] always main\.c != 9: INCONCLUSIVE$
+^\[main\.p10\] always main\.c != 10: INCONCLUSIVE$
+^\[main\.p11\] always main\.c != 11: INCONCLUSIVE$
+^\[main\.p12\] always main\.c != 12: INCONCLUSIVE$
+^\[main\.p13\] always main\.c != 13: INCONCLUSIVE$
+^\[main\.p14\] always main\.c != 14: INCONCLUSIVE$
+^\[main\.p15\] always main\.c != 15: INCONCLUSIVE$
+--
+^Iteration 9
