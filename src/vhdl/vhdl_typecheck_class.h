@@ -64,12 +64,128 @@ protected:
   symbolt *module_symbol = nullptr;
   symbol_table_baset &symbol_table;
 
+  // Scopes. IEEE 1076-2008 12.3: a declaration in an inner declarative
+  // region hides a homograph in an outer region, whatever its kind;
+  // enumeration literals may be overloaded. Statement labels are
+  // declarations in the enclosing region (IEEE 1076-2008 12.1).
+  struct declarationt
+  {
+    enum kindt
+    {
+      OBJECT,
+      CONSTANT,
+      TYPE,
+      LITERALS,
+      LABEL,
+      /// IEEE 1076-2008 12.4: homographs made potentially visible by use
+      /// clauses of different packages are not directly visible
+      HIDDEN
+    } kind;
+
+    irep_idt symbol;             // OBJECT: the symbol table identifier
+    exprt value;                 // CONSTANT
+    typet type;                  // TYPE
+    std::vector<exprt> literals; // LITERALS: the overloaded literals
+
+    /// the package that declares it, as library.package, when made
+    /// visible by a use clause; HIDDEN: the two packages
+    irep_idt package, other_package;
+  };
+
+  // Libraries and design units (IEEE 1076-2008 13.1, 13.2)
+
+  /// the declarations of a package, by lower-case name
+  struct packaget
+  {
+    irep_idt library, name; // lower case
+    std::map<irep_idt, declarationt> declarations;
+    source_locationt source_location;
+
+    irep_idt full_name() const
+    {
+      return id2string(library) + "." + id2string(name);
+    }
+  };
+
+  /// the packages of the libraries std and ieee that are supported,
+  /// and those of the design file (library work), by library.package
+  std::map<irep_idt, packaget> packages;
+
+  const packaget *find_package(irep_idt library, irep_idt name) const;
+
+  /// the library clauses and use clauses that apply to a design unit
+  /// (IEEE 1076-2008 13.1); std and work are implicit (13.2)
+  struct contextt
+  {
+    struct uset
+    {
+      const packaget *package;
+      irep_idt item; // lower case; empty for .all
+    };
+
+    std::set<irep_idt> libraries = {"std", "work"};
+    std::vector<uset> uses;
+  };
+
+  /// a design unit of the design file, with its context clause
+  struct design_unitt
+  {
+    enum kindt
+    {
+      ENTITY,
+      PACKAGE,
+      ARCHITECTURE
+    } kind;
+
+    const vhdl_parse_treet::itemt *item;
+    contextt context;
+
+    /// the architectures of an entity, in file order
+    std::vector<design_unitt> architectures;
+  };
+
+  /// the primary units of library work, by lower-case name
+  std::map<irep_idt, design_unitt> work_units;
+
+  /// the context of the design unit being type checked
+  contextt current_context;
+
+  /// IEEE 1076-2008 13.1: the design units are analysed in file order;
+  /// checks the units and type checks the packages
+  void typecheck_design_units();
+  void typecheck_library_clause(const vhdl_parse_treet::itemt &, contextt &);
+  void typecheck_use_clause(const vhdl_parse_treet::itemt &, contextt &);
+  /// the package denoted by a name in a use clause or a selected name
+  const packaget &package_of(const exprt &name, const contextt &);
+  /// make the declarations of the use clauses potentially visible in
+  /// the current scope
+  void apply_context(const contextt &);
+  void use_declaration(irep_idt name, declarationt);
+  /// the packages of the libraries std and ieee
+  void add_ieee_packages();
+  /// a hint for an undeclared name that a package declares, e.g.,
+  /// "; it is in package ieee.std_logic_1164", or empty
+  std::string package_hint(irep_idt lower_case_name) const;
+  /// the error for a name that is not visible
+  errort not_declared(irep_idt name, const source_locationt &) const;
+  /// whether the name is declared in the design unit (or predefined),
+  /// as opposed to made potentially visible by a use clause; such a
+  /// declaration hides a library or package name (IEEE 1076-2008 12.3),
+  /// a potentially visible one does not (12.4)
+  bool declared_in_unit(irep_idt lower_case_name) const;
+  /// IEEE 1076-2008 8.3: a selected name whose prefix denotes a
+  /// package, e.g., work.pk.item, pk.item, ieee.std_logic_1164.std_logic;
+  /// otherwise nothing
+  std::optional<declarationt> lookup_selected_name(const exprt &);
+
   // design units
-  void typecheck_architecture(const vhdl_parse_treet::itemt &);
+  void typecheck_architecture(
+    const design_unitt &entity,
+    const design_unitt &architecture);
   /// the entity's generics, ports, declarations and statements;
   /// returns the type checked statements
   exprt typecheck_entity(const vhdl_parse_treet::itemt &);
-  void typecheck_package(const vhdl_parse_treet::itemt &);
+  void typecheck_package(const vhdl_parse_treet::itemt &, const contextt &);
 
   // declarations
   void typecheck_interface_list(const irept::subt &, bool is_generic);
@@ -162,6 +278,8 @@ protected:
     const vhdl_ranget &,
     const source_locationt &);
   typet typecheck_type_mark(const exprt &name);
+  /// the type denoted by a simple or selected name, if it is a type
+  std::optional<typet> lookup_type_name(const exprt &name);
   vhdl_ranget typecheck_range(const exprt &);
   /// type check an expression that must be a static integer
   mp_integer typecheck_static_integer(const exprt &);
@@ -175,15 +293,22 @@ protected:
   exprt typecheck_expr(exprt);
   exprt typecheck_expr_rec(exprt);
   exprt typecheck_symbol(symbol_exprt);
+  exprt declaration_to_expr(
+    const declarationt &,
+    irep_idt identifier,
+    const source_locationt &);
   exprt typecheck_indexed(exprt);
   exprt typecheck_slice(exprt);
   exprt typecheck_attribute(exprt);
   /// the functions of the IEEE packages that are supported
   bool is_known_function(irep_idt name) const;
+  /// a call of a function of the IEEE packages; the package must be
+  /// in use, unless the function is named by a selected name
   exprt typecheck_function_call(
     irep_idt name,
     exprt::operandst arguments,
-    const source_locationt &);
+    const source_locationt &,
+    bool check_visibility = true);
   exprt typecheck_type_conversion(exprt, const typet &);
   exprt typecheck_binary(exprt);
   exprt typecheck_concatenation(exprt, exprt, const source_locationt &);
@@ -230,27 +355,6 @@ protected:
     const vhdl_array_typet &,
     const source_locationt &);
 
-  // Scopes. IEEE 1076-2008 12.3: a declaration in an inner declarative
-  // region hides a homograph in an outer region, whatever its kind;
-  // enumeration literals may be overloaded. Statement labels are
-  // declarations in the enclosing region (IEEE 1076-2008 12.1).
-  struct declarationt
-  {
-    enum kindt
-    {
-      OBJECT,
-      CONSTANT,
-      TYPE,
-      LITERALS,
-      LABEL
-    } kind;
-
-    irep_idt symbol;             // OBJECT: the symbol table identifier
-    exprt value;                 // CONSTANT
-    typet type;                  // TYPE
-    std::vector<exprt> literals; // LITERALS: the overloaded literals
-  };
-
   struct scopet
   {
     irep_idt prefix;                               // for new symbols
@@ -292,14 +396,16 @@ protected:
   symbolt &
   add_object(irep_idt base_name, const typet &, const source_locationt &);
 
-  /// the names of the packages in use clauses, lower case
+  /// the names of the packages in the use clauses of the design unit
+  /// being type checked, lower case; this gates the operators and
+  /// functions of the IEEE packages
   std::set<irep_idt> packages_used;
-  void collect_use_clauses();
   bool uses_package(irep_idt name) const
   {
     return packages_used.count(name) != 0;
   }
 
+  /// the declarations of package STANDARD (IEEE 1076-2008 16.3)
   void add_predefined_types();
 
   unsigned process_counter = 0;
