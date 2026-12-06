@@ -1,0 +1,15 @@
+MODULE main
+
+VAR a : 0..3;
+VAR b : 0..5;
+
+ASSIGN init(a) := 0;
+ASSIGN next(a) := a;
+
+ASSIGN init(b) := 5;
+ASSIGN next(b) := b;
+
+-- These require implicit range typecasts on a.
+CTLSPEC AG (a + b = 5)
+CTLSPEC AG (b = a)
+CTLSPEC AG (case a = 0 : b; TRUE : a; esac = 5)

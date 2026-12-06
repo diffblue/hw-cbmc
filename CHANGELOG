@@ -1,5 +1,7 @@
 # EBMC 6.4
 
+* SMV: implicit range typecasts are not printed in property names
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
