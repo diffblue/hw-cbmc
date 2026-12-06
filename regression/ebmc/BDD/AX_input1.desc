@@ -1,0 +1,18 @@
+KNOWNBUG
+AX_input1.smv
+--bdd
+^\[spec1\] AG \(a -> AX b\): PROVED$
+^\[spec2\] !EF \(a & EX !b\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+bdd_model_checkert::EX existentially quantifies the current-state copies of
+the input variables, so EX f is computed for some value of the current inputs
+rather than for the values in the state at hand.  An atomic proposition over
+an input therefore loses its link to the successor: AX b = !EX !b becomes
+"b for every current input", and spec1 is refuted, while EX !b holds on every
+state, and spec2 is refuted as well.  With a declared as an unassigned VAR
+instead of an IVAR, the BDD engine gives the same two verdicts, and NuSMV
+reports both specifications as true.
