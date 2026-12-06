@@ -23,6 +23,7 @@ jobs:
         lean/joint_induction
         lean/bdd_engine
         lean/aiger_backend
+        lean/btor2_frontend
         lean/buechi
         lean/systemverilog
         lean/ic3

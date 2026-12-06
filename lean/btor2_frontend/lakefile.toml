@@ -1,0 +1,5 @@
+name = "btor2-frontend-proof"
+defaultTargets = ["Btor2Frontend"]
+
+[[lean_lib]]
+name = "Btor2Frontend"
