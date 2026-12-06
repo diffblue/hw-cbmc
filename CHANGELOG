@@ -3,6 +3,7 @@
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * SystemVerilog: $past with a gating expression
+* Buechi: liveness-only automata no longer get a redundant safety condition
 
 # EBMC 6.3
 

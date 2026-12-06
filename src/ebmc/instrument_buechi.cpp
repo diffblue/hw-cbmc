@@ -80,7 +80,7 @@ void instrument_buechi(
         have_liveness = true;
       }
 
-      if(buechi.error_signal != true)
+      if(buechi.error_signal != false)
       {
         // We generate CTL, which is more broadly supported.
         property_conjuncts.push_back(AG_exprt{not_exprt{buechi.error_signal}});
@@ -94,6 +94,12 @@ void instrument_buechi(
         message.debug() << "Buechi automaton is liveness only" << messaget::eom;
       else if(have_safety)
         message.debug() << "Buechi automaton is safety only" << messaget::eom;
+
+      // An automaton with no acceptance component represents a property that
+      // is always true.  Keep it in the safety-property shape recognised by
+      // engines such as k-induction.
+      if(property_conjuncts.empty())
+        property_conjuncts.push_back(AG_exprt{true_exprt{}});
 
       property.normalized_expr = conjunction(property_conjuncts);
 
