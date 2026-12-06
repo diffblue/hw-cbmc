@@ -1,11 +1,8 @@
-KNOWNBUG
+CORE
 end_name_entity.vhd
 --show-symbol-table
-^EXIT=2$
+^EXIT=1$
 ^SIGNAL=0$
 ^file end_name_entity\.vhd line 5 column \d+: end name `wrong' does not match entity name `end_name_entity'$
-^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The parser currently accepts this; end names are discarded.

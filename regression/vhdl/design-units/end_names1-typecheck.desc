@@ -1,0 +1,9 @@
+CORE
+end_names1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::end_names1$
+--
+^warning: ignoring
+^CONVERSION ERROR
