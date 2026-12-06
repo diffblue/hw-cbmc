@@ -83,6 +83,8 @@ protected:
   /// the label of a concurrent statement is a declaration
   void declare_label(irep_idt label, const source_locationt &);
   exprt typecheck_process(exprt);
+  /// IEEE 1076-2008 11.3: an entry of a sensitivity list
+  exprt typecheck_sensitivity_name(const exprt &);
 
   // sequential statements
   codet typecheck_code(exprt);
