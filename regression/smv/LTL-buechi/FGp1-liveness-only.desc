@@ -1,4 +1,4 @@
-KNOWNBUG buechi
+CORE buechi
 FGp1.smv
 --buechi --bound 5 --verbosity 10
 ^Buechi automaton is liveness only$
@@ -8,7 +8,6 @@ FGp1.smv
 --
 ^warning: ignoring
 --
-The generated automaton has no safety error state.  The empty error signal is
-false, but instrument_buechi compares it with true and adds the tautological
-safety conjunct AG !false.  It consequently reports this liveness-only
-automaton as having both liveness and safety components.
+The generated automaton has no safety error state.  Its empty error signal is
+false; instrument_buechi must not add the tautological safety conjunct
+AG !false, and must classify the automaton as liveness-only.

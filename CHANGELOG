@@ -2,6 +2,7 @@
 
 * SMV: bool() accepts signed words
 * SystemVerilog: $past with a gating expression
+* Buechi: liveness-only automata no longer get a redundant safety condition
 
 # EBMC 6.3
 
