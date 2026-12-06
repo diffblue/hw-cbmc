@@ -2070,7 +2070,12 @@ void smv_typecheckt::assignment_lhs_checks(
   auto &var = var_map[identifier];
   if(element_type == smv_parse_treet::modulet::elementt::ASSIGN_CURRENT)
   {
-    if(var.assigned_init)
+    if(var.assigned_current)
+    {
+      throw errort{}.with_location(lhs.source_location())
+        << "variable `" << symbol_ptr->base_name << "' is already assigned";
+    }
+    else if(var.assigned_init)
     {
       throw errort{}.with_location(lhs.source_location())
         << "init(" << symbol_ptr->base_name << ") is already set";

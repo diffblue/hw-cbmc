@@ -1,6 +1,7 @@
 # EBMC 6.4
 
 * SMV: bool() accepts signed words
+* SMV: a duplicate current-state assignment is rejected
 * SystemVerilog: $past with a gating expression
 
 # EBMC 6.3
