@@ -237,4 +237,43 @@ SCENARIO("VHDL types")
     REQUIRE(is_vhdl_universal_type(typet{ID_vhdl_overloaded_literal}));
     REQUIRE(!is_vhdl_universal_type(vhdl_integer_type()));
   }
+
+  GIVEN("Discrete and character types (IEEE 1076-2008 5.2.1, 5.2.2.1)")
+  {
+    irept::subt colours{irept{"red"}, irept{"green"}};
+    vhdl_enumeration_typet colour{"colour", colours};
+    vhdl_array_typet colour_vector{
+      "colour_vector", colour, {0, 1, vhdl_directiont::TO}};
+    auto bv = vhdl_vector_type("bit_vector", {1, 0, vhdl_directiont::DOWNTO});
+    vhdl_array_typet mem{
+      "mem_t", vhdl_integer_type(), {0, 3, vhdl_directiont::TO}};
+
+    THEN("enumeration and integer types are discrete")
+    {
+      REQUIRE(is_vhdl_discrete_type(vhdl_boolean_type()));
+      REQUIRE(is_vhdl_discrete_type(vhdl_bit_type()));
+      REQUIRE(is_vhdl_discrete_type(colour));
+      REQUIRE(is_vhdl_discrete_type(vhdl_natural_type()));
+      REQUIRE(!is_vhdl_discrete_type(bv));
+    }
+
+    THEN("a character type has a character literal")
+    {
+      REQUIRE(is_vhdl_character_type(vhdl_bit_type()));
+      REQUIRE(is_vhdl_character_type(vhdl_std_logic_type()));
+      REQUIRE(!is_vhdl_character_type(vhdl_boolean_type()));
+      REQUIRE(!is_vhdl_character_type(colour));
+      REQUIRE(!is_vhdl_character_type(vhdl_integer_type()));
+    }
+
+    THEN("a character array type has a character element type")
+    {
+      REQUIRE(is_vhdl_character_array_type(bv));
+      REQUIRE(is_vhdl_character_array_type(
+        vhdl_unconstrained_array_type("std_logic_vector")));
+      REQUIRE(!is_vhdl_character_array_type(colour_vector));
+      REQUIRE(!is_vhdl_character_array_type(mem));
+      REQUIRE(!is_vhdl_character_array_type(vhdl_bit_type()));
+    }
+  }
 }

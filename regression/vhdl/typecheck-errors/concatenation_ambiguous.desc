@@ -1,0 +1,9 @@
+CORE
+concatenation_ambiguous.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file concatenation_ambiguous\.vhd line 14 column \d+: the concatenation of two values of type colour is ambiguous: colour_vector or colour_pair; resolution by the context is not supported yet$
+^CONVERSION ERROR$
+--
+^warning: ignoring
