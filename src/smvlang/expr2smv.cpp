@@ -427,6 +427,11 @@ expr2smvt::resultt expr2smvt::convert_typecast(const typecast_exprt &expr)
     // added by SMV typechecker, implicit
     return convert_rec(expr.op());
   }
+  else if(src_type.id() == ID_range && dest_type.id() == ID_range)
+  {
+    // added by SMV typechecker, implicit
+    return convert_rec(expr.op());
+  }
   else
     return convert_norep(expr);
 }
