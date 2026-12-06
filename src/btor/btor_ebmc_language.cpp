@@ -624,7 +624,9 @@ static transition_systemt build_transition_system(const btor2_modelt &model)
     result.symbol_table.add(prop_symbol);
   }
 
-  // Fair properties: G(F(fair))
+  // Fair properties are liveness witness conditions. The property holds
+  // iff no path satisfies GF(fair), hence the acceptance condition is
+  // negated, just as a bad-state signal is negated for safety.
   for(auto fair_id : model.fair_properties)
   {
     auto &node = model.nodes.at(fair_id);
@@ -642,12 +644,15 @@ static transition_systemt build_transition_system(const btor2_modelt &model)
     prop_symbol.pretty_name = name;
     prop_symbol.module = module_id;
     prop_symbol.is_property = true;
-    prop_symbol.value = G_exprt{F_exprt{fair_expr}};
+    prop_symbol.value = not_exprt{G_exprt{F_exprt{fair_expr}}};
 
     result.symbol_table.add(prop_symbol);
   }
 
-  // Justice properties: G(F(conjunction))
+  // Justice properties are generalized-Buechi witness conditions. A
+  // witness satisfies every GF(signal) term, and the property holds iff
+  // no such witness exists. This differs from GF(and(signals)), which
+  // requires all signals simultaneously.
   for(auto justice_id : model.justice_properties)
   {
     auto &node = model.nodes.at(justice_id);
@@ -658,7 +663,7 @@ static transition_systemt build_transition_system(const btor2_modelt &model)
       auto e = node_to_expr(arg, model, expr_map);
       if(e.type().id() != ID_bool)
         e = notequal_exprt{e, from_integer(0, e.type())};
-      conjuncts.push_back(e);
+      conjuncts.push_back(G_exprt{F_exprt{e}});
     }
 
     std::string name = "justice" + std::to_string(justice_id);
@@ -669,7 +674,7 @@ static transition_systemt build_transition_system(const btor2_modelt &model)
     prop_symbol.pretty_name = name;
     prop_symbol.module = module_id;
     prop_symbol.is_property = true;
-    prop_symbol.value = G_exprt{F_exprt{conjunction(conjuncts)}};
+    prop_symbol.value = not_exprt{conjunction(conjuncts)};
 
     result.symbol_table.add(prop_symbol);
   }
