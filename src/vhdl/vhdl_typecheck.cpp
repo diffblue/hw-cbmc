@@ -277,20 +277,52 @@ void vhdl_typecheckt::typecheck_interface_list(
   }
 }
 
-void vhdl_typecheckt::typecheck_entity(const vhdl_parse_treet::itemt &entity)
+/// IEEE 1076-2008 3.2: an entity declaration consists of the generics,
+/// the ports, the declarations and the statement part. The statements
+/// are passive (3.2.4): concurrent assertions, passive processes and
+/// passive procedure calls, none of which assigns a signal. The result
+/// is the type checked statements.
+exprt vhdl_typecheckt::typecheck_entity(const vhdl_parse_treet::itemt &entity)
 {
   typecheck_interface_list(entity.generics(), true);
   typecheck_interface_list(entity.ports(), false);
-  typecheck_declarations(entity.declarations());
+  typecheck_declarations(entity.declarations(), region_kindt::ENTITY);
+
+  in_entity_statement_part = true;
+  auto body = typecheck_concurrent_statements(entity.body());
+  in_entity_statement_part = false;
+
+  return body;
 }
 
-void vhdl_typecheckt::typecheck_declarations(const irept &decl)
+std::string vhdl_typecheckt::region_kind_to_string(region_kindt kind)
+{
+  switch(kind)
+  {
+  case region_kindt::ENTITY:
+    return "entity";
+  case region_kindt::ARCHITECTURE:
+    return "architecture";
+  case region_kindt::PACKAGE:
+    return "package";
+  case region_kindt::PROCESS:
+    return "process";
+  }
+
+  UNREACHABLE;
+}
+
+void vhdl_typecheckt::typecheck_declarations(
+  const irept &decl,
+  region_kindt region_kind)
 {
   for(auto &d : decl.get_sub())
-    typecheck_declaration(d);
+    typecheck_declaration(d, region_kind);
 }
 
-void vhdl_typecheckt::typecheck_declaration(const irept &decl_irep)
+void vhdl_typecheckt::typecheck_declaration(
+  const irept &decl_irep,
+  region_kindt region_kind)
 {
   auto &decl = static_cast<const exprt &>(decl_irep);
   auto &source_location = decl.source_location();
@@ -299,7 +331,7 @@ void vhdl_typecheckt::typecheck_declaration(const irept &decl_irep)
     decl.id() == ID_signal || decl.id() == ID_vhdl_variable ||
     decl.id() == ID_constant)
   {
-    typecheck_object_declaration(to_vhdl_object_declaration(decl));
+    typecheck_object_declaration(to_vhdl_object_declaration(decl), region_kind);
   }
   else if(decl.id() == ID_vhdl_type_decl)
   {
@@ -330,11 +362,40 @@ void vhdl_typecheckt::typecheck_declaration(const irept &decl_irep)
 }
 
 void vhdl_typecheckt::typecheck_object_declaration(
-  const vhdl_object_declarationt &decl)
+  const vhdl_object_declarationt &decl,
+  region_kindt region_kind)
 {
+  auto &source_location = decl.source_location();
+
+  // IEEE 1076-2008 11.3: the declarative items of a process do not
+  // include signal declarations
+  if(decl.id() == ID_signal && region_kind == region_kindt::PROCESS)
+    throw errort{}.with_location(source_location)
+      << "signal declarations are not allowed in a process";
+
+  if(decl.id() == ID_vhdl_variable)
+  {
+    // IEEE 1076-2008 6.4.2.4: variables declared immediately within
+    // entity declarations, architecture bodies, block statements,
+    // generate statements and packages are shared variables; those
+    // declared within subprograms and processes are not.
+    if(region_kind == region_kindt::PROCESS)
+    {
+      if(decl.is_shared())
+        throw errort{}.with_location(source_location)
+          << "shared variable declarations are not allowed in a process";
+    }
+    else if(!decl.is_shared())
+    {
+      throw errort{}.with_location(source_location)
+        << "a variable declared in "
+        << (region_kind == region_kindt::PACKAGE ? "a " : "an ")
+        << region_kind_to_string(region_kind) << " must be a shared variable";
+    }
+  }
+
   auto type = typecheck_subtype_indication(decl.subtype_indication());
   auto &init = decl.initial_value();
-  auto &source_location = decl.source_location();
 
   exprt init_value;
 
@@ -377,6 +438,13 @@ void vhdl_typecheckt::typecheck_object_declaration(
     }
     else
     {
+      // IEEE 1076-2008 6.4.2.4: the base type of a shared variable is a
+      // protected type. There are no protected types yet.
+      if(decl.id() == ID_vhdl_variable && decl.is_shared())
+        throw errort{}.with_location(source_location)
+          << "shared variable `" << base_name
+          << "' must be of a protected type";
+
       auto &symbol = add_object(base_name, type, source_location);
       symbol.is_state_var = true;
       symbol.value = init_value;
@@ -536,7 +604,7 @@ exprt vhdl_typecheckt::typecheck_process(exprt expr)
     sensitivity = std::move(new_sensitivity);
   }
 
-  typecheck_declarations(process.declarations());
+  typecheck_declarations(process.declarations(), region_kindt::PROCESS);
 
   // the body
   process.body() = typecheck_code(std::move(process.body()));
@@ -745,6 +813,13 @@ codet vhdl_typecheckt::typecheck_assign(exprt assignment, bool is_signal)
   if(is_signal && !target_is_signal)
     throw errort{}.with_location(target.source_location())
       << "signal assignment to variable `" << symbol.base_name << "'";
+
+  // IEEE 1076-2008 3.2.4: the statements of an entity are passive,
+  // i.e., there is no signal assignment, directly or in a process (11.3)
+  if(is_signal && in_entity_statement_part)
+    throw errort{}.with_location(assignment.source_location())
+      << "signal assignment in an entity statement part; "
+      << "entity statements must be passive";
 
   if(!is_signal && target_is_signal)
     throw errort{}.with_location(target.source_location())
@@ -1203,9 +1278,11 @@ void vhdl_typecheckt::typecheck_architecture(
 
   collect_use_clauses();
 
-  // The predefined declarations, the packages in the design file, and
-  // the entity with its architecture are in nested declarative regions,
-  // so that an inner declaration hides an outer one.
+  // IEEE 1076-2008 12.1, 12.3: the predefined declarations, the
+  // packages in the design file, the entity, and its architecture are
+  // in nested declarative regions, so that an inner declaration hides
+  // an outer one. The entity is checked before the architecture's
+  // declarations are added, as these are not visible in the entity.
   push_scope(module_symbol->name);
   add_predefined_types();
 
@@ -1226,13 +1303,21 @@ void vhdl_typecheckt::typecheck_architecture(
     throw errort{}.with_location(item.source_location())
       << "entity `" << module_name << "' not found";
 
-  typecheck_entity(*entity);
+  // IEEE 1076-2008 3.2.4: the statements of the entity are part of
+  // every architecture of the entity
+  auto body = typecheck_entity(*entity);
 
   // now the architecture
-  typecheck_declarations(item.declarations());
+  push_scope(module_symbol->name);
 
-  auto body = typecheck_concurrent_statements(item.body());
+  typecheck_declarations(item.declarations(), region_kindt::ARCHITECTURE);
 
+  auto architecture_body = typecheck_concurrent_statements(item.body());
+
+  for(auto &statement : architecture_body.operands())
+    body.add_to_operands(std::move(statement));
+
+  pop_scope();
   pop_scope();
   pop_scope();
   pop_scope();
@@ -1250,7 +1335,7 @@ void vhdl_typecheckt::typecheck_package(const vhdl_parse_treet::itemt &package)
       d.id() == ID_constant || d.id() == ID_vhdl_type_decl ||
       d.id() == ID_vhdl_subtype_decl)
     {
-      typecheck_declaration(d);
+      typecheck_declaration(d, region_kindt::PACKAGE);
     }
     else if(d.id() == ID_vhdl_function || d.id() == ID_vhdl_procedure)
     {

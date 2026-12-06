@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 shared_variable_not_protected.vhd
 --show-symbol-table
 ^EXIT=2$
@@ -7,5 +7,3 @@ shared_variable_not_protected.vhd
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this.. Legal under --vhdl-std 93.
