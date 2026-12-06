@@ -1,0 +1,8 @@
+CORE
+tick_column1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file tick_column1\.vhd line 8 column 45: syntax error: the sign `-' may not directly follow `&'; use parentheses$
+--
+^warning: ignoring
