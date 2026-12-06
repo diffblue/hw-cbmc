@@ -1,0 +1,8 @@
+import Btor2Frontend
+
+#print axioms Btor2Frontend.badProperty_correct
+#print axioms Btor2Frontend.fairProperty_correct
+#print axioms Btor2Frontend.sat_justiceAcceptance_iff
+#print axioms Btor2Frontend.justiceProperty_correct
+#print axioms Btor2Frontend.Sanity.fair_polarity_matters
+#print axioms Btor2Frontend.Sanity.generalized_justice_is_not_simultaneous
