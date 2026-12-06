@@ -1,5 +1,7 @@
 # EBMC 6.4
 
+* SMV: bool() accepts signed words
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero

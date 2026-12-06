@@ -1711,6 +1711,10 @@ void smv_typecheckt::lower_node(exprt &expr) const
     {
       expr = notequal_exprt{op, to_unsignedbv_type(op.type()).zero_expr()};
     }
+    else if(op.type().id() == ID_signedbv)
+    {
+      expr = notequal_exprt{op, to_signedbv_type(op.type()).zero_expr()};
+    }
     else
       PRECONDITION(false);
   }
