@@ -154,6 +154,13 @@ vhdl_enumeration_typet vhdl_bit_type()
   return vhdl_enumeration_typet{"bit", literals({"'0'", "'1'"})};
 }
 
+vhdl_enumeration_typet vhdl_severity_level_type()
+{
+  // IEEE 1076-2008 16.3
+  return vhdl_enumeration_typet{
+    "severity_level", literals({"note", "warning", "error", "failure"})};
+}
+
 vhdl_enumeration_typet vhdl_std_ulogic_type()
 {
   return vhdl_enumeration_typet{

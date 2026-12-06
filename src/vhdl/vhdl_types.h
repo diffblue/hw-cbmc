@@ -270,6 +270,8 @@ inline const vhdl_record_typet &to_vhdl_record_type(const typet &type)
 // IEEE packages std_logic_1164 and numeric_std.
 vhdl_enumeration_typet vhdl_boolean_type();
 vhdl_enumeration_typet vhdl_bit_type();
+/// severity_level: note, warning, error, failure
+vhdl_enumeration_typet vhdl_severity_level_type();
 vhdl_enumeration_typet vhdl_std_ulogic_type();
 /// std_logic is a subtype of std_ulogic with the same values
 vhdl_enumeration_typet vhdl_std_logic_type();
