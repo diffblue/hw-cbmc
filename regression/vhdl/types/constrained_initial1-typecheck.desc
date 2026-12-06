@@ -1,0 +1,9 @@
+CORE
+constrained_initial1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::constrained_initial1$
+--
+^warning: ignoring
+^CONVERSION ERROR

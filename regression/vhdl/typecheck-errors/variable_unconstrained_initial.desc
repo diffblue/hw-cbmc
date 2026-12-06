@@ -1,11 +1,9 @@
-KNOWNBUG
+CORE
 variable_unconstrained_initial.vhd
 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
-^file variable_unconstrained_initial\.vhd line 11 column \d+: type bit_vector requires a constraint$
+^file variable_unconstrained_initial\.vhd line 11 column \d+: type `bit_vector' requires a constraint$
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this. when an initial value is given.
