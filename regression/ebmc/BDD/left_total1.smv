@@ -1,0 +1,18 @@
+MODULE main
+
+VAR x : boolean;
+
+INIT !x
+
+-- x = TRUE is reachable, and it has no successor.
+-- NuSMV (-ctt -dcx -is) reports "not total" and "not deadlock-free", and
+-- then reports all specifications below as true.  The BDD engine rejects
+-- the ones that rely on the transition relation being left-total (EF, EU,
+-- nested AG), and checks the others.
+TRANS next(x) & !(x & next(x))
+
+SPEC EF x
+SPEC AG EF x
+SPEC E [ TRUE U x ]
+SPEC AG (x | !x)
+SPEC EX x

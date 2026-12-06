@@ -1,0 +1,12 @@
+CORE
+left_total1.smv
+--bdd
+^\[spec1\] EF x: FAILURE: dead-end state is reachable$
+^\[spec2\] AG EF x: FAILURE: dead-end state is reachable$
+^\[spec3\] E \[TRUE U x\]: FAILURE: dead-end state is reachable$
+^\[spec4\] AG \(x \| !x\): PROVED$
+^\[spec5\] EX x: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring

@@ -1,0 +1,9 @@
+CORE
+left_total2.smv
+--bdd
+^\[spec1\] AG EF y: PROVED$
+^\[spec2\] EF !x: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring

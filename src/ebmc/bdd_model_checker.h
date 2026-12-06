@@ -48,6 +48,14 @@ public:
   mini_bddt EU(mini_bddt, mini_bddt);
   mini_bddt AU(mini_bddt, mini_bddt);
 
+  /// The states that satisfy the in-state constraints (for some value of
+  /// the inputs) but have no successor, i.e., that violate the
+  /// left-totality (seriality) of the transition relation.
+  /// These states need not be reachable from the initial states; the
+  /// caller must intersect with the reachable states if that matters.
+  /// The result is over the current-state variables of the latches.
+  mini_bddt dead_ends(const mini_bdd_mgrt &);
+
   // clang-format off
   mini_bddt AX(mini_bddt f) { return !EX(!f); }
   mini_bddt AF(mini_bddt f) { return !EG(!f); }

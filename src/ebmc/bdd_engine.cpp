@@ -29,6 +29,7 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 #include "netlist.h"
 
 #include <algorithm>
+#include <functional>
 #include <iostream>
 
 /*******************************************************************\
@@ -137,6 +138,16 @@ protected:
   void compute_counterexample(
     propertyt &,
     unsigned number_of_timeframes);
+
+  // Is the verdict for this CTL formula only correct if no reachable
+  // state is a dead end (a state without successor)? This holds if the
+  // formula contains EF, EU, AU, AG, AR or ER, except for a top-level
+  // AG p, which check_AGp handles by backward reachability.
+  static bool needs_left_total(const exprt &);
+
+  // Mark the properties for which needs_left_total holds as failed
+  // if a dead end is reachable from an initial state.
+  void reject_dead_ends();
 
   void check_AGp(propertyt &);
   void check_CTL(propertyt &);
@@ -269,6 +280,8 @@ property_checker_resultt bdd_enginet::operator()()
       message.error() << "no properties" << messaget::eom;
       return property_checker_resultt::error();
     }
+
+    reject_dead_ends();
 
     for(propertyt &p : properties.properties)
       check_property(p);
@@ -461,6 +474,110 @@ bool bdd_enginet::assumption_supported(const exprt &expr)
   // transition relation. This must match the logic in build_BDDs().
   return expr.id() == ID_sva_always &&
          !has_temporal_operator(to_unary_expr(expr).op());
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::needs_left_total
+
+  Inputs: a CTL expression
+
+ Outputs: true iff the engine is only correct for the expression when
+          every reachable state has a successor
+
+ Purpose: The fixed points for EF, EU, AU, and their duals AG, AR, ER
+          extend finite paths to infinite ones, which is only possible
+          if the transition relation has no dead ends. EX, AX, EG, AF
+          do not need that. A top-level AG p is checked by backwards
+          reachability (check_AGp), which does not need it either.
+
+\*******************************************************************/
+
+bool bdd_enginet::needs_left_total(const exprt &expr)
+{
+  if(is_AGp(expr))
+    return false;
+
+  std::function<bool(const exprt &)> rec = [&rec](const exprt &e)
+  {
+    if(
+      e.id() == ID_EF || e.id() == ID_AG || e.id() == ID_EU ||
+      e.id() == ID_AU || e.id() == ID_ER || e.id() == ID_AR)
+      return true;
+
+    for(const auto &op : e.operands())
+      if(op.type().id() == ID_bool && rec(op))
+        return true;
+
+    return false;
+  };
+
+  return rec(expr);
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::reject_dead_ends
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: The state-space of the transition relation, as seen by the
+          model checker, consists of the states that satisfy the
+          in-state constraints (which include the assumptions). A dead
+          end is such a state that has no successor. Dead ends can
+          come from TRANS, INVAR or from an 'always' assumption.
+          Only dead ends that are reachable from an initial state can
+          influence the verdict, since the successors of a reachable
+          state are reachable.
+
+          We compute the dead ends D and then check whether
+          EF D intersects with the initial states that satisfy the
+          constraints.
+
+\*******************************************************************/
+
+void bdd_enginet::reject_dead_ends()
+{
+  std::vector<propertyt *> affected;
+
+  for(auto &property : properties.properties)
+    if(
+      !property.is_disabled() && !property.is_assumed() &&
+      !property.is_failure() && !property.is_unsupported() &&
+      needs_left_total(property.normalized_expr))
+    {
+      affected.push_back(&property);
+    }
+
+  if(affected.empty())
+    return;
+
+  message.status() << "Checking for reachable dead ends" << messaget::eom;
+
+  bdd_model_checkert model_checker(transition_relation);
+
+  BDD dead_ends = model_checker.dead_ends(mgr);
+
+  if(dead_ends.is_false())
+    return;
+
+  BDD reachable_dead_ends = model_checker.EF(dead_ends);
+
+  for(const auto &i : initial_BDDs)
+    reachable_dead_ends = reachable_dead_ends & i;
+
+  for(const auto &c : transition_relation.constraint_conjuncts)
+    reachable_dead_ends = reachable_dead_ends & c;
+
+  if(reachable_dead_ends.is_false())
+    return;
+
+  message.status() << "A dead end is reachable" << messaget::eom;
+
+  for(auto property : affected)
+    property->failure("dead-end state is reachable");
 }
 
 /*******************************************************************\
