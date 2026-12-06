@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 based_literal_digit.vhd
 --show-symbol-table
 ^EXIT=2$
@@ -7,5 +7,3 @@ based_literal_digit.vhd
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this; integer_literal_value does not validate the digits.

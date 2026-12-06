@@ -1,0 +1,20 @@
+KNOWNBUG
+expression_syntax1.vhd
+--bound 0
+^EXIT=0$
+^SIGNAL=0$
+^\[expression_syntax1\.a0\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a1\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a2\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a3\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a4\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a5\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a6\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a7\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a8\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a9\] .* PROVED up to bound 0$
+^\[expression_syntax1\.a10\] .* PROVED up to bound 0$
+--
+^warning: ignoring
+--
+Needs the synthesis of #2445.

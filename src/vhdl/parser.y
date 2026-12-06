@@ -30,48 +30,6 @@
 
 /*******************************************************************\
 
-Function: yyvhdllex
-
-  Inputs:
-
- Outputs:
-
- Purpose: Get the next token from the scanner. The previous token is
-          remembered, to tell apart a character literal from the tick
-          of an attribute name or a qualified expression, e.g. in
-          std_logic'('1').
-
-\*******************************************************************/
-
-int yyvhdllex()
-{
-  int token = PARSER.scanner->lex();
-  PARSER.last_token = token;
-  return token;
-}
-
-/*******************************************************************\
-
-Function: yyvhdlerror
-
-  Inputs:
-
- Outputs:
-
- Purpose:
-
-\*******************************************************************/
-
-extern YYSTYPE yyvhdllval;
-
-int yyvhdlerror(const char *error_str)
-{
-  PARSER.syntax_error(error_str, PARSER.scanner->text());
-  return strlen(error_str)+1;
-}
-
-/*******************************************************************\
-
 Function: init
 
   Inputs:
@@ -341,10 +299,12 @@ inline static void make_subtype_indication(YYSTYPE &dest, YYSTYPE &name)
 %}
 
 %{
-// IEEE 1076-2008 9.2.1
+// IEEE 1076-2008 9.2.1. Per 9.1, nand and nor cannot be chained
+// without parentheses, unlike and, or, xor and xnor.
 %}
 
-%left TOK_OR TOK_NOR TOK_XOR TOK_XNOR TOK_AND TOK_NAND
+%nonassoc TOK_NAND TOK_NOR
+%left TOK_OR TOK_XOR TOK_XNOR TOK_AND
 %nonassoc '=' TOK_NE '<' '>' TOK_GE TOK_LE
 %left TOK_SLL TOK_SRL TOK_SLA TOK_SRA TOK_ROL TOK_ROR
 %left '+' '-' '&'
@@ -470,6 +430,111 @@ inline static void make_subtype_indication(YYSTYPE &dest, YYSTYPE &name)
 %token TOK_BIT_STRING
 %token TOK_CHAR
 %token TOK_IDENTIFIER
+
+%{
+// returned by yyvhdllex for a sign that directly follows an operator
+// (IEEE 1076-2008 9.1); no rule accepts it
+%}
+%token TOK_MISPLACED_SIGN
+
+%code {
+
+/*******************************************************************\
+
+Function: operator_after_which_a_sign_is_illegal
+
+  Inputs: a token
+
+ Outputs: the spelling of the token if it is an adding operator, a
+          multiplying operator or **, and nullptr otherwise
+
+ Purpose: IEEE 1076-2008 9.1: simple_expression ::= [ sign ] term
+          { adding_operator term }; term ::= factor { multiplying_operator
+          factor }; factor ::= primary [ ** primary ]. A sign is only
+          allowed in front of the first term of a simple expression,
+          and hence cannot directly follow one of these operators:
+          a + -b and a * -b are illegal and need parentheses.
+
+\*******************************************************************/
+
+static const char *operator_after_which_a_sign_is_illegal(int token)
+{
+  switch(token)
+  {
+  case '+': return "+";
+  case '-': return "-";
+  case '&': return "&";
+  case '*': return "*";
+  case '/': return "/";
+  case TOK_MOD: return "mod";
+  case TOK_REM: return "rem";
+  case TOK_DOUBLE_STAR: return "**";
+  default: return nullptr;
+  }
+}
+
+/*******************************************************************\
+
+Function: yyvhdllex
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Get the next token from the scanner. The previous token is
+          remembered, to tell apart a character literal from the tick
+          of an attribute name or a qualified expression, e.g. in
+          std_logic'('1'), and to reject a sign that follows an
+          operator. The error for the latter is reported here, where
+          the operator is known; the token TOK_MISPLACED_SIGN then
+          makes the parser fail, and yyvhdlerror stays silent.
+
+\*******************************************************************/
+
+int yyvhdllex()
+{
+  int token = PARSER.scanner->lex();
+
+  if(token == '+' || token == '-')
+  {
+    auto op = operator_after_which_a_sign_is_illegal(PARSER.last_token);
+    if(op != nullptr)
+    {
+      PARSER.error_at(
+        PARSER.current_token_location(PARSER.scanner->leng()),
+        std::string("syntax error: the sign `") + PARSER.scanner->text() +
+          "' may not directly follow `" + op + "'; use parentheses");
+      token = TOK_MISPLACED_SIGN;
+    }
+  }
+
+  PARSER.last_token = token;
+  return token;
+}
+
+/*******************************************************************\
+
+Function: yyvhdlerror
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+extern YYSTYPE yyvhdllval;
+
+int yyvhdlerror(const char *error_str)
+{
+  // already reported by yyvhdllex
+  if(PARSER.last_token != TOK_MISPLACED_SIGN)
+    PARSER.syntax_error(error_str, PARSER.scanner->text());
+  return strlen(error_str)+1;
+}
+
+}
 
 %%
 
@@ -2102,16 +2167,20 @@ name:
          stack($$) = vhdl_attribute_exprt{std::move(stack($1)), "range"};
          $2.set_location(stack($$));
        }
-       | name '\'' '(' expr ')'
+       ;
+
+/* IEEE 1076-2008 9.3.5. A qualified expression is a primary, not a
+   name (8.1), and hence cannot be the prefix of a selected, indexed
+   or attribute name: t'(x).a is a syntax error. */
+qualified_expression:
+         name '\'' '(' expr ')'
        {
-         // qualified expression
          init($$);
          stack($$) = vhdl_qualified_exprt{std::move(stack($1)), std::move(stack($4))};
          $2.set_location(stack($$));
        }
        | name '\'' aggregate
        {
-         // qualified expression with an aggregate
          init($$);
          stack($$) = vhdl_qualified_exprt{std::move(stack($1)), std::move(stack($3))};
          $2.set_location(stack($$));
@@ -2252,6 +2321,7 @@ primary:
          name
        | literal
        | aggregate
+       | qualified_expression
        | '(' expr ')'
        {
          $$=$2;
