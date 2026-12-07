@@ -1,0 +1,10 @@
+CORE
+dead_end1.sv
+--bound 7 --no-dead-end-check
+^\[main\.p0\] main\.c == 1: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Without the dead-end check, the counterexample c = 0, ..., 7 is reported.

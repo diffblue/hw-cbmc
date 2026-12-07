@@ -241,7 +241,8 @@ property_checker_resultt completeness_threshold(
     transition_system,
     properties,
     solver_factory,
-    message_handler);
+    message_handler,
+    1); // dead_end_depth
 
   for(auto &property : result.properties)
   {

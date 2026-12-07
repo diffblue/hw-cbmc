@@ -92,6 +92,14 @@ property_checker_resultt word_level_bmc(
       bool bmc_with_assumptions = cmdline.isset("bmc-with-assumptions");
       bool cone_of_influence = cmdline.isset("coi");
 
+      // By default, counterexamples must extend by one transition.
+      std::size_t dead_end_depth = 1;
+      if(cmdline.isset("no-dead-end-check"))
+        dead_end_depth = 0;
+      else if(cmdline.isset("dead-end-depth"))
+        dead_end_depth =
+          unsafe_string2size_t(cmdline.get_value("dead-end-depth"));
+
       auto result = bmc(
         bound,
         convert_only,
@@ -100,7 +108,8 @@ property_checker_resultt word_level_bmc(
         transition_system,
         properties,
         solver_factory,
-        message_handler);
+        message_handler,
+        dead_end_depth);
 
       if(convert_only)
         return property_checker_resultt::success();

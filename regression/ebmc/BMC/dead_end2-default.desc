@@ -1,0 +1,13 @@
+CORE
+dead_end1.sv
+--bound 3
+^\[main\.p0\] main\.c == 1: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The dead end is five transitions after the end of the counterexample
+c = 0, ..., 3, which the default depth of one transition does not reach.
+The counterexample is reported, although it does not extend to an
+infinite path; see dead_end2.desc.

@@ -270,7 +270,8 @@ void k_inductiont::induction_base()
     transition_system,
     properties,
     solver_factory,
-    message.get_message_handler());
+    message.get_message_handler(),
+    1); // dead_end_depth
 
   properties.properties = std::move(result.properties);
 }
