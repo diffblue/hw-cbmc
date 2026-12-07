@@ -285,8 +285,20 @@ expr2verilogt::resultt expr2verilogt::convert_binary(
   bool first=true;
   std::string dest;
 
+  // Per 1800-2017 Table 11-2, all binary operators are left-associative,
+  // except for -> and <->, which are right-associative. An operand that has
+  // the same precedence as the operator needs parentheses when it is on the
+  // side opposite to the associativity: without them, the printed text
+  // would be parsed with a different grouping.
+  const bool right_associative = precedence == verilog_precedencet::IMPLIES;
+
   forall_operands(it, src)
   {
+    auto op = convert_rec(*it);
+
+    const bool same_precedence_needs_parentheses =
+      right_associative ? first : !first;
+
     if(first)
       first=false;
     else
@@ -296,12 +308,14 @@ expr2verilogt::resultt expr2verilogt::convert_binary(
       dest+=' ';
     }
 
-    auto op = convert_rec(*it);
+    const bool parentheses =
+      precedence > op.p ||
+      (precedence == op.p && same_precedence_needs_parentheses);
 
-    if(precedence > op.p)
+    if(parentheses)
       dest += '(';
     dest += op.s;
-    if(precedence > op.p)
+    if(parentheses)
       dest += ')';
   }
 
