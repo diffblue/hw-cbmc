@@ -2,6 +2,8 @@
 
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
+* Verilog: expressions are printed with parentheses around operands of
+  equal precedence where needed, e.g., a - (b - c)
 * SystemVerilog: $past with a gating expression
 
 # EBMC 6.3
