@@ -62,6 +62,8 @@
   well as (empty ##n rhs)
 * SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
   BMC and --buechi
+* --reset: a reset condition that depends on a state variable, directly or
+  through wires, is an error
 
 # EBMC 6.2
 
