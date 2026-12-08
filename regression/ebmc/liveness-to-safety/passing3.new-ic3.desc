@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 passing3.sv
 --liveness-to-safety --ic3
 ^\[m\.assert\.1\] always s_eventually m\.r: PROVED$

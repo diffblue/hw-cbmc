@@ -127,18 +127,24 @@ void ic3_solvert::initialize_base_cnf(
   literalt prop_netlist_lit)
 {
   {
-    // We ask unwind() not to assert the in-state AIG constraints.
-    // In the lifting solver they would weaken lift()'s
-    // implication "cube ∧ inputs ∧ T ⇒ target" to hold only modulo the
-    // constraints, admitting constraint-violating states into widened
-    // cubes and hence spurious counterexample chains.
-    // The transition relation T is assumed to the left-total, which
-    // avoids that a state in s with no successor under i satisfies
-    // s ∧ i ∧ T ⇒ cube' vacuously.
+    // We ask unwind() to assert neither the invariant constraints
+    // (netlist.constraints) nor the transition constraints
+    // (netlist.transition). The base CNF is then the AIG only, which
+    // gives every gate and every next-state function as a total function
+    // of the latches and the inputs. The constraints are conjoined into
+    // constraint_lit below.
+    // In the lifting solver, an asserted constraint would weaken lift()'s
+    // implication "cube ∧ inputs ∧ T ⇒ target" to hold only modulo that
+    // constraint: a state that violates it under the fixed input values
+    // satisfies the implication vacuously. For a transition constraint,
+    // these are the states without successor under these input values,
+    // e.g., when the constraint ties an input to the state. Such states
+    // would enter widened cubes and give spurious counterexample chains.
     messaget message{message_handler};
     unwind_optionst unwind_options;
     unwind_options.add_initial_state = false;
-    unwind_options.add_constraints = false; // see comment above
+    unwind_options.add_constraints = false;
+    unwind_options.add_transition_constraints = false;
     ::unwind(netlist, bmc_map, message, *base_cnf, unwind_options, 0);
   }
 
@@ -152,22 +158,30 @@ void ic3_solvert::initialize_base_cnf(
       init_units.push_back(l);
   }
 
-  // The conjunction of the invariant constraints, as a literal at the
-  // current frame. It is asserted as a unit clause in the frame and
-  // init solvers, weakens the property (a bad state must satisfy the
-  // constraints), and is added to every lift target, so that the
-  // unsatisfiable core proves "cube ∧ inputs ⊨ target ∧ constraints"
-  // unconditionally: no widened cube can contain a
-  // constraint-violating state. Together this makes every obligation
-  // chain a genuine constraint-satisfying counterexample: the initial
-  // state satisfies the constraints via the init solver, each lifted
-  // cube via its lift core, each unlifted (full-state) cube via the
-  // constraint unit in the frame solver that produced it, and the bad
-  // state via the weakened property.
-  if(!netlist.constraints.empty())
+  // The conjunction of the invariant and the transition constraints,
+  // as a literal at the current frame. It is asserted as a unit clause
+  // in the frame and init solvers, weakens the property (a bad state
+  // must satisfy the constraints), and is added to every lift target,
+  // so that the unsatisfiable core proves
+  // "cube ∧ inputs ⊨ target ∧ constraints" unconditionally: no widened
+  // cube can contain a constraint-violating state, and every state of
+  // a widened cube has its successor under the fixed input values.
+  // lift() hence does not rely on the transition relation being
+  // left-total. Together this makes every obligation chain a genuine
+  // constraint-satisfying counterexample: the initial state satisfies
+  // the constraints via the init solver, each lifted cube via its lift
+  // core, each unlifted (full-state) cube via the constraint unit in
+  // the frame solver that produced it, and the bad state via the
+  // weakened property.
+  // What is not established is that the counterexample extends to an
+  // infinite path: its last state has a successor, which may be a state
+  // without successor.
+  if(!netlist.constraints.empty() || !netlist.transition.empty())
   {
     literalt c_all = const_literal(true);
     for(auto c : netlist.constraints)
+      c_all = base_cnf->land(c_all, bmc_map.translate(0, c));
+    for(auto c : netlist.transition)
       c_all = base_cnf->land(c_all, bmc_map.translate(0, c));
 
     if(!c_all.is_true())
@@ -490,6 +504,16 @@ void ic3_solvert::repair_init(const cubet &cube, cubet &reduced)
   UNREACHABLE;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Lift.lean: Netlist, Denotes, PredecessorQuery, BadQuery
+//   Refutation.lean: Obligation.LiftsInto, the postcondition when
+//     lifting a predecessor
+// Lean theorems:
+//   Lift.lean: liftsInto_of_query for the lifting of a predecessor,
+//     bad_of_query for the lifting in solve_bad.
+//     asserted_tied_input_unsound, asserted_bad_unsound and
+//     asserted_dead_end_unsound are the reason why the transition
+//     constraints are not asserted in the lifting solver.
 cubet ic3_solvert::lift(
   const IctMinisat::Solver &query_solver,
   const cubet &full_state,
@@ -506,7 +530,8 @@ cubet ic3_solvert::lift(
   // Activation literal for the target clause: act -> target_clause.
   // The negated constraint is part of every target, so that the
   // unsatisfiable core also proves that the lifted cube satisfies the
-  // invariant constraints — see the constructor.
+  // invariant and the transition constraints under the fixed input
+  // values — see initialize_base_cnf.
   Var act_var = S.newVar();
   Lit act = mkLit(act_var, false);
   {
@@ -520,7 +545,9 @@ cubet ic3_solvert::lift(
     S.addClause(clause);
   }
 
-  // Solve with act + inputs + state as assumptions
+  // Solve with act + inputs + state as assumptions. The solver has the
+  // AIG only, so the query cannot be unsatisfiable for want of a
+  // successor; see initialize_base_cnf.
   vec<Lit> assumptions;
   assumptions.push(act);
   for(auto l : input_lits)

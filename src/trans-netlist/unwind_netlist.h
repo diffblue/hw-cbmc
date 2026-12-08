@@ -22,6 +22,8 @@ struct unwind_optionst
   bool add_initial_state = true;
   /// assert the in-state AIG constraints (netlist.constraints)
   bool add_constraints = true;
+  /// assert the transition constraints (netlist.transition)
+  bool add_transition_constraints = true;
 };
 
 void unwind(

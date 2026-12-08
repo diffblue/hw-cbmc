@@ -1,0 +1,8 @@
+KNOWNBUG
+passing2.sv
+--old-ic3 --liveness-to-safety
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The old IC3 engine (--old-ic3) gives a wrong result.
