@@ -45,6 +45,10 @@ public:
   mini_bddt EX_monolithic(mini_bddt);
   mini_bddt EF(mini_bddt);
   mini_bddt EG(mini_bddt);
+
+  /// Emerson-Lei fair EG: the states with a path along which \p f holds
+  /// globally, and each of the \p fairness sets holds infinitely often.
+  mini_bddt EG_fair(mini_bddt f, const std::vector<mini_bddt> &fairness);
   mini_bddt EU(mini_bddt, mini_bddt);
   mini_bddt AU(mini_bddt, mini_bddt);
 

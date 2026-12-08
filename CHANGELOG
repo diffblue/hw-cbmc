@@ -2,6 +2,10 @@
 
 * BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
   counterexamples
+* BDD: --buechi no longer reports false refutations of liveness properties;
+  the Buechi acceptance condition is checked as a fair-cycle problem
+  (Emerson-Lei EG true with fairness)
+* BDD: LTL properties of the form F G p, with a state predicate p
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others

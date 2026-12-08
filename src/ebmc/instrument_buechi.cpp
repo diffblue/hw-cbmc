@@ -9,8 +9,10 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "instrument_buechi.h"
 
 #include <util/format_expr.h>
+#include <util/mathematical_expr.h>
 
 #include <temporal-logic/ctl.h>
+#include <temporal-logic/ltl.h>
 #include <temporal-logic/ltl_to_buechi.h>
 #include <temporal-logic/temporal_logic.h>
 
@@ -74,16 +76,23 @@ void instrument_buechi(
       {
         // Note that we have negated the property,
         // so this is the negation of the Buechi acceptance condition.
-        // We generate CTL, which is more broadly supported.
+        // This is the path property FG !live, i.e., no run of the automaton
+        // is accepting. CTL's AF AG is not equivalent, since the automaton
+        // is nondeterministic.
         property_conjuncts.push_back(
-          AF_exprt{AG_exprt{not_exprt{buechi.liveness_signal}}});
+          F_exprt{G_exprt{not_exprt{buechi.liveness_signal}}});
         have_liveness = true;
       }
 
       if(buechi.error_signal != false)
       {
-        // We generate CTL, which is more broadly supported.
-        property_conjuncts.push_back(AG_exprt{not_exprt{buechi.error_signal}});
+        // Use LTL when there is a liveness component, as CTL and LTL
+        // must not be mixed. Otherwise, CTL is more broadly supported.
+        if(have_liveness)
+          property_conjuncts.push_back(G_exprt{not_exprt{buechi.error_signal}});
+        else
+          property_conjuncts.push_back(
+            AG_exprt{not_exprt{buechi.error_signal}});
         have_safety = true;
       }
 
