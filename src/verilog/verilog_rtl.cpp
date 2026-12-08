@@ -1465,13 +1465,13 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
     // A width-bit all-ones mask, extended to the base width and shifted
     // to the internal position of the selection.
     auto mask = from_integer(power(2, sel_width_int) - 1, bv_type);
-    auto shifted_mask = shl_exprt{mask, lsb_internal};
+    auto shifted_mask = verilog_lshl_exprt{mask, lsb_internal};
 
     // The right-hand side, truncated/zero-extended to the width of the
     // base and shifted into position.
     auto rhs_bv = typecast_exprt::conditional_cast(std::move(rhs), bv_type);
     auto rhs_masked = bitand_exprt{std::move(rhs_bv), mask};
-    auto rhs_shifted = shl_exprt{std::move(rhs_masked), lsb_internal};
+    auto rhs_shifted = verilog_lshl_exprt{std::move(rhs_masked), lsb_internal};
 
     // base = (base & ~(mask << lsb)) | (rhs << lsb)
     auto cleared =
@@ -3781,13 +3781,13 @@ void verilog_rtl_buildert::build_statement(
   else if(statement.id() == ID_verilog_blocking_assign_bitxor)
     build_compound_assign(to_verilog_assign(statement), state, ID_bitxor);
   else if(statement.id() == ID_verilog_blocking_assign_lshr)
-    build_compound_assign(to_verilog_assign(statement), state, ID_lshr);
+    build_compound_assign(to_verilog_assign(statement), state, ID_verilog_lshr);
   else if(statement.id() == ID_verilog_blocking_assign_lshl)
-    build_compound_assign(to_verilog_assign(statement), state, ID_shl);
+    build_compound_assign(to_verilog_assign(statement), state, ID_verilog_lshl);
   else if(statement.id() == ID_verilog_blocking_assign_ashr)
-    build_compound_assign(to_verilog_assign(statement), state, ID_ashr);
+    build_compound_assign(to_verilog_assign(statement), state, ID_verilog_ashr);
   else if(statement.id() == ID_verilog_blocking_assign_ashl)
-    build_compound_assign(to_verilog_assign(statement), state, ID_shl);
+    build_compound_assign(to_verilog_assign(statement), state, ID_verilog_ashl);
   else if(statement.id() == ID_verilog_non_blocking_assign)
   {
     build_assign(to_verilog_assign(statement), state, false);

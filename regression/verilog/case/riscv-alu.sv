@@ -44,7 +44,7 @@ module alu(
   pSLTU: assert final (op == {7'b0000000, 3'b011} -> out == (a < b));
   pXOR:  assert final (op == {7'b0000000, 3'b100} -> out == (a ^ b));
   pSRL:  assert final (op == {7'b0000000, 3'b101} -> out == a >> b[4:0]);
-  pSRA:  assert final (op == {7'b0100000, 3'b101} -> out == $signed(a) >>> b[4:0]);
+  pSRA:  assert final (op == {7'b0100000, 3'b101} -> out == $unsigned($signed(a) >>> b[4:0]));
   pOR:   assert final (op == {7'b0000000, 3'b110} -> out == (a | b));
   pAND:  assert final (op == {7'b0000000, 3'b111} -> out == (a & b));
 

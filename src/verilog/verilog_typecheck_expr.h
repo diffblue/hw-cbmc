@@ -244,7 +244,7 @@ protected:
   [[nodiscard]] exprt
   convert_replication_expr(replication_exprt, bool zero_allowed);
   [[nodiscard]] exprt convert_power_expr(power_exprt);
-  [[nodiscard]] exprt convert_shl_expr(shl_exprt);
+  [[nodiscard]] exprt convert_shift_expr(verilog_shift_exprt);
   void implicit_typecast(exprt &, const typet &type);
   void tc_binary_expr(binary_exprt &);
   void tc_binary_expr(const exprt &expr, exprt &op0, exprt &op1);

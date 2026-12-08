@@ -1799,6 +1799,22 @@ expr2verilogt::resultt expr2verilogt::convert_rec(const exprt &src)
     return expr2verilog.convert_binary(
       to_multi_ary_expr(src), ">>>", verilog_precedencet::SHIFT); } },
 
+    { ID_verilog_lshl, [](expr2verilogt &expr2verilog, const exprt &src) { 
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), "<<", verilog_precedencet::SHIFT); } },
+
+    { ID_verilog_ashl, [](expr2verilogt &expr2verilog, const exprt &src) { 
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), "<<<", verilog_precedencet::SHIFT); } },
+
+    { ID_verilog_lshr, [](expr2verilogt &expr2verilog, const exprt &src) { 
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), ">>", verilog_precedencet::SHIFT); } },
+
+    { ID_verilog_ashr, [](expr2verilogt &expr2verilog, const exprt &src) { 
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), ">>>", verilog_precedencet::SHIFT); } },
+
     { ID_unary_minus, [](expr2verilogt &expr2verilog, const exprt &src) { 
     return expr2verilog.convert_unary(
       to_unary_minus_expr(src), "-", verilog_precedencet::NOT); } },

@@ -5563,16 +5563,16 @@ expression:
         | expression TOK_CARETTILDE expression
                 { init($$, ID_bitxnor); mto($$, $1); mto($$, $3); }
         | expression TOK_LESSLESS expression
-                { init($$, ID_shl); mto($$, $1); mto($$, $3); }
+                { init($$, ID_verilog_lshl); mto($$, $1); mto($$, $3); }
         | expression TOK_LESSLESSLESS expression
-                { init($$, ID_shl); mto($$, $1); mto($$, $3); }
+                { init($$, ID_verilog_ashl); mto($$, $1); mto($$, $3); }
         | expression TOK_GREATERGREATER expression
-                { init($$, ID_lshr); mto($$, $1); mto($$, $3); }
+                { init($$, ID_verilog_lshr); mto($$, $1); mto($$, $3); }
         | expression TOK_GREATERGREATERGREATER expression
                 // This is an arithmetic right shift for signed expressions,
-                // and a logical right shift otherwise -- the type checker
-                // will determine.
-                { init($$, ID_shr); mto($$, $1); mto($$, $3); }
+                // and a logical right shift otherwise -- decided during
+                // lowering, once the type of the expression is final.
+                { init($$, ID_verilog_ashr); mto($$, $1); mto($$, $3); }
         | expression TOK_QUESTION expression TOK_COLON expression
                 { init($$, ID_if); mto($$, $1); mto($$, $3); mto($$, $5); }
         | TOK_QSTRING
