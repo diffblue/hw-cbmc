@@ -70,6 +70,13 @@ protected:
 
   static std::optional<exprt> property_supported(const exprt &);
 
+  // a conjunction that contains F G p
+  static bool is_FGp_conjunction(const exprt &);
+
+  // Maps F G p, or a conjunction of F G p and CTL-expressible LTL,
+  // to an expression that FGp_conjunction() accepts, if possible.
+  static std::optional<exprt> LTL_with_FG(exprt);
+
   // Can this assumption be added to the transition relation? The BDD
   // engine only supports assumptions of the form "always p" with a state
   // predicate p (no nested temporal operators).
@@ -151,7 +158,11 @@ protected:
 
   void check_AGp(propertyt &);
   void check_CTL(propertyt &);
+  void check_FGp_conjunction(propertyt &);
+  void check_states(propertyt &, const BDD &);
   BDD CTL(const exprt &, bdd_model_checkert &);
+  BDD FGp(const F_exprt &, bdd_model_checkert &);
+  BDD FGp_conjunction(const exprt &, bdd_model_checkert &);
 };
 
 /*******************************************************************\
@@ -267,7 +278,10 @@ property_checker_resultt bdd_enginet::operator()()
         }
         else
         {
-          auto result = CTL(property.normalized_expr, model_checker);
+          auto result =
+            is_FGp_conjunction(property.normalized_expr)
+              ? FGp_conjunction(property.normalized_expr, model_checker)
+              : CTL(property.normalized_expr, model_checker);
           std::cout << property.name << ":\n" << cubes(result) << '\n';
         }
       }
@@ -410,6 +424,58 @@ void bdd_enginet::compute_counterexample(
 
 /*******************************************************************\
 
+Function: bdd_enginet::LTL_with_FG
+
+  Inputs: an LTL formula
+
+ Outputs: F G p, or a conjunction of F G p and CTL formulas, or
+          nothing if the formula does not have that shape
+
+ Purpose: F G p, with a state predicate p, is not expressible in CTL.
+          This keeps any F G p conjunct as is, maps the other conjuncts
+          to CTL using LTL_to_CTL, and fails if one of them cannot be
+          mapped. The result is checked by check_FGp_conjunction.
+
+\*******************************************************************/
+
+std::optional<exprt> bdd_enginet::LTL_with_FG(exprt expr)
+{
+  if(is_FGp(expr))
+    return expr;
+
+  if(expr.id() == ID_and)
+  {
+    for(auto &op : expr.operands())
+    {
+      auto rec = is_FGp(op) ? std::optional<exprt>{op} : LTL_to_CTL(op);
+      if(!rec.has_value())
+        return {};
+      op = *rec;
+    }
+    return expr;
+  }
+
+  return {};
+}
+
+bool bdd_enginet::is_FGp_conjunction(const exprt &expr)
+{
+  if(is_FGp(expr))
+    return true;
+
+  if(expr.id() != ID_and)
+    return false;
+
+  // At least one conjunct is F G p, and the others are CTL.
+  return std::all_of(
+           expr.operands().begin(),
+           expr.operands().end(),
+           [](const exprt &op) { return is_FGp(op) || is_CTL(op); }) &&
+         std::any_of(expr.operands().begin(), expr.operands().end(), is_FGp);
+}
+
+/*******************************************************************\
+
 Function: bdd_enginet::property_supported
 
   Inputs:
@@ -429,7 +495,12 @@ std::optional<exprt> bdd_enginet::property_supported(const exprt &expr)
   if(is_LTL(expr))
   {
     // We can map selected path properties to CTL.
-    return LTL_to_CTL(expr);
+    if(auto ctl = LTL_to_CTL(expr))
+      return ctl;
+
+    // F G p, with a state predicate p, is not expressible in CTL.
+    // The engine checks it with a fair-cycle computation.
+    return LTL_with_FG(expr);
   }
 
   if(is_SVA(expr))
@@ -617,6 +688,10 @@ void bdd_enginet::check_property(propertyt &property)
   {
     check_CTL(property);
   }
+  else if(is_FGp_conjunction(property.normalized_expr))
+  {
+    check_FGp_conjunction(property);
+  }
   else
     DATA_INVARIANT(false, "unexpected normalized property");
 }
@@ -724,11 +799,46 @@ void bdd_enginet::check_CTL(propertyt &property)
 {
   bdd_model_checkert model_checker(transition_relation);
 
-  // For a CTL formula f, calculate the set of states that satisfy
-  // !f, and then check if that contains any initial state.
-  BDD not_f = !CTL(property.normalized_expr, model_checker);
+  check_states(property, CTL(property.normalized_expr, model_checker));
+}
 
-  BDD intersection = not_f;
+/*******************************************************************\
+
+Function: bdd_enginet::check_FGp_conjunction
+
+  Inputs: a property that is F G p, or a conjunction of F G p and CTL
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+void bdd_enginet::check_FGp_conjunction(propertyt &property)
+{
+  bdd_model_checkert model_checker(transition_relation);
+
+  check_states(
+    property, FGp_conjunction(property.normalized_expr, model_checker));
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::check_states
+
+  Inputs: a property, and the set of states that satisfy it
+
+ Outputs:
+
+ Purpose: the property holds iff all initial states are in the set
+
+\*******************************************************************/
+
+void bdd_enginet::check_states(propertyt &property, const BDD &f)
+{
+  // Calculate the set of states that satisfy !f, and then check
+  // if that contains any initial state.
+  BDD intersection = !f;
 
   for(const auto &i : initial_BDDs)
     intersection = intersection & i;
@@ -854,6 +964,55 @@ bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
   message.error() << "unsupported property -- `" << expr.id()
                   << "' not implemented" << messaget::eom;
   throw 0;
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::FGp
+
+  Inputs: an LTL formula F G p, where p is a state predicate
+
+ Outputs: a BDD for the set of states from which all paths satisfy F G p
+
+ Purpose: F G p holds on all paths iff there is no path on which !p
+          holds infinitely often, i.e., the complement of the
+          Emerson-Lei fair EG true with fairness !p.
+
+\*******************************************************************/
+
+bdd_enginet::BDD bdd_enginet::FGp(const F_exprt &expr, bdd_model_checkert &mc)
+{
+  PRECONDITION(is_FGp(expr));
+  auto &p = to_G_expr(expr.op()).op();
+  return !mc.EG_fair(mgr.True(), {!CTL(p, mc)});
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::FGp_conjunction
+
+  Inputs: F G p, or a conjunction of F G p and CTL formulas
+
+ Outputs: a BDD for the set of states that satisfies the expression
+
+ Purpose:
+
+\*******************************************************************/
+
+bdd_enginet::BDD
+bdd_enginet::FGp_conjunction(const exprt &expr, bdd_model_checkert &mc)
+{
+  PRECONDITION(is_FGp_conjunction(expr));
+
+  if(is_FGp(expr))
+    return FGp(to_F_expr(expr), mc);
+
+  BDD result = mgr.True();
+
+  for(const auto &op : expr.operands())
+    result = result & (is_FGp(op) ? FGp(to_F_expr(op), mc) : CTL(op, mc));
+
+  return result;
 }
 
 /*******************************************************************\
