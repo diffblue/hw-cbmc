@@ -81,8 +81,11 @@ void unwind(
   }
 
   // transition constraints
-  for(const auto & c : netlist.transition)
-    solver.l_set_to(bmc_map.translate(t, c), true);
+  if(options.add_transition_constraints)
+  {
+    for(const auto &c : netlist.transition)
+      solver.l_set_to(bmc_map.translate(t, c), true);
+  }
 
   if(!last)
   {     
