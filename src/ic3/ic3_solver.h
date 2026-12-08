@@ -153,6 +153,10 @@ private:
 
   bvt input_lits;
 
+  // The inputs whose values lift() fixes: those that the transition
+  // constraints do not depend on.
+  bvt lift_input_lits;
+
   std::vector<std::unique_ptr<IctMinisat::Solver>> frame_solvers;
 
   std::vector<std::vector<frame_clauset>> frame_clauses;

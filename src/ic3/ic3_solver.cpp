@@ -184,6 +184,29 @@ void ic3_solvert::collect_latches_and_inputs(
   const netlistt &netlist,
   const bmc_mapt &bmc_map)
 {
+  // The netlist nodes that the transition constraints depend on.
+  // An input in this set may have to take a particular value for a state
+  // to have a successor, e.g., the input that a TRANS constraint uses for
+  // the next state of a latch without next-state function.
+  std::unordered_set<std::size_t> transition_support;
+  {
+    std::vector<literalt> stack(
+      netlist.transition.begin(), netlist.transition.end());
+    while(!stack.empty())
+    {
+      literalt l = stack.back();
+      stack.pop_back();
+      if(l.is_constant() || !transition_support.insert(l.var_no()).second)
+        continue;
+      const aig_nodet &node = netlist.get_node(l);
+      if(node.is_and())
+      {
+        stack.push_back(node.a);
+        stack.push_back(node.b);
+      }
+    }
+  }
+
   // Collect latch and input literals.
   for(auto v_it : netlist.var_map.sorted())
   {
@@ -206,7 +229,15 @@ void ic3_solvert::collect_latches_and_inputs(
       {
         literalt current = bmc_map.translate(0, bit.current);
         if(!current.is_constant())
+        {
           input_lits.push_back(current);
+          if(
+            transition_support.find(bit.current.var_no()) ==
+            transition_support.end())
+          {
+            lift_input_lits.push_back(current);
+          }
+        }
       }
     }
   }
@@ -520,10 +551,13 @@ cubet ic3_solvert::lift(
     S.addClause(clause);
   }
 
-  // Solve with act + inputs + state as assumptions
+  // Solve with act + inputs + state as assumptions.
+  // The inputs that the transition constraints depend on stay free:
+  // with such an input fixed, a state of the cube may have no successor,
+  // and "cube ∧ inputs ∧ T ⇒ target" would hold vacuously for it.
   vec<Lit> assumptions;
   assumptions.push(act);
-  for(auto l : input_lits)
+  for(auto l : lift_input_lits)
   {
     auto val = query_solver.modelValue(to_minisat(l));
     if(val == l_True)
