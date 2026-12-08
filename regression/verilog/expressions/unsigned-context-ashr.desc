@@ -1,6 +1,6 @@
 CORE
 unsigned-context-ashr.sv
 --top m
-^\[m\.p\].*: PROVED .*$
+^\[m\.p\] always m\.a == 4'b1000 -> \$signed\(m\.a\) >>> 1 == 4'b0100: PROVED .*$
 ^EXIT=0$
 ^SIGNAL=0$

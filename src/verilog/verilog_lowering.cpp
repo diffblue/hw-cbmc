@@ -1053,6 +1053,12 @@ exprt verilog_lowering(exprt expr)
   // lowered already
   PRECONDITION(expr.id() != ID_floatbv_typecast);
 
+  // The Verilog shifts are lowered to CBMC's shifts; these must not be
+  // lowered again.
+  DATA_INVARIANT(
+    expr.id() != ID_shl && expr.id() != ID_lshr && expr.id() != ID_ashr,
+    "shifts must not be lowered twice");
+
   if(expr.id() == ID_verilog_inside)
   {
     // The lowering uses wildcard equality, which needs to be further lowered
@@ -1833,8 +1839,27 @@ exprt verilog_lowering(exprt expr)
       return expr;
     }
   }
-  else if(expr.id() == ID_lshr || expr.id() == ID_ashr || expr.id() == ID_shl)
+  else if(verilog_shift_exprt::is_verilog_shift_id(expr.id()))
   {
+    // Map the Verilog shifts to the CBMC shifts. >>> fills with the
+    // sign bit when the expression is signed, and with zeros otherwise
+    // (1800-2017 11.4.10).
+    if(expr.id() == ID_verilog_lshl || expr.id() == ID_verilog_ashl)
+      expr.id(ID_shl);
+    else if(expr.id() == ID_verilog_lshr)
+      expr.id(ID_lshr);
+    else if(expr.id() == ID_verilog_ashr)
+    {
+      if(
+        verilog_type.id() == ID_signedbv ||
+        verilog_type.id() == ID_verilog_signedbv)
+      {
+        expr.id(ID_ashr);
+      }
+      else
+        expr.id(ID_lshr);
+    }
+
     if(is_four_valued(expr.type()))
     {
       if(any_aval_bval())

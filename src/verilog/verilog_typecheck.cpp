@@ -1259,13 +1259,13 @@ verilog_typecheckt::compound_operator_id(const irep_idt &statement_id)
   else if(statement_id == ID_verilog_blocking_assign_bitxor)
     return ID_bitxor;
   else if(statement_id == ID_verilog_blocking_assign_lshr)
-    return ID_lshr; // >>=
+    return ID_verilog_lshr; // >>=
   else if(statement_id == ID_verilog_blocking_assign_lshl)
-    return ID_shl; // <<=
+    return ID_verilog_lshl; // <<=
   else if(statement_id == ID_verilog_blocking_assign_ashr)
-    return ID_shr; // >>>=
+    return ID_verilog_ashr; // >>>=
   else if(statement_id == ID_verilog_blocking_assign_ashl)
-    return ID_shl; // <<<=
+    return ID_verilog_ashl; // <<<=
   else
     return {};
 }

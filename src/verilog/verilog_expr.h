@@ -9,6 +9,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #ifndef CPROVER_VERILOG_EXPR_H
 #define CPROVER_VERILOG_EXPR_H
 
+#include <util/bitvector_expr.h>
 #include <util/mp_arith.h>
 #include <util/std_expr.h>
 
@@ -361,6 +362,83 @@ inline verilog_implies_exprt &to_verilog_implies_expr(exprt &expr)
   verilog_implies_exprt::check(expr);
   return static_cast<verilog_implies_exprt &>(expr);
 }
+
+/// Base class for the Verilog shift operators <<, <<<, >> and >>>
+/// (1800-2017 11.4.10). The width of the result is the width of the
+/// left operand, which is context-determined; the shift distance is
+/// self-determined.
+class verilog_shift_exprt : public shift_exprt
+{
+public:
+  verilog_shift_exprt(exprt _op, irep_idt _id, exprt _distance)
+    : shift_exprt{std::move(_op), _id, std::move(_distance)}
+  {
+  }
+
+  static bool is_verilog_shift_id(const irep_idt &id)
+  {
+    return id == ID_verilog_lshl || id == ID_verilog_ashl ||
+           id == ID_verilog_lshr || id == ID_verilog_ashr;
+  }
+};
+
+inline const verilog_shift_exprt &to_verilog_shift_expr(const exprt &expr)
+{
+  PRECONDITION(verilog_shift_exprt::is_verilog_shift_id(expr.id()));
+  validate_expr(static_cast<const shift_exprt &>(expr));
+  return static_cast<const verilog_shift_exprt &>(expr);
+}
+
+inline verilog_shift_exprt &to_verilog_shift_expr(exprt &expr)
+{
+  PRECONDITION(verilog_shift_exprt::is_verilog_shift_id(expr.id()));
+  validate_expr(static_cast<const shift_exprt &>(expr));
+  return static_cast<verilog_shift_exprt &>(expr);
+}
+
+/// <<, logical left shift
+class verilog_lshl_exprt : public verilog_shift_exprt
+{
+public:
+  verilog_lshl_exprt(exprt _op, exprt _distance)
+    : verilog_shift_exprt{std::move(_op), ID_verilog_lshl, std::move(_distance)}
+  {
+  }
+};
+
+/// <<<, arithmetic left shift, which is the same as the logical left shift
+class verilog_ashl_exprt : public verilog_shift_exprt
+{
+public:
+  verilog_ashl_exprt(exprt _op, exprt _distance)
+    : verilog_shift_exprt{std::move(_op), ID_verilog_ashl, std::move(_distance)}
+  {
+  }
+};
+
+/// >>, logical right shift
+class verilog_lshr_exprt : public verilog_shift_exprt
+{
+public:
+  verilog_lshr_exprt(exprt _op, exprt _distance)
+    : verilog_shift_exprt{std::move(_op), ID_verilog_lshr, std::move(_distance)}
+  {
+  }
+};
+
+/// >>>, arithmetic right shift. This fills with the sign bit when the
+/// type of the expression is signed, and with zeros otherwise
+/// (1800-2017 11.4.10). The type of the expression is determined by
+/// the context (1800-2017 11.8.2), hence the choice is made during
+/// lowering.
+class verilog_ashr_exprt : public verilog_shift_exprt
+{
+public:
+  verilog_ashr_exprt(exprt _op, exprt _distance)
+    : verilog_shift_exprt{std::move(_op), ID_verilog_ashr, std::move(_distance)}
+  {
+  }
+};
 
 class function_call_exprt : public binary_exprt
 {

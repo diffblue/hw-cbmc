@@ -6,6 +6,8 @@
 * SMV: a duplicate current-state assignment is rejected
 * Verilog: expressions are printed with parentheses around operands of
   equal precedence where needed, e.g., a - (b - c)
+* Verilog: shift operators are shown as written, e.g., >>> on an unsigned
+  operand is no longer shown as >>
 * SystemVerilog: $past with a gating expression
 * Buechi: liveness-only automata no longer get a redundant safety condition
 

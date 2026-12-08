@@ -772,17 +772,14 @@ void verilog_typecheck_exprt::downwards_type_propagation(
     return;
   }
   else if(
-    expr.id() == ID_shl || expr.id() == ID_ashr || expr.id() == ID_lshr ||
+    verilog_shift_exprt::is_verilog_shift_id(expr.id()) ||
     expr.id() == ID_power)
   {
-    // The LHS is context-determined, the RHS is self-determined
+    // The LHS is context-determined, the RHS is self-determined.
+    // Whether >>> fills with the sign bit depends on the type propagated
+    // here (1800-2017 11.8.2); this is decided during lowering.
     auto &binary_expr = to_binary_expr(expr);
     downwards_type_propagation(binary_expr.lhs(), type);
-    // 1800-2017 11.8.2: >>> zero-fills when the propagated type is unsigned
-    if(
-      expr.id() == ID_ashr && type.id() != ID_signedbv &&
-      type.id() != ID_verilog_signedbv)
-      expr.id(ID_lshr);
     expr.type() = type;
     return;
   }
@@ -4082,7 +4079,7 @@ exprt verilog_typecheck_exprt::convert_power_expr(power_exprt expr)
 
 /*******************************************************************\
 
-Function: verilog_typecheck_exprt::convert_shl_expr
+Function: verilog_typecheck_exprt::convert_shift_expr
 
   Inputs:
 
@@ -4092,16 +4089,16 @@ Function: verilog_typecheck_exprt::convert_shl_expr
 
 \*******************************************************************/
 
-exprt verilog_typecheck_exprt::convert_shl_expr(shl_exprt expr)
+exprt verilog_typecheck_exprt::convert_shift_expr(verilog_shift_exprt expr)
 {
-  convert_expr(expr.lhs());
-  convert_expr(expr.rhs());
+  convert_expr(expr.op());
+  convert_expr(expr.distance());
 
-  require_vector(expr.lhs());
-  require_vector(expr.rhs());
+  require_vector(expr.op());
+  require_vector(expr.distance());
 
-  const typet &lhs_type = expr.lhs().type();
-  const typet &rhs_type = expr.rhs().type();
+  const typet &lhs_type = expr.op().type();
+  const typet &rhs_type = expr.distance().type();
 
   // The bit width of a shift is always the bit width of the left operand.
   // The result is four-valued if either of the operands is four-valued.
@@ -4369,66 +4366,8 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
   }
   else if(expr.id() == ID_power)
     return convert_power_expr(to_power_expr(expr));
-  else if(expr.id()==ID_shl)
-    return convert_shl_expr(to_shl_expr(expr));
-  else if(expr.id()==ID_shr)
-  {
-    // This is the >>> expression, which turns into ID_lshr or ID_ashr
-    // depending on type of first operand.
-
-    convert_expr(expr.lhs());
-    convert_expr(expr.rhs());
-    require_vector(expr.lhs());
-    require_vector(expr.rhs());
-
-    const typet &lhs_type = expr.lhs().type();
-    const typet &rhs_type = expr.rhs().type();
-
-    if(lhs_type.id() == ID_signedbv || lhs_type.id() == ID_verilog_signedbv)
-    {
-      expr.id(ID_ashr);
-    }
-    else
-      expr.id(ID_lshr);
-
-    // The bit width of a shift is always the bit width of the left operand.
-    // The result is four-valued if either of the operands is four-valued.
-    if(is_four_valued(lhs_type))
-      expr.type() = lhs_type;
-    else if(is_four_valued(rhs_type))
-      expr.type() = four_valued(lhs_type);
-    else
-      expr.type() = lhs_type;
-
-    return std::move(expr);
-  }
-  else if(expr.id()==ID_ashr)
-  {
-    // would only happen when re-typechecking, otherwise see above
-    DATA_INVARIANT(false, "no re-typechecking");
-  }
-  else if(expr.id()==ID_lshr)
-  {
-    // logical right shift >>
-    convert_expr(expr.lhs());
-    convert_expr(expr.rhs());
-    require_vector(expr.lhs());
-    require_vector(expr.rhs());
-
-    const typet &lhs_type = expr.lhs().type();
-    const typet &rhs_type = expr.rhs().type();
-
-    // The bit width of a shift is always the bit width of the left operand.
-    // The result is four-valued if either of the operands is four-valued.
-    if(is_four_valued(lhs_type))
-      expr.type() = lhs_type;
-    else if(is_four_valued(rhs_type))
-      expr.type() = four_valued(lhs_type);
-    else
-      expr.type() = lhs_type;
-
-    return std::move(expr);
-  }
+  else if(verilog_shift_exprt::is_verilog_shift_id(expr.id()))
+    return convert_shift_expr(to_verilog_shift_expr(expr));
   else if(expr.id() == ID_div)
   {
     Forall_operands(it, expr)
