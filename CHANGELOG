@@ -4,6 +4,7 @@
   instead of proving the acceptance condition
 * AIGER: fairness constraints are assumptions of the justice properties
   instead of separate properties
+* AIGER: outputs are not properties when the file has justice properties
 
 # EBMC 6.3
 
