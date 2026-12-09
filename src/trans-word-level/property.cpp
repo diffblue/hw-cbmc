@@ -1021,12 +1021,9 @@ Function: property_obligations_lasso
 
 \*******************************************************************/
 
-obligationst property_obligations_lasso(
-  const exprt &property_expr,
-  const mp_integer &no_timeframes)
+/// Does the given property in NNF have lasso-shaped counterexamples?
+static bool uses_lasso_nnf(const exprt &property_expr)
 {
-  PRECONDITION(no_timeframes >= 1);
-
   auto uses_lasso_pred = [](const exprt &expr)
   {
     return expr.id() == ID_F || expr.id() == ID_AF ||
@@ -1037,8 +1034,22 @@ obligationst property_obligations_lasso(
             to_sva_ranged_s_eventually_expr(expr).is_unbounded());
   };
 
+  return has_subexpr(property_expr, uses_lasso_pred);
+}
+
+bool property_uses_lasso(const exprt &property_expr)
+{
+  return uses_lasso_nnf(property_nnf(property_expr));
+}
+
+obligationst property_obligations_lasso(
+  const exprt &property_expr,
+  const mp_integer &no_timeframes)
+{
+  PRECONDITION(no_timeframes >= 1);
+
   // Does the property use a lasso? This assumes NNF.
-  if(!has_subexpr(property_expr, uses_lasso_pred))
+  if(!uses_lasso_nnf(property_expr))
     return {};
 
   obligationst obligations;
