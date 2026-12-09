@@ -1,8 +1,11 @@
 CORE
 s_until1.sv
---bound 11
-^\[.*\] \$past\(main\.counter\) <= main\.counter s_until main\.counter == 10: PROVED up to bound 11$
+--bound 12
+^\[.*\] \$past\(main\.counter\) <= main\.counter s_until main\.counter == 10: PROVED up to bound 12$
 ^\[.*\] 1 s_until main\.counter == 11: REFUTED$
 ^EXIT=10$
 ^SIGNAL=0$
 --
+--
+The $past instrumentation adds a state variable, so the earliest lasso
+for p1 goes from timeframe 12 back to timeframe 1.

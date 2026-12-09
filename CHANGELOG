@@ -1,6 +1,7 @@
 # EBMC 6.4
 
 * SMV: bool() accepts signed words
+* SystemVerilog: $past with a gating expression
 
 # EBMC 6.3
 
