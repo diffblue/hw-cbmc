@@ -1,6 +1,9 @@
 # EBMC 6.4
 
 * SMV: bool() accepts signed words
+* Verilog: the elements of an unpacked array that is written with a
+  variable index are no longer partly unconstrained in the netlist, which
+  could refute properties that hold
 
 # EBMC 6.3
 

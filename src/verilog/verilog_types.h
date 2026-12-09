@@ -272,6 +272,14 @@ inline verilog_array_typet &to_verilog_array_type(typet &type)
   return static_cast<verilog_array_typet &>(type);
 }
 
+/// The constant internal (zero-based) index \p index of an element of an
+/// array of type \p array_type, for an index_exprt. The constant has the
+/// index type of the array, which the writes to the array use as well,
+/// or a wider unsigned type when the index does not fit. The integer type
+/// is avoided, as the back-ends do not support it.
+constant_exprt
+verilog_array_index(const array_typet &array_type, const mp_integer &index);
+
 class module_typet:public typet
 {
 public:

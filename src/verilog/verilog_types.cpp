@@ -69,6 +69,25 @@ typet verilog_array_typet::index_type() const
     numeric_cast_v<std::size_t>(address_bits((size_int() + offset())))};
 }
 
+constant_exprt
+verilog_array_index(const array_typet &array_type, const mp_integer &index)
+{
+  PRECONDITION(index >= 0);
+
+  std::size_t width = address_bits(index + 1);
+
+  auto verilog_type = array_type.get(ID_C_verilog_type);
+  if(
+    verilog_type == ID_verilog_unpacked_array ||
+    verilog_type == ID_verilog_packed_array)
+  {
+    auto index_type = to_verilog_array_type(array_type).index_type();
+    width = std::max(width, to_unsignedbv_type(index_type).get_width());
+  }
+
+  return from_integer(index, unsignedbv_typet{width});
+}
+
 constant_exprt verilog_unsignedbv_typet::all_x_expr() const
 {
   return constant_exprt{std::string(get_width(), 'x'), *this};
