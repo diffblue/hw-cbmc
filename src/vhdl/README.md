@@ -104,10 +104,11 @@ The result has **VHDL types** (the classes in the middle of
 `vhdl_types.h`): `vhdl_enumeration_typet` (boolean, bit, std_ulogic,
 character, user-defined enumerations; a subtype may carry a range
 constraint, as a range of position numbers), `vhdl_integer_typet`
-(always with its range), `vhdl_array_typet` (element type, index
-subtype, which is an integer or enumeration subtype, and the index
-range when constrained, as position numbers for an enumeration index
-subtype) and `vhdl_record_typet`. A type carries its name and the name of its base type; two
+(always with its range), `vhdl_real_typet` (the floating-point type
+real and its subtypes, with the range when constrained),
+`vhdl_array_typet` (element type, index subtype, which is an integer or
+enumeration subtype, and the index range when constrained, as position
+numbers for an enumeration index subtype) and `vhdl_record_typet`. A type carries its name and the name of its base type; two
 types are compatible when the base types agree, which gives VHDL's
 strong typing: `bit` and `boolean`, or `std_logic_vector` and
 `unsigned`, are distinct.
@@ -138,14 +139,19 @@ every design until it lands.
 
 `vhdl_lowering.cpp` maps the symbol table to CBMC types, after
 synthesis: boolean, bit and std_(u)logic become `bool`, integer types
-`signedbv(32)`, arrays of bits `unsignedbv`/`signedbv`, other arrays
-`array`, enumerations `enumeration`, records `struct`. It implements
-the VHDL operators on these: index positions (the left-most element is
-the most significant bit, so `v(i)` of `v(7 downto 0)` is bit `i`; an
-index of an enumeration type is mapped to its position number),
-lexicographic array comparisons, the widths and full-precision
-comparisons of numeric_std, `mod` and `rem`, enumeration ordering,
-and `update_bit` for partial assignments. The design is two-valued:
+`signedbv(32)`, real IEEE 754 double precision (`floatbv`), arrays of
+bits `unsignedbv`/`signedbv`, other arrays `array`, enumerations
+`enumeration`, records `struct`. It implements the VHDL operators on
+these: index positions (the left-most element is the most significant
+bit, so `v(i)` of `v(7 downto 0)` is bit `i`; an index of an
+enumeration type is mapped to its position number), lexicographic array
+comparisons, the widths and full-precision comparisons of numeric_std,
+`mod` and `rem`, enumeration ordering, and `update_bit` for partial
+assignments. Real arithmetic rounds to nearest, ties to even; the
+conversion `integer(r)` rounds to the nearest integer, ties away from
+zero (IEEE 1076-2008 9.3.6 leaves the direction of ties open). Real
+literals are rounded to the nearest double when type checked, and
+static real expressions fold with the same arithmetic. The design is two-valued:
 only `'0'` and `'1'` have a value in the lowered design. `'L'` and
 `'H'` are accepted as the operand of the condition operator `??`, where
 they read as false and true (IEEE 1076-2008 9.2.9), and are rejected

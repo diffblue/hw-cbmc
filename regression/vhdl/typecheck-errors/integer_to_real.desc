@@ -1,0 +1,9 @@
+CORE
+integer_to_real.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file integer_to_real\.vhd line 5 column 24: integer literal where real is expected; an integer literal cannot be converted to real, write 1\.0$
+^CONVERSION ERROR$
+--
+^warning: ignoring

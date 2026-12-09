@@ -153,6 +153,7 @@ void vhdl_typecheckt::add_predefined_types()
   add_type("integer", vhdl_integer_type());
   add_type("natural", vhdl_natural_type());
   add_type("positive", vhdl_positive_type());
+  add_type("real", vhdl_real_type());
   add_type("std_logic", vhdl_std_logic_type());
   add_type("std_ulogic", vhdl_std_ulogic_type());
   add_type("character", vhdl_character_type());
@@ -1115,6 +1116,14 @@ std::vector<exprt> vhdl_typecheckt::case_conditions(
   if(is_vhdl_universal_type(selector.type()))
     throw errort{}.with_location(selector.source_location())
       << "cannot determine the type of the selector";
+
+  // IEEE 1076-2008 10.9: the selector is of a discrete type or of a
+  // one-dimensional character array type
+  if(is_vhdl_real_type(selector.type()))
+    throw errort{}.with_location(selector.source_location())
+      << "case selector must be of a discrete type or a one-dimensional "
+         "character array type, got "
+      << vhdl_type_to_string(selector.type());
 
   choicest choices;
   std::vector<exprt> conditions;
