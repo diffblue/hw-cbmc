@@ -1,5 +1,9 @@
 # EBMC 6.4
 
+* VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004):
+  entities, architectures, packages, clocked and combinational processes,
+  concurrent signal assignments, and assertions as properties
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
