@@ -2,9 +2,8 @@ CORE broken-smt-backend
 bool_signed_word1.smv
 --bound 1
 ^\[spec1\] bool\(-0sd8_1\): PROVED up to bound 1$
-^EXIT=0$
+^\[spec2\] bool\(0sd8_0\): REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
 --
-lower_node() for ID_smv_bool handles Boolean, range, unsigned and signed
-words, so bool() of a signed word is lowered to a comparison with zero.
