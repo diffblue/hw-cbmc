@@ -100,18 +100,73 @@ mp_integer vhdl_typecheckt::typecheck_static_integer(const exprt &expr)
   return *value;
 }
 
-/// A range, given as two bounds with a direction, or as a range
-/// attribute, e.g., v'range.
-vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
+/// the constant of a discrete type with the given position number
+constant_exprt
+vhdl_typecheckt::discrete_value(const mp_integer &position, const typet &type)
 {
+  if(type.id() == ID_vhdl_enumeration)
+  {
+    auto &enumeration_type = to_vhdl_enumeration_type(type);
+    return constant_exprt{
+      enumeration_type.literal(numeric_cast_v<std::size_t>(position)), type};
+  }
+  else
+    return vhdl_integer_constant(position, type);
+}
+
+/// IEEE 1076-2008 5.2.1: a discrete range, as position numbers for
+/// enumeration types
+vhdl_typecheckt::discrete_ranget vhdl_typecheckt::typecheck_discrete_range(
+  const exprt &range,
+  const std::optional<typet> &context)
+{
+  // a scalar type with its range
+  auto range_of_type = [&range](const typet &type) -> discrete_ranget
+  {
+    if(type.id() != ID_vhdl_integer && type.id() != ID_vhdl_enumeration)
+      throw errort{}.with_location(range.source_location())
+        << "expected a discrete range, got " << vhdl_type_to_string(type);
+    return {vhdl_scalar_range(type), type};
+  };
+
   if(range.id() == ID_range)
   {
     auto &range_expr = to_vhdl_range_expr(range);
+    auto left = typecheck_expr(range_expr.left());
+    auto right = typecheck_expr(range_expr.right());
+
+    if(context.has_value())
+    {
+      left = convert_to(std::move(left), *context);
+      right = convert_to(std::move(right), *context);
+    }
+    else
+      match_types(left, right);
+
+    // the bounds are of the same discrete type
+    auto type = context.has_value() ? *context : vhdl_base_type(left.type());
+
+    if(type.id() != ID_vhdl_integer && type.id() != ID_vhdl_enumeration)
+      throw errort{}.with_location(range.source_location())
+        << "expected a discrete range, got " << vhdl_type_to_string(type);
+
+    // IEEE 1076-2008 9.4.2: the bounds are static
+    auto left_value = position_number(left);
+    auto right_value = position_number(right);
+
+    if(!left_value.has_value())
+      throw errort{}.with_location(range_expr.left().source_location())
+        << "expected a static expression";
+
+    if(!right_value.has_value())
+      throw errort{}.with_location(range_expr.right().source_location())
+        << "expected a static expression";
+
     vhdl_ranget result;
-    result.left = typecheck_static_integer(range_expr.left());
-    result.right = typecheck_static_integer(range_expr.right());
+    result.left = *left_value;
+    result.right = *right_value;
     result.direction = to_vhdl_direction(range_expr.direction());
-    return result;
+    return {result, type};
   }
   else if(
     range.id() == ID_vhdl_attribute &&
@@ -130,13 +185,15 @@ vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
     if(!type.has_value())
       type = typecheck_expr(prefix).type();
 
+    // IEEE 1076-2008 16.2.3: the prefix is an array
     if(
       type->id() != ID_vhdl_array ||
       !to_vhdl_array_type(*type).is_constrained())
       throw errort{}.with_location(range.source_location())
         << "range attribute requires a constrained array type";
 
-    auto result = to_vhdl_array_type(*type).range();
+    auto &array_type = to_vhdl_array_type(*type);
+    auto result = array_type.range();
 
     if(to_lower(attribute_expr.attribute()) == "reverse_range")
     {
@@ -146,20 +203,48 @@ vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
                            : vhdl_directiont::TO;
     }
 
-    return result;
+    return {result, array_type.index_type()};
   }
   else if(range.id() == ID_vhdl_subtype_indication)
   {
-    // e.g., integer range 0 to 7
+    // e.g., integer range 0 to 7, or color range red to green
     auto type = typecheck_subtype_indication(
       static_cast<const typet &>(static_cast<const irept &>(range)));
-    if(!is_vhdl_integer_type(type))
+    return range_of_type(type);
+  }
+  else if(range.id() == ID_symbol)
+  {
+    // IEEE 1076-2008 5.3.2.1: a discrete subtype indication, which
+    // may be the name of a discrete type, e.g., for b in boolean loop
+    irep_idt identifier = to_symbol_expr(range).get_identifier();
+    auto type = lookup_type(to_lower(identifier));
+
+    if(!type.has_value())
       throw errort{}.with_location(range.source_location())
-        << "expected a range";
-    return to_vhdl_integer_type(type).range();
+        << "expected a range or the name of a discrete type";
+
+    if(type->id() != ID_vhdl_integer && type->id() != ID_vhdl_enumeration)
+      throw errort{}.with_location(range.source_location())
+        << "`" << identifier << "' is not a discrete type";
+
+    return range_of_type(*type);
   }
   else
     throw errort{}.with_location(range.source_location()) << "expected a range";
+}
+
+/// A range over integers, given as two bounds with a direction, or as
+/// a range attribute, e.g., v'range.
+vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
+{
+  auto discrete_range = typecheck_discrete_range(range);
+
+  if(!is_vhdl_integer_type(discrete_range.type))
+    throw errort{}.with_location(range.source_location())
+      << "expected an integer range, got "
+      << vhdl_type_to_string(discrete_range.type);
+
+  return discrete_range.range;
 }
 
 /// The name of a type, possibly a selected name such as
@@ -220,25 +305,38 @@ typet vhdl_typecheckt::typecheck_subtype_indication(const typet &type)
 
   if(range_constraint.is_not_nil())
   {
-    // e.g., integer range 0 to 7
-    if(!is_vhdl_integer_type(base))
+    // IEEE 1076-2008 5.2.1: e.g., integer range 0 to 7, or
+    // character range 'a' to 'z'; the bounds are of the base type
+    if(!is_vhdl_integer_type(base) && base.id() != ID_vhdl_enumeration)
       throw errort{}.with_location(type.source_location())
-        << "range constraint requires a scalar type";
+        << "range constraint requires a scalar type, got "
+        << vhdl_type_to_string(base);
 
-    auto range = typecheck_range(range_constraint);
+    auto range =
+      typecheck_discrete_range(range_constraint, vhdl_base_type(base)).range;
 
-    // IEEE 1076-2008 5.2.1: the range must be within the base subtype
-    auto base_range = to_vhdl_integer_type(base).range();
+    // IEEE 1076-2008 5.2.1: the range must be within the base subtype,
+    // or be a null range
+    auto base_range = vhdl_scalar_range(base);
     if(
       range.length() != 0 &&
       (range.low() < base_range.low() || range.high() > base_range.high()))
       throw errort{}.with_location(type.source_location())
-        << "the range " << range.low() << " to " << range.high()
-        << " is outside of the range of " << to_vhdl_integer_type(base).name();
+        << "the range " << vhdl_range_to_string(range, base)
+        << " is outside of the range of " << vhdl_type_to_string(base);
 
-    auto result = to_vhdl_integer_type(base);
-    result.set_range(range);
-    return std::move(result);
+    if(base.id() == ID_vhdl_enumeration)
+    {
+      auto result = to_vhdl_enumeration_type(base);
+      result.set_range(range);
+      return std::move(result);
+    }
+    else
+    {
+      auto result = to_vhdl_integer_type(base);
+      result.set_range(range);
+      return std::move(result);
+    }
   }
   else if(!index_constraint.empty())
   {
@@ -414,7 +512,8 @@ exprt vhdl_typecheckt::default_value(const typet &type)
     auto &enumeration_type = to_vhdl_enumeration_type(type);
     if(enumeration_type.base_name() == "std_ulogic")
       return nil_exprt{}; // 'U'
-    return constant_exprt{enumeration_type.literal(0), type};
+    // the left bound of the subtype
+    return discrete_value(enumeration_type.range().left, type);
   }
   else if(type.id() == ID_vhdl_integer)
   {

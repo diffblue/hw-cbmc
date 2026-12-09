@@ -1,5 +1,9 @@
 # EBMC 6.4
 
+* VHDL: range constraints on enumeration types, e.g., subtype lowercase
+  is character range 'a' to 'z', and type marks as the discrete range of
+  for loops and case choices, e.g., for c in color loop
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero

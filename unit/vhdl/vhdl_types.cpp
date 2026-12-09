@@ -259,6 +259,58 @@ SCENARIO("VHDL types")
     }
   }
 
+  GIVEN("An enumeration subtype with a range constraint (IEEE 1076-2008 5.2.1)")
+  {
+    irept::subt literals;
+    for(auto l : {"red", "green", "blue", "yellow"})
+      literals.push_back(irept{l});
+    vhdl_enumeration_typet color{"color", literals};
+
+    // without a constraint, the range covers all literals
+    REQUIRE(!color.has_range());
+    REQUIRE(color.range().left == 0);
+    REQUIRE(color.range().right == 3);
+    REQUIRE(color.range().direction == vhdl_directiont::TO);
+    REQUIRE(color.in_range(3));
+    REQUIRE(!color.in_range(4));
+    REQUIRE(vhdl_type_to_string(color) == "color");
+
+    // subtype warm is color range red to green
+    auto warm = color;
+    warm.set_name("warm");
+    warm.set_range({0, 1, vhdl_directiont::TO});
+    REQUIRE(warm.has_range());
+    REQUIRE(warm.range().length() == 2);
+    REQUIRE(warm.in_range(1));
+    REQUIRE(!warm.in_range(2));
+    REQUIRE(warm.elements().size() == 4);
+    REQUIRE(warm.base_name() == "color");
+    REQUIRE(vhdl_types_compatible(warm, color));
+    REQUIRE(warm.range_to_string() == "red to green");
+    REQUIRE(vhdl_type_to_string(warm) == "warm range red to green");
+    REQUIRE(vhdl_range_to_string(warm.range(), warm) == "red to green");
+    REQUIRE(vhdl_value_to_string(2, color) == "blue");
+    REQUIRE(vhdl_scalar_range(warm).high() == 1);
+    REQUIRE(vhdl_scalar_range(vhdl_natural_type()).low() == 0);
+
+    // the base type has no constraint
+    auto base = vhdl_base_type(warm);
+    REQUIRE(base.id() == ID_vhdl_enumeration);
+    REQUIRE(!to_vhdl_enumeration_type(base).has_range());
+    REQUIRE(to_vhdl_enumeration_type(base).name() == "color");
+
+    // a descending range: subtype cool is color range yellow downto blue
+    auto cool = color;
+    cool.set_range({3, 2, vhdl_directiont::DOWNTO});
+    REQUIRE(cool.range().low() == 2);
+    REQUIRE(cool.range().high() == 3);
+    REQUIRE(cool.range_to_string() == "yellow downto blue");
+
+    cool.remove_range();
+    REQUIRE(!cool.has_range());
+    REQUIRE(cool == color);
+  }
+
   GIVEN("Universal types")
   {
     REQUIRE(is_vhdl_universal_type(typet{ID_natural}));

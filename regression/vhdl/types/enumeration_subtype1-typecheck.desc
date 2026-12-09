@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 enumeration_subtype1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ enumeration_subtype1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-Range constraints on enumeration types are rejected: "range constraint requires a scalar type".

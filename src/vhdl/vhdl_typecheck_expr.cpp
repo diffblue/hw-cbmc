@@ -384,20 +384,12 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
     attribute == "left" || attribute == "right" || attribute == "high" ||
     attribute == "low")
   {
-    bool first = attribute == "left" || attribute == "low";
-
     // IEEE 1076-2008 16.2.2 for scalar types, 16.2.3 for arrays
-    if(prefix_type.id() == ID_vhdl_enumeration)
-    {
-      auto &enumeration_type = to_vhdl_enumeration_type(prefix_type);
-      auto &elements = enumeration_type.elements();
-      return constant_exprt{
-        first ? elements.front().id() : elements.back().id(), prefix_type};
-    }
-
     vhdl_ranget range;
-    if(prefix_type.id() == ID_vhdl_integer)
-      range = to_vhdl_integer_type(prefix_type).range();
+    if(
+      prefix_type.id() == ID_vhdl_integer ||
+      prefix_type.id() == ID_vhdl_enumeration)
+      range = vhdl_scalar_range(prefix_type);
     else if(
       prefix_type.id() == ID_vhdl_array &&
       to_vhdl_array_type(prefix_type).is_constrained())
@@ -418,8 +410,10 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
 
     // the attributes of an array are of the index type, those of a
     // scalar of the scalar type
-    if(prefix_type.id() == ID_vhdl_integer)
-      return vhdl_integer_constant(value, prefix_type);
+    if(
+      prefix_type.id() == ID_vhdl_integer ||
+      prefix_type.id() == ID_vhdl_enumeration)
+      return discrete_value(value, prefix_type);
     else
       return vhdl_integer_constant(value, vhdl_integer_type());
   }
@@ -1306,6 +1300,27 @@ void vhdl_typecheckt::check_range(
       << range.to_string() << " of " << type.name();
 }
 
+/// IEEE 1076-2008 5.2.1: a static value must be in the range of the
+/// subtype
+void vhdl_typecheckt::check_range(
+  const exprt &expr,
+  const vhdl_enumeration_typet &type,
+  const source_locationt &source_location)
+{
+  if(!type.has_range())
+    return;
+
+  auto position = position_number(expr);
+  if(!position.has_value())
+    return;
+
+  if(!type.in_range(*position))
+    throw errort{}.with_location(source_location)
+      << "the value " << vhdl_value_to_string(*position, type)
+      << " is outside of the range " << type.range_to_string() << " of "
+      << type.name();
+}
+
 /// Implicit conversion of a universal literal to the given type, and
 /// type matching for typed expressions.
 exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
@@ -1340,6 +1355,8 @@ exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
 
     if(is_vhdl_integer_type(type))
       check_range(expr, to_vhdl_integer_type(type), source_location);
+    else if(type.id() == ID_vhdl_enumeration)
+      check_range(expr, to_vhdl_enumeration_type(type), source_location);
 
     expr.type() = type;
     return expr;
@@ -1384,6 +1401,7 @@ exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
 
       constant_exprt result{literal, type};
       result.add_source_location() = source_location;
+      check_range(result, enumeration_type, source_location);
       return std::move(result);
     }
     else
@@ -1459,6 +1477,7 @@ exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
         exprt result = candidate;
         result.type() = type;
         result.add_source_location() = source_location;
+        check_range(result, to_vhdl_enumeration_type(type), source_location);
         return result;
       }
 

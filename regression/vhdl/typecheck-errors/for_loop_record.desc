@@ -1,0 +1,9 @@
+CORE
+for_loop_record.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file for_loop_record\.vhd line 12 column 14: `rec' is not a discrete type$
+^CONVERSION ERROR$
+--
+^warning: ignoring
