@@ -29,6 +29,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "sequence.h"
 
 #include <cstdlib>
+#include <optional>
 
 /*******************************************************************\
 
@@ -194,6 +195,17 @@ static std::vector<mp_integer> path_order_timeframes(
   }
 
   return result;
+}
+
+/// Returns x ∨ acc, or x if acc is empty. The result shares the
+/// expression of 'acc', which allows building a disjunction over a
+/// sequence of timeframes incrementally with linear size.
+static exprt or_accumulate(std::optional<exprt> acc, exprt x)
+{
+  if(acc.has_value())
+    return or_exprt{std::move(x), std::move(*acc)};
+  else
+    return x;
 }
 
 static obligationst property_obligations_rec(
@@ -503,8 +515,13 @@ static obligationst property_obligations_rec(
     auto &q = binary_expr.rhs();
 
     // p has to to be true until (not including) q is true
-    exprt::operandst q_disjuncts;
     obligationst obligations;
+
+    // The disjunction of q over the timeframes visited so far,
+    // including the current one. This is built incrementally, sharing
+    // the expression for the previous timeframe, to keep the size of
+    // the encoding linear in the number of timeframes.
+    std::optional<exprt> q_so_far;
 
     // The condition for timeframe j refers to the timeframes up to j;
     // it is keyed by the last one, which is the length of the
@@ -520,13 +537,13 @@ static obligationst property_obligations_rec(
       auto q_rec = property_obligations_rec(
                      q, allow_pending_matches, j, no_timeframes, lasso)
                      .conjunction();
-      q_disjuncts.push_back(q_rec.second);
+      q_so_far = or_accumulate(std::move(q_so_far), q_rec.second);
       q_time = std::max(q_time, q_rec.first);
 
       auto p_rec = property_obligations_rec(
                      p, allow_pending_matches, j, no_timeframes, lasso)
                      .conjunction();
-      auto cond = or_exprt{p_rec.second, disjunction(q_disjuncts)};
+      auto cond = or_exprt{p_rec.second, *q_so_far};
 
       obligations.add(std::max(p_rec.first, q_time), cond);
     }
@@ -540,8 +557,13 @@ static obligationst property_obligations_rec(
     auto &q = R_expr.rhs();
 
     // q has to be true until (including) p is true
-    exprt::operandst p_disjuncts;
     obligationst obligations;
+
+    // The disjunction of p over the timeframes visited so far,
+    // excluding the current one. This is built incrementally, sharing
+    // the expression for the previous timeframe, to keep the size of
+    // the encoding linear in the number of timeframes.
+    std::optional<exprt> p_so_far;
 
     // The condition for timeframe j refers to the timeframes up to j;
     // it is keyed by the last one, which is the length of the
@@ -557,13 +579,16 @@ static obligationst property_obligations_rec(
       auto q_rec = property_obligations_rec(
                      q, allow_pending_matches, j, no_timeframes, lasso)
                      .conjunction();
-      auto cond = or_exprt{q_rec.second, disjunction(p_disjuncts)};
-      obligations.add(std::max(q_rec.first, p_time), cond);
+      auto time = std::max(q_rec.first, p_time);
+      if(p_so_far.has_value())
+        obligations.add(time, or_exprt{std::move(q_rec.second), *p_so_far});
+      else
+        obligations.add(time, std::move(q_rec.second));
 
       auto p_rec = property_obligations_rec(
                      p, allow_pending_matches, j, no_timeframes, lasso)
                      .conjunction();
-      p_disjuncts.push_back(p_rec.second);
+      p_so_far = or_accumulate(std::move(p_so_far), p_rec.second);
       p_time = std::max(p_time, p_rec.first);
     }
 
