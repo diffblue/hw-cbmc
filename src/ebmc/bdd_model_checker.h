@@ -41,13 +41,18 @@ public:
   explicit bdd_model_checkert(const bdd_transition_relationt &);
 
   // CTL operators
-  mini_bddt EX(mini_bddt);
+  mini_bddt EX(mini_bddt, std::optional<mini_bddt> guard = {});
+
+  /// The states with a transition into \p f that satisfies \p guard,
+  /// which is over the current state and the inputs.
   mini_bddt EX_monolithic(mini_bddt);
   mini_bddt EF(mini_bddt);
   mini_bddt EG(mini_bddt);
 
   /// Emerson-Lei fair EG: the states with a path along which \p f holds
   /// globally, and each of the \p fairness sets holds infinitely often.
+  /// The fairness sets are over the current state and the inputs, and
+  /// are satisfied by the transitions of the path.
   mini_bddt EG_fair(mini_bddt f, const std::vector<mini_bddt> &fairness);
   mini_bddt EU(mini_bddt, mini_bddt);
   mini_bddt AU(mini_bddt, mini_bddt);
