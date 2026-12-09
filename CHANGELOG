@@ -1,5 +1,8 @@
 # EBMC 6.4
 
+* SystemVerilog: triple-quoted string literals (1800-2023, requires
+  --1800-2023)
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero

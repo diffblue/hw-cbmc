@@ -49,6 +49,35 @@ static std::string preprocess(
   return out.str();
 }
 
+/// Returns the line number that the parser assigns to the first output
+/// line that contains the given marker, taking the `line directives
+/// in the preprocessed output into account. Returns 0 if the marker is
+/// not found.
+static unsigned
+parser_line_of(const std::string &out, const std::string &marker)
+{
+  std::istringstream in(out);
+  std::string line;
+  unsigned line_no = 1;
+
+  while(std::getline(in, line))
+  {
+    if(line.rfind("`line ", 0) == 0)
+    {
+      // `line N "file" level -- the next line is line N
+      line_no = std::stoul(line.substr(6));
+      continue;
+    }
+
+    if(line.find(marker) != std::string::npos)
+      return line_no;
+
+    line_no++;
+  }
+
+  return 0;
+}
+
 SCENARIO("Verilog preprocessor `define")
 {
   GIVEN("object-like and function-like macros")
@@ -378,6 +407,111 @@ SCENARIO("Verilog preprocessor error handling")
       REQUIRE_THROWS(preprocess("`define P(x) x``_y\n`P(a)", "paste2.v"));
       REQUIRE_THROWS(preprocess("`define S(x) `\"x`\"", "stringify2.v"));
       REQUIRE_THROWS(preprocess("a``b", "paste3.v"));
+    }
+  }
+}
+
+SCENARIO("Verilog preprocessor line numbers")
+{
+  GIVEN("a multi-line comment")
+  {
+    auto out = preprocess(
+      "a\n"
+      "/* x\n"
+      "y\n"
+      "z */ b\n"
+      "c\n",
+      "line_comment.v");
+
+    THEN("the tokens after the comment keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "a") == 1);
+      REQUIRE(parser_line_of(out, "b") == 4);
+      REQUIRE(parser_line_of(out, "c") == 5);
+    }
+  }
+
+  GIVEN("a multi-line `define and a multi-line expansion")
+  {
+    auto out = preprocess(
+      "`define M(x) x \\\n"
+      "+ x\n"
+      "`M(1)\n"
+      "d\n",
+      "line_define.v");
+
+    THEN("the tokens after the define and the expansion keep their lines")
+    {
+      REQUIRE(parser_line_of(out, "1 ") == 3);
+      REQUIRE(parser_line_of(out, "d") == 4);
+    }
+  }
+
+  GIVEN("a macro call with arguments that span lines")
+  {
+    auto out = preprocess(
+      "`define F(a, b) a b\n"
+      "h `F(1,\n"
+      "2)\n"
+      "i\n",
+      "line_macro_arguments.v");
+
+    THEN("the tokens after the call keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "h") == 2);
+      REQUIRE(parser_line_of(out, "i") == 4);
+    }
+  }
+
+  GIVEN("an inactive `ifdef branch with a multi-line string literal")
+  {
+    auto out = preprocess(
+      "`ifdef U\n"
+      "x = \"a\\\n"
+      "b\";\n"
+      "`else\n"
+      "k\n"
+      "`endif\n"
+      "l\n",
+      "line_ifdef.v");
+
+    THEN("the tokens after the inactive branch keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "k") == 5);
+      REQUIRE(parser_line_of(out, "l") == 7);
+    }
+  }
+
+  GIVEN("a string literal with a line continuation")
+  {
+    auto out = preprocess(
+      "x = \"a\\\n"
+      "b\";\n"
+      "f\n",
+      "line_string.v");
+
+    THEN("the tokens after the literal keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "f") == 3);
+    }
+  }
+
+  GIVEN("triple-quoted string literals that span lines")
+  {
+    auto out = preprocess(
+      "x = \"\"\"a\n"
+      "b\n"
+      "c\"\"\";\n"
+      "g `__LINE__\n"
+      "y = \"\"\"a\\\n"
+      "b\"\"\";\n"
+      "j\n",
+      "line_triple_string.sv");
+
+    THEN("the tokens after the literals keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "g 4") == 4);
+      REQUIRE(parser_line_of(out, "j") == 7);
     }
   }
 }
