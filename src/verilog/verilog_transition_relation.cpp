@@ -132,6 +132,22 @@ protected:
 
   exprt lower_system_functions(exprt);
 
+  /// The lowered values of the variable declarations with an
+  /// initializer, by identifier.
+  std::map<irep_idt, exprt> declaration_initializers;
+
+  /// The default sampled value of the given lowered expression
+  /// (1800-2017 16.5.1): the expression evaluated over the default
+  /// sampled values of the variables in it. The default sampled value
+  /// of a variable is its declaration initializer, if any, and the
+  /// default value of its type otherwise. This is the value of $past
+  /// when there is no prior clock tick (16.9.3).
+  std::optional<exprt> default_sampled_value(exprt) const;
+
+  /// The default sampled value of the argument of the given call of
+  /// $past, $stable, $rose, $fell or $changed.
+  exprt past_default_value(const function_call_exprt &);
+
   /// the symbol, with lowered type
   exprt symbol_expr(const symbolt &, bool next) const;
 
@@ -389,7 +405,9 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
       auto ticks = call.arguments().size() < 2
                      ? from_integer(1, integer_typet{})
                      : call.arguments()[1];
-      return verilog_past_exprt{what, ticks}.with_source_location(call);
+      auto default_value = past_default_value(call);
+      return verilog_past_exprt{what, ticks, std::move(default_value)}
+        .with_source_location(call);
     }
     else if(
       base_name == "$stable" || base_name == "$rose" || base_name == "$fell" ||
@@ -397,8 +415,11 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
     {
       DATA_INVARIANT(call.arguments().size() >= 1, "must have argument");
       auto &what = call.arguments()[0];
-      auto past = verilog_past_exprt{what, from_integer(1, integer_typet{})}
-                    .with_source_location(call);
+      auto default_value = past_default_value(call);
+      auto past =
+        verilog_past_exprt{
+          what, from_integer(1, integer_typet{}), std::move(default_value)}
+          .with_source_location(call);
 
       auto lsb = [](exprt expr) {
         return extractbit_exprt{
@@ -493,6 +514,93 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
   }
 
   return expr;
+}
+
+/*******************************************************************\
+
+Function: verilog_transition_relationt::default_sampled_value
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+std::optional<exprt>
+verilog_transition_relationt::default_sampled_value(exprt expr) const
+{
+  if(expr.id() == ID_symbol)
+  {
+    auto &identifier = to_symbol_expr(expr).identifier();
+
+    // a declaration initializer?
+    auto initializer_it = declaration_initializers.find(identifier);
+    if(initializer_it != declaration_initializers.end())
+      return initializer_it->second;
+
+    // the default value of the type
+    return verilog_default_initializer(expr.type());
+  }
+  else if(expr.id() == ID_verilog_past)
+  {
+    // The default sampled value of $past is its own default value.
+    return to_verilog_past_expr(expr).default_value();
+  }
+  else
+  {
+    for(auto &op : expr.operands())
+    {
+      auto op_opt = default_sampled_value(std::move(op));
+      if(!op_opt.has_value())
+        return {};
+      op = std::move(*op_opt);
+    }
+
+    return expr;
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_transition_relationt::past_default_value
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+exprt verilog_transition_relationt::past_default_value(
+  const function_call_exprt &call)
+{
+  DATA_INVARIANT(!call.arguments().empty(), "$past must have an argument");
+  auto &what = call.arguments()[0];
+
+  // The RTL construction records the argument with the variables in
+  // it, i.e., without the values of preceding blocking assignments.
+  // The default sampled value is defined over these (1800-2017 16.5.1).
+  auto &variables =
+    static_cast<const exprt &>(call.find(ID_verilog_past_variables));
+
+  auto expr =
+    variables.is_nil()
+      ? what
+      : typecast_exprt::conditional_cast(lower(variables), what.type());
+
+  auto default_opt = default_sampled_value(std::move(expr));
+
+  if(!default_opt.has_value())
+  {
+    throw errort().with_location(call.source_location())
+      << "no default sampled value for the argument of "
+      << to_verilog_identifier_expr(call.function()).base_name();
+  }
+
+  return *default_opt;
 }
 
 /*******************************************************************\
@@ -1226,6 +1334,28 @@ transt verilog_transition_relationt::convert()
       warning() << "Making " << symbol.display_name() << " a wire" << eom;
       symbol.is_lvalue = false;
     }
+  }
+
+  // The declaration initializers give the default sampled values of
+  // the variables, which are used for $past (1800-2017 16.5.1).
+  // Variables in an initializer are themselves replaced by their
+  // default sampled values, using the default value of the type.
+  for(auto &[identifier, value] : rtl.declaration_initializers)
+  {
+    const symbolt &symbol = ns.lookup(identifier);
+
+    // wires do not have a declaration initializer; their
+    // definition applies instead
+    if(!symbol.is_lvalue)
+      continue;
+
+    auto lowered = lower_to(value, verilog_lowering(symbol.type));
+    auto default_opt = default_sampled_value(std::move(lowered));
+
+    // Variables of a type without a default value, e.g. strings,
+    // have no default sampled value.
+    if(default_opt.has_value())
+      declaration_initializers[identifier] = std::move(*default_opt);
   }
 
   transt trans{

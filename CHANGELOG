@@ -1,5 +1,9 @@
 # EBMC 6.4
 
+* SystemVerilog: before the first clock tick, $past, $stable, $rose, $fell and
+  $changed use the default sampled value of their argument, i.e., the
+  argument evaluated over the declaration initializers of its variables
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
