@@ -1,0 +1,15 @@
+CORE
+for_generate_end1.vhd
+--show-parse
+^EXIT=0$
+^SIGNAL=0$
+^ARCHITECTURE rtl OF for_generate_end1$
+^  gen: FOR i GENERATE$
+^    SIGNAL d$
+^    CONSTANT K$
+^    ASSIGN d$
+^    reg: PROCESS$
+^  ASSIGN dout$
+--
+^warning: ignoring
+^syntax error

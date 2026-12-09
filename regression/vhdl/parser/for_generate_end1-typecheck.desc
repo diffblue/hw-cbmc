@@ -1,0 +1,9 @@
+CORE
+for_generate_end1.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file for_generate_end1\.vhd line 13 column \d+: generate statements are not supported yet$
+^CONVERSION ERROR$
+--
+^warning: ignoring
