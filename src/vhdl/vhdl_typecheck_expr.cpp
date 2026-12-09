@@ -352,20 +352,11 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
   auto &prefix = attribute_expr.prefix();
   irep_idt attribute = to_lower(attribute_expr.attribute());
 
-  // the prefix may be a type or an object
-  std::optional<typet> type;
-  std::optional<exprt> prefix_expr;
-
-  if(prefix.id() == ID_symbol)
-    type = lookup_type(to_lower(to_symbol_expr(prefix).identifier()));
-
-  if(!type.has_value())
-  {
-    prefix_expr = typecheck_expr(prefix);
-    type = prefix_expr->type();
-  }
-
-  auto &prefix_type = *type;
+  // the prefix may be a type, including O'subtype and O'element, or an
+  // object
+  auto prefix_result = typecheck_attribute_prefix(prefix);
+  auto &prefix_type = prefix_result.type;
+  auto &prefix_expr = prefix_result.object;
 
   if(attribute == "event")
   {
@@ -436,6 +427,13 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
   {
     throw errort{}.with_location(expr.source_location())
       << "range attribute outside of a range context";
+  }
+  else if(attribute == "subtype" || attribute == "element")
+  {
+    // IEEE 1076-2008 16.2.2: these denote a type, and are handled
+    // where a type mark is expected
+    throw errort{}.with_location(expr.source_location())
+      << "'" << attribute << " denotes a type, not a value";
   }
   else
     throw errort{}.with_location(expr.source_location())

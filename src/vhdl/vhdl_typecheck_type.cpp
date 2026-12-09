@@ -119,24 +119,15 @@ vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
      to_lower(to_vhdl_attribute_expr(range).attribute()) == "reverse_range"))
   {
     auto &attribute_expr = to_vhdl_attribute_expr(range);
-    auto &prefix = attribute_expr.prefix();
 
     // the prefix may be a type or an object
-    std::optional<typet> type;
+    auto type = typecheck_attribute_prefix(attribute_expr.prefix()).type;
 
-    if(prefix.id() == ID_symbol)
-      type = lookup_type(to_lower(to_symbol_expr(prefix).identifier()));
-
-    if(!type.has_value())
-      type = typecheck_expr(prefix).type();
-
-    if(
-      type->id() != ID_vhdl_array ||
-      !to_vhdl_array_type(*type).is_constrained())
+    if(type.id() != ID_vhdl_array || !to_vhdl_array_type(type).is_constrained())
       throw errort{}.with_location(range.source_location())
         << "range attribute requires a constrained array type";
 
-    auto result = to_vhdl_array_type(*type).range();
+    auto result = to_vhdl_array_type(type).range();
 
     if(to_lower(attribute_expr.attribute()) == "reverse_range")
     {
@@ -159,11 +150,33 @@ vhdl_ranget vhdl_typecheckt::typecheck_range(const exprt &range)
     return to_vhdl_integer_type(type).range();
   }
   else
+  {
+    // IEEE 1076-2008 5.3.2.1: a discrete range may be a subtype
+    // indication that is just a type mark, e.g., a subtype name or
+    // O'subtype
+    std::optional<typet> type;
+
+    if(range.id() == ID_symbol)
+      type = lookup_type(to_lower(to_symbol_expr(range).get_identifier()));
+    else if(is_type_attribute(range))
+      type = typecheck_type_attribute(range);
+
+    if(type.has_value())
+    {
+      if(!is_vhdl_integer_type(*type))
+        throw errort{}.with_location(range.source_location())
+          << "expected an integer range, got " << vhdl_type_to_string(*type);
+      return to_vhdl_integer_type(*type).range();
+    }
+
     throw errort{}.with_location(range.source_location()) << "expected a range";
+  }
 }
 
 /// The name of a type, possibly a selected name such as
 /// ieee.std_logic_1164.std_logic; only the last component is used.
+/// The attribute names O'subtype and O'element also denote a type
+/// (IEEE 1076-2008 16.2.2).
 typet vhdl_typecheckt::typecheck_type_mark(const exprt &name)
 {
   irep_idt base_name;
@@ -172,6 +185,8 @@ typet vhdl_typecheckt::typecheck_type_mark(const exprt &name)
     base_name = to_symbol_expr(name).identifier();
   else if(name.id() == ID_member)
     base_name = to_member_expr(name).get_component_name();
+  else if(is_type_attribute(name))
+    return typecheck_type_attribute(name);
   else
     throw errort{}.with_location(name.source_location())
       << "expected a type name";
@@ -183,6 +198,110 @@ typet vhdl_typecheckt::typecheck_type_mark(const exprt &name)
       << "unknown type `" << base_name << "'";
 
   return *type;
+}
+
+bool vhdl_typecheckt::is_type_attribute(const exprt &expr)
+{
+  if(expr.id() != ID_vhdl_attribute)
+    return false;
+
+  auto attribute = to_lower(to_vhdl_attribute_expr(expr).attribute());
+  return attribute == "subtype" || attribute == "element";
+}
+
+/// IEEE 1076-2008 16.2.2: O'subtype is the fully constrained subtype
+/// of the object O; O'element is the element subtype of the array
+/// object O. The prefix is any name of an object or of a part of one,
+/// i.e., an indexed, sliced, or selected name. VHDL-2008 only.
+typet vhdl_typecheckt::typecheck_type_attribute(const exprt &expr)
+{
+  PRECONDITION(is_type_attribute(expr));
+  auto &attribute_expr = to_vhdl_attribute_expr(expr);
+  auto attribute = to_lower(attribute_expr.attribute());
+  auto &prefix = attribute_expr.prefix();
+
+  // The prefix must denote an object (IEEE 1076-2008 6.4.1: constants,
+  // signals, variables, files), not a type, literal or expression.
+  // Find the name at the root of the prefix.
+  const exprt *root = &prefix;
+  while(true)
+  {
+    if(root->id() == ID_vhdl_indexed)
+      root = &to_vhdl_indexed_expr(*root).prefix();
+    else if(root->id() == ID_vhdl_slice)
+      root = &to_vhdl_slice_expr(*root).prefix();
+    else if(root->id() == ID_member)
+      root = &to_member_expr(*root).compound();
+    else
+      break;
+  }
+
+  if(root->id() != ID_symbol)
+    throw errort{}.with_location(expr.source_location())
+      << "'" << attribute << " requires an object as prefix";
+
+  irep_idt identifier = to_symbol_expr(*root).get_identifier();
+  auto declaration = lookup(to_lower(identifier));
+
+  if(!declaration.has_value())
+    throw errort{}.with_location(root->source_location())
+      << "`" << identifier << "' is not declared";
+
+  switch(declaration->kind)
+  {
+  case declarationt::OBJECT:
+  case declarationt::CONSTANT:
+    break;
+
+  case declarationt::TYPE:
+    throw errort{}.with_location(expr.source_location())
+      << "'" << attribute << " requires an object as prefix, but `"
+      << identifier << "' is a type";
+
+  case declarationt::LITERALS:
+    throw errort{}.with_location(expr.source_location())
+      << "'" << attribute << " requires an object as prefix, but `"
+      << identifier << "' is an enumeration literal";
+
+  case declarationt::LABEL:
+    throw errort{}.with_location(expr.source_location())
+      << "'" << attribute << " requires an object as prefix, but `"
+      << identifier << "' is a label";
+  }
+
+  // the type of the object keeps the constraint of its declaration
+  auto type = typecheck_expr(prefix).type();
+
+  if(attribute == "subtype")
+    return type;
+
+  // 'element: the prefix must be an array object
+  if(type.id() != ID_vhdl_array)
+    throw errort{}.with_location(expr.source_location())
+      << "'element requires an array object as prefix, got "
+      << vhdl_type_to_string(type);
+
+  return to_vhdl_array_type(type).element_type();
+}
+
+/// IEEE 1076-2008 16.2.1: the prefix of an attribute name is a type
+/// mark, including the attribute names O'subtype and O'element, or an
+/// expression denoting an object.
+vhdl_typecheckt::attribute_prefixt
+vhdl_typecheckt::typecheck_attribute_prefix(const exprt &prefix)
+{
+  if(prefix.id() == ID_symbol)
+  {
+    auto type = lookup_type(to_lower(to_symbol_expr(prefix).get_identifier()));
+    if(type.has_value())
+      return {std::move(*type), {}};
+  }
+  else if(is_type_attribute(prefix))
+    return {typecheck_type_attribute(prefix), {}};
+
+  auto object = typecheck_expr(prefix);
+  auto type = object.type();
+  return {std::move(type), std::move(object)};
 }
 
 vhdl_array_typet vhdl_typecheckt::constrained_array_type(
