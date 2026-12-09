@@ -1,6 +1,8 @@
 # EBMC 6.4
 
 * BMC: the encoding of until and release is linear in the bound
+* BMC: the encoding of lasso-shaped counterexamples to liveness properties
+  is linear in the bound
 
 # EBMC 6.3
 

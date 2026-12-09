@@ -1,7 +1,7 @@
 KNOWNBUG
 past_eventually1.sv
---module main --bound 10
-^\[main\.p1\] always s_eventually \$past\(main\.c, 4\) == 2 && main\.c == 2: PROVED up to bound 10$
+--module main --bound 4
+^\[main\.p1\] always s_eventually \$past\(main\.c, 4\) == 2 && main\.c == 2: PROVED up to bound 4$
 ^EXIT=0$
 ^SIGNAL=0$
 --
@@ -9,4 +9,7 @@ past_eventually1.sv
 The property is true: the predicate fires at timeframe 6, when c is 2
 and $past(c, 4) is 2 as well.  The lasso-shaped word-level encoding
 compares state variables and inputs only, and does not account for the
-$past history, which yields a spurious counterexample.
+$past history.  At bound 4, the lasso c = 0, 1, 2, 3, 0 loops back to
+timeframe 0, where $past yields its default value, which yields a
+spurious counterexample.  The property is also refuted at bound 5, and
+reported PROVED up to the bound for bounds 6 and beyond.
