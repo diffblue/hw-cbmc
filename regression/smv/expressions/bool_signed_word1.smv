@@ -3,3 +3,6 @@ MODULE main
 -- bool() accepts a signed word in the type checker, but lowering only
 -- handles Boolean, range and unsigned words, and aborts.
 CTLSPEC bool(swconst(-1, 8))
+
+-- zero converts to FALSE
+CTLSPEC bool(swconst(0, 8))
