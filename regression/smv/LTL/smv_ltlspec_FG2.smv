@@ -1,0 +1,11 @@
+MODULE main
+
+IVAR x : boolean;
+VAR y : boolean;
+
+ASSIGN
+  init(y) := FALSE;
+  next(y) := y | x;
+
+-- x & !y holds at most once, as y is set when x holds
+LTLSPEC F G !(x & !y)

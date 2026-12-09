@@ -136,7 +136,7 @@ mini_bddt bdd_model_checkert::fixedpoint(
   }
 }
 
-mini_bddt bdd_model_checkert::EX(mini_bddt f)
+mini_bddt bdd_model_checkert::EX(mini_bddt f, std::optional<mini_bddt> guard)
 {
   for(const auto &c : transition_relation.constraint_conjuncts)
     f = f & c;
@@ -146,10 +146,15 @@ mini_bddt bdd_model_checkert::EX(mini_bddt f)
   // Collect all conjuncts for early quantification.
   std::vector<mini_bddt> conjuncts;
   conjuncts.reserve(
-    1 + transition_relation.transition_conjuncts.size() +
+    2 + transition_relation.transition_conjuncts.size() +
     transition_relation.constraint_conjuncts.size());
 
   conjuncts.push_back(p_next);
+
+  // The optional guard is over the current state and the inputs, and hence
+  // restricts the transitions that are taken.
+  if(guard.has_value())
+    conjuncts.push_back(guard.value());
 
   for(const auto &t : transition_relation.transition_conjuncts)
     conjuncts.push_back(t);
@@ -206,14 +211,19 @@ bdd_model_checkert::EG_fair(mini_bddt f, const std::vector<mini_bddt> &fairness)
     return EG(f);
 
   // Emerson-Lei: the greatest fixpoint of
-  //   Z = f & AND_i EX E[f U (Z & fairness_i)]
+  //   Z = AND_i E[f U (f & EX_i Z)]
+  // where EX_i Z are the states with a transition that satisfies
+  // fairness_i into Z.  The fairness sets may depend on the inputs,
+  // which only the transitions determine: EX quantifies the inputs of
+  // the current state, so f & fairness_i on a state does not imply
+  // that a transition from that state satisfies fairness_i.
   return fixedpoint(
     [this, f, &fairness](mini_bddt z)
     {
       mini_bddt result = f;
 
       for(const auto &fair : fairness)
-        result = result & EX(EU(f, z & fair));
+        result = result & EU(f, f & EX(z, fair));
 
       return result;
     },
