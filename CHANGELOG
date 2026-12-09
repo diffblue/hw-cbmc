@@ -1,5 +1,8 @@
 # EBMC 6.4
 
+* BDD: EX image computation relabels current-state variables to their
+  next-state partners in a single BDD traversal
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
