@@ -193,6 +193,42 @@ inline vhdl_slice_exprt &to_vhdl_slice_expr(exprt &expr)
   return static_cast<vhdl_slice_exprt &>(expr);
 }
 
+/// IEEE 1076-2008 6.6.2: the object denoted by an object alias whose
+/// subtype indication gives an index range that differs from that of
+/// the object: the alias denotes the object as if it were of the
+/// subtype of the alias, as in a type conversion (IEEE 1076-2008 9.3.6).
+/// The operand keeps its own range; indexing the alias uses the range
+/// of the alias. The CBMC types of the operand and of the alias agree,
+/// and the lowering drops the typecast.
+class vhdl_alias_exprt : public typecast_exprt
+{
+public:
+  vhdl_alias_exprt(exprt _object, typet _alias_subtype)
+    : typecast_exprt(std::move(_object), std::move(_alias_subtype))
+  {
+    set(ID_vhdl_alias, true);
+  }
+
+  const exprt &object() const
+  {
+    return op();
+  }
+};
+
+/// true for the typecasts produced by alias declarations, which may
+/// appear in assignment targets
+inline bool is_vhdl_alias_expr(const exprt &expr)
+{
+  return expr.id() == ID_typecast && expr.get_bool(ID_vhdl_alias);
+}
+
+inline const vhdl_alias_exprt &to_vhdl_alias_expr(const exprt &expr)
+{
+  PRECONDITION(is_vhdl_alias_expr(expr));
+  vhdl_alias_exprt::check(expr);
+  return static_cast<const vhdl_alias_exprt &>(expr);
+}
+
 /// IEEE 1076-2008 8.3: a selected name that denotes a record element,
 /// after type checking; as member_exprt, but with a VHDL record type
 class vhdl_member_exprt : public unary_exprt
@@ -679,6 +715,38 @@ inline const vhdl_type_declarationt &to_vhdl_type_declaration(const irept &irep)
   PRECONDITION(
     irep.id() == ID_vhdl_type_decl || irep.id() == ID_vhdl_subtype_decl);
   return static_cast<const vhdl_type_declarationt &>(irep);
+}
+
+/// IEEE 1076-2008 6.6: an alias declaration,
+/// alias designator [ : subtype_indication ] is name ;
+/// The subtype indication is exprt::type(), and nil when not given.
+class vhdl_alias_declarationt : public exprt
+{
+public:
+  /// the alias designator
+  const symbol_exprt &name() const
+  {
+    return to_symbol_expr(static_cast<const exprt &>(find(ID_name)));
+  }
+
+  /// the subtype indication, or nil
+  const typet &subtype_indication() const
+  {
+    return type();
+  }
+
+  /// the name of the aliased object or type
+  const exprt &aliased_name() const
+  {
+    return static_cast<const exprt &>(find(ID_value));
+  }
+};
+
+inline const vhdl_alias_declarationt &
+to_vhdl_alias_declaration(const irept &irep)
+{
+  PRECONDITION(irep.id() == ID_alias);
+  return static_cast<const vhdl_alias_declarationt &>(irep);
 }
 
 /// IEEE 1076-2008 10.3, 11.5: an assertion statement, sequential or

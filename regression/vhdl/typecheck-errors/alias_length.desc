@@ -1,0 +1,9 @@
+CORE
+alias_length.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file alias_length\.vhd line 7 column 9: alias `high' has 3 elements, but the aliased name has 4$
+^CONVERSION ERROR$
+--
+^warning: ignoring
