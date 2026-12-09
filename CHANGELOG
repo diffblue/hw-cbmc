@@ -1,5 +1,8 @@
 # EBMC 6.4
 
+* SystemVerilog: type parameter overrides are resolved in the instantiating
+  module, e.g., sub #(.T(T))
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
