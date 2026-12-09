@@ -1,0 +1,12 @@
+MODULE main
+
+VAR s : 0..1;
+
+ASSIGN
+  init(s) := {0, 1};
+  next(s) := s;
+
+FAIRNESS s = 0
+
+-- The initial state s = 1 has no fair path.
+CTLSPEC s = 0

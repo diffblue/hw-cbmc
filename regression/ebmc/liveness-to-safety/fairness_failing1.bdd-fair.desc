@@ -1,0 +1,11 @@
+CORE
+fairness_failing1.sv
+--bdd
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p0\] always s_eventually main\.x: REFUTED$
+--
+--
+The BDD engine checks the property on the paths that satisfy the two
+fairness assumptions, without liveness-to-safety translation.  The two
+assumptions are on an input, and are satisfied by alternating it.

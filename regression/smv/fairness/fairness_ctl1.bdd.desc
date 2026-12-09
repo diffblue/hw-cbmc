@@ -1,0 +1,19 @@
+CORE
+fairness_ctl1.smv
+--bdd
+^\[spec1\] AG s != 1: PROVED$
+^\[spec2\] A \[s != 1 U s = 2\]: PROVED$
+^\[spec3\] AF s = 2: PROVED$
+^\[spec4\] EX s = 1: REFUTED$
+^\[spec5\] EG s != 2: REFUTED$
+^\[spec6\] E \[s = 0 U s = 2\]: PROVED$
+^\[spec7\] G s != 1: PROVED$
+^\[spec8\] F G s = 2: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The path quantifiers range over the fair paths only, which never visit
+s = 1.  Without the fairness constraint, each result but the one for
+spec6 is the opposite.
