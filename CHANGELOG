@@ -1,5 +1,9 @@
 # EBMC 6.4
 
+* Verilog: clock gating: always constructs on a clock that is derived from
+  a base clock by combinational logic, e.g., clk & en, execute only when
+  the base clock edge passes the gating logic
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
