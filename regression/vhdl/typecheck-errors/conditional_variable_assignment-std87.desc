@@ -1,0 +1,9 @@
+CORE
+conditional_variable_assignment.vhd
+--1076-1987 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file conditional_variable_assignment\.vhd line 11 column \d+: a conditional variable assignment requires VHDL-2008$
+^CONVERSION ERROR$
+--
+^warning: ignoring
