@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 array_enum_index1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ array_enum_index1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-Arrays indexed by an enumeration type are not supported yet.

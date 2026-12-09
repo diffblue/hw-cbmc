@@ -1,0 +1,9 @@
+CORE
+enum_index_range.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file enum_index_range\.vhd line 10 column 9: index blue is outside of the range red to green of wflags$
+^CONVERSION ERROR$
+--
+^warning: ignoring

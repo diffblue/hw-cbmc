@@ -1,0 +1,9 @@
+CORE
+enum_index_integer.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file enum_index_integer\.vhd line 11 column 10: integer literal where color is expected$
+^CONVERSION ERROR$
+--
+^warning: ignoring
