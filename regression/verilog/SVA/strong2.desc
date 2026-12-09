@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 strong2.sv
 --bound 5
 ^\[main\.p0\] always strong\(##\[1:\$\] main\.x\): REFUTED$
@@ -10,11 +10,3 @@ strong2.sv
 --
 ^warning: ignoring
 --
-A strong sequence property is a liveness property: it fails on an
-infinite trace on which the sequence never completes.  The BMC
-back-end only searches for lasso-shaped counterexamples when the
-property contains one of the operators listed in uses_lasso_pred
-(property_obligations_lasso in src/trans-word-level/property.cpp), and
-sva_strong/sva_implicit_strong are not among them.  Hence p0 and p2
-are reported as PROVED up to the bound, while p1 and p3, which differ
-only by also admitting the current tick, are REFUTED.
