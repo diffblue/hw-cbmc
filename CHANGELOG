@@ -12,6 +12,7 @@
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others
+* SMV: FAIRNESS and JUSTICE constraints, with a state predicate
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * Verilog: expressions are printed with parentheses around operands of

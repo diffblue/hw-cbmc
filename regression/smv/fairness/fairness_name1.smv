@@ -1,0 +1,7 @@
+MODULE main
+
+VAR x : boolean;
+
+FAIRNESS x
+
+LTLSPEC NAME fairness1 := G F x

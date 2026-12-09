@@ -1,5 +1,14 @@
 MODULE main
 
 VAR x : boolean;
+IVAR i : boolean;
 
-FAIRNESS x
+ASSIGN
+  init(x) := FALSE;
+  next(x) := i ? TRUE : x;
+
+-- i holds infinitely often on all fair paths
+FAIRNESS i
+
+-- holds owing to the fairness constraint
+LTLSPEC F x

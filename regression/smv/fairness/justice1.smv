@@ -1,0 +1,13 @@
+MODULE main
+
+VAR x : boolean;
+IVAR i : boolean;
+
+ASSIGN
+  init(x) := FALSE;
+  next(x) := i ? TRUE : x;
+
+-- JUSTICE is a synonym for FAIRNESS
+JUSTICE i
+
+LTLSPEC F x

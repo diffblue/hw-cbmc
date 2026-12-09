@@ -104,6 +104,11 @@ public:
         return element_type == LTLSPEC;
       }
 
+      bool is_fairness() const
+      {
+        return element_type == FAIRNESS;
+      }
+
       bool is_define() const
       {
         return element_type == DEFINE;
