@@ -69,6 +69,15 @@ typet verilog_array_typet::index_type() const
     numeric_cast_v<std::size_t>(address_bits((size_int() + offset())))};
 }
 
+constant_exprt verilog_array_declared_index(const mp_integer &index)
+{
+  // the magnitude bits of the two's complement representation
+  auto magnitude = index < 0 ? -index - 1 : index;
+  std::size_t width =
+    std::max(std::size_t{32}, address_bits(magnitude + 1) + 1);
+  return from_integer(index, signedbv_typet{width});
+}
+
 constant_exprt verilog_unsignedbv_typet::all_x_expr() const
 {
   return constant_exprt{std::string(get_width(), 'x'), *this};

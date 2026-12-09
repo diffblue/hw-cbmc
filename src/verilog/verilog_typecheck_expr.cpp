@@ -708,7 +708,7 @@ exprt verilog_typecheck_exprt::unpacked_array_assignment_conversion(
 
     exprt element = verilog_bit_select_exprt{
       rhs,
-      from_integer(rhs_index, integer_typet{}),
+      verilog_array_declared_index(rhs_index),
       rhs_array_type.element_type()};
     element.add_source_location() = source_location;
 

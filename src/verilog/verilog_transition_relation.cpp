@@ -840,7 +840,7 @@ std::optional<exprt> verilog_transition_relationt::select_slice(
 
         exprt element = verilog_bit_select_exprt{
           value,
-          from_integer(declared, integer_typet{}),
+          verilog_array_declared_index(declared),
           array_type.element_type()};
 
         verilog_rtl_slicet sub{

@@ -272,6 +272,13 @@ inline verilog_array_typet &to_verilog_array_type(typet &type)
   return static_cast<verilog_array_typet &>(type);
 }
 
+/// The constant declared index \p index of an element of an array, for a
+/// verilog_bit_select_exprt that is generated internally. The constant
+/// has the type of a 32-bit Verilog integer, as an unsized decimal literal
+/// in the source would, or a wider signed type when the index does not
+/// fit. The integer type is avoided, as the back-ends do not support it.
+constant_exprt verilog_array_declared_index(const mp_integer &index);
+
 class module_typet:public typet
 {
 public:

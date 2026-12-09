@@ -1884,8 +1884,7 @@ exprt verilog_lowering(exprt expr)
       auto &array_type = to_verilog_array_type(src.type());
       auto index_type = array_type.index_type();
 
-      // A constant index is converted here; it may have a type that is
-      // not lowered otherwise, e.g., integer, when generated internally.
+      // A constant index is converted here, rather than typecast.
       exprt index = typecast_exprt{bit_select.index(), index_type};
       if(bit_select.index().is_constant())
       {

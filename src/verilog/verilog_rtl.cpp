@@ -4639,7 +4639,7 @@ exprt verilog_rtl_buildert::port_connection_conversion(
 
       exprt element = verilog_bit_select_exprt{
         src,
-        from_integer(src_index, integer_typet{}),
+        verilog_array_declared_index(src_index),
         src_array_type.element_type()};
 
       // rec. call
