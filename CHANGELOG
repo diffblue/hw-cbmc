@@ -1,5 +1,8 @@
 # EBMC 6.4
 
+* BDD: properties that create AIG nodes during conversion, e.g., xor
+  or variable-index array reads, are supported instead of aborting
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 xor_ctl1.smv
 --bdd
 ^\[spec1\] .*: PROVED$
