@@ -232,6 +232,37 @@ vhdl_array_typet vhdl_string_type()
     "string", vhdl_character_type(), vhdl_positive_type()};
 }
 
+vhdl_enumeration_typet vhdl_std_ulogic_subtype(irep_idt name)
+{
+  // IEEE 1164 std_logic_1164:
+  //   subtype X01   is resolved std_ulogic range 'X' to '1';
+  //   subtype X01Z  is resolved std_ulogic range 'X' to 'Z';
+  //   subtype UX01  is resolved std_ulogic range 'U' to '1';
+  //   subtype UX01Z is resolved std_ulogic range 'U' to 'Z';
+  auto result = vhdl_std_ulogic_type();
+  result.set_name(name);
+
+  auto position = [&result](char ch)
+  {
+    auto p = result.position(vhdl_enumeration_typet::character_literal(ch));
+    CHECK_RETURN(p.has_value());
+    return mp_integer(*p);
+  };
+
+  if(name == "x01")
+    result.set_range({position('X'), position('1'), vhdl_directiont::TO});
+  else if(name == "x01z")
+    result.set_range({position('X'), position('Z'), vhdl_directiont::TO});
+  else if(name == "ux01")
+    result.set_range({position('U'), position('1'), vhdl_directiont::TO});
+  else if(name == "ux01z")
+    result.set_range({position('U'), position('Z'), vhdl_directiont::TO});
+  else
+    UNREACHABLE;
+
+  return result;
+}
+
 vhdl_integer_typet vhdl_integer_type()
 {
   return vhdl_integer_typet{
