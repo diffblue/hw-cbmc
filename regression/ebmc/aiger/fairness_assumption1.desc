@@ -1,14 +1,14 @@
-KNOWNBUG
+CORE
 fairness_assumption1.aag
 --bound 5
-^EXIT=0$
+^no properties$
+^EXIT=10$
 ^SIGNAL=0$
 --
 ^warning: ignoring
+^\[fairness0\]
 --
 AIGER fairness constraints are assumptions for justice properties and
 are irrelevant when the model has no justice property. This model has
-only a fairness entry, so it has no properties and ebmc should exit 0
-without reporting any. EBMC currently turns the fairness constraint
-into a standalone GF proof obligation and reports a fabricated
-fairness0 property as REFUTED (aiger_ebmc_language.cpp).
+only a fairness entry, so it has no properties, which ebmc reports
+as for any other model without properties.

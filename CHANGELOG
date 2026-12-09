@@ -2,6 +2,8 @@
 
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
+* AIGER: fairness constraints are assumptions of the justice properties
+  instead of separate properties
 
 # EBMC 6.3
 
