@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 enumeration_attributes1.vhd
 --show-symbol-table
 ^EXIT=0$
@@ -7,5 +7,3 @@ enumeration_attributes1.vhd
 --
 ^warning: ignoring
 ^CONVERSION ERROR
---
-The attributes 'pos, 'val, 'succ, 'pred, 'leftof and 'rightof are unsupported.
