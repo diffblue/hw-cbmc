@@ -1571,6 +1571,8 @@ exprt vhdl_typecheckt::typecheck_concatenation(
     auto base = base_name_of(element_type);
     if(base == "bit")
       return vhdl_unconstrained_array_type("bit_vector");
+    else if(base == "character")
+      return vhdl_string_type();
     else if(base == "std_ulogic")
     {
       if(to_vhdl_enumeration_type(element_type).name() == "std_logic")

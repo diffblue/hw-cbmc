@@ -154,6 +154,16 @@ public:
   // for escaped identifiers and string literals
   std::string scanner_buffer;
 
+  /// the ISO 8859-1 byte for a two-byte UTF-8 sequence that encodes a
+  /// character with code 128 to 255, as the elements of type character
+  /// are stored (IEEE 1076-2008 16.3)
+  static char latin1_from_utf8(char first, char second)
+  {
+    return static_cast<char>(
+      ((static_cast<unsigned char>(first) & 0x1f) << 6) |
+      (static_cast<unsigned char>(second) & 0x3f));
+  }
+
   // the previous token, to disambiguate the tick
   int last_token = 0;
 };
