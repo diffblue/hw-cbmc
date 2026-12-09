@@ -12,6 +12,8 @@
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others
+* BDD: fairness assumptions G F p and always s_eventually p, with fair CTL
+  semantics: the path quantifiers range over the fair paths
 * BMC: liveness assumptions only constrain the loop of a lasso-shaped
   counterexample, which avoids false proofs with several fairness
   assumptions on non-deterministic transitions
