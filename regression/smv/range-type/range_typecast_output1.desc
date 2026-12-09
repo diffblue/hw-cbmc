@@ -1,0 +1,13 @@
+CORE
+range_typecast_output1.smv
+--bound 1
+^\[spec1\] AG a \+ b = 5: PROVED up to bound 1$
+^\[spec2\] AG b = a: REFUTED$
+^\[spec3\] AG case a = 0: b; TRUE: a; esac = 5: PROVED up to bound 1$
+^EXIT=10$
+^SIGNAL=0$
+--
+typecast
+--
+The implicit range-to-range typecasts that the typechecker inserts are not
+printed.
