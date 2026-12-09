@@ -3121,12 +3121,22 @@ to_verilog_implicit_typecast_expr(exprt &expr)
   return static_cast<verilog_implicit_typecast_exprt &>(expr);
 }
 
-class verilog_past_exprt : public binary_exprt
+/// $past(what, ticks) or $past(what, ticks, gate), 1800-2017 16.9.3.
+/// The optional gate is a Boolean; only the ticks at which the gate
+/// holds are counted.
+class verilog_past_exprt : public exprt
 {
 public:
   verilog_past_exprt(exprt __what, exprt __ticks)
-    : binary_exprt(__what, ID_verilog_past, std::move(__ticks), __what.type())
+    : exprt(ID_verilog_past, __what.type())
   {
+    add_to_operands(std::move(__what), std::move(__ticks));
+  }
+
+  verilog_past_exprt(exprt __what, exprt __ticks, exprt __gate)
+    : exprt(ID_verilog_past, __what.type())
+  {
+    add_to_operands(std::move(__what), std::move(__ticks), std::move(__gate));
   }
 
   const exprt &what() const
@@ -3149,8 +3159,35 @@ public:
     return op1();
   }
 
+  bool has_gate() const
+  {
+    return operands().size() == 3;
+  }
+
+  const exprt &gate() const
+  {
+    PRECONDITION(has_gate());
+    return op2();
+  }
+
+  exprt &gate()
+  {
+    PRECONDITION(has_gate());
+    return op2();
+  }
+
   /// value when going beyond the initial time frame
   exprt default_value() const;
+
+  static void check(
+    const exprt &expr,
+    const validation_modet vm = validation_modet::INVARIANT)
+  {
+    DATA_CHECK(
+      vm,
+      expr.operands().size() == 2 || expr.operands().size() == 3,
+      "$past must have two or three operands");
+  }
 };
 
 inline const verilog_past_exprt &to_verilog_past_expr(const exprt &expr)

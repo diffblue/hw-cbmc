@@ -456,6 +456,8 @@ property_checker_resultt property_checker(
     else if(cmdline.isset("bound"))
     {
       // word-level BMC
+      instrument_past(transition_system, properties);
+
       return word_level_bmc(
         cmdline, transition_system, properties, message_handler);
     }

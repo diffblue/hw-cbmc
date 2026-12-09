@@ -151,6 +151,10 @@ exprt wl_instantiatet::instantiate_rec(exprt expr, const mp_integer &t) const
     if(to_integer_non_constant(verilog_past.ticks(), ticks))
       throw "failed to convert $past number of ticks";
 
+    // A gated $past must have been instrumented, see instrument_past.
+    if(verilog_past.has_gate())
+      throw ebmc_errort() << "no support for $past with gating expression";
+
     if(ticks > t)
     {
       // return the 'default value' for the type

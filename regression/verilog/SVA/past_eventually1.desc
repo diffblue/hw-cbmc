@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 past_eventually1.sv
 --module main --bound 10
 ^\[main\.p1\] always s_eventually \$past\(main\.c, 4\) == 2 && main\.c == 2: PROVED up to bound 10$
@@ -7,6 +7,5 @@ past_eventually1.sv
 --
 --
 The property is true: the predicate fires at timeframe 6, when c is 2
-and $past(c, 4) is 2 as well.  The lasso-shaped word-level encoding
-compares state variables and inputs only, and does not account for the
-$past history, which yields a spurious counterexample.
+and $past(c, 4) is 2 as well.  The $past instrumentation makes the
+$past history part of the state, which the lasso encoding compares.
