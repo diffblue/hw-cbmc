@@ -1,5 +1,7 @@
 # EBMC 6.4
 
+* BMC: faster word-level unwinding, with less memory
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero
