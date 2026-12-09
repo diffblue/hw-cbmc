@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 lasso_eventually1.sv
 --module main --bound 4
 ^\[main\.p1\] always s_nexttime s_nexttime s_eventually main\.b: REFUTED$
@@ -10,10 +10,5 @@ lasso_eventually1.sv
 Both properties are false, and each has a lasso-shaped counterexample
 with five states (c = 0, 1, 2, 3, 0): the attempt of s_eventually
 starts at timeframe 2 (p1) or 3 (p2), strictly inside the loop of that
-lasso.  The word-level BMC encoding evaluates the obligation of
-F/AF/s_eventually only when the loop of the lasso starts at or after
-the position of the attempt ('we want counterexamples starting no later
-than current' in property_obligations_rec), and otherwise treats the
-obligation as vacuously true.  The counterexample is hence missed, and
-both properties are reported as PROVED up to bound 4 (they are first
-refuted at bounds 6 and 7, respectively).
+lasso.  The linear lasso encoding evaluates s_eventually on the loop
+irrespective of where the loop starts relative to the attempt.
