@@ -1,5 +1,8 @@
 # EBMC 6.4
 
+* VHDL: the matching relational operators ?=, ?/=, ?<, ?<=, ?>, ?>= of
+  VHDL-2008 on bit, std_ulogic and their vectors
+
 # EBMC 6.3
 
 * Buechi: throughout, within, and cycle delays with a lower bound of zero

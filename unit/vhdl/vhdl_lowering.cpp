@@ -195,6 +195,65 @@ SCENARIO("VHDL lowering of expressions")
     REQUIRE(to_equal_expr(lowered_numeric).lhs().type() == signedbv_typet{33});
   }
 
+  GIVEN("Matching relational operators (IEEE 1076-2008 9.2.3)")
+  {
+    // the design is two-valued: on bit and std_ulogic, ?= is the
+    // equality of the lowered booleans, with result type bool
+    const symbol_exprt x{"x", vhdl_std_logic_type()};
+    const symbol_exprt y{"y", vhdl_std_logic_type()};
+    binary_exprt match_eq{x, ID_vhdl_matching_equal, y, vhdl_std_ulogic_type()};
+    auto lowered_eq = vhdl_lowering(match_eq);
+    REQUIRE(lowered_eq.type() == bool_typet{});
+    REQUIRE(
+      lowered_eq ==
+      equal_exprt{
+        symbol_exprt{"x", bool_typet{}}, symbol_exprt{"y", bool_typet{}}});
+
+    binary_exprt match_ne{
+      x, ID_vhdl_matching_notequal, y, vhdl_std_ulogic_type()};
+    REQUIRE(vhdl_lowering(match_ne).id() == ID_notequal);
+
+    // the ordering operators: '0' < '1'
+    binary_exprt match_lt{x, ID_vhdl_matching_lt, y, vhdl_std_ulogic_type()};
+    REQUIRE(
+      vhdl_lowering(match_lt) == and_exprt{
+                                   not_exprt{symbol_exprt{"x", bool_typet{}}},
+                                   symbol_exprt{"y", bool_typet{}}});
+    binary_exprt match_ge{x, ID_vhdl_matching_ge, y, vhdl_std_ulogic_type()};
+    REQUIRE(
+      vhdl_lowering(match_ge) == or_exprt{
+                                   symbol_exprt{"x", bool_typet{}},
+                                   not_exprt{symbol_exprt{"y", bool_typet{}}}});
+    binary_exprt match_le{x, ID_vhdl_matching_le, y, vhdl_std_ulogic_type()};
+    REQUIRE(vhdl_lowering(match_le).id() == ID_or);
+    binary_exprt match_gt{x, ID_vhdl_matching_gt, y, vhdl_std_ulogic_type()};
+    REQUIRE(vhdl_lowering(match_gt).id() == ID_and);
+
+    // on vectors of the same length, ?= is the equality of the
+    // bit-vectors, and the result is the lowered element type
+    const symbol_exprt w{"w", slv};
+    binary_exprt match_vec{
+      v, ID_vhdl_matching_equal, w, vhdl_std_ulogic_type()};
+    auto lowered_vec = vhdl_lowering(match_vec);
+    REQUIRE(lowered_vec.type() == bool_typet{});
+    REQUIRE(lowered_vec.id() == ID_equal);
+    REQUIRE(to_equal_expr(lowered_vec).lhs().type() == unsignedbv_typet{4});
+    REQUIRE(to_equal_expr(lowered_vec).rhs().type() == unsignedbv_typet{4});
+
+    binary_exprt match_vec_ne{
+      v, ID_vhdl_matching_notequal, w, vhdl_std_ulogic_type()};
+    REQUIRE(vhdl_lowering(match_vec_ne).id() == ID_notequal);
+
+    // with a bit_vector, the result is bit, which is also bool
+    const auto bv = vhdl_vector_type("bit_vector", range);
+    binary_exprt match_bv{
+      symbol_exprt{"p", bv},
+      ID_vhdl_matching_equal,
+      symbol_exprt{"q", bv},
+      vhdl_bit_type()};
+    REQUIRE(vhdl_lowering(match_bv).type() == bool_typet{});
+  }
+
   GIVEN("Arithmetic")
   {
     // integer mod follows the sign of the right operand

@@ -221,6 +221,23 @@ lexicographic_relation(irep_idt id, const exprt &lhs, const exprt &rhs)
     return not_exprt{less};
 }
 
+/// The ordering relations on bit and boolean: false < true, '0' < '1'
+/// (IEEE 1076-2008 5.2.2.1).
+static exprt bool_relation(irep_idt id, const exprt &lhs, const exprt &rhs)
+{
+  if(id == ID_lt)
+    return and_exprt{not_exprt{lhs}, rhs};
+  else if(id == ID_le)
+    return or_exprt{not_exprt{lhs}, rhs};
+  else if(id == ID_gt)
+    return and_exprt{lhs, not_exprt{rhs}};
+  else
+  {
+    PRECONDITION(id == ID_ge);
+    return or_exprt{lhs, not_exprt{rhs}};
+  }
+}
+
 /// VHDL mod follows the sign of the right operand, whereas CBMC's
 /// ID_mod follows the left operand, as in C:
 /// a mod b = ((a rem b) + b) rem b
@@ -605,21 +622,43 @@ exprt vhdl_lowering(exprt expr)
     }
     else if(lhs.type().id() == ID_bool)
     {
-      // false < true, '0' < '1'
-      if(id == ID_lt)
-        return and_exprt{not_exprt{lhs}, rhs};
-      else if(id == ID_le)
-        return or_exprt{not_exprt{lhs}, rhs};
-      else if(id == ID_gt)
-        return and_exprt{lhs, not_exprt{rhs}};
-      else
-        return or_exprt{lhs, not_exprt{rhs}};
+      return bool_relation(id, lhs, rhs);
     }
     else
     {
       // IEEE 1076-2008 5.2.2.1: the order of the literals
       return binary_relation_exprt{
         enumeration_position(lhs), id, enumeration_position(rhs)};
+    }
+  }
+  else if(
+    is_vhdl_matching_operator(id) && expr.operands().size() == 2 &&
+    lowered_type.id() == ID_bool)
+  {
+    // IEEE 1076-2008 9.2.3: the matching relational operators on bit,
+    // std_ulogic and their vectors. The design is two-valued, so the
+    // result, of type bit or std_ulogic, is the relation on the
+    // operands: on scalars a ?= b is not (a xor b), on vectors the
+    // conjunction of the element-wise matches, i.e., the equality of
+    // the bit-vectors, which have the same length.
+    auto &lhs = to_binary_expr(expr).op0();
+    auto &rhs = to_binary_expr(expr).op1();
+
+    if(id == ID_vhdl_matching_equal)
+      return equal_exprt{lhs, rhs};
+    else if(id == ID_vhdl_matching_notequal)
+      return notequal_exprt{lhs, rhs};
+    else
+    {
+      // the ordering operators are defined on the scalars only
+      DATA_INVARIANT(
+        lhs.type().id() == ID_bool,
+        "matching ordering operators apply to bit and std_ulogic");
+      irep_idt relation = id == ID_vhdl_matching_lt   ? ID_lt
+                          : id == ID_vhdl_matching_le ? ID_le
+                          : id == ID_vhdl_matching_gt ? ID_gt
+                                                      : ID_ge;
+      return bool_relation(relation, lhs, rhs);
     }
   }
   else if(
