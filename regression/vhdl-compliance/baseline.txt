@@ -1,0 +1,6 @@
+# suite directory, the number of tests the parser must accept, and the
+# number of tests that must type check; "-" for suites without a
+# baseline, which are only reported
+billowitch/compliant 1617 480
+ashenden/compliant 404 56
+billowitch/non_compliant - -
