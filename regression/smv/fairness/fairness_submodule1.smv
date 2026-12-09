@@ -1,0 +1,17 @@
+MODULE m(i)
+
+VAR x : boolean;
+
+ASSIGN
+  init(x) := FALSE;
+  next(x) := i ? TRUE : x;
+
+FAIRNESS i
+
+MODULE main
+
+IVAR i : boolean;
+VAR sub : m(i);
+
+-- holds owing to the fairness constraint in the submodule
+LTLSPEC F sub.x

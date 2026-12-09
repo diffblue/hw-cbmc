@@ -8,6 +8,7 @@
 * BDD: LTL properties of the form F G p, with a state predicate p
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* SMV: FAIRNESS and JUSTICE constraints, with a state predicate
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * Verilog: expressions are printed with parentheses around operands of

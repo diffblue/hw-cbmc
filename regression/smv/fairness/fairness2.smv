@@ -1,0 +1,13 @@
+MODULE main
+
+VAR x : boolean;
+IVAR i : boolean;
+
+ASSIGN
+  init(x) := FALSE;
+  next(x) := x;
+
+FAIRNESS i
+
+-- x is stuck at FALSE, on fair paths as well
+LTLSPEC F x
