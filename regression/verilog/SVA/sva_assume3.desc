@@ -1,0 +1,19 @@
+KNOWNBUG
+sva_assume3.sv
+--bound 3
+^\[main\.p0\] main\.c == 1: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+No infinite path satisfies the assumption, as c reaches 8, so p0 holds
+vacuously.  At --bound 3 the word-level BMC engine reports p0 as REFUTED
+with the path c = 0, 1, 2, 3, which satisfies the assumption on the four
+timeframes of the unwinding but cannot be extended.  From --bound 8 on,
+p0 is reported as PROVED up to the bound, so the verdict is not monotone
+in the bound.  bmc.cpp (src/ebmc) adds the obligations of an assumption
+for the timeframes of the unwinding as constraints, and a finite
+counterexample is reported without evidence that it extends to an
+infinite path that satisfies the assumptions.  The same happens with --buechi.  A dead end
+caused by TRANS or INVAR in SMV has the same effect.
