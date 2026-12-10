@@ -581,6 +581,11 @@ Function: bdd_enginet::needs_left_total
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: needsLeftTotal, needsRec
+// Lean theorems:
+//   Proof/Engine.lean: eval_eq_sat_of_needsRec, needsLeftTotal_of_isAGp_some,
+//     needsLeftTotal_of_isAGp_none
 bool bdd_enginet::needs_left_total(const exprt &expr)
 {
   if(is_AGp(expr))
@@ -626,6 +631,11 @@ Function: bdd_enginet::reject_dead_ends
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: deadEndReachableCode
+// Lean theorems:
+//   Proof/Engine.lean: deadEndReachableCode_iff, leftTotalOn_reachable,
+//     engine_failure_iff
 void bdd_enginet::reject_dead_ends()
 {
   std::vector<propertyt *> affected;
@@ -680,6 +690,16 @@ Function: bdd_enginet::check_property
 
 \*******************************************************************/
 
+// The Lean model covers this function together with the call of
+// reject_dead_ends that precedes it in operator().
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: engine
+// Lean theorems:
+//   Proof/Engine.lean: engine_proved_iff, engine_refuted_iff,
+//     engine_AGp_proved_iff, engine_AGp_cover_proved_iff
+//   Proof/Netlist.lean: netlist_engine_proved_iff, netlist_engine_refuted_iff
+// The branch for is_FGp_conjunction is modelled by engineFG; see
+// check_FGp_conjunction.
 void bdd_enginet::check_property(propertyt &property)
 {
   if(property.is_disabled())
@@ -725,6 +745,11 @@ Function: bdd_enginet::check_AGp
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: agpLoop, checkAGp, agpVerdict
+// Lean theorems:
+//   Proof/Engine.lean: checkAGp_proved_iff, checkAGp_cover_proved_iff,
+//     agpLoop_refuted_sound
 void bdd_enginet::check_AGp(propertyt &property)
 {
   bdd_model_checkert model_checker(transition_relation);
@@ -812,6 +837,11 @@ Function: bdd_enginet::check_CTL
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: checkCTL
+// Lean theorems:
+//   Proof/Engine.lean: checkCTL_proved_iff_of_agree, checkCTL_refuted_iff
+//   Proof/FGEngine.lean: checkCTL_eq_checkStates
 void bdd_enginet::check_CTL(propertyt &property)
 {
   bdd_model_checkert model_checker(transition_relation);
@@ -831,6 +861,13 @@ Function: bdd_enginet::check_FGp_conjunction
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: engineFG (the check, after reject_dead_ends)
+// Lean theorems:
+//   Proof/FGEngine.lean: engineFG_proved_iff, engineFG_refuted_iff,
+//     engineFG_failure_iff, engineFG_ne_failure_of_fg
+//   Proof/Netlist.lean: netlist_engineFG_proved_iff,
+//     netlist_engineFG_refuted_iff
 void bdd_enginet::check_FGp_conjunction(propertyt &property)
 {
   bdd_model_checkert model_checker(transition_relation);
@@ -851,6 +888,10 @@ Function: bdd_enginet::check_states
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: checkStates
+// Lean theorems:
+//   Proof/FGEngine.lean: checkStates_proved_iff, checkStates_refuted_iff
 void bdd_enginet::check_states(propertyt &property, const BDD &f)
 {
   // Calculate the set of states that satisfy !f, and then check
@@ -889,6 +930,11 @@ Function: bdd_enginet::CTL
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: eval, andN, orN
+// Lean theorems:
+//   Proof/Engine.lean: eval_iff_sat_on, eval_eq_sat_of_needsRec, eval_andN,
+//     eval_orN
 bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
 {
   if(expr == true)
@@ -997,6 +1043,10 @@ Function: bdd_enginet::FGp
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: FGsym
+// Lean theorems:
+//   Proof/FairEG.lean: FGsym_eq_satAFG
 bdd_enginet::BDD bdd_enginet::FGp(const F_exprt &expr, bdd_model_checkert &mc)
 {
   PRECONDITION(is_FGp(expr));
@@ -1016,6 +1066,10 @@ Function: bdd_enginet::FGp_conjunction
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: evalItem, evalItems
+// Lean theorems:
+//   Proof/FGEngine.lean: evalItem_fg, engineFG_agree
 bdd_enginet::BDD
 bdd_enginet::FGp_conjunction(const exprt &expr, bdd_model_checkert &mc)
 {
