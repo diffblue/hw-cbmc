@@ -21,6 +21,7 @@ jobs:
       # directory must contain.
       PROOFS: >-
         lean/aiger_backend
+        lean/btor2_frontend
         lean/buechi
     steps:
       - uses: actions/checkout@v7

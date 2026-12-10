@@ -6,6 +6,7 @@ directory per proof:
 | Directory | Subject |
 |---|---|
 | [`aiger_backend`](aiger_backend) | the AIGER exporter and front-end property interpretation |
+| [`btor2_frontend`](btor2_frontend) | BTOR2 bad, fair, and justice property lowering |
 | [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
