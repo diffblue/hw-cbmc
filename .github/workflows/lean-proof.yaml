@@ -1,0 +1,86 @@
+name: Lean proofs
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'lean/**'
+      - '.github/workflows/lean-proof.yaml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'lean/**'
+      - '.github/workflows/lean-proof.yaml'
+
+jobs:
+  # The proofs use Lean core only; each builds in well under a minute.
+  check-lean-proofs:
+    name: Check Lean proofs
+    runs-on: ubuntu-24.04
+    env:
+      # Add further proofs to this list. lean/README.md says what a proof
+      # directory must contain.
+      PROOFS: >-
+        lean/buechi
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan
+        # The Lean version is pinned per proof by its lean-toolchain file,
+        # which elan then installs on demand.
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Check the proofs
+        run: |
+          set -o pipefail
+
+          check_proof() {
+            local proof=$1
+            cd "$GITHUB_WORKSPACE/$proof" || return 1
+            lean --version
+
+            # A proof must build, and without warnings.
+            lake build 2>&1 | tee "$RUNNER_TEMP/build.log" || return 1
+            if grep -q 'warning:' "$RUNNER_TEMP/build.log" ; then
+              echo "$proof: must build without warnings"
+              return 1
+            fi
+
+            # "sorry" leaves a goal unproved, "axiom" and "native_decide" add
+            # trust assumptions, and "partial def" and "opaque" hide a
+            # definition, so that theorems about it say nothing.
+            # Declarations may be indented and carry attributes or modifiers.
+            if git ls-files -z '*.lean' | xargs -0 grep -n -E \
+                 '\bsorry\b|^[[:space:]]*(@\[[^]]*\][[:space:]]*)?((private|protected|noncomputable|unsafe)[[:space:]]+)*(axiom|opaque)[[:space:]]|partial def|native_decide' ; then
+              echo "$proof: must not use sorry, axiom, opaque, partial def or native_decide"
+              return 1
+            fi
+
+            if [ ! -f Axioms.lean ] ; then
+              echo "$proof: needs an Axioms.lean that prints the axiom"
+              echo "dependencies of its headline theorems"
+              return 1
+            fi
+            LEAN_PATH=.lake/build/lib/lean lean Axioms.lean |
+              tee "$RUNNER_TEMP/axioms.log" || return 1
+            # Only Lean's three standard axioms are acceptable; anything else,
+            # in particular sorryAx, means the proof is incomplete.
+            allowed="\[(propext|Classical\.choice|Quot\.sound)(, (propext|Classical\.choice|Quot\.sound))*\]"
+            if grep -v -E "^'[^']+' (does not depend on any axioms|depends on axioms: $allowed)$" \
+                 "$RUNNER_TEMP/axioms.log" ; then
+              echo "$proof: unexpected axiom dependency, see the lines above"
+              return 1
+            fi
+          }
+
+          status=0
+          for proof in $PROOFS ; do
+            echo "::group::$proof"
+            if check_proof "$proof" ; then
+              echo "$proof: ok"
+            else
+              echo "$proof: FAILED"
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $status
