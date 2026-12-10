@@ -20,6 +20,7 @@ jobs:
       # Add further proofs to this list. lean/README.md says what a proof
       # directory must contain.
       PROOFS: >-
+        lean/aiger_backend
         lean/buechi
     steps:
       - uses: actions/checkout@v7
