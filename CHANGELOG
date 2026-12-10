@@ -41,6 +41,8 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* Buechi: state predicates with many atomic propositions no longer make
+  ltl2tgba produce huge labels, which overflowed the stack
 
 # EBMC 6.4
 
