@@ -1,4 +1,4 @@
-KNOWNBUG buechi
+CORE buechi
 large_label1.smv
 --buechi --bound 3
 ^\[spec1\] F G .*: PROVED up to bound 3$
@@ -7,9 +7,8 @@ large_label1.smv
 --
 ^warning: ignoring
 --
-The state predicate has 28 atomic propositions.  ltl_sva_to_stringt
-passes the Boolean connectives to ltl2tgba, which prints the edge labels
-as sums of products; the label for the CNF has 2^14 cubes.  The HOA
-parser turns the disjunction into a left-nested binary chain, and the
-recursive label conversion overflows the stack (SIGSEGV).  Large
-formulas also make ltl2tgba slow and the labels use a lot of memory.
+The state predicate has 28 atomic propositions.  ltl2tgba prints the
+edge labels as sums of products, and the label for this CNF would have
+2^14 cubes, whose recursive conversion overflowed the stack.  Boolean
+subformulas with more than 8 distinct leaves are now passed to
+ltl2tgba as a single atomic proposition.

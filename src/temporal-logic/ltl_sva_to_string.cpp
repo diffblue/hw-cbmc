@@ -19,7 +19,54 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "temporal_expr.h"
 #include "temporal_logic.h"
 
+#include <unordered_set>
+
 // https://spot.lre.epita.fr/tl.pdf
+
+/// ltl2tgba prints the label of an edge as a sum of products, which
+/// grows exponentially with the number of atomic propositions in a
+/// Boolean subformula.  A Boolean subformula with more than this many
+/// distinct leaves is therefore passed as a single atomic proposition.
+/// Smaller ones are kept, as ltl2tgba then sees the relation between,
+/// e.g., an atom and its negation.
+static constexpr std::size_t max_leaves_per_atom = 8;
+
+/// Is \p expr a Boolean connective that rec() passes to ltl2tgba?
+static bool is_boolean_connective(const exprt &expr)
+{
+  return expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_xor ||
+         expr.id() == ID_not || expr.id() == ID_implies ||
+         (expr.id() == ID_equal &&
+          to_equal_expr(expr).lhs().type().id() == ID_bool);
+}
+
+/// Does the Boolean formula \p expr have more than \p limit distinct
+/// leaves, i.e., operands that are not Boolean connectives?
+static bool has_more_leaves_than(const exprt &expr, std::size_t limit)
+{
+  std::unordered_set<exprt, irep_hash> leaves;
+  std::vector<const exprt *> stack{&expr};
+
+  while(!stack.empty())
+  {
+    const exprt &e = *stack.back();
+    stack.pop_back();
+
+    if(is_boolean_connective(e))
+    {
+      for(auto &op : e.operands())
+        stack.push_back(&op);
+    }
+    else if(!e.is_constant())
+    {
+      leaves.insert(e);
+      if(leaves.size() > limit)
+        return true;
+    }
+  }
+
+  return false;
+}
 
 exprt ltl_sva_to_stringt::atom(const std::string &string) const
 {
@@ -83,6 +130,15 @@ ltl_sva_to_stringt::infix(std::string s, const exprt &expr, modet mode)
 ltl_sva_to_stringt::resultt
 ltl_sva_to_stringt::rec(const exprt &expr, modet mode)
 {
+  if(
+    is_boolean_connective(expr) &&
+    has_more_leaves_than(expr, max_leaves_per_atom) &&
+    !has_temporal_operator(expr))
+  {
+    auto number = atoms.number(expr);
+    return resultt{precedencet::ATOM, "a" + std::to_string(number)};
+  }
+
   if(expr.id() == ID_and)
   {
     return infix("&", expr, mode);

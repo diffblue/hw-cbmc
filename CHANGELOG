@@ -1,5 +1,7 @@
 # EBMC 6.4
 
+* Buechi: state predicates with many atomic propositions no longer make
+  ltl2tgba produce huge labels, which overflowed the stack
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * SystemVerilog: $past with a gating expression
