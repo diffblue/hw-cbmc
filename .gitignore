@@ -29,3 +29,7 @@ unit/unit_tests
 regression/**/*.log
 regression/**/*.out
 regression/vhdl/**/modules.xml
+
+# Lean proof build outputs
+lean/*/.lake/
+lean/bdd_engine/lake-manifest.json

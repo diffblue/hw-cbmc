@@ -19,6 +19,10 @@ bdd_model_checkert::bdd_model_checkert(
 {
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/EX.lean: BddEX.currentToNext
+// Lean theorems:
+//   Proof/EX.lean: BddEX.currentToNext_iff
 mini_bddt bdd_model_checkert::current_to_next(const mini_bddt &bdd) const
 {
   mini_bddt tmp = bdd;
@@ -29,6 +33,10 @@ mini_bddt bdd_model_checkert::current_to_next(const mini_bddt &bdd) const
   return tmp;
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/EX.lean: BddEX.projectNext
+// Lean theorems:
+//   Proof/EX.lean: BddEX.projectNext_eq
 mini_bddt bdd_model_checkert::project_next(const mini_bddt &bdd) const
 {
   mini_bddt tmp = bdd;
@@ -39,6 +47,10 @@ mini_bddt bdd_model_checkert::project_next(const mini_bddt &bdd) const
   return tmp;
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/EX.lean: BddEX.projectInputs
+// Lean theorems:
+//   Proof/EX.lean: BddEX.projectInputs_eq
 mini_bddt bdd_model_checkert::project_inputs(const mini_bddt &bdd) const
 {
   mini_bddt tmp = bdd;
@@ -50,6 +62,7 @@ mini_bddt bdd_model_checkert::project_inputs(const mini_bddt &bdd) const
   return tmp;
 }
 
+// Not modelled in Lean: assumption M3 in lean/bdd_engine/README.md.
 /// Collect the set of BDD variable indices appearing in a BDD.
 /// The visited set must be keyed on node numbers, not variable indices:
 /// two distinct nodes may carry the same variable but have different
@@ -84,6 +97,12 @@ static std::unordered_set<unsigned> support(const mini_bddt &bdd)
 /// quantified out immediately after the last conjunct that mentions it
 /// has been conjoined. This can reduce intermediate BDD sizes from
 /// exponential to polynomial.
+// The computation of last_use is not modelled; see BddEX.LastUseOK.
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/EarlyQuantification.lean: EarlyQuant.conjoinAndQuantify
+// Lean theorems:
+//   Proof/EarlyQuantification.lean: EarlyQuant.conjoinAndQuantify_eq
+//   Proof/EX.lean: BddEX.EX_eq_EXmonolithic
 mini_bddt bdd_model_checkert::conjoin_and_quantify(
   const std::vector<mini_bddt> &conjuncts,
   const std::unordered_set<unsigned> &quantified_vars) const
@@ -121,6 +140,11 @@ mini_bddt bdd_model_checkert::conjoin_and_quantify(
   return result;
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Fixedpoint.lean: lfpFrom, gfpFrom
+// Lean theorems:
+//   Proof/Fixedpoint.lean: lfpFrom_isFixed, lfpFrom_least, gfpFrom_isFixed,
+//     gfpFrom_greatest
 mini_bddt bdd_model_checkert::fixedpoint(
   std::function<mini_bddt(mini_bddt)> tau,
   mini_bddt x)
@@ -136,6 +160,12 @@ mini_bddt bdd_model_checkert::fixedpoint(
   }
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/EX.lean: BddEX.EX
+//   Impl/Netlist.lean: EXcode
+// Lean theorems:
+//   Proof/EX.lean: BddEX.EX_eq_pre
+//   Proof/Netlist.lean: EXcode_eq_pre
 mini_bddt bdd_model_checkert::EX(mini_bddt f)
 {
   for(const auto &c : transition_relation.constraint_conjuncts)
@@ -171,6 +201,10 @@ mini_bddt bdd_model_checkert::EX(mini_bddt f)
   return conjoin_and_quantify(conjuncts, quantified_vars);
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/EX.lean: BddEX.EXmonolithic
+// Lean theorems:
+//   Proof/EX.lean: BddEX.EXmonolithic_eq_EXcode, BddEX.EXmonolithic_eq_pre
 mini_bddt bdd_model_checkert::EX_monolithic(mini_bddt f)
 {
   for(const auto &c : transition_relation.constraint_conjuncts)
@@ -189,28 +223,50 @@ mini_bddt bdd_model_checkert::EX_monolithic(mini_bddt f)
   return project_inputs(project_next(conjunction));
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/ModelChecker.lean: EFsym, tauEF
+// Lean theorems:
+//   Proof/ModelChecker.lean: EFsym_eq_reach
 mini_bddt bdd_model_checkert::EF(mini_bddt f)
 {
   return fixedpoint([this](mini_bddt x) { return x | EX(x); }, f);
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/ModelChecker.lean: EGsym, tauEG
+// Lean theorems:
+//   Proof/ModelChecker.lean: EGsym_eq_satEG
 mini_bddt bdd_model_checkert::EG(mini_bddt f)
 {
   return fixedpoint([this](mini_bddt x) { return x & EX(x); }, f);
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/ModelChecker.lean: EUsym, tauEU
+// Lean theorems:
+//   Proof/ModelChecker.lean: EUsym_eq_euntil
 mini_bddt bdd_model_checkert::EU(mini_bddt f1, mini_bddt f2)
 {
   return fixedpoint(
     [this, f1, f2](mini_bddt x) { return x | f2 | (f1 & EX(x)); }, f2);
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/ModelChecker.lean: AUsym, tauAU
+// Lean theorems:
+//   Proof/ModelChecker.lean: AUsym_eq_auntil
 mini_bddt bdd_model_checkert::AU(mini_bddt f1, mini_bddt f2)
 {
   return fixedpoint(
     [this, f1, f2](mini_bddt x) { return x | f2 | (f1 & AX(x)); }, f2);
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: deadEndsCode
+//   Impl/Netlist.lean: validCode
+// Lean theorems:
+//   Proof/Engine.lean: deadEndsCode_eq
+//   Proof/Netlist.lean: deadEnds_netlist
 mini_bddt bdd_model_checkert::dead_ends(const mini_bdd_mgrt &mgr)
 {
   // The states that have at least one choice of inputs that satisfies

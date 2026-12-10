@@ -1,0 +1,226 @@
+/-
+Module: Implementation — the engine
+
+Models the functions of `bdd_enginet` (src/ebmc/bdd_engine.cpp) that decide
+properties:
+
+  * `bdd_enginet::CTL`               -> `eval`
+  * `bdd_enginet::check_CTL`         -> `checkCTL`
+  * `bdd_enginet::check_AGp`         -> `agpLoop` / `checkAGp` / `agpVerdict`
+  * `bdd_enginet::needs_left_total`  -> `needsLeftTotal`
+  * `bdd_model_checkert::dead_ends`  -> `deadEndsCode`
+  * `bdd_enginet::reject_dead_ends`  -> `deadEndReachableCode`
+  * `bdd_enginet::check_property`    -> `engine`, together with the call of
+                                        `reject_dead_ends` before it
+
+The theorems about these functions are in `Proof.Engine`.
+-/
+
+import BddEngine.Impl.ModelChecker
+import BddEngine.Spec.Verdict
+
+namespace BddEngine
+
+attribute [local instance] Classical.propDecidable
+
+set_option linter.unusedVariables false
+
+variable {S : Type} {A : Type}
+
+/-! ### n-ary conjunction and disjunction
+
+`bdd_enginet::CTL` folds `ID_and` starting from `mgr.True()` and `ID_or`
+starting from `mgr.False()`; `check_AGp`, `check_CTL` and `reject_dead_ends`
+fold the lists `initial_BDDs` and `transition_relation.constraint_conjuncts`
+the same way. -/
+
+def conjunction (l : List (StateSet S)) : StateSet S :=
+  l.foldl (fun a b => a ∩ b) StateSet.univ
+
+def disjunction (l : List (StateSet S)) : StateSet S :=
+  l.foldl (fun a b => a ∪ b) StateSet.empty
+
+/-! ### `bdd_enginet::CTL` -/
+
+/-- An `ID_and` with operands `fs`, as a `Formula`.  `Formula.and` is binary;
+the C++ folds the operands of an `ID_and` into `mgr.True()`:
+
+    BDD result=mgr.True();
+    for(const auto & op : expr.operands())
+      result = result & CTL(op, mc);
+
+`Proof.Engine.eval_andN` shows that `eval` of this formula is that fold. -/
+def andN (fs : List (Formula A)) : Formula A := fs.foldl Formula.and Formula.tru
+
+/-- An `ID_or` with operands `fs`, folded into `mgr.False()`; see `andN`. -/
+def orN (fs : List (Formula A)) : Formula A := fs.foldl Formula.or Formula.fls
+
+/-- The engine's recursive descent over a CTL formula.  The recursion is
+structural on the formula, which is the termination argument for
+`bdd_enginet::CTL`.
+
+`iff` models the engine's `!(CTL(lhs)) ^ CTL(rhs)`, i.e. XNOR. -/
+noncomputable def eval [Enumerated S] (R : S → S → Prop) (L : A → StateSet S) :
+    Formula A → StateSet S
+  | .tru => StateSet.univ
+  | .fls => StateSet.empty
+  | .atom a => L a
+  | .not f => (eval R L f).compl
+  | .and f g => eval R L f ∩ eval R L g
+  | .or f g => eval R L f ∪ eval R L g
+  | .implies f g => (eval R L f).compl ∪ eval R L g
+  | .iff f g => fun s => (eval R L f s ↔ eval R L g s)
+  | .EX f => pre R (eval R L f)
+  | .EF f => EFsym R (eval R L f)
+  | .EG f => EGsym R (eval R L f)
+  | .AX f => AXsym R (eval R L f)
+  | .AF f => AFsym R (eval R L f)
+  | .AG f => AGsym R (eval R L f)
+  | .EU f g => EUsym R (eval R L f) (eval R L g)
+  | .AU f g => AUsym R (eval R L f) (eval R L g)
+  | .ER f g => ERsym R (eval R L f) (eval R L g)
+  | .AR f g => ARsym R (eval R L f) (eval R L g)
+
+/-! ### `bdd_enginet::check_CTL` -/
+
+/-- Models
+
+    BDD not_f = !CTL(property.normalized_expr, model_checker);
+    BDD intersection = not_f;
+    for(const auto &i : initial_BDDs) intersection = intersection & i;
+    for(const auto &c : constraint_conjuncts) intersection = intersection & c;
+    if(intersection.is_false()) proved else refuted -/
+noncomputable def checkCTL [Enumerated S] (R : S → S → Prop)
+    (L : A → StateSet S) (initial constraints : List (StateSet S))
+    (φ : Formula A) : Verdict :=
+  if conjunction ((eval R L φ).compl :: (initial ++ constraints)) = StateSet.empty
+  then Verdict.proved
+  else Verdict.refuted
+
+/-! ### `bdd_enginet::check_AGp` -/
+
+/-- The outcome of the backward-reachability loop.  `refutedAt k` records the
+value of the loop's `iteration` counter, which `check_AGp` passes to
+`compute_counterexample` as the number of timeframes. -/
+inductive AGpResult where
+  | refutedAt (iteration : Nat)
+  | saturated
+deriving DecidableEq, Repr
+
+/-- Models the `while(true)` loop of `check_AGp`:
+
+    while(true)
+    {
+      iteration++;
+      BDD intersection = states;
+      for(const auto &i : initial_BDDs) intersection = intersection & i;
+      if(!intersection.is_false()) { ...; compute_counterexample(p, iteration); break; }
+      BDD pre_image = model_checker.EX(states);
+      BDD set_union = states | pre_image;
+      if((set_union == states).is_true()) { ...; break; }
+      states = set_union;
+    }
+
+Lean accepts the definition with the same measure as `lfpFrom`: `states`
+grows strictly in every iteration that does not break. -/
+noncomputable def agpLoop [Enumerated S] (R : S → S → Prop) (init : StateSet S)
+    (iteration : Nat) (states : StateSet S) : AGpResult :=
+  if hreach : (states ∩ init) = StateSet.empty then
+    if hfix : tauEF R states = states then
+      AGpResult.saturated
+    else
+      agpLoop R init (iteration + 1) (tauEF R states)
+  else
+    AGpResult.refutedAt (iteration + 1)
+termination_by card states.compl
+decreasing_by
+  have hsub : (tauEF R states).compl ⊆ states.compl :=
+    StateSet.compl_subset_compl (tauEF_infl R states)
+  obtain ⟨s, hs, hns⟩ := StateSet.exists_mem_diff (tauEF_infl R states) hfix
+  exact card_lt_card hsub hns (fun hc => hc hs)
+
+/-- `check_AGp`: start from `!p` conjoined with the constraints, and run the
+loop against the conjunction of `initial_BDDs`.  Unlike `check_CTL`, the
+loop does not conjoin the constraints with the initial states.  For a
+netlist this makes no difference unless the initial-state predicate reads
+the inputs: every state that the loop reaches satisfies the constraints up
+to the choice of inputs (`Proof.Netlist.reach_in_constraint`). -/
+noncomputable def checkAGp [Enumerated S] (R : S → S → Prop)
+    (L : A → StateSet S) (initial constraints : List (StateSet S))
+    (p : Formula A) : AGpResult :=
+  agpLoop R (conjunction initial) 0
+    (conjunction ((eval R L p).compl :: constraints))
+
+/-- How `check_AGp` maps the loop outcome to a verdict: the mapping is
+inverted for `property.is_exists_path()`, i.e. for SVA `cover` properties,
+which `normalize_property` turns into `always !q`. -/
+def agpVerdict (existsPath : Bool) : AGpResult → Verdict
+  | .refutedAt _ => if existsPath then Verdict.proved else Verdict.refuted
+  | .saturated => if existsPath then Verdict.refuted else Verdict.proved
+
+/-! ### Dispatch: `is_AGp`, `needs_left_total`, `reject_dead_ends` -/
+
+/-- `!has_temporal_operator(expr)`. -/
+def temporalFree : Formula A → Bool
+  | .tru | .fls | .atom _ => true
+  | .not f => temporalFree f
+  | .and f g | .or f g | .implies f g | .iff f g => temporalFree f && temporalFree g
+  | _ => false
+
+/-- `is_AGp(expr)` (src/temporal-logic/ctl.cpp), returning the operand. -/
+def isAGp : Formula A → Option (Formula A)
+  | .AG p => if temporalFree p then some p else none
+  | _ => none
+
+/-- The recursive lambda `rec` in `bdd_enginet::needs_left_total`: does the
+formula contain `EF`, `AG`, `EU`, `AU`, `ER` or `AR`? -/
+def needsRec : Formula A → Bool
+  | .tru | .fls | .atom _ => false
+  | .not f | .EX f | .AX f | .EG f | .AF f => needsRec f
+  | .and f g | .or f g | .implies f g | .iff f g => needsRec f || needsRec g
+  | .EF _ | .AG _ | .EU _ _ | .AU _ _ | .ER _ _ | .AR _ _ => true
+
+/-- `bdd_enginet::needs_left_total`: false for a top-level `AG p`, otherwise
+`rec`. -/
+def needsLeftTotal (φ : Formula A) : Bool :=
+  match isAGp φ with
+  | some _ => false
+  | none => needsRec φ
+
+/-- `bdd_model_checkert::dead_ends`:
+
+    valid = project_inputs(constraint_conjuncts[0] & ...);
+    return valid & !EX(mgr.True());
+
+`valid` is passed in; for a netlist it is `Impl.Netlist.validCode`. -/
+def deadEndsCode (R : S → S → Prop) (valid : StateSet S) : StateSet S :=
+  valid ∩ (pre R StateSet.univ).compl
+
+/-- The test in `bdd_enginet::reject_dead_ends`:
+
+    BDD reachable_dead_ends = model_checker.EF(dead_ends);
+    for(const auto &i : initial_BDDs) reachable_dead_ends &= i;
+    for(const auto &c : constraint_conjuncts) reachable_dead_ends &= c;
+    if(reachable_dead_ends.is_false()) return;   // no failure
+
+The early `if(dead_ends.is_false()) return;` is an optimisation: `EF` of the
+empty set is empty. -/
+noncomputable def deadEndReachableCode [Enumerated S] (R : S → S → Prop)
+    (valid : StateSet S) (initial constraints : List (StateSet S)) : Prop :=
+  conjunction (EFsym R (deadEndsCode R valid) :: (initial ++ constraints)) ≠
+    StateSet.empty
+
+/-- The verdict for one property: `reject_dead_ends` runs first and marks
+the property as failed if it needs left-totality and a dead end is reachable;
+otherwise `check_property` dispatches to `check_AGp` or `check_CTL`. -/
+noncomputable def engine [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
+    (initial constraints : List (StateSet S)) (valid : StateSet S)
+    (existsPath : Bool) (φ : Formula A) : Verdict :=
+  if needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints
+  then Verdict.failure
+  else
+    match isAGp φ with
+    | some p => agpVerdict existsPath (checkAGp R L initial constraints p)
+    | none => checkCTL R L initial constraints φ
+
+end BddEngine

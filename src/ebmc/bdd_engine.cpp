@@ -493,6 +493,11 @@ Function: bdd_enginet::needs_left_total
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: needsLeftTotal, needsRec
+// Lean theorems:
+//   Proof/Engine.lean: eval_eq_sat_of_needsRec, needsLeftTotal_of_isAGp_some,
+//     needsLeftTotal_of_isAGp_none
 bool bdd_enginet::needs_left_total(const exprt &expr)
 {
   if(is_AGp(expr))
@@ -538,6 +543,11 @@ Function: bdd_enginet::reject_dead_ends
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: deadEndReachableCode
+// Lean theorems:
+//   Proof/Engine.lean: deadEndReachableCode_iff, leftTotalOn_reachable,
+//     engine_failure_iff
 void bdd_enginet::reject_dead_ends()
 {
   std::vector<propertyt *> affected;
@@ -592,6 +602,14 @@ Function: bdd_enginet::check_property
 
 \*******************************************************************/
 
+// The Lean model covers this function together with the call of
+// reject_dead_ends that precedes it in operator().
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: engine
+// Lean theorems:
+//   Proof/Engine.lean: engine_proved_iff, engine_refuted_iff,
+//     engine_AGp_proved_iff, engine_AGp_cover_proved_iff
+//   Proof/Netlist.lean: netlist_engine_proved_iff, netlist_engine_refuted_iff
 void bdd_enginet::check_property(propertyt &property)
 {
   if(property.is_disabled())
@@ -633,6 +651,11 @@ Function: bdd_enginet::check_AGp
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: agpLoop, checkAGp, agpVerdict
+// Lean theorems:
+//   Proof/Engine.lean: checkAGp_proved_iff, checkAGp_cover_proved_iff,
+//     agpLoop_refuted_sound
 void bdd_enginet::check_AGp(propertyt &property)
 {
   bdd_model_checkert model_checker(transition_relation);
@@ -720,6 +743,10 @@ Function: bdd_enginet::check_CTL
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: checkCTL
+// Lean theorems:
+//   Proof/Engine.lean: checkCTL_proved_iff_of_agree, checkCTL_refuted_iff
 void bdd_enginet::check_CTL(propertyt &property)
 {
   bdd_model_checkert model_checker(transition_relation);
@@ -762,6 +789,11 @@ Function: bdd_enginet::CTL
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: eval, andN, orN
+// Lean theorems:
+//   Proof/Engine.lean: eval_iff_sat_on, eval_eq_sat_of_needsRec, eval_andN,
+//     eval_orN
 bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
 {
   if(expr == true)
