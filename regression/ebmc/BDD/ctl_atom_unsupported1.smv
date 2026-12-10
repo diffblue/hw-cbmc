@@ -1,0 +1,13 @@
+MODULE main
+VAR x : boolean;
+    y : boolean;
+ASSIGN
+  init(x) := FALSE;
+  next(x) := TRUE;
+
+-- A temporal operator inside a non-Boolean expression
+CTLSPEC toint(AX x) = 1
+-- A division by a non-constant, which adds variables and constraints
+CTLSPEC (0ud2_1 / (y ? 0ud2_0 : 0ud2_1)) = 0ud2_1
+-- supported
+CTLSPEC x | AX x

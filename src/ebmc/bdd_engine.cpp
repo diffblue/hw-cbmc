@@ -132,7 +132,8 @@ protected:
     return result;
   }
 
-  void get_atomic_propositions(const exprt &);
+  // Returns false if an atomic proposition cannot be converted.
+  bool get_atomic_propositions(const exprt &);
   void check_property(propertyt &);
 
   void compute_counterexample(
@@ -153,6 +154,76 @@ protected:
   void check_CTL(propertyt &);
   BDD CTL(const exprt &, bdd_model_checkert &);
 };
+
+/*******************************************************************\
+
+Function: is_boolean_connective
+
+  Inputs: an expression
+
+ Outputs: true iff bdd_enginet::CTL evaluates the expression by
+          combining the BDDs of its operands
+
+ Purpose: Any other expression is an atomic proposition, which is
+          converted into an AIG node of the netlist. This must match
+          the cases in bdd_enginet::CTL.
+
+\*******************************************************************/
+
+static bool is_boolean_connective(const exprt &expr)
+{
+  const auto &id = expr.id();
+
+  if(
+    id == ID_not || id == ID_and || id == ID_or || id == ID_implies ||
+    id == ID_xor)
+  {
+    return true;
+  }
+  else if(id == ID_xnor)
+  {
+    return expr.operands().size() == 2;
+  }
+  else if(id == ID_equal || id == ID_notequal)
+  {
+    return to_binary_expr(expr).lhs().type().id() == ID_bool;
+  }
+  else if(id == ID_if)
+  {
+    return expr.type().id() == ID_bool;
+  }
+  else
+    return false;
+}
+
+/*******************************************************************\
+
+Function: atomic_propositions_supported
+
+  Inputs: a CTL expression
+
+ Outputs: true iff no atomic proposition of the expression contains a
+          temporal operator
+
+ Purpose: The netlist cannot represent a temporal operator, so an
+          atomic proposition must be a state predicate. An example
+          of an unsupported property is toint(AX x) = 1.
+
+\*******************************************************************/
+
+static bool atomic_propositions_supported(const exprt &expr)
+{
+  if(is_boolean_connective(expr) || is_temporal_operator(expr))
+  {
+    for(const auto &op : expr.operands())
+      if(op.type().id() == ID_bool && !atomic_propositions_supported(op))
+        return false;
+
+    return true;
+  }
+  else
+    return !has_temporal_operator(expr);
+}
 
 /*******************************************************************\
 
@@ -199,10 +270,12 @@ property_checker_resultt bdd_enginet::operator()()
       if(!property.is_disabled() && !property.is_assumed())
       {
         auto converted_opt = property_supported(property.normalized_expr);
-        if(converted_opt.has_value())
+        if(
+          converted_opt.has_value() &&
+          atomic_propositions_supported(*converted_opt) &&
+          get_atomic_propositions(*converted_opt))
         {
           property.normalized_expr = *converted_opt;
-          get_atomic_propositions(*converted_opt);
         }
         else
           property.failure("property not supported by BDD engine");
@@ -798,6 +871,33 @@ bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
       !(CTL(to_binary_expr(expr).lhs(), mc)) ^
       CTL(to_binary_expr(expr).rhs(), mc));
   }
+  else if(
+    expr.id() == ID_notequal &&
+    to_notequal_expr(expr).lhs().type().id() == ID_bool)
+  {
+    return CTL(to_binary_expr(expr).lhs(), mc) ^
+           CTL(to_binary_expr(expr).rhs(), mc);
+  }
+  else if(expr.id() == ID_xor)
+  {
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result ^ CTL(op, mc);
+    return result;
+  }
+  else if(expr.id() == ID_xnor && expr.operands().size() == 2)
+  {
+    return (
+      !(CTL(to_binary_expr(expr).lhs(), mc)) ^
+      CTL(to_binary_expr(expr).rhs(), mc));
+  }
+  else if(expr.id() == ID_if && expr.type().id() == ID_bool)
+  {
+    auto &if_expr = to_if_expr(expr);
+    BDD cond = CTL(if_expr.cond(), mc);
+    return (cond & CTL(if_expr.true_case(), mc)) |
+           ((!cond) & CTL(if_expr.false_case(), mc));
+  }
   else if(expr.id() == ID_EX)
   {
     return mc.EX(CTL(to_EX_expr(expr).op(), mc));
@@ -868,37 +968,59 @@ Function: bdd_enginet::get_atomic_propositions
 
 \*******************************************************************/
 
-void bdd_enginet::get_atomic_propositions(const exprt &expr)
+bool bdd_enginet::get_atomic_propositions(const exprt &expr)
 {
-  if(
-    expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_not ||
-    expr.id() == ID_implies ||
-    (expr.id() == ID_equal &&
-     to_equal_expr(expr).lhs().type().id() == ID_bool) ||
-    is_temporal_operator(expr))
+  if(is_boolean_connective(expr) || is_temporal_operator(expr))
   {
     for(const auto & op : expr.operands())
-      if(op.type().id() == ID_bool)
-        get_atomic_propositions(op);
+      if(op.type().id() == ID_bool && !get_atomic_propositions(op))
+        return false;
+
+    return true;
   }
   else
   {
     // do we have it already?  
     if(atomic_propositions.find(expr)!=
        atomic_propositions.end())
-      return; // yes
-  
+      return true; // yes
+
     assert(expr.type().id()==ID_bool);
+
+    // The conversion must only add AND nodes. A new variable node has no
+    // BDD variable (allocate_vars has seen the variable map only), and a
+    // new netlist constraint would restrict the model. Both occur, e.g.,
+    // for a division by a non-constant.
+    const auto old_number_of_nodes = netlist.nodes.size();
+    const auto old_number_of_constraints = netlist.constraints.size();
+    const auto old_number_of_equivalences = netlist.equivalences.size();
 
     aig_prop_constraintt aig_prop(netlist, message.get_message_handler());
 
     literalt l = instantiate_convert(
       aig_prop, netlist.var_map, expr, ns, message.get_message_handler());
 
+    bool supported = netlist.constraints.size() == old_number_of_constraints;
+
+    for(std::size_t i = old_number_of_nodes; i < netlist.nodes.size(); i++)
+      if(!netlist.nodes[i].is_and())
+        supported = false;
+
+    if(!supported)
+    {
+      // undo the conversion
+      netlist.nodes.resize(old_number_of_nodes);
+      netlist.constraints.resize(old_number_of_constraints);
+      netlist.equivalences.resize(old_number_of_equivalences);
+      return false;
+    }
+
     atomic_propositiont &a=atomic_propositions[expr];
     
     a.l=l;
     a.bdd=mgr.False();
+
+    return true;
   }
 }
 

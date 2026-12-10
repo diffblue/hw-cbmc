@@ -3,6 +3,9 @@
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * SystemVerilog: $past with a gating expression
+* BDD engine: xor, xnor, != and ?: with temporal operands in CTL
+  properties are supported; properties with atomic propositions that
+  the engine cannot convert are rejected instead of aborting
 
 # EBMC 6.3
 
