@@ -1,6 +1,8 @@
 # EBMC 6.4
 
 * SMV: bool() accepts signed words
+* Verilog: an x assigned to an element of an unpacked array no longer
+  displaces the other elements
 
 # EBMC 6.3
 
