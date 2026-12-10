@@ -27,7 +27,7 @@ The AIGER semantics is intentionally independent of EBMC and of the exporter.
 
 `Semantics.lean` models an elaborated AIGER model: literals and AND gates have
 already been interpreted as Boolean functions.  This keeps the language
-semantics reusable by the separate front-end proof while leaving numeric
+semantics reusable by the [separate front-end proof](FRONTEND.md) while leaving numeric
 literal allocation and parser syntax outside the semantic definition.
 
 ## Assumptions and trust boundary
