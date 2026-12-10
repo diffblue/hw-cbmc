@@ -10,6 +10,9 @@
   and further properties can be given with -p; requires building with
   LEAN_FRONTEND=1 (see COMPILING.md)
 * IC3: counterexample traces
+* BDD engine: xor, xnor, != and ?: with temporal operands in CTL
+  properties are supported; properties with atomic propositions that
+  the engine cannot convert are rejected instead of aborting
 * Verilog: event triggers (-> e) in Verilog 1364 files
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
   are 0 and 1, respectively, instead of unconstrained

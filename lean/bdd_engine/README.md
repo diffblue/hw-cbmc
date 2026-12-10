@@ -28,13 +28,18 @@ Audited against this commit (#2624 adds the dead-end check; #2637 adds the
 `check_states` and `EG_fair`; #2772 makes `compute_counterexample` assert
 the `always` assumptions and take the state predicate from `check_AGp`
 (modelled, `Impl/Counterexample.lean`), and adds `AGp_conjunction_to_AGp`
-(property normalisation, M5); this commit, #2763, adds `ID_xor`, `ID_xnor`,
+(property normalisation, M5); #2763 adds `ID_xor`, `ID_xnor`,
 `ID_nand`, `ID_nor`, `ID_if` and `ID_cond` to `bdd_enginet::CTL`, modelled
 here by `xorN`, `xnorN`, `nandN`, `norN`, `iteF` and `condN` — none of
 which need a new `Formula` constructor or a new case of `eval` — and also
 moves where `bdd_enginet` converts atomic propositions, which stays
 outside the model, same as `get_atomic_propositions` always was; the "not
-modelled" table below now names it too). From here on, whenever the C++
+modelled" table below now names it too; this commit, #2661, adds Boolean
+`ID_notequal` to `bdd_enginet::CTL`, modelled by `neqF`, and rejects
+properties whose atomic propositions contain a temporal operator or
+cannot be converted with AND nodes only (`atomic_propositions_supported`,
+`get_atomic_propositions`), which is control flow around the proved core
+and not modelled). From here on, whenever the C++
 changes, update this pin to the commit that changed it, or note here that
 only comments changed.
 Lean 4.36.0, **no external dependencies** (Lean core only, so it builds
@@ -81,7 +86,7 @@ refinement. If the C++ changes, the model does not follow automatically.
 | `make_netlist`, `build_BDDs`, `aig2bdd`, `instantiate_convert`, `get_atomic_propositions` | The model starts from the transition conjuncts, in-state constraint conjuncts, initial conjuncts and a labelling of the atomic propositions. Whether those faithfully represent the Verilog/SMV design, and how `get_atomic_propositions` computes the labelling without creating an AIG node the rest of the netlist has not already accounted for, are a separate question. |
 | `property_supported`, `LTL_to_CTL`, `SVA_to_LTL`, `LTL_with_FG`, `AGp_conjunction_to_AGp` | The proof starts from a CTL formula, or from the list of conjuncts of an `F G p` property (`FGItem`). A property that is mistranslated into either before it reaches the engine is outside the statement. In particular `G F G p`, which `LTL_with_FG` replaces by `F G p`, is not modelled as such. |
 | `compute_trans_trace`, `bmc_mapt`, the CNF encoding of `unwind`, the solver's `P_ERROR` outcome | `compute_counterexample` is modelled (`Impl/Counterexample.lean`) as a function of the satisfying assignments of the unwinding (M10). How the solver's model becomes the printed trace is not modelled. |
-| unsupported properties and assumptions, `--show-bdds`, the `INCONCLUSIVE` downgrade of refuted properties under unsupported assumptions, liveness-to-safety | Control flow around the proved core. |
+| unsupported properties and assumptions (including the rejection by `atomic_propositions_supported` and `get_atomic_propositions`), `--show-bdds`, the `INCONCLUSIVE` downgrade of refuted properties under unsupported assumptions, liveness-to-safety | Control flow around the proved core. |
 
 ## Assumptions
 
@@ -341,6 +346,7 @@ proposition reads an input.
 | `EarlyQuant.conjoinAndQuantify_eq`, `BddEX.EX_eq_EXmonolithic` | early quantification equals the monolithic conjunction for a schedule with `ScheduleOK`, so `EX` and `EX_monolithic` agree given `LastUseOK`. Not proved: that `last_use` yields such a schedule |
 | `eval_andN`, `eval_orN` | `bdd_enginet::CTL` on an `ID_and` or `ID_or` with any number of operands is the fold of its operands into `mgr.True()` or `mgr.False()` |
 | `eval_xorN`, `eval_xnorN`, `eval_nandN`, `eval_norN` | the same for `ID_xor`, `ID_xnor`, `ID_nand`, `ID_nor` |
+| `eval_neqF` | `bdd_enginet::CTL` on an `ID_notequal` with Boolean operands is the symmetric difference (`StateSet.xor`) of its operands |
 | `eval_iteF`, `eval_condN` | `bdd_enginet::CTL` on an `ID_if` is the usual if-then-else; on an `ID_cond`, the chain of condition/value pairs read from the first to the last, falling through to the final operand |
 | `satAF_eq`, `satAG_eq`, `satER_eq`, `satAR_eq`, `AXsym_eq_preAll` | the one-line duals in `bdd_model_checker.h` (`AX = !EX!`, `AF = !EG!`, `AG = !EF!`, `ER = !AU!!`, `AR = !EU!!`) |
 | `netlist_engineFG_proved_iff`, `netlist_engineFG_refuted_iff` | the same for `F G p` and for conjunctions of `F G p` with CTL (`check_FGp_conjunction`): unless the engine fails, `proved` iff every constrained initial state satisfies every conjunct. The `F G p` conjuncts never make the engine fail (`engineFG_ne_failure_of_fg`); a CTL conjunct can, exactly as for `engine_failure_iff` (`engineFG_failure_iff`) |

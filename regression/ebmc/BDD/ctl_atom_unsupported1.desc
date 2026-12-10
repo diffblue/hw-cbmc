@@ -1,0 +1,16 @@
+CORE
+ctl_atom_unsupported1.smv
+--bdd
+^\[spec1\] toint\(AX x\) = 1: FAILURE: property not supported by BDD engine$
+^\[spec2\] 0ud2_1 / \(y\?0ud2_0:0ud2_1\) = 0ud2_1: REFUTED$
+^\[spec3\] x \| AX x: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An atomic proposition that contains a temporal operator is rejected.
+The division by a non-constant adds variables and constraints; it is
+converted together with the rest of the netlist, and the verdict agrees
+with BMC (division by zero, when y is TRUE, gives an unconstrained
+result).

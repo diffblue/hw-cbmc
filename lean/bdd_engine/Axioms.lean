@@ -38,6 +38,7 @@ import BddEngine
 #print axioms BddEngine.eval_iff_sat_on
 #print axioms BddEngine.eval_andN
 #print axioms BddEngine.eval_orN
+#print axioms BddEngine.eval_neqF
 #print axioms BddEngine.eval_xorN
 #print axioms BddEngine.eval_xnorN
 #print axioms BddEngine.eval_nandN

@@ -467,13 +467,19 @@ void convert_trans_to_netlistt::collect_atomic_propositions(const exprt &expr)
     expr.id() == ID_xor || expr.id() == ID_xnor || expr.id() == ID_nand ||
     expr.id() == ID_nor || expr.id() == ID_implies || expr.id() == ID_if ||
     expr.id() == ID_cond ||
-    (expr.id() == ID_equal &&
-     to_equal_expr(expr).lhs().type().id() == ID_bool) ||
+    ((expr.id() == ID_equal || expr.id() == ID_notequal) &&
+     to_binary_expr(expr).lhs().type().id() == ID_bool) ||
     is_temporal_operator(expr))
   {
     for(const auto &op : expr.operands())
       if(op.type().id() == ID_bool)
         collect_atomic_propositions(op);
+  }
+  else if(has_temporal_operator(expr))
+  {
+    // The BDD engine rejects a property with a temporal operator inside
+    // an atomic proposition, e.g., toint(AX x) = 1, and the netlist
+    // cannot represent the temporal operator.
   }
   else
   {

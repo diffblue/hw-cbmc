@@ -1,0 +1,20 @@
+MODULE main
+VAR x : boolean;
+    y : boolean;
+ASSIGN
+  init(x) := FALSE;
+  next(x) := TRUE;
+  init(y) := TRUE;
+  next(y) := !y;
+
+-- Boolean connectives with temporal operands
+CTLSPEC (AX x) xor x
+CTLSPEC (AX x) xor y
+CTLSPEC (AX x) != x
+CTLSPEC (AX x) != y
+CTLSPEC (AX x) xnor y
+CTLSPEC (AX x) xnor x
+CTLSPEC (EF y) xor (EF x) xor x
+CTLSPEC (AX x) ? y : x
+CTLSPEC x ? (AX x) : (AX !y)
+CTLSPEC (EG x) ? TRUE : (AX !x)
