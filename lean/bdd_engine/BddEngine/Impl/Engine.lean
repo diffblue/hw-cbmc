@@ -6,10 +6,11 @@ properties:
 
   * `bdd_enginet::CTL`               -> `eval`, together with `andN`, `orN`,
                                         `xorN`, `xnorN`, `nandN`, `norN`,
-                                        `iteF` and `condN` for the operators
-                                        with more than two operands, or
-                                        (`iteF`, `condN`) that `Formula` has
-                                        no constructor of its own for
+                                        `neqF`, `iteF` and `condN` for the
+                                        operators with more than two
+                                        operands, or (`neqF`, `iteF`,
+                                        `condN`) that `Formula` has no
+                                        constructor of its own for
   * `bdd_enginet::check_CTL`         -> `checkCTL`
   * `bdd_enginet::check_AGp`         -> `agpLoop` / `checkAGp` / `agpVerdict`
   * `bdd_enginet::needs_left_total`  -> `needsLeftTotal`
@@ -90,14 +91,25 @@ noncomputable def eval [Enumerated S] (R : S → S → Prop) (L : A → StateSet
   | .ER f g => ERsym R (eval R L f) (eval R L g)
   | .AR f g => ARsym R (eval R L f) (eval R L g)
 
-/-! ### `bdd_enginet::CTL`: `ID_xor`, `ID_xnor`, `ID_nand`, `ID_nor`, `ID_if`,
-`ID_cond`
+/-! ### `bdd_enginet::CTL`: Boolean `ID_notequal`, `ID_xor`, `ID_xnor`,
+`ID_nand`, `ID_nor`, `ID_if`, `ID_cond`
 
 None of these need a new `Formula` constructor or a new case of `eval`:
 each is defined, here, directly in terms of `.not`, `.iff`, `.and`, `.or`
-(for `xorN`, `xnorN`, `nandN`, `norN`) or of those plus `iteF` (for `condN`),
+(for `neqF`, `xorN`, `xnorN`, `nandN`, `norN`) or of those plus `iteF` (for
+`condN`),
 so `eval`'s existing equations already compute them, and `Proof.CTL.sat`'s
 induction over `Formula` already covers every formula built with them. -/
+
+/-- An `ID_notequal` whose operands are Boolean:
+
+    return CTL(to_binary_expr(expr).lhs(), mc) ^
+           CTL(to_binary_expr(expr).rhs(), mc);
+
+i.e. the negation of the `ID_equal` case, which `Formula.iff` models.
+`Proof.Engine.eval_neqF` shows that `eval` of this formula is
+`StateSet.xor`. -/
+def neqF (f g : Formula A) : Formula A := .not (.iff f g)
 
 /-- An `ID_xor` with operands `fs`, folded into `mgr.False()` via `^`:
 

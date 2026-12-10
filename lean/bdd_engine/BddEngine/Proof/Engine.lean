@@ -126,6 +126,11 @@ theorem eval_orN (fs : List (Formula A)) :
     eval R L (orN fs) = disjunction (fs.map (eval R L)) :=
   eval_foldl_or R L fs Formula.fls
 
+/-- `bdd_enginet::CTL` on an `ID_notequal` with Boolean operands. -/
+theorem eval_neqF (f g : Formula A) :
+    eval R L (neqF f g) = (eval R L f).xor (eval R L g) :=
+  rfl
+
 theorem eval_foldl_xor (fs : List (Formula A)) :
     ∀ acc : Formula A,
       eval R L (fs.foldl (fun a b => Formula.not (Formula.iff a b)) acc) =
