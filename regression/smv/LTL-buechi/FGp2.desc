@@ -1,0 +1,12 @@
+CORE buechi
+FGp2.smv
+--buechi --bdd
+^\[spec1\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Every path either stays in s = 0 or goes to s = 2 via s = 1, so F G s != 1
+holds.  The CTL reading AF AG (s != 1) is false, as s = 1 stays
+reachable from s = 0.

@@ -1,0 +1,4 @@
+MODULE main
+VAR x : boolean; sel : boolean;
+ASSIGN init(x) := FALSE; next(x) := case sel : !x; TRUE : x; esac;
+LTLSPEC G F x

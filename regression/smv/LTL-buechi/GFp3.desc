@@ -1,0 +1,10 @@
+CORE buechi
+GFp3.smv
+--buechi --bdd
+^\[spec1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+x stays false when sel is never set, so G F x is refuted.

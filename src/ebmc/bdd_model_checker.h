@@ -48,6 +48,10 @@ public:
   mini_bddt EU(mini_bddt, mini_bddt);
   mini_bddt AU(mini_bddt, mini_bddt);
 
+  /// Fair EG: states with an infinite path on which f holds globally and
+  /// that visits a `fairness` state infinitely often (Emerson-Lei).
+  mini_bddt EG_fair(mini_bddt f, mini_bddt fairness);
+
   // clang-format off
   mini_bddt AX(mini_bddt f) { return !EX(!f); }
   mini_bddt AF(mini_bddt f) { return !EG(!f); }

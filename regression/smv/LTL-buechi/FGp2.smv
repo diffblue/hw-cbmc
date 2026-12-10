@@ -1,0 +1,6 @@
+MODULE main
+VAR s : 0..2;
+ASSIGN
+  init(s) := 0;
+  next(s) := case s = 0 : {0, 1}; TRUE : 2; esac;
+LTLSPEC F G s != 1

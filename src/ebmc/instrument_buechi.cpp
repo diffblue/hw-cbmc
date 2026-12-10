@@ -11,6 +11,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/format_expr.h>
 
 #include <temporal-logic/ctl.h>
+#include <temporal-logic/ltl.h>
 #include <temporal-logic/ltl_to_buechi.h>
 #include <temporal-logic/temporal_logic.h>
 
@@ -74,16 +75,17 @@ void instrument_buechi(
       {
         // Note that we have negated the property,
         // so this is the negation of the Buechi acceptance condition.
-        // We generate CTL, which is more broadly supported.
+        // This is LTL: the CTL formula AF AG is stronger than the
+        // intended A F G on branching models.
         property_conjuncts.push_back(
-          AF_exprt{AG_exprt{not_exprt{buechi.liveness_signal}}});
+          F_exprt{G_exprt{not_exprt{buechi.liveness_signal}}});
         have_liveness = true;
       }
 
       if(buechi.error_signal != true)
       {
-        // We generate CTL, which is more broadly supported.
-        property_conjuncts.push_back(AG_exprt{not_exprt{buechi.error_signal}});
+        // LTL as well, as BMC rejects a mix of LTL and CTL.
+        property_conjuncts.push_back(G_exprt{not_exprt{buechi.error_signal}});
         have_safety = true;
       }
 

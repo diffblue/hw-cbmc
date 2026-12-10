@@ -199,6 +199,15 @@ mini_bddt bdd_model_checkert::EG(mini_bddt f)
   return fixedpoint([this](mini_bddt x) { return x & EX(x); }, f);
 }
 
+mini_bddt bdd_model_checkert::EG_fair(mini_bddt f, mini_bddt fairness)
+{
+  // nu Z. f & EX E[f U (Z & fairness)]
+  return fixedpoint(
+    [this, f, fairness](mini_bddt z)
+    { return z & f & EX(EU(f, z & fairness)); },
+    f);
+}
+
 mini_bddt bdd_model_checkert::EU(mini_bddt f1, mini_bddt f2)
 {
   return fixedpoint(

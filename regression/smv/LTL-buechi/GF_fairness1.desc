@@ -1,0 +1,13 @@
+CORE buechi
+GF_fairness1.smv
+--buechi --bdd
+^\[spec1\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+x toggles whenever the input sel holds, so G F sel -> G F x holds.
+NuSMV and BMC agree.  The Buechi automaton for the negation can reach
+its accepting state, but cannot revisit it; reading the acceptance
+condition as CTL AF AG gave REFUTED.

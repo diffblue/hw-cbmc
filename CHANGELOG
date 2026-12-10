@@ -1,5 +1,7 @@
 # EBMC 6.4
 
+* BDD: the Buechi acceptance condition of --buechi is checked with fair EG,
+  which fixes wrong REFUTED results for liveness properties
 * SMV: bool() accepts signed words
 
 # EBMC 6.3
