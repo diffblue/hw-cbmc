@@ -51,6 +51,7 @@ public:
         "(random-traces)(trace-steps):(random-seed):(traces):"
         "(random-trace)(random-waveform)"
         "(bmc-with-assumptions)"
+        "(dead-end-depth):(no-dead-end-check)"
         "(coi)"
         "(liveness-to-safety)(buechi)"
         "f:"

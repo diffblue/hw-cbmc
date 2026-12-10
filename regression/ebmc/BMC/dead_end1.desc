@@ -1,0 +1,11 @@
+CORE
+dead_end1.sv
+--bound 7
+^\[main\.p0\] main\.c == 1: PROVED up to bound 7$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The only counterexample within the bound, c = 0, ..., 7, cannot be
+extended, as c == 8 violates the assumption.

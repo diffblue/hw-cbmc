@@ -11,6 +11,7 @@ SRC = \
       cegar/simulate.cpp \
       cegar/verify.cpp \
       completeness_threshold.cpp \
+      dead_end_check.cpp \
       diameter.cpp \
       diatest.cpp \
       dimacs_writer.cpp \

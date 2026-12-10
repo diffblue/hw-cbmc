@@ -1,0 +1,11 @@
+CORE
+dead_end3.smv
+--bound 1 --no-dead-end-check
+^\[spec1\] AG !a: REFUTED$
+^\[spec2\] AG \(!a & !b\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Without the dead-end check, the counterexample through state a is reported for spec1.

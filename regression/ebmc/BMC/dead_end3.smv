@@ -1,0 +1,17 @@
+MODULE main
+IVAR i : boolean;
+VAR a : boolean;
+VAR b : boolean;
+ASSIGN
+  init(a) := FALSE;
+  init(b) := FALSE;
+  -- From the initial state, the input selects state a or state b.
+  -- The successor of state a violates the INVAR, so a is a dead end.
+  -- State b is its own successor.
+  next(a) := (!a & !b & i) | a;
+  next(b) := (!a & !b & !i) | b | a;
+INVAR !(a & b)
+-- Only fails on the path through a, which cannot be extended.
+SPEC AG !a
+-- Also fails on the path through b, which does not lead to a dead end.
+SPEC AG (!a & !b)

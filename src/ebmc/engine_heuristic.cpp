@@ -71,7 +71,8 @@ Author: Daniel Kroening, dkr@amazon.com
     transition_system,
     properties,
     solver,
-    message_handler);
+    message_handler,
+    1); // dead_end_depth
 }
 
 struct enginet

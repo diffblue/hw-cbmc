@@ -522,6 +522,8 @@ void ebmc_parse_optionst::help()
     " {y--liveness-to-safety}        \t translate liveness properties to safety properties\n"
     " {y--buechi}                    \t translate LTL/SVA properties to Buechi acceptance\n"
     " {y--coi}                       \t reduce the model to the cone of influence of the properties (word-level BMC and k-induction)\n"
+    " {y--dead-end-depth} {unr}      \t check that BMC counterexamples extend by nr transitions (default: 1)\n"
+    " {y--no-dead-end-check}         \t do not check BMC counterexamples for dead ends\n"
     "\n"
     "Methods:\n"
     " {y--k-induction}               \t do k-induction with k=bound\n"
