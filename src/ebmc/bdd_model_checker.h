@@ -56,6 +56,12 @@ public:
   /// The result is over the current-state variables of the latches.
   mini_bddt dead_ends(const mini_bdd_mgrt &);
 
+  // Lean model, in lean/bdd_engine/BddEngine:
+  //   Impl/ModelChecker.lean: AXsym, AFsym, AGsym, ERsym, ARsym
+  // Lean theorems:
+  //   Proof/ModelChecker.lean: AXsym_eq_preAll
+  //   Proof/CTL.lean: satAF_eq, satAG_eq, satER_eq, satAR_eq
+
   // clang-format off
   mini_bddt AX(mini_bddt f) { return !EX(!f); }
   mini_bddt AF(mini_bddt f) { return !EG(!f); }
