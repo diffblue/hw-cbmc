@@ -1,0 +1,20 @@
+CORE
+ctl_connectives1.smv
+--bdd
+^\[spec1\] AX x xor x: PROVED$
+^\[spec2\] AX x xor y: REFUTED$
+^\[spec3\] \(AX x\) != x: PROVED$
+^\[spec4\] \(AX x\) != y: REFUTED$
+^\[spec5\] AX x xnor y: PROVED$
+^\[spec6\] AX x xnor x: REFUTED$
+^\[spec7\] EF y xor EF x xor x: REFUTED$
+^\[spec8\] AX x\?y:x: PROVED$
+^\[spec9\] x\?AX x:AX !y: PROVED$
+^\[spec10\] EG x\?TRUE:AX !x: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The verdicts agree with NuSMV 2.6, with != and ?: rewritten into
+connectives that NuSMV accepts in CTL.

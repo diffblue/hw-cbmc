@@ -1,0 +1,14 @@
+CORE
+ctl_atom_unsupported1.smv
+--bdd
+^\[spec1\] toint\(AX x\) = 1: FAILURE: property not supported by BDD engine$
+^\[spec2\] 0ud2_1 / \(y\?0ud2_0:0ud2_1\) = 0ud2_1: FAILURE: property not supported by BDD engine$
+^\[spec3\] x \| AX x: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The atomic propositions of a CTL property are converted into AIG nodes
+after the BDD variables have been allocated. A conversion that needs a
+temporal operator, a new variable or a new constraint is rejected.
