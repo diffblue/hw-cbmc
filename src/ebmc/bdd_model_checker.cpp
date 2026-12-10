@@ -210,3 +210,18 @@ mini_bddt bdd_model_checkert::AU(mini_bddt f1, mini_bddt f2)
   return fixedpoint(
     [this, f1, f2](mini_bddt x) { return x | f2 | (f1 & AX(x)); }, f2);
 }
+
+mini_bddt bdd_model_checkert::dead_ends(const mini_bdd_mgrt &mgr)
+{
+  // The states that have at least one choice of inputs that satisfies
+  // the constraints.
+  mini_bddt valid = mgr.True();
+
+  for(const auto &c : transition_relation.constraint_conjuncts)
+    valid = valid & c;
+
+  valid = project_inputs(valid);
+
+  // EX true is the set of states with a successor.
+  return valid & !EX(mgr.True());
+}
