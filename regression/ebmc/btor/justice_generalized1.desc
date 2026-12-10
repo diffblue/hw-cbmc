@@ -1,0 +1,13 @@
+CORE
+justice_generalized1.btor2
+--bound 4
+^\[justice7\] : REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A BTOR2 justice node is a generalized-Buechi witness condition: every
+signal must hold infinitely often, but they need not hold simultaneously.
+The toggle and its negation alternate, so both justice signals recur and
+a witness exists. The justice property is therefore REFUTED.

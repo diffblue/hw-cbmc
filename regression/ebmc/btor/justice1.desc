@@ -1,7 +1,7 @@
 CORE
 justice1.btor2
 --bound 10
-^\[justice11\] : PROVED up to bound 10$
-^EXIT=0$
+^\[justice11\] : REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --

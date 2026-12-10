@@ -1,0 +1,9 @@
+; The two justice signals alternate: each is true infinitely often,
+; but they are never true simultaneously.
+1 sort bitvec 1
+2 zero 1
+3 state 1 toggle
+4 init 1 3 2
+5 not 1 3
+6 next 1 3 5
+7 justice 2 3 5

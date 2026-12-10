@@ -4,6 +4,8 @@
 * SMV: a duplicate current-state assignment is rejected
 * SystemVerilog: $past with a gating expression
 * Buechi: liveness-only automata no longer get a redundant safety condition
+* BTOR2: fair and justice witness conditions have property polarity, and
+  multi-signal justice uses one recurrence condition per signal
 
 # EBMC 6.3
 

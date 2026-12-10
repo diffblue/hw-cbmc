@@ -1,4 +1,5 @@
-; 3-bit counter mod 5 (wraps 0..4), liveness: counter reaches 4 infinitely often
+; 3-bit counter mod 5 (wraps 0..4).
+; GF(cnt == 4) has a witness, so the fair property is violated.
 1 sort bitvec 3
 2 sort bitvec 1
 3 zero 1
