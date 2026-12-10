@@ -46,6 +46,8 @@ void buechi_transt::rename_state_symbol(const symbol_exprt &new_state_symbol)
   state_symbol = new_state_symbol;
 }
 
+// Lean model, in lean/buechi/Buechi:
+//   Impl/Hoa.lean: Hoa.Label.eval
 exprt hoa_label_to_expr(
   const hoat::labelt &label,
   const ltl_sva_to_stringt &ltl_sva_to_string,
@@ -95,7 +97,11 @@ exprt hoa_label_to_expr(
   }
 }
 
-// a nonaccepting state with an unconditional self-loop
+// an accepting state with an unconditional self-loop
+// Lean model, in lean/buechi/Buechi:
+//   Impl/Hoa.lean: Hoa.IsErrorState
+// Lean theorems:
+//   Proof/Hoa.lean: Hoa.errorStatesSound
 bool is_error_state(const std::pair<hoat::state_namet, hoat::edgest> &state)
 {
   if(!state.first.is_accepting())
@@ -112,6 +118,10 @@ bool is_error_state(const std::pair<hoat::state_namet, hoat::edgest> &state)
   return false;
 }
 
+// Lean model, in lean/buechi/Buechi:
+//   Impl/Hoa.lean: Hoa.IsSafetyOnly
+// Lean theorems:
+//   Proof/Hoa.lean: Hoa.needsLiveness_iff
 /// Returns true iff all accepting states of the automaton have
 /// unconditional self loops
 bool is_safety_only(const hoat &hoa)
@@ -123,6 +133,12 @@ bool is_safety_only(const hoat &hoa)
   return true;
 }
 
+// Lean model, in lean/buechi/Buechi:
+//   Impl/Hoa.lean: Hoa.toAutomaton, Hoa.livenessSignal, Hoa.errorSignal,
+//     Hoa.ErrorNumber
+// Lean theorems:
+//   Proof/Hoa.lean: Hoa.livenessSignal_iff, Hoa.errorSignal_iff,
+//     Hoa.instrumentation_correct_hoa
 buechi_transt
 ltl_to_buechi(const exprt &property, message_handlert &message_handler)
 {
@@ -213,8 +229,9 @@ ltl_to_buechi(const exprt &property, message_handlert &message_handler)
                       << messaget::eom;
     }
 
-    // construct the error signal -- true when the next automaton state
-    // is nonaccepting with an unconditional self-loop.
+    // construct the error signal -- true when the current automaton state
+    // has an enabled edge into an accepting state with an unconditional
+    // self-loop.
     std::vector<exprt> error_disjuncts;
 
     std::map<hoat::intt, std::pair<hoat::state_namet, hoat::edgest>> state_map;

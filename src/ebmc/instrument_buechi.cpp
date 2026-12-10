@@ -14,6 +14,14 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <temporal-logic/ltl_to_buechi.h>
 #include <temporal-logic/temporal_logic.h>
 
+// Lean model, in lean/buechi/Buechi:
+//   Impl/Encoding.lean: EncodedPath, ImplementationCondition
+//   Impl/Hoa.lean: Hoa.EncodedPath
+// Lean theorems:
+//   Proof/Encoding.lean: instrumentation_correct,
+//     implementationCondition_iff_noAcceptingProductPath
+//   Proof/Specification.lean: valid_lift_complete_product_iff
+//   Proof/Hoa.lean: Hoa.instrumentation_correct_hoa
 void instrument_buechi(
   transition_systemt &transition_system,
   ebmc_propertiest &properties,
