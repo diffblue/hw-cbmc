@@ -4530,19 +4530,47 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
   }
   else if(expr.id() == ID_verilog_inside)
   {
+    // 1800-2017 11.4.13: the operands are compared using the type
+    // determined by all of them, as for a relational operator.
     convert_expr(expr.op0());
+
+    // the values of the list, with the bounds of the ranges
+    std::vector<exprt *> values;
+
     for(auto &op : expr.op1().operands())
     {
       convert_expr(op);
       if(op.id() == ID_verilog_value_range)
       {
         auto &value_range = to_verilog_value_range_expr(op);
-        tc_binary_expr(expr, value_range.lhs(), op);
-        tc_binary_expr(expr, value_range.rhs(), op);
+        values.push_back(&value_range.lhs());
+        values.push_back(&value_range.rhs());
       }
       else
-        tc_binary_expr(expr, expr.op0(), op);
+        values.push_back(&op);
     }
+
+    decay_to_vector(expr.op0());
+    typet new_type = expr.op0().type();
+
+    for(auto value_ptr : values)
+    {
+      decay_to_vector(*value_ptr);
+      auto old_type = new_type;
+      new_type = max_type(old_type, value_ptr->type());
+      if(new_type.is_nil())
+      {
+        throw errort().with_location(value_ptr->source_location())
+          << "expected operands of compatible type but got:\n"
+          << "  " << to_string(old_type) << '\n'
+          << "  " << to_string(value_ptr->type());
+      }
+    }
+
+    downwards_type_propagation(expr.op0(), new_type);
+    for(auto value_ptr : values)
+      downwards_type_propagation(*value_ptr, new_type);
+
     expr.type() = bool_typet{};
     return std::move(expr);
   }

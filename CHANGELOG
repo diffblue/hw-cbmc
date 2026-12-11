@@ -18,6 +18,8 @@
   type
 * SystemVerilog: bit selects and part selects applied to concatenations
 * SystemVerilog: replication in assignment patterns
+* SystemVerilog: the inside operator with ranges no longer fails an
+  invariant
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
