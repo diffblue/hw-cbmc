@@ -394,6 +394,24 @@ void verilog_typecheck_exprt::assignment_conversion(
     }
   }
 
+  if(
+    rhs.id() == ID_verilog_streaming_concatenation_left_to_right ||
+    rhs.id() == ID_verilog_streaming_concatenation_right_to_left)
+  {
+    // 1800-2017 11.4.14.1: "If the target represents a fixed-size
+    // variable and the stream is larger than the variable, an error
+    // shall be generated."
+    auto lhs_width = verilog_bits_opt(lhs_type);
+    auto rhs_width = verilog_bits_opt(rhs.type());
+    if(
+      lhs_width.has_value() && rhs_width.has_value() && *rhs_width > *lhs_width)
+    {
+      throw errort().with_location(rhs.source_location())
+        << "stream of " << *rhs_width << " bits is wider than the "
+        << *lhs_width << " bits of the target";
+    }
+  }
+
   auto original_rhs_type = rhs.type(); // copy
 
   if(lhs_type.id() == ID_verilog_enum)
