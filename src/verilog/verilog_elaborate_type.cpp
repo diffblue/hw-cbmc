@@ -641,25 +641,39 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
 
       std::vector<irep_idt> candidates;
       static const std::string package_prefix = "Verilog::package::";
+      const auto package = src.get(ID_verilog_package);
 
-      if(!current_class_identifier.empty())
-        candidates.emplace_back(
-          id2string(current_class_identifier) + "::" + id2string(base_name));
-
-      if(has_prefix(id2string(module_identifier), package_prefix))
+      if(package == "$unit")
       {
-        auto package_name =
-          std::string{id2string(module_identifier), package_prefix.size()};
-        candidates.push_back(
-          verilog_package_identifier(package_name, base_name));
+        // $unit::class
+        candidates.push_back(verilog_module_symbol(base_name));
       }
-      else if(!module_identifier.empty())
+      else if(!package.empty())
       {
-        candidates.emplace_back(
-          id2string(module_identifier) + "::" + id2string(base_name));
+        // package::class
+        candidates.push_back(verilog_package_identifier(package, base_name));
       }
+      else
+      {
+        if(!current_class_identifier.empty())
+          candidates.emplace_back(
+            id2string(current_class_identifier) + "::" + id2string(base_name));
 
-      candidates.push_back(verilog_module_symbol(base_name));
+        if(has_prefix(id2string(module_identifier), package_prefix))
+        {
+          auto package_name =
+            std::string{id2string(module_identifier), package_prefix.size()};
+          candidates.push_back(
+            verilog_package_identifier(package_name, base_name));
+        }
+        else if(!module_identifier.empty())
+        {
+          candidates.emplace_back(
+            id2string(module_identifier) + "::" + id2string(base_name));
+        }
+
+        candidates.push_back(verilog_module_symbol(base_name));
+      }
 
       for(const auto &candidate : candidates)
       {

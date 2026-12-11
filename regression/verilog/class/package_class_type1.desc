@@ -1,0 +1,9 @@
+CORE
+package_class_type1.sv
+--show-symbol-table
+^      \* identifier: Verilog::my_pkg::C$
+^      \* identifier: Verilog::C$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

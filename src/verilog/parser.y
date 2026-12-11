@@ -2048,7 +2048,14 @@ type_declaration:
                   mto($$, $3);
                 }
         | TOK_TYPEDEF forward_type any_identifier ';'
-                { forward_typedef($$, $3); }
+                { forward_typedef($$, $3);
+                  // record forward class types
+                  if(stack_type($2).id() == ID_verilog_class_type)
+                  {
+                    stack_type($2).set(ID_base_name, stack_expr($3).get(ID_base_name));
+                    addswap($$, ID_type, $2);
+                  }
+                }
         | TOK_TYPEDEF TOK_ENUM non_type_identifier ';'
                 { forward_typedef($$, $3); }
         | TOK_TYPEDEF TOK_ENUM TOK_TYPE_IDENTIFIER ';'
@@ -2059,9 +2066,13 @@ type_declaration:
 
 forward_type:
           TOK_STRUCT
+                { make_nil($$); }
         | TOK_UNION
+                { make_nil($$); }
         | TOK_CLASS
+                { init($$, ID_verilog_class_type); }
         | TOK_INTERFACE TOK_CLASS
+                { init($$, ID_verilog_class_type); }
         ;
 
 net_type_declaration:
@@ -2281,9 +2292,13 @@ class_type:
           // A class declared in a package (1800-2017 A.2.2.1)
         | package_scope class_identifier %prec CLASS_TYPE_NO_PARAMS
                 { $$ = $2;
+                  stack_type($$).set(ID_verilog_package,
+                    to_unary_expr(stack_expr($1)).op().get(ID_base_name));
                   pop_scope(); /* exit the package scope */ }
         | package_scope class_identifier parameter_value_assignment
                 { $$ = $2;
+                  stack_type($$).set(ID_verilog_package,
+                    to_unary_expr(stack_expr($1)).op().get(ID_base_name));
                   pop_scope(); /* exit the package scope */
                   addswap($$, ID_parameter_assignments, $3); }
         ;
@@ -3010,7 +3025,9 @@ function_body_declaration:
         | data_type_or_void
           class_scope
           function_identifier
-                { push_scope(stack_expr($3).get(ID_base_name), ".", verilog_scopet::FUNCTION); }
+                { // 1800-2017 8.24: the class scope applies to the arguments
+                  PARSER.scopes.enter_class_scope(stack_expr($2).get(ID_base_name));
+                  push_scope(stack_expr($3).get(ID_base_name), ".", verilog_scopet::FUNCTION); }
           ';'
           tf_item_declaration_brace
           function_statement_or_null_brace_opt
@@ -3026,11 +3043,14 @@ function_body_declaration:
                   addswap($$, ID_verilog_declarations, $6);
                   addswap($$, ID_body, $7);
                   pop_scope();
+                  pop_scope(); // the class scope
                 }
         | data_type_or_void
           class_scope
           function_identifier
-                { push_scope(stack_expr($3).get(ID_base_name), ".", verilog_scopet::FUNCTION); }
+                { // 1800-2017 8.24: the class scope applies to the arguments
+                  PARSER.scopes.enter_class_scope(stack_expr($2).get(ID_base_name));
+                  push_scope(stack_expr($3).get(ID_base_name), ".", verilog_scopet::FUNCTION); }
           '(' tf_port_list_opt ')' ';'
           block_item_declaration_brace
           function_statement_or_null_brace_opt
@@ -3047,6 +3067,7 @@ function_body_declaration:
                   addswap($$, ID_verilog_declarations, $9);
                   addswap($$, ID_body, $10);
                   pop_scope();
+                  pop_scope(); // the class scope
                 }
         ;
 
@@ -3124,7 +3145,8 @@ task_declaration:
                 }
           // IEEE 1800-2017 8.24: out-of-block method declaration
         | TOK_TASK lifetime_opt class_scope task_identifier
-                { // tasks go into the current scope, module or $unit
+                { // 1800-2017 8.24: the class scope applies to the arguments
+                  PARSER.scopes.enter_class_scope(stack_expr($3).get(ID_base_name));
                   push_scope(stack_expr($4).get(ID_base_name), ".", verilog_scopet::TASK); }
           ';'
           tf_item_declaration_brace
@@ -3143,9 +3165,11 @@ task_declaration:
                   addswap($$, ID_verilog_declarations, $7);
                   addswap($$, ID_body, $8);
                   pop_scope();
+                  pop_scope(); // the class scope
                 }
         | TOK_TASK lifetime_opt class_scope task_identifier
-                { // tasks go into the current scope, module or $unit
+                { // 1800-2017 8.24: the class scope applies to the arguments
+                  PARSER.scopes.enter_class_scope(stack_expr($3).get(ID_base_name));
                   push_scope(stack_expr($4).get(ID_base_name), ".", verilog_scopet::TASK); }
           '(' tf_port_list_opt ')' ';'
           tf_item_declaration_brace
@@ -3165,6 +3189,7 @@ task_declaration:
                   addswap($$, ID_verilog_declarations, $10);
                   addswap($$, ID_body, $11);
                   pop_scope();
+                  pop_scope(); // the class scope
                 }
         ;
 
