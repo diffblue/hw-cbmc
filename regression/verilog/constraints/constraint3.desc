@@ -1,0 +1,8 @@
+CORE
+constraint3.sv
+
+^file constraint3\.sv line 3: error: randc variable b must not be used in soft constraints, distributions or solve-before$
+^EXIT=6$
+^SIGNAL=0$
+--
+--

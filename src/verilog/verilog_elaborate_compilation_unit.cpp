@@ -57,6 +57,44 @@ static void check_forward_typedefs(const verilog_parse_treet &parse_tree)
   }
 }
 
+/// 1800-2017 18.5.1: "It shall be an error if an explicit
+/// constraint prototype has no corresponding constraint block."
+static void check_extern_constraints(const verilog_parse_treet &parse_tree)
+{
+  std::set<std::pair<irep_idt, irep_idt>> defined;
+
+  for(auto &item : parse_tree.items)
+  {
+    if(item.id() == ID_verilog_constraint)
+    {
+      defined.emplace(item.get(ID_verilog_class_scope), item.get(ID_base_name));
+    }
+  }
+
+  for(auto &item : parse_tree.items)
+  {
+    if(item.id() == ID_verilog_class)
+    {
+      auto &class_decl = to_verilog_class(item);
+      for(auto &class_item : class_decl.module_items())
+      {
+        if(
+          class_item.id() == ID_verilog_constraint &&
+          class_item.get_bool(ID_extern) &&
+          defined.count(
+            {class_decl.base_name(), class_item.get(ID_base_name)}) == 0)
+        {
+          throw ebmc_errort{}
+              .with_location(class_item.source_location())
+              .with_exit_code(2)
+            << "extern constraint " << class_item.get(ID_base_name)
+            << " has no constraint block";
+        }
+      }
+    }
+  }
+}
+
 void verilog_elaborate_compilation_unit(
   const verilog_parse_treet &parse_tree,
   bool warn_implicit_nets,
@@ -64,6 +102,7 @@ void verilog_elaborate_compilation_unit(
   message_handlert &message_handler)
 {
   check_forward_typedefs(parse_tree);
+  check_extern_constraints(parse_tree);
 
   for(auto &item : parse_tree.items)
   {
