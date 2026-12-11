@@ -283,6 +283,7 @@ void verilog_scanner_init()
 "#=#"           { SYSTEM_VERILOG_OPERATOR(TOK_HASHEQUALHASH, "#=#"); }
 "<->"           { SYSTEM_VERILOG_OPERATOR(TOK_LESSMINUSGREATER, "<->"); }
 "->"            { SYSTEM_VERILOG_OPERATOR(TOK_MINUSGREATER, "->"); }
+"->>"           { SYSTEM_VERILOG_OPERATOR(TOK_MINUSGREATERGREATER, "->>"); }
 "'"             { SYSTEM_VERILOG_OPERATOR('\'', "'"); }
 "::"            { SYSTEM_VERILOG_OPERATOR(TOK_COLONCOLON, "::"); }
 ":="            { SYSTEM_VERILOG_OPERATOR(TOK_COLONEQUAL, ":="); }

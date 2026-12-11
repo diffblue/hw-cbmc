@@ -4208,6 +4208,15 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
 
     return std::move(expr);
   }
+  else if(expr.id() == ID_verilog_event_iff)
+  {
+    // 1800-2017 9.4.2.3 Conditional event controls
+    convert_expr(expr.lhs());
+    convert_expr(expr.rhs());
+    make_boolean(expr.rhs());
+    expr.type() = bool_typet{};
+    return std::move(expr);
+  }
   else if(expr.id() == ID_verilog_iff || expr.id() == ID_verilog_implies)
   {
     // 1800 2017 11.4.7 Logical operators

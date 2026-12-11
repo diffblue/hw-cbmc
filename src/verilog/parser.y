@@ -196,6 +196,7 @@ int yyverilogerror(const char *error)
 %token TOK_TILDECARET       "~^"
 %token TOK_CARETTILDE       "^~"
 %token TOK_MINUSGREATER     "->"
+%token TOK_MINUSGREATERGREATER "->>"
 
 /* Binary */
 %token TOK_ASTERIC          "*"
@@ -4765,6 +4766,12 @@ ored_event_expression:
         ;
 
 event_expression:
+          edge_event_expression
+        | edge_event_expression TOK_IFF expression
+                { init($$, ID_verilog_event_iff); mto($$, $1); mto($$, $3); }
+        ;
+
+edge_event_expression:
           expression
                 { $$=$1; }
         | TOK_POSEDGE expression
@@ -5482,6 +5489,12 @@ function_subroutine_call:
 
 event_trigger: TOK_MINUSGREATER hierarchical_event_identifier ';'
                 { init($$, ID_verilog_event_trigger); mto($$, $2); }
+          // Nonblocking event trigger, 1800-2017 15.5.1.
+          // The delay or event control is discarded.
+        | TOK_MINUSGREATERGREATER hierarchical_event_identifier ';'
+                { init($$, ID_verilog_event_trigger); mto($$, $2); }
+        | TOK_MINUSGREATERGREATER delay_or_event_control hierarchical_event_identifier ';'
+                { init($$, ID_verilog_event_trigger); mto($$, $3); }
         ;
 
 // System Verilog standard 1800-2017
@@ -5977,7 +5990,7 @@ specparam_identifier: non_type_identifier;
 function_identifier: hierarchical_identifier
         ;
 
-hierarchical_event_identifier: event_identifier;
+hierarchical_event_identifier: hierarchical_identifier;
 
 hierarchical_block_identifier: hierarchical_identifier;
 
