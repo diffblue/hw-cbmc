@@ -2947,7 +2947,7 @@ function_body_declaration:
                   push_scope(stack_expr($2).get(ID_base_name), ".", verilog_scopet::FUNCTION); }
           ';'
           tf_item_declaration_brace
-          function_statement_or_null_brace
+          function_statement_or_null_brace_opt
           TOK_ENDFUNCTION end_identifier_opt
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_function);
@@ -2969,7 +2969,7 @@ function_body_declaration:
                   push_scope(stack_expr($2).get(ID_base_name), ".", verilog_scopet::FUNCTION); }
           '(' tf_port_list_opt ')' ';'
           block_item_declaration_brace
-          function_statement_or_null_brace
+          function_statement_or_null_brace_opt
           TOK_ENDFUNCTION end_identifier_opt
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_function);
@@ -2997,7 +2997,7 @@ function_body_declaration:
                 { push_scope(stack_expr($3).get(ID_base_name), ".", verilog_scopet::FUNCTION); }
           ';'
           tf_item_declaration_brace
-          function_statement_or_null_brace
+          function_statement_or_null_brace_opt
           TOK_ENDFUNCTION end_identifier_opt
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_function);
@@ -3017,7 +3017,7 @@ function_body_declaration:
                 { push_scope(stack_expr($3).get(ID_base_name), ".", verilog_scopet::FUNCTION); }
           '(' tf_port_list_opt ')' ';'
           block_item_declaration_brace
-          function_statement_or_null_brace
+          function_statement_or_null_brace_opt
           TOK_ENDFUNCTION end_identifier_opt
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_function);
@@ -3070,7 +3070,7 @@ task_declaration:
                   push_scope(stack_expr($3).get(ID_base_name), ".", verilog_scopet::TASK); }
           ';'
           tf_item_declaration_brace
-          task_statement_or_null_brace
+          task_statement_or_null_brace_opt
           TOK_ENDTASK end_identifier_opt
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_task);
@@ -3090,7 +3090,7 @@ task_declaration:
                   push_scope(stack_expr($3).get(ID_base_name), ".", verilog_scopet::TASK); }
           '(' tf_port_list_opt ')' ';'
           tf_item_declaration_brace
-          task_statement_or_null_brace
+          task_statement_or_null_brace_opt
           TOK_ENDTASK end_identifier_opt
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_task);
@@ -3113,6 +3113,12 @@ task_statement_or_null_brace:
                 { init($$); mto($$, $1); }
         | task_statement_or_null_brace statement_or_null
                 { $$ = $1; mto($$, $2); }
+        ;
+
+task_statement_or_null_brace_opt:
+          /* Optional */
+                { init($$); }
+        | task_statement_or_null_brace
         ;
 
 task_prototype: TOK_TASK task_identifier tf_port_list_paren_opt

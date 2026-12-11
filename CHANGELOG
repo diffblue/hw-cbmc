@@ -27,6 +27,7 @@
 * SystemVerilog: elements of constant unpacked arrays in constant
   expressions
 * SystemVerilog: unpacked dimensions of task and function ports
+* SystemVerilog: functions and tasks with an empty body
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
