@@ -1,0 +1,14 @@
+KNOWNBUG
+reset6.sv
+--module top --bound 5 --reset top.counter
+^error: the reset condition depends on the state variable top\.counter; --reset expects a condition on inputs$
+^EXIT=1$
+^SIGNAL=0$
+--
+^\[top\.
+--
+--reset requires the reset condition in the initial state and its
+negation in every later state, which is meant to constrain inputs. A
+condition that depends on a state variable would constrain the state
+instead, and here leaves no path with more than two states. Such a
+condition is to be rejected.
