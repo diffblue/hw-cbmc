@@ -42,6 +42,8 @@
   statement
 * SystemVerilog: streaming concatenations wider than the assignment target
   are rejected
+* SystemVerilog: the slice size of a streaming concatenation given by a
+  type
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators
