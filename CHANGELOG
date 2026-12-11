@@ -18,6 +18,7 @@
 * SystemVerilog: the size and the x/z bits of the values of enum names are
   checked
 * SystemVerilog: forward typedefs
+* SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
