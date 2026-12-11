@@ -2270,6 +2270,14 @@ class_type:
         | class_identifier parameter_value_assignment
                 { $$ = $1;
                   addswap($$, ID_parameter_assignments, $2); }
+          // A class declared in a package (1800-2017 A.2.2.1)
+        | package_scope class_identifier %prec CLASS_TYPE_NO_PARAMS
+                { $$ = $2;
+                  pop_scope(); /* exit the package scope */ }
+        | package_scope class_identifier parameter_value_assignment
+                { $$ = $2;
+                  pop_scope(); /* exit the package scope */
+                  addswap($$, ID_parameter_assignments, $3); }
         ;
 
 parameter_value_assignment:

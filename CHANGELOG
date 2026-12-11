@@ -35,6 +35,7 @@
   rejected
 * SystemVerilog: overriding randomize(), rand_mode() or constraint_mode()
   is rejected
+* SystemVerilog: class types with package scope, e.g., in extends clauses
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
