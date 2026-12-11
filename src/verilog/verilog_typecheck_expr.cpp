@@ -1057,6 +1057,30 @@ exprt verilog_typecheck_exprt::convert_expr_rec(exprt expr)
   }
   else if(expr.id() == ID_verilog_assignment_pattern)
   {
+    // 1800-2017 10.9.1: the expressions in '{ n { ... } } are replicated
+    if(
+      expr.operands().size() == 1 &&
+      expr.operands().front().id() == ID_verilog_assignment_pattern_replication)
+    {
+      auto replication = std::move(expr.operands().front());
+      auto count =
+        convert_integer_constant_expression(replication.operands().front());
+
+      if(count < 1)
+      {
+        throw errort().with_location(replication.source_location())
+          << "the replication count of an assignment pattern must be positive";
+      }
+
+      exprt::operandst operands;
+
+      for(mp_integer i = 0; i < count; ++i)
+        for(std::size_t j = 1; j < replication.operands().size(); j++)
+          operands.push_back(replication.operands()[j]);
+
+      expr.operands() = std::move(operands);
+    }
+
     // multi-ary -- may become a struct or array, depending
     // on context.
     for(auto &op : expr.operands())

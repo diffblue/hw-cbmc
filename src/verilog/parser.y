@@ -4904,6 +4904,16 @@ assignment_pattern:
                 { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
         | '\'' '{' array_pattern_key_brace '}'
                 { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
+        | '\'' '{' expression '{' expression_brace '}' '}'
+                { // 1800-2017 10.9.1, replication of the expressions
+                  init($$, ID_verilog_assignment_pattern);
+                  exprt replication{ID_verilog_assignment_pattern_replication};
+                  replication.add_source_location() = stack_expr($3).source_location();
+                  replication.add_to_operands(std::move(stack_expr($3)));
+                  for(auto &op : stack_expr($5).operands())
+                    replication.add_to_operands(std::move(op));
+                  stack_expr($$).add_to_operands(std::move(replication));
+                }
         ;
 
 structure_pattern_key_and_expression:
