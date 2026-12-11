@@ -71,6 +71,8 @@
 * SystemVerilog: new in blocking assignments; abstract classes and
   interface classes cannot be instantiated
 * SystemVerilog: comparisons of class handles with null
+* SystemVerilog: assignments of class handles to variables of a base class
+  type
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators

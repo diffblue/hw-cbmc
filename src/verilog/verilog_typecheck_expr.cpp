@@ -487,6 +487,30 @@ void verilog_typecheck_exprt::assignment_conversion(
     }
   }
 
+  // 1800-2017 8.15, 8.26.5: a handle of a class can be assigned to a
+  // variable of a class type that it extends or implements
+  if(
+    lhs_type.id() == ID_verilog_class_type &&
+    rhs.type().id() == ID_verilog_class_type)
+  {
+    for(auto &base : rhs.type().find(ID_C_verilog_base_classes).get_sub())
+    {
+      if(base.id() == lhs_type.get(ID_identifier))
+      {
+        rhs = typecast_exprt{rhs, lhs_type};
+        return;
+      }
+    }
+
+    if(rhs.type().get(ID_identifier) != lhs_type.get(ID_identifier))
+    {
+      throw errort().with_location(rhs.source_location())
+        << "a handle of class " << rhs.type().get(ID_base_name)
+        << " cannot be assigned to a variable of class "
+        << lhs_type.get(ID_base_name);
+    }
+  }
+
   if(rhs.type().id() == ID_verilog_new)
   {
     if(lhs_type.id() == ID_verilog_class_type)

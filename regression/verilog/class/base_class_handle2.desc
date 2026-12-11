@@ -1,0 +1,8 @@
+CORE
+base_class_handle2.sv
+
+^file base_class_handle2\.sv line 12: a handle of class Base cannot be assigned to a variable of class Derived$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
