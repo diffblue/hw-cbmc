@@ -584,6 +584,7 @@ prove           { VL2SMV_VERILOG_KEYWORD(TOK_PROVE); }
 \'file          { continue; }
 \`line{WS}[^\n]*{NL} { line_directive(); continue; }
 \`default_nettype{WS}[^\n]*{NL} { /* ignore for now */ continue; }
+\`resetall      { return TOK_RESETALL; }
 \`{Word}        { preprocessor(); continue; }
 
                 /* Identifiers and numbers */

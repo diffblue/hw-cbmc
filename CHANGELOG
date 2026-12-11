@@ -9,6 +9,7 @@
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
   operand is no longer shown as >>
 * Verilog: the arguments of `timescale are checked
+* Verilog: `resetall within a design element is an error
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
