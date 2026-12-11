@@ -553,6 +553,7 @@ int yyverilogerror(const char *error)
 %token TOK_INTERFACE_IDENTIFIER
 %token TOK_NUMBER           // number, any base
 %token TOK_TIME_LITERAL     // number followed by time unit
+%token TOK_1STEP            "1step"
 %token TOK_QSTRING          // quoted string
 %token TOK_SYSIDENT         // system task or function enable
 %token TOK_SCANNER_ERROR
@@ -5338,6 +5339,7 @@ clocking_item_brace:
 
 clocking_item:
           TOK_DEFAULT default_skew ';'
+        | clocking_direction list_of_clocking_decl_assign ';'
         | attribute_instance_brace assertion_item_declaration
         ;
 
@@ -5369,9 +5371,13 @@ clocking_skew_opt:
         | clocking_skew
         ;
 
+// 1800-2017 14.4: the delay value 1step (A.2.2.3) is for skews only,
+// and is hence not a delay_value.
 clocking_skew:
           edge_identifier delay_control_opt
         | delay_control
+        | edge_identifier '#' TOK_1STEP
+        | '#' TOK_1STEP
         ;
 
 cycle_delay:
@@ -6037,7 +6043,15 @@ config_identifier: non_type_identifier;
 
 constraint_identifier: non_type_identifier;
 
-edge_identifier: identifier;
+// 1800-2017 A.7.4
+edge_identifier:
+          TOK_POSEDGE
+                { init($$, ID_posedge); }
+        | TOK_NEGEDGE
+                { init($$, ID_negedge); }
+        | TOK_EDGE
+                { init($$, ID_verilog_edge); }
+        ;
 
 formal_port_identifier: identifier;
 

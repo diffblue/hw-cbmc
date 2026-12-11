@@ -652,6 +652,12 @@ prove           { VL2SMV_VERILOG_KEYWORD(TOK_PROVE); }
 {Hexdecimal}    { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }
 {Number}        { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }
 {unbased_unsized} { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }
+"1step"         { // 1800-2017 14.4: the delay value of a clocking skew
+                  if(SCANNER.standard >= verilog_standardt::SV2005)
+                    return TOK_1STEP;
+                  else
+                    yyverilogerror("1step is a System Verilog keyword");
+                }
 {Time}		{ newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_TIME_LITERAL; }
 {Real}          { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }
 {RealExp}       { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }

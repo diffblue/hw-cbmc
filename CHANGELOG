@@ -20,6 +20,7 @@
 * SystemVerilog: set membership case statements, case (...) inside
 * SystemVerilog: the edge keyword in event controls
 * SystemVerilog: observed deferred immediate assertions, e.g., assert #0
+* SystemVerilog: clocking signals in clocking blocks, and 1step skews
 
 # EBMC 6.4
 
