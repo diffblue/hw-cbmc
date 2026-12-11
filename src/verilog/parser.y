@@ -3159,6 +3159,8 @@ tf_port_item:
                   addswap($$, ID_class, $2);
                   addswap($$, ID_type, $3);
                   stack_expr($4).id(ID_declarator);
+                  // the unpacked dimensions go onto the declarator
+                  addswap($4, ID_type, $5);
                   mto($$, $4);
                 }
         | attribute_instance_brace
@@ -3176,6 +3178,8 @@ tf_port_item:
                   addswap($$, ID_class, $2);
                   addswap($$, ID_type, $3);
                   stack_expr($4).id(ID_declarator);
+                  // the unpacked dimensions go onto the declarator
+                  addswap($4, ID_type, $5);
                   addswap($4, ID_value, $7);
                   mto($$, $4);
                 }
