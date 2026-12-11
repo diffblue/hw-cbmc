@@ -81,8 +81,13 @@ protected:
   smv_indext index;
   const std::string &module_identifier;
 
+  // names declared as variables, definitions or parameters in the module
+  // currently being converted
+  std::unordered_set<irep_idt, irep_id_hash> local_names;
+
   static void
   check_duplicate_module_names(const smv_parse_treet::module_listt &);
+  void check_enum_name_collisions() const;
   void check_type(typet &);
   smv_ranget convert_type(const typet &) const;
 
@@ -229,6 +234,35 @@ irep_idt merge_complex_identifier(const exprt &expr)
 
 /*******************************************************************\
 
+Function: declared_base_name
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: the name declared by a variable or definition, before or
+          after conversion
+
+\*******************************************************************/
+
+static irep_idt declared_base_name(const exprt &expr)
+{
+  if(expr.id() == ID_symbol)
+  {
+    const std::string &identifier =
+      id2string(to_symbol_expr(expr).identifier());
+    const std::string separator = "::var::";
+    auto pos = identifier.rfind(separator);
+    if(pos == std::string::npos)
+      return identifier;
+    return identifier.substr(pos + separator.size());
+  }
+
+  return merge_complex_identifier(expr);
+}
+
+/*******************************************************************\
+
 Function: smv_typecheckt::convert_ports
 
   Inputs:
@@ -352,6 +386,21 @@ void smv_typecheckt::instantiate(
     parameter_map.emplace(parameters[i], arguments[i]);
   }
 
+  // Names declared in the instantiated module shadow global enum
+  // constants with the same spelling.
+  std::unordered_set<irep_idt, irep_id_hash> instantiated_local_names;
+
+  for(const auto &parameter : parameters)
+    instantiated_local_names.insert(parameter);
+
+  for(const auto &element : instantiated_module.elements)
+  {
+    if(element.is_var() || element.is_ivar())
+      instantiated_local_names.insert(merge_complex_identifier(element.expr));
+    else if(element.is_define())
+      instantiated_local_names.insert(merge_complex_identifier(element.lhs()));
+  }
+
   // We add a prefix to all identifiers in the instantiated
   // module -- this prefix is called "context" in Sec. 2.3.16 in
   // the NuSMV 2.7 manual.
@@ -366,7 +415,8 @@ void smv_typecheckt::instantiate(
     // non-parameter, non-enum identifiers. This applies both to the
     // expression and to module-instance arguments, which are stored in
     // the type rather than as operands of the expression.
-    auto rename_identifiers = [&parameter_map, &context, this](exprt &expr)
+    auto rename_identifiers =
+      [&parameter_map, &context, &instantiated_local_names, this](exprt &expr)
     {
       if(expr.id() == ID_smv_identifier)
       {
@@ -377,9 +427,12 @@ void smv_typecheckt::instantiate(
           // It's a parameter
           expr = parameter_it->second;
         }
-        else if(index.enum_names.find(identifier) != index.enum_names.end())
+        else if(
+          instantiated_local_names.find(identifier) ==
+            instantiated_local_names.end() &&
+          index.enum_names.find(identifier) != index.enum_names.end())
         {
-          // It's an enum, leave as is
+          // It's a global enum constant, leave as is
         }
         else
         {
@@ -2477,8 +2530,11 @@ void smv_typecheckt::convert(exprt &expr)
     DATA_INVARIANT(
       identifier.find("::") == std::string::npos, "conversion is done once");
 
-    // enum or variable?
-    if(index.enum_names.find(identifier) == index.enum_names.end())
+    // A name declared as variable, definition or parameter in the module
+    // being converted takes precedence over a global enum constant.
+    if(
+      local_names.find(identifier) != local_names.end() ||
+      index.enum_names.find(identifier) == index.enum_names.end())
     {
       std::string id = module_identifier + "::var::" + identifier;
 
@@ -2815,6 +2871,59 @@ void smv_typecheckt::variable_checks(
       }
 
       enums.insert(base_name);
+    }
+  }
+}
+
+/*******************************************************************\
+
+Function: smv_typecheckt::check_enum_name_collisions
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: enum constants are global, but they must not capture
+          same-named variables or definitions in other modules
+
+\*******************************************************************/
+
+void smv_typecheckt::check_enum_name_collisions() const
+{
+  if(index.enum_names.empty())
+    return;
+
+  for(const auto &module : smv_parse_tree.module_list)
+  {
+    for(const auto &parameter : module.parameters)
+    {
+      if(index.enum_names.find(parameter) != index.enum_names.end())
+      {
+        throw errort{}.with_location(module.source_location)
+          << "identifier " << parameter << " already used as enum";
+      }
+    }
+
+    for(const auto &element : module.elements)
+    {
+      if(element.is_var() || element.is_ivar())
+      {
+        const irep_idt base_name = declared_base_name(element.expr);
+        if(index.enum_names.find(base_name) != index.enum_names.end())
+        {
+          throw errort{}.with_location(element.expr.source_location())
+            << "identifier " << base_name << " already used as enum";
+        }
+      }
+      else if(element.is_define())
+      {
+        const irep_idt base_name = declared_base_name(element.lhs());
+        if(index.enum_names.find(base_name) != index.enum_names.end())
+        {
+          throw errort{}.with_location(element.lhs().source_location())
+            << "identifier " << base_name << " already used as enum";
+        }
+      }
     }
   }
 }
@@ -3271,6 +3380,21 @@ void smv_typecheckt::convert(smv_parse_treet::modulet &smv_module)
 
   define_map.clear();
 
+  // Remember the names declared in this module. They take precedence over
+  // global enum constants when converting expressions.
+  local_names.clear();
+
+  for(const auto &parameter : smv_module.parameters)
+    local_names.insert(parameter);
+
+  for(const auto &element : smv_module.elements)
+  {
+    if(element.is_var() || element.is_ivar())
+      local_names.insert(merge_complex_identifier(element.expr));
+    else if(element.is_define())
+      local_names.insert(merge_complex_identifier(element.lhs()));
+  }
+
   // expand the module hierarchy
   flatten_hierarchy(smv_module);
 
@@ -3456,6 +3580,12 @@ void smv_typecheckt::typecheck()
   }
 
   convert(*it->second);
+
+  // Enum constants are global, but they must not capture same-named
+  // variables or definitions in other modules. This is done after
+  // convert(), which reports collisions with enums of instantiated
+  // modules first.
+  check_enum_name_collisions();
 }
 
 /*******************************************************************\

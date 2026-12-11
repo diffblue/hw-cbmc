@@ -1,0 +1,9 @@
+CORE
+module_with_enum4.smv
+--bound 1
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+The same enum constants may be declared in more than one module; this
+is legal. EXIT=10 means that there are no properties.
