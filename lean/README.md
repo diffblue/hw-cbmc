@@ -12,6 +12,7 @@ directory per proof:
 | [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
 | [`ic3`](ic3) | the IC3 engine (`--ic3`): `src/ic3/ic3_solver.cpp` |
 | [`smv_frontend`](smv_frontend) | the SMV front end: `src/smvlang`; an executable model with a formal semantics, tested against ebmc, and proofs about the range arithmetic |
+| [`completeness_threshold`](completeness_threshold) | the completeness threshold engine: `src/ebmc/completeness_threshold.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
 semantics of C++ here, and the step from the code to the Lean definitions is

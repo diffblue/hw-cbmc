@@ -1,0 +1,9 @@
+import CompletenessThreshold
+
+#print axioms CompletenessThreshold.covers_formula
+#print axioms CompletenessThreshold.ct_exact
+#print axioms CompletenessThreshold.ct_proved_sound
+#print axioms CompletenessThreshold.ctProves_of_maxCT
+#print axioms CompletenessThreshold.engine_sound
+#print axioms CompletenessThreshold.Sanity.counter_threshold_tight
+#print axioms CompletenessThreshold.Sanity.deadEnd_not_refutable
