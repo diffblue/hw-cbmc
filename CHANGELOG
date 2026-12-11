@@ -22,6 +22,8 @@
 * SystemVerilog: observed deferred immediate assertions, e.g., assert #0
 * SystemVerilog: clocking signals in clocking blocks, and 1step skews
 * SystemVerilog: sequence declarations that begin with a clocking event
+* SystemVerilog: nonblocking event triggers (->>) and conditional event
+  controls (iff)
 
 # EBMC 6.4
 

@@ -220,6 +220,7 @@ int yyverilogerror(const char *error)
 %token TOK_TILDECARET       "~^"
 %token TOK_CARETTILDE       "^~"
 %token TOK_MINUSGREATER     "->"
+%token TOK_MINUSGREATERGREATER "->>"
 
 /* Binary */
 %token TOK_ASTERIC          "*"
@@ -4838,6 +4839,12 @@ ored_event_expression:
         ;
 
 event_expression:
+          edge_event_expression
+        | edge_event_expression TOK_IFF expression
+                { init($$, ID_verilog_event_iff); mto($$, $1); mto($$, $3); }
+        ;
+
+edge_event_expression:
           expression
                 { $$=$1; }
         | TOK_POSEDGE expression
@@ -5335,9 +5342,12 @@ clocking_identifier_opt:
         | clocking_identifier
         ;
 
+// The clocking event is discarded where it is used. This is not sound
+// for a conditional clocking event, @(posedge clk iff en), which is
+// hence not accepted (1800-2017 9.4.2.3).
 clocking_event:
           '@' identifier
-        | '@' '(' event_expression ')'
+        | '@' '(' edge_event_expression ')'
         ;
 
 clocking_item_brace:
@@ -5492,8 +5502,8 @@ system_timing_check: timing_3 ';'
         ;
 
 timing_3:
-          timing_type '(' event_expression ','
-          event_expression ',' expression ',' variable_identifier ')'
+          timing_type '(' edge_event_expression ','
+          edge_event_expression ',' expression ',' variable_identifier ')'
         ;
 
 timing_type:
@@ -5669,6 +5679,13 @@ function_subroutine_call:
 
 event_trigger: TOK_MINUSGREATER hierarchical_event_identifier ';'
                 { init($$, ID_verilog_event_trigger); mto($$, $2); }
+          // Nonblocking event trigger, 1800-2017 15.5.1.
+          // The delay or event control is discarded, as it is for
+          // nonblocking assignments.
+        | TOK_MINUSGREATERGREATER hierarchical_event_identifier ';'
+                { init($$, ID_verilog_nonblocking_event_trigger); mto($$, $2); }
+        | TOK_MINUSGREATERGREATER delay_or_event_control hierarchical_event_identifier ';'
+                { init($$, ID_verilog_nonblocking_event_trigger); mto($$, $3); }
         ;
 
 // System Verilog standard 1800-2017
@@ -6185,7 +6202,7 @@ specparam_identifier: non_type_identifier;
 function_identifier: hierarchical_identifier
         ;
 
-hierarchical_event_identifier: event_identifier;
+hierarchical_event_identifier: hierarchical_identifier;
 
 hierarchical_block_identifier: hierarchical_identifier;
 

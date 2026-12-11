@@ -4342,6 +4342,12 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
     auto &event_guard = to_verilog_event_guard(*body);
     auto &guard = event_guard.guard();
 
+    for(auto &op : guard.operands())
+      if(op.id() == ID_verilog_event_iff)
+        throw errort().with_location(op.source_location())
+          << "conditional event controls are not supported by RTL "
+             "construction";
+
     // Any edge in the guard makes this a clocked process. The clock is
     // abstracted: a clocked process takes one step per transition of
     // the model, whatever the clock signal and the kind of edge. An
