@@ -11,6 +11,8 @@
   line and file of the macro use
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
+* TLA+: new front-end for a finite subset of TLA+ (.tla files with a TLC
+  .cfg), see doc/tla-subset.md
 
 # EBMC 6.3
 

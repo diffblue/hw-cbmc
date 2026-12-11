@@ -1,0 +1,10 @@
+CORE
+compose1.tla
+--bound 2
+^file compose1\.tla line 5 column 11: error: unsupported: action composition \\cdot$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Rejected as unsupported.

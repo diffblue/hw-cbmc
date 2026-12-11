@@ -1,0 +1,13 @@
+CORE
+counter1.tla
+--k-induction --bound 5
+^\[TypeOK\] invariant TypeOK: PROVED$
+^\[Small\] invariant Small: REFUTED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+x counts modulo N; TypeOK is inductive, Small is refuted by a path of length 5.

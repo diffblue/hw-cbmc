@@ -1,0 +1,11 @@
+CORE
+unchecked_typeok1.tla
+--k-induction --bound 6
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TypeOK is not a configured invariant, so it does not restrict x.

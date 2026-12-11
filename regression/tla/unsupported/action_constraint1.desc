@@ -1,0 +1,10 @@
+CORE
+action_constraint1.tla
+--bound 2
+^file action_constraint1\.cfg: error: unsupported: ACTION_CONSTRAINT$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Rejected as unsupported.

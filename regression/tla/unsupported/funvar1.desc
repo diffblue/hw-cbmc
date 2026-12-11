@@ -1,0 +1,10 @@
+CORE
+funvar1.tla
+--bound 2
+^file funvar1\.tla line 6 column 20: error: unsupported: variable x takes values of different types or shapes \(e\.g\., a model value and a tuple\), or sets without a finite universe; add a type invariant$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A function whose domain depends on the state is rejected.

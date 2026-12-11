@@ -1,0 +1,11 @@
+CORE
+overflow1.tla
+--bound 8 --tla-int-width 8
+^\[deadlock\] no deadlock: PROVED up to bound 8$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Integer overflow is an evaluation error; TLC has 32-bit integers, which is the default width.

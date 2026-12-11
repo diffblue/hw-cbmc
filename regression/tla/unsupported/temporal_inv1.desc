@@ -1,0 +1,10 @@
+CORE
+temporal_inv1.tla
+--bound 2
+^file temporal_inv1\.tla line 6 column 9: error: unsupported: temporal formula as INVARIANT Live$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Rejected as unsupported.
