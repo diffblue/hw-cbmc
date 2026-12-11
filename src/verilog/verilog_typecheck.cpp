@@ -17,6 +17,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/replace_symbol.h>
 #include <util/simplify_expr.h>
 #include <util/std_expr.h>
+#include <util/suffix.h>
 
 #include <ebmc/ebmc_error.h>
 
@@ -776,6 +777,51 @@ void verilog_typecheckt::convert_block(verilog_blockt &statement)
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::is_instance_constant_init
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 8.19: instance constants, i.e., const class
+          properties without initializer, are assigned a value in
+          the constructor of the class.
+
+\*******************************************************************/
+
+bool verilog_typecheckt::is_instance_constant_init(const symbolt &symbol) const
+{
+  if(function_or_task_name.empty())
+    return false;
+
+  const auto &name = id2string(symbol.name);
+  const auto &base_name = id2string(symbol.base_name);
+
+  if(
+    name.size() <= base_name.size() + 2 ||
+    name.compare(
+      name.size() - base_name.size(), std::string::npos, base_name) != 0)
+  {
+    return false;
+  }
+
+  // the scope of the class property
+  auto scope = name.substr(0, name.size() - base_name.size());
+
+  // the scope must be a class, and we must be in its constructor
+  if(!has_suffix(scope, "::"))
+    return false;
+
+  auto class_symbol =
+    ns.get_symbol_table().lookup(scope.substr(0, scope.size() - 2));
+
+  return class_symbol != nullptr &&
+         class_symbol->type.id() == ID_verilog_class_type &&
+         id2string(function_or_task_name) == scope + "new";
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::check_lhs
 
   Inputs:
@@ -819,7 +865,7 @@ void verilog_typecheckt::check_lhs(
     const symbolt &symbol=ns.lookup(to_symbol_expr(lhs));
 
     // check for 'const'
-    if(symbol.type.get_bool(ID_C_const))
+    if(symbol.type.get_bool(ID_C_const) && !is_instance_constant_init(symbol))
     {
       throw errort().with_location(lhs.source_location())
         << "assignment to const";

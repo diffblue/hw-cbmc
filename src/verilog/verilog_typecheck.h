@@ -115,6 +115,7 @@ protected:
   void elaborate_symbol_rec(irep_idt) override;
   static std::pair<typet, exprt>
   parameter_type_and_value(const typet &, exprt folded);
+  bool is_instance_constant_init(const symbolt &) const;
   void check_enum_name_value(
     const exprt &unconverted,
     const exprt &converted,
