@@ -3760,7 +3760,9 @@ exprt verilog_typecheck_exprt::convert_unary_expr(unary_exprt expr)
       expr.id(ID_not);
     }
   }
-  else if(expr.id() == ID_posedge || expr.id() == ID_negedge)
+  else if(
+    expr.id() == ID_posedge || expr.id() == ID_negedge ||
+    expr.id() == ID_verilog_edge)
   {
     convert_expr(expr.op());
 
@@ -4204,6 +4206,15 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
       expr.type() = bool_typet();
     }
 
+    return std::move(expr);
+  }
+  else if(expr.id() == ID_verilog_event_iff)
+  {
+    // 1800-2017 9.4.2.3 Conditional event controls
+    convert_expr(expr.lhs());
+    convert_expr(expr.rhs());
+    make_boolean(expr.rhs());
+    expr.type() = bool_typet{};
     return std::move(expr);
   }
   else if(expr.id() == ID_verilog_iff || expr.id() == ID_verilog_implies)

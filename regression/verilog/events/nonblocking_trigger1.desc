@@ -1,0 +1,8 @@
+CORE
+nonblocking_trigger1.sv
+--show-parse
+^EXIT=0$
+^SIGNAL=0$
+--
+^syntax error
+--

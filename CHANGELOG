@@ -11,6 +11,12 @@
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
+* SystemVerilog: the edge keyword in event controls
+* SystemVerilog: observed deferred immediate assertions, e.g., assert #0
+* SystemVerilog: clocking signals in clocking blocks
+* SystemVerilog: sequence declarations that begin with a clocking event
+* SystemVerilog: nonblocking event triggers (->>) and conditional event
+  controls (iff)
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame

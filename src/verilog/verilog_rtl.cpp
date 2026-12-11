@@ -4249,13 +4249,25 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
     auto &event_guard = to_verilog_event_guard(*body);
     auto &guard = event_guard.guard();
 
+    for(auto &op : guard.operands())
+      if(op.id() == ID_verilog_event_iff)
+        throw errort().with_location(op.source_location())
+          << "conditional event controls are not supported by RTL "
+             "construction";
+
     // any edge in the guard makes this a clocked process
-    if(guard.id() == ID_posedge || guard.id() == ID_negedge)
+    auto is_edge = [](const exprt &expr)
+    {
+      return expr.id() == ID_posedge || expr.id() == ID_negedge ||
+             expr.id() == ID_verilog_edge;
+    };
+
+    if(is_edge(guard))
       clocked = true;
     else
     {
       for(auto &op : guard.operands())
-        if(op.id() == ID_posedge || op.id() == ID_negedge)
+        if(is_edge(op))
           clocked = true;
     }
 

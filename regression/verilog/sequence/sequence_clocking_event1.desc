@@ -1,0 +1,8 @@
+CORE
+sequence_clocking_event1.sv
+--bound 3
+^\[main\.p1\] main\.seq: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

@@ -196,6 +196,7 @@ int yyverilogerror(const char *error)
 %token TOK_TILDECARET       "~^"
 %token TOK_CARETTILDE       "^~"
 %token TOK_MINUSGREATER     "->"
+%token TOK_MINUSGREATERGREATER "->>"
 
 /* Binary */
 %token TOK_ASTERIC          "*"
@@ -3483,7 +3484,7 @@ sequence_declaration:
                   push_scope(base_name, ".", verilog_scopet::SEQUENCE);
                 }
           sequence_port_list_opt ';'
-          sequence_expr semicolon_opt
+          sequence_declaration_expr semicolon_opt
           "endsequence" sequence_identifier_opt
                 { $$=$2;
                   stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
@@ -3491,6 +3492,14 @@ sequence_declaration:
                   mto($$, $7);
                   pop_scope();
                 }
+        ;
+
+// 1800-2017 16.7: the sequence may begin with a clocking event
+// (A.2.10). Like for properties, the clocking event is discarded.
+sequence_declaration_expr:
+          sequence_expr
+        | clocking_event sequence_expr
+                { $$ = $2; }
         ;
 
 sequence_port_list_opt:
@@ -4757,12 +4766,20 @@ ored_event_expression:
         ;
 
 event_expression:
+          edge_event_expression
+        | edge_event_expression TOK_IFF expression
+                { init($$, ID_verilog_event_iff); mto($$, $1); mto($$, $3); }
+        ;
+
+edge_event_expression:
           expression
                 { $$=$1; }
         | TOK_POSEDGE expression
                 { init($$, ID_posedge); mto($$, $2); }
         | TOK_NEGEDGE expression
                 { init($$, ID_negedge); mto($$, $2); }
+        | TOK_EDGE expression
+                { init($$, ID_verilog_edge); mto($$, $2); }
         ;
 
 jump_statement:
@@ -5078,16 +5095,32 @@ deferred_immediate_assertion_statement:
 deferred_immediate_assert_statement:
           TOK_ASSERT TOK_FINAL '(' expression ')' action_block
                 { init($$, ID_verilog_immediate_assert); mto($$, $4); mto($$, $6); }
+        | TOK_ASSERT '#' zero '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assert); mto($$, $5); mto($$, $7); }
         ;
 
 deferred_immediate_assume_statement:
           TOK_ASSUME TOK_FINAL '(' expression ')' action_block
                 { init($$, ID_verilog_immediate_assume); mto($$, $4); mto($$, $6); }
+        | TOK_ASSUME '#' zero '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assume); mto($$, $5); mto($$, $7); }
         ;
 
 deferred_immediate_cover_statement:
           TOK_COVER TOK_FINAL '(' expression ')' statement_or_null
                 { init($$, ID_verilog_immediate_cover); mto($$, $4); mto($$, $6); }
+        | TOK_COVER '#' zero '(' expression ')' statement_or_null
+                { init($$, ID_verilog_immediate_cover); mto($$, $5); mto($$, $7); }
+        ;
+
+// The '0' in #0 of observed deferred immediate assertions
+zero:     TOK_NUMBER
+                { if(stack_expr($1).id() != "0")
+                  {
+                    yyverilogerror("expected 0");
+                    YYABORT;
+                  }
+                }
         ;
 
 wait_statement: TOK_WAIT '(' expression ')' statement_or_null
@@ -5139,6 +5172,7 @@ clocking_item_brace:
 
 clocking_item:
           TOK_DEFAULT default_skew ';'
+        | clocking_direction list_of_clocking_decl_assign ';'
         | attribute_instance_brace assertion_item_declaration
         ;
 
@@ -5455,6 +5489,12 @@ function_subroutine_call:
 
 event_trigger: TOK_MINUSGREATER hierarchical_event_identifier ';'
                 { init($$, ID_verilog_event_trigger); mto($$, $2); }
+          // Nonblocking event trigger, 1800-2017 15.5.1.
+          // The delay or event control is discarded.
+        | TOK_MINUSGREATERGREATER hierarchical_event_identifier ';'
+                { init($$, ID_verilog_event_trigger); mto($$, $2); }
+        | TOK_MINUSGREATERGREATER delay_or_event_control hierarchical_event_identifier ';'
+                { init($$, ID_verilog_event_trigger); mto($$, $3); }
         ;
 
 // System Verilog standard 1800-2017
@@ -5816,7 +5856,15 @@ config_identifier: non_type_identifier;
 
 constraint_identifier: non_type_identifier;
 
-edge_identifier: identifier;
+// 1800-2017 A.7.4
+edge_identifier:
+          TOK_POSEDGE
+                { init($$, ID_posedge); }
+        | TOK_NEGEDGE
+                { init($$, ID_negedge); }
+        | TOK_EDGE
+                { init($$, ID_verilog_edge); }
+        ;
 
 formal_port_identifier: identifier;
 
@@ -5942,7 +5990,7 @@ specparam_identifier: non_type_identifier;
 function_identifier: hierarchical_identifier
         ;
 
-hierarchical_event_identifier: event_identifier;
+hierarchical_event_identifier: hierarchical_identifier;
 
 hierarchical_block_identifier: hierarchical_identifier;
 
