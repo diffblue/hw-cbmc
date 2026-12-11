@@ -19,6 +19,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 
 /*******************************************************************\
 
@@ -794,6 +795,78 @@ auto verilog_preprocessort::tokenize_stringified(const std::string &text)
   return result;
 }
 
+/// 1800-2017 22.7: the arguments of `timescale are
+/// time_unit / time_precision, each given as 1, 10 or 100 followed by
+/// one of s, ms, us, ns, ps or fs. The precision must not be coarser
+/// than the unit.
+void verilog_preprocessort::check_timescale(const std::string &arguments)
+{
+  // Leave arguments that use macros alone.
+  if(arguments.find('`') != std::string::npos)
+    return;
+
+  // strip a trailing comment
+  std::string args = arguments;
+  for(const char *comment : {"//", "/*"})
+  {
+    auto pos = args.find(comment);
+    if(pos != std::string::npos)
+      args.resize(pos);
+  }
+
+  // returns the exponent to base 10 of the given time value
+  auto parse_time = [](const std::string &src) -> std::optional<int>
+  {
+    std::size_t digits = 0;
+    while(digits < src.size() && isdigit(src[digits]))
+      digits++;
+
+    const std::string number = src.substr(0, digits);
+    const std::string unit = src.substr(digits);
+
+    int exponent;
+    if(number == "1")
+      exponent = 0;
+    else if(number == "10")
+      exponent = 1;
+    else if(number == "100")
+      exponent = 2;
+    else
+      return {};
+
+    if(unit == "s")
+      return exponent;
+    else if(unit == "ms")
+      return exponent - 3;
+    else if(unit == "us")
+      return exponent - 6;
+    else if(unit == "ns")
+      return exponent - 9;
+    else if(unit == "ps")
+      return exponent - 12;
+    else if(unit == "fs")
+      return exponent - 15;
+    else
+      return {};
+  };
+
+  auto slash = args.find('/');
+  if(slash == std::string::npos)
+    throw verilog_preprocessor_errort()
+      << "`timescale expects time unit and time precision";
+
+  auto unit = parse_time(args.substr(0, slash));
+  auto precision = parse_time(args.substr(slash + 1));
+
+  if(!unit.has_value() || !precision.has_value())
+    throw verilog_preprocessor_errort()
+      << "invalid `timescale argument `" << args << '\'';
+
+  if(precision.value() > unit.value())
+    throw verilog_preprocessor_errort()
+      << "the time precision of `timescale must not exceed the time unit";
+}
+
 /*******************************************************************\
 
 Function: verilog_preprocessort::directive
@@ -1151,8 +1224,20 @@ void verilog_preprocessort::directive()
   }
   else if(text=="timescale")
   {
-    // ignored
-    tokenizer().skip_until_eol();
+    // The time unit and precision are ignored, but checked.
+    std::string arguments;
+    while(true)
+    {
+      auto &token = tokenizer().peek();
+      if(token == '\n' || token.is_eof())
+        break;
+      if(!token.is_ws())
+        arguments += token.text;
+      tokenizer().next_token(); // eat
+    }
+
+    if(condition)
+      check_timescale(arguments);
   }
   else if(text=="celldefine")
   {
