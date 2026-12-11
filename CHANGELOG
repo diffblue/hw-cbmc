@@ -34,6 +34,7 @@
 * SystemVerilog: integer atom types, e.g., byte, as enum base types
 * SystemVerilog: the size and the x/z bits of the values of enum names are
   checked
+* SystemVerilog: forward typedefs
 
 # EBMC 6.4
 
