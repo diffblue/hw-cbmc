@@ -1,11 +1,11 @@
-KNOWNBUG
+CORE
 uwconst_nonconstant1.smv
 --bound 1
-^file .* line 9: uwconst argument must be constant$
+^file .* line 10: uwconst argument must be constant$
 ^EXIT=2$
 ^SIGNAL=0$
 --
 --
-The type checker uses PRECONDITION(binary_expr.lhs().is_constant())
+The type checker used PRECONDITION(binary_expr.lhs().is_constant())
 for swconst/uwconst, aborting on a non-constant argument instead of
 reporting an error.
