@@ -1680,7 +1680,7 @@ class_property_or_method:
         | class_member_qualifier class_property_or_method
                 { $$ = $2; }
         | TOK_PURE TOK_VIRTUAL class_item_qualifier_brace method_prototype ';'
-                { $$ = $4; }
+                { $$ = $4; stack_expr($$).set(ID_verilog_pure_virtual, true); }
         | TOK_EXTERN method_qualifier_brace method_prototype ';'
                 { $$ = $3; }
         | TOK_EXTERN method_qualifier_brace class_constructor_prototype

@@ -524,8 +524,22 @@ void verilog_typecheckt::convert_class(verilog_classt &class_decl)
     {
       auto &decl = to_verilog_decl(item);
 
+      // 1800-2017 8.21: pure virtual methods are only permitted in
+      // abstract classes
+      if(
+        decl.get_bool(ID_verilog_pure_virtual) &&
+        !class_decl.get_bool(ID_virtual) && !class_decl.get_bool(ID_interface))
+      {
+        throw errort().with_location(decl.source_location())
+          << "pure virtual method in a class that is not virtual";
+      }
+
       if(decl.get_class() == ID_function || decl.get_class() == ID_task)
-        convert_function_or_task(to_verilog_function_or_task_decl(item));
+      {
+        auto &tf_decl = to_verilog_function_or_task_decl(item);
+
+        convert_function_or_task(tf_decl);
+      }
       else
         convert_decl(decl);
     }

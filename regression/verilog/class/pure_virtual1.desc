@@ -1,0 +1,9 @@
+CORE
+pure_virtual1.sv
+
+^file .* line 2: error: pure virtual method in a class that is not virtual$
+^EXIT=6$
+^SIGNAL=0$
+--
+--
+1800-2017 8.21: pure virtual methods require an abstract class.

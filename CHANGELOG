@@ -57,6 +57,8 @@
 * SystemVerilog: selects applied to package-scoped identifiers
 * SystemVerilog: const class properties without initializer are assigned
   in the constructor
+* SystemVerilog: pure virtual methods outside of virtual classes are
+  rejected
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators
