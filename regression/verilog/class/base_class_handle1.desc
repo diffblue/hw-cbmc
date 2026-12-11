@@ -1,0 +1,8 @@
+CORE
+base_class_handle1.sv
+
+^EXIT=10$
+^SIGNAL=0$
+--
+^file .* line
+--
