@@ -13,6 +13,7 @@
   line and file of the macro use
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
+* vlsim: designs without modules are accepted
 
 # EBMC 6.3
 
