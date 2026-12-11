@@ -16,6 +16,7 @@ import Ltl2tgba.Proof.Sim
 import Ltl2tgba.Proof.SimPrune
 import Ltl2tgba.Proof.Acc
 import Ltl2tgba.Proof.ValRed
+import Ltl2tgba.Proof.XPush
 
 namespace Ltl2tgba
 
@@ -123,19 +124,36 @@ theorem expand_congr (L1 L2 : NSere → Bool) (ma : Bool) :
             exact ih _ (fun x hx => hxs x (List.mem_cons_of_mem _ hx))
       exact key r.pd _ hr
 
+/-- `fexpand` reads the liveness test only on the formula's queries. -/
+theorem fexpand_congr (tbl : List Nnf) (L1 L2 : NSere → Bool) (ma : Bool) (ctx : Bdd) :
+    ∀ g : Nnf, (∀ q, q ∈ queries g → L1 q = L2 q) →
+      fexpand tbl L1 ma ctx g = fexpand tbl L2 ma ctx g
+  | .tt, _ | .ff, _ | .lit _ _, _ | .next _, _ => rfl
+  | .and a b, h | .or a b, h | .U a b, h | .R a b, h => by
+      have ha := fexpand_congr tbl L1 L2 ma ctx a (fun q hq => h q (List.mem_append_left _ hq))
+      have hb := fexpand_congr tbl L1 L2 ma ctx b (fun q hq => h q (List.mem_append_right _ hq))
+      simp only [fexpand, ha, hb]
+  | .econcat m r f, h | .uconcat r f, h | .closure r, h | .nclosure m r, h => by
+      simp only [fexpand, expand_congr L1 L2 ma _ h]
+
 theorem succs_congr (L1 L2 : NSere → Bool) (Y : List Nnf)
     (h : ∀ g, g ∈ Y → ∀ q, q ∈ queries g → L1 q = L2 q) : succs L1 Y = succs L2 Y := by
-  have key : ∀ (l : List Nnf) (acc : List Choice) (ma : Bool), (∀ g, g ∈ l → ∀ q, q ∈ queries g →
-      L1 q = L2 q) → l.foldl (prodStep L1 ma) acc = l.foldl (prodStep L2 ma) acc := by
+  have key : ∀ (l : List Nnf) (acc : List IChoice) (tbl : List Nnf) (ma : Bool),
+      (∀ g, g ∈ l → ∀ q, q ∈ queries g → L1 q = L2 q) →
+      l.foldl (succStep tbl L1 ma) acc = l.foldl (succStep tbl L2 ma) acc := by
     intro l
     induction l with
-    | nil => intro _ _ _; rfl
+    | nil => intro _ _ _ _; rw [List.foldl_nil, List.foldl_nil]
     | cons g gs ih =>
-        intro acc ma hl
-        simp only [List.foldl_cons, prodStep]
-        rw [expand_congr L1 L2 ma g (hl g (List.mem_cons_self ..))]
-        exact ih _ ma (fun g' hg' => hl g' (List.mem_cons_of_mem _ hg'))
-  rw [succs_eq, succs_eq, key Y _ _ h]
+        intro acc tbl ma hl
+        rw [List.foldl_cons, List.foldl_cons]
+        have hs : succStep tbl L1 ma acc g = succStep tbl L2 ma acc g := by
+          unfold succStep
+          rw [fexpand_congr tbl L1 L2 ma _ g (hl g (List.mem_cons_self ..))]
+        rw [hs]
+        exact ih _ tbl ma (fun g' hg' => hl g' (List.mem_cons_of_mem _ hg'))
+  have hraw : succsRaw L1 Y = succsRaw L2 Y := key Y _ _ _ h
+  rw [succs_eq, succs_eq, hraw]
 
 /-! ## No marks in the translated formula -/
 
@@ -238,6 +256,144 @@ theorem noMark_toNnf (aps : List String) : ∀ (φ : LTL) (pos : Bool), NoMark (
          · rfl
          · exact ih _ g hg)
 
+/-! ## No marks after moving `X` outwards -/
+
+theorem noMark_and {a b : Nnf} (h : NoMark (.and a b)) : NoMark a ∧ NoMark b :=
+  ⟨fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_left _ hg)),
+   fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_right _ hg))⟩
+
+theorem noMark_or {a b : Nnf} (h : NoMark (.or a b)) : NoMark a ∧ NoMark b :=
+  ⟨fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_left _ hg)),
+   fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_right _ hg))⟩
+
+theorem noMark_U {a b : Nnf} (h : NoMark (.U a b)) : NoMark a ∧ NoMark b :=
+  ⟨fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_left _ hg)),
+   fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_right _ hg))⟩
+
+theorem noMark_R {a b : Nnf} (h : NoMark (.R a b)) : NoMark a ∧ NoMark b :=
+  ⟨fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_left _ hg)),
+   fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_right _ hg))⟩
+
+theorem noMark_next {a : Nnf} (h : NoMark (.next a)) : NoMark a :=
+  fun g hg => h g (List.mem_cons_of_mem _ hg)
+
+theorem noMark_ff : NoMark .ff := by intro g hg; simp [Nnf.subs] at hg; subst hg; rfl
+
+theorem noMark_unX {f g : Nnf} (h : Nnf.unX f = some g) (hf : NoMark f) : NoMark g := by
+  cases f <;> simp only [Nnf.unX, Option.some.injEq, reduceCtorEq] at h <;> subst h
+  · exact noMark_tt
+  · exact noMark_ff
+  · exact noMark_next hf
+
+theorem noMark_xAnd {a b : Nnf} (ha : NoMark a) (hb : NoMark b) : NoMark (Nnf.xAnd a b) := by
+  unfold Nnf.xAnd
+  split
+  · exact noMark_mkNext (noMark_mkAnd (noMark_next ha) (noMark_next hb))
+  · exact noMark_mkAnd ha hb
+
+theorem noMark_xOr {a b : Nnf} (ha : NoMark a) (hb : NoMark b) : NoMark (Nnf.xOr a b) := by
+  unfold Nnf.xOr
+  split
+  · exact noMark_mkNext (noMark_mkOr (noMark_next ha) (noMark_next hb))
+  · exact noMark_mkOr ha hb
+
+theorem noMark_xNext {a : Nnf} (ha : NoMark a) : NoMark (Nnf.xNext a) := by
+  unfold Nnf.xNext
+  split
+  · exact ha
+  · exact noMark_mkNext ha
+
+theorem noMark_untilX {a b : Nnf} (ha : NoMark a) (hb : NoMark b) :
+    NoMark (Nnf.untilX a b) := by
+  unfold Nnf.untilX
+  split
+  · split
+    · rename_i hxa hxb
+      exact noMark_mkNext (noMark_mkUntil (noMark_unX hxa ha) (noMark_unX hxb hb))
+    · split
+      · split
+        · exact noMark_mkNext (noMark_mkUntil ha (noMark_next hb))
+        · exact noMark_mkUntil ha hb
+      · exact noMark_mkUntil ha hb
+  · exact noMark_mkUntil ha hb
+
+theorem noMark_releaseX {a b : Nnf} (ha : NoMark a) (hb : NoMark b) :
+    NoMark (Nnf.releaseX a b) := by
+  unfold Nnf.releaseX
+  split
+  · split
+    · rename_i hxa hxb
+      exact noMark_mkNext (noMark_mkRelease (noMark_unX hxa ha) (noMark_unX hxb hb))
+    · split
+      · split
+        · exact noMark_mkNext (noMark_mkRelease ha (noMark_next hb))
+        · exact noMark_mkRelease ha hb
+      · exact noMark_mkRelease ha hb
+  · exact noMark_mkRelease ha hb
+
+theorem noMark_xUntil {a b : Nnf} (ha : NoMark a) (hb : NoMark b) :
+    NoMark (Nnf.xUntil a b) := by
+  unfold Nnf.xUntil
+  split
+  · exact hb
+  · split
+    · exact noMark_mkUntil noMark_tt (noMark_U hb).2
+    · split
+      · exact noMark_mkAnd (noMark_and hb).1 (noMark_and hb).2
+      · exact noMark_untilX ha hb
+    · exact noMark_untilX ha hb
+
+theorem noMark_xRelease {a b : Nnf} (ha : NoMark a) (hb : NoMark b) :
+    NoMark (Nnf.xRelease a b) := by
+  unfold Nnf.xRelease
+  split
+  · exact hb
+  · split
+    · exact noMark_mkRelease noMark_ff (noMark_R hb).2
+    · split
+      · exact noMark_mkOr (noMark_or hb).1 (noMark_or hb).2
+      · exact noMark_releaseX ha hb
+    · exact noMark_releaseX ha hb
+
+theorem noMark_pass : ∀ f : Nnf, NoMark f → NoMark (Nnf.pass f) := by
+  intro f
+  induction f with
+  | tt | ff | lit _ _ | closure _ | nclosure _ _ => intro h; exact h
+  | and a b iha ihb =>
+      intro h; exact noMark_xAnd (iha (noMark_and h).1) (ihb (noMark_and h).2)
+  | or a b iha ihb =>
+      intro h; exact noMark_xOr (iha (noMark_or h).1) (ihb (noMark_or h).2)
+  | next a ih => intro h; exact noMark_xNext (ih (noMark_next h))
+  | U a b iha ihb =>
+      intro h; exact noMark_xUntil (iha (noMark_U h).1) (ihb (noMark_U h).2)
+  | R a b iha ihb =>
+      intro h; exact noMark_xRelease (iha (noMark_R h).1) (ihb (noMark_R h).2)
+  | econcat m r f ih =>
+      intro h g hg
+      simp only [Nnf.pass, Nnf.subs, List.mem_cons] at hg
+      rcases hg with rfl | hg
+      · cases m
+        · rfl
+        · exact absurd (h _ (List.mem_cons_self ..)) (by simp [Nnf.isMarked])
+      · exact ih (fun g hg => h g (List.mem_cons_of_mem _ hg)) g hg
+  | uconcat r f ih =>
+      intro h g hg
+      simp only [Nnf.pass, Nnf.subs, List.mem_cons] at hg
+      rcases hg with rfl | hg
+      · rfl
+      · exact ih (fun g hg => h g (List.mem_cons_of_mem _ hg)) g hg
+
+theorem noMark_passIter : ∀ (n : Nat) (f : Nnf), NoMark f → NoMark (Nnf.passIter n f)
+  | 0, _, h => h
+  | n + 1, f, h => by
+      simp only [Nnf.passIter]
+      split
+      · exact h
+      · exact noMark_passIter n _ (noMark_pass f h)
+
+theorem noMark_xpush {f : Nnf} (h : NoMark f) : NoMark (xpush f) :=
+  noMark_passIter xpushFuel f h
+
 /-! ## The tableau stage -/
 
 theorem tableau_stage (ψ : Nnf) (hψ : NoMark ψ) (sts : Array (List Nnf)) (A : GAut)
@@ -280,8 +436,8 @@ theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ
   simp only at h
   generalize hφ' : o.input φ = φ' at h
   generalize haps : collectAps [] φ' = aps at h
-  have hψm := noMark_toNnf aps φ' true
-  generalize hψ : toNnf aps true φ' = ψ at h hψm
+  have hψm := noMark_xpush (noMark_toNnf aps φ' true)
+  generalize hψ : xpush (toNnf aps true φ') = ψ at h hψm
   obtain ⟨⟨sts, A0⟩, h0, hr1⟩ := except_bind_ok h
   simp only at hr1
   obtain ⟨A0', hcl, h⟩ := except_bind_ok hr1
@@ -391,7 +547,7 @@ theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ
   have hocc : ∀ p, LTL.Occurs p φ' → p ∈ aps := fun p hp => haps ▸ collectAps_complete [] φ' p hp
   refine ⟨toAut_wf aps A4 st4.1.wf, fun w => ?_, fun hb => st4.2.2.1 hb,
     fun hs => st4.2.1 hs, fun hc => toAut_complete aps A4 (st4.2.2.2 hc)⟩
-  rw [toAut_accepts, st4.1.lang, ← hψ, toNnf_correct aps w φ' hocc, ← hφ']
+  rw [toAut_accepts, st4.1.lang, ← hψ, xpush_sat, toNnf_correct aps w φ' hocc, ← hφ']
   simp [polSat, Models]
 
 end Ltl2tgba

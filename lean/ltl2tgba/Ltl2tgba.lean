@@ -15,6 +15,7 @@ import Ltl2tgba.Impl.Sere
 import Ltl2tgba.Impl.Nnf
 import Ltl2tgba.Impl.Bdd
 import Ltl2tgba.Impl.Tableau
+import Ltl2tgba.Impl.Succs
 import Ltl2tgba.Impl.Explore
 import Ltl2tgba.Impl.Post
 import Ltl2tgba.Impl.Prune
@@ -25,6 +26,7 @@ import Ltl2tgba.Impl.Acc
 import Ltl2tgba.Impl.Cert
 import Ltl2tgba.Impl.DelayCert
 import Ltl2tgba.Impl.ValRed
+import Ltl2tgba.Impl.XPush
 import Ltl2tgba.Impl.Pipeline
 -- Front end: scanner, parser, printers, command line (trusted, tested)
 import Ltl2tgba.Front.Lexer
@@ -37,6 +39,7 @@ import Ltl2tgba.Proof.Sere
 import Ltl2tgba.Proof.Nnf
 import Ltl2tgba.Proof.Semantics
 import Ltl2tgba.Proof.Tableau
+import Ltl2tgba.Proof.Succs
 import Ltl2tgba.Proof.TableauSound
 import Ltl2tgba.Proof.TableauComplete
 import Ltl2tgba.Proof.Explore
@@ -51,4 +54,5 @@ import Ltl2tgba.Proof.Acc
 import Ltl2tgba.Proof.Cert
 import Ltl2tgba.Proof.DelayCert
 import Ltl2tgba.Proof.ValRed
+import Ltl2tgba.Proof.XPush
 import Ltl2tgba.Proof.Pipeline

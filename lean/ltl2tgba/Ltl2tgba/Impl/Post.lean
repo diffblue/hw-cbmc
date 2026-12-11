@@ -17,7 +17,7 @@ Module: Implementation — the automaton constructions
   `tt`.
 -/
 
-import Ltl2tgba.Impl.Tableau
+import Ltl2tgba.Impl.Succs
 import Ltl2tgba.Impl.Explore
 import Ltl2tgba.Spec.Omega
 

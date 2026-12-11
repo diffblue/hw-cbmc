@@ -32,9 +32,12 @@ Next-state lists are put in a canonical order, conjunctions are split, and
 an obligation that another obligation of the same state imposes anyway
 is dropped (e.g. `F a` next to `G F a`, see `Nnf.nowParts`).  Choices with
 the same next state and the same postponed untils are merged by `or`-ing
-their labels, both for the successors of a state and already when the
-two sides of a disjunction are expanded (which avoids enumerating the
-disjunctive normal form of Boolean subformulas).
+their labels when the two sides of a disjunction are expanded (which
+avoids enumerating the disjunctive normal form of Boolean subformulas).
+
+`expand` is the specification of the step.  The successors of a state are
+computed by `succs` in `Impl/Succs.lean`, which avoids multiplying out the
+choice lists.
 -/
 
 import Ltl2tgba.Impl.Nnf
@@ -197,12 +200,6 @@ def hasSereEv (ψ : Nnf) : Bool := (Nnf.subs ψ).any Nnf.isSereEv
 /-- Whether a state has a marked formula. -/
 def hasMarked (Y : List Nnf) : Bool :=
   Y.any fun g => (Nnf.subs g).any Nnf.isMarked
-
-/-- The successors of a state. -/
-def succs (live : NSere → Bool) (Y : List Nnf) : List Choice :=
-  let ma := !(hasMarked Y)
-  let raw := Y.foldl (fun acc ψ => product acc (expand live ma ψ)) [⟨.tt, [], []⟩]
-  mergeChoices (raw.map fun c => ⟨c.label, reduceState c.next, canon c.pending⟩)
 
 /-- The untils among the subformulas of `φ`: one acceptance set each. -/
 def untilsOf (φ : Nnf) : List Nnf :=

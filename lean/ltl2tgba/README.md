@@ -81,11 +81,19 @@ without Spot's normalisation.
 
 ## Translation
 
-Formula → negation normal form (`Impl/Nnf.lean`) → tableau
+Formula → negation normal form (`Impl/Nnf.lean`) → `X` moved outwards
+(`Impl/XPush.lean`: `X a U X b = X (a U b)` and the like for `&`, `|`,
+`R`, `F`, `G`, and `X q = q`, `a U e = e`, `a R u = u`, `q U X f = X (q U f)`
+for eventual `e`, universal `u` and suspendable `q`, plus `F (a U b) = F b`,
+`G (a R b) = G b`, `e M b = e & b`, `u W b = u | b`) → tableau
 (`Impl/Tableau.lean`, Couvreur's construction with one acceptance set per
 until; a state is a set of obligations; SEREs are unrolled with partial
 derivatives, `Impl/Sere.lean`, and `{r}<>-> f` and `!{r}` use a
-breakpoint construction with one more acceptance set) → breadth-first exploration
+breakpoint construction with one more acceptance set; the successors of a
+state are computed by `Impl/Succs.lean` without multiplying out the choice
+lists, by subsumption of choices that need more obligations and by
+dropping choices that contradict the obligations already multiplied) →
+breadth-first exploration
 (`Impl/Explore.lean`) → merging of parallel edges → reductions → optional
 degeneralization to one set (`Impl/Post.lean`) → reductions again →
 optional state-based acceptance and completion (`Impl/Post.lean`) → HOA labels (`Impl/Bdd.lean` labels printed as

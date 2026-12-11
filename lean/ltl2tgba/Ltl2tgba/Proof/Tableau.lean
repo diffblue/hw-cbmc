@@ -489,29 +489,6 @@ theorem prod_complete (L : NSere → Bool) (ma : Bool) (v : Nat → Bool) (Good 
       exact ⟨r.conj ch, conj_mem_product hr hch hv hcv,
         by rw [conj_eval, hv, hcv]; rfl, hconj r ch hg hcg⟩
 
-/-- The normalisation that `succs` applies to each raw choice. -/
-def normChoice (c : Choice) : Choice := ⟨c.label, reduceState c.next, canon c.pending⟩
-
-theorem succs_eq (L : NSere → Bool) (Y : List Nnf) :
-    succs L Y = mergeChoices
-      ((Y.foldl (prodStep L (!hasMarked Y)) [⟨.tt, [], []⟩]).map normChoice) := rfl
-
-/-- Soundness of `succs`: a successor taken on letter `v` makes, for each
-obligation, a choice whose label holds, whose next obligations the
-successor covers, and whose postponed untils it postpones. -/
-theorem succs_sound (L : NSere → Bool) (Y : List Nnf) (c : Choice) (v : Nat → Bool)
-    (hc : c ∈ succs L Y) (hv : c.label.eval v = true) :
-    ∀ ψ, ψ ∈ Y → ∃ ch, ch ∈ expand L (!hasMarked Y) ψ ∧ ch.label.eval v = true ∧
-      (∀ h, h ∈ ch.next → Cov c.next h) ∧ (∀ u, u ∈ ch.pending → u ∈ c.pending) := by
-  rw [succs_eq] at hc
-  obtain ⟨r', hr', hn, hp, hrv⟩ := mergeChoices_sound v _ c hc hv
-  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hr'
-  intro ψ hψ
-  obtain ⟨ch, hch, hcv, hcn, hcp⟩ := prod_sound L (!hasMarked Y) v Y _ [] (fun _ _ _ _ h => absurd h List.not_mem_nil) r hr hrv ψ (Or.inr hψ)
-  refine ⟨ch, hch, hcv, fun h hh => ?_, fun u hu => ?_⟩
-  · rw [← hn]; exact reduceState_cov _ h (hcn h hh)
-  · rw [← hp]; exact (mem_canon u _).mpr (hcp u hu)
-
 /-! ## Acceptance marks -/
 
 theorem mem_marksOf (accs pending : List Nnf) (j : Nat) :

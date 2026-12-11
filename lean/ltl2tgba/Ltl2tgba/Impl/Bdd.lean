@@ -64,6 +64,17 @@ def or : Bdd → Bdd → Bdd
       else if v < v' then mk v (or l (.node v' l' h')) (or h (.node v' l' h'))
       else mk v' (or (.node v l h) l') (or (.node v l h) h')
 
+/-- `a` and not `b`, without building the negation of `b`. -/
+def andNot : Bdd → Bdd → Bdd
+  | .ff, _ => .ff
+  | _, .tt => .ff
+  | a, .ff => a
+  | .tt, b => b.not
+  | .node v l h, .node v' l' h' =>
+      if v = v' then mk v (andNot l l') (andNot h h')
+      else if v < v' then mk v (andNot l (.node v' l' h')) (andNot h (.node v' l' h'))
+      else mk v' (andNot (.node v l h) l') (andNot (.node v l h) h')
+
 /-- The paths to `tt`, each as a list of (proposition, value) tests.  The
 label is the disjunction of these cubes. -/
 def cubes : Bdd → List (List (Nat × Bool))

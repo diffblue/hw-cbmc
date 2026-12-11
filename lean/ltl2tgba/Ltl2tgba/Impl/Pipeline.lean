@@ -1,9 +1,9 @@
 /-
 Module: Implementation — the translation pipeline
 
-Formula → NNF → tableau → merged parallel edges → useless states removed →
-merged (bi)similar states → acceptance cleanup → edges pruned by
-simulation → validated merging → (Büchi) → the same reductions →
+Formula → NNF → `X` moved outwards → tableau → merged parallel edges →
+useless states removed → merged (bi)similar states → acceptance cleanup →
+edges pruned by simulation → validated merging → (Büchi) → the same reductions →
 (state-based, validated merging) → (complete) →
 HOA automaton.  `Proof/Pipeline.lean` proves that every
 result fulfils the Spot contract of `SpotContract/Options.lean`.
@@ -16,6 +16,7 @@ import Ltl2tgba.Impl.Sim
 import Ltl2tgba.Impl.SimPrune
 import Ltl2tgba.Impl.Acc
 import Ltl2tgba.Impl.ValRed
+import Ltl2tgba.Impl.XPush
 import Ltl2tgba.SpotContract.Options
 
 namespace Ltl2tgba
@@ -56,7 +57,7 @@ def checkLive (sts : Array (List Nnf)) (A : GAut) : Except String GAut :=
 def translate (o : Options) (φ : LTL) : Except String Aut := do
   let φ' := o.input φ
   let aps := collectAps [] φ'
-  let ψ := toNnf aps true φ'
+  let ψ := xpush (toNnf aps true φ')
   let (sts, A0) ← explore (tableauSAut liveExec ψ (untilsOf ψ) (hasSereEv ψ)) stateLimit false
   let A0 ← checkLive sts A0
   let A1 ← prune (mergeParallel A0) stateLimit

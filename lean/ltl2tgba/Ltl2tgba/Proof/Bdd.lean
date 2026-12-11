@@ -35,6 +35,10 @@ theorem eval_or (f : Nat → Bool) (a b : Bdd) :
     (a.or b).eval f = (a.eval f || b.eval f) := by
   fun_induction Bdd.or a b <;> simp_all [eval, eval_mk] <;> (try split <;> simp_all)
 
+theorem eval_andNot (f : Nat → Bool) (a b : Bdd) :
+    (a.andNot b).eval f = (a.eval f && !(b.eval f)) := by
+  fun_induction Bdd.andNot a b <;> simp_all [eval, eval_mk, eval_not] <;> (try split <;> simp_all)
+
 /-- A label holds exactly when one of its cubes does. -/
 theorem eval_iff_cubes (f : Nat → Bool) :
     ∀ a : Bdd, a.eval f = true ↔ ∃ c, c ∈ a.cubes ∧ ∀ x, x ∈ c → f x.1 = x.2

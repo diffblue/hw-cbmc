@@ -19,7 +19,7 @@ formulas, a formula with a valid choice holds:
   obligation is still present at `t2`, which has none.
 -/
 
-import Ltl2tgba.Proof.Tableau
+import Ltl2tgba.Proof.Succs
 import Ltl2tgba.Proof.Sere
 
 namespace Ltl2tgba

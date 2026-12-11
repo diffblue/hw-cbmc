@@ -141,6 +141,12 @@ theorem goodChoice_same (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (c d :
   rw [hn, hp]
   exact h
 
+/-- `GoodChoice` holds of a choice that needs fewer obligations. -/
+theorem goodChoice_mono (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (c d : Choice)
+    (hl : Le c d) (h : GoodChoice w i ma Y0 d) : GoodChoice w i ma Y0 c :=
+  ⟨fun x hx => h.1 x (hl.1 x hx), fun u hu => h.2.1 u (hl.2 u hu),
+    fun x hx => h.2.2.1 x (hl.1 x hx), fun hma x hx hm => h.2.2.2 hma x (hl.1 x hx) hm⟩
+
 theorem goodChoice_conj (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (c1 c2 : Choice)
     (h1 : GoodChoice w i ma Y0 c1) (h2 : GoodChoice w i ma Y0 c2) :
     GoodChoice w i ma Y0 (c1.conj c2) := by
@@ -502,12 +508,15 @@ theorem succs_complete (L : NSere → Bool) (hL : ∀ r, L r = true ↔ Live r) 
     (Y : List Nnf) (hY : ∀ ψ, ψ ∈ Y → Nnf.Sat w i ψ) (hc : ∀ ψ, ψ ∈ Y → Clean ψ) :
     ∃ c, c ∈ succs L Y ∧ c.label.eval (w i) = true ∧ SuccGood w i Y c := by
   let ma := !hasMarked Y
-  obtain ⟨r, hr, hv, hg⟩ := prod_complete L ma (w i) (GoodChoice w i ma Y)
-    (goodChoice_conj w i ma Y) Y [⟨.tt, [], []⟩]
-    ⟨_, List.mem_singleton.mpr rfl, rfl, goodChoice_unit ..⟩
+  let tbl := Y.flatMap cands
+  obtain ⟨r0, hr0, hv, hg⟩ := succFold_complete tbl L ma (w i) (GoodChoice w i ma Y)
+    (goodChoice_conj w i ma Y) (goodChoice_mono w i ma Y) Y _
+    ⟨_, List.mem_singleton.mpr rfl, rfl, goodChoice_mono w i ma Y _ ⟨.tt, [], []⟩
+      (single_le tbl .tt _) (goodChoice_unit ..)⟩
     (fun ψ hψ => expand_complete hL Y ma ψ i (hc ψ hψ) (fun _ => hψ) (hY ψ hψ))
-  have hr' : normChoice r ∈ (Y.foldl (prodStep L ma) [⟨.tt, [], []⟩]).map normChoice :=
-    List.mem_map_of_mem hr
+  let r := r0.toChoice tbl
+  have hr' : normChoice r ∈ ((succsRaw L Y).map (IChoice.toChoice tbl)).map normChoice :=
+    List.mem_map_of_mem (List.mem_map_of_mem hr0)
   obtain ⟨c, hc', hn, hp, hcv⟩ := merge_complete (w i) _ [] _ (Or.inr hr') hv
   refine ⟨c, by rw [succs_eq, mergeChoices_eq]; exact hc', hcv, fun h hh => ?_, fun u hu => ?_,
     fun hm h hh hmh => ?_⟩
