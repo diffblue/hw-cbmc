@@ -28,6 +28,9 @@
 * SystemVerilog: generate blocks named by a label before begin
 * Verilog: the arguments of `timescale are checked
 * Verilog: `resetall within a design element is an error
+* Verilog: compiler directives cannot be redefined as macros, macro text
+  cannot be split across string literals, and `pragma requires a pragma
+  name
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: for loops with several steps, and declarations of several
   variables of the same type in the initialization of a for loop

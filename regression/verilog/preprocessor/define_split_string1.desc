@@ -1,0 +1,7 @@
+CORE
+define_split_string1.sv
+--preprocess
+^file define_split_string1\.sv line 1: macro text shall not be split across string literals$
+^EXIT=1$
+^SIGNAL=0$
+--
