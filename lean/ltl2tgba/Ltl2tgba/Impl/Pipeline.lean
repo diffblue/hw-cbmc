@@ -3,7 +3,8 @@ Module: Implementation — the translation pipeline
 
 Formula → NNF → tableau → merged parallel edges → useless states removed →
 merged (bi)similar states → acceptance cleanup → edges pruned by
-simulation → (Büchi) → the same reductions → (state-based) → (complete) →
+simulation → validated merging → (Büchi) → the same reductions →
+(state-based, validated merging) → (complete) →
 HOA automaton.  `Proof/Pipeline.lean` proves that every
 result fulfils the Spot contract of `SpotContract/Options.lean`.
 -/
@@ -14,6 +15,7 @@ import Ltl2tgba.Impl.Bisim
 import Ltl2tgba.Impl.Sim
 import Ltl2tgba.Impl.SimPrune
 import Ltl2tgba.Impl.Acc
+import Ltl2tgba.Impl.ValRed
 import Ltl2tgba.SpotContract.Options
 
 namespace Ltl2tgba
@@ -28,6 +30,11 @@ def buchiStage (o : Options) (A : GAut) : Except String GAut :=
 /-- State-based acceptance when requested. -/
 def stateBasedStage (o : Options) (A : GAut) : Except String GAut :=
   if o.stateBased then toStateBased A stateLimit else .ok A
+
+/-- The validated reduction again after the switch to state-based
+acceptance, where delayed simulation finds more. -/
+def valRedStage (o : Options) (A : GAut) : GAut :=
+  if o.stateBased then valRed A else A
 
 /-- Completion when requested. -/
 def completeStage (o : Options) (A : GAut) : GAut :=
@@ -58,6 +65,7 @@ def translate (o : Options) (φ : LTL) : Except String Aut := do
   let A1 ← bisim (cleanAcc A1) stateLimit
   let A1 ← prune (simPrune A1) stateLimit
   let A1 ← simReduce A1 stateLimit
+  let A1 := valRed A1
   let A2 ← buchiStage o A1
   let A2 ← prune A2 stateLimit
   let A2 ← bisim A2 stateLimit
@@ -65,7 +73,9 @@ def translate (o : Options) (φ : LTL) : Except String Aut := do
   let A2 ← bisim (cleanAcc A2) stateLimit
   let A2 ← prune (simPrune A2) stateLimit
   let A2 ← simReduce A2 stateLimit
+  let A2 := valRed A2
   let A3 ← stateBasedStage o A2
+  let A3 := valRedStage o A3
   return toAut aps (completeStage o A3)
 
 end Ltl2tgba

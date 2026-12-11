@@ -22,6 +22,9 @@ import Ltl2tgba.Impl.Bisim
 import Ltl2tgba.Impl.Sim
 import Ltl2tgba.Impl.SimPrune
 import Ltl2tgba.Impl.Acc
+import Ltl2tgba.Impl.Cert
+import Ltl2tgba.Impl.DelayCert
+import Ltl2tgba.Impl.ValRed
 import Ltl2tgba.Impl.Pipeline
 -- Front end: scanner, parser, printers, command line (trusted, tested)
 import Ltl2tgba.Front.Lexer
@@ -45,4 +48,7 @@ import Ltl2tgba.Proof.Bisim
 import Ltl2tgba.Proof.Sim
 import Ltl2tgba.Proof.SimPrune
 import Ltl2tgba.Proof.Acc
+import Ltl2tgba.Proof.Cert
+import Ltl2tgba.Proof.DelayCert
+import Ltl2tgba.Proof.ValRed
 import Ltl2tgba.Proof.Pipeline

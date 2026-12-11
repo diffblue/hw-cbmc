@@ -15,6 +15,7 @@ import Ltl2tgba.Proof.Bisim
 import Ltl2tgba.Proof.Sim
 import Ltl2tgba.Proof.SimPrune
 import Ltl2tgba.Proof.Acc
+import Ltl2tgba.Proof.ValRed
 
 namespace Ltl2tgba
 
@@ -309,12 +310,13 @@ theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ
   obtain ⟨f1l, f1w, _, f1b⟩ := prune_spec _ stateLimit A1e e1w h1e
   obtain ⟨A1, h1f, h⟩ := except_bind_ok h
   obtain ⟨g1l, g1w, _, g1b⟩ := simReduce_spec _ stateLimit A1 f1w h1f
-  have s1 : Stage A1 (fun w => Nnf.Sat w 0 ψ) :=
-    ⟨fun w => (g1l w).trans ((f1l w).trans ((e1l w).trans ((d1l w).trans ((a1l w).trans
-      ((c1l w).trans ((b1l w).trans ((p1l w).trans (s1m.lang w)))))))), g1w⟩
-  have sb1 : A1.stateBased = false :=
-    g1b.trans (f1b.trans (e1b.trans (d1b.trans (a1b.trans (c1b.trans (b1b.trans
-      (p1b.trans sb0)))))))
+  obtain ⟨v1l, v1w, _, v1b⟩ := valRed_spec A1 g1w
+  have s1 : Stage (valRed A1) (fun w => Nnf.Sat w 0 ψ) :=
+    ⟨fun w => (v1l w).trans ((g1l w).trans ((f1l w).trans ((e1l w).trans ((d1l w).trans
+      ((a1l w).trans ((c1l w).trans ((b1l w).trans ((p1l w).trans (s1m.lang w))))))))), v1w⟩
+  have sb1 : (valRed A1).stateBased = false :=
+    v1b.trans (g1b.trans (f1b.trans (e1b.trans (d1b.trans (a1b.trans (c1b.trans (b1b.trans
+      (p1b.trans sb0))))))))
   -- stage 2: Büchi
   obtain ⟨A2', h2, h⟩ := except_bind_ok h
   have st2' : Stage A2' (fun w => Nnf.Sat w 0 ψ) ∧ A2'.stateBased = false ∧
@@ -341,17 +343,18 @@ theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ
   obtain ⟨f2l, f2w, f2n, f2b⟩ := prune_spec _ stateLimit A2e e2w h2e
   obtain ⟨A2, h2f, h⟩ := except_bind_ok h
   obtain ⟨g2l, g2w, g2n, g2b⟩ := simReduce_spec _ stateLimit A2 f2w h2f
-  have st2 : Stage A2 (fun w => Nnf.Sat w 0 ψ) ∧ A2.stateBased = false ∧
-      (o.buchi = true → A2.numSets = 1) :=
-    ⟨⟨fun w => (g2l w).trans ((f2l w).trans ((e2l w).trans ((d2l w).trans ((a2l w).trans
-      ((c2l w).trans ((b2l w).trans ((p2l w).trans (st2'.1.lang w)))))))), g2w⟩,
-     g2b.trans (f2b.trans (e2b.trans (d2b.trans (a2b.trans (c2b.trans (b2b.trans
-      (p2b.trans st2'.2.1))))))),
-     fun hb => g2n.trans (f2n.trans (e2n.trans (d2n.trans (a2n (c2n.trans (b2n.trans
-      (p2n.trans (st2'.2.2 hb))))))))⟩
+  obtain ⟨v2l, v2w, v2n, v2b⟩ := valRed_spec A2 g2w
+  have st2 : Stage (valRed A2) (fun w => Nnf.Sat w 0 ψ) ∧ (valRed A2).stateBased = false ∧
+      (o.buchi = true → (valRed A2).numSets = 1) :=
+    ⟨⟨fun w => (v2l w).trans ((g2l w).trans ((f2l w).trans ((e2l w).trans ((d2l w).trans
+      ((a2l w).trans ((c2l w).trans ((b2l w).trans ((p2l w).trans (st2'.1.lang w))))))))), v2w⟩,
+     v2b.trans (g2b.trans (f2b.trans (e2b.trans (d2b.trans (a2b.trans (c2b.trans (b2b.trans
+      (p2b.trans st2'.2.1)))))))),
+     fun hb => v2n.trans (g2n.trans (f2n.trans (e2n.trans (d2n.trans (a2n (c2n.trans (b2n.trans
+      (p2n.trans (st2'.2.2 hb)))))))))⟩
   -- stage 3: state-based acceptance
   obtain ⟨A3, h3, h⟩ := except_bind_ok h
-  have st3 : Stage A3 (fun w => Nnf.Sat w 0 ψ) ∧ (o.stateBased = true → A3.stateBased = true) ∧
+  have st3' : Stage A3 (fun w => Nnf.Sat w 0 ψ) ∧ (o.stateBased = true → A3.stateBased = true) ∧
       (o.buchi = true → A3.numSets = 1) := by
     unfold stateBasedStage at h3
     split at h3
@@ -361,14 +364,24 @@ theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ
     · rename_i hsb
       cases h3
       exact ⟨st2.1, fun h => absurd h hsb, st2.2.2⟩
+  -- validated merging again on the state-based automaton
+  have st3 : Stage (valRedStage o A3) (fun w => Nnf.Sat w 0 ψ) ∧
+      (o.stateBased = true → (valRedStage o A3).stateBased = true) ∧
+      (o.buchi = true → (valRedStage o A3).numSets = 1) := by
+    unfold valRedStage
+    split
+    · obtain ⟨l, wf, n, sb⟩ := valRed_spec A3 st3'.1.wf
+      exact ⟨⟨fun w => (l w).trans (st3'.1.lang w), wf⟩, fun h => sb.trans (st3'.2.1 h),
+        fun hb => n.trans (st3'.2.2 hb)⟩
+    · exact st3'
   -- stage 4: completion
   simp only [pure, Except.pure] at h
   cases h
-  let A4 := completeStage o A3
+  let A4 := completeStage o (valRedStage o A3)
   have st4 : Stage A4 (fun w => Nnf.Sat w 0 ψ) ∧ (o.stateBased = true → A4.stateBased = true) ∧
       (o.buchi = true → A4.numSets = 1) ∧ (o.complete = true → A4.Complete) := by
     by_cases hc : o.complete = true
-    · obtain ⟨l, wf, c, sb, n⟩ := complete_spec A3 st3.1.wf
+    · obtain ⟨l, wf, c, sb, n⟩ := complete_spec (valRedStage o A3) st3.1.wf
       simp only [A4, completeStage, hc, ite_true]
       exact ⟨⟨fun w => (l w).trans (st3.1.lang w), wf⟩, fun h => sb.trans (st3.2.1 h),
         fun hb => (n (by rw [st3.2.2 hb]; omega)).trans (st3.2.2 hb), fun _ => c⟩

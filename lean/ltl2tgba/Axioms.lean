@@ -33,6 +33,18 @@ import Ltl2tgba
 #print axioms Ltl2tgba.simPrune_spec
 #print axioms Ltl2tgba.cleanAcc_spec
 #print axioms Ltl2tgba.mergeChoices_sound
+
+-- Certified language inclusion and equivalence.
+#print axioms Ltl2tgba.checkIncl_sound
+#print axioms Ltl2tgba.checkEquiv_sound
+
+-- Certified language inclusion with bounded delay.
+#print axioms Ltl2tgba.checkDelay_sound
+#print axioms Ltl2tgba.checkProof_sound
+#print axioms Ltl2tgba.checkEquivProof_sound
+
+-- Translation-validated state merging.
+#print axioms Ltl2tgba.valRed_spec
 #print axioms Ltl2tgba.mergeChoices_complete
 #print axioms Ltl2tgba.mem_expand_or_sound
 #print axioms Ltl2tgba.mem_expand_or_complete
