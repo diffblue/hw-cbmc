@@ -1,0 +1,14 @@
+CORE
+cover1.sv
+--aig --bound 10 --numbered-trace
+^\[main\.c0\] cover main\.cnt == 4: PROVED$
+^Trace with [0-9]+ states:$
+^main\.cnt@[0-9]+ = 4$
+^\[main\.c1\] cover main\.cnt == 20: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[main\.c0\] cover main\.cnt == 4: REFUTED$
+--
+Cover properties are existential: a trace that reaches the condition
+proves the property.
