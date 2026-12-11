@@ -47,6 +47,8 @@
 * SystemVerilog: comparisons of class handles with null
 * SystemVerilog: assignments of class handles to variables of a base class
   type
+* SystemVerilog: constraint syntax (if-else, soft, unique, solve-before,
+  extern), with checks for extern constraints and randc variables
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 

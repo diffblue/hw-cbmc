@@ -1,0 +1,9 @@
+CORE
+constraint2.sv
+--show-symbol-table
+^  Verilog::a$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Parser coverage of 1800-2017 A.1.10 constraints.
