@@ -11,6 +11,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/ebmc_util.h>
+#include <util/expr_iterator.h>
 #include <util/expr_util.h>
 #include <util/mathematical_types.h>
 #include <util/prefix.h>
@@ -512,6 +513,57 @@ void verilog_typecheckt::convert_function_or_task(
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::check_randc_operands
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: randc variables must not be used in soft constraints,
+          distributions or solve-before (1800-2017 18.5.4, 18.5.10,
+          18.5.14).
+
+\*******************************************************************/
+
+void verilog_typecheckt::check_randc_operands(
+  const verilog_classt &class_decl,
+  const verilog_module_itemt &constraint)
+{
+  std::set<irep_idt> randc_variables;
+
+  for(auto &item : class_decl.module_items())
+  {
+    if(item.id() == ID_decl && item.get_bool(ID_verilog_randc))
+    {
+      for(auto &declarator : to_verilog_decl(item).declarators())
+        randc_variables.insert(declarator.base_name());
+    }
+  }
+
+  if(randc_variables.empty())
+    return;
+
+  for(auto &op : constraint.find(ID_verilog_no_randc_operands).get_sub())
+  {
+    for(auto it = static_cast<const exprt &>(op).depth_cbegin();
+        it != static_cast<const exprt &>(op).depth_cend();
+        ++it)
+    {
+      if(
+        it->id() == ID_verilog_identifier &&
+        randc_variables.count(it->get(ID_base_name)) != 0)
+      {
+        throw errort().with_location(it->source_location())
+          << "randc variable " << it->get(ID_base_name)
+          << " must not be used in soft constraints, distributions or "
+             "solve-before";
+      }
+    }
+  }
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::convert_class
 
   Inputs:
@@ -572,8 +624,14 @@ void verilog_typecheckt::convert_class(verilog_classt &class_decl)
     {
       convert_class(to_verilog_class(item));
     }
+    else if(item.id() == ID_verilog_constraint)
+    {
+      // Not semantically processed yet, except for the check that
+      // randc variables are not used in soft constraints, distributions
+      // or solve-before (1800-2017 18.5.4, 18.5.10, 18.5.14).
+      check_randc_operands(class_decl, item);
+    }
     else if(
-      item.id() == ID_verilog_constraint ||
       item.id() == ID_verilog_covergroup || item.id() == ID_verilog_empty_item)
     {
       // accepted by the parser, but not semantically processed yet
