@@ -4,6 +4,7 @@
   counterexamples
 * BMC: the bit-level engine (--aig) reports a reachable cover property as
   proved, not as refuted
+* BMC: --cadical no longer uses preprocessing
 * BDD: --buechi no longer reports false refutations of liveness properties;
   the Buechi acceptance condition is checked as a fair-cycle problem
   (Emerson-Lei EG true with fairness)
@@ -12,6 +13,23 @@
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others
+* Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
+* IC3: generalized blocking clauses are pushed eagerly to the highest frame
+  where they are relatively inductive
+* IC3: a frame solver whose query exceeds a conflict budget branches on all
+  variables instead of on latches and inputs only
+* IC3: a pool of recent counterexamples to induction answers satisfiable
+  relative-induction and clause-pushing queries without a SAT call
+* IC3: a query of a frame solver only branches on the variables that it
+  depends on, which speeds up larger designs, and no longer refutes a
+  property whose conversion introduces auxiliary variables, e.g., one with a
+  division, with a spurious counterexample
+* k-induction: counterexamples to induction
+* netlist conversion: the elements of an unpacked array that is written
+  with a variable index are no longer partly unconstrained
+* Buechi: liveness-only automata no longer get a redundant safety condition
+* Buechi: disable iff, accept_on and reject_on are supported when the operand
+  of the abort is built from the property operators
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * SMV: subtraction of integer ranges and abs() of ranges spanning zero
@@ -25,6 +43,10 @@
   1-bit variables are now typed properly
 * Verilog: a write to an unpacked array with a variable index that may be
   out of range no longer adds a multiplexer per bit of the array
+* Verilog: delays of nets, continuous assignments and gates may be
+  expressions, e.g., assign #(d + 1) w = b
+* Verilog: the body of a for, repeat, while or forever loop may be a null
+  statement
 * SystemVerilog: generate blocks named by a label before begin
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: for loops with several steps, and declarations of several
@@ -36,28 +58,7 @@
 * SystemVerilog: the step of a generate loop may use an assignment
   operator, e.g., i += 2, or a postfix increment or decrement
 * SystemVerilog: do-while statements
-* netlist conversion: the elements of an unpacked array that is written
-  with a variable index are no longer partly unconstrained
-* Verilog: the body of a for, repeat, while or forever loop may be a null
-  statement
-* Buechi: liveness-only automata no longer get a redundant safety condition
-* Buechi: disable iff, accept_on and reject_on are supported when the operand
-  of the abort is built from the property operators
-* Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
-* IC3: generalized blocking clauses are pushed eagerly to the highest frame
-  where they are relatively inductive
-* IC3: a frame solver whose query exceeds a conflict budget branches on all
-  variables instead of on latches and inputs only
-* k-induction: counterexamples to induction
 * build: added missing build dependency for the new and old IC3 solvers
-* Verilog: delays of nets, continuous assignments and gates may be
-  expressions, e.g., assign #(d + 1) w = b
-* IC3: a pool of recent counterexamples to induction answers satisfiable
-  relative-induction and clause-pushing queries without a SAT call
-* IC3: a query of a frame solver only branches on the variables that it
-  depends on, which speeds up larger designs, and no longer refutes a
-  property whose conversion introduces auxiliary variables, e.g., one with a
-  division, with a spurious counterexample
 
 # EBMC 6.3
 
