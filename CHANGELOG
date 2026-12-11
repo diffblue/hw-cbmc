@@ -30,6 +30,7 @@
   port list cannot be overridden
 * SystemVerilog: enum names of a typedef are accepted when the typedef is
   first used in a nested scope
+* SystemVerilog: default member values in packed structures are rejected
 
 # EBMC 6.4
 
