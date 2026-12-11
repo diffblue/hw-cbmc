@@ -362,32 +362,44 @@ void smv_typecheckt::instantiate(
   {
     auto copy = src_element;
 
-    // replace the parameter identifiers,
-    // and add the context prefix to non-parameter, non-enum identifiers
-    copy.expr.visit_post(
-      [&parameter_map, &context, this](exprt &expr)
+    // Replace the parameter identifiers, and add the context prefix to
+    // non-parameter, non-enum identifiers. This applies both to the
+    // expression and to module-instance arguments, which are stored in
+    // the type rather than as operands of the expression.
+    auto rename_identifiers = [&parameter_map, &context, this](exprt &expr)
+    {
+      if(expr.id() == ID_smv_identifier)
       {
-        if(expr.id() == ID_smv_identifier)
+        auto identifier = to_smv_identifier_expr(expr).identifier();
+        auto parameter_it = parameter_map.find(identifier);
+        if(parameter_it != parameter_map.end())
         {
-          auto identifier = to_smv_identifier_expr(expr).identifier();
-          auto parameter_it = parameter_map.find(identifier);
-          if(parameter_it != parameter_map.end())
-          {
-            // It's a parameter
-            expr = parameter_it->second;
-          }
-          else if(index.enum_names.find(identifier) != index.enum_names.end())
-          {
-            // It's an enum, leave as is
-          }
-          else
-          {
-            // add the context prefix
-            to_smv_identifier_expr(expr).identifier(
-              context + id2string(identifier));
-          }
+          // It's a parameter
+          expr = parameter_it->second;
         }
-      });
+        else if(index.enum_names.find(identifier) != index.enum_names.end())
+        {
+          // It's an enum, leave as is
+        }
+        else
+        {
+          // add the context prefix
+          to_smv_identifier_expr(expr).identifier(
+            context + id2string(identifier));
+        }
+      }
+    };
+
+    copy.expr.visit_post(rename_identifiers);
+
+    if(copy.expr.type().id() == ID_smv_module_instance)
+    {
+      for(auto &argument :
+          to_smv_module_instance_type(copy.expr.type()).arguments())
+      {
+        argument.visit_post(rename_identifiers);
+      }
+    }
 
     // add to main parse tree
     smv_module.elements.push_back(copy);
