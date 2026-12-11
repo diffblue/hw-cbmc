@@ -1,0 +1,10 @@
+CORE
+bounds1.tla
+
+^file bounds1\.tla line 3 column 29: error: unknown identifier x$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The bounding sets of a binder are outside the scope of its identifiers (as in SANY).

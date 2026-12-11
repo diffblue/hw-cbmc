@@ -1,0 +1,10 @@
+CORE
+typeok_failure1.tla
+--bound 2
+^file typeok_failure1\.tla line 6 column 9: error: unsupported: cannot determine a finite set of values for variable y; the type invariant cannot be used \(file typeok_failure1\.tla line 5 column 11: unsupported: SUBSET of a set with 20 elements is too large\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+When Init does not give a finite set of values (here it does not assign y at all), the message says why the conjunct of the type invariant could not be used, rather than asking for one.

@@ -1,0 +1,10 @@
+CORE
+redefine1.tla
+
+^file redefine1\.tla line 3 column 1: error: multiple definitions of Nat \(defined by the module Naturals\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A module cannot redefine an operator of a module it extends.

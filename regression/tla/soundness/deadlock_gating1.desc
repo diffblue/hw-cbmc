@@ -1,0 +1,11 @@
+CORE
+deadlock_gating1.tla
+--bound 4
+^\[deadlock\] no deadlock: PROVED up to bound 4$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A state in which the evaluation of Next fails is an error, not a deadlock.

@@ -1,0 +1,10 @@
+CORE
+enabled_init1.tla
+--bound 2
+^file enabled_init1\.tla line 4 column 9: error: unsupported: use of x outside of Init's assignments while analysing Init \(e\.g\., ENABLED in Init\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Found by fuzz_lowering: ENABLED in the initial predicate of the specification crashed (std::out_of_range) while the shapes of the variables were inferred.  It is now rejected.

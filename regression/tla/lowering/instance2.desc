@@ -1,0 +1,11 @@
+CORE
+instance2.tla
+--bound 8
+^\[Inv1\] invariant Inv1: PROVED up to bound 8$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 8$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Nested named instances; a variable of the inner module is replaced by an expression, which UNCHANGED then applies to.

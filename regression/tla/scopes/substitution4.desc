@@ -1,0 +1,10 @@
+CORE
+substitution4.tla
+--bound 3
+^\[Inv\] invariant Inv: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The variables of an unnamed INSTANCE without WITH are substituted by the visible symbols of the same name.

@@ -1,0 +1,12 @@
+CORE
+constraint1.tla
+--k-induction --bound 6
+^\[Inv\] invariant Inv: PROVED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+States that violate the CONSTRAINT have no successors; TLC still checks invariants in them.

@@ -1,7 +1,16 @@
-SRC = tla_ebmc_language.cpp \
+SRC = tla_action.cpp \
+      tla_config.cpp \
+      tla_ebmc_language.cpp \
+      tla_eval.cpp \
+      tla_instance.cpp \
+      tla_language.cpp \
+      tla_load.cpp \
+      tla_lowering.cpp \
       tla_parse_tree.cpp \
       tla_parser.cpp \
-      tla_lex.yy.cpp
+      tla_scope.cpp \
+      tla_lex.yy.cpp \
+      tla_values.cpp
 
 include ../config.inc
 include ../common

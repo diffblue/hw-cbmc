@@ -33,6 +33,8 @@
   where they are relatively inductive
 * k-induction: counterexamples to induction
 * build: added missing build dependency for the new and old IC3 solvers
+* TLA+: new front-end for a finite subset of TLA+ (.tla files with a TLC
+  .cfg), including named INSTANCE, see doc/tla-subset.md
 
 # EBMC 6.3
 
