@@ -23,6 +23,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "ebmc_solver_factory.h"
 #include "engine_heuristic.h"
 #include "instrument_past.h"
+#include "joint_induction.h"
 #include "k_induction.h"
 #include "netlist.h"
 #include "old_ic3_engine.h"
@@ -409,13 +410,33 @@ property_checker_resultt property_checker(
   ebmc_propertiest &properties,
   message_handlert &message_handler)
 {
-  bool use_heuristic_engine =
-    !cmdline.isset("bdd") && !cmdline.isset("aig") &&
-    !cmdline.isset("k-induction") && !cmdline.isset("ic3") &&
-    !cmdline.isset("old-ic3") && !cmdline.isset("bound") &&
-    !cmdline.isset("max-bound");
+  if(cmdline.isset("joint-induction"))
+  {
+    for(auto option : {"bdd",
+                       "show-bdds",
+                       "aig",
+                       "dimacs",
+                       "k-induction",
+                       "ic3",
+                       "old-ic3"})
+    {
+      if(cmdline.isset(option))
+      {
+        throw ebmc_errort()
+          << "--joint-induction cannot be combined with --" << option;
+      }
+    }
+  }
 
-  if(cmdline.isset("k-induction") || use_heuristic_engine)
+  bool use_heuristic_engine =
+    !cmdline.isset("joint-induction") && !cmdline.isset("bdd") &&
+    !cmdline.isset("aig") && !cmdline.isset("k-induction") &&
+    !cmdline.isset("ic3") && !cmdline.isset("old-ic3") &&
+    !cmdline.isset("bound") && !cmdline.isset("max-bound");
+
+  if(
+    cmdline.isset("k-induction") || cmdline.isset("joint-induction") ||
+    use_heuristic_engine)
   {
     // The step case of k-induction can't do $past
     instrument_past(transition_system, properties);
@@ -432,6 +453,11 @@ property_checker_resultt property_checker(
     {
       // bit-level BMC
       return bit_level_bmc(
+        cmdline, transition_system, properties, message_handler);
+    }
+    else if(cmdline.isset("joint-induction"))
+    {
+      return joint_induction(
         cmdline, transition_system, properties, message_handler);
     }
     else if(cmdline.isset("k-induction"))

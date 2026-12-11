@@ -526,6 +526,7 @@ void ebmc_parse_optionst::help()
     "\n"
     "Methods:\n"
     " {y--k-induction}               \t do k-induction with k=bound\n"
+    " {y--joint-induction}           \t do k-induction with k=bound, with a joint inductive step for all properties (experimental)\n"
     " {y--bdd}                       \t use (unbounded) BDD engine\n"
     " {y--ic3}                       \t use IC3 engine (bit-level, AIG-based)\n"
     " {y--old-ic3}                   \t use old IC3 engine with options described below\n"

@@ -1,0 +1,7 @@
+CORE
+cascade1.sv
+--joint-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p_c\] always main\.c != 7: INCONCLUSIVE$
+^\[main\.p_a\] always main\.a == 0: INCONCLUSIVE$
