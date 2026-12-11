@@ -77,6 +77,7 @@
   arguments of out-of-block methods
 * SystemVerilog: new in blocking assignments; abstract classes and
   interface classes cannot be instantiated
+* SystemVerilog: comparisons of class handles with null
 
 # EBMC 6.4
 
