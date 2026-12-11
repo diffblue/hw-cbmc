@@ -1,0 +1,10 @@
+MODULE main
+
+VAR x : 0..3;
+
+ASSIGN init(x) := 0;
+ASSIGN next(x) := x;
+
+-- The resize width must be constant; this used to abort with a
+-- precondition violation instead of a diagnostic.
+CTLSPEC resize(uwconst(1, 8), x) = uwconst(1, 8)

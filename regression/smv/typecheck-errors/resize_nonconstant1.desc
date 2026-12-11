@@ -1,0 +1,11 @@
+CORE
+resize_nonconstant1.smv
+--bound 1
+^file .* line 10: resize width must be constant$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The type checker used PRECONDITION(binary_expr.rhs().is_constant())
+for resize, aborting on a non-constant width instead of reporting an
+error.

@@ -1,0 +1,5 @@
+MODULE main
+
+-- The resize width must be at least 1. This used to build a word type
+-- with zero width and abort in the type constructor.
+CTLSPEC resize(uwconst(1, 8), 0) = uwconst(0, 8)

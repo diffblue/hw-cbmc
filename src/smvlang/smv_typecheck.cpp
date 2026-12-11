@@ -1294,26 +1294,58 @@ void smv_typecheckt::typecheck_expr_node(exprt &expr, modet mode)
   else if(expr.id() == ID_smv_swconst)
   {
     auto &binary_expr = to_binary_expr(expr);
-    PRECONDITION(binary_expr.lhs().is_constant());
-    PRECONDITION(binary_expr.rhs().is_constant());
-    auto bits = numeric_cast_v<mp_integer>(to_constant_expr(binary_expr.rhs()));
+    auto &value = binary_expr.lhs();
+    auto &width = binary_expr.rhs();
+
+    if(value.type().id() != ID_range && value.type().id() != ID_natural)
+      throw errort().with_location(value.source_location())
+        << "swconst value must be an integer";
+
+    if(!value.is_constant())
+      throw errort().with_location(value.source_location())
+        << "swconst argument must be constant";
+
+    if(width.type().id() != ID_range && width.type().id() != ID_natural)
+      throw errort().with_location(width.source_location())
+        << "swconst width must be an integer";
+
+    if(!width.is_constant())
+      throw errort().with_location(width.source_location())
+        << "swconst argument must be constant";
+
+    auto bits = numeric_cast_v<mp_integer>(to_constant_expr(width));
     auto type = signedbv_typet{bits};
-    auto value =
-      numeric_cast_v<mp_integer>(to_constant_expr(binary_expr.lhs()));
-    expr =
-      from_integer(value, type).with_source_location(expr.source_location());
+    auto value_int = numeric_cast_v<mp_integer>(to_constant_expr(value));
+    expr = from_integer(value_int, type)
+             .with_source_location(expr.source_location());
   }
   else if(expr.id() == ID_smv_uwconst)
   {
     auto &binary_expr = to_binary_expr(expr);
-    PRECONDITION(binary_expr.lhs().is_constant());
-    PRECONDITION(binary_expr.rhs().is_constant());
-    auto bits = numeric_cast_v<mp_integer>(to_constant_expr(binary_expr.rhs()));
+    auto &value = binary_expr.lhs();
+    auto &width = binary_expr.rhs();
+
+    if(value.type().id() != ID_range && value.type().id() != ID_natural)
+      throw errort().with_location(value.source_location())
+        << "uwconst value must be an integer";
+
+    if(!value.is_constant())
+      throw errort().with_location(value.source_location())
+        << "uwconst argument must be constant";
+
+    if(width.type().id() != ID_range && width.type().id() != ID_natural)
+      throw errort().with_location(width.source_location())
+        << "uwconst width must be an integer";
+
+    if(!width.is_constant())
+      throw errort().with_location(width.source_location())
+        << "uwconst argument must be constant";
+
+    auto bits = numeric_cast_v<mp_integer>(to_constant_expr(width));
     auto type = unsignedbv_typet{bits};
-    auto value =
-      numeric_cast_v<mp_integer>(to_constant_expr(binary_expr.lhs()));
-    expr =
-      from_integer(value, type).with_source_location(expr.source_location());
+    auto value_int = numeric_cast_v<mp_integer>(to_constant_expr(value));
+    expr = from_integer(value_int, type)
+             .with_source_location(expr.source_location());
   }
   else if(expr.id() == ID_smv_abs)
   {
@@ -1577,39 +1609,63 @@ void smv_typecheckt::typecheck_expr_node(exprt &expr, modet mode)
   else if(expr.id() == ID_smv_resize)
   {
     auto &binary_expr = to_binary_expr(expr);
-    PRECONDITION(binary_expr.rhs().is_constant());
     auto &lhs_type = binary_expr.lhs().type();
-    auto new_bits =
-      numeric_cast_v<mp_integer>(to_constant_expr(binary_expr.rhs()));
+    auto &width = binary_expr.rhs();
+
+    if(lhs_type.id() != ID_signedbv && lhs_type.id() != ID_unsignedbv)
+      throw errort().with_location(binary_expr.lhs().source_location())
+        << "resize operand must have word type";
+
+    if(width.type().id() != ID_range && width.type().id() != ID_natural)
+      throw errort().with_location(width.source_location())
+        << "resize width must be an integer";
+
+    if(!width.is_constant())
+      throw errort().with_location(width.source_location())
+        << "resize width must be constant";
+
+    auto new_bits = numeric_cast_v<mp_integer>(to_constant_expr(width));
+
+    if(new_bits < 1)
+      throw errort().with_location(expr.find_source_location())
+        << "resize width must be at least 1";
 
     if(lhs_type.id() == ID_signedbv)
       expr.type() = signedbv_typet{new_bits};
-    else if(lhs_type.id() == ID_unsignedbv)
-      expr.type() = unsignedbv_typet{new_bits};
     else
-    {
-      throw errort().with_location(expr.find_source_location())
-        << "resize operand must have word type";
-    }
+      expr.type() = unsignedbv_typet{new_bits};
   }
   else if(expr.id() == ID_smv_extend)
   {
     auto &binary_expr = to_binary_expr(expr);
-    PRECONDITION(binary_expr.rhs().is_constant());
     auto &lhs_type = binary_expr.lhs().type();
+    auto &width = binary_expr.rhs();
+
+    if(lhs_type.id() != ID_signedbv && lhs_type.id() != ID_unsignedbv)
+      throw errort().with_location(binary_expr.lhs().source_location())
+        << "extend operand must have word type";
+
+    if(width.type().id() != ID_range && width.type().id() != ID_natural)
+      throw errort().with_location(width.source_location())
+        << "extend width must be an integer";
+
+    if(!width.is_constant())
+      throw errort().with_location(width.source_location())
+        << "extend width must be constant";
+
     auto old_bits = to_bitvector_type(lhs_type).get_width();
-    auto new_bits = old_bits + numeric_cast_v<mp_integer>(
-                                 to_constant_expr(binary_expr.rhs()));
+    auto extension = numeric_cast_v<mp_integer>(to_constant_expr(width));
+
+    if(extension < 0)
+      throw errort().with_location(expr.find_source_location())
+        << "extend width must not be negative";
+
+    auto new_bits = old_bits + extension;
 
     if(lhs_type.id() == ID_signedbv)
       expr.type() = signedbv_typet{new_bits};
-    else if(lhs_type.id() == ID_unsignedbv)
-      expr.type() = unsignedbv_typet{new_bits};
     else
-    {
-      throw errort().with_location(expr.find_source_location())
-        << "extend operand must have word type";
-    }
+      expr.type() = unsignedbv_typet{new_bits};
   }
   else if(expr.id() == ID_smv_unsigned_cast)
   {

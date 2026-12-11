@@ -1,0 +1,10 @@
+CORE
+resize_badwidth1.smv
+--bound 1
+^file .* line 5: resize width must be at least 1$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The type checker did not check that the resize width is at least 1,
+so a zero width reached the word type constructor and aborted.
