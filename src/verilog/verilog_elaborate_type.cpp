@@ -555,6 +555,7 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
     // the declarations of the components
     auto &declaration_list = src.find(ID_declaration_list).get_sub();
     struct_union_typet::componentst components;
+    bool is_packed = src.get_bool(ID_packed);
 
     for(auto &declaration : declaration_list)
     {
@@ -571,6 +572,15 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
         auto &declarator =
           static_cast<const verilog_declaratort &>(declarator_expr);
 
+        // 1800-2017 7.2.2
+        if(is_packed && declarator.has_value())
+        {
+          throw errort{}.with_location(declarator.source_location())
+            << "members of packed "
+            << (src.id() == ID_struct ? "structures" : "unions")
+            << " shall not be assigned individual default member values";
+        }
+
         // merge the types, and elaborate
         auto merged_type = elaborate_type(declarator.merged_type(type));
 
@@ -582,8 +592,6 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
         components.push_back(std::move(component));
       }
     }
-
-    bool is_packed = src.get_bool(ID_packed);
 
     if(is_packed)
     {

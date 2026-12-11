@@ -1,0 +1,9 @@
+CORE
+enum_base_type3.sv
+
+^EXIT=0$
+^SIGNAL=0$
+^\[main\.p1\] always \$bits\(main\.e1\) == 8: PROVED .*$
+^\[main\.p2\] always \$bits\(main\.e2\) == 32: PROVED .*$
+^\[main\.p3\] always \$bits\(main\.e3\) == 16: PROVED .*$
+--

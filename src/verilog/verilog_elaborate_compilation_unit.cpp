@@ -13,12 +13,58 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "verilog_bind.h"
 #include "verilog_typecheck.h"
 
+#include <set>
+
+/// 1800-2017 6.18: "The actual data type definition of a forward typedef
+/// declaration shall be resolved within the same local scope or generate
+/// block. It shall be an error if the type_identifier does not resolve to
+/// a data type."
+static void check_forward_typedefs(const verilog_parse_treet &parse_tree)
+{
+  std::set<irep_idt> defined;
+
+  for(auto &item : parse_tree.items)
+  {
+    if(item.id() == ID_decl)
+    {
+      auto &decl = to_verilog_decl(item);
+      if(decl.get_class() == ID_typedef)
+      {
+        for(auto &declarator : decl.declarators())
+          defined.insert(declarator.base_name());
+      }
+    }
+    else if(item.id() == ID_verilog_class)
+      defined.insert(to_verilog_class(item).base_name());
+  }
+
+  for(auto &item : parse_tree.items)
+  {
+    if(item.id() == ID_decl)
+    {
+      auto &decl = to_verilog_decl(item);
+      if(
+        decl.get_class() == ID_typedef && decl.declarators().empty() &&
+        defined.find(decl.get(ID_base_name)) == defined.end())
+      {
+        throw ebmc_errort{}
+            .with_location(decl.source_location())
+            .with_exit_code(2)
+          << "forward typedef " << decl.get(ID_base_name)
+          << " does not resolve to a data type";
+      }
+    }
+  }
+}
+
 void verilog_elaborate_compilation_unit(
   const verilog_parse_treet &parse_tree,
   bool warn_implicit_nets,
   symbol_table_baset &symbol_table,
   message_handlert &message_handler)
 {
+  check_forward_typedefs(parse_tree);
+
   for(auto &item : parse_tree.items)
   {
     if(item.id() == ID_verilog_module || item.id() == ID_verilog_checker)

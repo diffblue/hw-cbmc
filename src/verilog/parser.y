@@ -140,6 +140,90 @@ static void add_as_subtype(typet &dest, typet &what)
 
 /*******************************************************************\
 
+Function: forward_typedef
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: A forward typedef, 1800-2017 6.18. This declares the
+          identifier as a type name. The typedef declaration has
+          no declarators, and carries the identifier as base name.
+
+\*******************************************************************/
+
+static void forward_typedef(YYSTYPE &dest, YYSTYPE &identifier)
+{
+  auto base_name = stack_expr(identifier).get(ID_base_name);
+  init(dest, ID_decl);
+  stack_expr(dest).set(ID_class, ID_typedef);
+  stack_expr(dest).set(ID_base_name, base_name);
+  stack_expr(dest).add_source_location() =
+    stack_expr(identifier).source_location();
+  PARSER.scopes.add_identifier(base_name, verilog_scopet::TYPEDEF);
+}
+
+/*******************************************************************\
+
+Function: enum_name
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: add an enum name to the given list of enum names; only
+          the first name in the list gets the given value
+
+\*******************************************************************/
+
+static void enum_name(YYSTYPE &list, const irep_idt &base_name, YYSTYPE &value)
+{
+  auto &scope = PARSER.scopes.add_identifier(base_name, verilog_scopet::ENUM_NAME);
+  exprt name;
+  init(name);
+  name.set(ID_base_name, scope.base_name());
+  name.set(ID_verilog_scope_prefix, scope.parent->prefix);
+  if(stack_expr(list).get_sub().empty())
+    name.add(ID_value) = stack_expr(value);
+  else
+    name.add(ID_value) = nil_exprt{};
+  stack_expr(list).get_sub().push_back(std::move(name));
+}
+
+/*******************************************************************\
+
+Function: enum_name_number
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: the value of an integral number in the range of an enum name
+
+\*******************************************************************/
+
+int yyverilogerror(const char *error);
+
+static mp_integer enum_name_number(YYSTYPE &number)
+{
+  auto text = id2string(stack_expr(number).id());
+  std::string digits;
+  for(auto ch : text)
+  {
+    if(ch == '_')
+      continue;
+    if(!isdigit(ch))
+    {
+      yyverilogerror("expected a decimal number in the range of an enum name");
+      return 0;
+    }
+    digits += ch;
+  }
+  return string2integer(digits);
+}
+
+/*******************************************************************\
+
 Function: add_attributes
 
   Inputs:
@@ -1945,19 +2029,31 @@ net_declaration:
 // Note that the identifier that is defined using the typedef may be
 // an existing type or non-type identifier.
 type_declaration:
-          TOK_TYPEDEF
+          TOK_TYPEDEF data_type any_identifier variable_dimension_brace ';'
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_typedef);
-                }
-           data_type any_identifier variable_dimension_brace ';'
-                { $$ = $2;
                   // add to the scope as a type name
-                  PARSER.scopes.add_identifier(stack_expr($4).get(ID_base_name), verilog_scopet::TYPEDEF);
-                  addswap($$, ID_type, $3);
-                  stack_expr($4).id(ID_declarator);
-                  addswap($4, ID_type, $5);
-                  mto($$, $4);
+                  PARSER.scopes.add_identifier(stack_expr($3).get(ID_base_name), verilog_scopet::TYPEDEF);
+                  addswap($$, ID_type, $2);
+                  stack_expr($3).id(ID_declarator);
+                  addswap($3, ID_type, $4);
+                  mto($$, $3);
                 }
+        | TOK_TYPEDEF forward_type any_identifier ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF TOK_ENUM non_type_identifier ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF TOK_ENUM TOK_TYPE_IDENTIFIER ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF any_identifier ';'
+                { forward_typedef($$, $2); }
+        ;
+
+forward_type:
+          TOK_STRUCT
+        | TOK_UNION
+        | TOK_CLASS
+        | TOK_INTERFACE TOK_CLASS
         ;
 
 net_type_declaration:
@@ -2096,22 +2192,46 @@ enum_name_value_opt:
         | '=' constant_expression { $$ = $2; }
         ;
 
+// This yields a list of enum names, given that a range
+// may be given (1800-2017 6.19.2).
 enum_name_declaration:
           any_identifier enum_name_value_opt
           {
             init($$);
-            auto &scope = PARSER.scopes.add_identifier(stack_expr($1).get(ID_base_name), verilog_scopet::ENUM_NAME);
-            stack_expr($$).set(ID_base_name, scope.base_name());
-            stack_expr($$).set(ID_verilog_scope_prefix, scope.parent->prefix);
-            stack_expr($$).add(ID_value).swap(stack_expr($2));
+            enum_name($$, stack_expr($1).get(ID_base_name), $2);
+          }
+        | any_identifier '[' TOK_NUMBER ']' enum_name_value_opt
+          {
+            // name0, ..., name(N-1)
+            init($$);
+            auto base_name = id2string(stack_expr($1).get(ID_base_name));
+            auto n = enum_name_number($3);
+            for(mp_integer i = 0; i < n; ++i)
+              enum_name($$, base_name + integer2string(i), $5);
+          }
+        | any_identifier '[' TOK_NUMBER TOK_COLON TOK_NUMBER ']' enum_name_value_opt
+          {
+            // nameN, ..., nameM
+            init($$);
+            auto base_name = id2string(stack_expr($1).get(ID_base_name));
+            auto n = enum_name_number($3), m = enum_name_number($5);
+            auto step = n <= m ? 1 : -1;
+            for(mp_integer i = n; ; i += step)
+            {
+              enum_name($$, base_name + integer2string(i), $7);
+              if(i == m)
+                break;
+            }
           }
         ;
 
 enum_name_declaration_list:
           enum_name_declaration
-                { init($$); mts($$, $1); }
         | enum_name_declaration_list ',' enum_name_declaration
-                { $$=$1; mts($$, $3); }
+                { $$=$1;
+                  for(auto &name : stack_expr($3).get_sub())
+                    stack_expr($$).get_sub().push_back(std::move(name));
+                }
         ;
 
 class_scope: class_type TOK_COLONCOLON
@@ -2183,7 +2303,7 @@ enum_base_type_opt:
                 {
                   // The integer type is a subtype of the signing.
                   add_as_subtype(stack_type($2), stack_type($1));
-                  $$ = $1;
+                  $$ = $2;
                 }
         | integer_vector_type signing_opt packed_dimension_opt
                 {
@@ -2743,7 +2863,7 @@ associative_dimension:
                   // for the element type
                   stack_type($$).add_subtype().make_nil();
                 }
-        | '[' '*' ']'
+        | '[' TOK_ASTERIC ']'
                 { init($$, ID_verilog_associative_array);
                   // for the element type
                   stack_type($$).add_subtype().make_nil();
