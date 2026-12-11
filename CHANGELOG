@@ -57,6 +57,8 @@
 * Verilog: return statements and local variables in constant functions
 * SystemVerilog: parameters and local parameters in procedural blocks
 * SystemVerilog: unpacked array parameters given by assignment patterns
+* SystemVerilog: elements of constant unpacked arrays in constant
+  expressions
 
 # EBMC 6.4
 
