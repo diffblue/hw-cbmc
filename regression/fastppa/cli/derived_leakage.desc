@@ -1,0 +1,7 @@
+CORE
+../blocks/adder.sv
+--top adder --process 28nm
+^  Leakage:             unknown for 28nm$
+^  Total:               [0-9.]+ mW \(without leakage\)$
+^EXIT=0$
+^SIGNAL=0$

@@ -12,6 +12,12 @@ model.
 - Held-out set E1: all benchmarks of the LogikBench groups `basic`,
   `arithmetic`, `memory` and `blocks`, at LogikBench commit
   `58539b81d9c622a6b55a4cabde5d6b1288b9fe1e`, with their default parameters.
+- Held-out set E3: all benchmarks of the LogikBench groups `epfl`,
+  `iscas85`, `iscas89`, `koios` and `large`, at the same commit and with
+  their default parameters. E3 was fixed on 2026-11-20, after decisions had
+  been made by looking at E1 results (keeping `--netlist`, and the rules
+  for conditional array writes and shifts by multiples of a constant), and
+  before any model was run on it.
 - Secondary set E2: the designs in `regression/fastppa/{blocks,designs}`.
   The model of PR #1927 was tuned on these designs, so for that model they
   are in sample, and are reported as such.
@@ -30,6 +36,11 @@ coverage of each model is reported.
   netlist with the same liberty: a clock with a 50 ns period on the clock
   ports (a virtual clock for designs without registers), zero input and
   output delays, and the worst data arrival time over all path groups.
+  Power from OpenSTA's `report_power` on the same clock: the clock
+  energy per cycle is the mean of two runs in which every register holds
+  0, and holds 1, with only the clocks switching (`hold_power.tcl`); the
+  data energy is the difference of runs with an input activity of 0.1
+  and of 0, per unit of activity; leakage at duty 0.5.
 - G2 (secondary): LogikBench's published `yosys_freepdk45` results
   (`results/syn/asic/yosys_freepdk45.json`): cell area, and 1/fmax as the
   delay. These come from a flow outside our control.

@@ -1,0 +1,7 @@
+CORE
+instance_input_vector.sv
+--top main --netlist
+^Netlist: 6 AND gates, 2 latches, 2 levels$
+^EXIT=0$
+^SIGNAL=0$
+--
