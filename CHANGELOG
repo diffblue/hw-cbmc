@@ -11,6 +11,8 @@
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
+* SystemVerilog: enum names of a typedef are accepted when the typedef is
+  first used in a nested scope
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 

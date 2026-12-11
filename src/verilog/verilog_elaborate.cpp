@@ -386,6 +386,7 @@ void verilog_typecheckt::collect_symbols(const typet &type)
       enum_name_symbol.is_file_local = true;
       enum_name_symbol.location = enum_name.source_location();
       add_symbol(std::move(enum_name_symbol));
+      record_declaration_scope(identifier);
 
       initializer = plus_exprt(
         verilog_implicit_typecast_exprt(initializer, tbd_type),
@@ -479,6 +480,7 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
       symbol.value = nil_exprt();
 
       add_symbol(std::move(symbol));
+      record_declaration_scope(full_identifier);
     }
   }
   else if(
@@ -1596,8 +1598,28 @@ verilog_typecheckt::elaborate(const verilog_module_sourcet &module_source)
   return verilog_module_exprt(std::move(elaborated_module_items));
 }
 
+void verilog_typecheckt::record_declaration_scope(irep_idt identifier)
+{
+  declaration_scopes[identifier] = {named_blocks, function_or_task_name};
+}
+
 void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
 {
+  // Elaborate the symbol in the scope of its declaration,
+  // not in the scope of the use that triggers the elaboration.
+  auto scope_it = declaration_scopes.find(identifier);
+  if(scope_it != declaration_scopes.end())
+  {
+    auto scope = std::move(scope_it->second);
+    declaration_scopes.erase(scope_it);
+    std::swap(named_blocks, scope.named_blocks);
+    std::swap(function_or_task_name, scope.function_or_task_name);
+    elaborate_symbol_rec(identifier);
+    std::swap(named_blocks, scope.named_blocks);
+    std::swap(function_or_task_name, scope.function_or_task_name);
+    return;
+  }
+
   auto &symbol = *symbol_table.get_writeable(identifier);
 
   // Does the still need to be elaborated?
