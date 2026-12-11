@@ -26,6 +26,7 @@
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
 * SMV: an assignment to the current state (x := e) is an in-state
   constraint, as in NuSMV, and next(...) is not allowed in it
+* BMC: --max-bound works with the SMT solvers
 
 # EBMC 6.5
 

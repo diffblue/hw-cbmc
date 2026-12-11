@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE
 counter1.sv
 --max-bound 20 --numbered-trace
 ^\[main\.p0\] always main\.cnt != 7: REFUTED$

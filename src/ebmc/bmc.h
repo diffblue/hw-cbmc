@@ -35,7 +35,7 @@ class transition_systemt;
 /// are checked in order, using a single solver instance, and each
 /// property is checked until it is decided. Refuted properties get a
 /// shortest counterexample; the remaining properties are reported as
-/// proved up to \p max_bound. Requires a SAT-based solver.
+/// proved up to \p max_bound.
 [[nodiscard]] property_checker_resultt bmc_incremental(
   std::size_t max_bound,
   bool bmc_with_assumptions,
