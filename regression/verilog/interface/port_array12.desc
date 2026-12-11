@@ -1,0 +1,15 @@
+CORE
+port_array12.sv
+--top main
+^\[main\.sub_inst\.assert\.1\] main\.sub_inst\.bus\[0\]\.i == 30: PROVED
+^\[main\.sub_inst\.assert\.2\] main\.sub_inst\.bus\[1\]\.i == 20: PROVED
+^\[main\.sub_inst\.assert\.3\] main\.sub_inst\.bus\[2\]\.i == 30: PROVED
+^\[main\.sub_inst\.assert\.4\] main\.sub_inst\.bus\[3\]\.i == 20: PROVED
+^\[main\.sub_inst\.assert\.5\] main\.sub_inst\.bus\[3\]\.i == 30: REFUTED
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+An array of interface ports (1800-2017 25.4) is connected to an assignment
+pattern with a replication (1800-2017 10.9.1). The pattern is expanded before
+the elements are bound.

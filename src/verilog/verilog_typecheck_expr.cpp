@@ -1024,6 +1024,48 @@ exprt verilog_typecheck_exprt::convert_expr_concatenation(
 
 /*******************************************************************\
 
+Function: verilog_typecheck_exprt::expand_assignment_pattern_replication
+
+  Inputs: an assignment pattern, with or without type
+
+ Outputs:
+
+ Purpose: 1800-2017 10.9.1: the operands of '{ n { e1, e2, ... } } are
+          replaced by n copies of e1, e2, ...
+          Any other assignment pattern is left as is.
+
+\*******************************************************************/
+
+void verilog_typecheck_exprt::expand_assignment_pattern_replication(exprt &expr)
+{
+  if(
+    expr.operands().size() != 1 ||
+    expr.operands().front().id() != ID_verilog_assignment_pattern_replication)
+  {
+    return;
+  }
+
+  auto replication = std::move(expr.operands().front());
+  auto count =
+    convert_integer_constant_expression(replication.operands().front());
+
+  if(count < 1)
+  {
+    throw errort().with_location(replication.source_location())
+      << "the replication count of an assignment pattern must be positive";
+  }
+
+  exprt::operandst operands;
+
+  for(mp_integer i = 0; i < count; ++i)
+    for(std::size_t j = 1; j < replication.operands().size(); j++)
+      operands.push_back(replication.operands()[j]);
+
+  expr.operands() = std::move(operands);
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheck_exprt::convert_expr_rec
 
   Inputs:
@@ -1076,6 +1118,8 @@ exprt verilog_typecheck_exprt::convert_expr_rec(exprt expr)
   }
   else if(expr.id() == ID_verilog_assignment_pattern)
   {
+    expand_assignment_pattern_replication(expr);
+
     // multi-ary -- may become a struct or array, depending
     // on context.
     for(auto &op : expr.operands())
@@ -1110,6 +1154,8 @@ exprt verilog_typecheck_exprt::convert_expr_rec(exprt expr)
           << "the prefix of an assignment pattern must be a type";
       }
     }
+
+    expand_assignment_pattern_replication(expr);
 
     // multi-ary -- may become a struct or array, depending
     // on context.

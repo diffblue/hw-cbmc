@@ -10,6 +10,7 @@
   type
 * SystemVerilog: bit selects and part selects applied to concatenations
 * Verilog: attributes of binary operators and of the conditional operator
+* SystemVerilog: replication in assignment patterns
 
 # EBMC 6.4
 
