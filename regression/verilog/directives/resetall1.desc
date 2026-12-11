@@ -1,0 +1,9 @@
+CORE
+resetall1.sv
+
+^file resetall1\.sv line 3: syntax error, unexpected `resetall.*$
+^EXIT=1$
+^SIGNAL=0$
+--
+--
+1800-2017 22.3: `resetall is not permitted within a design element.

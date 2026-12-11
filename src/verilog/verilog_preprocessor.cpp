@@ -1282,8 +1282,11 @@ void verilog_preprocessort::directive()
   }
   else if(text=="resetall")
   {
-    // ignored
+    // Passed on to the parser, which checks that the directive
+    // is not given within a design element (1800-2017 22.3).
     tokenizer().skip_until_eol();
+    if(condition)
+      out << "`resetall";
   }
   else if(text=="timescale")
   {
