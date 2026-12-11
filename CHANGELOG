@@ -4,6 +4,8 @@
 * SystemVerilog: fix for named parallel blocks (fork : name ... join)
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
   are 0 and 1, respectively, instead of unconstrained
+* SystemVerilog: streaming concatenations wider than the assignment target
+  are rejected
 
 # EBMC 6.4
 
