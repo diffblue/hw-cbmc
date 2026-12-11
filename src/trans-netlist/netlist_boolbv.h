@@ -42,15 +42,21 @@ public:
   // The literals of a symbol are looked up in the var_map, and may change
   // while the netlist is built: the bits of a wire are set when the wire's
   // definition is converted, which may be after an earlier read of other
-  // bits of the same wire. Symbols are hence not served from the cache.
+  // bits of the same wire. Symbols, and the expressions that rearrange
+  // their bits (is_wiring), are hence not served from the cache.
   const bvt &convert_bv(
     const exprt &expr,
     const std::optional<std::size_t> expected_width = {}) override;
+
+  using boolbvt::convert_index;
+  bvt convert_index(const exprt &array, const mp_integer &index) override;
 
   using boolbvt::get_literal;
   literalt get_literal(const std::string &symbol, const unsigned bit);
 
 protected:
+  static bool is_wiring(const exprt &);
+
   // disable smart variable allocation,
   // we already have literals for all variables
   bool boolbv_set_equality_to_true(const equal_exprt &) override
