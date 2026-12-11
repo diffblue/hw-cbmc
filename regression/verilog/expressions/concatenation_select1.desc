@@ -1,0 +1,11 @@
+CORE
+concatenation_select1.sv
+
+^\[main\.p1\] always \{ main\.b, main\.c \}\[9:6\] == 4'b0001: PROVED .*$
+^\[main\.p2\] always .*: PROVED .*$
+^\[main\.p3\] always .*: PROVED .*$
+^\[main\.p4\] always .*: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
