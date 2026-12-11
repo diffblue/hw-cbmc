@@ -1,0 +1,38 @@
+MODULE main
+
+-- main.v is TRUE. The parameter is forwarded through two levels of module
+-- instances and must refer to top.v, not main.v.
+VAR v : boolean;
+
+VAR t : top;
+
+ASSIGN init(v) := TRUE;
+ASSIGN next(v) := v;
+
+SPEC AG t.m.l.x = FALSE
+
+MODULE top
+
+VAR v : boolean;
+
+VAR m : mid(v);
+
+ASSIGN init(v) := FALSE;
+ASSIGN next(v) := v;
+
+MODULE mid(p)
+
+VAR v : boolean;
+
+-- p is forwarded to leaf. It must be top.v (FALSE), not main.v (TRUE).
+VAR l : leaf(p);
+
+ASSIGN init(v) := TRUE;
+ASSIGN next(v) := v;
+
+MODULE leaf(p)
+
+VAR x : boolean;
+
+ASSIGN init(x) := p;
+ASSIGN next(x) := x;
