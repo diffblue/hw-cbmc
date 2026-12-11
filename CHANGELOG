@@ -26,6 +26,7 @@
 * Verilog: a write to an unpacked array with a variable index that may be
   out of range no longer adds a multiplexer per bit of the array
 * SystemVerilog: generate blocks named by a label before begin
+* Verilog: attributes of binary operators and of the conditional operator
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: for loops with several steps, and declarations of several
   variables of the same type in the initialization of a for loop
