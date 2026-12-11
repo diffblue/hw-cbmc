@@ -5080,16 +5080,32 @@ deferred_immediate_assertion_statement:
 deferred_immediate_assert_statement:
           TOK_ASSERT TOK_FINAL '(' expression ')' action_block
                 { init($$, ID_verilog_immediate_assert); mto($$, $4); mto($$, $6); }
+        | TOK_ASSERT '#' zero '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assert); mto($$, $5); mto($$, $7); }
         ;
 
 deferred_immediate_assume_statement:
           TOK_ASSUME TOK_FINAL '(' expression ')' action_block
                 { init($$, ID_verilog_immediate_assume); mto($$, $4); mto($$, $6); }
+        | TOK_ASSUME '#' zero '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assume); mto($$, $5); mto($$, $7); }
         ;
 
 deferred_immediate_cover_statement:
           TOK_COVER TOK_FINAL '(' expression ')' statement_or_null
                 { init($$, ID_verilog_immediate_cover); mto($$, $4); mto($$, $6); }
+        | TOK_COVER '#' zero '(' expression ')' statement_or_null
+                { init($$, ID_verilog_immediate_cover); mto($$, $5); mto($$, $7); }
+        ;
+
+// The '0' in #0 of observed deferred immediate assertions
+zero:     TOK_NUMBER
+                { if(stack_expr($1).id() != "0")
+                  {
+                    yyverilogerror("expected 0");
+                    YYABORT;
+                  }
+                }
         ;
 
 wait_statement: TOK_WAIT '(' expression ')' statement_or_null

@@ -1,0 +1,8 @@
+CORE
+deferred_assert_zero1.sv
+
+^\[main\.p1\] always main\.a != 0: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

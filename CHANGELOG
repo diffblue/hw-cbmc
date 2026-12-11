@@ -12,6 +12,7 @@
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
 * SystemVerilog: the edge keyword in event controls
+* SystemVerilog: observed deferred immediate assertions, e.g., assert #0
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
