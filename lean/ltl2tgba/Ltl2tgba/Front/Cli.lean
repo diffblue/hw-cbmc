@@ -1,0 +1,213 @@
+/-
+Module: Front end — the command line
+
+Option handling as in Spot's `ltl2tgba`, which uses GNU argp: short options
+can be grouped (`-BC`), short option arguments can be attached (`-fa`) or
+separate, long options can be abbreviated to any unique prefix, and
+`--opt=ARG` or `--opt ARG` give arguments.  Formulas come from `-f`, from
+`-F FILE` (one per line, `-` for standard input), from positional
+arguments, or from standard input when there is none of these.
+
+Options of `ltl2tgba` that this implementation does not support are
+recognised and rejected with an error naming them, exit status 2.
+-/
+
+import Ltl2tgba.SpotContract.Options
+
+namespace Ltl2tgba
+namespace Cli
+
+/-- Whether an option takes an argument. -/
+inductive ArgKind where
+  | none | required | optional
+  deriving DecidableEq
+
+/-- What an option does here. -/
+inductive Action where
+  | formula | file | negate
+  | buchi | sba | tgba | stateBased | complete
+  | hoa | quiet
+  | ignore           -- accepted, without effect on the result
+  | help | version
+  | unsupported
+  deriving DecidableEq
+
+/-- The long options of `ltl2tgba` 2.16.3, with their short forms. -/
+def longOptions : List (String × Option Char × ArgKind × Action) :=
+  [ ("formula", some 'f', .required, .formula),
+    ("file", some 'F', .required, .file),
+    ("lbt-input", none, .none, .unsupported),
+    ("lenient", none, .none, .unsupported),
+    ("ltlf", none, .none, .unsupported),
+    ("negate", none, .none, .negate),
+    ("extra-options", some 'x', .required, .unsupported),
+    ("buchi", some 'b', .none, .buchi),
+    ("Buchi", none, .none, .buchi),
+    ("sba", some 'B', .none, .sba),
+    ("ba", none, .none, .sba),
+    ("cobuchi", none, .none, .unsupported),
+    ("coBuchi", none, .none, .unsupported),
+    ("complete", some 'C', .none, .complete),
+    ("generic", some 'G', .none, .unsupported),
+    ("monitor", some 'M', .none, .unsupported),
+    ("colored-parity", some 'p', .optional, .unsupported),
+    ("parity", some 'P', .optional, .unsupported),
+    ("state-based-acceptance", some 'S', .none, .stateBased),
+    ("sbacc", none, .none, .stateBased),
+    ("tgba", none, .none, .tgba),
+    ("gba", none, .none, .tgba),
+    ("unambiguous", some 'U', .none, .unsupported),
+    ("utf8", some '8', .none, .ignore),
+    ("check", none, .optional, .unsupported),
+    ("dot", some 'd', .optional, .unsupported),
+    ("hoaf", some 'H', .optional, .hoa),
+    ("lbtt", none, .optional, .unsupported),
+    ("name", none, .required, .unsupported),
+    ("output", some 'o', .required, .unsupported),
+    ("quiet", some 'q', .none, .quiet),
+    ("spin", some 's', .optional, .unsupported),
+    ("stats", none, .required, .unsupported),
+    ("format", none, .required, .unsupported),
+    ("any", some 'a', .none, .ignore),
+    ("deterministic", some 'D', .none, .ignore),
+    ("small", none, .none, .ignore),
+    ("high", none, .none, .ignore),
+    ("low", none, .none, .ignore),
+    ("medium", none, .none, .ignore),
+    ("help", none, .none, .help),
+    ("version", none, .none, .version) ]
+
+/-- Where a formula comes from. -/
+inductive Source where
+  | arg (text : String)
+  | file (name : String)
+  deriving Inhabited
+
+/-- Parsed command line. -/
+structure Config where
+  opts : Options := {}
+  sources : List Source := []
+  hoa11 : Bool := false
+  singleLine : Bool := false
+  quiet : Bool := false
+  help : Bool := false
+  version : Bool := false
+  deriving Inhabited
+
+/-- Apply one option. -/
+def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
+    Except String Config :=
+  match act with
+  | .formula => .ok { c with sources := c.sources ++ [.arg (arg.getD "")] }
+  | .file =>
+      let f := arg.getD ""
+      if (f.splitOn "/").length > 1 && ((f.splitOn "/").getLast!).all Char.isDigit &&
+          !((f.splitOn "/").getLast!).isEmpty then
+        .error s!"option '{display}': selecting a CSV column is not supported"
+      else .ok { c with sources := c.sources ++ [.file f] }
+  | .negate => .ok { c with opts := { c.opts with negate := true } }
+  | .buchi => .ok { c with opts := { c.opts with buchi := true } }
+  | .sba => .ok { c with opts := { c.opts with buchi := true, stateBased := true } }
+  | .tgba => .ok { c with opts := { c.opts with buchi := false } }
+  | .stateBased => .ok { c with opts := { c.opts with stateBased := true } }
+  | .complete => .ok { c with opts := { c.opts with complete := true } }
+  | .quiet => .ok { c with quiet := true }
+  | .ignore => .ok c
+  | .help => .ok { c with help := true }
+  | .version => .ok { c with version := true }
+  | .unsupported => .error s!"option '{display}' is not supported by this implementation"
+  | .hoa =>
+      match arg with
+      | none => .ok c
+      | some a =>
+          let (v11, rest) :=
+            if a.startsWith "1.1" then (true, a.drop 3)
+            else if a.startsWith "1" then (false, a.drop 1)
+            else (c.hoa11, a.toSlice)
+          let rest := rest.toString
+          if rest.all (fun ch => ch == 's' || ch == 'l') then
+            .ok { c with hoa11 := v11, singleLine := c.singleLine || rest.any (· == 'l') }
+          else
+            .error s!"option '{display}={a}': only the HOA modifiers 1, 1.1, s and l are supported"
+
+/-- Look up a possibly abbreviated long option. -/
+def findLong (name : String) : Except String (String × ArgKind × Action) :=
+  match longOptions.find? (fun (n, _, _, _) => n == name) with
+  | some (n, _, k, a) => .ok (n, k, a)
+  | none =>
+      let ms := longOptions.filter fun (n, _, _, _) => n.startsWith name
+      match ms with
+      | [] => .error s!"unrecognized option '--{name}'"
+      | (n, _, k, a) :: rest =>
+          -- several names may denote the same option; that is no ambiguity
+          if rest.all (fun (_, _, k', a') => a' == a && k' == k) && a != .unsupported then
+            .ok (n, k, a)
+          else if rest.all (fun (n', _, _, _) => n'.toLower == n.toLower) then
+            .ok (n, k, a)
+          else
+            Except.error <| s!"option '--{name}' is ambiguous; possibilities:" ++
+              String.join (ms.map fun (n, _, _, _) => s!" '--{n}'")
+
+/-- The outcome of reading one argument: done, or an option that takes the
+next argument as its value. -/
+inductive Step where
+  | done (c : Config)
+  | need (display : String) (act : Action) (c : Config)
+
+/-- Short options grouped in one argument, after the `-`. -/
+def shorts (c : Config) : List Char → Except String Step
+  | [] => .ok (.done c)
+  | ch :: more =>
+    match longOptions.find? (fun (_, s, _, _) => s == some ch) with
+    | none => .error s!"invalid option -- '{ch}'"
+    | some (_, _, kind, act) =>
+      match kind with
+      | .none => do shorts (← apply c s!"-{ch}" act none) more
+      | .optional =>
+          let arg := if more.isEmpty then none else some (String.ofList more)
+          return .done (← apply c s!"-{ch}" act arg)
+      | .required =>
+          if more.isEmpty then .ok (.need s!"-{ch}" act c)
+          else return .done (← apply c s!"-{ch}" act (some (String.ofList more)))
+
+/-- One option argument (starting with `-`, not `-` or `--`). -/
+def classify (c : Config) (a : String) : Except String Step :=
+  if a.startsWith "--" then
+    let body := (a.drop 2).toString
+    let (name, inlineArg) : String × Option String :=
+      match body.splitOn "=" with
+      | [n] => (n, none)
+      | n :: vs => (n, some ("=".intercalate vs))
+      | [] => (body, none)
+    match findLong name with
+    | .error e => .error e
+    | .ok (n, kind, act) =>
+      match kind, inlineArg with
+      | .none, some _ => .error s!"option '--{n}' doesn't allow an argument"
+      | .required, none => .ok (.need s!"--{n}" act c)
+      | _, arg => return .done (← apply c s!"--{n}" act arg)
+  else shorts c (a.drop 1).toString.toList
+
+/-- Parse the command line. -/
+def parseArgs (args : List String) (c : Config := {}) (onlyPos : Bool := false) :
+    Except String Config :=
+  match args with
+  | [] => .ok c
+  | a :: rest =>
+    if onlyPos || a == "-" || !a.startsWith "-" then
+      parseArgs rest { c with sources := c.sources ++ [.arg a] } onlyPos
+    else if a == "--" then parseArgs rest c true
+    else
+      match classify c a with
+      | .error e => .error e
+      | .ok (.done c') => parseArgs rest c' onlyPos
+      | .ok (.need display act c') =>
+        match rest with
+        | v :: rest' =>
+          match apply c' display act (some v) with
+          | .ok c'' => parseArgs rest' c'' onlyPos
+          | .error e => .error e
+        | [] => .error s!"option '{display}' requires an argument"
+
+end Cli
+end Ltl2tgba
