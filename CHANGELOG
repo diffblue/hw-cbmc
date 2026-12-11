@@ -13,6 +13,8 @@
 * Verilog: compiler directives cannot be redefined as macros, macro text
   cannot be split across string literals, and `pragma requires a pragma
   name
+* Verilog: `unconnected_drive, `nounconnected_drive, `begin_keywords and
+  `end_keywords
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use

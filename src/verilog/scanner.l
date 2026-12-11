@@ -59,6 +59,31 @@ static void line_directive()
   }
 }
 
+// 1800-2017 22.14
+static void begin_keywords()
+{
+  std::string text = yytext;
+  auto first = text.find('"');
+  auto last = text.rfind('"');
+  SCANNER.standard_stack.push_back(SCANNER.standard);
+  if(first != std::string::npos && last > first)
+  {
+    auto standard =
+      verilog_standard_from_string(text.substr(first + 1, last - first - 1));
+    if(standard.has_value())
+      SCANNER.standard = standard.value();
+  }
+}
+
+static void end_keywords()
+{
+  if(!SCANNER.standard_stack.empty())
+  {
+    SCANNER.standard = SCANNER.standard_stack.back();
+    SCANNER.standard_stack.pop_back();
+  }
+}
+
 static void preprocessor()
 {
 
@@ -584,6 +609,8 @@ prove           { VL2SMV_VERILOG_KEYWORD(TOK_PROVE); }
 \'file          { continue; }
 \`line{WS}[^\n]*{NL} { line_directive(); continue; }
 \`default_nettype{WS}[^\n]*{NL} { /* ignore for now */ continue; }
+\`begin_keywords{WS}[^\n]*{NL} { begin_keywords(); continue; }
+\`end_keywords  { end_keywords(); continue; }
 \`resetall      { return TOK_RESETALL; }
 \`{Word}        { preprocessor(); continue; }
 

@@ -200,6 +200,56 @@ void verilog_preprocessort::emit_line_directive(unsigned level)
 
 /*******************************************************************\
 
+Function: verilog_preprocessort::directive_arguments
+
+  Inputs:
+
+ Outputs: The arguments of the directive, as one token each
+
+ Purpose: Reads the remainder of the line of a directive,
+          excluding the newline, and splits it at white space.
+          String literals are single tokens.
+
+\*******************************************************************/
+
+std::vector<verilog_preprocessort::tokent>
+verilog_preprocessort::directive_arguments()
+{
+  std::vector<tokent> arguments;
+  bool in_word = false;
+
+  while(true)
+  {
+    auto &token = tokenizer().peek();
+
+    if(token.is_eof())
+      break;
+
+    if(token == '\n')
+      break;
+
+    if(token.is_ws())
+      in_word = false;
+    else if(
+      in_word && !token.is_string_literal() &&
+      !arguments.back().is_string_literal())
+    {
+      arguments.back().text += token.text;
+    }
+    else
+    {
+      arguments.push_back(token);
+      in_word = true;
+    }
+
+    tokenizer().next_token(); // eat
+  }
+
+  return arguments;
+}
+
+/*******************************************************************\
+
 Function: verilog_preprocessort::preprocessor
 
   Inputs:
@@ -1301,6 +1351,68 @@ void verilog_preprocessort::directive()
 
     // otherwise ignored
     tokenizer().skip_until_eol();
+  }
+  else if(text == "unconnected_drive")
+  {
+    // 1800-2017 22.9: the argument is pull1 or pull0
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(
+      arguments.size() != 1 ||
+      (arguments[0].text != "pull0" && arguments[0].text != "pull1"))
+    {
+      throw verilog_preprocessor_errort()
+        << "`unconnected_drive expects pull0 or pull1";
+    }
+
+    // otherwise ignored
+  }
+  else if(text == "nounconnected_drive")
+  {
+    // 1800-2017 22.9
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(!arguments.empty())
+      throw verilog_preprocessor_errort()
+        << "`nounconnected_drive does not take arguments";
+
+    // otherwise ignored
+  }
+  else if(text == "begin_keywords")
+  {
+    // 1800-2017 22.14: `begin_keywords "version_specifier"
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(
+      arguments.size() != 1 || !arguments[0].is_string_literal() ||
+      !verilog_standard_from_string(arguments[0].string_literal_value())
+         .has_value())
+    {
+      throw verilog_preprocessor_errort()
+        << "`begin_keywords expects a version specifier";
+    }
+
+    // passed on to the scanner, which selects the set of keywords
+    out << "`begin_keywords " << arguments[0].text << '\n';
+
+    if(tokenizer().peek() == '\n')
+      tokenizer().next_token(); // eat
+    parser_line_no = tokenizer().line_no();
+  }
+  else if(text == "end_keywords")
+  {
+    // 1800-2017 22.14
+    if(condition)
+      out << "`end_keywords ";
   }
   else if(text == "default_nettype")
   {

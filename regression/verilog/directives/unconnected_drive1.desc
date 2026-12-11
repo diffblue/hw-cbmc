@@ -1,0 +1,7 @@
+CORE
+unconnected_drive1.sv
+--show-modules
+^EXIT=0$
+^SIGNAL=0$
+--
+--
