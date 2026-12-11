@@ -1,0 +1,10 @@
+MODULE main
+
+VAR x : 0..3;
+
+ASSIGN init(x) := 0;
+ASSIGN next(x) := x;
+
+-- The extend operand must be a word. This used to call
+-- to_bitvector_type() on an integer range type and crash.
+CTLSPEC extend(x, 8) = uwconst(0, 8)
