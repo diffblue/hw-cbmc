@@ -35,3 +35,4 @@ lean/*/.lake/
 lean/aiger_backend/lake-manifest.json
 lean/btor2_frontend/lake-manifest.json
 lean/buechi/lake-manifest.json
+lean/completeness_threshold/lake-manifest.json
