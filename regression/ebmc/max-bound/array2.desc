@@ -1,0 +1,11 @@
+CORE broken-smt-backend
+array2.btor2
+--max-bound 0
+^\[bad11\] : PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The array theory adds its constraints when the solver is first run.
+These must use the same encoding of the array expressions as the
+property, i.e., the encoding cache must not be cleared before then.
