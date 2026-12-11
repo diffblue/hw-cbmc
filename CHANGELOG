@@ -75,6 +75,8 @@
   class
 * SystemVerilog: forward typedefs of classes, and the class scope for the
   arguments of out-of-block methods
+* SystemVerilog: new in blocking assignments; abstract classes and
+  interface classes cannot be instantiated
 
 # EBMC 6.4
 
