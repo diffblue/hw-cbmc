@@ -4151,6 +4151,33 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
     auto location = expr.source_location();
     auto &package_scope = to_verilog_package_scope_expr(expr);
 
+    // The parser yields package::identifier[...] as package::(identifier[...]).
+    // We turn this into (package::identifier)[...].
+    auto is_select = [](const exprt &e)
+    {
+      return e.id() == ID_verilog_bit_select ||
+             e.id() == ID_verilog_non_indexed_part_select ||
+             e.id() == ID_verilog_indexed_part_select_plus ||
+             e.id() == ID_verilog_indexed_part_select_minus ||
+             e.id() == ID_hierarchical_identifier;
+    };
+
+    if(is_select(package_scope.identifier()))
+    {
+      exprt select = package_scope.identifier(); // copy
+      exprt *leaf = &select;
+      while(is_select(*leaf))
+        leaf = &to_multi_ary_expr(*leaf).op0();
+
+      if(leaf->id() == ID_verilog_identifier)
+      {
+        exprt new_package_scope = expr; // copy
+        to_binary_expr(new_package_scope).op1() = *leaf;
+        *leaf = std::move(new_package_scope);
+        return convert_expr_rec(std::move(select));
+      }
+    }
+
     if(package_scope.identifier().id() != ID_verilog_identifier)
       throw errort().with_location(location)
         << expr.id() << " expects verilog_identifier on the rhs";
