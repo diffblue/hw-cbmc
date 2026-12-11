@@ -73,10 +73,14 @@ jobs:
         run: make -C regression/verilog test-cvc5
       - name: Run the smv tests
         run: make -C regression/smv test
+      - name: Run the TLA+ tests
+        run: make -C regression/tla test
       - name: Run the smv tests with CVC5
         run: make -C regression/smv test-cvc5
       - name: Run the smv tests with Z3
         run: make -C regression/smv test-z3
+      - name: Run the TLA+ tests with Z3
+        run: make -C regression/tla test-z3
       - name: Run the vhdl tests
         run: make -C regression/vhdl test
       - name: Run the vlindex tests
@@ -149,8 +153,12 @@ jobs:
         run: make -C regression/verilog test-z3
       - name: Run the smv tests
         run: make -C regression/smv test
+      - name: Run the TLA+ tests
+        run: make -C regression/tla test
       - name: Run the smv tests with Z3
         run: make -C regression/smv test-z3
+      - name: Run the TLA+ tests with Z3
+        run: make -C regression/tla test-z3
       - name: Run the vhdl tests
         run: make -C regression/vhdl test
       - name: Run the vlindex tests
@@ -250,6 +258,8 @@ jobs:
         run: make -C regression/verilog test-buechi
       - name: run the SMV buechi tests
         run: make -C regression/smv test-buechi
+      - name: run the TLA+ buechi tests
+        run: make -C regression/tla test-buechi
 
   # This job takes approximately 1 minute
   examples:
@@ -368,6 +378,8 @@ jobs:
         run: make -C regression/verilog test
       - name: Run the smv tests
         run: make -C regression/smv test
+      - name: Run the TLA+ tests
+        run: make -C regression/tla test
       - name: Run the vlindex tests
         run: make -C regression/vlindex test
       - name: Print ccache stats
@@ -421,8 +433,12 @@ jobs:
         run: make -C regression/verilog test-z3
       - name: Run the smv tests
         run: make -C regression/smv test
+      - name: Run the TLA+ tests
+        run: make -C regression/tla test
       - name: Run the smv tests with Z3
         run: make -C regression/smv test-z3
+      - name: Run the TLA+ tests with Z3
+        run: make -C regression/tla test-z3
       - name: Run the vlindex tests
         run: make -C regression/vlindex test
       - name: Print ccache stats
@@ -644,7 +660,11 @@ jobs:
         run: make -C regression/verilog test-z3 TEST_PL="../../lib/cbmc/regression/test.pl -K"
       - name: Run the smv tests
         run: make -C regression/smv test TEST_PL="../../lib/cbmc/regression/test.pl -K"
+      - name: Run the TLA+ tests
+        run: make -C regression/tla test TEST_PL="../../lib/cbmc/regression/test.pl -K"
       - name: Run the smv tests with Z3
         run: make -C regression/smv test-z3 TEST_PL="../../lib/cbmc/regression/test.pl -K"
+      - name: Run the TLA+ tests with Z3
+        run: make -C regression/tla test-z3 TEST_PL="../../lib/cbmc/regression/test.pl -K"
       - name: Run the vlindex tests
         run: make -C regression/vlindex test TEST_PL="../../lib/cbmc/regression/test.pl -K"
