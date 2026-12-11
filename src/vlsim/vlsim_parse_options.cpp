@@ -23,6 +23,17 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <iostream>
 
+static bool
+has_module(const std::list<verilog_ebmc_languaget::parse_treet> &parse_trees)
+{
+  for(auto &parse_tree : parse_trees)
+    for(auto &item : parse_tree.items)
+      if(item.id() == ID_verilog_module)
+        return true;
+
+  return false;
+}
+
 static int vlsim(const cmdlinet &cmdline, message_handlert &message_handler)
 {
   verilog_ebmc_languaget lang(cmdline, message_handler);
@@ -42,6 +53,12 @@ static int vlsim(const cmdlinet &cmdline, message_handlert &message_handler)
   // Elaborate: parse + typecheck, without synthesis.
   auto parse_trees = lang.parse();
   auto symbol_table = lang.elaborate_compilation_units(parse_trees);
+
+  // A design without modules, e.g., with only packages or classes,
+  // is complete once the compilation units are elaborated.
+  if(!cmdline.isset("top") && !has_module(parse_trees))
+    return 0;
+
   auto tops = top_level_modules(parse_trees, cmdline);
 
   const bool warn_implicit_nets = cmdline.isset("warn-implicit-nets");
