@@ -48,6 +48,7 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* SystemVerilog: parameters and local parameters in procedural blocks
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators

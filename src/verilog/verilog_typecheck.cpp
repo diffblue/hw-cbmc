@@ -1952,6 +1952,15 @@ void verilog_typecheckt::convert_statement(
     convert_expr(to_unary_expr(statement).op());
   }
   else if(
+    statement.id() == ID_parameter_decl ||
+    statement.id() == ID_local_parameter_decl)
+  {
+    // These have been elaborated already; nothing remains to be done.
+    auto source_location = statement.source_location();
+    statement = verilog_statementt{ID_skip};
+    statement.add_source_location() = std::move(source_location);
+  }
+  else if(
     statement.id() == ID_deassign || statement.id() == ID_release ||
     statement.id() == ID_disable)
   {
