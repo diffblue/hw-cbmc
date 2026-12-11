@@ -48,6 +48,8 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* BMC: --max-bound only freezes the SAT variables that later bounds use,
+  which lets the SAT preprocessor eliminate the others
 
 # EBMC 6.4
 

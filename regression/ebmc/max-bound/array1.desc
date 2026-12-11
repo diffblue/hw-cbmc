@@ -1,0 +1,10 @@
+CORE broken-smt-backend
+array1.sv
+--max-bound 10
+^\[main\.p0\] always main\.cnt == 3 -> main\.mem\[5\] == 42: PROVED up to bound 10$
+^\[main\.p1\] always main\.cnt == 1 -> main\.mem\[main\.addr\] != main\.data: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+Memories, with incremental BMC.
