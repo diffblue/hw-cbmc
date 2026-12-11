@@ -6,6 +6,8 @@
   are 0 and 1, respectively, instead of unconstrained
 * SystemVerilog: streaming concatenations wider than the assignment target
   are rejected
+* SystemVerilog: the slice size of a streaming concatenation given by a
+  type
 
 # EBMC 6.4
 
