@@ -565,12 +565,9 @@ property_checker_resultt bmc_incremental(
   // literals that the encoding hands out. Auxiliary literals that are
   // internal to the encoding of an expression are never referenced
   // again and remain subject to elimination.
-  auto prop_conv_solver = dynamic_cast<prop_conv_solvert *>(&solver);
-  if(prop_conv_solver == nullptr)
-    throw ebmc_errort() << "--max-bound requires a SAT-based solver; it is not "
-                           "supported with SMT solvers";
-
-  prop_conv_solver->set_all_frozen();
+  // The SMT backends do not eliminate variables, and need no freezing.
+  if(auto prop_conv_solver = dynamic_cast<prop_conv_solvert *>(&solver))
+    prop_conv_solver->set_all_frozen();
 
   message.status() << "Solving with " << solver.decision_procedure_text()
                    << " incrementally up to bound " << max_bound

@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE
 assumption2.sv
 --max-bound 20 --numbered-trace
 ^\[main\.p0\] always main\.x != 5: REFUTED$
