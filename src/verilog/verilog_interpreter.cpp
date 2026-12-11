@@ -51,7 +51,11 @@ void verilog_typecheckt::verilog_interpreter(
   else if(statement.id()==ID_block)
   {
     for(const auto & s : statement.operands())
+    {
       verilog_interpreter(to_verilog_statement(s));
+      if(constant_function_returned)
+        break;
+    }
   }
   else if(statement.id()==ID_for)
   {
@@ -83,6 +87,8 @@ void verilog_typecheckt::verilog_interpreter(
       }
 
       verilog_interpreter(verilog_for.body());
+      if(constant_function_returned)
+        break;
       verilog_interpreter(verilog_for.inc_statement());
     }
   }
@@ -115,6 +121,45 @@ void verilog_typecheckt::verilog_interpreter(
       verilog_interpreter(verilog_if.then_case());
     else if(verilog_if.has_else_case())
       verilog_interpreter(verilog_if.else_case());
+  }
+  else if(statement.id() == ID_decl)
+  {
+    // local variables, e.g., the loop variable of a for loop
+    for(auto &declarator : to_verilog_decl(statement).declarators())
+    {
+      if(declarator.has_value())
+      {
+        exprt value = elaborate_constant_expression(declarator.value());
+        if(!value.is_constant())
+        {
+          throw errort().with_location(declarator.source_location())
+            << "initial value is not constant";
+        }
+        vars[declarator.identifier()] = value;
+      }
+      else
+        vars[declarator.identifier()] =
+          verilog_from_integer(0, declarator.type());
+    }
+  }
+  else if(statement.id() == ID_return)
+  {
+    // 1800-2017 13.4.1: a return statement with a value
+    // sets the return value, and ends the function.
+    auto &return_statement = to_verilog_return(statement);
+
+    if(return_statement.has_value())
+    {
+      exprt value = elaborate_constant_expression(return_statement.value());
+      if(!value.is_constant())
+      {
+        throw errort().with_location(return_statement.source_location())
+          << "return value is not constant";
+      }
+      vars[constant_function_return_identifier] = value;
+    }
+
+    constant_function_returned = true;
   }
   else
   {

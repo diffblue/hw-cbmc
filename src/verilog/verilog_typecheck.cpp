@@ -651,8 +651,19 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
   vars[return_identifier] = verilog_from_integer(0, code_type.return_type());
 
   // interpret it
+  auto old_return_identifier = constant_function_return_identifier;
+  constant_function_return_identifier = return_identifier;
+  constant_function_returned = false;
+
   for(auto &statement : function_body.statements())
+  {
     verilog_interpreter(statement);
+    if(constant_function_returned)
+      break;
+  }
+
+  constant_function_return_identifier = old_return_identifier;
+  constant_function_returned = false;
 
   function_or_task_name="";
 
