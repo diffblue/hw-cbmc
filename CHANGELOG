@@ -9,6 +9,8 @@
   instantiating scope
 * SMV: swconst, uwconst, resize and extend diagnose non-constant and non-word
   operands
+* SMV: array indices and bit-select bounds are checked, and arrays of
+  enumeration types are lowered
 * Verilog: expressions are printed with parentheses around operands of
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
