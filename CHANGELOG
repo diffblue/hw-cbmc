@@ -4,6 +4,7 @@
   counterexamples
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
+* SMV: subtraction of integer ranges and abs() of ranges spanning zero
 * Verilog: expressions are printed with parentheses around operands of
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
