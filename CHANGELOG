@@ -2,6 +2,8 @@
 
 * BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
   counterexamples
+* BMC: the bit-level engine (--aig) reports a reachable cover property as
+  proved, not as refuted
 * BDD: --buechi no longer reports false refutations of liveness properties;
   the Buechi acceptance condition is checked as a fair-cycle problem
   (Emerson-Lei EG true with fairness)
