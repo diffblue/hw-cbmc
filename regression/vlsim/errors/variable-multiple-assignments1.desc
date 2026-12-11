@@ -1,0 +1,7 @@
+CORE
+variable-multiple-assignments1.sv
+
+^file .* line 5: variable top\.v has multiple continuous assignments$
+^CONVERSION ERROR$
+^EXIT=2$
+^SIGNAL=0$

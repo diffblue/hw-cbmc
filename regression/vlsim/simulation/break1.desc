@@ -1,0 +1,7 @@
+CORE
+break1.sv
+
+^i = 101$
+^EXIT=0$
+^SIGNAL=0$
+--

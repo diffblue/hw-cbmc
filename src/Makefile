@@ -1,9 +1,9 @@
 DIRS = ebmc hw-cbmc fastppa temporal-logic trans-word-level trans-netlist \
-       verilog vhdl smvlang old-ic3 ic3 aiger btor vlindex
+       verilog vhdl smvlang old-ic3 ic3 aiger btor vlindex vlsim
 
 CPROVER_DIR:=../lib/cbmc/src
 
-all: hw-cbmc.dir ebmc.dir fastppa.dir vlindex.dir
+all: hw-cbmc.dir ebmc.dir fastppa.dir vlindex.dir vlsim.dir
 
 .PHONY: $(patsubst %, %.dir, $(DIRS))
 $(patsubst %, %.dir, $(DIRS)):
@@ -28,6 +28,8 @@ fastppa.dir: ebmc.dir trans-word-level.dir trans-netlist.dir verilog.dir \
          smvlang.dir aiger.dir temporal-logic.dir cprover.dir
 
 vlindex.dir: ebmc.dir cprover.dir verilog.dir
+
+vlsim.dir: ebmc.dir trans-word-level.dir cprover.dir verilog.dir
 
 # building cbmc proper
 .PHONY: cprover.dir

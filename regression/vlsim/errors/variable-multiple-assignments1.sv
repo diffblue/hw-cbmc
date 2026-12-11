@@ -1,0 +1,6 @@
+module top();
+  int v;
+
+  assign v = 12;
+  assign v = 13;
+endmodule

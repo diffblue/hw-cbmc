@@ -4725,7 +4725,7 @@ delay_control:
           '#' delay_value
                 { init($$, ID_delay); mto($$, $2); }
         | '#' '(' mintypmax_expression ')'
-                { init($$, ID_delay); mto($$, $2); }
+                { init($$, ID_delay); mto($$, $3); }
         ;
 
 event_control:

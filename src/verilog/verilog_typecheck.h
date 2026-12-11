@@ -315,7 +315,16 @@ protected:
   void convert_initial(class verilog_initialt &);
   void convert_continuous_assign(class verilog_continuous_assignt &);
   void convert_assert_assume_cover(verilog_assert_assume_cover_module_itemt &);
-  void check_lhs(const exprt &lhs, vassignt vassign);
+  // 'whole' is false when the symbol is only partially assigned
+  // (bit-select, part-select, member).
+  void check_lhs(const exprt &lhs, vassignt vassign, bool whole = true);
+
+  // Variables written by a continuous assignment to the whole variable, and
+  // variables written procedurally. 1800-2017 6.5 permits at most one
+  // continuous assignment to a variable, and does not permit mixing it with
+  // procedural assignments.
+  std::set<irep_idt> variable_continuous_drivers;
+  std::set<irep_idt> variable_procedural_drivers;
   void convert_assignments(exprt &trans);
   void convert_module_item(class verilog_module_itemt &);
   void convert_property_declaration(class verilog_property_declarationt &);

@@ -39,6 +39,7 @@ SRC += ebmc/bdd_model_checker.cpp \
        vhdl/vhdl_expr.cpp \
        vhdl/vhdl_lowering.cpp \
        vhdl/vhdl_types.cpp \
+       vlsim/vl_simulator_state.cpp \
        # Empty last line
 
 INCLUDES= -I ../src/ -I . -I $(CPROVER_DIR)/unit -I $(CPROVER_DIR)/src
@@ -62,7 +63,8 @@ OBJ += ../src/ebmc/bdd_model_checker$(OBJEXT) \
        ../src/trans-netlist/trans-netlist$(LIBEXT) \
        ../src/trans-word-level/trans-word-level$(LIBEXT) \
        ../src/verilog/verilog$(LIBEXT) \
-       ../src/vhdl/vhdl$(LIBEXT)
+       ../src/vhdl/vhdl$(LIBEXT) \
+       ../src/vlsim/vl_simulator_state$(OBJEXT)
 
 ifneq ($(BUILD_ENV),MSVC)
 SRC += ic3/ic3_solver.cpp

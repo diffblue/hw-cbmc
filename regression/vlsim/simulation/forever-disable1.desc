@@ -1,0 +1,11 @@
+CORE
+forever-disable1.v
+--max-steps 1000
+^stopping simulation at time 0: more than 1000 statements executed without time advancing$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The forever loop executes without delay, and disabling the named block only
+ends the current iteration.  The simulator stops when the statement limit is
+reached without time advancing.

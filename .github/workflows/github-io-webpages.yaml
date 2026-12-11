@@ -1,7 +1,8 @@
 name: github-io-webpages
 
-# Runs ebmc over the LogikBench, HWMCC08 and HWMCC17 benchmark suites and
-# the chipsalliance/sv-tests SystemVerilog conformance suite, and publishes
+# Runs ebmc over the LogikBench, HWMCC08 and HWMCC17 benchmark suites,
+# vlsim over the chipsalliance/sv-tests SystemVerilog conformance suite,
+# and publishes
 # a small benchmark index plus per-suite HTML reports to GitHub Pages.
 # Each suite runs as its own job; the publishing job collates the
 # per-suite results once all jobs finish.
@@ -235,20 +236,20 @@ jobs:
         run: ccache -z --max-size=500M
       - name: Get cadical and minisat
         run: make -C lib/cbmc/src cadical-download minisat2-download
-      - name: Build ebmc with make
-        run: make -C src ebmc.dir -j4 CXX="ccache g++" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
+      - name: Build vlsim with make
+        run: make -C src vlsim.dir -j4 CXX="ccache g++" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Save ccache
         uses: actions/cache/save@v6
         if: always()
         with:
           path: .ccache
           key: ${{ runner.os }}-24.04-make-gcc-sv-tests-${{ github.sha }}
-      - name: Try the ebmc binary
-        run: ./src/ebmc/ebmc --version
-      - name: Run ebmc on the sv-tests suite
+      - name: Try the vlsim binary
+        run: ./src/vlsim/vlsim --version
+      - name: Run vlsim on the sv-tests suite
         run: |
           mkdir -p _site/sv-tests
-          PATH=$PATH:$PWD/src/ebmc examples/chipsalliance-sv-tests/sv-tests.sh
+          PATH=$PATH:$PWD/src/vlsim examples/chipsalliance-sv-tests/sv-tests.sh
           cp -r sv-tests/out/report/. _site/sv-tests/
       - name: Upload the sv-tests report
         uses: actions/upload-artifact@v7

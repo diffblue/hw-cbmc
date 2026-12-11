@@ -1,0 +1,9 @@
+CORE
+return1.sv
+
+^a = 0$
+^a = 2$
+^triple = 21$
+^EXIT=0$
+^SIGNAL=0$
+--
