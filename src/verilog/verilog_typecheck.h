@@ -451,6 +451,10 @@ protected:
   
   // counter for assertions
   unsigned assertion_counter;
+
+  // the state of the interpretation of a constant function
+  irep_idt constant_function_return_identifier;
+  bool constant_function_returned = false;
 };
 
 #endif
