@@ -31,6 +31,7 @@
 * SystemVerilog: enum names of a typedef are accepted when the typedef is
   first used in a nested scope
 * SystemVerilog: default member values in packed structures are rejected
+* SystemVerilog: integer atom types, e.g., byte, as enum base types
 
 # EBMC 6.4
 
