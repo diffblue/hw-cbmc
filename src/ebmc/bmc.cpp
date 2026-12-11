@@ -8,9 +8,13 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "bmc.h"
 
+#include <util/find_symbols.h>
+
+#include <solvers/flattening/boolbv.h>
 #include <solvers/prop/literal_expr.h>
 #include <solvers/prop/prop_conv_solver.h>
 #include <trans-word-level/cone_of_influence.h>
+#include <trans-word-level/instantiate_word_level.h>
 #include <trans-word-level/lasso.h>
 #include <trans-word-level/trans_trace_word_level.h>
 #include <trans-word-level/unwind.h>
@@ -20,6 +24,9 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <functional>
+#include <optional>
+#include <unordered_map>
 
 void bmc_with_assumptions(
   std::size_t bound,
@@ -382,6 +389,204 @@ property_checker_resultt bmc(
 /// that are still unknown. The obligations for this bound are
 /// conditional on \p activation.
 /// \return false if the solver reported an error
+/// Incremental BMC adds clauses to the SAT solver after it has been
+/// run. A SAT solver with preprocessing (e.g., MiniSat's SimpSolver)
+/// may have eliminated any variable that is not frozen, and new clauses
+/// must not mention eliminated variables. Freezing all variables
+/// prevents most of the preprocessing. This class freezes only the
+/// variables that the constraints for later bounds may mention:
+/// 1) the variables of the frontier time frame, which the transition
+///    relation of the next time frame mentions,
+/// 2) the variables in the properties, in all time frames,
+/// 3) the handles of the property obligations, which are reused
+///    for the same obligation in later bounds,
+/// 4) when lasso constraints are needed, the variables of all time
+///    frames, and the lasso symbols.
+/// The variables of the previous frontier are unfrozen. The cache of
+/// the propositional encoding may refer to eliminated variables, and is
+/// therefore cleared after each solver call, before any further
+/// constraints are added.
+class bmc_incremental_freezert
+{
+public:
+  bmc_incremental_freezert(
+    boolbvt &_solver,
+    const transition_systemt &transition_system,
+    const ebmc_propertiest &properties,
+    message_handlert &message_handler)
+    : solver(_solver)
+  {
+    for(const auto &[identifier, symbol] : transition_system.symbol_table)
+    {
+      if(
+        !symbol.is_type && !symbol.is_property &&
+        symbol.type.id() != ID_module && symbol.type.id() != ID_code)
+      {
+        variables.push_back(identifier);
+      }
+    }
+
+    for(const auto &property : properties.properties)
+    {
+      if(property.is_unknown() || property.is_assumed())
+      {
+        find_symbols(property.normalized_expr, property_symbols);
+
+        // Lasso symbols only appear with two or more time frames.
+        // We need to know before solving with bound 0, since the lasso
+        // constraints mention the variables of all time frames.
+        if(uses_lasso_symbol(::property(
+             property.normalized_expr,
+             !property.is_exists_path(),
+             message_handler,
+             2)))
+        {
+          lasso = true;
+        }
+      }
+    }
+  }
+
+  /// a handle for the given obligation, which is reused for
+  /// the same obligation in later bounds
+  exprt handle(const exprt &obligation)
+  {
+    auto [entry, inserted] =
+      obligation_handles.emplace(obligation, nil_exprt{});
+    if(inserted)
+      entry->second = solver.handle(obligation);
+    return entry->second;
+  }
+
+  exprt::operandst handles(const exprt::operandst &obligations)
+  {
+    exprt::operandst result;
+    result.reserve(obligations.size());
+    for(auto &obligation : obligations)
+      result.push_back(handle(obligation));
+    return result;
+  }
+
+  /// freeze the lasso symbols for the loops that end in the time
+  /// frames [from, to), before the lasso constraints are added
+  void freeze_lasso_symbols(std::size_t from, std::size_t to)
+  {
+    for(std::size_t i = std::max(from, std::size_t{1}); i < to; i++)
+      for(std::size_t k = 0; k < i; k++)
+        solver.handle(lasso_symbol(k, i));
+  }
+
+  /// to be called before adding the constraints for a new bound
+  void start_bound()
+  {
+    clear_cache_if_solved();
+  }
+
+  /// to be called before each solver call with the given bound
+  void prepare_solver_call(std::size_t bound)
+  {
+    // The assumption for this call is converted by the solver call.
+    clear_cache_if_solved();
+    solved = true;
+
+    // The frontier is the time frame that the transition
+    // relation of the last time frame refers to.
+    const std::size_t frontier = bound + 1;
+
+    // Unfreeze first, then freeze, as literals may be shared.
+    if(!lasso && bound >= 1)
+    {
+      for(auto &identifier : variables)
+        if(property_symbols.find(identifier) == property_symbols.end())
+          for_each_literal(
+            timeframe_identifier(bound, identifier),
+            [this](literalt l) { solver.set_unfrozen(l); });
+    }
+
+    auto freeze = [this](literalt l) { solver.set_frozen(l); };
+
+    for(std::size_t t = lasso ? 0 : frontier; t <= frontier; t++)
+      for(auto &identifier : variables)
+        for_each_literal(timeframe_identifier(t, identifier), freeze);
+
+    for(auto &identifier : property_symbols)
+      for(std::size_t t = 0; t <= frontier; t++)
+        for_each_literal(timeframe_identifier(t, identifier), freeze);
+
+    for(auto &[_, handle] : obligation_handles)
+      if(handle.id() == ID_literal)
+        freeze(to_literal_expr(handle).get_literal());
+  }
+
+protected:
+  boolbvt &solver;
+  bool solved = false;
+  std::vector<irep_idt> variables;
+  find_symbols_sett property_symbols;
+  bool lasso = false;
+  std::unordered_map<exprt, exprt, irep_hash> obligation_handles;
+
+  // The cache may refer to variables eliminated by an earlier solver
+  // call. It must not be cleared between adding constraints and the
+  // first solver call, as the post-processing of the propositional
+  // encoding (e.g., for arrays) depends on it.
+  void clear_cache_if_solved()
+  {
+    if(solved)
+    {
+      solver.clear_cache();
+      solved = false;
+    }
+  }
+
+  template <typename F>
+  void for_each_literal(const irep_idt &identifier, F f) const
+  {
+    auto entry = solver.get_map().get_map_entry(identifier);
+    if(entry.has_value())
+    {
+      for(auto l : entry->get().literal_map)
+        if(!l.is_constant())
+          f(l);
+    }
+
+    auto &symbols = solver.get_symbols();
+    auto s_it = symbols.find(identifier);
+    if(s_it != symbols.end() && !s_it->second.is_constant())
+      f(s_it->second);
+  }
+};
+
+static bool has_unbounded_array(const typet &type)
+{
+  if(type.id() == ID_array)
+  {
+    auto &array_type = to_array_type(type);
+    return !array_type.size().is_constant() ||
+           has_unbounded_array(array_type.element_type());
+  }
+  else if(type.id() == ID_struct || type.id() == ID_union)
+  {
+    for(auto &component : to_struct_union_type(type).components())
+      if(has_unbounded_array(component.type()))
+        return true;
+    return false;
+  }
+  else
+    return false;
+}
+
+/// true if the transition system has a variable whose type contains
+/// an array that is not of fixed size, i.e., one that requires the
+/// array theory
+static bool has_unbounded_array(const transition_systemt &transition_system)
+{
+  for(const auto &[_, symbol] : transition_system.symbol_table)
+    if(!symbol.is_type && has_unbounded_array(symbol.type))
+      return true;
+  return false;
+}
+
 static bool bmc_incremental_solve(
   std::size_t bound,
   const exprt &activation,
@@ -389,6 +594,7 @@ static bool bmc_incremental_solve(
   const transition_systemt &transition_system,
   ebmc_propertiest &properties,
   decision_proceduret &solver,
+  const std::function<void()> &prepare_solver_call,
   messaget &message)
 {
   const namespacet ns(transition_system.symbol_table);
@@ -440,6 +646,8 @@ static bool bmc_incremental_solve(
       auto assumption = and_exprt{
         activation, not_exprt{conjunction(property.timeframe_handles)}};
 
+      prepare_solver_call();
+
       switch(solver(assumption))
       {
       case decision_proceduret::resultt::D_SATISFIABLE:
@@ -486,6 +694,8 @@ static bool bmc_incremental_solve(
       return true;
 
     auto assumption = and_exprt{activation, disjunction(disjuncts)};
+
+    prepare_solver_call();
 
     switch(solver(assumption))
     {
@@ -555,22 +765,23 @@ property_checker_resultt bmc_incremental(
   auto solver_wrapper = solver_factory(ns, message_handler);
   auto &solver = solver_wrapper.decision_procedure();
 
-  // We add clauses to the SAT solver after it has been run.
-  // A SAT solver with preprocessing (e.g., MiniSat's SimpSolver)
-  // may have eliminated any variable that is not frozen, and new
-  // clauses must not mention eliminated variables. The new clauses
-  // can reuse any literal that the propositional encoding has cached
-  // (symbols in any timeframe, subexpressions shared between
-  // obligations of different bounds). We therefore freeze all
-  // literals that the encoding hands out. Auxiliary literals that are
-  // internal to the encoding of an expression are never referenced
-  // again and remain subject to elimination.
+  // We add clauses to the SAT solver after it has been run, and
+  // need to freeze the variables that these clauses may mention.
   auto prop_conv_solver = dynamic_cast<prop_conv_solvert *>(&solver);
   if(prop_conv_solver == nullptr)
     throw ebmc_errort() << "--max-bound requires a SAT-based solver; it is not "
                            "supported with SMT solvers";
 
-  prop_conv_solver->set_all_frozen();
+  std::optional<bmc_incremental_freezert> freezer;
+
+  // The post-processing of the array theory, which is repeated for
+  // each bound, mentions the array expressions of all time frames.
+  // Their literals must therefore remain valid.
+  auto boolbv = dynamic_cast<boolbvt *>(&solver);
+  if(boolbv != nullptr && !has_unbounded_array(transition_system))
+    freezer.emplace(*boolbv, transition_system, properties, message_handler);
+  else
+    prop_conv_solver->set_all_frozen();
 
   message.status() << "Solving with " << solver.decision_procedure_text()
                    << " incrementally up to bound " << max_bound
@@ -599,6 +810,9 @@ property_checker_resultt bmc_incremental(
     const auto no_timeframes = bound + 1;
 
     message.status() << "Doing BMC with bound " << bound << messaget::eom;
+
+    if(freezer.has_value())
+      freezer->start_bound();
 
     // Add the new timeframe. The constraints for the earlier
     // timeframes do not depend on the bound, and are reused.
@@ -636,7 +850,10 @@ property_checker_resultt bmc_incremental(
       if(uses_lasso_symbol(obligations))
         requires_lasso_constraints = true;
 
-      property.timeframe_handles = handles(obligations, solver);
+      if(freezer.has_value())
+        property.timeframe_handles = freezer->handles(obligations);
+      else
+        property.timeframe_handles = handles(obligations, solver);
 
       // Assumptions constrain this bound only.
       if(property.is_assumed())
@@ -650,6 +867,9 @@ property_checker_resultt bmc_incremental(
     // can be added for all timeframes unconditionally.
     if(requires_lasso_constraints && lasso_timeframes < no_timeframes)
     {
+      if(freezer.has_value())
+        freezer->freeze_lasso_symbols(lasso_timeframes, no_timeframes);
+
       lasso_constraints(
         solver,
         lasso_timeframes,
@@ -675,6 +895,11 @@ property_checker_resultt bmc_incremental(
       transition_system,
       properties,
       solver,
+      [&freezer, bound]()
+      {
+        if(freezer.has_value())
+          freezer->prepare_solver_call(bound);
+      },
       message);
 
     solver_time += std::chrono::steady_clock::now() - sat_start_time;
