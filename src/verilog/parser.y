@@ -3483,7 +3483,7 @@ sequence_declaration:
                   push_scope(base_name, ".", verilog_scopet::SEQUENCE);
                 }
           sequence_port_list_opt ';'
-          sequence_expr semicolon_opt
+          sequence_declaration_expr semicolon_opt
           "endsequence" sequence_identifier_opt
                 { $$=$2;
                   stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
@@ -3491,6 +3491,14 @@ sequence_declaration:
                   mto($$, $7);
                   pop_scope();
                 }
+        ;
+
+// 1800-2017 16.7: the sequence may begin with a clocking event
+// (A.2.10). Like for properties, the clocking event is discarded.
+sequence_declaration_expr:
+          sequence_expr
+        | clocking_event sequence_expr
+                { $$ = $2; }
         ;
 
 sequence_port_list_opt:
