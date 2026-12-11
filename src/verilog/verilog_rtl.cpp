@@ -4342,13 +4342,24 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
     auto &event_guard = to_verilog_event_guard(*body);
     auto &guard = event_guard.guard();
 
-    // any edge in the guard makes this a clocked process
-    if(guard.id() == ID_posedge || guard.id() == ID_negedge)
+    // Any edge in the guard makes this a clocked process. The clock is
+    // abstracted: a clocked process takes one step per transition of
+    // the model, whatever the clock signal and the kind of edge. An
+    // edge event (1800-2017 9.4.2) is hence treated like a posedge or
+    // a negedge event, and an edge process does not run at twice the
+    // rate of a posedge process that uses the same signal.
+    auto is_edge = [](const exprt &expr)
+    {
+      return expr.id() == ID_posedge || expr.id() == ID_negedge ||
+             expr.id() == ID_verilog_edge;
+    };
+
+    if(is_edge(guard))
       clocked = true;
     else
     {
       for(auto &op : guard.operands())
-        if(op.id() == ID_posedge || op.id() == ID_negedge)
+        if(is_edge(op))
           clocked = true;
     }
 
