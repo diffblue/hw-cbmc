@@ -1,0 +1,8 @@
+CORE
+abstract_new1.sv
+
+^file abstract_new1\.sv line 7: abstract class myClass cannot be instantiated$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
