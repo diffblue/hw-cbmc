@@ -140,6 +140,31 @@ static void add_as_subtype(typet &dest, typet &what)
 
 /*******************************************************************\
 
+Function: forward_typedef
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: A forward typedef, 1800-2017 6.18. This declares the
+          identifier as a type name. The typedef declaration has
+          no declarators, and carries the identifier as base name.
+
+\*******************************************************************/
+
+static void forward_typedef(YYSTYPE &dest, YYSTYPE &identifier)
+{
+  auto base_name = stack_expr(identifier).get(ID_base_name);
+  init(dest, ID_decl);
+  stack_expr(dest).set(ID_class, ID_typedef);
+  stack_expr(dest).set(ID_base_name, base_name);
+  stack_expr(dest).add_source_location() =
+    stack_expr(identifier).source_location();
+  PARSER.scopes.add_identifier(base_name, verilog_scopet::TYPEDEF);
+}
+
+/*******************************************************************\
+
 Function: add_attributes
 
   Inputs:
@@ -1945,19 +1970,31 @@ net_declaration:
 // Note that the identifier that is defined using the typedef may be
 // an existing type or non-type identifier.
 type_declaration:
-          TOK_TYPEDEF
+          TOK_TYPEDEF data_type any_identifier variable_dimension_brace ';'
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_typedef);
-                }
-           data_type any_identifier variable_dimension_brace ';'
-                { $$ = $2;
                   // add to the scope as a type name
-                  PARSER.scopes.add_identifier(stack_expr($4).get(ID_base_name), verilog_scopet::TYPEDEF);
-                  addswap($$, ID_type, $3);
-                  stack_expr($4).id(ID_declarator);
-                  addswap($4, ID_type, $5);
-                  mto($$, $4);
+                  PARSER.scopes.add_identifier(stack_expr($3).get(ID_base_name), verilog_scopet::TYPEDEF);
+                  addswap($$, ID_type, $2);
+                  stack_expr($3).id(ID_declarator);
+                  addswap($3, ID_type, $4);
+                  mto($$, $3);
                 }
+        | TOK_TYPEDEF forward_type any_identifier ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF TOK_ENUM non_type_identifier ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF TOK_ENUM TOK_TYPE_IDENTIFIER ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF any_identifier ';'
+                { forward_typedef($$, $2); }
+        ;
+
+forward_type:
+          TOK_STRUCT
+        | TOK_UNION
+        | TOK_CLASS
+        | TOK_INTERFACE TOK_CLASS
         ;
 
 net_type_declaration:

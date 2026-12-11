@@ -1,0 +1,9 @@
+CORE
+forward_typedef1.sv
+
+^\[main\.p1\] always \$bits\(main\.i\) == 32: PROVED .*$
+^\[main\.p2\] always \$bits\(main\.s\) == 8: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

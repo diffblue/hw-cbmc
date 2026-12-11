@@ -17,6 +17,7 @@
 * SystemVerilog: integer atom types, e.g., byte, as enum base types
 * SystemVerilog: the size and the x/z bits of the values of enum names are
   checked
+* SystemVerilog: forward typedefs
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
