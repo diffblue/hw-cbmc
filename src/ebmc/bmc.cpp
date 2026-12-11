@@ -660,6 +660,12 @@ property_checker_resultt bmc_incremental(
       lasso_timeframes = no_timeframes;
     }
 
+    // The decision procedure post-processes the propositional encoding
+    // (e.g., it adds the constraints of the array theory) only when it
+    // is first run. Do this for the constraints of the later bounds.
+    if(bound != 0)
+      prop_conv_solver->finish_eager_conversion();
+
     auto sat_start_time = std::chrono::steady_clock::now();
 
     bool ok = bmc_incremental_solve(
