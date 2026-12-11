@@ -3760,7 +3760,9 @@ exprt verilog_typecheck_exprt::convert_unary_expr(unary_exprt expr)
       expr.id(ID_not);
     }
   }
-  else if(expr.id() == ID_posedge || expr.id() == ID_negedge)
+  else if(
+    expr.id() == ID_posedge || expr.id() == ID_negedge ||
+    expr.id() == ID_verilog_edge)
   {
     convert_expr(expr.op());
 
