@@ -15,6 +15,7 @@
   invariant
 * SystemVerilog: the comparisons with the bounds of a range of the inside
   operator are four-valued; a comparison that yields x does not match
+* SystemVerilog: set membership case statements, case (...) inside
 
 # EBMC 6.4
 
