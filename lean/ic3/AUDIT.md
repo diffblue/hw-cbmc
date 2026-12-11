@@ -19,7 +19,7 @@ changes, each re-audited:
 
 Four changes, #2698 to #2701, are audited in §7, against `00a99722`, the
 head of #2701.  #2015, which enables CTG and EXCTG in `ctg_down`, is
-audited in §8, rebased onto `0b323ff5`.
+audited in §8, against its head rebased onto `0b323ff5`.
 
 Line citations are for the revision above, except in §7 and §8.  The commit that adds this proof
 also gives the modelled functions comments that name their Lean model and
@@ -66,7 +66,7 @@ Classification used below:
 | `repair_init` | `justified_of_core` (the `reduced` parameter) | MATCH |
 | `generalize` / MIC literal dropping | `justified_of_core` + `blocked_of_superset` | MATCH |
 | `ctg_down` join step | `justified_of_core` | MATCH |
-| `ctg_down` CTG and EXCTG `add_clause(std::min(…, size-1), …)` | `Step.ctg`, `justified_of_core`, `Justified.mono_down` for the clamp | MATCH, see 8 |
+| `ctg_down` CTG `add_clause(level, …)`, EXCTG `add_clause(level - 1, …)` and `add_clause(level, …)` | `Step.ctg`, `justified_of_core` | MATCH, see 8 |
 | `block_frame` storing a clause found before CTG clauses were added | `Justified.of_steps` | MATCH, see 8 |
 | `lift` (predecessor) | `PredecessorQuery`, `liftsInto_of_query` | MATCH since #2642; was a bug, see 3.1 |
 | `lift` (against the property, in `solve_bad`) | `BadQuery`, `bad_of_query` | MATCH since #2642; was a bug, see 3.1 |
@@ -289,11 +289,12 @@ argument is worth recording because it is not obvious:
 literals, so `negate_cube(generalized)` is a subset of `negate_cube(cube)` and
 no clause at those levels can subsume it. The argument depends on the clauses
 at the levels `≥ level` not changing between the `is_blocked` test and the
-`add_clause`.  With CTG enabled (§8), `ctg_down` adds clauses in between, at
-the levels `level` and `level - 1` of `block_frame`, so the argument no
-longer holds and the branch can fire from `block_frame`; the model does not
-need the argument, since `Step.block` covers the return with `f' = f`.  The
-redundancy return of a CTG clause is covered by `Step.ctg` in the same way.
+`add_clause`.  With CTG enabled (§8), `ctg_down` adds clauses in between, but
+only at the levels `level - 1` and `level - 2` of `block_frame`, and the
+deletion of subsumed clauses in `add_clause` only touches levels at or below
+the level of the new clause, so the argument still holds.  The redundancy
+return of a CTG clause can fire; `Step.ctg` covers it with `f' = f` as
+well.
 
 
 ### 3.7 Eager pushing stores the clause above `level`
@@ -311,8 +312,10 @@ if(push_to + 1 <= k)
 `Justified cl m`.  The initial `solve_relative(level - 1, …)` gives
 `Justified cl level`, and each successful loop query is relative induction
 against `F_push_to`, which is `Justified cl (push_to + 1)`.  The loop does not
-add clauses.  `generalize` does (§8), so the argument of 3.6 does not hold
-any more, which costs nothing (3.6).  When the loop runs zero times, the `Justified cl level`
+add clauses, and `generalize` adds them only below `level` (§8), so the
+clauses at the levels `≥ level` do not change between `is_blocked` and
+`add_clause` and the argument of 3.6 still holds for every level
+`≥ push_to ≥ level`.  When the loop runs zero times, the `Justified cl level`
 comes from a query that may have run before CTG clauses were added; that is
 `Justified.of_steps` (§8).  The
 loop's `relative_induction` calls overwrite `core`, which nothing reads
@@ -793,40 +796,45 @@ every other entry, so all completions satisfy the entry:
 
 ## 8. CTG and EXCTG (#2015)
 
-Audited revision for this section: the first commit of #2015 rebased onto
-`0b323ff5`, file `src/ic3/ic3_solver.cpp` (1639 lines) and `ic3_solver.h`
-(423 lines).  It replaces `CTG_MAX = 0` by the member `ctg_max = 3`
-(`ic3_solver.h` line 377), which makes the CTG branch of `ctg_down` live,
-and adds EXCTG.
+Audited revision for this section: #2015 rebased onto
+`0b323ff5`, file `src/ic3/ic3_solver.cpp` (1629 lines) and `ic3_solver.h`
+(423 lines).  #2015 replaces `CTG_MAX = 0` by the member `ctg_max = 3`
+(`ic3_solver.h` line 377), which
+makes the CTG branch of `ctg_down` live, adds EXCTG, and checks a
+counterexample to generalization relative to the frame *below* the one it
+was found in.
 
 | C++ | Lean | Class |
 |---|---|---|
-| CTG: `relative_induction(level, predecessor, …)` unsat → `add_clause(min(level + 1, size - 1), …)` (lines 1296–1299) | `Step.ctg` with `m ≤ level + 1`, `justified_of_core` with `j = level`, `Justified.mono_down` | MATCH |
-| EXCTG: `relative_induction(level - 1, pred_pred, …)` unsat → `add_clause(min(level, size - 1), …)` (lines 1310–1315) | `Step.ctg` with `m ≤ level`, `justified_of_core` with `j = level - 1` | MATCH |
-| EXCTG retry: `relative_induction(level, predecessor, …)` unsat → `add_clause(min(level + 1, size - 1), …)` (lines 1318–1322) | `Step.ctg` with `m ≤ level + 1`, against the frames that contain the previous clause | MATCH |
-| `!init_intersects(predecessor)`, `!init_intersects(pred_pred)` (lines 1293, 1311), then `repair_init` in `relative_induction` | the `hinit` of `justified_of_core` | MATCH |
-| the clause `generalize` returns, stored by `block_frame` after CTG clauses (line 1585) | `Justified.of_steps`, then `Step.block` | MATCH |
+| CTG: `relative_induction(level - 1, predecessor, …)` unsat → `add_clause(level, …)` (lines 1297–1299) | `Step.ctg` with `m = level`, `justified_of_core` with `j = level - 1` | MATCH |
+| EXCTG: `relative_induction(level - 2, pred_pred, …)` unsat → `add_clause(level - 1, …)` (lines 1306–1310) | `Step.ctg` with `m = level - 1`, `justified_of_core` with `j = level - 2` | MATCH |
+| EXCTG retry: `relative_induction(level - 1, predecessor, …)` unsat → `add_clause(level, …)` (lines 1312–1314) | `Step.ctg` with `m = level`, against the frames that contain the previous clause | MATCH |
+| `!init_intersects(predecessor)`, `!init_intersects(pred_pred)` (lines 1292, 1307), then `repair_init` in `relative_induction` | the `hinit` of `justified_of_core` | MATCH |
+| the clause `generalize` returns, stored by `block_frame` after CTG clauses (line 1575) | `Justified.of_steps`, then `Step.block` | MATCH |
 | `ctg_budget`, `ctg_max`, `level > 0`, `level > 1` | — | INCOMPLETENESS: which `Step.ctg` steps are taken |
 
 **Each CTG clause is `Justified` at the level it is stored at.**
 `ctg_down(level, cand)` runs at the level `j = level` of `generalize`, which
 `block_frame` calls with `level - 1` of the obligation.  The first query of
-the loop (line 1284), when satisfiable, gives a predecessor in `F_j` with a
+the loop (line 1283), when satisfiable, gives a predecessor in `F_j` with a
 successor in `cand`.  If the predecessor misses the initial states and the
-query `F_j ∧ ¬pred ∧ T ∧ pred'` is unsat, `core` is a cube between the
+query `F_{j-1} ∧ ¬pred ∧ T ∧ pred'` is unsat, `core` is a cube between the
 predecessor and the conflict core, disjoint from the initial states, and
-`justified_of_core` makes `negate_cube(core)` `Justified` at `j + 1`.  The
-clause is stored at `min(j + 1, size - 1)`, which is allowed by
-`Justified.mono_down`; since `j + 1` is at most the level of the obligation,
-which is at most `k = size - 1`, the clamp does not fire.  For EXCTG the
-predecessor's predecessor comes from the query against `F_{j-1}` that
-failed; it is checked against `F_{j-1}` and stored at `j`, and the retry of
-the predecessor against `F_j`, which now contains that clause, is stored at
-`j + 1`.  `level > 0` and `level > 1` keep `level - 1` from wrapping.
+`justified_of_core` with `j - 1 + 1 = j` makes `negate_cube(core)`
+`Justified` at `j`, the level `add_clause` gets.  For EXCTG the predecessor's
+predecessor comes from the query against `F_{j-1}` that failed; it is
+checked against `F_{j-2}` and stored at `j - 1`, and the retry of the
+predecessor against `F_{j-1}`, which now contains that clause, is stored at
+`j`.  `level > 0` and `level > 1` keep `level - 1` and `level - 2` from
+wrapping.  All three `add_clause` levels are at most `j < k + 1 =
+frame_clauses.size()`, which is the precondition of `add_clause`, so the
+`std::min` clamps of the first commit are gone.
 
-Checking the predecessor against `F_j` and storing the clause at `j + 1`
-does not remove the predecessor from `F_j`, so the retry of `cand` can find
-it again.  That costs budget, not soundness.
+Before the second commit of #2015, CTG checked the predecessor relative to
+`F_j` and stored the clause at `j + 1` (and EXCTG at `j` and `j + 1`).  That
+is `Justified` as well, but it does not remove the predecessor from `F_j`,
+so the retry of `cand` can find it again; the second commit is a
+performance fix, not a soundness fix.
 
 **`Step.ctg` leaves the queue unchanged.**  The obligation that
 `generalize` works for has been popped from the C++ queue, but the model

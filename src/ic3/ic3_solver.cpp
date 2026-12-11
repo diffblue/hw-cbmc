@@ -1264,8 +1264,7 @@ std::optional<cubet> ic3_solvert::solve_bad(std::size_t level)
 //   Algorithm.lean: Step.ctg, for each clause that the CTG and EXCTG
 //     branches add
 // Lean theorems:
-//   Generalize.lean: justified_of_core, Justified.mono_down for the
-//     clamped levels
+//   Generalize.lean: justified_of_core
 //   Algorithm.lean: Justified.of_steps, why a clause found before a CTG
 //     clause is added is still justified afterwards
 bool ic3_solvert::ctg_down(
@@ -1292,38 +1291,29 @@ bool ic3_solvert::ctg_down(
     // unbounded CTG blocking floods the frames with weak clauses.
     if(ctg_budget > 0 && level > 0 && !init_intersects(predecessor))
     {
-      // Try direct relative induction of the predecessor.
-      if(relative_induction(level, predecessor, nullptr, false))
+      // CTG: removing the predecessor from F_level requires it to be
+      // inductive relative to F_{level-1}.
+      cubet pred_pred;
+      if(relative_induction(level - 1, predecessor, &pred_pred, false))
       {
-        add_clause(
-          std::min(level + 1, frame_clauses.size() - 1), negate_cube(core));
+        add_clause(level, negate_cube(core));
         ctg_budget--;
         continue;
       }
 
-      // EXCTG: recursively try to block the predecessor's predecessor.
-      if(ctg_budget > 1 && level > 1)
+      // EXCTG: block the predecessor's predecessor at F_{level-1},
+      // then retry the predecessor.
+      if(
+        ctg_budget > 1 && level > 1 && !init_intersects(pred_pred) &&
+        relative_induction(level - 2, pred_pred, nullptr, false))
       {
-        cubet pred_pred;
-        if(!relative_induction(level - 1, predecessor, &pred_pred, false))
+        add_clause(level - 1, negate_cube(core));
+        ctg_budget--;
+        if(relative_induction(level - 1, predecessor, nullptr, false))
         {
-          if(
-            !init_intersects(pred_pred) &&
-            relative_induction(level - 1, pred_pred, nullptr, false))
-          {
-            add_clause(
-              std::min(level, frame_clauses.size() - 1), negate_cube(core));
-            ctg_budget--;
-            // Now retry the original predecessor
-            if(relative_induction(level, predecessor, nullptr, false))
-            {
-              add_clause(
-                std::min(level + 1, frame_clauses.size() - 1),
-                negate_cube(core));
-              ctg_budget--;
-              continue;
-            }
-          }
+          add_clause(level, negate_cube(core));
+          ctg_budget--;
+          continue;
         }
       }
     }
