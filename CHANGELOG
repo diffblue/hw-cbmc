@@ -66,6 +66,8 @@
   in the constructor
 * SystemVerilog: pure virtual methods outside of virtual classes are
   rejected
+* SystemVerilog: overriding randomize(), rand_mode() or constraint_mode()
+  is rejected
 
 # EBMC 6.4
 
