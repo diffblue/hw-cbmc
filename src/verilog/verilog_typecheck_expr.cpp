@@ -394,6 +394,24 @@ void verilog_typecheck_exprt::assignment_conversion(
     }
   }
 
+  if(
+    rhs.id() == ID_verilog_streaming_concatenation_left_to_right ||
+    rhs.id() == ID_verilog_streaming_concatenation_right_to_left)
+  {
+    // 1800-2017 11.4.14.1: "If the target represents a fixed-size
+    // variable and the stream is larger than the variable, an error
+    // shall be generated."
+    auto lhs_width = verilog_bits_opt(lhs_type);
+    auto rhs_width = verilog_bits_opt(rhs.type());
+    if(
+      lhs_width.has_value() && rhs_width.has_value() && *rhs_width > *lhs_width)
+    {
+      throw errort().with_location(rhs.source_location())
+        << "stream of " << *rhs_width << " bits is wider than the "
+        << *lhs_width << " bits of the target";
+    }
+  }
+
   auto original_rhs_type = rhs.type(); // copy
 
   if(lhs_type.id() == ID_verilog_enum)
@@ -1039,6 +1057,30 @@ exprt verilog_typecheck_exprt::convert_expr_rec(exprt expr)
   }
   else if(expr.id() == ID_verilog_assignment_pattern)
   {
+    // 1800-2017 10.9.1: the expressions in '{ n { ... } } are replicated
+    if(
+      expr.operands().size() == 1 &&
+      expr.operands().front().id() == ID_verilog_assignment_pattern_replication)
+    {
+      auto replication = std::move(expr.operands().front());
+      auto count =
+        convert_integer_constant_expression(replication.operands().front());
+
+      if(count < 1)
+      {
+        throw errort().with_location(replication.source_location())
+          << "the replication count of an assignment pattern must be positive";
+      }
+
+      exprt::operandst operands;
+
+      for(mp_integer i = 0; i < count; ++i)
+        for(std::size_t j = 1; j < replication.operands().size(); j++)
+          operands.push_back(replication.operands()[j]);
+
+      expr.operands() = std::move(operands);
+    }
+
     // multi-ary -- may become a struct or array, depending
     // on context.
     for(auto &op : expr.operands())
@@ -4445,7 +4487,22 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
   {
     require_system_verilog("streaming concatenation", expr.source_location());
 
-    auto slice_size = convert_integer_constant_expression(expr.op0());
+    // The slice size is given by an expression or by a type.
+    mp_integer slice_size;
+
+    if(expr.op0().id() == ID_type)
+    {
+      auto slice_type = elaborate_type(expr.op0().type());
+      auto bits_opt = verilog_bits_opt(slice_type);
+      if(!bits_opt.has_value())
+      {
+        throw errort().with_location(expr.source_location())
+          << "slice type must have a fixed size";
+      }
+      slice_size = *bits_opt;
+    }
+    else
+      slice_size = convert_integer_constant_expression(expr.op0());
 
     if(slice_size < 1)
     {
@@ -4473,19 +4530,47 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
   }
   else if(expr.id() == ID_verilog_inside)
   {
+    // 1800-2017 11.4.13: the operands are compared using the type
+    // determined by all of them, as for a relational operator.
     convert_expr(expr.op0());
+
+    // the values of the list, with the bounds of the ranges
+    std::vector<exprt *> values;
+
     for(auto &op : expr.op1().operands())
     {
       convert_expr(op);
       if(op.id() == ID_verilog_value_range)
       {
         auto &value_range = to_verilog_value_range_expr(op);
-        tc_binary_expr(expr, value_range.lhs(), op);
-        tc_binary_expr(expr, value_range.rhs(), op);
+        values.push_back(&value_range.lhs());
+        values.push_back(&value_range.rhs());
       }
       else
-        tc_binary_expr(expr, expr.op0(), op);
+        values.push_back(&op);
     }
+
+    decay_to_vector(expr.op0());
+    typet new_type = expr.op0().type();
+
+    for(auto value_ptr : values)
+    {
+      decay_to_vector(*value_ptr);
+      auto old_type = new_type;
+      new_type = max_type(old_type, value_ptr->type());
+      if(new_type.is_nil())
+      {
+        throw errort().with_location(value_ptr->source_location())
+          << "expected operands of compatible type but got:\n"
+          << "  " << to_string(old_type) << '\n'
+          << "  " << to_string(value_ptr->type());
+      }
+    }
+
+    downwards_type_propagation(expr.op0(), new_type);
+    for(auto value_ptr : values)
+      downwards_type_propagation(*value_ptr, new_type);
+
     expr.type() = bool_typet{};
     return std::move(expr);
   }

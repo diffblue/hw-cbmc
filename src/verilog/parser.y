@@ -140,6 +140,30 @@ static void add_as_subtype(typet &dest, typet &what)
 
 /*******************************************************************\
 
+Function: select_operand
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: add the operand that is selected from as first operand
+          of a bit select or part select
+
+\*******************************************************************/
+
+static void select_operand(YYSTYPE &select, YYSTYPE &operand)
+{
+  auto &select_expr = stack_expr(select);
+  exprt::operandst operands;
+  operands.reserve(select_expr.operands().size() + 1);
+  operands.push_back(std::move(stack_expr(operand)));
+  for(auto &op : select_expr.operands())
+    operands.push_back(std::move(op));
+  select_expr.operands() = std::move(operands);
+}
+
+/*******************************************************************\
+
 Function: add_attributes
 
   Inputs:
@@ -4817,6 +4841,69 @@ case_statement:
                 { init($$, ID_verilog_casez); mto($$, $4);
                   Forall_operands(it, stack_expr($6))
                     stack_expr($$).add_to_operands(std::move(*it)); }
+          // 1800-2017 12.5.4 set membership case statement.
+          // This is turned into a chain of if-else statements
+          // with conditions that use the inside operator.
+        | unique_priority_opt TOK_CASE '(' expression ')' TOK_INSIDE case_inside_item_brace TOK_ENDCASE
+                {
+                  const exprt &case_operand = stack_expr($4);
+                  auto &items = stack_expr($7).operands();
+
+                  // the default item, if any, is the last else case
+                  exprt result = nil_exprt{};
+                  for(auto &item : items)
+                    if(to_binary_expr(item).op0().id() == ID_default)
+                      result = to_binary_expr(item).op1();
+
+                  for(auto it = items.rbegin(); it != items.rend(); it++)
+                  {
+                    auto &item = to_binary_expr(*it);
+                    if(item.op0().id() == ID_default)
+                      continue;
+                    exprt inside{ID_verilog_inside};
+                    inside.add_source_location() = item.op0().source_location();
+                    inside.add_to_operands(case_operand);
+                    inside.add_to_operands(item.op0());
+                    exprt if_statement{ID_if};
+                    if_statement.add_source_location() = case_operand.source_location();
+                    if_statement.add_to_operands(std::move(inside));
+                    if_statement.add_to_operands(item.op1());
+                    if(result.is_not_nil())
+                      if_statement.add_to_operands(std::move(result));
+                    result = std::move(if_statement);
+                  }
+
+                  if(result.is_nil())
+                  {
+                    result = exprt{ID_skip};
+                    result.add_source_location() = case_operand.source_location();
+                  }
+
+                  init($$);
+                  stack_expr($$) = std::move(result);
+                }
+        ;
+
+case_inside_item_brace:
+          case_inside_item
+                { init($$); mto($$, $1); }
+        | case_inside_item_brace case_inside_item
+                { $$=$1; mto($$, $2); }
+        ;
+
+case_inside_item:
+          open_range_list TOK_COLON statement_or_null
+                { init($$, ID_case_item); mto($$, $1); mto($$, $3); }
+        | TOK_DEFAULT TOK_COLON statement_or_null
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $3); }
+        | TOK_DEFAULT statement_or_null
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $2); }
         ;
 
 case_item_brace:
@@ -4880,6 +4967,16 @@ assignment_pattern:
                 { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
         | '\'' '{' array_pattern_key_brace '}'
                 { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
+        | '\'' '{' expression '{' expression_brace '}' '}'
+                { // 1800-2017 10.9.1, replication of the expressions
+                  init($$, ID_verilog_assignment_pattern);
+                  exprt replication{ID_verilog_assignment_pattern_replication};
+                  replication.add_source_location() = stack_expr($3).source_location();
+                  replication.add_to_operands(std::move(stack_expr($3)));
+                  for(auto &op : stack_expr($5).operands())
+                    replication.add_to_operands(std::move(op));
+                  stack_expr($$).add_to_operands(std::move(replication));
+                }
         ;
 
 structure_pattern_key_and_expression:
@@ -5322,6 +5419,7 @@ stream_operator:
 
 slice_size:
           simple_type
+                { init($$, ID_type); stack_expr($$).type() = stack_type($1); }
         | primary_literal /* really constant_expression */
         ;
 
@@ -5503,78 +5601,80 @@ expression_brace:
                 { $$=$1;    mto($$, $3); }
         ;
 
+// The attributes of binary operators and of the conditional operator
+// (1800-2017 A.8.3) are discarded.
 expression:
           primary
         | unary_operator attribute_instance_brace primary
                 { $$=$1; mto($$, $3); add_attributes($$, $2); }
         | inc_or_dec_expression
-        | expression "->" expression
-                { init($$, ID_verilog_implies); mto($$, $1); mto($$, $3); }
-        | expression "<->" expression
-                { init($$, ID_verilog_iff); mto($$, $1); mto($$, $3); }
-        | expression TOK_PLUS expression
-                { init($$, ID_plus); mto($$, $1); mto($$, $3); }
-        | expression TOK_MINUS expression
-                { init($$, ID_minus); mto($$, $1); mto($$, $3); }
+        | expression "->" attribute_instance_brace expression
+                { init($$, ID_verilog_implies); mto($$, $1); mto($$, $4); }
+        | expression "<->" attribute_instance_brace expression
+                { init($$, ID_verilog_iff); mto($$, $1); mto($$, $4); }
+        | expression TOK_PLUS attribute_instance_brace expression
+                { init($$, ID_plus); mto($$, $1); mto($$, $4); }
+        | expression TOK_MINUS attribute_instance_brace expression
+                { init($$, ID_minus); mto($$, $1); mto($$, $4); }
         | TOK_PLUS expression %prec UNARY_PLUS
                 { init($$, ID_unary_plus); mto($$, $2); }
         | TOK_MINUS expression %prec UNARY_MINUS
                 { init($$, ID_unary_minus); mto($$, $2); }
-        | expression TOK_ASTERIC expression
-                { init($$, ID_mult); mto($$, $1); mto($$, $3); }
-        | expression TOK_SLASH expression
-                { init($$, ID_div); mto($$, $1); mto($$, $3); }
-        | expression TOK_PERCENT expression
-                { init($$, ID_mod); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUAL expression
-                { init($$, ID_verilog_logical_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUAL expression
-                { init($$, ID_verilog_logical_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUALQUESTION expression
-                { init($$, ID_verilog_wildcard_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUALQUESTION expression
-                { init($$, ID_verilog_wildcard_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUALEQUAL expression
-                { init($$, ID_verilog_case_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUALEQUAL expression
-                { init($$, ID_verilog_case_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_AMPERAMPER expression
-                { init($$, ID_and); mto($$, $1); mto($$, $3); }
-        | expression TOK_ASTERICASTERIC expression
-                { init($$, ID_power); mto($$, $1); mto($$, $3); }
-        | expression TOK_VERTBARVERTBAR expression
-                { init($$, ID_or); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESS expression
-                { init($$, ID_lt); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSEQUAL expression
-                { init($$, ID_le); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATER expression
-                { init($$, ID_gt); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATEREQUAL expression
-                { init($$, ID_ge); mto($$, $1); mto($$, $3); }
-        | expression TOK_AMPER expression
-                { init($$, ID_bitand); mto($$, $1); mto($$, $3); }
-        | expression TOK_VERTBAR expression
-                { init($$, ID_bitor); mto($$, $1); mto($$, $3); }
-        | expression TOK_CARET expression
-                { init($$, ID_bitxor); mto($$, $1); mto($$, $3); }
-        | expression TOK_TILDECARET expression
-                { init($$, ID_bitxnor); mto($$, $1); mto($$, $3); }
-        | expression TOK_CARETTILDE expression
-                { init($$, ID_bitxnor); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSLESS expression
-                { init($$, ID_verilog_lshl); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSLESSLESS expression
-                { init($$, ID_verilog_ashl); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATERGREATER expression
-                { init($$, ID_verilog_lshr); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATERGREATERGREATER expression
+        | expression TOK_ASTERIC attribute_instance_brace expression
+                { init($$, ID_mult); mto($$, $1); mto($$, $4); }
+        | expression TOK_SLASH attribute_instance_brace expression
+                { init($$, ID_div); mto($$, $1); mto($$, $4); }
+        | expression TOK_PERCENT attribute_instance_brace expression
+                { init($$, ID_mod); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_logical_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_logical_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUALQUESTION attribute_instance_brace expression
+                { init($$, ID_verilog_wildcard_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUALQUESTION attribute_instance_brace expression
+                { init($$, ID_verilog_wildcard_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_case_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_case_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_AMPERAMPER attribute_instance_brace expression
+                { init($$, ID_and); mto($$, $1); mto($$, $4); }
+        | expression TOK_ASTERICASTERIC attribute_instance_brace expression
+                { init($$, ID_power); mto($$, $1); mto($$, $4); }
+        | expression TOK_VERTBARVERTBAR attribute_instance_brace expression
+                { init($$, ID_or); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESS attribute_instance_brace expression
+                { init($$, ID_lt); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSEQUAL attribute_instance_brace expression
+                { init($$, ID_le); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATER attribute_instance_brace expression
+                { init($$, ID_gt); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATEREQUAL attribute_instance_brace expression
+                { init($$, ID_ge); mto($$, $1); mto($$, $4); }
+        | expression TOK_AMPER attribute_instance_brace expression
+                { init($$, ID_bitand); mto($$, $1); mto($$, $4); }
+        | expression TOK_VERTBAR attribute_instance_brace expression
+                { init($$, ID_bitor); mto($$, $1); mto($$, $4); }
+        | expression TOK_CARET attribute_instance_brace expression
+                { init($$, ID_bitxor); mto($$, $1); mto($$, $4); }
+        | expression TOK_TILDECARET attribute_instance_brace expression
+                { init($$, ID_bitxnor); mto($$, $1); mto($$, $4); }
+        | expression TOK_CARETTILDE attribute_instance_brace expression
+                { init($$, ID_bitxnor); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSLESS attribute_instance_brace expression
+                { init($$, ID_verilog_lshl); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSLESSLESS attribute_instance_brace expression
+                { init($$, ID_verilog_ashl); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATERGREATER attribute_instance_brace expression
+                { init($$, ID_verilog_lshr); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATERGREATERGREATER attribute_instance_brace expression
                 // This is an arithmetic right shift for signed expressions,
                 // and a logical right shift otherwise -- decided during
                 // lowering, once the type of the expression is final.
-                { init($$, ID_verilog_ashr); mto($$, $1); mto($$, $3); }
-        | expression TOK_QUESTION expression TOK_COLON expression
-                { init($$, ID_if); mto($$, $1); mto($$, $3); mto($$, $5); }
+                { init($$, ID_verilog_ashr); mto($$, $1); mto($$, $4); }
+        | expression TOK_QUESTION attribute_instance_brace expression TOK_COLON expression
+                { init($$, ID_if); mto($$, $1); mto($$, $4); mto($$, $6); }
         | TOK_QSTRING
                 { init($$, ID_constant); stack_expr($$).type()=typet(ID_string); addswap($$, ID_value, $1); }
         | inside_expression
@@ -5611,6 +5711,14 @@ part_select_range:
         | indexed_range
         ;
 
+// 1800-2017 A.8.3; this yields a bit select or a part select, with
+// the operand that is selected from missing.
+range_expression:
+          expression
+                { init($$, ID_verilog_bit_select); mto($$, $1); }
+        | part_select_range
+        ;
+
 // System Verilog standard 1800-2017
 // A.8.4 Primaries
 
@@ -5623,7 +5731,11 @@ primary:  primary_literal
                   pop_scope();
                 }
         | concatenation
+        | concatenation '[' range_expression ']'
+                { $$ = $3; select_operand($$, $1); }
         | multiple_concatenation
+        | multiple_concatenation '[' range_expression ']'
+                { $$ = $3; select_operand($$, $1); }
         | function_subroutine_call
         | '(' mintypmax_expression ')'
                 { $$ = $2; }

@@ -1,0 +1,9 @@
+CORE
+operator_attributes1.sv
+
+^\[main\.p1\] always main\.s == 3: PROVED .*$
+^\[main\.p2\] always main\.t == 1: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

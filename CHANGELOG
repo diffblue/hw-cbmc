@@ -8,9 +8,19 @@
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
   operand is no longer shown as >>
+* Verilog: attributes of binary operators and of the conditional operator
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
+* SystemVerilog: streaming concatenations wider than the assignment target
+  are rejected
+* SystemVerilog: the slice size of a streaming concatenation given by a
+  type
+* SystemVerilog: bit selects and part selects applied to concatenations
+* SystemVerilog: replication in assignment patterns
+* SystemVerilog: the inside operator with ranges no longer fails an
+  invariant
+* SystemVerilog: set membership case statements, case (...) inside
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
