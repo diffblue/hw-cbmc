@@ -1005,6 +1005,38 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
 void verilog_typecheckt::collect_symbols(
   const verilog_function_or_task_declt &decl)
 {
+  // 1800-2017 8.24: an out-of-block method declaration is in the
+  // scope of its class, and replaces the extern prototype.
+  const auto old_class_identifier = current_class_identifier;
+  const auto &class_scope = decl.declarators()[0].find(ID_verilog_class_scope);
+
+  if(class_scope.is_not_nil())
+  {
+    current_class_identifier = class_identifier(class_scope.get(ID_base_name));
+
+    if(symbol_table.lookup(current_class_identifier) == nullptr)
+    {
+      throw errort().with_location(decl.source_location())
+        << "unknown class " << class_scope.get(ID_base_name);
+    }
+
+    // remove the symbols of the prototype
+    const auto identifier = hierarchical_identifier(decl.base_name());
+    const auto prefix = id2string(identifier) + '.';
+    std::vector<irep_idt> to_remove;
+    for(auto &symbol_it : symbol_table.symbols)
+    {
+      if(
+        symbol_it.first == identifier ||
+        has_prefix(id2string(symbol_it.first), prefix))
+      {
+        to_remove.push_back(symbol_it.first);
+      }
+    }
+    for(auto &name : to_remove)
+      symbol_table.remove(name);
+  }
+
   typet return_type;
 
   if(decl.get_class() == ID_function)
@@ -1074,6 +1106,8 @@ void verilog_typecheckt::collect_symbols(
     collect_symbols(statement);
 
   function_or_task_name = "";
+
+  current_class_identifier = old_class_identifier;
 }
 
 void verilog_typecheckt::collect_symbols(const verilog_lett &let)
