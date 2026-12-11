@@ -37,6 +37,8 @@
   with a variable index are no longer partly unconstrained
 * Verilog: the body of a for, repeat, while or forever loop may be a null
   statement
+* SystemVerilog: enum names of a typedef are accepted when the typedef is
+  first used in a nested scope
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators
