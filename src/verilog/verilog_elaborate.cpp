@@ -398,6 +398,37 @@ void verilog_typecheckt::collect_symbols(const verilog_classt &class_decl)
   symbol.type.set(ID_base_name, class_decl.base_name());
   symbol.type.set(ID_identifier, identifier);
 
+  // for the checks of class instantiations, 1800-2017 8.21, 8.26.5
+  if(class_decl.get_bool(ID_interface))
+    symbol.type.set(ID_C_verilog_interface_class, true);
+  if(class_decl.get_bool(ID_virtual))
+    symbol.type.set(ID_C_verilog_virtual_class, true);
+
+  // Record the identifiers of the classes that this class extends or
+  // implements, directly or indirectly, for the assignment compatibility
+  // of class handles (1800-2017 8.15, 8.26.5). Base classes that cannot
+  // be resolved are ignored here.
+  auto &base_classes = symbol.type.add(ID_C_verilog_base_classes).get_sub();
+  for(auto id : {ID_verilog_extends, ID_verilog_implements})
+  {
+    for(auto &base : class_decl.find(id).get_sub())
+    {
+      try
+      {
+        auto base_type = elaborate_type(static_cast<const typet &>(base));
+        if(base_type.id() != ID_verilog_class_type)
+          continue;
+        base_classes.emplace_back(base_type.get(ID_identifier));
+        for(auto &indirect :
+            base_type.find(ID_C_verilog_base_classes).get_sub())
+          base_classes.push_back(indirect);
+      }
+      catch(const errort &)
+      {
+      }
+    }
+  }
+
   add_symbol(std::move(symbol));
 
   const auto old_class_identifier = current_class_identifier;
@@ -531,6 +562,36 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
   // Typedef?
   if(decl_class == ID_typedef)
   {
+    // A forward typedef of a class (1800-2017 6.18) yields a typedef
+    // symbol for the class type, which permits uses of the class type
+    // before the class declaration.
+    if(decl.declarators().empty() && decl.type().id() == ID_verilog_class_type)
+    {
+      auto base_name = decl.get(ID_base_name);
+      auto full_identifier = hierarchical_identifier(base_name);
+
+      if(symbol_table.lookup(full_identifier) == nullptr)
+      {
+        typet class_type{ID_verilog_class_type};
+        class_type.set(ID_identifier, class_identifier(base_name));
+        class_type.set(ID_base_name, base_name);
+
+        symbolt symbol{
+          full_identifier, to_be_elaborated_typet{std::move(class_type)}, mode};
+
+        symbol.module = verilog_root_module_identifier();
+        symbol.base_name = base_name;
+        symbol.pretty_name = strip_verilog_root_prefix(symbol.name);
+        symbol.is_macro = true;
+        symbol.is_type = true;
+        symbol.location = decl.source_location();
+        symbol.value = nil_exprt();
+
+        add_symbol(std::move(symbol));
+        record_declaration_scope(full_identifier);
+      }
+    }
+
     for(auto &declarator : decl.declarators())
     {
       DATA_INVARIANT(declarator.id() == ID_declarator, "must have declarator");
@@ -969,6 +1030,38 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
 void verilog_typecheckt::collect_symbols(
   const verilog_function_or_task_declt &decl)
 {
+  // 1800-2017 8.24: an out-of-block method declaration is in the
+  // scope of its class, and replaces the extern prototype.
+  const auto old_class_identifier = current_class_identifier;
+  const auto &class_scope = decl.declarators()[0].find(ID_verilog_class_scope);
+
+  if(class_scope.is_not_nil())
+  {
+    current_class_identifier = class_identifier(class_scope.get(ID_base_name));
+
+    if(symbol_table.lookup(current_class_identifier) == nullptr)
+    {
+      throw errort().with_location(decl.source_location())
+        << "unknown class " << class_scope.get(ID_base_name);
+    }
+
+    // remove the symbols of the prototype
+    const auto identifier = hierarchical_identifier(decl.base_name());
+    const auto prefix = id2string(identifier) + '.';
+    std::vector<irep_idt> to_remove;
+    for(auto &symbol_it : symbol_table.symbols)
+    {
+      if(
+        symbol_it.first == identifier ||
+        has_prefix(id2string(symbol_it.first), prefix))
+      {
+        to_remove.push_back(symbol_it.first);
+      }
+    }
+    for(auto &name : to_remove)
+      symbol_table.remove(name);
+  }
+
   typet return_type;
 
   if(decl.get_class() == ID_function)
@@ -1038,6 +1131,8 @@ void verilog_typecheckt::collect_symbols(
     collect_symbols(statement);
 
   function_or_task_name = "";
+
+  current_class_identifier = old_class_identifier;
 }
 
 void verilog_typecheckt::collect_symbols(const verilog_lett &let)
@@ -1683,7 +1778,8 @@ verilog_typecheckt::elaborate(const verilog_module_sourcet &module_source)
 
 void verilog_typecheckt::record_declaration_scope(irep_idt identifier)
 {
-  declaration_scopes[identifier] = {named_blocks, function_or_task_name};
+  declaration_scopes[identifier] = {
+    named_blocks, function_or_task_name, current_class_identifier};
 }
 
 void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
@@ -1697,9 +1793,11 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
     declaration_scopes.erase(scope_it);
     std::swap(named_blocks, scope.named_blocks);
     std::swap(function_or_task_name, scope.function_or_task_name);
+    std::swap(current_class_identifier, scope.class_identifier);
     elaborate_symbol_rec(identifier);
     std::swap(named_blocks, scope.named_blocks);
     std::swap(function_or_task_name, scope.function_or_task_name);
+    std::swap(current_class_identifier, scope.class_identifier);
     return;
   }
 

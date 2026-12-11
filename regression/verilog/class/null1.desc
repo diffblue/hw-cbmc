@@ -1,0 +1,8 @@
+CORE
+null1.sv
+
+^EXIT=10$
+^SIGNAL=0$
+--
+^file .* line
+--

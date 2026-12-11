@@ -17,6 +17,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/replace_symbol.h>
 #include <util/simplify_expr.h>
 #include <util/std_expr.h>
+#include <util/suffix.h>
 
 #include <ebmc/ebmc_error.h>
 
@@ -472,6 +473,13 @@ Function: verilog_typecheckt::convert_function_or_task
 void verilog_typecheckt::convert_function_or_task(
   verilog_function_or_task_declt &decl)
 {
+  // 1800-2017 8.24: an out-of-block method declaration is in the
+  // scope of its class.
+  const auto old_class_identifier = current_class_identifier;
+  const auto &class_scope = decl.declarators()[0].find(ID_verilog_class_scope);
+  if(class_scope.is_not_nil())
+    current_class_identifier = class_identifier(class_scope.get(ID_base_name));
+
   const auto identifier = hierarchical_identifier(decl.base_name());
 
   auto result=symbol_table.get_writeable(identifier);
@@ -498,6 +506,8 @@ void verilog_typecheckt::convert_function_or_task(
   function_or_task_name="";
 
   symbol.value=decl.body();
+
+  current_class_identifier = old_class_identifier;
 }
 
 /*******************************************************************\
@@ -523,8 +533,33 @@ void verilog_typecheckt::convert_class(verilog_classt &class_decl)
     {
       auto &decl = to_verilog_decl(item);
 
+      // 1800-2017 8.21: pure virtual methods are only permitted in
+      // abstract classes
+      if(
+        decl.get_bool(ID_verilog_pure_virtual) &&
+        !class_decl.get_bool(ID_virtual) && !class_decl.get_bool(ID_interface))
+      {
+        throw errort().with_location(decl.source_location())
+          << "pure virtual method in a class that is not virtual";
+      }
+
       if(decl.get_class() == ID_function || decl.get_class() == ID_task)
-        convert_function_or_task(to_verilog_function_or_task_decl(item));
+      {
+        auto &tf_decl = to_verilog_function_or_task_decl(item);
+
+        // 1800-2017 18.6.3, 18.8, 18.9: these built-in methods
+        // cannot be overridden
+        auto base_name = tf_decl.base_name();
+        if(
+          base_name == "randomize" || base_name == "rand_mode" ||
+          base_name == "constraint_mode")
+        {
+          throw errort().with_location(decl.source_location())
+            << "the built-in method " << base_name << " cannot be overridden";
+        }
+
+        convert_function_or_task(tf_decl);
+      }
       else
         convert_decl(decl);
     }
@@ -776,6 +811,51 @@ void verilog_typecheckt::convert_block(verilog_blockt &statement)
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::is_instance_constant_init
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 8.19: instance constants, i.e., const class
+          properties without initializer, are assigned a value in
+          the constructor of the class.
+
+\*******************************************************************/
+
+bool verilog_typecheckt::is_instance_constant_init(const symbolt &symbol) const
+{
+  if(function_or_task_name.empty())
+    return false;
+
+  const auto &name = id2string(symbol.name);
+  const auto &base_name = id2string(symbol.base_name);
+
+  if(
+    name.size() <= base_name.size() + 2 ||
+    name.compare(
+      name.size() - base_name.size(), std::string::npos, base_name) != 0)
+  {
+    return false;
+  }
+
+  // the scope of the class property
+  auto scope = name.substr(0, name.size() - base_name.size());
+
+  // the scope must be a class, and we must be in its constructor
+  if(!has_suffix(scope, "::"))
+    return false;
+
+  auto class_symbol =
+    ns.get_symbol_table().lookup(scope.substr(0, scope.size() - 2));
+
+  return class_symbol != nullptr &&
+         class_symbol->type.id() == ID_verilog_class_type &&
+         id2string(function_or_task_name) == scope + "new";
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::check_lhs
 
   Inputs:
@@ -819,7 +899,7 @@ void verilog_typecheckt::check_lhs(
     const symbolt &symbol=ns.lookup(to_symbol_expr(lhs));
 
     // check for 'const'
-    if(symbol.type.get_bool(ID_C_const))
+    if(symbol.type.get_bool(ID_C_const) && !is_instance_constant_init(symbol))
     {
       throw errort().with_location(lhs.source_location())
         << "assignment to const";

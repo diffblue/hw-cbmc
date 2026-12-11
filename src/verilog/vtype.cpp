@@ -93,6 +93,11 @@ vtypet::vtypet(const typet &type)
     vtype = STRING;
     width = 0;
   }
+  else if(type.id() == ID_verilog_null)
+  {
+    vtype = NULL_TYPE;
+    width = 0;
+  }
   else 
   {
     width=0;
