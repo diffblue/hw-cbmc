@@ -1,6 +1,7 @@
 # EBMC 6.6
 
 * Verilog: return statements and local variables in constant functions
+* SystemVerilog: parameters and local parameters in procedural blocks
 
 # EBMC 6.5
 

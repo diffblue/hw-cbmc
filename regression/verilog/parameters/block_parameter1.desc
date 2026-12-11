@@ -1,0 +1,11 @@
+CORE
+block_parameter1.sv
+--bound 0
+^\[main\.0\.assert\.1\] always main\.0\.q == 5: PROVED up to bound 0$
+^\[main\.assert\.2\] always main\.p == 7: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Parameters and local parameters declared in a procedural block,
+1800-2017 6.20.1 and A.2.8.
