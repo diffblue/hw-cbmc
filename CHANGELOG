@@ -13,6 +13,7 @@
   line and file of the macro use
 * SystemVerilog: the edge keyword in event controls
 * SystemVerilog: observed deferred immediate assertions, e.g., assert #0
+* SystemVerilog: clocking signals in clocking blocks
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 

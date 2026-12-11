@@ -5157,6 +5157,7 @@ clocking_item_brace:
 
 clocking_item:
           TOK_DEFAULT default_skew ';'
+        | clocking_direction list_of_clocking_decl_assign ';'
         | attribute_instance_brace assertion_item_declaration
         ;
 
@@ -5834,7 +5835,15 @@ config_identifier: non_type_identifier;
 
 constraint_identifier: non_type_identifier;
 
-edge_identifier: identifier;
+// 1800-2017 A.7.4
+edge_identifier:
+          TOK_POSEDGE
+                { init($$, ID_posedge); }
+        | TOK_NEGEDGE
+                { init($$, ID_negedge); }
+        | TOK_EDGE
+                { init($$, ID_verilog_edge); }
+        ;
 
 formal_port_identifier: identifier;
 
