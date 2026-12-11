@@ -2,6 +2,7 @@
 
 * BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
   counterexamples
+* BMC: --max-bound works with the bit-level engine (--aig)
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * Verilog: expressions are printed with parentheses around operands of

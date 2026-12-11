@@ -40,6 +40,13 @@ void unwind(
   unwind_optionst options,
   std::size_t timeframe);
 
+/// Join the latches between timeframe \p t and \p t + 1
+void unwind_latches(
+  const netlistt &netlist,
+  const bmc_mapt &bmc_map,
+  cnft &solver,
+  std::size_t t);
+
 // Is the property supported?
 bool netlist_bmc_supports_property(const class exprt &);
 

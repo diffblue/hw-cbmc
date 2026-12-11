@@ -85,24 +85,43 @@ void unwind(
     solver.l_set_to(bmc_map.translate(t, c), true);
 
   if(!last)
-  {     
-    // joining the latches between timeframe and timeframe+1
-    for(auto v_it : netlist.var_map.sorted())
-    {
-      const var_mapt::vart &var=v_it->second;
-      if(var.is_latch())
-      {
-        for(std::size_t bit_nr=0; bit_nr<var.bits.size(); bit_nr++)
-        {
-          const var_mapt::vart::bitt &bit=var.bits[bit_nr];
-          
-          literalt l_from=bit.next;
-          literalt l_to=bit.current;
+    unwind_latches(netlist, bmc_map, solver, t);
+}
 
-          solver.set_equal(
-            bmc_map.translate(t, l_from),
-            bmc_map.translate(t+1, l_to));
-        }
+/*******************************************************************\
+
+Function: unwind_latches
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Join the latches between timeframe t and t+1
+
+\*******************************************************************/
+
+void unwind_latches(
+  const netlistt &netlist,
+  const bmc_mapt &bmc_map,
+  cnft &solver,
+  std::size_t t)
+{
+  PRECONDITION(t + 1 < bmc_map.timeframe_map.size());
+
+  for(auto v_it : netlist.var_map.sorted())
+  {
+    const var_mapt::vart &var = v_it->second;
+    if(var.is_latch())
+    {
+      for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
+      {
+        const var_mapt::vart::bitt &bit = var.bits[bit_nr];
+
+        literalt l_from = bit.next;
+        literalt l_to = bit.current;
+
+        solver.set_equal(
+          bmc_map.translate(t, l_from), bmc_map.translate(t + 1, l_to));
       }
     }
   }
