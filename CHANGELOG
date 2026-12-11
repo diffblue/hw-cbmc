@@ -9,6 +9,7 @@
 * SystemVerilog: the slice size of a streaming concatenation given by a
   type
 * SystemVerilog: bit selects and part selects applied to concatenations
+* Verilog: attributes of binary operators and of the conditional operator
 
 # EBMC 6.4
 
