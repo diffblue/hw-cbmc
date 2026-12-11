@@ -404,6 +404,31 @@ void verilog_typecheckt::collect_symbols(const verilog_classt &class_decl)
   if(class_decl.get_bool(ID_virtual))
     symbol.type.set(ID_C_verilog_virtual_class, true);
 
+  // Record the identifiers of the classes that this class extends or
+  // implements, directly or indirectly, for the assignment compatibility
+  // of class handles (1800-2017 8.15, 8.26.5). Base classes that cannot
+  // be resolved are ignored here.
+  auto &base_classes = symbol.type.add(ID_C_verilog_base_classes).get_sub();
+  for(auto id : {ID_verilog_extends, ID_verilog_implements})
+  {
+    for(auto &base : class_decl.find(id).get_sub())
+    {
+      try
+      {
+        auto base_type = elaborate_type(static_cast<const typet &>(base));
+        if(base_type.id() != ID_verilog_class_type)
+          continue;
+        base_classes.emplace_back(base_type.get(ID_identifier));
+        for(auto &indirect :
+            base_type.find(ID_C_verilog_base_classes).get_sub())
+          base_classes.push_back(indirect);
+      }
+      catch(const errort &)
+      {
+      }
+    }
+  }
+
   add_symbol(std::move(symbol));
 
   const auto old_class_identifier = current_class_identifier;
