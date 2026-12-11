@@ -3114,6 +3114,50 @@ task_declaration:
                   addswap($$, ID_body, $10);
                   pop_scope();
                 }
+          // IEEE 1800-2017 8.24: out-of-block method declaration
+        | TOK_TASK lifetime_opt class_scope task_identifier
+                { // tasks go into the current scope, module or $unit
+                  push_scope(stack_expr($4).get(ID_base_name), ".", verilog_scopet::TASK); }
+          ';'
+          tf_item_declaration_brace
+          task_statement_or_null_brace_opt
+          TOK_ENDTASK end_identifier_opt
+                { init($$, ID_decl);
+                  stack_expr($$).set(ID_class, ID_task);
+                  stack_expr($4).add("verilog_class_scope").swap(stack_expr($3));
+                  mto($$, $4); // declarator
+                  addswap($$, ID_verilog_lifetime, $2);
+                  // Anchor the declaration's location to the declarator
+                  // so it does not follow the lookahead token consumed for
+                  // the optional end label.
+                  stack_expr($$).add_source_location() =
+                    stack_expr($$).operands().back().source_location();
+                  addswap($$, ID_verilog_declarations, $7);
+                  addswap($$, ID_body, $8);
+                  pop_scope();
+                }
+        | TOK_TASK lifetime_opt class_scope task_identifier
+                { // tasks go into the current scope, module or $unit
+                  push_scope(stack_expr($4).get(ID_base_name), ".", verilog_scopet::TASK); }
+          '(' tf_port_list_opt ')' ';'
+          tf_item_declaration_brace
+          task_statement_or_null_brace_opt
+          TOK_ENDTASK end_identifier_opt
+                { init($$, ID_decl);
+                  stack_expr($$).set(ID_class, ID_task);
+                  stack_expr($4).add("verilog_class_scope").swap(stack_expr($3));
+                  mto($$, $4); // declarator
+                  addswap($$, ID_verilog_lifetime, $2);
+                  // Anchor the declaration's location to the declarator
+                  // so it does not follow the lookahead token consumed for
+                  // the optional end label.
+                  stack_expr($$).add_source_location() =
+                    stack_expr($$).operands().back().source_location();
+                  addswap($$, ID_ports, $7);
+                  addswap($$, ID_verilog_declarations, $10);
+                  addswap($$, ID_body, $11);
+                  pop_scope();
+                }
         ;
 
 task_statement_or_null_brace:
