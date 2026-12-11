@@ -1,3 +1,7 @@
+# EBMC 6.6
+
+* Verilog: return statements and local variables in constant functions
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the

@@ -1,0 +1,10 @@
+CORE
+constant_function_return1.sv
+--bound 0
+^\[main\.assert\.1\] always main\.p0 == 10 && main\.p1 == 6 && main\.p2 == 100: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Return statements and local variables in constant functions,
+1800-2017 13.4.3.
