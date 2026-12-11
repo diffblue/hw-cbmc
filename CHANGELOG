@@ -56,6 +56,7 @@
   LEAN_FRONTEND=1 (see COMPILING.md)
 * Verilog: return statements and local variables in constant functions
 * SystemVerilog: parameters and local parameters in procedural blocks
+* SystemVerilog: unpacked array parameters given by assignment patterns
 
 # EBMC 6.4
 
