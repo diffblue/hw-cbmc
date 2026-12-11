@@ -5528,78 +5528,80 @@ expression_brace:
                 { $$=$1;    mto($$, $3); }
         ;
 
+// The attributes of binary operators and of the conditional operator
+// (1800-2017 A.8.3) are discarded.
 expression:
           primary
         | unary_operator attribute_instance_brace primary
                 { $$=$1; mto($$, $3); add_attributes($$, $2); }
         | inc_or_dec_expression
-        | expression "->" expression
-                { init($$, ID_verilog_implies); mto($$, $1); mto($$, $3); }
-        | expression "<->" expression
-                { init($$, ID_verilog_iff); mto($$, $1); mto($$, $3); }
-        | expression TOK_PLUS expression
-                { init($$, ID_plus); mto($$, $1); mto($$, $3); }
-        | expression TOK_MINUS expression
-                { init($$, ID_minus); mto($$, $1); mto($$, $3); }
+        | expression "->" attribute_instance_brace expression
+                { init($$, ID_verilog_implies); mto($$, $1); mto($$, $4); }
+        | expression "<->" attribute_instance_brace expression
+                { init($$, ID_verilog_iff); mto($$, $1); mto($$, $4); }
+        | expression TOK_PLUS attribute_instance_brace expression
+                { init($$, ID_plus); mto($$, $1); mto($$, $4); }
+        | expression TOK_MINUS attribute_instance_brace expression
+                { init($$, ID_minus); mto($$, $1); mto($$, $4); }
         | TOK_PLUS expression %prec UNARY_PLUS
                 { init($$, ID_unary_plus); mto($$, $2); }
         | TOK_MINUS expression %prec UNARY_MINUS
                 { init($$, ID_unary_minus); mto($$, $2); }
-        | expression TOK_ASTERIC expression
-                { init($$, ID_mult); mto($$, $1); mto($$, $3); }
-        | expression TOK_SLASH expression
-                { init($$, ID_div); mto($$, $1); mto($$, $3); }
-        | expression TOK_PERCENT expression
-                { init($$, ID_mod); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUAL expression
-                { init($$, ID_verilog_logical_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUAL expression
-                { init($$, ID_verilog_logical_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUALQUESTION expression
-                { init($$, ID_verilog_wildcard_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUALQUESTION expression
-                { init($$, ID_verilog_wildcard_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUALEQUAL expression
-                { init($$, ID_verilog_case_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUALEQUAL expression
-                { init($$, ID_verilog_case_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_AMPERAMPER expression
-                { init($$, ID_and); mto($$, $1); mto($$, $3); }
-        | expression TOK_ASTERICASTERIC expression
-                { init($$, ID_power); mto($$, $1); mto($$, $3); }
-        | expression TOK_VERTBARVERTBAR expression
-                { init($$, ID_or); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESS expression
-                { init($$, ID_lt); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSEQUAL expression
-                { init($$, ID_le); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATER expression
-                { init($$, ID_gt); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATEREQUAL expression
-                { init($$, ID_ge); mto($$, $1); mto($$, $3); }
-        | expression TOK_AMPER expression
-                { init($$, ID_bitand); mto($$, $1); mto($$, $3); }
-        | expression TOK_VERTBAR expression
-                { init($$, ID_bitor); mto($$, $1); mto($$, $3); }
-        | expression TOK_CARET expression
-                { init($$, ID_bitxor); mto($$, $1); mto($$, $3); }
-        | expression TOK_TILDECARET expression
-                { init($$, ID_bitxnor); mto($$, $1); mto($$, $3); }
-        | expression TOK_CARETTILDE expression
-                { init($$, ID_bitxnor); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSLESS expression
-                { init($$, ID_verilog_lshl); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSLESSLESS expression
-                { init($$, ID_verilog_ashl); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATERGREATER expression
-                { init($$, ID_verilog_lshr); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATERGREATERGREATER expression
+        | expression TOK_ASTERIC attribute_instance_brace expression
+                { init($$, ID_mult); mto($$, $1); mto($$, $4); }
+        | expression TOK_SLASH attribute_instance_brace expression
+                { init($$, ID_div); mto($$, $1); mto($$, $4); }
+        | expression TOK_PERCENT attribute_instance_brace expression
+                { init($$, ID_mod); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_logical_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_logical_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUALQUESTION attribute_instance_brace expression
+                { init($$, ID_verilog_wildcard_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUALQUESTION attribute_instance_brace expression
+                { init($$, ID_verilog_wildcard_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_case_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_case_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_AMPERAMPER attribute_instance_brace expression
+                { init($$, ID_and); mto($$, $1); mto($$, $4); }
+        | expression TOK_ASTERICASTERIC attribute_instance_brace expression
+                { init($$, ID_power); mto($$, $1); mto($$, $4); }
+        | expression TOK_VERTBARVERTBAR attribute_instance_brace expression
+                { init($$, ID_or); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESS attribute_instance_brace expression
+                { init($$, ID_lt); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSEQUAL attribute_instance_brace expression
+                { init($$, ID_le); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATER attribute_instance_brace expression
+                { init($$, ID_gt); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATEREQUAL attribute_instance_brace expression
+                { init($$, ID_ge); mto($$, $1); mto($$, $4); }
+        | expression TOK_AMPER attribute_instance_brace expression
+                { init($$, ID_bitand); mto($$, $1); mto($$, $4); }
+        | expression TOK_VERTBAR attribute_instance_brace expression
+                { init($$, ID_bitor); mto($$, $1); mto($$, $4); }
+        | expression TOK_CARET attribute_instance_brace expression
+                { init($$, ID_bitxor); mto($$, $1); mto($$, $4); }
+        | expression TOK_TILDECARET attribute_instance_brace expression
+                { init($$, ID_bitxnor); mto($$, $1); mto($$, $4); }
+        | expression TOK_CARETTILDE attribute_instance_brace expression
+                { init($$, ID_bitxnor); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSLESS attribute_instance_brace expression
+                { init($$, ID_verilog_lshl); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSLESSLESS attribute_instance_brace expression
+                { init($$, ID_verilog_ashl); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATERGREATER attribute_instance_brace expression
+                { init($$, ID_verilog_lshr); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATERGREATERGREATER attribute_instance_brace expression
                 // This is an arithmetic right shift for signed expressions,
                 // and a logical right shift otherwise -- decided during
                 // lowering, once the type of the expression is final.
-                { init($$, ID_verilog_ashr); mto($$, $1); mto($$, $3); }
-        | expression TOK_QUESTION expression TOK_COLON expression
-                { init($$, ID_if); mto($$, $1); mto($$, $3); mto($$, $5); }
+                { init($$, ID_verilog_ashr); mto($$, $1); mto($$, $4); }
+        | expression TOK_QUESTION attribute_instance_brace expression TOK_COLON expression
+                { init($$, ID_if); mto($$, $1); mto($$, $4); mto($$, $6); }
         | TOK_QSTRING
                 { init($$, ID_constant); stack_expr($$).type()=typet(ID_string); addswap($$, ID_value, $1); }
         | inside_expression
