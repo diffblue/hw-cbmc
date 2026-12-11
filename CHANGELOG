@@ -15,6 +15,7 @@
   are rejected
 * SystemVerilog: the slice size of a streaming concatenation given by a
   type
+* SystemVerilog: bit selects and part selects applied to concatenations
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 

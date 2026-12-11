@@ -140,6 +140,30 @@ static void add_as_subtype(typet &dest, typet &what)
 
 /*******************************************************************\
 
+Function: select_operand
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: add the operand that is selected from as first operand
+          of a bit select or part select
+
+\*******************************************************************/
+
+static void select_operand(YYSTYPE &select, YYSTYPE &operand)
+{
+  auto &select_expr = stack_expr(select);
+  exprt::operandst operands;
+  operands.reserve(select_expr.operands().size() + 1);
+  operands.push_back(std::move(stack_expr(operand)));
+  for(auto &op : select_expr.operands())
+    operands.push_back(std::move(op));
+  select_expr.operands() = std::move(operands);
+}
+
+/*******************************************************************\
+
 Function: add_attributes
 
   Inputs:
@@ -5612,6 +5636,14 @@ part_select_range:
         | indexed_range
         ;
 
+// 1800-2017 A.8.3; this yields a bit select or a part select, with
+// the operand that is selected from missing.
+range_expression:
+          expression
+                { init($$, ID_verilog_bit_select); mto($$, $1); }
+        | part_select_range
+        ;
+
 // System Verilog standard 1800-2017
 // A.8.4 Primaries
 
@@ -5624,7 +5656,11 @@ primary:  primary_literal
                   pop_scope();
                 }
         | concatenation
+        | concatenation '[' range_expression ']'
+                { $$ = $3; select_operand($$, $1); }
         | multiple_concatenation
+        | multiple_concatenation '[' range_expression ']'
+                { $$ = $3; select_operand($$, $1); }
         | function_subroutine_call
         | '(' mintypmax_expression ')'
                 { $$ = $2; }
