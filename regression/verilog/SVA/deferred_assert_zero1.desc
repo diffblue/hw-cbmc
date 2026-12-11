@@ -1,0 +1,13 @@
+CORE
+deferred_assert_zero1.sv
+
+^\[main\.p0\] assume always main\.i != 3: ASSUMED$
+^\[main\.p1\] always main\.i != 3: PROVED .*$
+^\[main\.p2\] always main\.i != 4: REFUTED$
+^\[main\.p3\] cover main\.i == 4: PROVED$
+^\[main\.p4\] always main\.i != 5: REFUTED$
+^\[main\.p5\] cover main\.i == 3: REFUTED .*$
+^EXIT=10$
+^SIGNAL=0$
+--
+--

@@ -19,6 +19,7 @@
   operator are four-valued; a comparison that yields x does not match
 * SystemVerilog: set membership case statements, case (...) inside
 * SystemVerilog: the edge keyword in event controls
+* SystemVerilog: observed deferred immediate assertions, e.g., assert #0
 
 # EBMC 6.4
 
