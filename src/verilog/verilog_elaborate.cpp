@@ -1683,7 +1683,8 @@ verilog_typecheckt::elaborate(const verilog_module_sourcet &module_source)
 
 void verilog_typecheckt::record_declaration_scope(irep_idt identifier)
 {
-  declaration_scopes[identifier] = {named_blocks, function_or_task_name};
+  declaration_scopes[identifier] = {
+    named_blocks, function_or_task_name, current_class_identifier};
 }
 
 void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
@@ -1697,9 +1698,11 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
     declaration_scopes.erase(scope_it);
     std::swap(named_blocks, scope.named_blocks);
     std::swap(function_or_task_name, scope.function_or_task_name);
+    std::swap(current_class_identifier, scope.class_identifier);
     elaborate_symbol_rec(identifier);
     std::swap(named_blocks, scope.named_blocks);
     std::swap(function_or_task_name, scope.function_or_task_name);
+    std::swap(current_class_identifier, scope.class_identifier);
     return;
   }
 

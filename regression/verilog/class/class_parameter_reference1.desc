@@ -1,0 +1,9 @@
+CORE
+class_parameter_reference1.sv
+--show-symbol-table
+^  Verilog::myClass::M$
+^  Verilog::myClass::W$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
