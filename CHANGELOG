@@ -80,6 +80,8 @@
 * SystemVerilog: comparisons of class handles with null
 * SystemVerilog: assignments of class handles to variables of a base class
   type
+* SystemVerilog: constraint syntax (if-else, soft, unique, solve-before,
+  extern), with checks for extern constraints and randc variables
 
 # EBMC 6.4
 
