@@ -1,0 +1,9 @@
+CORE
+builtin_method1.sv
+
+^file .* line 3: error: the built-in method rand_mode cannot be overridden$
+^EXIT=6$
+^SIGNAL=0$
+--
+--
+1800-2017 18.8: rand_mode() cannot be overridden.
