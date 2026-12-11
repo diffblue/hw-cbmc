@@ -1,0 +1,5 @@
+MODULE main
+
+-- 'g' is not a hexadecimal digit. The scanner's character class for
+-- word constants is [0-9a-fA-F], so this is rejected while parsing.
+CTLSPEC 0uh8_1g = 0uh8_1
