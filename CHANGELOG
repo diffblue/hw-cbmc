@@ -19,6 +19,8 @@
   checked
 * SystemVerilog: forward typedefs
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
+* SystemVerilog: associative arrays with the wildcard index type written
+  with white space, e.g., [ * ]
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 

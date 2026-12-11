@@ -2863,7 +2863,7 @@ associative_dimension:
                   // for the element type
                   stack_type($$).add_subtype().make_nil();
                 }
-        | '[' '*' ']'
+        | '[' TOK_ASTERIC ']'
                 { init($$, ID_verilog_associative_array);
                   // for the element type
                   stack_type($$).add_subtype().make_nil();
