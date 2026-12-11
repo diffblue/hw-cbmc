@@ -1,0 +1,15 @@
+CORE
+invalid_word_digit3.smv
+--bound 1
+^file .* line 5: syntax error.*before 'g'$
+^EXIT=1$
+^SIGNAL=0$
+--
+--
+Hexadecimal word constants may only contain the digits 0-9, a-f and
+A-F. The scanner's character class for word constants is
+[0-9a-fA-F] for every base, so a letter beyond 'f' is rejected as a
+syntax error before the type checker is reached. Digits that are valid
+hexadecimal digits can never be invalid for base 16; the base-specific
+validation in convert_word_constant() therefore matters for the binary,
+octal and decimal bases.

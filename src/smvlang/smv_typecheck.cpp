@@ -799,8 +799,32 @@ exprt smv_typecheckt::convert_word_constant(
 
   for(; index < src.size(); index++)
   {
-    if(src[index] != '_')
-      digits.push_back(src[index]);
+    const char ch = src[index];
+
+    if(ch == '_')
+      continue;
+
+    // The scanner permits the characters '0'-'9', 'a'-'f' and 'A'-'F'
+    // for every base. Reject the digits that are invalid for this base
+    // instead of silently computing a wrong value.
+    unsigned digit;
+    if(ch >= '0' && ch <= '9')
+      digit = ch - '0';
+    else if(ch >= 'a' && ch <= 'f')
+      digit = ch - 'a' + 10;
+    else if(ch >= 'A' && ch <= 'F')
+      digit = ch - 'A' + 10;
+    else
+    {
+      throw errort{}.with_location(src_expr.source_location())
+        << "invalid digit in word constant";
+    }
+
+    if(digit >= base)
+      throw errort{}.with_location(src_expr.source_location())
+        << "invalid digit in word constant";
+
+    digits.push_back(ch);
   }
 
   if(!bits.has_value())
@@ -817,6 +841,24 @@ exprt smv_typecheckt::convert_word_constant(
   }
 
   auto digits_int = string2integer(digits, base);
+
+  // Check that the value fits into the width of the constant.
+  // Following the NuSMV manual, section "Word Constant", the value of a
+  // word constant has to be in the range 0..2^width-1. Signed decimal
+  // word constants are further restricted to 0..2^(width-1); signed
+  // constants with a non-decimal base may use the full bit pattern.
+  if(bits.value() >= 1)
+  {
+    if(digits_int >= power(mp_integer{2}, bits.value()))
+      throw errort{}.with_location(src_expr.source_location())
+        << "word constant value is outside of its width";
+
+    if(
+      is_signed && base == 10 &&
+      digits_int > power(mp_integer{2}, bits.value() - 1))
+      throw errort{}.with_location(src_expr.source_location())
+        << "word constant value is outside of its width";
+  }
 
   auto type =
     bitvector_typet{is_signed ? ID_signedbv : ID_unsignedbv, bits.value()};
