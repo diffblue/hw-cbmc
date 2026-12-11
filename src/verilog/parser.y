@@ -4867,6 +4867,8 @@ blocking_assignment:
                 { // the intra-assignment timing control (1800-2017 9.4.5)
                   // is the second operand
                   init($$, ID_verilog_blocking_assign); mto($$, $1); mto($$, $3); mto($$, $4); }
+        | variable_lvalue '=' class_new
+                { init($$, ID_verilog_blocking_assign); mto($$, $1); mto($$, $3); }
         | operator_assignment
         ;
 
