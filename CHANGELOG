@@ -21,6 +21,7 @@
 * SystemVerilog: the edge keyword in event controls
 * SystemVerilog: observed deferred immediate assertions, e.g., assert #0
 * SystemVerilog: clocking signals in clocking blocks, and 1step skews
+* SystemVerilog: sequence declarations that begin with a clocking event
 
 # EBMC 6.4
 
