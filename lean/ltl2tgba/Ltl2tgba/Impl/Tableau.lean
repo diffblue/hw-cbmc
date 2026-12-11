@@ -32,7 +32,9 @@ Next-state lists are put in a canonical order, conjunctions are split, and
 an obligation that another obligation of the same state imposes anyway
 is dropped (e.g. `F a` next to `G F a`, see `Nnf.nowParts`).  Choices with
 the same next state and the same postponed untils are merged by `or`-ing
-their labels.
+their labels, both for the successors of a state and already when the
+two sides of a disjunction are expanded (which avoids enumerating the
+disjunctive normal form of Boolean subformulas).
 -/
 
 import Ltl2tgba.Impl.Nnf
@@ -132,6 +134,19 @@ def Choice.conj (c d : Choice) : Choice :=
 def product (l1 l2 : List Choice) : List Choice :=
   l1.flatMap fun c => (l2.map c.conj).filter fun d => d.label ≠ .ff
 
+/-- Add a choice, merging it with one that has the same next state and
+postponed untils. -/
+def insertChoice (c : Choice) : List Choice → List Choice
+  | [] => [c]
+  | d :: ds =>
+      if d.next = c.next ∧ d.pending = c.pending then
+        ⟨d.label.or c.label, d.next, d.pending⟩ :: ds
+      else d :: insertChoice c ds
+
+/-- Merge choices with equal next state and postponed untils. -/
+def mergeChoices (l : List Choice) : List Choice :=
+  l.foldl (fun acc c => insertChoice c acc) []
+
 /-- The choices for one obligation.  `live` tells which SEREs some finite
 word matches; `markAll` is set at states without marked formulas. -/
 def expand (live : NSere → Bool) (markAll : Bool) : Nnf → List Choice
@@ -139,7 +154,7 @@ def expand (live : NSere → Bool) (markAll : Bool) : Nnf → List Choice
   | .ff => []
   | .lit p b => [⟨Bdd.lit p b, [], []⟩]
   | .and a b => product (expand live markAll a) (expand live markAll b)
-  | .or a b => expand live markAll a ++ expand live markAll b
+  | .or a b => mergeChoices (expand live markAll a ++ expand live markAll b)
   | .next a => [⟨.tt, [a], []⟩]
   | .U a b =>
       expand live markAll b ++ (expand live markAll a).map fun c =>
@@ -182,19 +197,6 @@ def hasSereEv (ψ : Nnf) : Bool := (Nnf.subs ψ).any Nnf.isSereEv
 /-- Whether a state has a marked formula. -/
 def hasMarked (Y : List Nnf) : Bool :=
   Y.any fun g => (Nnf.subs g).any Nnf.isMarked
-
-/-- Add a choice, merging it with one that has the same next state and
-postponed untils. -/
-def insertChoice (c : Choice) : List Choice → List Choice
-  | [] => [c]
-  | d :: ds =>
-      if d.next = c.next ∧ d.pending = c.pending then
-        ⟨d.label.or c.label, d.next, d.pending⟩ :: ds
-      else d :: insertChoice c ds
-
-/-- Merge choices with equal next state and postponed untils. -/
-def mergeChoices (l : List Choice) : List Choice :=
-  l.foldl (fun acc c => insertChoice c acc) []
 
 /-- The successors of a state. -/
 def succs (live : NSere → Bool) (Y : List Nnf) : List Choice :=

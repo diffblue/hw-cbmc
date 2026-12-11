@@ -133,6 +133,14 @@ def GoodChoice (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (ch : Choice) :
   (ma = false → ∀ h, h ∈ ch.next → h.isMarked = true →
     ∃ g, g ∈ Y0 ∧ g.isMarked = true ∧ Nnf.Sat w i g ∧ dl w (i + 1) h ≤ dl w i g)
 
+/-- `GoodChoice` depends only on the next state and postponed untils. -/
+theorem goodChoice_same (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (c d : Choice)
+    (hn : d.next = c.next) (hp : d.pending = c.pending) (h : GoodChoice w i ma Y0 c) :
+    GoodChoice w i ma Y0 d := by
+  unfold GoodChoice
+  rw [hn, hp]
+  exact h
+
 theorem goodChoice_conj (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (c1 c2 : Choice)
     (h1 : GoodChoice w i ma Y0 c1) (h2 : GoodChoice w i ma Y0 c2) :
     GoodChoice w i ma Y0 (c1.conj c2) := by
@@ -241,10 +249,12 @@ theorem expand_complete (hL : ∀ r, L r = true ↔ Live r) (Y0 : List Nnf) (ma 
       rcases h with h | h
       · obtain ⟨c, hc', hv, hg⟩ := iha i (clean_of_noMark na)
           (fun h => by rw [not_marked_of_noMark na] at h; cases h) h
-        exact ⟨c, List.mem_append_left _ hc', hv, hg⟩
+        obtain ⟨d, hd, hn, hp, hdv⟩ := mem_expand_or_complete L ma a b (w i) c (Or.inl hc') hv
+        exact ⟨d, hd, hdv, goodChoice_same w i ma Y0 c d hn hp hg⟩
       · obtain ⟨c, hc', hv, hg⟩ := ihb i (clean_of_noMark nb)
           (fun h => by rw [not_marked_of_noMark nb] at h; cases h) h
-        exact ⟨c, List.mem_append_right _ hc', hv, hg⟩
+        obtain ⟨d, hd, hn, hp, hdv⟩ := mem_expand_or_complete L ma a b (w i) c (Or.inr hc') hv
+        exact ⟨d, hd, hdv, goodChoice_same w i ma Y0 c d hn hp hg⟩
   | next a _ =>
       intro i hc _ h
       have na := noMark_of_child hc (a := a) (by simp [Nnf.subs, Nnf.self_mem_subs])

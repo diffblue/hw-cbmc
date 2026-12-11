@@ -73,9 +73,10 @@ Quantifiers (`∃`, `∀`) and Spot's unbounded fusion-star (`[:*]`, `[:+]`,
 `unsupported:` error.  Like Spot, long options may be abbreviated to a
 unique prefix.
 
-The automata are correct but usually larger than Spot's: there is no
-formula simplifier, no simulation-based reduction and no WDBA
-minimisation.  The automaton's `name:` line prints the formula as parsed,
+The automata are correct but usually larger than Spot's: on 600 random
+LTL formulas the geometric mean of the state counts is 1.10 times Spot's
+for TGBA and 1.19 times for `-B -C`.  There is no formula simplifier, no
+WDBA minimisation and no reduction specific to Büchi automata.  The automaton's `name:` line prints the formula as parsed,
 without Spot's normalisation.
 
 ## Translation
@@ -85,10 +86,23 @@ Formula → negation normal form (`Impl/Nnf.lean`) → tableau
 until; a state is a set of obligations; SEREs are unrolled with partial
 derivatives, `Impl/Sere.lean`, and `{r}<>-> f` and `!{r}` use a
 breakpoint construction with one more acceptance set) → breadth-first exploration
-(`Impl/Explore.lean`) → merging of parallel edges → optional
-degeneralization to one set, state-based acceptance, completion
-(`Impl/Post.lean`) → HOA labels (`Impl/Bdd.lean` labels printed as
+(`Impl/Explore.lean`) → merging of parallel edges → reductions → optional
+degeneralization to one set (`Impl/Post.lean`) → reductions again →
+optional state-based acceptance and completion (`Impl/Post.lean`) → HOA labels (`Impl/Bdd.lean` labels printed as
 disjunctions of cubes).
+
+The reductions are, in order: removal of states that no accepting run
+visits (`Impl/Prune.lean`), merging of bisimilar states
+(`Impl/Bisim.lean`), merging of states that simulate each other (direct simulation,
+`Impl/Sim.lean`, only up to 400 states),
+and acceptance cleanup by strongly connected component
+(`Impl/Acc.lean`), followed by bisimulation merging again, then pruning
+of edges dominated by an edge with at least the same marks into a state
+that simulates its destination (`Impl/SimPrune.lean`, up to 400 states),
+followed by removal of useless states and simulation merging.  Each one
+computes its partition, relation or component structure without proof and
+then runs a checker; if the check fails the reduction returns its input,
+so the proofs depend only on the checked properties.
 
 ## Layout
 
@@ -111,4 +125,6 @@ plan in the PR description).  Then:
 tools/crosscheck.sh OUT SHARDS PER_SHARD SEED "OPTIONS"   # ltlcross on randltl formulas
 tools/parsefuzz.py -n 5000 --out OUT                      # parser against ltlfilt
 tools/equiv.sh [OPTIONS --] FORMULA...                    # one formula at a time
+tools/sizecmp.py FILE --opts "-B -C" --csv OUT.csv        # sizes and times against Spot
+tools/spot-suite.sh SPOT_BUILD_DIR OUT                    # Spot's own test scripts
 ```

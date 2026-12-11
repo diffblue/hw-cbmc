@@ -27,3 +27,12 @@ import Ltl2tgba
 #print axioms Ltl2tgba.toStateBased_spec
 #print axioms Ltl2tgba.complete_spec
 #print axioms Ltl2tgba.toAut_accepts
+#print axioms Ltl2tgba.prune_spec
+#print axioms Ltl2tgba.bisim_spec
+#print axioms Ltl2tgba.simReduce_spec
+#print axioms Ltl2tgba.simPrune_spec
+#print axioms Ltl2tgba.cleanAcc_spec
+#print axioms Ltl2tgba.mergeChoices_sound
+#print axioms Ltl2tgba.mergeChoices_complete
+#print axioms Ltl2tgba.mem_expand_or_sound
+#print axioms Ltl2tgba.mem_expand_or_complete

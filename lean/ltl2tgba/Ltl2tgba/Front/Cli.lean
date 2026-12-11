@@ -94,17 +94,19 @@ structure Config where
   version : Bool := false
   deriving Inhabited
 
+/-- Whether a `-F` argument has Spot's `FILE/COLUMN` form (a CSV column),
+which is not supported.  Like Spot, `Main` only treats it so when no file
+has the whole name. -/
+def csvColumn (f : String) : Bool :=
+  let parts := f.splitOn "/"
+  parts.length > 1 && parts.getLast!.all Char.isDigit && !parts.getLast!.isEmpty
+
 /-- Apply one option. -/
 def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
     Except String Config :=
   match act with
   | .formula => .ok { c with sources := c.sources ++ [.arg (arg.getD "")] }
-  | .file =>
-      let f := arg.getD ""
-      if (f.splitOn "/").length > 1 && ((f.splitOn "/").getLast!).all Char.isDigit &&
-          !((f.splitOn "/").getLast!).isEmpty then
-        .error s!"option '{display}': selecting a CSV column is not supported"
-      else .ok { c with sources := c.sources ++ [.file f] }
+  | .file => .ok { c with sources := c.sources ++ [.file (arg.getD "")] }
   | .negate => .ok { c with opts := { c.opts with negate := true } }
   | .buchi => .ok { c with opts := { c.opts with buchi := true } }
   | .sba => .ok { c with opts := { c.opts with buchi := true, stateBased := true } }

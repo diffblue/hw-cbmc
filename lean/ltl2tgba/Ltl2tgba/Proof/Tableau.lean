@@ -402,6 +402,44 @@ theorem merge_complete (v : Nat → Bool) :
           exact ⟨c, hc, e1.trans h2, e2.trans h3, e3⟩
         · exact merge_complete v l _ r (Or.inr h) hv
 
+/-- A choice of `mergeChoices l` whose label holds at `v` is backed by a
+choice of `l` with the same next state and postponed untils whose label
+holds at `v`. -/
+theorem mergeChoices_sound (v : Nat → Bool) (l : List Choice) (c : Choice)
+    (hc : c ∈ mergeChoices l) (hv : c.label.eval v = true) :
+    ∃ r, r ∈ l ∧ r.next = c.next ∧ r.pending = c.pending ∧ r.label.eval v = true :=
+  merge_sound v l l [] (fun _ hx => hx) (fun _ h => absurd h List.not_mem_nil) c hc hv
+
+/-- A choice of `l` whose label holds at `v` is matched by a choice of
+`mergeChoices l` with the same next state and postponed untils whose label
+holds at `v`. -/
+theorem mergeChoices_complete (v : Nat → Bool) (l : List Choice) (r : Choice)
+    (hr : r ∈ l) (hv : r.label.eval v = true) :
+    ∃ c, c ∈ mergeChoices l ∧ c.next = r.next ∧ c.pending = r.pending ∧
+      c.label.eval v = true :=
+  merge_complete v l [] r (Or.inr hr) hv
+
+theorem expand_or (L : NSere → Bool) (ma : Bool) (a b : Nnf) :
+    expand L ma (.or a b) = mergeChoices (expand L ma a ++ expand L ma b) := by
+  simp [expand]
+
+/-- The `or` case of `expand`, soundness direction. -/
+theorem mem_expand_or_sound (L : NSere → Bool) (ma : Bool) (a b : Nnf) (v : Nat → Bool)
+    (ch : Choice) (hch : ch ∈ expand L ma (.or a b)) (hv : ch.label.eval v = true) :
+    ∃ r, (r ∈ expand L ma a ∨ r ∈ expand L ma b) ∧ r.next = ch.next ∧
+      r.pending = ch.pending ∧ r.label.eval v = true := by
+  rw [expand_or] at hch
+  obtain ⟨r, hr, h1, h2, h3⟩ := mergeChoices_sound v _ ch hch hv
+  exact ⟨r, List.mem_append.mp hr, h1, h2, h3⟩
+
+/-- The `or` case of `expand`, completeness direction. -/
+theorem mem_expand_or_complete (L : NSere → Bool) (ma : Bool) (a b : Nnf) (v : Nat → Bool)
+    (r : Choice) (hr : r ∈ expand L ma a ∨ r ∈ expand L ma b) (hv : r.label.eval v = true) :
+    ∃ ch, ch ∈ expand L ma (.or a b) ∧ ch.next = r.next ∧ ch.pending = r.pending ∧
+      ch.label.eval v = true := by
+  rw [expand_or]
+  exact mergeChoices_complete v _ r (List.mem_append.mpr hr) hv
+
 /-- The step of the product over the obligations of a state. -/
 def prodStep (L : NSere → Bool) (ma : Bool) (acc : List Choice) (ψ : Nnf) : List Choice :=
   product acc (expand L ma ψ)
@@ -465,9 +503,8 @@ theorem succs_sound (L : NSere → Bool) (Y : List Nnf) (c : Choice) (v : Nat �
     (hc : c ∈ succs L Y) (hv : c.label.eval v = true) :
     ∀ ψ, ψ ∈ Y → ∃ ch, ch ∈ expand L (!hasMarked Y) ψ ∧ ch.label.eval v = true ∧
       (∀ h, h ∈ ch.next → Cov c.next h) ∧ (∀ u, u ∈ ch.pending → u ∈ c.pending) := by
-  rw [succs_eq, mergeChoices_eq] at hc
-  obtain ⟨r', hr', hn, hp, hrv⟩ := merge_sound v _ _ [] (fun x hx => hx)
-    (fun _ h => absurd h List.not_mem_nil) c hc hv
+  rw [succs_eq] at hc
+  obtain ⟨r', hr', hn, hp, hrv⟩ := mergeChoices_sound v _ c hc hv
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hr'
   intro ψ hψ
   obtain ⟨ch, hch, hcv, hcn, hcp⟩ := prod_sound L (!hasMarked Y) v Y _ [] (fun _ _ _ _ h => absurd h List.not_mem_nil) r hr hrv ψ (Or.inr hψ)

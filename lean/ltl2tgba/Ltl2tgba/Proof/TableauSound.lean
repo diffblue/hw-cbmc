@@ -477,9 +477,12 @@ theorem valid_sat (HV : RunValid w Y P L) (hL : ∀ r, L r = true ↔ Live r) (�
   | or a b iha ihb =>
       intro hs i ch hch hv
       have hab := Nnf.mem_subs_left (Or.inr (Or.inl hs))
-      rcases List.mem_append.mp hch with h | h
-      · exact Or.inl (iha hab.1 i ch h hv)
-      · exact Or.inr (ihb hab.2 i ch h hv)
+      obtain ⟨r, hr, hn, hp, hrv⟩ := mem_expand_or_sound L _ a b (w i) ch hch hv.1
+      have hvr : Valid w Y P i r :=
+        ⟨hrv, fun h hh => hv.2.1 h (hn ▸ hh), fun u hu => hv.2.2 u (hp ▸ hu)⟩
+      rcases hr with h | h
+      · exact Or.inl (iha hab.1 i r h hvr)
+      · exact Or.inr (ihb hab.2 i r h hvr)
   | next a ih =>
       intro hs i ch hch hv
       have ha : a ∈ Nnf.subs ψ := Nnf.subs_trans ψ _ a hs (by simp [Nnf.subs, Nnf.self_mem_subs])

@@ -36,24 +36,23 @@ def processFormula (cfg : Cli.Config) (out : IO.FS.Stream) (err : IO.FS.Stream)
             else for l in lines do out.putStrLn l
           return true
 
-/-- Process the lines of a file (or of standard input for `-`); empty lines
-are skipped. -/
-def processLines (cfg : Cli.Config) (out err : IO.FS.Stream) (name : String)
-    (lines : Array String) : IO Bool := do
+/-- Translate the formulas read from `h`, one per line. Like Spot, the output
+for a line is written (and flushed) before the next line is read, so an endless
+producer such as `randltl -n -1` can be piped in. Empty lines are skipped. -/
+def processHandle (cfg : Cli.Config) (out err : IO.FS.Stream) (name : String)
+    (h : IO.FS.Stream) : IO Bool := do
   let mut ok := true
   let mut n := 0
-  for line in lines do
+  repeat
+    let line ← h.getLine
+    if line.isEmpty then break
     n := n + 1
     let l := line.trimAscii.toString
     unless l.isEmpty do
       let r ← processFormula cfg out err s!"{progName}:{name}:{n}: parse error:\n" l
       ok := ok && r
+      out.flush
   return ok
-
-def readStdinLines : IO (Array String) := do
-  let stdin ← IO.getStdin
-  let content ← stdin.readToEnd
-  return (content.splitOn "\n").toArray
 
 def main (args : List String) : IO UInt32 := do
   let out ← IO.getStdout
@@ -82,13 +81,18 @@ def main (args : List String) : IO UInt32 := do
           let r ← processFormula cfg out err "" text
           ok := ok && r
       | .file name =>
-          let lines ← try
-              if name == "-" then readStdinLines
-              else IO.FS.lines name
+          let h? ← try
+              if name == "-" then pure (some (← IO.getStdin))
+              else pure (some (IO.FS.Stream.ofHandle (← IO.FS.Handle.mk name .read)))
             catch e =>
-              err.putStrLn s!"{progName}: cannot open '{name}': {e}"
-              ok := false
-              pure #[]
-          let r ← processLines cfg out err name lines
-          ok := ok && r
+              if Cli.csvColumn name then
+                err.putStrLn s!"{progName}: option '-F': selecting a CSV column is not supported"
+              else
+                err.putStrLn s!"{progName}: cannot open '{name}': {e}"
+              pure none
+          match h? with
+          | none => ok := false
+          | some h =>
+              let r ← processHandle cfg out err name h
+              ok := ok && r
     return if ok then 0 else 2
