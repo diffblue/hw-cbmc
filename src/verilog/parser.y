@@ -1677,6 +1677,14 @@ class_property_or_method:
                 { $$ = $2; }
         | lifetime function_declaration
                 { $$ = $2; }
+        | lifetime TOK_CONST data_declaration_var
+                { // static const, 1800-2017 8.19
+                  $$ = $3;
+                  // wrap the type into a const
+                  typet const_type(ID_const);
+                  typet &type = static_cast<typet &>(stack_expr($$).add(ID_type));
+                  const_type.add_subtype().swap(type);
+                  type.swap(const_type); }
         | class_member_qualifier class_property_or_method
                 { $$ = $2; }
         | TOK_PURE TOK_VIRTUAL class_item_qualifier_brace method_prototype ';'
