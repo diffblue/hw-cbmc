@@ -66,6 +66,8 @@
 * SystemVerilog: static const class properties
 * SystemVerilog: class parameters in elaboration-time constants of the
   class
+* SystemVerilog: forward typedefs of classes, and the class scope for the
+  arguments of out-of-block methods
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators

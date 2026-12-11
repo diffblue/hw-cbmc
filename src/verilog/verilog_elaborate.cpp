@@ -531,6 +531,36 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
   // Typedef?
   if(decl_class == ID_typedef)
   {
+    // A forward typedef of a class (1800-2017 6.18) yields a typedef
+    // symbol for the class type, which permits uses of the class type
+    // before the class declaration.
+    if(decl.declarators().empty() && decl.type().id() == ID_verilog_class_type)
+    {
+      auto base_name = decl.get(ID_base_name);
+      auto full_identifier = hierarchical_identifier(base_name);
+
+      if(symbol_table.lookup(full_identifier) == nullptr)
+      {
+        typet class_type{ID_verilog_class_type};
+        class_type.set(ID_identifier, class_identifier(base_name));
+        class_type.set(ID_base_name, base_name);
+
+        symbolt symbol{
+          full_identifier, to_be_elaborated_typet{std::move(class_type)}, mode};
+
+        symbol.module = verilog_root_module_identifier();
+        symbol.base_name = base_name;
+        symbol.pretty_name = strip_verilog_root_prefix(symbol.name);
+        symbol.is_macro = true;
+        symbol.is_type = true;
+        symbol.location = decl.source_location();
+        symbol.value = nil_exprt();
+
+        add_symbol(std::move(symbol));
+        record_declaration_scope(full_identifier);
+      }
+    }
+
     for(auto &declarator : decl.declarators())
     {
       DATA_INVARIANT(declarator.id() == ID_declarator, "must have declarator");
