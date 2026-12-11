@@ -5322,6 +5322,7 @@ stream_operator:
 
 slice_size:
           simple_type
+                { init($$, ID_type); stack_expr($$).type() = stack_type($1); }
         | primary_literal /* really constant_expression */
         ;
 

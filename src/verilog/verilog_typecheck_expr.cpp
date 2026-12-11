@@ -4463,7 +4463,22 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
   {
     require_system_verilog("streaming concatenation", expr.source_location());
 
-    auto slice_size = convert_integer_constant_expression(expr.op0());
+    // The slice size is given by an expression or by a type.
+    mp_integer slice_size;
+
+    if(expr.op0().id() == ID_type)
+    {
+      auto slice_type = elaborate_type(expr.op0().type());
+      auto bits_opt = verilog_bits_opt(slice_type);
+      if(!bits_opt.has_value())
+      {
+        throw errort().with_location(expr.source_location())
+          << "slice type must have a fixed size";
+      }
+      slice_size = *bits_opt;
+    }
+    else
+      slice_size = convert_integer_constant_expression(expr.op0());
 
     if(slice_size < 1)
     {

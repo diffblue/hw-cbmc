@@ -1,0 +1,12 @@
+CORE
+streaming_concatenation_slice_type1.sv
+--bound 0
+^\[main\.assert\.1\] always \{<<8\{main\.a\}\} == 32'h44434241: PROVED up to bound 0$
+^\[main\.assert\.2\] always \{<<16\{main\.a\}\} == 32'h43444142: PROVED up to bound 0$
+^\[main\.assert\.3\] always \{<<8\{main\.a\}\} == 32'h44434241: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The slice size of a streaming concatenation given by a type,
+1800-2017 11.4.14.2.
