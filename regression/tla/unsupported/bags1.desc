@@ -1,0 +1,10 @@
+CORE
+bags1.tla
+--bound 2
+^file bags1\.tla line 1 column 1: error: unsupported: module Bags$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Rejected as unsupported.

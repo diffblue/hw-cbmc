@@ -1,0 +1,11 @@
+CORE
+choose2.tla
+--bound 2
+^\[deadlock\] no deadlock: PROVED up to bound 2$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+CHOOSE over strings with two candidates: TLC's choice depends on its internal order, so this is reported as an evaluation error rather than guessed.  TLC reports no error here.

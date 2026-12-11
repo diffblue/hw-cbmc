@@ -1,0 +1,14 @@
+KNOWNBUG buechi
+ACP_NB_WRONG_TLC.tla
+--buechi --bound 4
+^\[AC1\] property AC1: PROVED up to bound 4$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+ebmc --buechi crashes with a stack overflow in hoa_label_to_expr
+(temporal-logic), which converts the labels of the Buechi automaton
+from ltl2tgba recursively; the labels for AC1 are deep.  With
+`ulimit -s unlimited` the run completes.  The spec is from
+tlaplus/Examples (specifications/acp, MIT license).  Needs ltl2tgba.

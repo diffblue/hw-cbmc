@@ -1,0 +1,10 @@
+CORE
+unsupported_opparam1.tla
+--show-parse
+^file unsupported_opparam1\.tla line 4 column 4: error: unsupported: operator parameters$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Operator parameters (higher-order operators) are rejected.

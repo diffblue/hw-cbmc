@@ -1,0 +1,10 @@
+CORE
+syntax2.tla
+--show-parse
+^file syntax2\.tla line 4 column 6: error: unterminated string$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Unterminated string.

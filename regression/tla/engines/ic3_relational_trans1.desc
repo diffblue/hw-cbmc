@@ -1,0 +1,16 @@
+KNOWNBUG
+ic3_relational_trans1.smv
+--ic3
+^\[spec1\] G v1: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+v1 is always true (word-level BMC, --bdd and NuSMV agree), but --ic3
+and --old-ic3 report REFUTED with a counterexample of length 1.  The
+transition relation is a disjunction, i.e., not a functional next-state
+assignment, so the netlist has transition constraints, which the IC3
+engines do not handle.  Found by cross-checking the TLA+ front-end with
+TLC; the front-end now emits a functional transition relation with a
+branch-selector input instead.

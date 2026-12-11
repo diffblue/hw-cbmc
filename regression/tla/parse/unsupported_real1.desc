@@ -1,0 +1,10 @@
+CORE
+unsupported_real1.tla
+--show-parse
+^file unsupported_real1\.tla line 4 column 6: error: unsupported: real numbers$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Real numbers are rejected.

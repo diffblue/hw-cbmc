@@ -1,0 +1,10 @@
+CORE
+cfg_twice1.tla
+--bound 1
+^file cfg_twice1\.cfg line 2 column 1: error: INIT given twice in the configuration$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC rejects a configuration with two INIT sections.

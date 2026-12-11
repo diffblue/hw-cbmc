@@ -1,0 +1,2349 @@
+/*******************************************************************\
+
+Module: TLA+ to Transition System
+
+Author: Daniel Kroening, dkr@amazon.com
+
+\*******************************************************************/
+
+/// \file
+/// TLA+ to Transition System
+///
+/// The behaviours of Init /\ [][Next]_vars are encoded as
+///
+///   INIT  == Init
+///   TRANS == (Constraint /\ Next) \/ UNCHANGED vars
+///
+/// so that the transition relation is left-total, as the engines
+/// require.  Deadlock is checked as the invariant `deadlock', which says
+/// that some branch of Next is enabled, unless CHECK_DEADLOCK is FALSE.
+/// Evaluation errors (TLC errors) are checked by the invariant
+/// `well_defined'.  See doc/tla-subset.md.
+
+#include "tla_lowering.h"
+#include "tla_lowering_class.h"
+
+#include <util/arith_tools.h>
+#include <util/bitvector_types.h>
+#include <util/mathematical_expr.h>
+
+#include <ebmc/ebmc_error.h>
+#include <ebmc/transition_system.h>
+#include <temporal-logic/ltl.h>
+#include <trans-word-level/next_symbol.h>
+#include <verilog/verilog_types.h>
+
+#include "tla_language.h"
+#include "tla_parser.h"
+
+#include <algorithm>
+
+using kindt = tla_nodet::kindt;
+
+// ---------------------------------------------------------------------
+// representations of state variables
+
+std::size_t
+tla_loweringt::int_bits(const mp_integer &lo, const mp_integer &hi) const
+{
+  for(std::size_t w = 1; w < options.int_width; w++)
+  {
+    auto min = -power(2, w - 1), max = power(2, w - 1) - 1;
+    if(lo >= min && hi <= max)
+      return w;
+  }
+  return options.int_width;
+}
+
+std::string tla_loweringt::key_text(const tla_valuet &v) const
+{
+  if(auto c = atom_constant(v))
+  {
+    auto t = atom_text(*c);
+    if(!t.empty() && t[0] == '"')
+      return t.substr(1, t.size() - 2);
+    return t;
+  }
+  if(v.kind == tla_valuet::kindt::FUN)
+  {
+    // tuples and records
+    std::string r = "<<";
+    for(std::size_t i = 0; i < v.values.size(); i++)
+    {
+      if(i != 0)
+        r += ",";
+      r += key_text(*v.values[i]);
+    }
+    return r + ">>";
+  }
+  if(v.kind == tla_valuet::kindt::SET)
+  {
+    std::string r = "{";
+    for(std::size_t i = 0; i < v.elements.size(); i++)
+    {
+      if(i != 0)
+        r += ",";
+      r += key_text(*v.elements[i].second);
+    }
+    return r + "}";
+  }
+  return to_string(v);
+}
+
+void tla_loweringt::components(
+  const tla_reprt &repr,
+  const std::string &suffix,
+  std::vector<componentt> &out) const
+{
+  switch(repr.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    out.push_back({suffix, bool_typet{}});
+    break;
+  case tla_reprt::kindt::INT:
+    out.push_back({suffix, signedbv_typet{int_bits(repr.lo, repr.hi)}});
+    break;
+  case tla_reprt::kindt::ATOM:
+    out.push_back({suffix, atom_type()});
+    break;
+  case tla_reprt::kindt::SET:
+    for(const auto &u : repr.universe)
+      out.push_back({suffix + "{" + key_text(*u) + "}", bool_typet{}});
+    break;
+  case tla_reprt::kindt::FUN:
+    for(std::size_t i = 0; i < repr.keys.size(); i++)
+      components(
+        repr.ranges[i], suffix + "[" + key_text(*repr.keys[i]) + "]", out);
+    break;
+  }
+}
+
+tla_value_ptrt tla_loweringt::make_state_value(
+  const tla_reprt &repr,
+  const std::string &identifier,
+  bool next,
+  bool assume_range) const
+{
+  auto sym = [next](const std::string &id, const typet &type) -> exprt
+  {
+    if(next)
+      return next_symbol_exprt{id, type};
+    return symbol_exprt{id, type};
+  };
+
+  switch(repr.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    return make_bool(sym(identifier, bool_typet{}));
+  case tla_reprt::kindt::INT:
+  {
+    auto width = int_bits(repr.lo, repr.hi);
+    auto s = sym(identifier, signedbv_typet{width});
+    if(assume_range)
+      return make_int(
+        typecast_exprt::conditional_cast(s, int_type()), repr.lo, repr.hi);
+    return make_int(
+      typecast_exprt::conditional_cast(s, int_type()),
+      -power(2, width - 1),
+      power(2, width - 1) - 1);
+  }
+  case tla_reprt::kindt::ATOM:
+    return make_atom(sym(identifier, atom_type()));
+  case tla_reprt::kindt::SET:
+  {
+    std::vector<std::pair<exprt, tla_value_ptrt>> elements;
+    for(const auto &u : repr.universe)
+      elements.emplace_back(
+        sym(identifier + "{" + key_text(*u) + "}", bool_typet{}), u);
+    auto v = std::make_shared<tla_valuet>(tla_valuet::kindt::SET);
+    v->elements = std::move(elements);
+    return v;
+  }
+  case tla_reprt::kindt::FUN:
+  {
+    std::vector<tla_value_ptrt> values;
+    for(std::size_t i = 0; i < repr.keys.size(); i++)
+      values.push_back(make_state_value(
+        repr.ranges[i],
+        identifier + "[" + key_text(*repr.keys[i]) + "]",
+        next,
+        assume_range));
+    return make_fun(repr.keys, values);
+  }
+  }
+  UNREACHABLE;
+}
+
+std::string tla_loweringt::repr_text(const tla_reprt &repr) const
+{
+  switch(repr.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    return "BOOLEAN";
+  case tla_reprt::kindt::INT:
+    return integer2string(repr.lo) + ".." + integer2string(repr.hi);
+  case tla_reprt::kindt::ATOM:
+  {
+    std::string r = "{";
+    for(std::size_t i = 0; i < repr.atoms.size(); i++)
+      r += (i == 0 ? "" : ", ") + atom_text(repr.atoms[i]);
+    return r + "}";
+  }
+  case tla_reprt::kindt::SET:
+  {
+    std::string r = "SUBSET {";
+    for(std::size_t i = 0; i < repr.universe.size(); i++)
+      r += (i == 0 ? "" : ", ") + to_string(*repr.universe[i]);
+    return r + "}";
+  }
+  case tla_reprt::kindt::FUN:
+  {
+    std::string r = "[";
+    for(std::size_t i = 0; i < repr.keys.size(); i++)
+      r += (i == 0 ? "" : ", ") + to_string(*repr.keys[i]) + " :> " +
+           repr_text(repr.ranges[i]);
+    return r + "]";
+  }
+  }
+  return "?";
+}
+
+std::optional<tla_reprt>
+tla_loweringt::join(const tla_reprt &a, const tla_reprt &b)
+{
+  if(a.kind != b.kind)
+  {
+    // an empty set has no element type
+    return {};
+  }
+
+  tla_reprt r = a;
+  switch(a.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    return r;
+  case tla_reprt::kindt::INT:
+    r.lo = std::min(a.lo, b.lo);
+    r.hi = std::max(a.hi, b.hi);
+    return r;
+  case tla_reprt::kindt::ATOM:
+    for(auto x : b.atoms)
+      if(std::find(r.atoms.begin(), r.atoms.end(), x) == r.atoms.end())
+        r.atoms.push_back(x);
+    std::sort(r.atoms.begin(), r.atoms.end());
+    return r;
+  case tla_reprt::kindt::SET:
+  {
+    for(const auto &u : b.universe)
+      if(!find_key(r.universe, *u).has_value())
+        r.universe.push_back(u);
+    std::stable_sort(
+      r.universe.begin(),
+      r.universe.end(),
+      [this](const tla_value_ptrt &x, const tla_value_ptrt &y)
+      { return compare(*x, *y) < 0; });
+    return r;
+  }
+  case tla_reprt::kindt::FUN:
+  {
+    if(a.keys.size() != b.keys.size())
+      return {};
+    for(std::size_t i = 0; i < a.keys.size(); i++)
+    {
+      if(compare(*a.keys[i], *b.keys[i]) != 0)
+        return {};
+      auto j = join(a.ranges[i], b.ranges[i]);
+      if(!j.has_value())
+        return {};
+      r.ranges[i] = *j;
+    }
+    return r;
+  }
+  }
+  return {};
+}
+
+void tla_loweringt::widen(tla_reprt &r) const
+{
+  switch(r.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    break;
+  case tla_reprt::kindt::INT:
+    r.lo = int_min();
+    r.hi = int_max();
+    break;
+  case tla_reprt::kindt::ATOM:
+    r.atoms.clear();
+    for(std::size_t i = 0; i < atom_names.size(); i++)
+      r.atoms.push_back(i);
+    break;
+  case tla_reprt::kindt::SET:
+  {
+    bool atoms = !r.universe.empty();
+    for(const auto &u : r.universe)
+      if(u->kind != tla_valuet::kindt::ATOM)
+        atoms = false;
+    if(atoms)
+    {
+      r.universe.clear();
+      for(std::size_t i = 0; i < atom_names.size(); i++)
+        r.universe.push_back(make_atom(i));
+    }
+    break;
+  }
+  case tla_reprt::kindt::FUN:
+    for(auto &x : r.ranges)
+      widen(x);
+    break;
+  }
+}
+
+std::optional<tla_reprt> tla_loweringt::repr_of_value(const tla_valuet &v)
+{
+  tla_reprt r;
+  switch(v.kind)
+  {
+  case tla_valuet::kindt::BOOL:
+    r.kind = tla_reprt::kindt::BOOL;
+    return r;
+  case tla_valuet::kindt::INT:
+    r.kind = tla_reprt::kindt::INT;
+    r.lo = v.lo;
+    r.hi = v.hi;
+    return r;
+  case tla_valuet::kindt::ATOM:
+    r.kind = tla_reprt::kindt::ATOM;
+    if(auto c = atom_constant(v))
+      r.atoms.push_back(*c);
+    else
+      for(std::size_t i = 0; i < atom_names.size(); i++)
+        r.atoms.push_back(i);
+    return r;
+  case tla_valuet::kindt::SET:
+  {
+    r.kind = tla_reprt::kindt::SET;
+    for(const auto &e : v.elements)
+    {
+      if(is_false(e.first))
+        continue;
+      if(is_constant(*e.second))
+      {
+        if(!find_key(r.universe, *e.second).has_value())
+          r.universe.push_back(e.second);
+      }
+      else
+      {
+        // symbolic elements: all values of their representation
+        auto er = repr_of_value(*e.second);
+        if(!er.has_value())
+          return {};
+        auto values = enumerate_repr(*er, 4096);
+        if(!values.has_value())
+          return {};
+        for(const auto &x : *values)
+          if(!find_key(r.universe, *x).has_value())
+            r.universe.push_back(x);
+        if(r.universe.size() > 4096)
+          return {};
+      }
+    }
+    std::stable_sort(
+      r.universe.begin(),
+      r.universe.end(),
+      [this](const tla_value_ptrt &x, const tla_value_ptrt &y)
+      { return compare(*x, *y) < 0; });
+    return r;
+  }
+  case tla_valuet::kindt::FUN:
+  {
+    r.kind = tla_reprt::kindt::FUN;
+    r.keys = v.keys;
+    for(const auto &x : v.values)
+    {
+      auto sub = repr_of_value(*x);
+      if(!sub.has_value())
+        return {};
+      r.ranges.push_back(*sub);
+    }
+    return r;
+  }
+  case tla_valuet::kindt::LAZY_SET:
+    return {};
+  }
+  return {};
+}
+
+std::optional<tla_reprt>
+tla_loweringt::repr_of_set(const tla_value_ptrt &s, const tla_nodet &node)
+{
+  tla_reprt r;
+
+  if(s->kind == tla_valuet::kindt::SET)
+  {
+    std::optional<tla_reprt> result;
+    for(const auto &e : s->elements)
+    {
+      std::optional<tla_reprt> x;
+      if(e.second->kind == tla_valuet::kindt::LAZY_SET)
+      {
+        // a set of sets, e.g., {1..2, 3..4}
+        if(!is_constant(*e.second))
+          return {};
+        x = repr_of_value(*enumerate(e.second, node));
+      }
+      else
+        x = repr_of_value(*e.second);
+      if(!x.has_value())
+        return {};
+      if(!result.has_value())
+        result = x;
+      else
+      {
+        result = join(*result, *x);
+        if(!result.has_value())
+          return {};
+      }
+    }
+    return result;
+  }
+
+  if(s->kind != tla_valuet::kindt::LAZY_SET)
+    return {};
+
+  switch(s->lazy)
+  {
+  case tla_valuet::lazyt::DIFF:
+  case tla_valuet::lazyt::FILTER:
+    return repr_of_set(s->args[0], node);
+  case tla_valuet::lazyt::NAT:
+    r.kind = tla_reprt::kindt::INT;
+    r.lo = 0;
+    r.hi = int_max();
+    return r;
+  case tla_valuet::lazyt::INT:
+    r.kind = tla_reprt::kindt::INT;
+    r.lo = int_min();
+    r.hi = int_max();
+    return r;
+  case tla_valuet::lazyt::STRING:
+    r.kind = tla_reprt::kindt::ATOM;
+    for(std::size_t i = 0; i < atom_names.size(); i++)
+      if(is_string_atom(i))
+        r.atoms.push_back(i);
+    return r;
+  case tla_valuet::lazyt::RANGE:
+    r.kind = tla_reprt::kindt::INT;
+    r.lo = s->args[0]->lo;
+    r.hi = s->args[1]->hi;
+    if(r.hi < r.lo)
+      return {};
+    return r;
+  case tla_valuet::lazyt::FUNSET:
+  {
+    auto d = enumerate(s->args[0], node);
+    auto range = repr_of_set(s->args[1], node);
+    if(!range.has_value())
+      return {};
+    r.kind = tla_reprt::kindt::FUN;
+    std::vector<tla_value_ptrt> keys;
+    for(const auto &e : d->elements)
+    {
+      if(!is_true(e.first) || !is_constant(*e.second))
+        return {};
+      keys.push_back(e.second);
+    }
+    // sorted, as the keys of function values
+    auto f = make_fun(keys, keys);
+    r.keys = f->keys;
+    r.ranges.assign(r.keys.size(), *range);
+    return r;
+  }
+  case tla_valuet::lazyt::RECSET:
+  case tla_valuet::lazyt::PRODUCT:
+  {
+    r.kind = tla_reprt::kindt::FUN;
+    for(std::size_t i = 0; i < s->args.size(); i++)
+    {
+      auto sub = repr_of_set(s->args[i], node);
+      if(!sub.has_value())
+        return {};
+      r.ranges.push_back(*sub);
+      if(s->lazy == tla_valuet::lazyt::RECSET)
+        r.keys.push_back(s->keys[i]);
+      else
+        r.keys.push_back(
+          make_int(from_integer(i + 1, int_type()), i + 1, i + 1));
+    }
+    return r;
+  }
+  case tla_valuet::lazyt::SUBSET:
+  {
+    auto base = enumerate(s->args[0], node);
+    r.kind = tla_reprt::kindt::SET;
+    for(const auto &e : base->elements)
+    {
+      if(!is_constant(*e.second))
+        return {};
+      if(!is_false(e.first) && !find_key(r.universe, *e.second).has_value())
+        r.universe.push_back(e.second);
+    }
+    if(r.universe.size() > 4096)
+      unsupported(
+        node, "set-valued variable over a universe that is too large");
+    return r;
+  }
+  }
+
+  return {};
+}
+
+exprt tla_loweringt::in_repr(
+  const tla_reprt &repr,
+  const tla_value_ptrt &v,
+  const tla_nodet &node)
+{
+  switch(repr.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    return v->kind == tla_valuet::kindt::BOOL ? exprt{true_exprt{}}
+                                              : exprt{false_exprt{}};
+  case tla_reprt::kindt::INT:
+  {
+    if(v->kind != tla_valuet::kindt::INT)
+      return false_exprt{};
+    exprt c1 = v->lo >= repr.lo
+                 ? exprt{true_exprt{}}
+                 : exprt{binary_relation_exprt{
+                     v->expr, ID_ge, from_integer(repr.lo, int_type())}};
+    exprt c2 = v->hi <= repr.hi
+                 ? exprt{true_exprt{}}
+                 : exprt{binary_relation_exprt{
+                     v->expr, ID_le, from_integer(repr.hi, int_type())}};
+    if(v->hi < repr.lo || v->lo > repr.hi)
+      return false_exprt{};
+    return mk_and(c1, c2);
+  }
+  case tla_reprt::kindt::ATOM:
+  {
+    if(v->kind != tla_valuet::kindt::ATOM)
+      return false_exprt{};
+    if(auto c = atom_constant(*v))
+      return std::find(repr.atoms.begin(), repr.atoms.end(), *c) !=
+                 repr.atoms.end()
+               ? exprt{true_exprt{}}
+               : exprt{false_exprt{}};
+    if(repr.atoms.size() == atom_names.size())
+    {
+      if((std::size_t(1) << atom_width) == atom_names.size())
+        return true_exprt{};
+      return binary_relation_exprt{
+        v->expr, ID_lt, from_integer(atom_names.size(), atom_type())};
+    }
+    std::vector<exprt> d;
+    for(auto a : repr.atoms)
+      d.push_back(mk_equal(v->expr, from_integer(a, atom_type())));
+    return mk_disjunction(d);
+  }
+  case tla_reprt::kindt::SET:
+  {
+    if(!v->is_set())
+      return false_exprt{};
+    std::vector<std::pair<exprt, tla_value_ptrt>> u;
+    for(const auto &x : repr.universe)
+      u.emplace_back(true_exprt{}, x);
+    return subseteq(v, make_set(std::move(u)), node);
+  }
+  case tla_reprt::kindt::FUN:
+  {
+    if(v->kind != tla_valuet::kindt::FUN || v->keys.size() != repr.keys.size())
+      return false_exprt{};
+    std::vector<exprt> c;
+    for(std::size_t i = 0; i < repr.keys.size(); i++)
+    {
+      if(compare(*v->keys[i], *repr.keys[i]) != 0)
+        return false_exprt{};
+      c.push_back(in_repr(repr.ranges[i], v->values[i], node));
+    }
+    return mk_conjunction(c);
+  }
+  }
+  UNREACHABLE;
+}
+
+exprt tla_loweringt::in_domain(
+  const std::string &var,
+  const tla_value_ptrt &v,
+  const tla_nodet &node)
+{
+  auto d = domains.find(var);
+  if(d != domains.end())
+    return mk_and(member(v, d->second, node), in_repr(reprs.at(var), v, node));
+  return in_repr(reprs.at(var), v, node);
+}
+
+exprt tla_loweringt::state_equal(
+  const tla_reprt &repr,
+  const tla_value_ptrt &state,
+  const tla_value_ptrt &v,
+  const tla_nodet &node)
+{
+  switch(repr.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+  case tla_reprt::kindt::INT:
+  case tla_reprt::kindt::ATOM:
+    if(v->kind != state->kind)
+      return false_exprt{};
+    if(repr.kind == tla_reprt::kindt::INT)
+    {
+      // compare at the width of the state symbol
+      const exprt &s = state->expr.id() == ID_typecast
+                         ? to_typecast_expr(state->expr).op()
+                         : state->expr;
+      return mk_equal(s, typecast_exprt::conditional_cast(v->expr, s.type()));
+    }
+    return mk_equal(state->expr, v->expr);
+  case tla_reprt::kindt::SET:
+  {
+    std::vector<exprt> c;
+    for(const auto &e : state->elements)
+      c.push_back(mk_equal(e.first, member(e.second, v, node)));
+    return mk_conjunction(c);
+  }
+  case tla_reprt::kindt::FUN:
+  {
+    if(v->kind != tla_valuet::kindt::FUN)
+      return false_exprt{};
+    std::vector<exprt> c;
+    for(std::size_t i = 0; i < repr.keys.size(); i++)
+    {
+      auto k = find_key(v->keys, *repr.keys[i]);
+      if(!k.has_value())
+        return false_exprt{};
+      c.push_back(
+        state_equal(repr.ranges[i], state->values[i], v->values[*k], node));
+    }
+    return mk_conjunction(c);
+  }
+  }
+  UNREACHABLE;
+}
+
+// ---------------------------------------------------------------------
+// setup
+
+std::string tla_loweringt::var_identifier(const std::string &name) const
+{
+  return module_identifier + "::var::" + name;
+}
+
+void tla_loweringt::add_state_symbol(
+  const std::string &identifier,
+  const std::string &pretty,
+  const typet &type)
+{
+  symbolt symbol{identifier, type, "TLA"};
+  symbol.base_name = pretty;
+  symbol.pretty_name = pretty;
+  symbol.module = module_identifier;
+  symbol.is_state_var = true;
+  symbol.is_input = false;
+  symbol.value = nil_exprt{};
+  symbol_table.add(symbol);
+}
+
+void tla_loweringt::setup_globals()
+{
+  const auto &root = modules.front();
+  module_identifier = "tla::" + root.name;
+
+  for(const auto &m : modules)
+  {
+    for(const auto &e : m.extends)
+      extended_modules.insert(e);
+
+    for(const auto &d : m.definitions)
+    {
+      auto r = definitions.insert({d.name, global_deft{&d, m.file}});
+      if(!r.second && r.first->second.def != &d)
+      {
+        file_stack.push_back(m.file);
+        tla_nodet n{kindt::IDENT, d.name, d.line, d.column};
+        error(n, "multiple definitions of " + d.name);
+      }
+    }
+
+    // a named assumption is also a definition
+    for(const auto &a : m.assumptions)
+    {
+      if(a.name.empty())
+        continue;
+      tla_definitiont d;
+      d.name = a.name;
+      d.body = a.expr;
+      d.line = a.line;
+      d.column = a.column;
+      assumption_definitions.push_back(std::move(d));
+      const auto &def = assumption_definitions.back();
+      if(!definitions.insert({def.name, global_deft{&def, m.file}}).second)
+      {
+        file_stack.push_back(m.file);
+        tla_nodet n{kindt::IDENT, a.name, a.line, a.column};
+        error(n, "multiple definitions of " + a.name);
+      }
+    }
+
+    for(const auto &v : m.variables)
+    {
+      if(variable_set.insert(v.name).second)
+      {
+        variables.push_back(v.name);
+        if(!v.type_annotation.empty())
+        {
+          variable_annotations[v.name] = v.type_annotation;
+          annotation_files[v.name] = m.file;
+          annotation_locations[v.name] = {v.line, v.column};
+        }
+      }
+    }
+
+    for(const auto &d : m.definitions)
+      collect_atoms(d);
+    for(const auto &a : m.assumptions)
+      collect_atoms(a.expr.front());
+  }
+
+  // atoms from the configuration
+  std::function<void(const tla_config_valuet &)> config_atoms =
+    [&](const tla_config_valuet &v)
+  {
+    std::string name;
+    if(v.kind == tla_config_valuet::kindt::STRING)
+      name = '"' + v.text + '"';
+    else if(v.kind == tla_config_valuet::kindt::MODEL_VALUE)
+      name = v.text;
+    for(const auto &e : v.elements)
+      config_atoms(e);
+    if(!name.empty() && atom_numbers.find(name) == atom_numbers.end())
+    {
+      atom_numbers[name] = atom_names.size();
+      atom_names.push_back(name);
+    }
+  };
+
+  for(const auto &c : config.constants)
+    if(c.value.has_value())
+      config_atoms(*c.value);
+
+  atom_width = 1;
+  while((std::size_t(1) << atom_width) < atom_names.size())
+    atom_width++;
+}
+
+void tla_loweringt::setup_constants()
+{
+  std::set<std::string> declared;
+  for(const auto &m : modules)
+    for(const auto &c : m.constants)
+      declared.insert(c.name);
+
+  std::function<tla_value_ptrt(const tla_config_valuet &)> convert =
+    [&](const tla_config_valuet &v) -> tla_value_ptrt
+  {
+    tla_nodet dummy{kindt::IDENT, "", 0, 0};
+    switch(v.kind)
+    {
+    case tla_config_valuet::kindt::INT:
+      return make_int(string2integer(v.text), dummy);
+    case tla_config_valuet::kindt::STRING:
+      return make_string(v.text);
+    case tla_config_valuet::kindt::BOOL:
+      return make_bool(v.text == "TRUE");
+    case tla_config_valuet::kindt::MODEL_VALUE:
+      return make_atom(atom_number(v.text));
+    case tla_config_valuet::kindt::SET:
+    {
+      std::vector<std::pair<exprt, tla_value_ptrt>> elements;
+      for(const auto &e : v.elements)
+        elements.emplace_back(true_exprt{}, convert(e));
+      return make_set(std::move(elements));
+    }
+    }
+    UNREACHABLE;
+  };
+
+  file_stack.push_back(config.file);
+
+  for(const auto &c : config.constants)
+  {
+    if(!declared.count(c.name) && !definitions.count(c.name))
+      message.warning() << config.file << ": " << c.name
+                        << " is neither a constant nor a definition"
+                        << messaget::eom;
+
+    if(c.value.has_value())
+    {
+      // this may also override a definition, e.g., NoVal = NoVal
+      constants[c.name] = convert(*c.value);
+    }
+    else
+    {
+      if(!definitions.count(c.substitution))
+        config_error(
+          "substitution " + c.name + " <- " + c.substitution +
+          ": no such definition");
+      substitutions[c.name] = c.substitution;
+      // an overridden definition is no longer constant-level-cached
+      constant_cache.erase(c.name);
+    }
+  }
+
+  file_stack.pop_back();
+}
+
+void tla_loweringt::check_assumptions()
+{
+  for(const auto &m : modules)
+  {
+    for(const auto &a : m.assumptions)
+    {
+      file_stack.push_back(m.file);
+      tla_nodet where{kindt::IDENT, a.name, a.line, a.column};
+      mode = modet::CONSTANT;
+      exprt v;
+      try
+      {
+        v = eval_bool(a.expr.front(), nullptr);
+      }
+      catch(const not_constantt &)
+      {
+        unsupported(where, "ASSUME that is not constant");
+      }
+      if(!v.is_constant())
+        unsupported(where, "ASSUME that is not constant");
+      if(is_false(v))
+        error(
+          where,
+          "assumption " + (a.name.empty() ? std::string{} : a.name + " ") +
+            "is false");
+      file_stack.pop_back();
+    }
+  }
+}
+
+const tla_definitiont &
+tla_loweringt::config_definition(const std::string &name, const char *what)
+{
+  auto d = definitions.find(name);
+  if(d == definitions.end())
+    config_error(std::string(what) + " " + name + " is not defined");
+  if(!d->second.def->parameters.empty())
+    config_error(std::string(what) + " " + name + " must not have parameters");
+  return *d->second.def;
+}
+
+// ---------------------------------------------------------------------
+// the specification
+
+void tla_loweringt::split_spec(
+  const tla_nodet &node,
+  const env_ptrt &env,
+  unsigned depth)
+{
+  if(depth > 100)
+    unsupported(node, "specification nested too deeply");
+
+  {
+    auto i = info(node, env);
+    if(!i.temporal && !i.action)
+    {
+      if(spec.init != nullptr)
+        unsupported(
+          node, "more than one initial predicate in the specification");
+      spec.init = &node;
+      spec.init_env = env;
+      spec.init_file = current_file();
+      return;
+    }
+  }
+
+  if(
+    (node.kind == kindt::INFIX || node.kind == kindt::BULLETS) &&
+    node.text == "/\\")
+  {
+    for(const auto &op : node.operands)
+      split_spec(op, env, depth + 1);
+    return;
+  }
+
+  if(auto r = resolve_definition(node, env))
+  {
+    file_stack.push_back(r->file);
+    split_spec(*r->node, r->env, depth + 1);
+    file_stack.pop_back();
+    return;
+  }
+
+  if(
+    node.kind == kindt::PREFIX && node.text == "[]" &&
+    node.operands[0].kind == kindt::ACTION_BOX)
+  {
+    if(spec.next != nullptr)
+      unsupported(node, "more than one [][Next]_vars in the specification");
+    spec.next = &node.operands[0].operands[0];
+    spec.next_env = env;
+    spec.next_file = current_file();
+    spec.next_subscript = &node.operands[0].operands[1];
+    return;
+  }
+
+  auto i = info(node, env);
+
+  if(i.temporal)
+  {
+    spec.fairness.emplace_back(&node, env);
+    spec.fairness_files.push_back(current_file());
+    return;
+  }
+
+  if(i.action)
+    unsupported(node, "action in the specification outside of [][...]_v");
+
+  if(spec.init != nullptr)
+    unsupported(node, "more than one initial predicate in the specification");
+  spec.init = &node;
+  spec.init_env = env;
+  spec.init_file = current_file();
+}
+
+void tla_loweringt::find_spec()
+{
+  if(!config.specification.empty())
+  {
+    if(!config.init.empty() || !config.next.empty())
+      config_error("SPECIFICATION together with INIT/NEXT");
+    const auto &def = config_definition(config.specification, "SPECIFICATION");
+    file_stack.push_back(definitions.at(def.name).file);
+    split_spec(def.body_expr(), nullptr, 0);
+    file_stack.pop_back();
+    if(spec.init == nullptr)
+      config_error("the specification has no initial predicate");
+    if(spec.next == nullptr)
+      config_error("the specification has no [][Next]_vars");
+  }
+  else
+  {
+    if(config.init.empty() || config.next.empty())
+      config_error("the configuration needs SPECIFICATION or INIT and NEXT");
+    const auto &init = config_definition(config.init, "INIT");
+    const auto &next = config_definition(config.next, "NEXT");
+    spec.init = &init.body_expr();
+    spec.init_file = definitions.at(init.name).file;
+    spec.next = &next.body_expr();
+    spec.next_file = definitions.at(next.name).file;
+  }
+
+  if(spec.next_subscript != nullptr)
+  {
+    std::vector<std::string> vars;
+    std::vector<std::pair<const tla_nodet *, env_ptrt>> other;
+    file_stack.push_back(spec.next_file);
+    subscript_variables(*spec.next_subscript, spec.next_env, vars, other, 0);
+    file_stack.pop_back();
+    std::set<std::string> covered(vars.begin(), vars.end());
+    for(const auto &v : variables)
+      if(!covered.count(v) || !other.empty())
+      {
+        message.warning()
+          << "the subscript of [][Next]_v does not list all variables; "
+             "as TLC, stuttering steps leave all variables unchanged"
+          << messaget::eom;
+        break;
+      }
+  }
+}
+
+// ---------------------------------------------------------------------
+// variable domains
+
+void tla_loweringt::collect_type_conjuncts(
+  const tla_nodet &node,
+  const env_ptrt &env,
+  unsigned depth,
+  std::map<std::string, std::vector<const tla_nodet *>> &result,
+  std::map<std::string, std::string> &files)
+{
+  if(depth > 50)
+    return;
+
+  if(
+    (node.kind == kindt::INFIX || node.kind == kindt::BULLETS) &&
+    node.text == "/\\")
+  {
+    for(const auto &op : node.operands)
+      collect_type_conjuncts(op, env, depth + 1, result, files);
+    return;
+  }
+
+  if(auto r = resolve_definition(node, env))
+  {
+    if(r->env == nullptr)
+    {
+      file_stack.push_back(r->file);
+      collect_type_conjuncts(*r->node, r->env, depth + 1, result, files);
+      file_stack.pop_back();
+    }
+    return;
+  }
+
+  if(
+    node.kind == kindt::INFIX &&
+    (node.text == "\\in" || node.text == "\\subseteq"))
+  {
+    if(auto v = unprimed_variable(node.operands[0], env))
+    {
+      result[*v].push_back(&node);
+      files[*v + "#" + std::to_string(result[*v].size())] = current_file();
+    }
+  }
+}
+
+void tla_loweringt::type_invariants()
+{
+  // only the configured invariants: a definition that TLC does not
+  // check must not restrict the values of a variable
+  std::vector<std::string> candidates = config.invariants;
+
+  std::map<std::string, std::vector<const tla_nodet *>> conjuncts;
+  std::map<std::string, std::string> files;
+
+  for(const auto &c : candidates)
+  {
+    auto d = definitions.find(c);
+    if(d == definitions.end() || !d->second.def->parameters.empty())
+      continue;
+    std::map<std::string, std::size_t> before;
+    for(const auto &[v, list] : conjuncts)
+      before[v] = list.size();
+    file_stack.push_back(d->second.file);
+    collect_type_conjuncts(
+      d->second.def->body_expr(), nullptr, 0, conjuncts, files);
+    file_stack.pop_back();
+    for(const auto &[v, list] : conjuncts)
+      for(std::size_t k = before[v]; k < list.size(); k++)
+        sources[v + "#" + std::to_string(k + 1)] = c;
+  }
+
+  // @type annotations that are constant set expressions take precedence
+  for(const auto &[v, text] : variable_annotations)
+  {
+    auto saved = save_context();
+    file_stack.push_back(annotation_files[v]);
+    auto l = annotation_locations[v];
+    std::optional<tla_reprt> r;
+    tla_value_ptrt set;
+    try
+    {
+      annotation_nodes.push_back(
+        tla_parse_expression(text, annotation_files[v], l.first, l.second));
+      mode = modet::CONSTANT;
+      path.clear();
+      set = eval(annotation_nodes.back(), nullptr);
+      if(set->is_set())
+        r = repr_of_set(set, annotation_nodes.back());
+    }
+    catch(const not_constantt &)
+    {
+    }
+    catch(const ebmc_errort &)
+    {
+    }
+    restore_context(saved);
+    if(r.has_value() && !is_empty_domain(set, annotation_nodes.back()))
+    {
+      reprs[v] = *r;
+      domains[v] = set;
+    }
+    else
+      message.warning() << "@type annotation of " << v << " (" << text
+                        << ") is not a constant set expression and is ignored"
+                        << messaget::eom;
+  }
+
+  for(const auto &v : variables)
+  {
+    if(reprs.count(v))
+      continue;
+    auto it = conjuncts.find(v);
+    if(it == conjuncts.end())
+      continue;
+    std::size_t index = 0;
+    for(const auto *n : it->second)
+    {
+      index++;
+      auto saved = save_context();
+      file_stack.push_back(files[v + "#" + std::to_string(index)]);
+      mode = modet::CONSTANT;
+      path.clear();
+      tla_value_ptrt set;
+      std::optional<tla_reprt> r;
+      try
+      {
+        set = eval(n->operands[1], nullptr);
+        if(set->is_set())
+        {
+          if(n->text == "\\subseteq")
+            set = make_lazy(tla_valuet::lazyt::SUBSET, {set});
+          r = repr_of_set(set, *n);
+        }
+      }
+      catch(const not_constantt &)
+      {
+      }
+      catch(const ebmc_errort &)
+      {
+        // unsupported in the type invariant; it is reported
+        // when the invariant is checked
+      }
+      restore_context(saved);
+      if(r.has_value() && !is_empty_domain(set, *n))
+      {
+        reprs[v] = *r;
+        domains[v] = set;
+        domain_sources[v] = sources[v + "#" + std::to_string(index)];
+        break;
+      }
+    }
+  }
+}
+
+bool tla_loweringt::is_empty_domain(
+  const tla_value_ptrt &set,
+  const tla_nodet &node)
+{
+  // an empty domain would make the state invariant (INVAR) false, and
+  // all properties vacuously true
+  auto saved = save_context();
+  mode = modet::CONSTANT;
+  path.clear();
+  bool empty = false, known = false;
+  try
+  {
+    auto e = enumerate(set, node);
+    known = true;
+    empty = e->elements.empty();
+  }
+  catch(const not_constantt &)
+  {
+  }
+  catch(const ebmc_errort &)
+  {
+  }
+  restore_context(saved);
+  if(known)
+    return empty;
+  // too large to enumerate: only accept sets that are known non-empty
+  using lazyt = tla_valuet::lazyt;
+  if(set->kind == tla_valuet::kindt::LAZY_SET)
+  {
+    switch(set->lazy)
+    {
+    case lazyt::NAT:
+    case lazyt::INT:
+    case lazyt::STRING:
+    case lazyt::SUBSET:
+      return false;
+    case lazyt::RANGE:
+      return set->args[0]->hi > set->args[1]->lo;
+    case lazyt::FUNSET:
+    case lazyt::RECSET:
+    case lazyt::PRODUCT:
+    case lazyt::DIFF:
+    case lazyt::FILTER:
+      return true;
+    }
+  }
+  return true;
+}
+
+bool tla_loweringt::has_large_int(const tla_reprt &r) const
+{
+  switch(r.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+  case tla_reprt::kindt::ATOM:
+  case tla_reprt::kindt::SET:
+    return false;
+  case tla_reprt::kindt::INT:
+    return r.hi - r.lo > 1024;
+  case tla_reprt::kindt::FUN:
+    for(const auto &x : r.ranges)
+      if(has_large_int(x))
+        return true;
+    return false;
+  }
+  return false;
+}
+
+bool tla_loweringt::repr_equal(const tla_reprt &a, const tla_reprt &b) const
+{
+  if(a.kind != b.kind)
+    return false;
+  switch(a.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    return true;
+  case tla_reprt::kindt::INT:
+    return a.lo == b.lo && a.hi == b.hi;
+  case tla_reprt::kindt::ATOM:
+    return a.atoms == b.atoms;
+  case tla_reprt::kindt::SET:
+    if(a.universe.size() != b.universe.size())
+      return false;
+    for(std::size_t i = 0; i < a.universe.size(); i++)
+      if(compare(*a.universe[i], *b.universe[i]) != 0)
+        return false;
+    return true;
+  case tla_reprt::kindt::FUN:
+    if(a.keys.size() != b.keys.size())
+      return false;
+    for(std::size_t i = 0; i < a.keys.size(); i++)
+      if(
+        compare(*a.keys[i], *b.keys[i]) != 0 ||
+        !repr_equal(a.ranges[i], b.ranges[i]))
+        return false;
+    return true;
+  }
+  return false;
+}
+
+std::optional<std::vector<tla_value_ptrt>>
+tla_loweringt::enumerate_repr(const tla_reprt &r, std::size_t limit)
+{
+  std::vector<tla_value_ptrt> result;
+  switch(r.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    return std::vector<tla_value_ptrt>{make_bool(false), make_bool(true)};
+  case tla_reprt::kindt::INT:
+    if(r.hi - r.lo + 1 > limit)
+      return {};
+    for(mp_integer i = r.lo; i <= r.hi; i += 1)
+      result.push_back(make_int(from_integer(i, int_type()), i, i));
+    return result;
+  case tla_reprt::kindt::ATOM:
+    for(auto a : r.atoms)
+      result.push_back(make_atom(a));
+    return result;
+  case tla_reprt::kindt::SET:
+  {
+    std::size_t n = r.universe.size();
+    if(n > 16 || (std::size_t(1) << n) > limit)
+      return {};
+    for(std::size_t mask = 0; mask < (std::size_t(1) << n); mask++)
+    {
+      std::vector<std::pair<exprt, tla_value_ptrt>> elements;
+      for(std::size_t i = 0; i < n; i++)
+        if(mask & (std::size_t(1) << i))
+          elements.emplace_back(true_exprt{}, r.universe[i]);
+      result.push_back(make_set(std::move(elements)));
+    }
+    return result;
+  }
+  case tla_reprt::kindt::FUN:
+  {
+    std::vector<std::vector<tla_value_ptrt>> ranges;
+    std::size_t count = 1;
+    for(const auto &x : r.ranges)
+    {
+      auto e = enumerate_repr(x, limit);
+      if(!e.has_value())
+        return {};
+      count *= e->size();
+      if(count > limit)
+        return {};
+      ranges.push_back(std::move(*e));
+    }
+    if(count == 0)
+      return result;
+    std::vector<std::size_t> index(ranges.size(), 0);
+    while(true)
+    {
+      std::vector<tla_value_ptrt> values;
+      for(std::size_t i = 0; i < ranges.size(); i++)
+        values.push_back(ranges[i][index[i]]);
+      result.push_back(make_fun(r.keys, values));
+      std::size_t i = 0;
+      while(i < ranges.size())
+      {
+        if(++index[i] < ranges[i].size())
+          break;
+        index[i] = 0;
+        i++;
+      }
+      if(i == ranges.size())
+        break;
+    }
+    return result;
+  }
+  }
+  return {};
+}
+
+void tla_loweringt::infer_shapes(const tla_nodet &init, const env_ptrt &env)
+{
+  // variables without a type invariant, and those whose type invariant
+  // gives a large integer range, are refined using Init and Next
+  std::vector<std::string> missing;
+  for(const auto &v : variables)
+    if(!reprs.count(v) || has_large_int(reprs.at(v)))
+    {
+      missing.push_back(v);
+      refinable.insert(v);
+    }
+
+  if(missing.empty())
+    return;
+
+  mode = modet::SHAPE;
+  prime_depth = 0;
+  path.clear();
+  file_stack.push_back(spec.init_file);
+  auto branches = eval_action(init, env, brancht{});
+  file_stack.pop_back();
+
+  for(const auto &v : missing)
+  {
+    std::optional<tla_reprt> r;
+    bool ok = true;
+    for(const auto &b : branches)
+    {
+      auto it = b.bindings.find(v);
+      if(it == b.bindings.end())
+        continue;
+      auto x = repr_of_value(*it->second);
+      if(!x.has_value())
+      {
+        ok = false;
+        break;
+      }
+      if(!r.has_value())
+        r = x;
+      else
+      {
+        r = join(*r, *x);
+        if(!r.has_value())
+        {
+          ok = false;
+          break;
+        }
+      }
+    }
+    if(reprs.count(v))
+    {
+      // a type invariant with a large range: start from Init if that
+      // has the same shape
+      if(!ok || !r.has_value() || !join(*r, reprs.at(v)).has_value())
+        refinable.erase(v);
+      else
+        reprs[v] = *r;
+      continue;
+    }
+    if(!ok || !r.has_value())
+    {
+      file_stack.push_back(spec.init_file);
+      unsupported(
+        init,
+        "cannot determine a finite set of values for variable " + v +
+          "; add a conjunct " + v + " \\in S to a type invariant (TypeOK)");
+    }
+    reprs[v] = *r;
+  }
+}
+
+void tla_loweringt::refine_with_next()
+{
+  if(refinable.empty())
+    return;
+
+  // the type invariant representations, used for widening
+  std::map<std::string, tla_reprt> limits;
+  for(const auto &v : refinable)
+  {
+    auto d = domains.find(v);
+    if(d != domains.end())
+    {
+      tla_nodet where{kindt::IDENT, v, 0, 0};
+      file_stack.push_back(config.file);
+      auto r = repr_of_set(d->second, where);
+      file_stack.pop_back();
+      if(r.has_value())
+        limits[v] = *r;
+    }
+  }
+
+  auto widen_var = [&](const std::string &v)
+  {
+    auto l = limits.find(v);
+    if(l != limits.end())
+      reprs[v] = l->second;
+    else
+      widen(reprs[v]);
+  };
+
+  // forget the errors found while iterating
+  auto wd = wd_errors.size(), ie = init_errors.size(),
+       re = relational_errors.size();
+  auto messages = error_messages;
+
+  const unsigned max_iterations = 10, max_widened = 3;
+  std::set<std::string> widened;
+
+  for(unsigned iteration = 0; iteration < max_iterations + max_widened;
+      iteration++)
+  {
+    for(const auto &v : variables)
+      state_values[v] = make_state_value(reprs.at(v), var_identifier(v), false);
+
+    mode = modet::ACTION;
+    prime_depth = 0;
+    path.clear();
+    file_stack.push_back(spec.next_file);
+    auto branches = eval_action(*spec.next, spec.next_env, brancht{});
+    file_stack.pop_back();
+
+    bool changed = false;
+    for(const auto &v : std::set<std::string>(refinable))
+    {
+      tla_reprt r = reprs.at(v);
+      bool ok = true;
+      for(const auto &b : branches)
+      {
+        auto it = b.bindings.find(v);
+        if(it == b.bindings.end())
+          continue;
+        auto x = repr_of_value(*it->second);
+        std::optional<tla_reprt> j;
+        if(x.has_value())
+          j = join(r, *x);
+        if(!j.has_value())
+        {
+          ok = false;
+          break;
+        }
+        r = *j;
+      }
+      if(!ok)
+      {
+        // the shapes differ, or a set has no finite universe; the
+        // variable cannot be represented
+        tla_nodet where{kindt::IDENT, v, spec.next->line, spec.next->column};
+        file_stack.push_back(spec.next_file);
+        unsupported(
+          where,
+          "variable " + v +
+            " takes values of different types or shapes (e.g., a model "
+            "value and a tuple), or sets without a finite universe; add a "
+            "type invariant");
+      }
+      if(!repr_equal(r, reprs.at(v)))
+      {
+        changed = true;
+        if(iteration + 1 >= max_iterations && !widened.count(v))
+        {
+          widen_var(v);
+          widened.insert(v);
+        }
+        else
+          reprs[v] = r;
+      }
+    }
+
+    if(!changed)
+      break;
+  }
+
+  wd_errors.resize(wd);
+  init_errors.resize(ie);
+  relational_errors.resize(re);
+  error_messages = messages;
+}
+
+// ---------------------------------------------------------------------
+// INIT and TRANS
+
+exprt tla_loweringt::init_formula()
+{
+  mode = modet::INIT;
+  prime_depth = 0;
+  path.clear();
+  file_stack.push_back(spec.init_file);
+  auto branches = eval_action(*spec.init, spec.init_env, brancht{});
+  file_stack.pop_back();
+
+  tla_nodet where{kindt::IDENT, "Init", spec.init->line, spec.init->column};
+
+  std::vector<exprt> disjuncts, errors = init_errors;
+  for(const auto &b : branches)
+  {
+    std::vector<exprt> conjuncts{b.guard};
+    for(const auto &v : variables)
+    {
+      auto it = b.bindings.find(v);
+      if(it == b.bindings.end())
+      {
+        errors.push_back(b.guard);
+        message.warning() << "Init may not assign " << v << messaget::eom;
+        continue;
+      }
+      exprt ok = b.in_domain.count(v) ? b.in_domain.at(v) : exprt{true_exprt{}};
+      if(!is_true(ok))
+        errors.push_back(mk_and(b.guard, mk_not(ok)));
+      if(!b.self_bound.count(v))
+      {
+        file_stack.push_back(spec.init_file);
+        auto eq =
+          state_equal(reprs.at(v), state_values.at(v), it->second, where);
+        file_stack.pop_back();
+        conjuncts.push_back(mk_or(mk_not(ok), eq));
+      }
+    }
+    disjuncts.push_back(mk_conjunction(conjuncts));
+  }
+
+  exprt init_error = mk_disjunction(errors);
+
+  if(is_true(init_error))
+  {
+    // every initial state is an error; report it now
+    file_stack.push_back(spec.init_file);
+    error(
+      *spec.init,
+      "evaluation error in Init" + (error_messages.empty()
+                                      ? std::string{}
+                                      : ": " + *error_messages.begin()));
+  }
+
+  exprt result = mk_disjunction(disjuncts);
+
+  if(!is_false(init_error))
+  {
+    // a state bit that is set in initial states with errors
+    std::string id = module_identifier + "::aux::init_error";
+    add_state_symbol(id, "tla_init_error", bool_typet{});
+    symbol_exprt flag{id, bool_typet{}};
+    aux_init.push_back(equal_exprt{flag, init_error});
+    aux_trans.push_back(
+      equal_exprt{next_symbol_exprt{id, bool_typet{}}, false_exprt{}});
+    wd_errors.push_back(flag);
+  }
+
+  return result;
+}
+
+void tla_loweringt::encode_components(
+  const tla_reprt &repr,
+  const tla_value_ptrt &v,
+  const tla_nodet &node,
+  std::vector<exprt> &out)
+{
+  // in the order of components(); values outside the representation
+  // are reported by well_defined, and are encoded arbitrarily
+  switch(repr.kind)
+  {
+  case tla_reprt::kindt::BOOL:
+    out.push_back(
+      v->kind == tla_valuet::kindt::BOOL ? v->expr : exprt{false_exprt{}});
+    return;
+  case tla_reprt::kindt::INT:
+  {
+    signedbv_typet type{int_bits(repr.lo, repr.hi)};
+    out.push_back(
+      v->kind == tla_valuet::kindt::INT
+        ? typecast_exprt::conditional_cast(v->expr, type)
+        : from_integer(0, type));
+    return;
+  }
+  case tla_reprt::kindt::ATOM:
+    out.push_back(
+      v->kind == tla_valuet::kindt::ATOM ? v->expr
+                                         : from_integer(0, atom_type()));
+    return;
+  case tla_reprt::kindt::SET:
+    for(const auto &u : repr.universe)
+      out.push_back(v->is_set() ? member(u, v, node) : exprt{false_exprt{}});
+    return;
+  case tla_reprt::kindt::FUN:
+    for(std::size_t i = 0; i < repr.keys.size(); i++)
+    {
+      std::optional<std::size_t> k;
+      if(v->kind == tla_valuet::kindt::FUN)
+        k = find_key(v->keys, *repr.keys[i]);
+      if(k.has_value())
+        encode_components(repr.ranges[i], v->values[*k], node, out);
+      else
+      {
+        // any value of the right shape
+        std::vector<componentt> comps;
+        components(repr.ranges[i], "", comps);
+        for(const auto &c : comps)
+          out.push_back(
+            c.type.id() == ID_bool ? exprt{false_exprt{}}
+                                   : from_integer(0, c.type));
+      }
+    }
+    return;
+  }
+}
+
+exprt tla_loweringt::trans_formula(exprt &enabled_next)
+{
+  // CONSTRAINT: states that violate it have no successors, and TLC
+  // does not evaluate Next in them
+  exprt constraint = true_exprt{};
+  for(const auto &c : config.constraints)
+  {
+    const auto &def = config_definition(c, "CONSTRAINT");
+    mode = modet::STATE;
+    path.clear();
+    file_stack.push_back(definitions.at(c).file);
+    constraint = mk_and(constraint, eval_bool(def.body_expr(), nullptr));
+    file_stack.pop_back();
+  }
+
+  // errors while evaluating Next only matter where the constraint holds
+  mode = modet::ACTION;
+  prime_depth = 0;
+  path = {constraint};
+  file_stack.push_back(spec.next_file);
+  auto branches = eval_action(*spec.next, spec.next_env, brancht{constraint});
+  file_stack.pop_back();
+  path.clear();
+
+  tla_nodet where{kindt::IDENT, "Next", spec.next->line, spec.next->column};
+
+  // the state components, in order
+  std::vector<std::pair<std::string, typet>> state_components;
+  for(const auto &v : variables)
+  {
+    std::vector<componentt> comps;
+    components(reprs.at(v), "", comps);
+    for(const auto &c : comps)
+      state_components.emplace_back(var_identifier(v) + c.suffix, c.type);
+  }
+
+  // the complete branches, with the next value of each component
+  std::vector<exprt> guards, complete_guards;
+  std::vector<std::vector<exprt>> values;
+
+  for(const auto &b : branches)
+  {
+    guards.push_back(b.guard);
+    std::vector<exprt> next;
+    bool complete = true;
+    for(const auto &v : variables)
+    {
+      auto it = b.bindings.find(v);
+      if(it == b.bindings.end())
+      {
+        // TLC reports an error when it evaluates such a branch
+        wd_errors.push_back(b.guard);
+        auto l = location(*spec.next);
+        std::string m =
+          l.as_string() + ": a branch of Next does not assign " + v;
+        if(error_messages.insert(m).second)
+          message.debug() << "possible evaluation error, " << m
+                          << messaget::eom;
+        complete = false;
+        break;
+      }
+      file_stack.push_back(spec.next_file);
+      path = {constraint, b.guard};
+      exprt outside = mk_not(in_domain(v, it->second, where));
+      if(domain_sources.count(v))
+      {
+        // TLC reports the invariant that gives the domain as violated
+        // in the successor state; this is added to that invariant
+        domain_errors[v].push_back(
+          mk_and(constraint, mk_and(b.guard, outside)));
+      }
+      else
+      {
+        add_error(
+          outside,
+          *spec.next,
+          "value of " + v + "' is outside of its domain " +
+            repr_text(reprs.at(v)));
+      }
+      path.clear();
+      encode_components(reprs.at(v), it->second, where, next);
+      file_stack.pop_back();
+    }
+    if(complete)
+    {
+      complete_guards.push_back(mk_and(constraint, b.guard));
+      values.push_back(std::move(next));
+    }
+  }
+
+  enabled_next = mk_implies(constraint, mk_disjunction(guards));
+
+  // The transition relation is functional: an input selects a branch.
+  // If the selected branch is not enabled, the step stutters, which
+  // TLA+ always allows.  This form is supported by all engines,
+  // including the netlist-based ones.
+  // one more value than branches, for stuttering
+  std::size_t width = 1;
+  while((std::size_t(1) << width) < complete_guards.size() + 1)
+    width++;
+  signedbv_typet select_type{width + 1};
+  std::string select_id = module_identifier + "::input::branch";
+  {
+    symbolt symbol{select_id, select_type, "TLA"};
+    symbol.base_name = "tla_branch";
+    symbol.pretty_name = "tla_branch";
+    symbol.module = module_identifier;
+    symbol.is_input = true;
+    symbol.is_state_var = false;
+    symbol_table.add(symbol);
+  }
+  symbol_exprt select{select_id, select_type};
+
+  std::vector<exprt> taken;
+  for(std::size_t b = 0; b < complete_guards.size(); b++)
+    taken.push_back(mk_and(
+      equal_exprt{select, from_integer(b, select_type)}, complete_guards[b]));
+
+  std::vector<exprt> conjuncts;
+  for(std::size_t i = 0; i < state_components.size(); i++)
+  {
+    const auto &[id, type] = state_components[i];
+    exprt value = symbol_exprt{id, type};
+    for(std::size_t b = complete_guards.size(); b-- > 0;)
+      value = mk_if(taken[b], values[b][i], value);
+    conjuncts.push_back(equal_exprt{next_symbol_exprt{id, type}, value});
+  }
+
+  return mk_conjunction(conjuncts);
+}
+
+// ---------------------------------------------------------------------
+// properties
+
+void tla_loweringt::add_property(
+  const std::string &name,
+  exprt expr,
+  const std::string &text)
+{
+  symbolt symbol;
+  symbol.base_name = name;
+  symbol.name = module_identifier + "::property::" + name;
+  symbol.pretty_name = name;
+  symbol.module = module_identifier;
+  symbol.type = bool_typet{};
+  symbol.is_property = true;
+  symbol.mode = "TLA";
+  symbol.value = std::move(expr);
+  symbol.location.set_comment(text);
+  if(symbol_table.add(symbol))
+    config_error("property " + name + " is given twice");
+}
+
+exprt tla_loweringt::relational(const tla_nodet &node, const env_ptrt &env)
+{
+  auto saved = save_context();
+  mode = modet::RELATIONAL;
+  prime_depth = 0;
+  path.clear();
+  exprt result;
+  try
+  {
+    result = eval_bool(node, env);
+  }
+  catch(...)
+  {
+    restore_context(saved);
+    throw;
+  }
+  restore_context(saved);
+  return result;
+}
+
+exprt tla_loweringt::action_aux(
+  const tla_nodet &action,
+  const env_ptrt &env,
+  bool initial)
+{
+  // a state bit that holds iff the previous step satisfied the action
+  std::string id =
+    module_identifier + "::aux::step" + std::to_string(aux_counter++);
+  add_state_symbol(
+    id, "tla_step" + std::to_string(aux_counter - 1), bool_typet{});
+  symbol_exprt bit{id, bool_typet{}};
+  aux_init.push_back(initial ? exprt{bit} : exprt{not_exprt{bit}});
+  aux_trans.push_back(
+    equal_exprt{next_symbol_exprt{id, bool_typet{}}, relational(action, env)});
+  return bit;
+}
+
+exprt tla_loweringt::fairness_formula(
+  const tla_nodet &node,
+  const env_ptrt &env)
+{
+  // WF_v(A) == <>[]ENABLED <<A>>_v => []<><<A>>_v
+  // SF_v(A) == []<>ENABLED <<A>>_v => []<><<A>>_v
+  const auto &subscript = node.operands[0];
+  const auto &action = node.operands[1];
+
+  auto saved = save_context();
+  mode = modet::STATE;
+  path.clear();
+  exprt en = enabled_angle(action, subscript, env);
+  restore_context(saved);
+
+  tla_nodet angle{kindt::ACTION_ANGLE, "", node.line, node.column};
+  angle.operands.push_back(action);
+  angle.operands.push_back(subscript);
+  exprt taken = action_aux(angle, env, false);
+
+  exprt premise = node.text == "WF" ? exprt{F_exprt{G_exprt{en}}}
+                                    : exprt{G_exprt{F_exprt{en}}};
+  return implies_exprt{premise, G_exprt{F_exprt{taken}}};
+}
+
+exprt tla_loweringt::temporal(
+  const tla_nodet &node,
+  const env_ptrt &env,
+  unsigned depth)
+{
+  if(depth > 200)
+    unsupported(node, "temporal formula nested too deeply");
+
+  auto i = info(node, env);
+
+  if(!i.temporal)
+  {
+    if(i.action)
+      unsupported(node, "action used as a temporal formula");
+    auto saved = save_context();
+    mode = modet::STATE;
+    path.clear();
+    exprt r = eval_bool(node, env);
+    restore_context(saved);
+    return r;
+  }
+
+  switch(node.kind)
+  {
+  case kindt::INFIX:
+  case kindt::BULLETS:
+  {
+    const auto &op = node.text;
+    if(op == "/\\" || op == "\\/")
+    {
+      exprt::operandst ops;
+      for(const auto &o : node.operands)
+        ops.push_back(temporal(o, env, depth + 1));
+      return op == "/\\" ? exprt{and_exprt{ops}} : exprt{or_exprt{ops}};
+    }
+    if(op == "=>")
+      return implies_exprt{
+        temporal(node.operands[0], env, depth + 1),
+        temporal(node.operands[1], env, depth + 1)};
+    if(op == "<=>")
+    {
+      auto a = temporal(node.operands[0], env, depth + 1);
+      auto b = temporal(node.operands[1], env, depth + 1);
+      return and_exprt{implies_exprt{a, b}, implies_exprt{b, a}};
+    }
+    if(op == "~>")
+      return G_exprt{implies_exprt{
+        temporal(node.operands[0], env, depth + 1),
+        F_exprt{temporal(node.operands[1], env, depth + 1)}}};
+    auto d = definitions.find(op);
+    if(d != definitions.end())
+    {
+      const auto &def = *d->second.def;
+      env_ptrt inner;
+      for(std::size_t k = 0; k < node.operands.size(); k++)
+      {
+        bindingt t;
+        t.kind = bindingt::kindt::THUNK;
+        t.node = &node.operands[k];
+        t.env = env;
+        t.file = current_file();
+        inner = bind(inner, def.parameters[k], std::move(t));
+      }
+      file_stack.push_back(d->second.file);
+      auto r = temporal(def.body_expr(), inner, depth + 1);
+      file_stack.pop_back();
+      return r;
+    }
+    unsupported(node, "temporal operator " + op);
+  }
+
+  case kindt::PREFIX:
+    if(node.text == "~")
+      return not_exprt{temporal(node.operands[0], env, depth + 1)};
+    if(node.text == "[]")
+    {
+      const auto &op = node.operands[0];
+      if(op.kind == kindt::ACTION_BOX)
+        return G_exprt{action_aux(op, env, true)};
+      return G_exprt{temporal(op, env, depth + 1)};
+    }
+    if(node.text == "<>")
+    {
+      const auto &op = node.operands[0];
+      if(op.kind == kindt::ACTION_ANGLE)
+        return F_exprt{action_aux(op, env, false)};
+      return F_exprt{temporal(op, env, depth + 1)};
+    }
+    unsupported(node, "operator " + node.text + " in a temporal formula");
+
+  case kindt::FAIRNESS:
+    return fairness_formula(node, env);
+
+  case kindt::QUANT:
+  {
+    if(node.text != "\\A" && node.text != "\\E")
+      unsupported(node, "temporal quantifier " + node.text);
+    std::vector<const tla_nodet *> bounds;
+    for(std::size_t k = 0; k + 1 < node.operands.size(); k++)
+      bounds.push_back(&node.operands[k]);
+    auto saved = save_context();
+    mode = modet::CONSTANT;
+    path.clear();
+    std::vector<std::pair<exprt, env_ptrt>> combinations;
+    try
+    {
+      combinations = expand_bounds(bounds, env);
+    }
+    catch(const not_constantt &)
+    {
+      restore_context(saved);
+      unsupported(
+        node, "quantifier over a state-dependent set in a temporal formula");
+    }
+    catch(...)
+    {
+      restore_context(saved);
+      throw;
+    }
+    restore_context(saved);
+    exprt::operandst ops;
+    for(const auto &c : combinations)
+    {
+      if(!is_true(c.first))
+        unsupported(
+          node, "quantifier over a state-dependent set in a temporal formula");
+      ops.push_back(temporal(node.operands.back(), c.second, depth + 1));
+    }
+    if(node.text == "\\A")
+      return ops.empty() ? exprt{true_exprt{}} : exprt{and_exprt{ops}};
+    return ops.empty() ? exprt{false_exprt{}} : exprt{or_exprt{ops}};
+  }
+
+  case kindt::LET:
+    return temporal(node.operands[0], let_env(node, env), depth + 1);
+
+  case kindt::IDENT:
+  {
+    if(auto b = lookup(env, node.text))
+    {
+      if(b->kind == bindingt::kindt::THUNK)
+      {
+        file_stack.push_back(b->file);
+        auto r = temporal(*b->node, b->env, depth + 1);
+        file_stack.pop_back();
+        return r;
+      }
+      if(b->kind == bindingt::kindt::DEF)
+      {
+        const auto &def = *b->def;
+        env_ptrt inner = b->env;
+        for(std::size_t k = 0; k < node.operands.size(); k++)
+        {
+          bindingt t;
+          t.kind = bindingt::kindt::THUNK;
+          t.node = &node.operands[k];
+          t.env = env;
+          t.file = current_file();
+          inner = bind(inner, def.parameters[k], std::move(t));
+        }
+        file_stack.push_back(b->file);
+        auto r = temporal(def.body_expr(), inner, depth + 1);
+        file_stack.pop_back();
+        return r;
+      }
+    }
+    std::string name = node.text;
+    if(substitutions.count(name))
+      name = substitutions[name];
+    auto d = definitions.find(name);
+    if(d != definitions.end())
+    {
+      const auto &def = *d->second.def;
+      if(def.parameters.size() != node.operands.size())
+        error(node, "wrong number of arguments for " + def.name);
+      env_ptrt inner;
+      for(std::size_t k = 0; k < node.operands.size(); k++)
+      {
+        bindingt t;
+        t.kind = bindingt::kindt::THUNK;
+        t.node = &node.operands[k];
+        t.env = env;
+        t.file = current_file();
+        inner = bind(inner, def.parameters[k], std::move(t));
+      }
+      file_stack.push_back(d->second.file);
+      auto r = temporal(def.body_expr(), inner, depth + 1);
+      file_stack.pop_back();
+      return r;
+    }
+    unsupported(node, "temporal formula " + node.text);
+  }
+
+  case kindt::IF:
+  {
+    auto saved = save_context();
+    mode = modet::CONSTANT;
+    path.clear();
+    exprt c;
+    try
+    {
+      c = eval_bool(node.operands[0], env);
+    }
+    catch(const not_constantt &)
+    {
+      // a state predicate: evaluated at the current position
+      restore_context(saved);
+      if(info(node.operands[0], env).temporal)
+        unsupported(node, "IF with a temporal condition");
+      auto saved2 = save_context();
+      mode = modet::STATE;
+      path.clear();
+      c = eval_bool(node.operands[0], env);
+      restore_context(saved2);
+      auto a = temporal(node.operands[1], env, depth + 1);
+      auto b = temporal(node.operands[2], env, depth + 1);
+      return or_exprt{and_exprt{c, a}, and_exprt{not_exprt{c}, b}};
+    }
+    catch(...)
+    {
+      restore_context(saved);
+      throw;
+    }
+    restore_context(saved);
+    if(is_true(c))
+      return temporal(node.operands[1], env, depth + 1);
+    if(is_false(c))
+      return temporal(node.operands[2], env, depth + 1);
+    unsupported(
+      node, "IF with a state-dependent condition in a temporal formula");
+  }
+
+  case kindt::NUMBER:
+
+  case kindt::STRING:
+
+  case kindt::AT:
+
+  case kindt::POSTFIX:
+
+  case kindt::SET_ENUM:
+
+  case kindt::SET_FILTER:
+
+  case kindt::SET_MAP:
+
+  case kindt::BOUND:
+
+  case kindt::FUN_CONSTR:
+
+  case kindt::FUN_SET:
+
+  case kindt::RECORD:
+
+  case kindt::RECORD_SET:
+
+  case kindt::FIELD:
+
+  case kindt::EXCEPT:
+
+  case kindt::EXCEPT_UPDATE:
+
+  case kindt::EXCEPT_INDEX:
+
+  case kindt::EXCEPT_FIELD:
+
+  case kindt::ACTION_BOX:
+
+  case kindt::ACTION_ANGLE:
+
+  case kindt::TUPLE:
+
+  case kindt::CASE:
+
+  case kindt::CASE_ARM:
+
+  case kindt::CASE_OTHER:
+
+  case kindt::CHOOSE:
+
+  case kindt::FUN_APPLY:
+
+  case kindt::FIELD_ACCESS:
+
+  case kindt::INSTANCE_REF:
+
+  case kindt::LAMBDA:
+    unsupported(node, "this temporal formula");
+  }
+
+  UNREACHABLE;
+}
+
+// ---------------------------------------------------------------------
+
+transition_systemt tla_loweringt::operator()()
+{
+  if(!config.action_constraints.empty())
+    config_error("unsupported: ACTION_CONSTRAINT");
+  if(!config.postconditions.empty())
+    config_error("unsupported: POSTCONDITION");
+
+  for(const auto &m : modules)
+  {
+    std::vector<std::string> imports = m.extends;
+    for(const auto &i : m.instances)
+      imports.push_back(i.module);
+    for(const auto &e : imports)
+    {
+      static const std::set<std::string> unsupported_modules = {
+        "Bags",
+        "Reals",
+        "Json",
+        "Randomization",
+        "TLCExt",
+        "RealTime",
+        "Toolbox",
+        "SequencesExt",
+        "Functions",
+        "FiniteSetsExt",
+        "Folds",
+        "Graphs",
+        "Bitwise",
+        "IOUtils",
+        "CSV",
+        "VectorClocks",
+        "Combinatorics",
+        "Relation",
+        "Statistics",
+        "BagsExt",
+        "DyadicRationals",
+        "UndirectedGraphs",
+        "HTML",
+        "SVG",
+        "ShiViz",
+        "GraphViz",
+        "DifferentialEquations",
+        "CBOR"};
+      if(unsupported_modules.count(e))
+      {
+        file_stack.push_back(m.file);
+        tla_nodet n{kindt::IDENT, e, m.line, 1};
+        unsupported(n, "module " + e);
+      }
+    }
+  }
+
+  setup_globals();
+  setup_constants();
+  check_assumptions();
+
+  if(config.specification.empty() && config.init.empty() && config.next.empty())
+  {
+    // TLC only checks the assumptions
+    if(!config.invariants.empty() || !config.properties.empty())
+      config_error("the configuration needs SPECIFICATION or INIT and NEXT");
+    add_property("assumptions", G_exprt{true_exprt{}}, "all ASSUMEs hold");
+    return empty_system();
+  }
+
+  find_spec();
+  type_invariants();
+
+  // errors are not recorded while the shapes are inferred, so
+  // definitions are not cached then
+  cache_enabled = false;
+  infer_shapes(*spec.init, spec.init_env);
+  refine_with_next();
+  cache_enabled = true;
+
+  // the state symbols
+  for(const auto &v : variables)
+  {
+    std::vector<componentt> comps;
+    components(reprs.at(v), "", comps);
+    for(const auto &c : comps)
+      add_state_symbol(var_identifier(v) + c.suffix, v + c.suffix, c.type);
+    state_values[v] = make_state_value(reprs.at(v), var_identifier(v), false);
+    next_values[v] = make_state_value(reprs.at(v), var_identifier(v), true);
+    message.debug() << "variable " << v << " \\in " << repr_text(reprs.at(v))
+                    << messaget::eom;
+  }
+
+  exprt init = init_formula();
+  exprt enabled_next;
+  exprt trans = trans_formula(enabled_next);
+
+  // invariants
+  for(const auto &name : config.invariants)
+  {
+    const auto &def = config_definition(name, "INVARIANT");
+    mode = modet::STATE;
+    prime_depth = 0;
+    path.clear();
+    file_stack.push_back(definitions.at(name).file);
+    if(is_temporal(def.body_expr(), nullptr))
+      unsupported(def.body_expr(), "temporal formula as INVARIANT " + name);
+    exprt p = eval_bool(def.body_expr(), nullptr);
+    file_stack.pop_back();
+    for(const auto &[v, source] : domain_sources)
+      if(source == name && domain_errors.count(v))
+        p = mk_and(p, mk_not(mk_disjunction(domain_errors.at(v))));
+    add_property(name, G_exprt{p}, "invariant " + name);
+  }
+
+  // temporal properties
+  if(!config.properties.empty())
+  {
+    exprt::operandst fairness;
+    for(std::size_t k = 0; k < spec.fairness.size(); k++)
+    {
+      file_stack.push_back(spec.fairness_files[k]);
+      fairness.push_back(
+        temporal(*spec.fairness[k].first, spec.fairness[k].second));
+      file_stack.pop_back();
+    }
+
+    for(const auto &name : config.properties)
+    {
+      const auto &def = config_definition(name, "PROPERTY");
+      file_stack.push_back(definitions.at(name).file);
+      exprt p = temporal(def.body_expr(), nullptr);
+      file_stack.pop_back();
+      if(!fairness.empty())
+        p = implies_exprt{conjunction(fairness), p};
+      add_property(name, p, "property " + name);
+    }
+  }
+
+  if(config.check_deadlock)
+    add_property("deadlock", G_exprt{enabled_next}, "no deadlock");
+
+  if(!relational_errors.empty())
+  {
+    // errors in action properties: a state bit that is set after a
+    // step with an error
+    std::string id = module_identifier + "::aux::step_error";
+    add_state_symbol(id, "tla_step_error", bool_typet{});
+    symbol_exprt flag{id, bool_typet{}};
+    aux_init.push_back(not_exprt{flag});
+    aux_trans.push_back(equal_exprt{
+      next_symbol_exprt{id, bool_typet{}}, mk_disjunction(relational_errors)});
+    wd_errors.push_back(flag);
+  }
+
+  // must be last, as the other parts add errors
+  add_property(
+    "well_defined",
+    G_exprt{mk_not(mk_disjunction(wd_errors))},
+    "no TLC evaluation errors");
+
+  for(const auto &e : aux_init)
+    init = mk_and(init, e);
+  for(const auto &e : aux_trans)
+    trans = mk_and(trans, e);
+
+  transition_systemt result;
+
+  symbolt module_symbol;
+  module_symbol.name = module_identifier;
+  module_symbol.base_name = modules.front().name;
+  module_symbol.pretty_name = modules.front().name;
+  module_symbol.module = module_identifier;
+  module_symbol.type = module_typet{};
+  module_symbol.mode = "TLA";
+  // the state invariant: every variable is within its domain; this
+  // holds for all states, as leaving the domain is an error
+  // (well_defined), and helps induction
+  exprt invar = true_exprt{};
+  {
+    mode = modet::STATE;
+    path.clear();
+    tla_nodet where{kindt::IDENT, "", 0, 0};
+    file_stack.push_back(config.file);
+    for(const auto &v : variables)
+    {
+      auto raw = make_state_value(reprs.at(v), var_identifier(v), false, false);
+      invar = mk_and(invar, in_domain(v, raw, where));
+    }
+    file_stack.pop_back();
+  }
+
+  module_symbol.value =
+    transt{ID_trans, invar, init, trans, module_symbol.type};
+
+  symbol_table.add(module_symbol);
+
+  // the names of the atoms, for printing values
+  for(std::size_t i = 0; i < atom_names.size(); i++)
+  {
+    symbolt atom;
+    atom.name = tla_atom_identifier(i);
+    atom.base_name = atom_names[i];
+    atom.pretty_name = atom_names[i];
+    atom.type = atom_type();
+    atom.mode = "TLA";
+    atom.value = from_integer(i, atom_type());
+    atom.is_macro = true;
+    symbol_table.add(atom);
+  }
+
+  result.symbol_table = std::move(symbol_table);
+  result.main_symbol = result.symbol_table.lookup(module_identifier);
+  result.trans_expr = to_trans_expr(result.main_symbol->value);
+
+  return result;
+}
+
+transition_systemt tla_loweringt::empty_system()
+{
+  symbolt module_symbol;
+  module_symbol.name = module_identifier;
+  module_symbol.base_name = modules.front().name;
+  module_symbol.pretty_name = modules.front().name;
+  module_symbol.module = module_identifier;
+  module_symbol.type = module_typet{};
+  module_symbol.mode = "TLA";
+  module_symbol.value = transt{
+    ID_trans, true_exprt{}, true_exprt{}, true_exprt{}, module_symbol.type};
+  symbol_table.add(module_symbol);
+  transition_systemt result;
+  result.symbol_table = std::move(symbol_table);
+  result.main_symbol = result.symbol_table.lookup(module_identifier);
+  result.trans_expr = to_trans_expr(result.main_symbol->value);
+  return result;
+}
+
+transition_systemt tla_lowering(
+  const std::vector<tla_modulet> &modules,
+  const tla_configt &config,
+  const tla_lowering_optionst &options,
+  message_handlert &message_handler)
+{
+  return tla_loweringt{modules, config, options, message_handler}();
+}

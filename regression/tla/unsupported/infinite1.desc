@@ -1,0 +1,10 @@
+CORE
+infinite1.tla
+--bound 2
+^file infinite1\.tla line 5 column 12: error: unsupported: enumerating the infinite set Nat$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Rejected as unsupported.

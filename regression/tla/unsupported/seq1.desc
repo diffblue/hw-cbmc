@@ -1,0 +1,10 @@
+CORE
+seq1.tla
+--bound 2
+^file seq1\.tla line 5 column 14: error: unsupported: the Sequences module \(Append\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Rejected as unsupported.

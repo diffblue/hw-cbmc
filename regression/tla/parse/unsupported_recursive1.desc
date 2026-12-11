@@ -1,0 +1,10 @@
+CORE
+unsupported_recursive1.tla
+--show-parse
+^file unsupported_recursive1\.tla line 4 column 1: error: unsupported: RECURSIVE$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+RECURSIVE is rejected.

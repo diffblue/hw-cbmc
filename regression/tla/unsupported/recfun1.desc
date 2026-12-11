@@ -1,0 +1,10 @@
+CORE
+recfun1.tla
+--bound 2
+^file recfun1\.tla line 4 column 46: error: unsupported: recursive function definition fact$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Rejected as unsupported.

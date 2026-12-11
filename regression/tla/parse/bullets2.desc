@@ -1,0 +1,13 @@
+CORE
+bullets2.tla
+--show-parse
+^  \(def A \(bullets /\\ \(bullets \\/ x y\) x\)\)$
+^  \(def B 1\)$
+^  \(def C \(bullets /\\ \(infix /\\ x y\) x\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A token at or left of the bullet's column ends the item.  C's second
+line is an infix /\ inside the first item, not a new item.

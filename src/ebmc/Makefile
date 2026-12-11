@@ -62,6 +62,7 @@ OBJ+= $(CPROVER_DIR)/util/util$(LIBEXT) \
       ../aiger/aiger$(LIBEXT) \
       ../btor/btor$(LIBEXT) \
       ../smvlang/smvlang$(LIBEXT) \
+      ../tlalang/tlalang$(LIBEXT) \
       ../verilog/verilog$(LIBEXT) \
       ../vhdl/vhdl$(LIBEXT)
 

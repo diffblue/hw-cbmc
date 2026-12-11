@@ -1,0 +1,10 @@
+CORE
+assume1.tla
+--bound 1
+^file assume1\.tla line 4 column 1: error: assumption NPositive is false$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A false ASSUME is an error, as in TLC.

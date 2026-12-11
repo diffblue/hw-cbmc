@@ -582,6 +582,8 @@ void ebmc_parse_optionst::help()
     " {y--reset} {uexpr}             \t set up module reset\n"
     " {y--ignore-initial}            \t disregard initial blocks\n"
     " {y--initial-zero}              \t initialize variables with zero\n"
+    " {y--tla-config} {ufile}        \t TLC model configuration for a TLA+ module\n"
+    " {y--tla-int-width} {u#}        \t bit width of TLA+ integers (default: 32)\n"
     "\n"
     "Debugging options:\n"
     " {y--preprocess}                \t output the preprocessed source file\n"
