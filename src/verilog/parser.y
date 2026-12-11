@@ -4675,6 +4675,8 @@ final_construct: TOK_FINAL function_statement
 blocking_assignment:
           variable_lvalue '=' delay_or_event_control expression
                 { init($$, ID_verilog_blocking_assign); mto($$, $1); mto($$, $4); }
+        | variable_lvalue '=' class_new
+                { init($$, ID_verilog_blocking_assign); mto($$, $1); mto($$, $3); }
         | operator_assignment
         ;
 

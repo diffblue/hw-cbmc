@@ -398,6 +398,12 @@ void verilog_typecheckt::collect_symbols(const verilog_classt &class_decl)
   symbol.type.set(ID_base_name, class_decl.base_name());
   symbol.type.set(ID_identifier, identifier);
 
+  // for the checks of class instantiations, 1800-2017 8.21, 8.26.5
+  if(class_decl.get_bool(ID_interface))
+    symbol.type.set(ID_C_verilog_interface_class, true);
+  if(class_decl.get_bool(ID_virtual))
+    symbol.type.set(ID_C_verilog_virtual_class, true);
+
   add_symbol(std::move(symbol));
 
   const auto old_class_identifier = current_class_identifier;

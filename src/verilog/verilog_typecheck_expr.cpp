@@ -491,6 +491,25 @@ void verilog_typecheck_exprt::assignment_conversion(
   {
     if(lhs_type.id() == ID_verilog_class_type)
     {
+      // 1800-2017 8.21, 8.26.5: abstract classes and interface classes
+      // cannot be instantiated
+      const symbolt *class_symbol;
+      if(!ns.lookup(lhs_type.get(ID_identifier), class_symbol))
+      {
+        if(class_symbol->type.get_bool(ID_C_verilog_interface_class))
+        {
+          throw errort().with_location(rhs.source_location())
+            << "interface class " << class_symbol->base_name
+            << " cannot be instantiated";
+        }
+        else if(class_symbol->type.get_bool(ID_C_verilog_virtual_class))
+        {
+          throw errort().with_location(rhs.source_location())
+            << "abstract class " << class_symbol->base_name
+            << " cannot be instantiated";
+        }
+      }
+
       rhs = typecast_exprt{rhs, lhs_type};
       return;
     }
