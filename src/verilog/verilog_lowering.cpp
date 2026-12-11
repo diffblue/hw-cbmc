@@ -547,7 +547,7 @@ exprt to_bitvector(const exprt &src)
     // An array constructor: use its operands, rather than index
     // expressions on the constructor, which would replicate the entire
     // constructor once per element.
-    auto element = [&src](std::size_t index) -> exprt
+    auto element = [&src, &array_type](std::size_t index) -> exprt
     {
       if(src.id() == ID_array)
       {
@@ -557,7 +557,8 @@ exprt to_bitvector(const exprt &src)
         return src.operands()[index];
       }
       else
-        return index_exprt{src, from_integer(index, integer_typet{})};
+        return index_exprt{
+          src, from_integer(index, verilog_array_index_type(array_type))};
     };
 
     if(element_zero_first)
@@ -2181,6 +2182,36 @@ exprt verilog_lowering(exprt expr)
       auto &element_type = to_array_type(expr.type()).element_type();
       for(auto &op : expr.operands())
         op = coerce_to_type(op, element_type);
+    }
+
+    return expr;
+  }
+  else if(expr.id() == ID_with)
+  {
+    // As for the aggregate constructors, the new values must have the
+    // types of the elements or members of the lowered aggregate type.
+    // E.g., the elements of an unpacked array of 1-bit variables are
+    // lowered to bool, whereas a 1-bit constant is lowered to a vector.
+    expr.type() = verilog_lowering(expr.type());
+
+    auto &operands = expr.operands();
+
+    for(std::size_t i = 1; i + 1 < operands.size(); i += 2)
+    {
+      auto &new_value = operands[i + 1];
+
+      if(expr.type().id() == ID_array)
+      {
+        new_value =
+          coerce_to_type(new_value, to_array_type(expr.type()).element_type());
+      }
+      else if(expr.type().id() == ID_struct)
+      {
+        auto &component = to_struct_type(expr.type())
+                            .get_component(operands[i].get(ID_component_name));
+        if(component.is_not_nil())
+          new_value = coerce_to_type(new_value, component.type());
+      }
     }
 
     return expr;
