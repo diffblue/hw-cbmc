@@ -1,0 +1,8 @@
+CORE
+edge1.sv
+--bound 3
+^\[main\.p1\] always main\.a <= 3: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

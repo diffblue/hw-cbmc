@@ -4810,6 +4810,8 @@ event_expression:
                 { init($$, ID_posedge); mto($$, $2); }
         | TOK_NEGEDGE expression
                 { init($$, ID_negedge); mto($$, $2); }
+        | TOK_EDGE expression
+                { init($$, ID_verilog_edge); mto($$, $2); }
         ;
 
 jump_statement:
