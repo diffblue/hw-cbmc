@@ -55,6 +55,8 @@
 * SystemVerilog: unpacked dimensions of task and function ports
 * SystemVerilog: functions and tasks with an empty body
 * SystemVerilog: selects applied to package-scoped identifiers
+* SystemVerilog: const class properties without initializer are assigned
+  in the constructor
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators
