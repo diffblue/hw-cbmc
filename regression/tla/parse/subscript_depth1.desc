@@ -1,0 +1,11 @@
+CORE
+subscript_depth1.tla
+--show-parse
+^file subscript_depth1\.tla line 3 column 2378: error: expression nested too deeply$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Nested subscripts in <<A>>_v (<<a>>_<<a>>_... 1000 times) count against the
+depth limit; they were not counted, and deep nesting overflowed the stack.

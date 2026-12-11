@@ -1,0 +1,10 @@
+CORE
+label_conflict4.tla
+--show-parse
+^file label_conflict4\.tla line 5 column 13: error: syntax error, removing label `l' would change the parse; use parentheses$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A label in a bulleted item: x = (1 /\ TRUE) is not x = 1 /\ TRUE, as by SANY.
