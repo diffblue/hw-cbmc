@@ -1,0 +1,9 @@
+CORE
+forward_typedef2.sv
+
+^file .* line 1: error: forward typedef missing_t does not resolve to a data type$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+1800-2017 6.18: a forward typedef must be resolved in the same scope.
