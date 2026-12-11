@@ -172,8 +172,16 @@ property_checker_resultt finish_bit_level_bmc(
     {
     case propt::resultt::P_SATISFIABLE:
     {
-      property.refuted();
-      message.result() << "SAT: counterexample found" << messaget::eom;
+      if(property.is_exists_path())
+      {
+        property.proved();
+        message.result() << "SAT: path found" << messaget::eom;
+      }
+      else // universal path property
+      {
+        property.refuted();
+        message.result() << "SAT: counterexample found" << messaget::eom;
+      }
 
       namespacet ns{transition_system.symbol_table};
 
@@ -183,9 +191,18 @@ property_checker_resultt finish_bit_level_bmc(
     break;
 
     case propt::resultt::P_UNSATISFIABLE:
-      message.result() << "UNSAT: No counterexample found within bound"
-                       << messaget::eom;
-      property.proved_with_bound(bound);
+      if(property.is_exists_path())
+      {
+        message.result() << "UNSAT: No path found within bound"
+                         << messaget::eom;
+        property.refuted_with_bound(bound);
+      }
+      else // universal path property
+      {
+        message.result() << "UNSAT: No counterexample found within bound"
+                         << messaget::eom;
+        property.proved_with_bound(bound);
+      }
       break;
 
     case propt::resultt::P_ERROR:
