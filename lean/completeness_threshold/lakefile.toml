@@ -1,0 +1,5 @@
+name = "completeness-threshold-proof"
+defaultTargets = ["CompletenessThreshold"]
+
+[[lean_lib]]
+name = "CompletenessThreshold"

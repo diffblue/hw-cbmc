@@ -23,6 +23,7 @@ jobs:
         lean/aiger_backend
         lean/btor2_frontend
         lean/buechi
+        lean/completeness_threshold
     steps:
       - uses: actions/checkout@v7
       - name: Install elan
