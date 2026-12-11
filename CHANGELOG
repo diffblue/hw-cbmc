@@ -53,6 +53,7 @@
 * SystemVerilog: elements of constant unpacked arrays in constant
   expressions
 * SystemVerilog: unpacked dimensions of task and function ports
+* SystemVerilog: functions and tasks with an empty body
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators
