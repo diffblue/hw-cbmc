@@ -1,0 +1,9 @@
+CORE
+enum_value_xz3.sv
+
+^\[main\.p1\] always main\.C == 1: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+1800-2017 6.19: x/z values are allowed for four-valued base types.
