@@ -1,0 +1,9 @@
+CORE
+out_of_class_task1.sv
+--show-symbol-table
+^  Verilog::myClass::t1$
+^  Verilog::myClass::t2$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
