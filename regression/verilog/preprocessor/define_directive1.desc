@@ -1,0 +1,7 @@
+CORE
+define_directive1.sv
+--preprocess
+^file define_directive1\.sv line 1: compiler directive `define cannot be redefined as a macro$
+^EXIT=1$
+^SIGNAL=0$
+--

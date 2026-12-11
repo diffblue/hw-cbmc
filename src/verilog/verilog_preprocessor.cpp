@@ -19,6 +19,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
+#include <set>
 
 /*******************************************************************\
 
@@ -194,6 +196,56 @@ void verilog_preprocessort::emit_line_directive(unsigned level)
       << file_context.filename_as_string() << "\" " << level << '\n';
 
   parser_line_no = file_context.tokenizer->line_no();
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::directive_arguments
+
+  Inputs:
+
+ Outputs: The arguments of the directive, as one token each
+
+ Purpose: Reads the remainder of the line of a directive,
+          excluding the newline, and splits it at white space.
+          String literals are single tokens.
+
+\*******************************************************************/
+
+std::vector<verilog_preprocessort::tokent>
+verilog_preprocessort::directive_arguments()
+{
+  std::vector<tokent> arguments;
+  bool in_word = false;
+
+  while(true)
+  {
+    auto &token = tokenizer().peek();
+
+    if(token.is_eof())
+      break;
+
+    if(token == '\n')
+      break;
+
+    if(token.is_ws())
+      in_word = false;
+    else if(
+      in_word && !token.is_string_literal() &&
+      !arguments.back().is_string_literal())
+    {
+      arguments.back().text += token.text;
+    }
+    else
+    {
+      arguments.push_back(token);
+      in_word = true;
+    }
+
+    tokenizer().next_token(); // eat
+  }
+
+  return arguments;
 }
 
 /*******************************************************************\
@@ -794,6 +846,78 @@ auto verilog_preprocessort::tokenize_stringified(const std::string &text)
   return result;
 }
 
+/// 1800-2017 22.7: the arguments of `timescale are
+/// time_unit / time_precision, each given as 1, 10 or 100 followed by
+/// one of s, ms, us, ns, ps or fs. The precision must not be coarser
+/// than the unit.
+void verilog_preprocessort::check_timescale(const std::string &arguments)
+{
+  // Leave arguments that use macros alone.
+  if(arguments.find('`') != std::string::npos)
+    return;
+
+  // strip a trailing comment
+  std::string args = arguments;
+  for(const char *comment : {"//", "/*"})
+  {
+    auto pos = args.find(comment);
+    if(pos != std::string::npos)
+      args.resize(pos);
+  }
+
+  // returns the exponent to base 10 of the given time value
+  auto parse_time = [](const std::string &src) -> std::optional<int>
+  {
+    std::size_t digits = 0;
+    while(digits < src.size() && isdigit(src[digits]))
+      digits++;
+
+    const std::string number = src.substr(0, digits);
+    const std::string unit = src.substr(digits);
+
+    int exponent;
+    if(number == "1")
+      exponent = 0;
+    else if(number == "10")
+      exponent = 1;
+    else if(number == "100")
+      exponent = 2;
+    else
+      return {};
+
+    if(unit == "s")
+      return exponent;
+    else if(unit == "ms")
+      return exponent - 3;
+    else if(unit == "us")
+      return exponent - 6;
+    else if(unit == "ns")
+      return exponent - 9;
+    else if(unit == "ps")
+      return exponent - 12;
+    else if(unit == "fs")
+      return exponent - 15;
+    else
+      return {};
+  };
+
+  auto slash = args.find('/');
+  if(slash == std::string::npos)
+    throw verilog_preprocessor_errort()
+      << "`timescale expects time unit and time precision";
+
+  auto unit = parse_time(args.substr(0, slash));
+  auto precision = parse_time(args.substr(slash + 1));
+
+  if(!unit.has_value() || !precision.has_value())
+    throw verilog_preprocessor_errort()
+      << "invalid `timescale argument `" << args << '\'';
+
+  if(precision.value() > unit.value())
+    throw verilog_preprocessor_errort()
+      << "the time precision of `timescale must not exceed the time unit";
+}
+
 /*******************************************************************\
 
 Function: verilog_preprocessort::directive
@@ -855,6 +979,39 @@ void verilog_preprocessort::directive()
         << "expecting an identifier after `define";
 
     auto &identifier = identifier_token.text;
+
+    // 1800-2017 22.5.1: "All compiler directives shall be considered
+    // predefined macro names; it shall be illegal to redefine a compiler
+    // directive as a macro name."
+    static const std::set<std::string> compiler_directives = {
+      "__FILE__",
+      "__LINE__",
+      "begin_keywords",
+      "celldefine",
+      "default_nettype",
+      "define",
+      "else",
+      "elsif",
+      "end_keywords",
+      "endcelldefine",
+      "endif",
+      "ifdef",
+      "ifndef",
+      "include",
+      "line",
+      "nounconnected_drive",
+      "pragma",
+      "resetall",
+      "timescale",
+      "unconnected_drive",
+      "undef",
+      "undefineall"};
+
+    if(compiler_directives.count(identifier) != 0)
+      throw verilog_preprocessor_errort()
+        << "compiler directive `" << identifier
+        << " cannot be redefined as a macro";
+
     auto &define = defines[identifier];
 
     // A repeated `define replaces any previous definition (1800-2017
@@ -892,6 +1049,12 @@ void verilog_preprocessort::directive()
           define.tokens.end(),
           std::make_move_iterator(stringified.begin()),
           std::make_move_iterator(stringified.end()));
+      }
+      else if(token == '"')
+      {
+        // an unterminated string literal
+        throw verilog_preprocessor_errort()
+          << "macro text shall not be split across string literals";
       }
       else if(token == '\\' && tokenizer().peek() == '\n')
       {
@@ -1146,13 +1309,28 @@ void verilog_preprocessort::directive()
   }
   else if(text=="resetall")
   {
-    // ignored
+    // Passed on to the parser, which checks that the directive
+    // is not given within a design element (1800-2017 22.3).
     tokenizer().skip_until_eol();
+    if(condition)
+      out << "`resetall";
   }
   else if(text=="timescale")
   {
-    // ignored
-    tokenizer().skip_until_eol();
+    // The time unit and precision are ignored, but checked.
+    std::string arguments;
+    while(true)
+    {
+      auto &token = tokenizer().peek();
+      if(token == '\n' || token.is_eof())
+        break;
+      if(!token.is_ws())
+        arguments += token.text;
+      tokenizer().next_token(); // eat
+    }
+
+    if(condition)
+      check_timescale(arguments);
   }
   else if(text=="celldefine")
   {
@@ -1166,8 +1344,75 @@ void verilog_preprocessort::directive()
   }
   else if(text == "pragma")
   {
-    // ignored
+    // 1800-2017 22.11: the pragma name is required
+    tokenizer().skip_ws();
+    if(condition && !tokenizer().peek().is_identifier())
+      throw verilog_preprocessor_errort() << "expecting a pragma name";
+
+    // otherwise ignored
     tokenizer().skip_until_eol();
+  }
+  else if(text == "unconnected_drive")
+  {
+    // 1800-2017 22.9: the argument is pull1 or pull0
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(
+      arguments.size() != 1 ||
+      (arguments[0].text != "pull0" && arguments[0].text != "pull1"))
+    {
+      throw verilog_preprocessor_errort()
+        << "`unconnected_drive expects pull0 or pull1";
+    }
+
+    // otherwise ignored
+  }
+  else if(text == "nounconnected_drive")
+  {
+    // 1800-2017 22.9
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(!arguments.empty())
+      throw verilog_preprocessor_errort()
+        << "`nounconnected_drive does not take arguments";
+
+    // otherwise ignored
+  }
+  else if(text == "begin_keywords")
+  {
+    // 1800-2017 22.14: `begin_keywords "version_specifier"
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(
+      arguments.size() != 1 || !arguments[0].is_string_literal() ||
+      !verilog_standard_from_string(arguments[0].string_literal_value())
+         .has_value())
+    {
+      throw verilog_preprocessor_errort()
+        << "`begin_keywords expects a version specifier";
+    }
+
+    // passed on to the scanner, which selects the set of keywords
+    out << "`begin_keywords " << arguments[0].text << '\n';
+
+    if(tokenizer().peek() == '\n')
+      tokenizer().next_token(); // eat
+    parser_line_no = tokenizer().line_no();
+  }
+  else if(text == "end_keywords")
+  {
+    // 1800-2017 22.14
+    if(condition)
+      out << "`end_keywords ";
   }
   else if(text == "default_nettype")
   {

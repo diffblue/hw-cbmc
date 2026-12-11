@@ -74,6 +74,8 @@ protected:
   definest defines;
 
   void directive();
+  std::vector<tokent> directive_arguments();
+  void check_timescale(const std::string &arguments);
 
   // The condition of `ifdef, `ifndef and `elsif: an identifier, or a
   // Boolean expression over identifiers (1800-2023 22.6).

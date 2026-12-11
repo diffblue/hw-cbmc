@@ -1,0 +1,7 @@
+CORE
+pragma_name1.sv
+--preprocess
+^file pragma_name1\.sv line 1: expecting a pragma name$
+^EXIT=1$
+^SIGNAL=0$
+--

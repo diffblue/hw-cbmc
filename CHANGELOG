@@ -8,6 +8,13 @@
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
   operand is no longer shown as >>
+* Verilog: the arguments of `timescale are checked
+* Verilog: `resetall within a design element is an error
+* Verilog: compiler directives cannot be redefined as macros, macro text
+  cannot be split across string literals, and `pragma requires a pragma
+  name
+* Verilog: `unconnected_drive, `nounconnected_drive, `begin_keywords and
+  `end_keywords
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
