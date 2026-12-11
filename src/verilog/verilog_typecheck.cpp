@@ -538,6 +538,17 @@ void verilog_typecheckt::convert_class(verilog_classt &class_decl)
       {
         auto &tf_decl = to_verilog_function_or_task_decl(item);
 
+        // 1800-2017 18.6.3, 18.8, 18.9: these built-in methods
+        // cannot be overridden
+        auto base_name = tf_decl.base_name();
+        if(
+          base_name == "randomize" || base_name == "rand_mode" ||
+          base_name == "constraint_mode")
+        {
+          throw errort().with_location(decl.source_location())
+            << "the built-in method " << base_name << " cannot be overridden";
+        }
+
         convert_function_or_task(tf_decl);
       }
       else
