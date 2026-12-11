@@ -1,0 +1,9 @@
+CORE
+forward_typedef_class1.sv
+--show-symbol-table
+^  Verilog::main::C1$
+^  Verilog::main::C2$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
