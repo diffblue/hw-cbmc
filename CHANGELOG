@@ -70,6 +70,7 @@
   is rejected
 * SystemVerilog: class types with package scope, e.g., in extends clauses
 * SystemVerilog: out-of-block task declarations
+* SystemVerilog: static const class properties
 
 # EBMC 6.4
 
