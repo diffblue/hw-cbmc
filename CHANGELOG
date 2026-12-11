@@ -37,6 +37,7 @@
   is rejected
 * SystemVerilog: class types with package scope, e.g., in extends clauses
 * SystemVerilog: out-of-block task declarations
+* SystemVerilog: static const class properties
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 

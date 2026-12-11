@@ -1,0 +1,10 @@
+CORE
+static_const1.sv
+--show-symbol-table
+^  Verilog::myClass::c2$
+^  Verilog::myClass::c3$
+^  Verilog::myClass::c4$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
