@@ -41,6 +41,7 @@
 * Verilog: the body of a for, repeat, while or forever loop may be a null
   statement
 * SystemVerilog: the edge keyword in event controls
+* SystemVerilog: observed deferred immediate assertions, e.g., assert #0
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators
