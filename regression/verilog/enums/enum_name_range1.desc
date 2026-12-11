@@ -1,0 +1,11 @@
+CORE
+enum_name_range1.sv
+
+^\[main\.p1\] .*: PROVED .*$
+^\[main\.p2\] .*: PROVED .*$
+^\[main\.p3\] .*: PROVED .*$
+^\[main\.p4\] .*: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

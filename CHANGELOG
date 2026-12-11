@@ -35,6 +35,7 @@
 * SystemVerilog: the size and the x/z bits of the values of enum names are
   checked
 * SystemVerilog: forward typedefs
+* SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 
 # EBMC 6.4
 
