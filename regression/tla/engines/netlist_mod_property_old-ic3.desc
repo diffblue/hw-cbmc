@@ -1,0 +1,13 @@
+KNOWNBUG
+netlist_mod_property1.smv
+--old-ic3
+^\[spec1\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The property holds (word-level BMC and --aig BMC agree), but --ic3
+and --old-ic3 report REFUTED in the initial state, and --bdd fails an
+invariant.  The property uses mod, which the TLA+ front-end emits for
+% and \\div.  Found by cross-checking the TLA+ front-end with TLC.

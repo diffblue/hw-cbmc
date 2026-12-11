@@ -1,0 +1,13 @@
+KNOWNBUG buechi
+bdd_buechi_fairness1.smv
+--buechi --bdd
+^\[spec1\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+G F sel -> G F x holds: x toggles whenever sel holds.  NuSMV and
+BMC agree; ebmc --buechi --bdd reports REFUTED.  The TLA+ front-end
+translates WF/SF to such implications.  Found by the review of the
+TLA+ front-end.
