@@ -1,4 +1,4 @@
-KNOWNBUG broken-smt-backend
+CORE broken-smt-backend
 memory2.btor2
 --max-bound 5 --numbered-trace
 ^\[bad25\] : REFUTED$
