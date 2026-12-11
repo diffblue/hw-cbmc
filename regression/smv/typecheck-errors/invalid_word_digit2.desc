@@ -1,0 +1,11 @@
+CORE
+invalid_word_digit2.smv
+--bound 1
+^file .* line 5: invalid digit in word constant$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The digit '8' is not valid for an octal word constant. The scanner
+accepts [0-9a-fA-F] for every base, so convert_word_constant() must
+reject the digits that are invalid for the base of the literal.
