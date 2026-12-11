@@ -69,6 +69,7 @@
 * SystemVerilog: overriding randomize(), rand_mode() or constraint_mode()
   is rejected
 * SystemVerilog: class types with package scope, e.g., in extends clauses
+* SystemVerilog: out-of-block task declarations
 
 # EBMC 6.4
 
