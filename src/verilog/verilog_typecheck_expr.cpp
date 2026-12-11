@@ -2797,8 +2797,26 @@ exprt verilog_typecheck_exprt::elaborate_constant_expression_check(exprt expr)
 
   exprt tmp = elaborate_constant_expression(std::move(expr));
 
+  // Arrays of constants, e.g., the value of an unpacked array parameter
+  // given by an assignment pattern, are constants.
+  std::function<bool(const exprt &)> is_constant_aggregate =
+    [&is_constant_aggregate](const exprt &e)
+  {
+    if(e.is_constant())
+      return true;
+    else if(e.id() == ID_array)
+    {
+      for(auto &op : e.operands())
+        if(!is_constant_aggregate(op))
+          return false;
+      return true;
+    }
+    else
+      return false;
+  };
+
   // $ counts as a constant
-  if(!tmp.is_constant() && tmp.id() != ID_infinity)
+  if(!is_constant_aggregate(tmp) && tmp.id() != ID_infinity)
   {
     std::string tmp_string =
       given_type.has_value() ? *given_type : to_string(tmp);
