@@ -5,19 +5,21 @@ Machine-checked soundness proof of `--joint-induction`
 style described in [`doc/LEAN-FOR-EBMC.md`](../../doc/LEAN-FOR-EBMC.md):
 technique (A), spec-and-audit, with Lean core only (no Mathlib).
 
-Audited C++: `src/ebmc/joint_induction.cpp` at commit `d5c97046` (the
-`EBMC: experimental --joint-induction engine` commit). To check that a
+Audited C++: `src/ebmc/joint_induction.cpp`: `induction_step` of the
+`EBMC: experimental --joint-induction engine` commit (`d5c97046`), and the
+incremental step and `induction_step_non_incremental` of the
+`EBMC: incremental joint induction step` commit (`2b4b09c8`). To check that a
 function has not changed since, use for example
 
-    git log --oneline -L :induction_step:src/ebmc/joint_induction.cpp d5c97046..HEAD
+    git log --oneline -L :induction_step:src/ebmc/joint_induction.cpp 2b4b09c8..HEAD
 
 ## Layout
 
 | Directory | Contents |
 |---|---|
 | `JointInduction/Spec/` | What is claimed; no code is modelled. `System.lean`: transition systems, paths, `Holds` (what `PROVED` means). `Checks.lean`: what the two solver queries (induction base, joint step) establish. |
-| `JointInduction/Impl/` | `Step.lean`: the model of `induction_step`, with the C++ quoted in the module header. |
-| `JointInduction/Proof/` | `Step.lean`: properties of the loop. `Soundness.lean`: the k-induction argument. |
+| `JointInduction/Impl/` | `Step.lean`: the model of `induction_step`, with the C++ quoted in the module header. `Incremental.lean`: the incremental query. |
+| `JointInduction/Proof/` | `Step.lean`: properties of the loop. `Soundness.lean`: the k-induction argument. `Incremental.lean`: the incremental query equals the plain one. |
 
 ## What is proved
 
@@ -58,8 +60,26 @@ engine claim more than the infinite-path semantics gives.
   `instantiate`d copies denote the same predicate in every timeframe is
   assumed by `StepCex`.
 * Properties are state predicates `AG p`; `p` has no temporal operator.
-* Only the engine of this commit. The incremental step in the PR stacked on
-  top of this one is not covered.
+
+## Incremental step
+
+The SAT-solver path of `induction_step` unwinds once, and enables the
+properties with guard literals and an activation literal
+(`Impl/Incremental.lean`). The surrounding loop is the same function as
+before; `Proof/Incremental.lean` proves
+
+* `incCex_iff`: for a cluster inside the original one, the incremental
+  query is satisfiable exactly when the non-incremental one is;
+* `inductionStep_ofInc_eq`: the loop asks the solver only about sub-clusters
+  of the original cluster, so the result does not depend on any answer
+  outside that domain (`inductionStep_congr`);
+* `incremental_step_sound`: the soundness theorem for the incremental
+  engine.
+
+Activation literals of earlier iterations are not carried in the model: they
+are not assumed afterwards, and their clauses `a ==> ...` constrain nothing.
+`induction_step_non_incremental` (SMT back ends) is the model of
+`Impl/Step.lean`; `step_trans` (cone of influence) is not modelled.
 
 ## Building
 

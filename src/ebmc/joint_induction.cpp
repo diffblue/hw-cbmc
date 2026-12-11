@@ -440,10 +440,13 @@ Function: joint_inductiont::induction_step
 
 // Lean model, in lean/joint_induction/JointInduction:
 //   Impl/Step.lean: inductionStep, droppedAt, remainingAt
+//   Impl/Incremental.lean: IncCex, IncOracle (the incremental query)
 // Lean theorems:
 //   Proof/Step.lean: inductionStep_unsat, inductionStep_partition,
 //     dropped_ne_nil
 //   Proof/Soundness.lean: joint_induction_sound, induction_step_sound
+//   Proof/Incremental.lean: incCex_iff, inductionStep_ofInc_eq,
+//     incremental_step_sound
 void joint_inductiont::induction_step(clustert S)
 {
   message.status() << "Joint Induction Step" << messaget::eom;

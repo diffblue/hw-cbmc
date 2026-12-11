@@ -18,3 +18,7 @@ import JointInduction
 #print axioms JointInduction.dropped_ne_nil
 #print axioms JointInduction.joint_induction_sound
 #print axioms JointInduction.induction_step_sound
+#print axioms JointInduction.incCex_iff
+#print axioms JointInduction.inductionStep_congr
+#print axioms JointInduction.inductionStep_ofInc_eq
+#print axioms JointInduction.incremental_step_sound
