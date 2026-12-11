@@ -20,6 +20,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <fstream>
 #include <functional>
 #include <optional>
+#include <set>
 
 /*******************************************************************\
 
@@ -928,6 +929,39 @@ void verilog_preprocessort::directive()
         << "expecting an identifier after `define";
 
     auto &identifier = identifier_token.text;
+
+    // 1800-2017 22.5.1: "All compiler directives shall be considered
+    // predefined macro names; it shall be illegal to redefine a compiler
+    // directive as a macro name."
+    static const std::set<std::string> compiler_directives = {
+      "__FILE__",
+      "__LINE__",
+      "begin_keywords",
+      "celldefine",
+      "default_nettype",
+      "define",
+      "else",
+      "elsif",
+      "end_keywords",
+      "endcelldefine",
+      "endif",
+      "ifdef",
+      "ifndef",
+      "include",
+      "line",
+      "nounconnected_drive",
+      "pragma",
+      "resetall",
+      "timescale",
+      "unconnected_drive",
+      "undef",
+      "undefineall"};
+
+    if(compiler_directives.count(identifier) != 0)
+      throw verilog_preprocessor_errort()
+        << "compiler directive `" << identifier
+        << " cannot be redefined as a macro";
+
     auto &define = defines[identifier];
 
     // A repeated `define replaces any previous definition (1800-2017
@@ -965,6 +999,12 @@ void verilog_preprocessort::directive()
           define.tokens.end(),
           std::make_move_iterator(stringified.begin()),
           std::make_move_iterator(stringified.end()));
+      }
+      else if(token == '"')
+      {
+        // an unterminated string literal
+        throw verilog_preprocessor_errort()
+          << "macro text shall not be split across string literals";
       }
       else if(token == '\\' && tokenizer().peek() == '\n')
       {
@@ -1254,7 +1294,12 @@ void verilog_preprocessort::directive()
   }
   else if(text == "pragma")
   {
-    // ignored
+    // 1800-2017 22.11: the pragma name is required
+    tokenizer().skip_ws();
+    if(condition && !tokenizer().peek().is_identifier())
+      throw verilog_preprocessor_errort() << "expecting a pragma name";
+
+    // otherwise ignored
     tokenizer().skip_until_eol();
   }
   else if(text == "default_nettype")
