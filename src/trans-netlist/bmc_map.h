@@ -20,6 +20,9 @@ public:
   // this is number of cycles +1!
   bmc_mapt(const netlistt &, std::size_t no_timeframes, propt &);
 
+  /// Adds a timeframe with a fresh solver variable for each netlist node
+  void add_timeframe(const netlistt &, propt &);
+
   inline literalt
   get(std::size_t timeframe, const var_mapt::vart::bitt &bit) const
   {
