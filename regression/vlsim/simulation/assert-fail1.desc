@@ -1,0 +1,6 @@
+CORE
+assert-fail1.sv
+
+assertion violation
+^EXIT=10$
+^SIGNAL=0$

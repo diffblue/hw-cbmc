@@ -12,6 +12,7 @@ src/verilog/verilog_y.tab.cpp
 src/verilog/verilog_y.tab.h
 src/vhdl/vhdl_y.tab.cpp
 src/vhdl/vhdl_y.tab.h
+src/vlsim/vlsim_version.cpp
 
 # compiler outputs
 src/**/*.a
@@ -21,6 +22,7 @@ src/ebmc/ebmc
 src/hw-cbmc/hw-cbmc
 src/fastppa/fastppa
 src/vlindex/vlindex
+src/vlsim/vlsim
 unit/**/*.d
 unit/**/*.o
 unit/unit_tests

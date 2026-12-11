@@ -1,0 +1,8 @@
+CORE
+var-init1.sv
+
+^checked$
+^EXIT=0$
+^SIGNAL=0$
+--
+assertion violation

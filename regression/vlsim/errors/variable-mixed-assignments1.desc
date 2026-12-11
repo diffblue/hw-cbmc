@@ -1,0 +1,7 @@
+CORE
+variable-mixed-assignments1.sv
+
+^file .* line 6: variable top\.v has both continuous and procedural assignments$
+^CONVERSION ERROR$
+^EXIT=2$
+^SIGNAL=0$

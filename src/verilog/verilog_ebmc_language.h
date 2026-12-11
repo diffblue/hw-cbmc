@@ -40,18 +40,21 @@ public:
   using parse_treet = verilog_parse_treet;
   using parse_treest = std::list<parse_treet>;
 
+  void preprocess(const std::filesystem::path &, std::ostream &);
+  void preprocess();
+  void show_parse(const std::filesystem::path &);
+  void show_parse();
+
+  parse_treest parse();
+  symbol_tablet elaborate_compilation_units(const parse_treest &);
+
 protected:
   // The Verilog standard for the given file: the one given on the
   // command line, if any, and otherwise a default based on the file
   // extension.
   verilog_standardt standard(const std::filesystem::path &) const;
-  void preprocess(const std::filesystem::path &, std::ostream &);
-  void preprocess();
-  verilog_parse_treet parse(const std::filesystem::path &, verilog_scopest &);
-  void show_parse(const std::filesystem::path &);
-  void show_parse();
 
-  parse_treest parse();
+  verilog_parse_treet parse(const std::filesystem::path &, verilog_scopest &);
 
   void resolve_library_modules(parse_treest &);
 
@@ -67,8 +70,6 @@ protected:
     {
     }
   };
-
-  symbol_tablet elaborate_compilation_units(const parse_treest &);
 
   void elaborate_module_hierarchy(
     const parse_treest &,

@@ -1,0 +1,7 @@
+CORE
+continue1.sv
+
+^sum = 25$
+^EXIT=0$
+^SIGNAL=0$
+--

@@ -777,23 +777,24 @@ Function: verilog_typecheckt::check_lhs
 
 void verilog_typecheckt::check_lhs(
   const exprt &lhs,
-  vassignt vassign)
+  vassignt vassign,
+  bool whole)
 {
   if(lhs.id() == ID_verilog_bit_select)
   {
-    check_lhs(to_verilog_bit_select_expr(lhs).src(), vassign);
+    check_lhs(to_verilog_bit_select_expr(lhs).src(), vassign, false);
   }
   else if(lhs.id() == ID_verilog_non_indexed_part_select)
   {
     auto &part_select = to_verilog_non_indexed_part_select_expr(lhs);
-    check_lhs(part_select.src(), vassign);
+    check_lhs(part_select.src(), vassign, false);
   }
   else if(
     lhs.id() == ID_verilog_indexed_part_select_plus ||
     lhs.id() == ID_verilog_indexed_part_select_minus)
   {
     auto &part_select = to_verilog_indexed_part_select_plus_or_minus_expr(lhs);
-    check_lhs(part_select.src(), vassign);
+    check_lhs(part_select.src(), vassign, false);
   }
   else if(lhs.id()==ID_concatenation)
   {
@@ -811,6 +812,43 @@ void verilog_typecheckt::check_lhs(
     {
       throw errort().with_location(lhs.source_location())
         << "assignment to const";
+    }
+
+    if(symbol.is_lvalue)
+    {
+      const bool continuous = vassign == A_CONTINUOUS;
+      const bool procedural =
+        vassign == A_BLOCKING || vassign == A_NON_BLOCKING;
+
+      // Variables declared with 'integer' are idiomatically used as
+      // scratch variables; the RTL construction exempts them as well.
+      if(
+        (continuous || procedural) &&
+        symbol.type.get(ID_C_verilog_type) != ID_integer)
+      {
+        const bool mixed =
+          continuous ? variable_procedural_drivers.count(symbol.name) != 0
+                     : variable_continuous_drivers.count(symbol.name) != 0;
+
+        if(mixed)
+        {
+          throw errort().with_location(lhs.source_location())
+            << "variable " << symbol.display_name()
+            << " has both continuous and procedural assignments";
+        }
+
+        if(continuous && whole)
+        {
+          if(!variable_continuous_drivers.insert(symbol.name).second)
+          {
+            throw errort().with_location(lhs.source_location())
+              << "variable " << symbol.display_name()
+              << " has multiple continuous assignments";
+          }
+        }
+        else if(procedural)
+          variable_procedural_drivers.insert(symbol.name);
+      }
     }
 
     switch(vassign)
@@ -862,7 +900,7 @@ void verilog_typecheckt::check_lhs(
   }
   else if(lhs.id() == ID_member)
   {
-    check_lhs(to_member_expr(lhs).struct_op(), vassign);
+    check_lhs(to_member_expr(lhs).struct_op(), vassign, false);
   }
   else if(lhs.id() == ID_verilog_assignment_pattern)
   {
@@ -871,7 +909,7 @@ void verilog_typecheckt::check_lhs(
   }
   else if(lhs.id() == ID_typecast)
   {
-    check_lhs(to_typecast_expr(lhs).op(), vassign);
+    check_lhs(to_typecast_expr(lhs).op(), vassign, false);
   }
   else
   {

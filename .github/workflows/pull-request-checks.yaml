@@ -85,6 +85,24 @@ jobs:
         run: make -C regression/hw-cbmc test
       - name: Print ccache stats
         run: ccache -s
+  # This job takes approximately 1 minute
+  sv-tests:
+    name: Run sv-tests with vlsim
+    runs-on: ubuntu-24.04
+    needs: check-ubuntu-24_04-make-clang
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Get the vlsim binary
+        uses: actions/download-artifact@v8
+        with:
+          name: vlsim-binary
+          path: vlsim
+      - name: Try the vlsim binary
+        run: chmod a+x ./vlsim/vlsim ; ./vlsim/vlsim --version
+      - name: Run sv-tests with vlsim
+        run: PATH=$PATH:$PWD/vlsim examples/chipsalliance-sv-tests/sv-tests.sh
 
   # This job takes approximately 15 minutes
   check-ubuntu-24_04-make-clang:
@@ -177,6 +195,12 @@ jobs:
           name: vlindex-binary
           retention-days: 5
           path: src/vlindex/vlindex
+      - name: Upload the vlsim binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: vlsim-binary
+          retention-days: 5
+          path: src/vlsim/vlsim
 
   # This job takes approximately 4 minutes
   benchmarking:
@@ -316,6 +340,45 @@ jobs:
         run: make CXX="ccache clang++" -C src/fastppa -j4 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run the fastppa tests
         run: make -C regression/fastppa test
+
+  check-vlsim:
+    name: Build+test vlsim
+    runs-on: ubuntu-24.04
+    needs: check-ubuntu-24_04-make-clang
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Fetch dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get remove --purge man-db
+          packages_to_install="ccache"
+          if ! sudo apt-get install --no-install-recommends -yq $packages_to_install ; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -yq $packages_to_install
+          fi
+      - name: Prepare ccache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-24.04-make-clang-${{ github.ref }}-${{ github.sha }}-PR
+          restore-keys: |
+            ${{ runner.os }}-24.04-make-clang-${{ github.ref }}
+            ${{ runner.os }}-24.04-make-clang
+      - name: ccache environment
+        run: |
+          echo "CCACHE_BASEDIR=$PWD" >> $GITHUB_ENV
+          echo "CCACHE_DIR=$PWD/.ccache" >> $GITHUB_ENV
+      - name: Get cadical and minisat
+        run: make -C lib/cbmc/src cadical-download minisat2-download
+      - name: Build dependencies
+        run: make CXX="ccache clang++" -C src -j4 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical ebmc.dir trans-word-level.dir verilog.dir
+      - name: Build vlsim
+        run: make CXX="ccache clang++" -C src/vlsim -j4 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
+      - name: Run the vlsim tests
+        run: make -C regression/vlsim test
 
   # This job takes approximately 15 minutes
   check-centos8-make-gcc:

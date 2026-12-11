@@ -1,0 +1,9 @@
+CORE
+for-decl1.sv
+
+^i = 0$
+^i = 1$
+^i = 2$
+^EXIT=0$
+^SIGNAL=0$
+--
