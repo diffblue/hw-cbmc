@@ -1,0 +1,9 @@
+CORE
+enum_value_xz2.sv
+
+^file .* line 2: enum name without value following a value with x or z$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+1800-2017 6.19: a name without value shall not follow a name with x/z.

@@ -115,6 +115,10 @@ protected:
   void elaborate_symbol_rec(irep_idt) override;
   static std::pair<typet, exprt>
   parameter_type_and_value(const typet &, exprt folded);
+  void check_enum_name_value(
+    const exprt &unconverted,
+    const exprt &converted,
+    const verilog_enum_typet &);
   void add_symbol(symbolt);
   void collect_symbols(const typet &);
   void collect_symbols(const verilog_module_sourcet &);

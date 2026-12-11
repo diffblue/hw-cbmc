@@ -32,6 +32,8 @@
   first used in a nested scope
 * SystemVerilog: default member values in packed structures are rejected
 * SystemVerilog: integer atom types, e.g., byte, as enum base types
+* SystemVerilog: the size and the x/z bits of the values of enum names are
+  checked
 
 # EBMC 6.4
 
