@@ -565,12 +565,10 @@ property_checker_resultt bmc_incremental(
   // literals that the encoding hands out. Auxiliary literals that are
   // internal to the encoding of an expression are never referenced
   // again and remain subject to elimination.
+  // The SMT backends do not eliminate variables, and need no freezing.
   auto prop_conv_solver = dynamic_cast<prop_conv_solvert *>(&solver);
-  if(prop_conv_solver == nullptr)
-    throw ebmc_errort() << "--max-bound requires a SAT-based solver; it is not "
-                           "supported with SMT solvers";
-
-  prop_conv_solver->set_all_frozen();
+  if(prop_conv_solver != nullptr)
+    prop_conv_solver->set_all_frozen();
 
   message.status() << "Solving with " << solver.decision_procedure_text()
                    << " incrementally up to bound " << max_bound
@@ -663,7 +661,7 @@ property_checker_resultt bmc_incremental(
     // The decision procedure post-processes the propositional encoding
     // (e.g., it adds the constraints of the array theory) only when it
     // is first run. Do this for the constraints of the later bounds.
-    if(bound != 0)
+    if(bound != 0 && prop_conv_solver != nullptr)
       prop_conv_solver->finish_eager_conversion();
 
     auto sat_start_time = std::chrono::steady_clock::now();

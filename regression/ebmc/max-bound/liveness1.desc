@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE
 liveness1.sv
 --max-bound 20 --numbered-trace
 ^\[main\.p0\] always s_eventually main\.cnt == 3: REFUTED$
