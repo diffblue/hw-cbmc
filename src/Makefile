@@ -1,5 +1,5 @@
 DIRS = ebmc hw-cbmc fastppa temporal-logic trans-word-level trans-netlist \
-       verilog vhdl smvlang old-ic3 ic3 aiger btor vlindex
+       verilog vhdl smvlang tlalang old-ic3 ic3 aiger btor vlindex
 
 CPROVER_DIR:=../lib/cbmc/src
 
@@ -15,7 +15,7 @@ $(patsubst %, %.dir, $(DIRS)):
 vhdl.dir: cprover.dir
 
 ebmc.dir: trans-word-level.dir trans-netlist.dir verilog.dir vhdl.dir \
-      smvlang.dir aiger.dir btor.dir temporal-logic.dir cprover.dir
+      smvlang.dir tlalang.dir aiger.dir btor.dir temporal-logic.dir cprover.dir
 
 ifneq ($(BUILD_ENV),MSVC)
 ebmc.dir: old-ic3.dir ic3.dir

@@ -1,0 +1,16 @@
+CORE
+lexical1.tla
+--show-parse
+^  \(def A \(infix \+ \(infix \+ \(infix \+ 5 15\) 255\) 0\)\)$
+^  \(def B "a\\"b\\\\c"\)$
+^  \(def C \(infix \\in x \(infix \\ \(set-enum 1\) \(set-enum 2\)\)\)\)$
+^  \(def D \(infix /\\ \(prefix \[\] \(action-box \(infix = \(postfix ' x\) x\) x\)\) \(prefix \[\] \(action-angle \(infix = \(postfix ' x\) x\) \(tuple x\)\)\)\)\)$
+^  \(def E x\)$
+^  \(def G \(quant \\A \(bound i \(set-enum 1\)\) \(infix # i 2\)\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Numbers in other bases, string escapes, set difference, subscripts,
+labels, and Unicode symbols.

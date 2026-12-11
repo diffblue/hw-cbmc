@@ -1,0 +1,10 @@
+CORE
+unsupported_proof1.tla
+--show-parse
+^file unsupported_proof1\.tla line 5 column 3: error: unsupported: proofs$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Proofs are rejected.

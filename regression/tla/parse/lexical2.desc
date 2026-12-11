@@ -1,0 +1,10 @@
+CORE
+lexical2.tla
+--show-parse
+^file lexical2\.tla line 2 column 8: error: unexpected character `✓'$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An unknown Unicode character is printed in the message.

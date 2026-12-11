@@ -1,0 +1,10 @@
+CORE
+unsupported_instance1.tla
+--show-parse
+^file unsupported_instance1\.tla line 4 column 19: error: unsupported: INSTANCE with substitution$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+INSTANCE with substitution is rejected.

@@ -1,0 +1,10 @@
+CORE
+unsupported_instance2.tla
+--show-parse
+^file unsupported_instance2\.tla line 4 column 6: error: unsupported: named INSTANCE$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Named instances are rejected.

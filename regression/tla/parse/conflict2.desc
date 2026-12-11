@@ -1,0 +1,10 @@
+CORE
+conflict2.tla
+--show-parse
+^file conflict2\.tla line 4 column 13: error: ambiguous mix of /\\ and \\/; use parentheses or bullets$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Infix /\ and \/ have the same precedence and do not associate with each other.
