@@ -182,4 +182,7 @@ bool is_Fp(const exprt &);
 /// Returns true iff the given expression is GFp
 bool is_GFp(const exprt &);
 
+/// Returns true iff the given expression is FGp
+bool is_FGp(const exprt &);
+
 #endif

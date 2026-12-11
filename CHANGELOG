@@ -2,6 +2,10 @@
 
 * BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
   counterexamples
+* BDD: --buechi no longer reports false refutations of liveness properties;
+  the Buechi acceptance condition is checked as a fair-cycle problem
+  (Emerson-Lei EG true with fairness)
+* BDD: LTL properties of the form F G p, with a state predicate p
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * Verilog: expressions are printed with parentheses around operands of

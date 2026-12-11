@@ -199,6 +199,27 @@ mini_bddt bdd_model_checkert::EG(mini_bddt f)
   return fixedpoint([this](mini_bddt x) { return x & EX(x); }, f);
 }
 
+mini_bddt
+bdd_model_checkert::EG_fair(mini_bddt f, const std::vector<mini_bddt> &fairness)
+{
+  if(fairness.empty())
+    return EG(f);
+
+  // Emerson-Lei: the greatest fixpoint of
+  //   Z = f & AND_i EX E[f U (Z & fairness_i)]
+  return fixedpoint(
+    [this, f, &fairness](mini_bddt z)
+    {
+      mini_bddt result = f;
+
+      for(const auto &fair : fairness)
+        result = result & EX(EU(f, z & fair));
+
+      return result;
+    },
+    f);
+}
+
 mini_bddt bdd_model_checkert::EU(mini_bddt f1, mini_bddt f2)
 {
   return fixedpoint(
