@@ -21,6 +21,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "verilog_types.h"
 
 #include <algorithm>
+#include <functional>
 
 static constant_exprt
 countones(const constant_exprt &expr, const namespacet &ns)
@@ -137,11 +138,26 @@ static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
   // Do any operands first.
   bool operands_are_constant = true;
 
+  // Arrays of constants count as constants.
+  std::function<bool(const exprt &)> is_constant =
+    [&is_constant](const exprt &op)
+  {
+    if(op.id() == ID_array)
+    {
+      for(auto &element : op.operands())
+        if(!is_constant(element))
+          return false;
+      return true;
+    }
+    else
+      return op.is_constant();
+  };
+
   for(auto &op : expr.operands())
   {
     // recursive call
     op = verilog_simplifier_rec(op, ns);
-    if(!op.is_constant())
+    if(!is_constant(op))
       operands_are_constant = false;
   }
 
