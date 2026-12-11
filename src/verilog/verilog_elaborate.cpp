@@ -287,6 +287,7 @@ void verilog_typecheckt::collect_symbols(
     symbol.location = declarator.source_location();
 
     add_symbol(std::move(symbol));
+    record_declaration_scope(full_identifier);
   }
   else // It's a value parameter.
   {
@@ -314,6 +315,7 @@ void verilog_typecheckt::collect_symbols(
     symbol.location = declarator.source_location();
 
     add_symbol(std::move(symbol));
+    record_declaration_scope(full_identifier);
   }
 }
 
@@ -1225,6 +1227,19 @@ void verilog_typecheckt::collect_symbols(const verilog_statementt &statement)
   }
   else if(statement.id() == ID_parameter_decl)
   {
+    // 1800-2017 6.20.1: a parameter declared in a block
+    // is a local parameter.
+    auto &parameter_decl = to_verilog_parameter_decl(statement);
+    collect_symbols(parameter_decl.type());
+    for(auto &declarator : parameter_decl.declarators())
+      collect_symbols(parameter_decl.type(), declarator);
+  }
+  else if(statement.id() == ID_local_parameter_decl)
+  {
+    auto &localparam_decl = to_verilog_local_parameter_decl(statement);
+    collect_symbols(localparam_decl.type());
+    for(auto &declarator : localparam_decl.declarators())
+      collect_symbols(localparam_decl.type(), declarator);
   }
   else if(statement.id() == ID_break)
   {
