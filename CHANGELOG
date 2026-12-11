@@ -59,6 +59,7 @@
 * SystemVerilog: unpacked array parameters given by assignment patterns
 * SystemVerilog: elements of constant unpacked arrays in constant
   expressions
+* SystemVerilog: unpacked dimensions of task and function ports
 
 # EBMC 6.4
 
