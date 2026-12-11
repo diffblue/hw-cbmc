@@ -4841,6 +4841,69 @@ case_statement:
                 { init($$, ID_verilog_casez); mto($$, $4);
                   Forall_operands(it, stack_expr($6))
                     stack_expr($$).add_to_operands(std::move(*it)); }
+          // 1800-2017 12.5.4 set membership case statement.
+          // This is turned into a chain of if-else statements
+          // with conditions that use the inside operator.
+        | unique_priority_opt TOK_CASE '(' expression ')' TOK_INSIDE case_inside_item_brace TOK_ENDCASE
+                {
+                  const exprt &case_operand = stack_expr($4);
+                  auto &items = stack_expr($7).operands();
+
+                  // the default item, if any, is the last else case
+                  exprt result = nil_exprt{};
+                  for(auto &item : items)
+                    if(to_binary_expr(item).op0().id() == ID_default)
+                      result = to_binary_expr(item).op1();
+
+                  for(auto it = items.rbegin(); it != items.rend(); it++)
+                  {
+                    auto &item = to_binary_expr(*it);
+                    if(item.op0().id() == ID_default)
+                      continue;
+                    exprt inside{ID_verilog_inside};
+                    inside.add_source_location() = item.op0().source_location();
+                    inside.add_to_operands(case_operand);
+                    inside.add_to_operands(item.op0());
+                    exprt if_statement{ID_if};
+                    if_statement.add_source_location() = case_operand.source_location();
+                    if_statement.add_to_operands(std::move(inside));
+                    if_statement.add_to_operands(item.op1());
+                    if(result.is_not_nil())
+                      if_statement.add_to_operands(std::move(result));
+                    result = std::move(if_statement);
+                  }
+
+                  if(result.is_nil())
+                  {
+                    result = exprt{ID_skip};
+                    result.add_source_location() = case_operand.source_location();
+                  }
+
+                  init($$);
+                  stack_expr($$) = std::move(result);
+                }
+        ;
+
+case_inside_item_brace:
+          case_inside_item
+                { init($$); mto($$, $1); }
+        | case_inside_item_brace case_inside_item
+                { $$=$1; mto($$, $2); }
+        ;
+
+case_inside_item:
+          open_range_list TOK_COLON statement_or_null
+                { init($$, ID_case_item); mto($$, $1); mto($$, $3); }
+        | TOK_DEFAULT TOK_COLON statement_or_null
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $3); }
+        | TOK_DEFAULT statement_or_null
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $2); }
         ;
 
 case_item_brace:

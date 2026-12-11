@@ -20,6 +20,7 @@
 * SystemVerilog: replication in assignment patterns
 * SystemVerilog: the inside operator with ranges no longer fails an
   invariant
+* SystemVerilog: set membership case statements, case (...) inside
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
