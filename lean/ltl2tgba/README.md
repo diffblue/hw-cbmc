@@ -73,11 +73,15 @@ Quantifiers (`∃`, `∀`) and Spot's unbounded fusion-star (`[:*]`, `[:+]`,
 `unsupported:` error.  Like Spot, long options may be abbreviated to a
 unique prefix.
 
-The automata are correct but usually larger than Spot's: on 600 random
-LTL formulas the geometric mean of the state counts is 1.10 times Spot's
-for TGBA and 1.19 times for `-B -C`.  There is no formula simplifier, no
-WDBA minimisation and no reduction specific to Büchi automata.  The automaton's `name:` line prints the formula as parsed,
-without Spot's normalisation.
+The automata are correct and somewhat larger than Spot's on average.
+On 1000 random LTL formulas the geometric mean of the state counts is
+1.07 times Spot's for TGBA and 1.10 times for `-B -C`, and ours is no
+larger than Spot's on 818 and 765 of them. On 974 random PSL formulas the
+ratios are 1.03 and 1.07. On Spot's benchmark families (`genltl`, 420
+formulas) they are 1.45 and 1.35, and 8 and 12 formulas time out after
+30 s. There is no WDBA minimisation, and the formula rewriting is limited
+to the rules listed below. The automaton's `name:` line prints the formula
+as parsed, without Spot's normalisation.
 
 ## Translation
 
@@ -107,10 +111,20 @@ and acceptance cleanup by strongly connected component
 (`Impl/Acc.lean`), followed by bisimulation merging again, then pruning
 of edges dominated by an edge with at least the same marks into a state
 that simulates its destination (`Impl/SimPrune.lean`, up to 400 states),
-followed by removal of useless states and simulation merging.  Each one
-computes its partition, relation or component structure without proof and
-then runs a checker; if the check fails the reduction returns its input,
-so the proofs depend only on the checked properties.
+followed by removal of useless states and simulation merging, and
+finally merging of states by delayed simulation and, where a certificate
+confirms it, by fair simulation (`Impl/ValRed.lean`, up to 150 states;
+after state-based acceptance too).  Each one computes its partition,
+relation or component structure without proof and then runs a checker; if
+the check fails the reduction returns its input, so the proofs depend only
+on the checked properties.  `Impl/ValRed.lean` is checked by translation
+validation: it computes simulation certificates between its input and its
+output, and `checkEquiv` (`Impl/Cert.lean`, proved in `Proof/Cert.lean`)
+must accept them.
+
+`doc/proof-patterns.md` explains how these reductions were found, by
+proving our automata equivalent to Spot's smaller ones in Lean and
+classifying the proofs.
 
 ## Layout
 
@@ -123,11 +137,22 @@ so the proofs depend only on the checked properties.
 | `Front/` | scanner, parser, printers, command line (trusted, tested) |
 | `Main.lean` | the executable |
 | `tools/` | differential testing against Spot |
+| `tools/cert/` | certificates and per-formula Lean equivalence proofs against Spot's automata (`doc/proof-patterns.md`) |
+| `doc/` | notes |
 
 ## Testing against Spot
 
-Spot's tools are needed; build them from the release tarball (see the
-plan in the PR description).  Then:
+Spot's command-line tools are needed (`ltl2tgba`, `ltlcross`, `randltl`,
+`ltlfilt`, `autfilt`, `genltl`).  Build them from the release tarball:
+
+```bash
+curl -O https://www.lre.epita.fr/dload/spot/spot-2.16.3.tar.gz
+tar xzf spot-2.16.3.tar.gz && cd spot-2.16.3
+./configure --disable-python --prefix="$PWD/../spot-install" && make -j8 && make install
+export SPOT_BIN="$PWD/../spot-install/bin" LD_LIBRARY_PATH="$PWD/../spot-install/lib"
+```
+
+The scripts find Spot through `SPOT_BIN`.  Then:
 
 ```bash
 tools/crosscheck.sh OUT SHARDS PER_SHARD SEED "OPTIONS"   # ltlcross on randltl formulas
@@ -136,3 +161,10 @@ tools/equiv.sh [OPTIONS --] FORMULA...                    # one formula at a tim
 tools/sizecmp.py FILE --opts "-B -C" --csv OUT.csv        # sizes and times against Spot
 tools/spot-suite.sh SPOT_BUILD_DIR OUT                    # Spot's own test scripts
 ```
+
+Extra arguments to `crosscheck.sh` replace `randltl`'s default options,
+so for PSL pass the propositions too: `... "" a b c d --psl --tree-size=5..25`.
+
+`tools/cert/` generates Lean proofs that our automaton and Spot's are
+equivalent, for formulas where they differ in size; see the end of
+`doc/proof-patterns.md`.
