@@ -12,6 +12,7 @@
 * SMV: array indices and bit-select bounds are checked, and arrays of
   enumeration types are lowered
 * SMV: word constants validate their digits and width
+* SMV: enum constants no longer capture same-named variables in other modules
 * Verilog: expressions are printed with parentheses around operands of
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
