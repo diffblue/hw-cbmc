@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE
 cover1.sv
 --max-bound 10 --numbered-trace
 ^\[main\.c0\] cover main\.cnt == 4: PROVED$
