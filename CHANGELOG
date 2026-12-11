@@ -14,6 +14,7 @@
 * SystemVerilog: enum names of a typedef are accepted when the typedef is
   first used in a nested scope
 * SystemVerilog: default member values in packed structures are rejected
+* SystemVerilog: integer atom types, e.g., byte, as enum base types
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 
