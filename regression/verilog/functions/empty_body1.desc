@@ -1,0 +1,9 @@
+CORE
+empty_body1.sv
+--bound 0
+^\[main\.assert\.1\] always main\.x: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Functions and tasks with an empty body.

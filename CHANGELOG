@@ -8,6 +8,7 @@
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
   operand is no longer shown as >>
+* Verilog: return statements and local variables in constant functions
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
@@ -21,6 +22,13 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* SystemVerilog: parameters and local parameters in procedural blocks
+* SystemVerilog: unpacked array parameters given by assignment patterns
+* SystemVerilog: elements of constant unpacked arrays in constant
+  expressions
+* SystemVerilog: unpacked dimensions of task and function ports
+* SystemVerilog: functions and tasks with an empty body
+* SystemVerilog: selects applied to package-scoped identifiers
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 

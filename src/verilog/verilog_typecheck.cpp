@@ -651,8 +651,19 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
   vars[return_identifier] = verilog_from_integer(0, code_type.return_type());
 
   // interpret it
+  auto old_return_identifier = constant_function_return_identifier;
+  constant_function_return_identifier = return_identifier;
+  constant_function_returned = false;
+
   for(auto &statement : function_body.statements())
+  {
     verilog_interpreter(statement);
+    if(constant_function_returned)
+      break;
+  }
+
+  constant_function_return_identifier = old_return_identifier;
+  constant_function_returned = false;
 
   function_or_task_name="";
 
@@ -1939,6 +1950,15 @@ void verilog_typecheckt::convert_statement(
   else if(statement.id() == ID_verilog_event_trigger)
   {
     convert_expr(to_unary_expr(statement).op());
+  }
+  else if(
+    statement.id() == ID_parameter_decl ||
+    statement.id() == ID_local_parameter_decl)
+  {
+    // These have been elaborated already; nothing remains to be done.
+    auto source_location = statement.source_location();
+    statement = verilog_statementt{ID_skip};
+    statement.add_source_location() = std::move(source_location);
   }
   else if(
     statement.id() == ID_deassign || statement.id() == ID_release ||

@@ -2797,8 +2797,26 @@ exprt verilog_typecheck_exprt::elaborate_constant_expression_check(exprt expr)
 
   exprt tmp = elaborate_constant_expression(std::move(expr));
 
+  // Arrays of constants, e.g., the value of an unpacked array parameter
+  // given by an assignment pattern, are constants.
+  std::function<bool(const exprt &)> is_constant_aggregate =
+    [&is_constant_aggregate](const exprt &e)
+  {
+    if(e.is_constant())
+      return true;
+    else if(e.id() == ID_array)
+    {
+      for(auto &op : e.operands())
+        if(!is_constant_aggregate(op))
+          return false;
+      return true;
+    }
+    else
+      return false;
+  };
+
   // $ counts as a constant
-  if(!tmp.is_constant() && tmp.id() != ID_infinity)
+  if(!is_constant_aggregate(tmp) && tmp.id() != ID_infinity)
   {
     std::string tmp_string =
       given_type.has_value() ? *given_type : to_string(tmp);
@@ -4132,6 +4150,33 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
   {
     auto location = expr.source_location();
     auto &package_scope = to_verilog_package_scope_expr(expr);
+
+    // The parser yields package::identifier[...] as package::(identifier[...]).
+    // We turn this into (package::identifier)[...].
+    auto is_select = [](const exprt &e)
+    {
+      return e.id() == ID_verilog_bit_select ||
+             e.id() == ID_verilog_non_indexed_part_select ||
+             e.id() == ID_verilog_indexed_part_select_plus ||
+             e.id() == ID_verilog_indexed_part_select_minus ||
+             e.id() == ID_hierarchical_identifier;
+    };
+
+    if(is_select(package_scope.identifier()))
+    {
+      exprt select = package_scope.identifier(); // copy
+      exprt *leaf = &select;
+      while(is_select(*leaf))
+        leaf = &to_multi_ary_expr(*leaf).op0();
+
+      if(leaf->id() == ID_verilog_identifier)
+      {
+        exprt new_package_scope = expr; // copy
+        to_binary_expr(new_package_scope).op1() = *leaf;
+        *leaf = std::move(new_package_scope);
+        return convert_expr_rec(std::move(select));
+      }
+    }
 
     if(package_scope.identifier().id() != ID_verilog_identifier)
       throw errort().with_location(location)

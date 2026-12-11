@@ -1,0 +1,9 @@
+CORE
+unpacked_array_argument1.sv
+--bound 0
+^\[main\.assert\.1\] always main\.first\(main\.b\) == 1: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Unpacked array dimensions of function ports.
