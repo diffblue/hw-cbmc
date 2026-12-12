@@ -23,6 +23,7 @@ void ebmc_propertiest::propertyt::copy_results_from(
   status = src.status;
   bound = src.bound;
   witness_trace = src.witness_trace;
+  have_cti = src.have_cti;
   failure_reason = src.failure_reason;
   proof_via = src.proof_via;
 }

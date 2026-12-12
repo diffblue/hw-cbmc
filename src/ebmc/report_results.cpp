@@ -169,7 +169,10 @@ void report_results(
 
       if(property.has_witness_trace())
       {
-        auto term = [&property]() {
+        auto term = [&property]()
+        {
+          if(property.is_inconclusive() && property.have_cti)
+            return "Counterexample to induction";
           return property.is_exists_path() ? "Trace" : "Counterexample";
         };
 
@@ -212,9 +215,11 @@ void report_results(
       if(property.has_witness_trace())
       {
         const auto suffix =
-          (property.status == ebmc_propertiest::propertyt::statust::REFUTED ||
-           property.status ==
-             ebmc_propertiest::propertyt::statust::REFUTED_WITH_BOUND)
+          property.is_inconclusive() && property.have_cti
+            ? "_counterexample_to_induction.vcd"
+          : (property.status == ebmc_propertiest::propertyt::statust::REFUTED ||
+             property.status ==
+               ebmc_propertiest::propertyt::statust::REFUTED_WITH_BOUND)
             ? "_counterexample.vcd"
             : "_witness.vcd";
         const auto filename =
