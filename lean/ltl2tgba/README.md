@@ -126,6 +126,8 @@ must accept them.
 proving our automata equivalent to Spot's smaller ones in Lean and
 classifying the proofs. `doc/optimisation.md` records the current
 measurement-led optimisation plan and discarded candidates.
+`doc/next-optimisations.md` compares the remaining implementation options
+and their proof boundaries.
 
 ## Layout
 
