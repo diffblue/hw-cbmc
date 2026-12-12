@@ -124,7 +124,8 @@ must accept them.
 
 `doc/proof-patterns.md` explains how these reductions were found, by
 proving our automata equivalent to Spot's smaller ones in Lean and
-classifying the proofs.
+classifying the proofs. `doc/optimisation.md` records the current
+measurement-led optimisation plan and discarded candidates.
 
 ## Layout
 
