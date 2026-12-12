@@ -1,0 +1,15 @@
+MODULE main
+
+VAR x : boolean;
+VAR y : boolean;
+
+INIT !x & !y
+
+-- from 00, go to 01 or to 10; from 01 and 10, go back to 00
+TRANS (!x & !y) -> ((next(x) & !next(y)) | (!next(x) & next(y)))
+TRANS (x | y) -> (!next(x) & !next(y))
+
+FAIRNESS x
+FAIRNESS y
+
+LTLSPEC F FALSE

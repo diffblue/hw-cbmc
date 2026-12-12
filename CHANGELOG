@@ -11,6 +11,8 @@
 * BMC: liveness assumptions only constrain the loop of a lasso-shaped
   counterexample, which avoids false proofs with several fairness
   assumptions on non-deterministic transitions
+* Completeness threshold: the engine is no longer used with liveness
+  assumptions, which could give false proofs
 * SMV: FAIRNESS and JUSTICE constraints, with a state predicate
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
