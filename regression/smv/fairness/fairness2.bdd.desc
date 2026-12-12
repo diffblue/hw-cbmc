@@ -1,0 +1,11 @@
+CORE
+fairness2.smv
+--bdd
+^\[spec1\] F x: REFUTED$
+^\[fairness1\] G F i: ASSUMED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The fairness constraint does not rule out the counterexample.

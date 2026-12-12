@@ -1,0 +1,10 @@
+CORE
+fairness_passing1.sv
+--bdd
+^EXIT=0$
+^SIGNAL=0$
+^\[main\.p0\] always s_eventually main\.x: PROVED$
+--
+--
+The BDD engine checks the property on the paths that satisfy the two
+fairness assumptions, without liveness-to-safety translation.

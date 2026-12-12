@@ -24,6 +24,7 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 #include <trans-netlist/instantiate_netlist.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
+#include <verilog/sva_expr.h>
 
 #include "bdd_model_checker.h"
 #include "netlist.h"
@@ -81,6 +82,10 @@ protected:
   // engine only supports assumptions of the form "always p" with a state
   // predicate p (no nested temporal operators).
   static bool assumption_supported(const exprt &);
+
+  // Returns p if the given assumption is a fairness assumption, i.e.,
+  // G F p or always s_eventually p, with a state predicate p.
+  static std::optional<exprt> fairness_condition(const exprt &);
 
   // the Manager must appear before any BDDs
   // to do the cleanup in the right order
@@ -156,11 +161,26 @@ protected:
   // if a dead end is reachable from an initial state.
   void reject_dead_ends();
 
+  // The state predicates p of the fairness assumptions G F p.
+  // The path quantifiers of the properties range over the fair paths,
+  // i.e., the paths on which each of these holds infinitely often.
+  exprt::operandst fairness_conditions;
+  std::vector<BDD> fairness_BDDs;
+
+  // The states from which there is a fair path.
+  BDD fair_states;
+
+  bool has_fairness() const
+  {
+    return !fairness_BDDs.empty();
+  }
+
   void check_AGp(propertyt &);
   void check_CTL(propertyt &);
   void check_FGp_conjunction(propertyt &);
   void check_states(propertyt &, const BDD &);
   BDD CTL(const exprt &, bdd_model_checkert &);
+  BDD fair_CTL(const exprt &, bdd_model_checkert &);
   BDD FGp(const F_exprt &, bdd_model_checkert &);
   BDD FGp_conjunction(const exprt &, bdd_model_checkert &);
 };
@@ -220,7 +240,12 @@ property_checker_resultt bdd_enginet::operator()()
       }
       else if(property.is_assumed())
       {
-        if(!assumption_supported(property.normalized_expr))
+        if(auto p = fairness_condition(property.normalized_expr))
+        {
+          fairness_conditions.push_back(*p);
+          get_atomic_propositions(*p);
+        }
+        else if(!assumption_supported(property.normalized_expr))
         {
           assumption_unsupported = true;
           property.unsupported("assumption not supported by BDD engine");
@@ -232,6 +257,19 @@ property_checker_resultt bdd_enginet::operator()()
 
     allocate_vars(netlist.var_map);
     build_BDDs();
+
+    if(!fairness_conditions.empty())
+    {
+      bdd_model_checkert model_checker(transition_relation);
+
+      // Compute these without fairness.
+      std::vector<BDD> BDDs;
+      for(auto &p : fairness_conditions)
+        BDDs.push_back(CTL(p, model_checker));
+
+      fairness_BDDs = std::move(BDDs);
+      fair_states = model_checker.EG_fair(mgr.True(), fairness_BDDs);
+    }
 
     message.statistics() << "BDD nodes: " << mgr.number_of_nodes()
                          << messaget::eom;
@@ -653,6 +691,29 @@ void bdd_enginet::reject_dead_ends()
 
 /*******************************************************************\
 
+Function: bdd_enginet::fairness_condition
+
+  Inputs: an assumption
+
+ Outputs: p, if the assumption is G F p or always s_eventually p,
+          with a state predicate p
+
+ Purpose:
+
+\*******************************************************************/
+
+std::optional<exprt> bdd_enginet::fairness_condition(const exprt &expr)
+{
+  if(is_GFp(expr))
+    return to_F_expr(to_G_expr(expr).op()).op();
+  else if(is_SVA_always_s_eventually_p(expr))
+    return to_sva_s_eventually_expr(to_sva_always_expr(expr).op()).op();
+  else
+    return {};
+}
+
+/*******************************************************************\
+
 Function: bdd_enginet::check_property
 
   Inputs:
@@ -680,7 +741,10 @@ void bdd_enginet::check_property(propertyt &property)
   message.status() << "Checking " << property.name << messaget::eom;
   property.status=propertyt::statust::UNKNOWN;
 
-  if(is_AGp(property.normalized_expr))
+  // With fairness, check_AGp would need to restrict the bad states to
+  // the fair states, and the counterexample to a path to a fair state;
+  // the CTL check does that, but does not produce a counterexample.
+  if(is_AGp(property.normalized_expr) && !has_fairness())
   {
     check_AGp(property);
   }
@@ -837,8 +901,9 @@ Function: bdd_enginet::check_states
 void bdd_enginet::check_states(propertyt &property, const BDD &f)
 {
   // Calculate the set of states that satisfy !f, and then check
-  // if that contains any initial state.
-  BDD intersection = !f;
+  // if that contains any initial state.  With fairness, the initial
+  // states without fair path are not considered, as in NuSMV.
+  BDD intersection = has_fairness() ? ((!f) & fair_states) : !f;
 
   for(const auto &i : initial_BDDs)
     intersection = intersection & i;
@@ -874,6 +939,9 @@ Function: bdd_enginet::CTL
 
 bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
 {
+  if(has_fairness() && is_CTL_operator(expr))
+    return fair_CTL(expr, mc);
+
   if(expr == true)
     return mgr.True();
   else if(expr == false)
@@ -968,6 +1036,75 @@ bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
 
 /*******************************************************************\
 
+Function: bdd_enginet::fair_CTL
+
+  Inputs: an expression with a CTL operator at the top
+
+ Outputs: a BDD for the set of states that satisfies the expression,
+          where the path quantifiers range over the fair paths
+
+ Purpose: Fair CTL (Clarke, Grumberg, Peled, Model Checking):
+          E X f is EX (f & fair), E [f U g] is E [f U (g & fair)], and
+          E G f is the Emerson-Lei fair EG.  The A operators are their
+          duals over the fair paths.
+
+\*******************************************************************/
+
+bdd_enginet::BDD
+bdd_enginet::fair_CTL(const exprt &expr, bdd_model_checkert &mc)
+{
+  PRECONDITION(has_fairness());
+
+  auto EX = [&](BDD f) { return mc.EX(f & fair_states); };
+  auto EU = [&](BDD f, BDD g) { return mc.EU(f, g & fair_states); };
+  auto EG = [&](BDD f) { return mc.EG_fair(f, fairness_BDDs); };
+  auto EF = [&](BDD f) { return EU(mgr.True(), f); };
+
+  // E [f R g] = E [g U (f & g)] | E G g
+  auto ER = [&](BDD f, BDD g) { return EU(g, f & g) | EG(g); };
+
+  if(expr.id() == ID_EX)
+    return EX(CTL(to_EX_expr(expr).op(), mc));
+  else if(expr.id() == ID_EF)
+    return EF(CTL(to_EF_expr(expr).op(), mc));
+  else if(expr.id() == ID_EG)
+    return EG(CTL(to_EG_expr(expr).op(), mc));
+  else if(expr.id() == ID_AX)
+    return !EX(!CTL(to_AX_expr(expr).op(), mc));
+  else if(expr.id() == ID_AF)
+    return !EG(!CTL(to_AF_expr(expr).op(), mc));
+  else if(expr.id() == ID_AG)
+    return !EF(!CTL(to_AG_expr(expr).op(), mc));
+  else if(expr.id() == ID_EU)
+  {
+    auto &EU_expr = to_EU_expr(expr);
+    return EU(CTL(EU_expr.lhs(), mc), CTL(EU_expr.rhs(), mc));
+  }
+  else if(expr.id() == ID_AU)
+  {
+    // A [f U g] = !E [!f R !g]
+    auto &AU_expr = to_AU_expr(expr);
+    return !ER(!CTL(AU_expr.lhs(), mc), !CTL(AU_expr.rhs(), mc));
+  }
+  else if(expr.id() == ID_ER)
+  {
+    auto &ER_expr = to_ER_expr(expr);
+    return ER(CTL(ER_expr.lhs(), mc), CTL(ER_expr.rhs(), mc));
+  }
+  else if(expr.id() == ID_AR)
+  {
+    // A [f R g] = !E [!f U !g]
+    auto &AR_expr = to_AR_expr(expr);
+    return !EU(!CTL(AR_expr.lhs(), mc), !CTL(AR_expr.rhs(), mc));
+  }
+
+  message.error() << "unsupported property -- `" << expr.id()
+                  << "' not implemented with fairness" << messaget::eom;
+  throw 0;
+}
+
+/*******************************************************************\
+
 Function: bdd_enginet::FGp
 
   Inputs: an LTL formula F G p, where p is a state predicate
@@ -984,7 +1121,12 @@ bdd_enginet::BDD bdd_enginet::FGp(const F_exprt &expr, bdd_model_checkert &mc)
 {
   PRECONDITION(is_FGp(expr));
   auto &p = to_G_expr(expr.op()).op();
-  return !mc.EG_fair(mgr.True(), {!CTL(p, mc)});
+
+  // With fairness, only the fair paths need to satisfy F G p.
+  std::vector<BDD> fairness = fairness_BDDs;
+  fairness.push_back(!CTL(p, mc));
+
+  return !mc.EG_fair(mgr.True(), fairness);
 }
 
 /*******************************************************************\

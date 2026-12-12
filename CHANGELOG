@@ -8,6 +8,8 @@
 * BDD: LTL properties of the form F G p, with a state predicate p
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* BDD: fairness assumptions G F p and always s_eventually p, with fair CTL
+  semantics: the path quantifiers range over the fair paths
 * BMC: liveness assumptions only constrain the loop of a lasso-shaped
   counterexample, which avoids false proofs with several fairness
   assumptions on non-deterministic transitions
