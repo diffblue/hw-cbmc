@@ -97,6 +97,25 @@ not a new unchecked reverse-simulation pass.
 
 ## Decisions
 
+### Investigated and discarded
+
+* **Row-wise subsumption in `cproduct`.** A prototype accumulated each
+  product row and called `subsume` before creating the next row. It kept
+  identical automata, but was slower on `chomp-mealy=3` (5.10 s versus
+  3.78 s) and `pps-arbiter-strict=4` (0.35 s versus 0.28 s), while it did
+  not improve `kr-n=4`. Sorting and subsuming every row costs more than
+  the discarded temporary choices on these inputs.
+* **Accumulator-based `nowParts`.** A fuel-bounded work-list traversal
+  produced the same automata, but did not show a stable speed benefit:
+  `kr-n=4` became 9.73 s from 9.52 s, `chomp-mealy=3` 3.63 s from 3.79 s,
+  and `pps-arbiter-strict=4` 0.30 s from 0.28 s. It is not worth the extra
+  termination and equivalence proof.
+* **A no-op gate for `ValRed`.** Disabling it changed `sejk-f=4` from
+  0.171 s to 0.130 s and `kr-n=4` from 9.56 s to 8.60 s, while the named
+  final automata stayed the same. The reduction is retained because its
+  measured state-count benefit on the random corpus is material; a simple
+  graph-size gate would discard useful cases as well.
+
 ### Retain and implement next
 
 1. **Streaming successor products.** `cproduct` currently materialises a
