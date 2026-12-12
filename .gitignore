@@ -34,4 +34,5 @@ regression/vhdl/**/modules.xml
 lean/*/.lake/
 lean/bdd_engine/lake-manifest.json
 lean/ic3/lake-manifest.json
+lean/rewrite_abort/lake-manifest.json
 lean/temporal_logic/lake-manifest.json
