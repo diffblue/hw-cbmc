@@ -1287,8 +1287,8 @@ bool ic3_solvert::ctg_down(
     }
 
     // Counterexample-to-generalization: try to block the predecessor.
-    // The budget is shared across the enclosing generalize call —
-    // unbounded CTG blocking floods the frames with weak clauses.
+    // The budget (CTG_MAX) is shared across the enclosing generalize call.
+    // Unbounded CTG blocking floods the frames with weak clauses.
     if(ctg_budget > 0 && level > 0 && !init_intersects(predecessor))
     {
       // CTG: removing the predecessor from F_level requires it to be
@@ -1346,7 +1346,7 @@ bool ic3_solvert::ctg_down(
 //   Algorithm.lean: Justified.of_steps
 cubet ic3_solvert::generalize(std::size_t level, cubet cube)
 {
-  std::size_t ctg_budget = ctg_max;
+  std::size_t ctg_budget = CTG_MAX;
 
   // Parent-lemma optimization: find a clause in frame_clauses[level]
   // that subsumes the negated cube (i.e., is a subset of the clause

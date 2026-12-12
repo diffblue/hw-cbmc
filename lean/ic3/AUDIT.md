@@ -458,7 +458,7 @@ resolved by that split.  See §8.
 
 `MIC_FAIL_MAX = 2` aborts MIC after two consecutive failed drops, the sort by
 parent lemma and activity fixes which literal is tried first, `JOIN_MAX = 3`
-bounds the joins, and `ctg_max = 3` bounds the CTG clauses per `generalize`
+bounds the joins, and `CTG_MAX = 3` bounds the CTG clauses per `generalize`
 call (`CTG_MAX = 0` before #2015). None of these can affect a verdict: in
 `Step.block` and `Step.ctg` the stored clause is arbitrary subject to
 `Justified`, so every choice these heuristics could make is admissible.
@@ -798,8 +798,7 @@ every other entry, so all completions satisfy the entry:
 
 Audited revision for this section: #2015 rebased onto
 `0b323ff5`, file `src/ic3/ic3_solver.cpp` (1629 lines) and `ic3_solver.h`
-(423 lines).  #2015 replaces `CTG_MAX = 0` by the member `ctg_max = 3`
-(`ic3_solver.h` line 377), which
+(427 lines).  #2015 sets `CTG_MAX = 3` (`ic3_solver.h` line 381), which
 makes the CTG branch of `ctg_down` live, adds EXCTG, and checks a
 counterexample to generalization relative to the frame *below* the one it
 was found in.
@@ -811,7 +810,7 @@ was found in.
 | EXCTG retry: `relative_induction(level - 1, predecessor, …)` unsat → `add_clause(level, …)` (lines 1312–1314) | `Step.ctg` with `m = level`, against the frames that contain the previous clause | MATCH |
 | `!init_intersects(predecessor)`, `!init_intersects(pred_pred)` (lines 1292, 1307), then `repair_init` in `relative_induction` | the `hinit` of `justified_of_core` | MATCH |
 | the clause `generalize` returns, stored by `block_frame` after CTG clauses (line 1575) | `Justified.of_steps`, then `Step.block` | MATCH |
-| `ctg_budget`, `ctg_max`, `level > 0`, `level > 1` | — | INCOMPLETENESS: which `Step.ctg` steps are taken |
+| `ctg_budget`, `CTG_MAX`, `level > 0`, `level > 1` | — | INCOMPLETENESS: which `Step.ctg` steps are taken |
 
 **Each CTG clause is `Justified` at the level it is stored at.**
 `ctg_down(level, cand)` runs at the level `j = level` of `generalize`, which
