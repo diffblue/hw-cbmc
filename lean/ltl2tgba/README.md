@@ -99,7 +99,8 @@ lists, by subsumption of choices that need more obligations and by
 dropping choices that contradict the obligations already multiplied) →
 breadth-first exploration
 (`Impl/Explore.lean`) → merging of parallel edges → reductions → optional
-degeneralization to one set (`Impl/Post.lean`) → reductions again →
+degeneralization to one set (`Impl/Post.lean`) → reductions again (unless
+degeneralization left the automaton unchanged) →
 optional state-based acceptance and completion (`Impl/Post.lean`) → HOA labels (`Impl/Bdd.lean` labels printed as
 disjunctions of cubes).
 
@@ -114,7 +115,8 @@ that simulates its destination (`Impl/SimPrune.lean`, up to 400 states),
 followed by removal of useless states and simulation merging, and
 finally merging of states by delayed simulation and, where a certificate
 confirms it, by fair simulation (`Impl/ValRed.lean`, up to 150 states;
-after state-based acceptance too).  Each one computes its partition,
+after state-based acceptance too; only when some pair of distinct states
+simulates each other with all marks removed).  Each one computes its partition,
 relation or component structure without proof and then runs a checker; if
 the check fails the reduction returns its input, so the proofs depend only
 on the checked properties.  `Impl/ValRed.lean` is checked by translation

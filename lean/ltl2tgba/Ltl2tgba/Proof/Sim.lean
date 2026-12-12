@@ -78,17 +78,36 @@ theorem bounded_map (A : GAut) (f : Nat → Nat → Bool) :
     · simp [Array.getD_eq_getD_getElem?, hq, hq'] at h
   · simp [Array.getD_eq_getD_getElem?, hq] at h
 
-theorem bounded_loop (A : GAut) : ∀ fuel R, Bounded A R → Bounded A (loop A fuel R)
-  | 0, _, h => h
-  | fuel + 1, R, h => by
+theorem bounded_refineStep (A : GAut) (R : Rel) (dirty : Array Bool) (h : Bounded A R) :
+    Bounded A (refineStep A R dirty) := by
+  intro q q' hr
+  unfold rel at hr
+  by_cases hq : q < A.numStates
+  · have hrow : (refineStep A R dirty).getD q #[] =
+        if dirty.getD q false then
+          (List.range A.numStates).toArray.map fun q' => rel R q q' && covered A R q q'
+        else R.getD q #[] := by
+      simp [refineStep, Array.getD_eq_getD_getElem?, hq]
+    rw [hrow] at hr
+    split at hr
+    · by_cases hq' : q' < A.numStates
+      · exact ⟨hq, hq'⟩
+      · simp [Array.getD_eq_getD_getElem?, hq'] at hr
+    · exact h q q' hr
+  · simp [refineStep, Array.getD_eq_getD_getElem?, hq] at hr
+
+theorem bounded_loop (A : GAut) :
+    ∀ fuel R dirty, Bounded A R → Bounded A (loop A fuel R dirty)
+  | 0, _, _, h => h
+  | fuel + 1, R, dirty, h => by
       unfold loop
       simp only
       split
+      · exact bounded_loop A fuel _ _ (bounded_refineStep A R dirty h)
       · exact h
-      · exact bounded_loop A fuel _ (bounded_map A _)
 
 theorem bounded_relation (A : GAut) : Bounded A (relation A) :=
-  bounded_loop A _ _ (bounded_map A _)
+  bounded_loop A _ _ _ (bounded_map A _)
 
 /-- The reflexive-transitive closure of the relation. -/
 inductive Simul (R : Rel) : Nat → Nat → Prop

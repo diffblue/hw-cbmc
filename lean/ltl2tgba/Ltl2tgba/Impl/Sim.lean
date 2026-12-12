@@ -36,23 +36,31 @@ def matching (A : GAut) (R : Rel) (e : IEdge) (q' : Nat) : Bdd :=
 def covered (A : GAut) (R : Rel) (q q' : Nat) : Bool :=
   (A.out q).all fun e => e.label.and (matching A R e q').not = .ff
 
-/-- One refinement step. -/
-def refineStep (A : GAut) (R : Rel) : Rel :=
+/-- One refinement step on the rows of the states marked in `dirty`. -/
+def refineStep (A : GAut) (R : Rel) (dirty : Array Bool) : Rel :=
   (List.range A.numStates).toArray.map fun q =>
-    (List.range A.numStates).toArray.map fun q' => rel R q q' && covered A R q q'
+    if dirty.getD q false then
+      (List.range A.numStates).toArray.map fun q' => rel R q q' && covered A R q q'
+    else R.getD q #[]
 
-/-- Refine to a fixpoint. -/
-def loop (A : GAut) : Nat → Rel → Rel
-  | 0, R => R
-  | fuel + 1, R =>
-      let R' := refineStep A R
-      if R' = R then R else loop A fuel R'
+/-- Refine to a fixpoint.  The row of a state depends only on the rows of
+its successors, so it is recomputed only when one of those changed in the
+previous round. -/
+def loop (A : GAut) : Nat → Rel → Array Bool → Rel
+  | 0, R, _ => R
+  | fuel + 1, R, dirty =>
+      let R' := refineStep A R dirty
+      let changed := (List.range A.numStates).toArray.map fun q => R'.getD q #[] != R.getD q #[]
+      if changed.any id then
+        loop A fuel R' ((List.range A.numStates).toArray.map fun q =>
+          (A.out q).any fun e => changed.getD e.dst false)
+      else R
 
 /-- The simulation relation candidate. -/
 def relation (A : GAut) : Rel :=
   let R0 : Rel := (List.range A.numStates).toArray.map fun q =>
     (List.range A.numStates).toArray.map fun q' => subMarks (A.marksOf q) (A.marksOf q')
-  loop A (A.numStates * A.numStates + 1) R0
+  loop A (A.numStates * A.numStates + 1) R0 (Array.replicate A.numStates true)
 
 /-- The checked simulation property. -/
 def simCheck (A : GAut) (R : Rel) : Bool :=

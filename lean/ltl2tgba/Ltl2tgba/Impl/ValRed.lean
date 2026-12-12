@@ -18,6 +18,12 @@ and the result.  The result is kept only when the verified checker of
 (`Proof/ValRed.lean`) relies on `checkEquiv` alone, plus the facts of
 `explore` for the shape of the automaton.
 
+Both games are played only from *candidate* pairs: distinct states that
+simulate each other when all marks are removed (`candidates`).  Duplicator
+has to answer every move in either game, so states that win against each
+other are such a pair, and an automaton without candidates is returned
+as it is.
+
 The game between `A` and `B` has nodes `(p, q, owed)`: Spoiler moves `A`
 from `p` along an edge, Duplicator answers with edges of `B` from `q`
 covering every letter of it, and `owed` lists the sets `B` still owes
@@ -33,7 +39,7 @@ The levels of the `μY` iteration are the certificate ranks.
 
 import Std.Data.HashMap
 import Ltl2tgba.Impl.Cert
-import Ltl2tgba.Impl.Post
+import Ltl2tgba.Impl.Sim
 
 namespace Ltl2tgba
 namespace ValRed
@@ -203,12 +209,24 @@ def solveIncl (A B : GAut) (delayed : Bool) : Option InclCert :=
 
 namespace ValRed
 
-/-- The simulation relation of `A` with itself: `R[p][q]` when `(p, q, [])`
-is won, i.e. `q` simulates `p`.  All false when the game is too large. -/
-def relation (A : GAut) (delayed : Bool) : Array (Array Bool) :=
+/-- The candidate pairs of `A`: distinct states that simulate each other
+in the direct simulation of `A` without its marks.  A pair of states that
+win against each other in the delayed or the fair game is among them. -/
+def candidates (A : GAut) : List (Nat × Nat) :=
+  let n := A.numStates
+  let S := Sim.relation
+    { A with edges := A.edges.map (·.map fun e => { e with marks := [] }),
+             stateMarks := A.stateMarks.map fun _ => [] }
+  (List.range n).flatMap fun p =>
+    ((List.range n).filter fun q => p != q && Sim.rel S p q && Sim.rel S q p).map fun q => (p, q)
+
+/-- The simulation relation of `A` with itself on the pairs `cands`:
+`R[p][q]` when `(p, q, [])` is won, i.e. `q` simulates `p`.  All false
+when the game is too large. -/
+def relation (A : GAut) (delayed : Bool) (cands : List (Nat × Nat)) : Array (Array Bool) :=
   let n := A.numStates
   let none' := (Array.range n).map fun _ => Array.replicate n false
-  let starts := (List.range n).flatMap fun p => (List.range n).map fun q => ((p, q, []) : Key)
+  let starts := cands.map fun (p, q) => ((p, q, []) : Key)
   match build A A delayed starts with
   | none => none'
   | some g =>
@@ -260,17 +278,19 @@ def isId (rep : Array Nat) : Bool := (List.range rep.size).all fun q => rep.getD
 def quotD (A : GAut) (rep : Array Nat) : GAut :=
   if isId rep then A else (quot A rep).getD A
 
-/-- Representatives for mutual delayed simulation. -/
-def delayedRep (A : GAut) : Array Nat := repOf A.numStates (relation A true)
+/-- Representatives for mutual delayed simulation among the pairs `cands`. -/
+def delayedRep (A : GAut) (cands : List (Nat × Nat)) : Array Nat :=
+  repOf A.numStates (relation A true cands)
 
 /-- The most merges A2 attempts. -/
 def mergeTries : Nat := 40
 
-/-- Greedy A2: walk the mutually fair-similar pairs, merging the classes
-of a pair when the merged automaton has a fair simulation into `A`. -/
-def fairRep (A : GAut) : Array Nat :=
+/-- Greedy A2: walk the mutually fair-similar pairs among `cands`, merging
+the classes of a pair when the merged automaton has a fair simulation
+into `A`. -/
+def fairRep (A : GAut) (cands : List (Nat × Nat)) : Array Nat :=
   let n := A.numStates
-  let R := relation A false
+  let R := relation A false cands
   let pairs := (List.range n).flatMap fun q =>
     ((List.range q).filter fun p => rel R p q && rel R q p).map fun p => (p, q)
   let step := fun (acc : Array Nat × Nat) (pq : Nat × Nat) =>
@@ -297,19 +317,29 @@ def accept (A B : GAut) : Bool :=
     | some C1, some C2 => checkEquiv A B C1 C2
     | _, _ => false
 
+/-- The smallest of the quotient of `B1` by `r2`, `B1` itself and `A`
+that certificates show to be equivalent to `A`. -/
+def pick (A B1 : GAut) (r2 : Array Nat) : GAut :=
+  let B := quotD B1 r2
+  if accept A B then B else if !isId r2 && accept A B1 then B1 else A
+
 end ValRed
 
 /-- The largest automaton the validated reduction is attempted on. -/
 def valRedLimit : Nat := 150
 
 /-- Merge states by delayed simulation, then by fair simulation, keeping
-the result only when certificates of equivalence check. -/
+the result only when certificates of equivalence check.  Nothing is done
+for an automaton without candidate pairs. -/
 def valRed (A : GAut) : GAut :=
   if A.numStates ≤ valRedLimit then
-    let B1 := ValRed.quotD A (ValRed.delayedRep A)
-    let r2 := ValRed.fairRep B1
-    let B := ValRed.quotD B1 r2
-    if ValRed.accept A B then B else if !ValRed.isId r2 && ValRed.accept A B1 then B1 else A
+    let c := ValRed.candidates A
+    if c.isEmpty then A
+    else
+      let r1 := ValRed.delayedRep A c
+      let B1 := ValRed.quotD A r1
+      -- an identity `r1` gives `B1 = A`, with the same candidates
+      ValRed.pick A B1 (ValRed.fairRep B1 (if ValRed.isId r1 then c else ValRed.candidates B1))
   else A
 
 end Ltl2tgba

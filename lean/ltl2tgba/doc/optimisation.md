@@ -97,6 +97,47 @@ not a new unchecked reverse-simulation pass.
 
 ## Decisions
 
+### Implemented
+
+Three changes to when and how the reductions run. None changes what a
+reduction may produce, and each result is still checked as before.
+
+* **Reductions not repeated.** The reductions are one function, `reduce`
+  (`Impl/Pipeline.lean`, lemma `reduce_spec`). They run again after the
+  Büchi stage only when that stage changed the automaton. Without `-b` or
+  `-B`, and for an automaton with exactly one acceptance set, the second
+  pass used to repeat the first on its own result.
+* **Candidate pairs for `ValRed`.** The delayed and the fair game are
+  played only from pairs of distinct states that simulate each other when
+  all marks are removed, and `valRed` returns its input when there are
+  none. Duplicator must answer every move in both games, so every pair the
+  games can find is a candidate. Unlike the graph-size gate discarded
+  below, this loses no merge.
+* **Row-wise refinement in `Sim.relation`.** The row of a state is
+  recomputed only when the row of one of its successors changed in the
+  previous round. This matters where the refinement needs many rounds
+  (`sejk-f=6,8`: 9.1 s to 2.9 s) and not on random formulas.
+
+Measured on macOS against Spot 2.12.1, before and after the three changes.
+The random formulas are translated by one process reading a file. The
+`genltl` set is every family at parameters 1 to 8 with a 30-second limit
+(450 distinct formulas).
+
+| measurement | mode | before | after | Spot |
+|---|---|---:|---:|---:|
+| 1000 random LTL, time | TGBA | 0.69 s | 0.34 s | 0.34 s |
+| 1000 random LTL, time | `-B -C` | 1.14 s | 0.73 s | 0.38 s |
+| 1000 random PSL, time | TGBA | 0.38 s | 0.23 s | 0.20 s |
+| 1000 random PSL, time | `-B -C` | 0.68 s | 0.51 s | 0.22 s |
+| `genltl`, failures where Spot succeeds | TGBA | 14 | 5 | |
+| `genltl`, failures where Spot succeeds | `-B -C` | 16 | 9 | |
+
+The automata are identical on every `genltl` formula that both versions
+translate. On the random sets at most one automaton per mode has one state
+more, where the second pass had found one more merge. The remaining cost
+of `ValRed` is building its game, which it does once for the delayed and
+once for the fair game.
+
 ### Investigated and discarded
 
 * **Row-wise subsumption in `cproduct`.** A prototype accumulated each

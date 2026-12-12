@@ -69,6 +69,23 @@ theorem accept_spec (A B : GAut) (h : accept A B = true) : ∀ w, B.Accepts w �
     exact fun w => (checkEquiv_sound A B C1 C2 h w).symm
   · cases h
 
+/-- `pick` keeps the language and the shape facts. -/
+theorem pick_spec (A B1 : GAut) (r2 : Array Nat) (hwf : A.WF)
+    (h1 : B1.WF ∧ B1.numSets = A.numSets ∧ B1.stateBased = A.stateBased) :
+    (∀ w, (pick A B1 r2).Accepts w ↔ A.Accepts w) ∧ (pick A B1 r2).WF ∧
+      (pick A B1 r2).numSets = A.numSets ∧ (pick A B1 r2).stateBased = A.stateBased := by
+  have h2 := quotD_spec B1 r2 h1.1
+  unfold pick
+  simp only
+  split
+  · rename_i ha
+    exact ⟨accept_spec A _ ha, h2.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
+  · split
+    · rename_i _ ha
+      simp only [Bool.and_eq_true] at ha
+      exact ⟨accept_spec A _ ha.2, h1⟩
+    · exact ⟨fun _ => Iff.rfl, hwf, rfl, rfl⟩
+
 end ValRed
 
 /-- The validated reduction keeps the language, well-formedness, the
@@ -78,17 +95,10 @@ theorem valRed_spec (A : GAut) (hwf : A.WF) :
       (valRed A).numSets = A.numSets ∧ (valRed A).stateBased = A.stateBased := by
   unfold valRed
   split
-  · have h1 := ValRed.quotD_spec A (ValRed.delayedRep A) hwf
-    have h2 := ValRed.quotD_spec _ (ValRed.fairRep (ValRed.quotD A (ValRed.delayedRep A))) h1.1
-    simp only
+  · simp only
     split
-    · rename_i ha
-      exact ⟨ValRed.accept_spec A _ ha, h2.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
-    · split
-      · rename_i _ ha
-        simp only [Bool.and_eq_true] at ha
-        exact ⟨ValRed.accept_spec A _ ha.2, h1⟩
-      · exact ⟨fun _ => Iff.rfl, hwf, rfl, rfl⟩
+    · exact ⟨fun _ => Iff.rfl, hwf, rfl, rfl⟩
+    · exact ValRed.pick_spec A _ _ hwf (ValRed.quotD_spec A _ hwf)
   · exact ⟨fun _ => Iff.rfl, hwf, rfl, rfl⟩
 
 end Ltl2tgba
