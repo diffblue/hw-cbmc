@@ -9,6 +9,7 @@ directory per proof:
 | [`bdd_engine`](bdd_engine) | the BDD engine: `src/ebmc/bdd_engine.cpp`, `src/ebmc/bdd_model_checker.cpp` |
 | [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
 | [`ic3`](ic3) | the IC3 engine (`--ic3`): `src/ic3/ic3_solver.cpp` |
+| [`rewrite_abort`](rewrite_abort) | the abort rewrite (`disable iff`, `accept_on`, `reject_on`): `src/temporal-logic/rewrite_abort.cpp` |
 | [`temporal_logic`](temporal_logic) | the negation rewrites: `src/temporal-logic/nnf.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
