@@ -1,0 +1,12 @@
+CORE
+smv_ltlspec_FG2.smv
+--bdd
+^\[spec1\] F G !\(x & !y\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The condition x & !y depends on the input x.  The fair-cycle check must
+take x from the transitions of the path, not from the states, which do
+not determine the input of the transition that leaves them.
