@@ -287,6 +287,7 @@ property_checker_resultt bmc(
   message.status() << "Properties" << messaget::eom;
 
   bool requires_lasso_constraints = false;
+  bool assumption_uses_lasso = false;
 
   for(auto &property : properties.properties)
   {
@@ -307,7 +308,11 @@ property_checker_resultt bmc(
       no_timeframes);
 
     if(uses_lasso_symbol(obligations))
+    {
       requires_lasso_constraints = true;
+      if(property.is_assumed())
+        assumption_uses_lasso = true;
+    }
 
     property.timeframe_handles = handles(obligations, solver);
 
@@ -321,7 +326,11 @@ property_checker_resultt bmc(
   {
     message.status() << "Adding lasso constraints" << messaget::eom;
     lasso_constraints(
-      solver, no_timeframes, ns, transition_system.main_symbol->name);
+      solver,
+      no_timeframes,
+      ns,
+      transition_system.main_symbol->name,
+      assumption_uses_lasso);
   }
 
   if(convert_only)
@@ -579,6 +588,7 @@ property_checker_resultt bmc_incremental(
   std::chrono::duration<double> solver_time{0};
 
   bool requires_lasso_constraints = false;
+  bool assumption_uses_lasso = false;
   std::size_t unwound_timeframes = 0;
   std::size_t lasso_timeframes = 0;
 
@@ -634,7 +644,11 @@ property_checker_resultt bmc_incremental(
         no_timeframes);
 
       if(uses_lasso_symbol(obligations))
+      {
         requires_lasso_constraints = true;
+        if(property.is_assumed())
+          assumption_uses_lasso = true;
+      }
 
       property.timeframe_handles = handles(obligations, solver);
 
@@ -656,7 +670,8 @@ property_checker_resultt bmc_incremental(
         no_timeframes,
         no_timeframes,
         ns,
-        transition_system.main_symbol->name);
+        transition_system.main_symbol->name,
+        assumption_uses_lasso);
       lasso_timeframes = no_timeframes;
     }
 

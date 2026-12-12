@@ -1,0 +1,14 @@
+MODULE main
+
+VAR s : {a, b, c};
+
+ASSIGN
+  init(s) := a;
+  next(s) := case s = a : {b, c}; TRUE : a; esac;
+
+-- The only fair loops visit both b and c, and hence a twice.
+FAIRNESS s = b
+FAIRNESS s = c
+
+-- There is a fair path, (a b a c)^omega
+LTLSPEC F FALSE

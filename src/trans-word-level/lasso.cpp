@@ -65,7 +65,8 @@ Function: lasso_symbol
 
 symbol_exprt lasso_symbol(const mp_integer &k, const mp_integer &i)
 {
-  // True when states i and k are equal.
+  // Selects the loop from state i back to state k; see
+  // lasso_constraints.
   // We require k<i to avoid the symmetric constraints.
   PRECONDITION(k < i);
   irep_idt lasso_identifier =
@@ -89,10 +90,17 @@ void lasso_constraints(
   decision_proceduret &solver,
   const mp_integer &no_timeframes,
   const namespacet &ns,
-  const irep_idt &module_identifier)
+  const irep_idt &module_identifier,
+  bool loop_choice)
 {
   lasso_constraints(
-    solver, 0, no_timeframes, no_timeframes, ns, module_identifier);
+    solver,
+    0,
+    no_timeframes,
+    no_timeframes,
+    ns,
+    module_identifier,
+    loop_choice);
 }
 
 /*******************************************************************\
@@ -113,7 +121,8 @@ void lasso_constraints(
   const mp_integer &to_timeframe,
   const mp_integer &no_timeframes,
   const namespacet &ns,
-  const irep_idt &module_identifier)
+  const irep_idt &module_identifier,
+  bool loop_choice)
 {
   PRECONDITION(from_timeframe >= 0);
   PRECONDITION(from_timeframe <= to_timeframe);
@@ -154,7 +163,21 @@ void lasso_constraints(
       // Is there a loop back from time frame i back to time frame k?
       auto lasso_symbol = ::lasso_symbol(k, i);
       auto equal = states_equal(k, i, variables_to_compare);
-      solver.set_to_true(equal_exprt(lasso_symbol, equal));
+
+      // With loop choice, the lasso symbol selects the loop, and
+      // implies that the states match, but matching states do not
+      // imply the lasso symbol.  Assumptions on the lasso, e.g., G F p,
+      // must only constrain the loop of the counterexample.  When the
+      // transition relation is not a function of the state and the
+      // inputs, a trace can return to a state and then leave it on a
+      // different transition, and the shorter loop between the two
+      // visits need not satisfy the assumption.
+      // Without loop choice, the equivalence makes the solver report
+      // the earliest loop, i.e., a short counterexample.
+      if(loop_choice)
+        solver.set_to_true(implies_exprt(lasso_symbol, equal));
+      else
+        solver.set_to_true(equal_exprt(lasso_symbol, equal));
     }
   }
 }
