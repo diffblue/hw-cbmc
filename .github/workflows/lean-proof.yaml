@@ -48,6 +48,7 @@ jobs:
         lean/smv_frontend
         lean/ltl2tgba
         lean/ranking_function
+        lean/rewrite_abort
         lean/temporal_logic
     steps:
       - uses: actions/checkout@v7
