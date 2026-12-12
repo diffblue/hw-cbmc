@@ -12,6 +12,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <solvers/bdd/miniBDD/miniBDD.h>
 
 #include <functional>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 
