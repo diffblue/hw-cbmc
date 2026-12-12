@@ -115,6 +115,25 @@ not a new unchecked reverse-simulation pass.
   final automata stayed the same. The reduction is retained because its
   measured state-count benefit on the random corpus is material; a simple
   graph-size gate would discard useful cases as well.
+* **Dropping a fulfilled until from a tableau state.** `g` implies
+  `a U g` and `F g`, and a choice of `g` is already the fulfilling branch
+  of `expand (a U g)`, so the until can be dropped inside the choice
+  argument of the tableau proof. An until has no now-parts but itself, so
+  deleting it does not uncover another obligation. The rule was implemented
+  both when `g` itself is kept and when `g` is a now-part of a kept
+  obligation, and measured against `75b547488` with a 30 s timeout. The
+  corpora were `randltl --seed 1` with tree size 15..25 over `a b c d`
+  (1000 LTL formulas, and 1000 PSL formulas with `--psl`) and every
+  `genltl` family of Spot 2.12.1 at parameter 1..8 (464 formulas; that
+  Spot has no `tv-nim-mealy`). On every formula both translators finished,
+  the states and the edges were identical: 1000/1000 LTL for TGBA and for
+  `-B -C`, 967/967 PSL for both modes (the other 33 are rejected by both),
+  and 438 TGBA and 430 `-B -C` genltl formulas. Two genltl formulas that
+  finish without the rule hit the timeout with it. One of them, 154 states
+  in 1.45 s without the rule, had not finished after 180 s. The cost is the
+  walk over `nowParts`, with fuel equal to the formula size, on every pair
+  of obligations. The later reductions already remove whatever this would
+  have removed.
 
 ### Retain and implement next
 
