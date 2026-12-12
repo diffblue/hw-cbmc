@@ -164,7 +164,11 @@ private:
   literalt prop_current;
 
   // Max CTG (counterexample-to-generalization) attempts per generalize call.
-  std::size_t ctg_max = 3;
+  // Measured on a 49-benchmark sample of HWMCC08 (60 s CPU limit): total CPU
+  // time on the 45 benchmarks solved with every setting was 105 s for 0, 105 s
+  // for 1, 81 s for 3 and 98 s for 5. A budget of 1 disables EXCTG, which
+  // needs at least 2.
+  static constexpr std::size_t CTG_MAX = 3;
   // Max join steps (intersection with predecessor) before giving up
   static constexpr std::size_t JOIN_MAX = 3;
   // Max consecutive MIC literal-drop failures before early termination
