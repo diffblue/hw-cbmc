@@ -1,0 +1,10 @@
+CORE
+fairness_temporal1.smv
+
+^file .* line 5: CTL operator not permitted here$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Fairness constraints with temporal operators are not supported.

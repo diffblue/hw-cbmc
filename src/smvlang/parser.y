@@ -462,6 +462,8 @@ invar_constraint:
 fairness_constraint:
              FAIRNESS_Token formula semi_opt { PARSER.module->add_fairness(stack_expr($2), stack_expr($1).source_location()); }
            | FAIRNESS_Token
+           | JUSTICE_Token formula semi_opt { PARSER.module->add_fairness(stack_expr($2), stack_expr($1).source_location()); }
+           | JUSTICE_Token
            ;
 
 ctl_specification:
