@@ -24,6 +24,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "hoa.h"
 #include "ltl_sva_to_string.h"
+#include "rewrite_abort.h"
 
 #include <sstream>
 
@@ -130,8 +131,12 @@ ltl_to_buechi(const exprt &property, message_handlert &message_handler)
 
   try
   {
+    // Spot has no abort operator -- eliminate accept_on and reject_on,
+    // and hence "disable iff", first.
+    auto without_abort = rewrite_abort(property);
+
     // Turn the skeleton of the property into a string
-    auto string = ltl_sva_to_string(property);
+    auto string = ltl_sva_to_string(without_abort);
 
     // Run Spot's ltl2tgba
     std::ostringstream hoa_stream;
@@ -276,6 +281,11 @@ ltl_to_buechi(const exprt &property, message_handlert &message_handler)
       std::move(liveness_signal)};
   }
   catch(ltl_sva_to_string_unsupportedt error)
+  {
+    // re-throw
+    throw ltl_to_buechi_unsupportedt{error.expr};
+  }
+  catch(rewrite_abort_unsupportedt error)
   {
     // re-throw
     throw ltl_to_buechi_unsupportedt{error.expr};

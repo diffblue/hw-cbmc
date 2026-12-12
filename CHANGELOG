@@ -12,6 +12,8 @@
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
 * Buechi: liveness-only automata no longer get a redundant safety condition
+* Buechi: disable iff, accept_on and reject_on are supported when the operand
+  of the abort is built from the property operators
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
   where they are relatively inductive
