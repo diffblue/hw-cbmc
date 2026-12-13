@@ -15,15 +15,21 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "ic3_engine.h"
 
+#include <util/ui_message.h>
+
 #include <ebmc/ebmc_error.h>
 #include <ebmc/liveness_to_safety.h>
 #include <ebmc/netlist.h>
 #include <ebmc/report_results.h>
+#include <solvers/sat/satcheck.h>
 #include <temporal-logic/ctl.h>
 #include <temporal-logic/ltl.h>
 #include <temporal-logic/temporal_logic.h>
 #include <trans-netlist/aig_prop.h>
+#include <trans-netlist/bmc_map.h>
 #include <trans-netlist/instantiate_netlist.h>
+#include <trans-netlist/trans_trace_netlist.h>
+#include <trans-netlist/unwind_netlist.h>
 #include <verilog/sva_expr.h>
 
 #include "ic3_solver.h"
@@ -56,9 +62,94 @@ static literalt build_property_literal(
     message_handler);
 }
 
-static ic3_resultt check_property(
+/// Is a trace going to be shown? These are the options that
+/// report_results() outputs a trace for.
+static bool
+trace_requested(const cmdlinet &cmdline, message_handlert &message_handler)
+{
+  if(
+    cmdline.isset("trace") || cmdline.isset("numbered-trace") ||
+    cmdline.isset("waveform") || cmdline.isset("vcd") ||
+    cmdline.isset("json-result"))
+  {
+    return true;
+  }
+
+  auto ui_message_handler =
+    dynamic_cast<ui_message_handlert *>(&message_handler);
+
+  return ui_message_handler != nullptr &&
+         ui_message_handler->get_ui() == ui_message_handlert::uit::XML_UI;
+}
+
+// Lean model, in lean/ic3/IC3:
+//   Unwinding.lean: Unwinding, ExactQuery
+// Lean theorems:
+//   Unwinding.lean: exactQuery_of_run, exactQuery_of_bad_initial_state,
+//     counterexample_of_exactQuery
+/// Computes a trace for a refuted property. The IC3 solver reports the
+/// number of states of its counterexample, but not the states and the
+/// inputs: its proof obligations are cubes. The trace is obtained from a
+/// SAT query on the netlist unwound for that number of timeframes, in
+/// which the property fails in the last one.
+///
+/// The unwinding asserts the initial-state constraint in the first
+/// timeframe, and the invariant constraints, which include the assumptions,
+/// and the transition constraints in every timeframe. This is what the IC3
+/// solver requires of the states of its counterexample, the last one
+/// included, so the query is satisfiable, unless the initial-state
+/// constraint restricts the inputs, which --reset does.
+/// \return the trace, or nothing if the query is unsatisfiable, which
+///   means that the solver's counterexample is spurious
+static std::optional<trans_tracet> compute_counterexample(
+  const netlistt &prop_netlist,
+  literalt prop_lit,
+  std::size_t number_of_states,
+  const namespacet &ns,
+  message_handlert &message_handler)
+{
+  PRECONDITION(number_of_states >= 1);
+
+  messaget message{message_handler};
+  message.status() << "Computing counterexample with " << number_of_states
+                   << " state(s)" << messaget::eom;
+
+  satcheckt solver{message_handler};
+  const bmc_mapt bmc_map{prop_netlist, number_of_states, solver};
+
+  ::unwind(prop_netlist, bmc_map, message, solver);
+
+  // the property literal in each timeframe
+  bvt prop_bv;
+  prop_bv.reserve(number_of_states);
+  for(std::size_t t = 0; t < number_of_states; t++)
+    prop_bv.push_back(bmc_map.translate(t, prop_lit));
+
+  // the property fails in the last timeframe
+  solver.l_set_to(prop_bv.back(), false);
+
+  if(solver.prop_solve() != propt::resultt::P_SATISFIABLE)
+    return {};
+
+  return compute_trans_trace(prop_bv, bmc_map, solver, ns);
+}
+
+/// The result of the IC3 solver for one property, with a trace if the
+/// property is refuted and \p with_trace is set.
+struct ic3_property_resultt
+{
+  ic3_resultt result;
+  std::optional<trans_tracet> trace;
+};
+
+// Lean model, in lean/ic3/IC3:
+//   Unwinding.lean: ExactQuery
+// Lean theorems:
+//   Unwinding.lean: exactQuery_of_run
+static ic3_property_resultt check_property(
   const netlistt &netlist,
   const ebmc_propertiest::propertyt &property,
+  bool with_trace,
   const namespacet &ns,
   message_handlert &message_handler)
 {
@@ -69,7 +160,21 @@ static ic3_resultt check_property(
     prop_netlist, property.normalized_expr, ns, message_handler);
 
   ic3_solvert solver{prop_netlist, prop_lit, message_handler};
-  return solver.solve();
+  auto result = solver.solve();
+
+  std::optional<trans_tracet> trace;
+
+  if(result.outcome == ic3_resultt::outcomet::REFUTED && with_trace)
+  {
+    trace = compute_counterexample(
+      prop_netlist,
+      prop_lit,
+      result.counterexample_length,
+      ns,
+      message_handler);
+  }
+
+  return {result, std::move(trace)};
 }
 
 static void apply_result(
@@ -156,6 +261,10 @@ property_checker_resultt ic3_engine(
     }
   }
 
+  // A trace costs a SAT query over as many timeframes as the counterexample
+  // has states, so it is only computed when it is going to be shown.
+  const bool with_trace = trace_requested(cmdline, message_handler);
+
   for(auto &property : properties.properties)
   {
     if(property.is_disabled() || !property.is_unknown())
@@ -170,8 +279,21 @@ property_checker_resultt ic3_engine(
     message.status() << "Checking " << property.name << " with IC3 engine"
                      << messaget::eom;
 
-    auto result = check_property(netlist, property, ns, message_handler);
+    auto [result, trace] =
+      check_property(netlist, property, with_trace, ns, message_handler);
+
+    if(
+      result.outcome == ic3_resultt::outcomet::REFUTED && with_trace &&
+      !trace.has_value())
+    {
+      // The solver's counterexample does not exist. Do not report a
+      // verdict that cannot be backed by a trace.
+      property.failure("IC3 counterexample cannot be reproduced");
+      continue;
+    }
+
     apply_result(property, result.outcome);
+    property.witness_trace = std::move(trace);
   }
 
   return property_checker_resultt{properties};

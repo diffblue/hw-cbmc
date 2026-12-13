@@ -112,6 +112,8 @@
   operator, e.g., i += 2, or a postfix increment or decrement
 * SystemVerilog: do-while statements
 * build: added missing build dependency for the new and old IC3 solvers
+* IC3: counterexample traces, with --trace, --numbered-trace, --waveform,
+  --vcd and --json-result
 
 # EBMC 6.3
 

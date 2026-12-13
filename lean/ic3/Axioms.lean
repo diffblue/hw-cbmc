@@ -106,6 +106,16 @@ import IC3
 #print axioms IC3.Domain.det_is_not_necessary
 #print axioms IC3.Domain.closed_is_needed
 
+-- The counterexample trace of ic3_engine.cpp: the trace query is satisfiable
+-- for the length that the solver reports, and an answer is a
+-- counterexample.
+#print axioms IC3.unwinding_of_trace
+#print axioms IC3.exactQuery_of_counterexample
+#print axioms IC3.exactQuery_of_run
+#print axioms IC3.exactQuery_of_bad_initial_state
+#print axioms IC3.counterexample_of_exactQuery
+#print axioms IC3.reset_trace_shape
+
 -- The anti-vacuity obligations: both verdicts are reached by real runs, and
 -- two hypotheses are shown to be indispensable.
 #print axioms IC3.Sanity.latch_safe_via_run
