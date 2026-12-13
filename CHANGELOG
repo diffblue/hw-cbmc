@@ -25,6 +25,8 @@
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
   where they are relatively inductive
+* IC3: counterexample traces, with --trace, --numbered-trace, --waveform,
+  --vcd and --json-result
 
 # EBMC 6.3
 
