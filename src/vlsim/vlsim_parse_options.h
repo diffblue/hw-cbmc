@@ -24,7 +24,7 @@ public:
     : parse_options_baset(
         "(version)"
         "(show-parse)(preprocess)"
-        "(top):"
+        "(top):(parameter):"
         "(systemverilog)"
         "(warn-implicit-nets)"
         "(max-steps):"

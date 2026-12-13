@@ -1,0 +1,7 @@
+CORE
+parameter_option4.sv
+
+^EXIT=0$
+^SIGNAL=0$
+--
+assertion violation
