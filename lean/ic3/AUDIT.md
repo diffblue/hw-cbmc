@@ -698,7 +698,7 @@ audit obligation is that every variable of every such clause is `Det`:
 
 | clause | why its variables are determined |
 |---|---|
-| a frame clause, also one that was subsumed later | latches; `add_lemma_to_solver` is the only way a frame clause enters a solver (three call sites), and `perm` is never cleared |
+| a frame clause, also one that was subsumed later | latches; `add_lemma_to_solver` is the only way a frame clause enters a solver (three call sites; four since #2018, see §8), and `perm` is never cleared |
 | `¬cube ∨ ¬act` | the cube's latches (`cone_add(l)`), and `act`, an assumption |
 | the unit `constraint_lit` | `perm_base` |
 | the initial-state units, frame 0 | `perm_init`, or assigned by the units themselves |
@@ -800,17 +800,27 @@ Audited revision for this section: the commit that adds it, file
 if(trivially_unsat || !solve_query(i, cube, {}, assumptions))
 {
   std::size_t push_to = i + 1;
+  std::size_t added_up_to = i;
   while(push_to + 1 < frame_clauses.size())
   {
     if(!trivially_unsat)
     {
       get_solver(push_to);
+      add_lemma_to_solver(push_to, fc.clause);
+      added_up_to = push_to;
       if(solve_query(push_to, cube, {}, assumptions))
         break;
     }
     push_to++;
   }
-  ...
+  ... // erase fc from frame_clauses[i]
+  for(std::size_t j = added_up_to + 1;
+      j <= push_to && j < frame_solvers.size();
+      j++)
+  {
+    if(frame_solvers[j])
+      add_lemma_to_solver(j, fc.clause);
+  }
   frame_clauses[push_to].push_back(fc);
   lemma_log.emplace_back(push_to, fc.clause);
 }
@@ -819,12 +829,12 @@ if(trivially_unsat || !solve_query(i, cube, {}, assumptions))
 | C++ | Lean | Class |
 |---|---|---|
 | the push query at level `i` (line 1449) | `Step.propagate_query_base` | MATCH |
-| the eager-push loop (lines 1454 to 1464) | `Step.propagate`, `hin : i ≤ n`, `hquery` at `n = push_to - 1` | MATCH |
+| the eager-push loop (lines 1458 to 1472) | `Step.propagate`, `hin : i ≤ n`, `hquery` at `n = push_to - 1` | MATCH |
 | `trivially_unsat`: no query, the clause goes to the top frame | `hquery` from the constant next-state literal | MATCH |
-| the erase at level `i`, the append at level `push_to` (lines 1466 to 1473) | `Step.propagate`'s `hmem` | MATCH |
-| `lemma_log.emplace_back(push_to, fc.clause)` (line 1474) | `Frames.AddsOnly.of_push`, `Step.addsOnly` | MATCH |
+| the erase at level `i`, the append at level `push_to` (lines 1474 to 1486) | `Step.propagate`'s `hmem` | MATCH |
+| `lemma_log.emplace_back(push_to, fc.clause)` (line 1487) | `Frames.AddsOnly.of_push`, `Step.addsOnly` | MATCH |
 | the clauses of the delta sorted by size (line 1415) | `Step.propagate` takes any clause of the delta | SOUND-OPT: order only |
-| the solvers of the levels `i + 1` to `push_to - 1` are not given the clause | — | INCOMPLETENESS, open, see below |
+| the clause added to the solvers of the levels `i + 1` to `push_to` (lines 1466 and 1479 to 1485) | `Frames.F`, i.e., the solver of level `j` holds the clauses of `F_j` | MATCH + audit obligation, see below |
 
 `Step.propagate` now moves the clause from level `i` to level `n + 1` for
 any `n ≥ i`, given
@@ -842,12 +852,14 @@ frame and its query is never asked.
 
 What the C++ has in hand: at `n = i` the solver of level `i` holds the
 clause, as the delta of `F_i` does, and the query is `F_i ∧ T ∧ cube'`.
-At `n > i` the solver of level `n` is built from the clauses of the levels
-`≥ n` (`get_solver`), which does not include the clause, still in
-`frame_clauses[i]`, and the query is `F_n ∧ T ∧ cube'`.  That is stronger
-than `hquery`, which also assumes `cl s`, so both are instances.  All of
-the loop's queries go through `solve_query`, so `prepare_query` makes the
-cones of the assumptions decision variables (§7.3).  No query of the loop
+At `n > i`, `get_solver(push_to)` returns the solver of level `n`, built
+from the clauses of the levels `≥ n` if it is new or recycled, which do
+not include the clause, still in `frame_clauses[i]`; then
+`add_lemma_to_solver` adds it, and the query is
+`F_n ∧ ¬cube ∧ T ∧ cube'`.  That is `hquery`, no more.  All of the loop's
+queries go through `solve_query`, so `prepare_query` makes the cones of
+the assumptions decision variables, and `add_lemma_to_solver` makes the
+latches of the clause permanent ones (§7.3).  No query of the loop
 consults the pool or adds an entry to it.
 
 `hmem` describes the new clause sets exactly, as before: the clause leaves
@@ -860,20 +872,28 @@ subsumes and deletes the ones it subsumes at levels `≤ level`.
 entry of `Step.addsOnly` for the step; the intermediate levels need no
 entry, since the clause is never stored there.
 
-**Open: the solvers of the intermediate levels.**  The solver of a level
-`j` with `i < j < push_to` that exists already does not receive the clause,
-although the clause is in `F_j` now; only the solver of `push_to` does
-(line 1472).  Such a solver is weaker than `frame_clauses` says.  That
-cannot make a verdict wrong: an unsat answer of a weaker solver holds for
-`F_j`, and a cube that `block_frame` pushes need not lie in its frame
-(§2.4).  But it breaks two things that the model does not see:
+**The solvers of the intermediate levels.**  After the step the clause is
+in `F_j` for every `j ≤ push_to`, so every solver of such a level that
+exists must hold it.  The solvers of the levels `≤ i` have it already.
+The loop adds it to the solvers of the levels `i + 1` to `added_up_to`,
+before it queries them, and the loop after the erase to the solvers that
+exist for the levels above `added_up_to` up to `push_to`: the top frame
+when the loop runs to it, and all levels when `trivially_unsat` skips the
+queries.  No solver is given the clause twice.  This is not needed for
+the verdicts: an unsat answer of a solver that lacks a clause of its frame
+holds for the frame, and a cube that `block_frame` pushes need not lie in
+its frame (§2.4).  Without it, which was the first version of #2018:
 
-* a predecessor that the solver returns can be one that the frame clauses
-  block already; `block_frame` drops it (`is_blocked`), asks the same
-  solver again and gets the same predecessor, so the inner loop of
+* a predecessor that such a solver returns can be one that the frame
+  clauses block already; `block_frame` drops it (`is_blocked`), asks the
+  same solver again and gets the same predecessor, so the inner loop of
   `block_frame` need not terminate (`regression/ebmc/ic3/eager_push1`);
-* `pool_insert(S, j)` records a model of that solver as valid from level
-  `j` and after the log entry `(push_to, cl)`, so `Stored.InFrames`, which
-  `query_sat_of_hit` needs, can fail for it (§7.2, "An entry is valid from
-  the level of its query"); a stale hit costs a push or a literal, not a
-  verdict.
+* `pool_insert(S, j)` would record a model of that solver as valid from
+  level `j` and after the log entry `(push_to, cl)`, so `Stored.InFrames`,
+  which `query_sat_of_hit` needs, could fail for it (§7.2, "An entry is
+  valid from the level of its query").
+
+That every solver holds the clauses of its frame is an audit obligation,
+not a theorem: the model has no solvers, and `Frames.F` is what each
+solver is taken to decide.  Its termination consequence is part of the
+open half of termination (§5.3).

@@ -192,11 +192,11 @@ inductive Step (ts : TS S) : Config S → Config S → Prop
   top frame; so `n = push_to - 1`, and `n = i` is the loop stopping at once.
   Only the last unsat query is needed: it is relative induction against
   `F_n`, which is what the moved clause has to satisfy at level `n + 1`, and
-  every lower frame is contained in `F_n`.  `hquery` may assume `cl s`,
-  since the moved clause is part of `F_n` once it is stored at `n + 1`.  At
-  `n = i` the solver has the clause already, as its delta holds it; a solver
-  above level `i` is not given the clause, and its query
-  `F_n ∧ T ∧ cube'` without it establishes more than `hquery` asks for.
+  every lower frame is contained in `F_n`.  `hquery` assumes `cl s`, since
+  the moved clause is part of `F_n` once it is stored at `n + 1`: at `n = i`
+  the solver has the clause already, as its delta holds it, and above `i`
+  the loop gives it to the solver, `add_lemma_to_solver(push_to, …)`,
+  before it is queried.
 
   Here the new clause sets are described exactly, since no subsumption is
   involved: the clause leaves level `i`, and arrives at level `n + 1`.

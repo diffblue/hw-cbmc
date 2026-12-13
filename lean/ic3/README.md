@@ -45,10 +45,12 @@ The line-cited audit is in [`AUDIT.md`](AUDIT.md); §7 is about these four.
 §8: a clause that can be pushed from `F_i` is pushed on to the first level
 whose push query is satisfiable, or to the top frame.  `Step.propagate`
 takes that level as `n + 1`, with the unsat query at level `n ≥ i` as its
-hypothesis; the step of one level is `n = i`.  The frames of the solvers
-between `i + 1` and the final level are not given the clause, so they are
-weaker than `frame_clauses` says; that cannot make a verdict wrong, but
-see the open item in `AUDIT.md` §8.
+hypothesis; the step of one level is `n = i`.  The clause is added to the
+solver of each level of the loop before that solver is queried, which is
+what lets `hquery` assume it, and to the solvers of the remaining levels up
+to the final one.  That every solver holds the clauses of its frame is
+needed for termination, not for the verdicts, and is an audit obligation
+(`AUDIT.md` §8).
 
 ```bash
 cd lean/ic3 && lake build

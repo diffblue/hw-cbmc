@@ -1449,14 +1449,22 @@ bool ic3_solvert::propagate()
       if(trivially_unsat || !solve_query(i, cube, {}, assumptions))
       {
         // Holds at F_{i+1}. Push as far forward as possible: the clause
-        // holds at F_{push_to + 1} when F_push_to ∧ T ∧ cube' is
-        // unsatisfiable.
+        // holds at F_{push_to + 1} when F_push_to ∧ ¬cube ∧ T ∧ cube' is
+        // unsatisfiable. The clause holds at F_push_to, so the solver of
+        // that frame must contain it: otherwise the solver keeps returning
+        // predecessors that the frame clauses block already. Adding it
+        // before the query also makes the query a relative-induction
+        // check.
         std::size_t push_to = i + 1;
+        // The solvers of the levels up to added_up_to have the clause.
+        std::size_t added_up_to = i;
         while(push_to + 1 < frame_clauses.size())
         {
           if(!trivially_unsat)
           {
             get_solver(push_to);
+            add_lemma_to_solver(push_to, fc.clause);
+            added_up_to = push_to;
             if(solve_query(push_to, cube, {}, assumptions))
               break;
           }
@@ -1468,8 +1476,13 @@ bool ic3_solvert::propagate()
         if(it != cls.end())
           cls.erase(it);
 
-        if(push_to < frame_solvers.size() && frame_solvers[push_to])
-          add_lemma_to_solver(push_to, fc.clause);
+        for(std::size_t j = added_up_to + 1;
+            j <= push_to && j < frame_solvers.size();
+            j++)
+        {
+          if(frame_solvers[j])
+            add_lemma_to_solver(j, fc.clause);
+        }
         frame_clauses[push_to].push_back(fc);
         lemma_log.emplace_back(push_to, fc.clause);
       }
