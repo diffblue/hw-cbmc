@@ -1,0 +1,16 @@
+KNOWNBUG
+no_counterexample1.smv
+--bdd
+^\[spec1\] AG x & AG y: REFUTED$
+^Counterexample with 2 states:$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Only a top-level AG p gets a counterexample: check_AGp calls
+compute_counterexample.  check_CTL and check_FGp_conjunction report
+REFUTED through check_states, which computes no trace.  Here the
+conjunction of two AG p is refuted without a counterexample, although
+AG x alone has one.  The same holds for every other refuted CTL
+property, e.g. !EF !x, and for refuted F G p.
