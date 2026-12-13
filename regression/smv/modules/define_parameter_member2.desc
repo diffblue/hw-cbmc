@@ -1,0 +1,7 @@
+CORE
+define_parameter_member2.smv
+--bound 3
+^\[spec1\] AG !c1\.out: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
