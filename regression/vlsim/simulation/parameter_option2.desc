@@ -1,0 +1,7 @@
+CORE
+parameter_option1.sv
+--parameter N=7
+^EXIT=0$
+^SIGNAL=0$
+--
+assertion violation

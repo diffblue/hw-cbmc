@@ -24,7 +24,7 @@ public:
     : parse_options_baset(
         "(version)"
         "(show-parse)(show-modules)(preprocess)E"
-        "(top):"
+        "(top):(parameter):"
         "(systemverilog)"
         "(1800-2023)(1800-2017)(1800-2012)(1800-2009)(1800-2005)"
         "(1364-2005)(1364-2001)(1364-2001-noconfig)(1364-1995)"

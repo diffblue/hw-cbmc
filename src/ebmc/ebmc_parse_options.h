@@ -31,7 +31,7 @@ public:
         "(show-traces)"
         "(modules-xml):"
         "(show-properties)(property):p:(trace)(waveform)(numbered-trace)"
-        "(dimacs)(module):(top):"
+        "(dimacs)(module):(top):(parameter):"
         "(po)(cegar)(k-induction)(joint-induction)(2pi)(bound2):"
         "(outfile):(xml-ui)(verbosity):(gui)"
         "(json-modules):(json-properties):(json-result):"

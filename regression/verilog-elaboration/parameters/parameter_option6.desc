@@ -1,0 +1,6 @@
+CORE
+parameter_option2.sv
+--systemverilog --bound 5 --parameter TAPS
+^error: --parameter expects name=value, but got 'TAPS'$
+^EXIT=1$
+^SIGNAL=0$
