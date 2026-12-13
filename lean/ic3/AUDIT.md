@@ -18,7 +18,9 @@ changes, each re-audited:
 * `162c44de` (#2642), the lifting solver and the lift target (see 3.1).
 
 Four changes, #2698 to #2701, are audited in §7, against `00a99722`, the
-head of #2701.
+head of #2701.  The counterexample trace that `ic3_engine.cpp` computes
+(#2694) is audited in §8, against the commit that adds it and with its line
+numbers.
 
 Line citations are for the revision above, except in §7.  The commit that adds this proof
 also gives the modelled functions comments that name their Lean model and
@@ -786,3 +788,69 @@ every other entry, so all completions satisfy the entry:
   (7.3) are audit obligations.
 * The trail argument is modelled by `Domain.Implied`, not derived from
   MiniSat's data structures.
+
+---
+
+## 8. The counterexample trace (#2694)
+
+Audited revision for this section: the commit of #2694 that adds the
+trace, file `src/ic3/ic3_engine.cpp` (300 lines).  The solver does not
+change, and no step of `Algorithm.lean` changes.  The model is
+`IC3/Unwinding.lean`.
+
+| C++ | Lean | Class |
+|---|---|---|
+| `compute_counterexample`, `::unwind` on `bmc_mapt` (line 120) | `Unwinding` | MATCH |
+| the property fails in the last timeframe (line 129) | `ExactQuery` | MATCH |
+| the query, with `result.counterexample_length` (line 169) | `exactQuery_of_run`, `exactQuery_of_bad_initial_state` | MATCH, with assumption 2 and `InitInputFree` |
+| `property.failure("IC3 counterexample cannot be reproduced")` (line 291) | — | MATCH: not a verdict |
+| a trace as the witness of a cover property (`apply_result`, line 180) | `counterexample_of_exactQuery` | MATCH |
+| `trace_requested` (line 68) | — | UNMODELLED, chooses whether a trace is computed |
+| `bmc_mapt`, `::unwind`, `satcheckt`, `compute_trans_trace` | — | UNMODELLED, those of bounded model checking |
+
+### 8.1 What the trace query asks for
+
+`::unwind` (`src/trans-netlist/unwind_netlist.cpp`) asserts
+`netlist.initial` in timeframe 0, `netlist.constraints` and
+`netlist.transition` in every timeframe, the last one included, and joins
+the latches of consecutive timeframes (`unwind_latches`).  `Unwinding` has
+these three fields; `Netlist.con` is the conjunction of the two kinds of
+constraints, as for `constraint_lit`, and `Netlist.step` the next-state
+functions.  The initial-state constraint `init` takes the inputs of
+timeframe 0, since `netlist.initial` can mention them.  The property
+literal is `prop_lit` itself, not the weakened `prop_current`; the
+constraints of the last timeframe are asserted, so that is the same, and it
+is what `Netlist.viol` and `Denotes.bad` say.
+
+### 8.2 Why the query is satisfiable
+
+`exactQuery_of_run` composes `counterexample_of_run` with
+`exactQuery_of_counterexample`: at the `REFUTED` exit of `block_frame`
+(`ic3_solver.cpp`, line 1523), the query of length `depth + 1` has an
+answer.  `exactQuery_of_bad_initial_state` is the exit at line 1577.  Both
+need `Denotes`, i.e., assumption 2 of `README.md`, and `InitInputFree`:
+every initial state of `ts`, with any input that satisfies the
+constraints, satisfies `netlist.initial`.  The comment on
+`compute_counterexample` says so.
+
+Hence the query is unsatisfiable only when an assumption fails:
+
+* assumption 1, the oracle;
+* `InitInputFree`, which `--reset` breaks: in `reset_trace_shape` the
+  solver's counterexample of length 1 is one of `ts`, and the query of
+  length 1 has no answer.
+
+The engine then reports `FAILURE`, which is not a verdict.  The comment on
+`compute_counterexample` says that the solver's counterexample is then
+spurious; for `--reset` that is so for the design, not for `ts`, and the
+design may have a counterexample of another length.
+
+### 8.3 What this changes about `REFUTED`
+
+When a trace is computed, `REFUTED` (and, for a cover property, `PROVED`)
+is reported only with an answer of the trace query, which is a
+counterexample of the design whatever the IC3 solver did, and of `ts` by
+`counterexample_of_exactQuery` when the converse of `InitInputFree` holds
+(`InitSound`).  It then rests on bounded model checking, not on
+assumptions 1 and 2.  When no trace is asked for, the engine behaves as
+before, and `reset1` is still a wrong `REFUTED` (§3.9).

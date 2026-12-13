@@ -1,0 +1,17 @@
+MODULE main
+
+VAR x : boolean;
+VAR y : boolean;
+IVAR i : boolean;
+
+ASSIGN init(x) := FALSE;
+ASSIGN next(x) := x | i;
+
+INIT !y
+
+-- next(y) is given by a constraint, not by a function, so the netlist
+-- uses an input for the next state of y
+TRANS i ? (next(y) = x) : (next(y) = y)
+
+-- refuted: i in the states 0 and 1 gives x in state 1 and y in state 2
+LTLSPEC G !y
