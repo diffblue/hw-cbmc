@@ -2710,6 +2710,11 @@ void smv_typecheckt::create_var_symbols(
       else
         symbol.is_input = true;
 
+      // An IVAR is not part of the state: CTL operators quantify it
+      // existentially.  A VAR without assignment is part of the state.
+      // The netlist records the difference via is_volatile.
+      symbol.is_volatile = element.is_ivar();
+
       symbol.is_state_var = false;
       symbol.value = nil_exprt{};
       symbol.location = location;

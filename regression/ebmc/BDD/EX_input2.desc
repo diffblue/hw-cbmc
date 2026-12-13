@@ -1,0 +1,11 @@
+CORE
+EX_input2.smv
+--bdd
+^\[spec1\] EX some_var = TRUE: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+In contrast to the IVAR in EX_input1, a VAR without assignment is part of the
+state.  NuSMV reports the specification as false.

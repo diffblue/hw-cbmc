@@ -162,14 +162,15 @@ mini_bddt bdd_model_checkert::EX(mini_bddt f, std::optional<mini_bddt> guard)
   for(const auto &c : transition_relation.constraint_conjuncts)
     conjuncts.push_back(c);
 
-  // The result is over current-state variables only: all next-state
-  // variables and the current-state copies of the inputs are
-  // existentially quantified.
+  // The result is over the current state, including the inputs, which
+  // are part of the state.  The next-state variables and the
+  // current-state copies of nondeterministic choices are existentially
+  // quantified.
   std::unordered_set<unsigned> quantified_vars;
   for(const auto &v : transition_relation.variables)
   {
     quantified_vars.insert(v.next.var());
-    if(v.is_input)
+    if(v.is_choice)
       quantified_vars.insert(v.current.var());
   }
 
@@ -253,6 +254,7 @@ mini_bddt bdd_model_checkert::dead_ends(const mini_bdd_mgrt &mgr)
 
   valid = project_inputs(valid);
 
-  // EX true is the set of states with a successor.
-  return valid & !EX(mgr.True());
+  // EX true is the set of states and inputs with a successor.  A state
+  // is a dead end when no choice of the inputs gives a successor.
+  return valid & !project_inputs(EX(mgr.True()));
 }

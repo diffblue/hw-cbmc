@@ -26,6 +26,11 @@ struct bdd_transition_relationt
     mini_bddt current;
     mini_bddt next;
     bool is_input = false;
+
+    /// A nondeterministic choice rather than an input of the state:
+    /// EX quantifies the current-state copy of such a variable, but not
+    /// that of an input, whose value is part of the state.
+    bool is_choice = false;
   };
 
   std::vector<variable_pairt> variables;
