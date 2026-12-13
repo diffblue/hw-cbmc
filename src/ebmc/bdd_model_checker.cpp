@@ -195,14 +195,15 @@ bdd_model_checkert::EX(mini_bddt f, const std::vector<mini_bddt> &on_transition)
   for(const auto &c : transition_relation.constraint_conjuncts)
     conjuncts.push_back(c);
 
-  // The result is over current-state variables only: all next-state
-  // variables and the current-state copies of the inputs are
-  // existentially quantified.
+  // The result is over the current state, including the inputs, which
+  // are part of the state.  The next-state variables and the
+  // current-state copies of nondeterministic choices are existentially
+  // quantified.
   std::unordered_set<unsigned> quantified_vars;
   for(const auto &v : transition_relation.variables)
   {
     quantified_vars.insert(v.next.var());
-    if(v.is_input)
+    if(v.is_choice)
       quantified_vars.insert(v.current.var());
   }
 
@@ -214,13 +215,26 @@ bdd_model_checkert::EX(mini_bddt f, const std::vector<mini_bddt> &on_transition)
 // Lean theorems:
 //   Proof/Liveness.lean: dependsOnInputs_eq_false_iff,
 //     BddEX.toNetlist_inputInv_iff
-bool bdd_model_checkert::depends_on_inputs(const mini_bddt &f) const
+bool bdd_model_checkert::depends_on_choices(const mini_bddt &f) const
 {
+  // The inputs that are part of the state are kept by EX; only the
+  // nondeterministic choices, which EX quantifies, matter here.
   const auto vars = support(f);
   for(const auto &v : transition_relation.variables)
-    if(v.is_input && vars.find(v.current.var()) != vars.end())
+    if(v.is_choice && vars.find(v.current.var()) != vars.end())
       return true;
   return false;
+}
+
+mini_bddt bdd_model_checkert::project_choices(const mini_bddt &bdd) const
+{
+  mini_bddt tmp = bdd;
+
+  for(const auto &v : transition_relation.variables)
+    if(v.is_choice)
+      tmp = exists(tmp, v.current.var());
+
+  return tmp;
 }
 
 // Lean model, in lean/bdd_engine/BddEngine:
@@ -275,22 +289,21 @@ mini_bddt bdd_model_checkert::EG(mini_bddt f)
 mini_bddt
 bdd_model_checkert::EG_fair(mini_bddt f, const std::vector<mini_bddt> &fairness)
 {
-  // The paths of the design are sequences of states with their inputs,
-  // and the inputs of a state are those of the transition it takes. EX
-  // does not tie the two together. This matters when a fairness
-  // condition depends on the inputs: it is then a condition on the
-  // transitions. The callers pass an f that does not depend on the
-  // inputs.
-  PRECONDITION(!depends_on_inputs(f));
+  // EX quantifies the nondeterministic choices (e.g., SMV IVARs), so a
+  // fairness condition that depends on a choice would be checked on a
+  // choice that is independent of the transition the path takes. Such a
+  // condition is a condition on the transitions. The callers pass an f
+  // that does not depend on a choice.
+  PRECONDITION(!depends_on_choices(f));
 
   if(fairness.empty())
     return EG(f);
 
-  bool fair_with_inputs = false;
+  bool fair_with_choices = false;
   for(const auto &fair : fairness)
-    fair_with_inputs = fair_with_inputs || depends_on_inputs(fair);
+    fair_with_choices = fair_with_choices || depends_on_choices(fair);
 
-  if(fair_with_inputs)
+  if(fair_with_choices)
   {
     // Emerson-Lei with fairness on transitions:
     //   Z = f & AND_i E[f U (Z & G_i)]
@@ -364,6 +377,7 @@ mini_bddt bdd_model_checkert::dead_ends(const mini_bdd_mgrt &mgr)
 
   valid = project_inputs(valid);
 
-  // EX true is the set of states with a successor.
-  return valid & !EX(mgr.True());
+  // EX true is the set of states and inputs with a successor.  A state
+  // is a dead end when no choice of the inputs gives a successor.
+  return valid & !project_inputs(EX(mgr.True()));
 }

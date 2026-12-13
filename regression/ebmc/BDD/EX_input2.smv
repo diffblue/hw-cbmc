@@ -1,0 +1,10 @@
+MODULE main
+
+VAR some_input : boolean;
+VAR some_var : boolean;
+
+ASSIGN init(some_var) := FALSE;
+ASSIGN next(some_var) := some_input;
+
+-- some_input is part of the state, and it is FALSE in some initial state
+SPEC EX some_var = TRUE
