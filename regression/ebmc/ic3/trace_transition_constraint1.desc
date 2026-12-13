@@ -1,0 +1,17 @@
+CORE
+trace_transition_constraint1.smv
+--ic3 --numbered-trace
+^\[spec1\] G !y: REFUTED$
+^Counterexample with 3 states:$
+^i@0 = TRUE$
+^x@0 = FALSE$
+^y@0 = FALSE$
+^i@1 = TRUE$
+^x@1 = TRUE$
+^y@1 = FALSE$
+^x@2 = TRUE$
+^y@2 = TRUE$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
