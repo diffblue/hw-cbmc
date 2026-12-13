@@ -1,0 +1,6 @@
+CORE
+parameter_option1.sv
+--parameter M=7
+^error: top-level module has no parameter 'M'$
+^EXIT=1$
+^SIGNAL=0$

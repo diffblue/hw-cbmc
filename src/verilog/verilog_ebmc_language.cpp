@@ -37,6 +37,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <sstream>
 
 verilog_standardt
 verilog_ebmc_languaget::standard(const std::filesystem::path &path) const
@@ -219,7 +220,9 @@ void verilog_ebmc_languaget::elaborate_top_level_module(
        module.identifier,
        module.parse_tree.standard,
        warn_implicit_nets,
-       message_handler))
+       message_handler,
+       top_level_parameter_assignments(
+         module.identifier, module.parse_tree.standard, symbol_table)))
   {
     log.error() << "CONVERSION ERROR" << messaget::eom;
     throw ebmc_errort{}.with_exit_code(2);
@@ -250,6 +253,8 @@ void verilog_ebmc_languaget::elaborate_module_hierarchy(
   const std::vector<irep_idt> &top_level_modules,
   symbol_tablet &symbol_table)
 {
+  check_top_level_parameters(top_level_modules, symbol_table);
+
   std::map<irep_idt, modulet> module_map;
 
   // set up the module map
@@ -295,6 +300,120 @@ void verilog_ebmc_languaget::elaborate_module_hierarchy(
     CHECK_RETURN(m_it != module_map.end());
 
     elaborate_top_level_module(m_it->second, symbol_table);
+  }
+}
+
+/// Parses a Verilog expression given as a string.
+static exprt parse_expression(
+  const std::string &code,
+  verilog_standardt standard,
+  message_handlert &message_handler)
+{
+  std::istringstream in(code);
+
+  verilog_scopest scopes;
+  verilog_parsert verilog_parser{standard, scopes, message_handler};
+
+  verilog_parser.set_file("");
+  verilog_parser.in = &in;
+  verilog_parser.grammar = verilog_parsert::EXPRESSION;
+  verilog_scanner_init();
+
+  if(verilog_parser.parse())
+    throw ebmc_errort{}.with_exit_code(1);
+
+  return verilog_parser.parse_tree.expr;
+}
+
+/// Is the given parameter declared by the given module, i.e., is it
+/// a parameter that may be overridden?
+/// Local parameters are not parameter declarations, and thus not found.
+static bool has_parameter(const symbolt &source_symbol, const irep_idt &name)
+{
+  const auto &module_source =
+    to_verilog_module_source(source_symbol.type.find(ID_module_source));
+
+  for(auto &declaration : module_source.parameter_port_decls())
+    for(auto &declarator : declaration.declarators())
+      if(declarator.base_name() == name)
+        return true;
+
+  for(auto &item : module_source.module_items())
+    if(item.id() == ID_parameter_decl)
+      for(auto &declarator : to_verilog_parameter_decl(item).declarators())
+        if(declarator.base_name() == name)
+          return true;
+
+  return false;
+}
+
+/// The --parameter options, which have the form name=value.
+std::vector<std::pair<irep_idt, std::string>>
+verilog_ebmc_languaget::parameter_options() const
+{
+  std::vector<std::pair<irep_idt, std::string>> result;
+
+  for(auto &option : cmdline.get_values("parameter"))
+  {
+    auto eq = option.find('=');
+
+    if(eq == std::string::npos || eq == 0)
+      throw ebmc_errort{}.with_exit_code(1)
+        << "--parameter expects name=value, but got '" << option << "'";
+
+    result.emplace_back(option.substr(0, eq), option.substr(eq + 1));
+  }
+
+  return result;
+}
+
+/// Creates the parameter assignments of the --parameter options
+/// for the given top-level module.
+exprt::operandst verilog_ebmc_languaget::top_level_parameter_assignments(
+  const irep_idt &module_identifier,
+  verilog_standardt standard,
+  const symbol_tablet &symbol_table)
+{
+  exprt::operandst assignments;
+
+  const auto &source_symbol =
+    symbol_table.lookup_ref(id2string(module_identifier) + "$source");
+
+  for(auto &[name, value] : parameter_options())
+  {
+    if(!has_parameter(source_symbol, name))
+      continue;
+
+    exprt assignment{ID_named_parameter_assignment};
+    assignment.set(ID_parameter, name);
+    assignment.add(ID_value) =
+      parse_expression(value, standard, message_handler);
+    assignments.push_back(std::move(assignment));
+  }
+
+  return assignments;
+}
+
+/// Checks that each --parameter option names a parameter of at least one
+/// of the top-level modules.
+void verilog_ebmc_languaget::check_top_level_parameters(
+  const std::vector<irep_idt> &top_level_modules,
+  const symbol_tablet &symbol_table)
+{
+  for(auto &[name, value] : parameter_options())
+  {
+    bool found = false;
+
+    for(auto &top_level_module : top_level_modules)
+    {
+      auto &source_symbol = symbol_table.lookup_ref(
+        id2string(verilog_module_symbol(top_level_module)) + "$source");
+      found |= has_parameter(source_symbol, name);
+    }
+
+    if(!found)
+      throw ebmc_errort{}.with_exit_code(1)
+        << "top-level module has no parameter '" << name << "'";
   }
 }
 
