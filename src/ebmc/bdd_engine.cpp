@@ -435,19 +435,36 @@ Function: bdd_enginet::LTL_with_FG
           This keeps any F G p conjunct as is, maps the other conjuncts
           to CTL using LTL_to_CTL, and fails if one of them cannot be
           mapped. The result is checked by check_FGp_conjunction.
+          G F G p is equivalent to F G p, and is replaced by it. This
+          is what a concurrent assertion of s_eventually always p
+          outside of an initial block yields.
 
 \*******************************************************************/
 
-std::optional<exprt> bdd_enginet::LTL_with_FG(exprt expr)
+/// Returns F G p when given F G p or the equivalent G F G p
+static std::optional<exprt> as_FGp(const exprt &expr)
 {
   if(is_FGp(expr))
     return expr;
+
+  if(expr.id() == ID_G && is_FGp(to_G_expr(expr).op()))
+    return to_G_expr(expr).op();
+
+  return {};
+}
+
+std::optional<exprt> bdd_enginet::LTL_with_FG(exprt expr)
+{
+  if(auto fgp = as_FGp(expr))
+    return fgp;
 
   if(expr.id() == ID_and)
   {
     for(auto &op : expr.operands())
     {
-      auto rec = is_FGp(op) ? std::optional<exprt>{op} : LTL_to_CTL(op);
+      auto rec = as_FGp(op);
+      if(!rec.has_value())
+        rec = LTL_to_CTL(op);
       if(!rec.has_value())
         return {};
       op = *rec;
