@@ -105,6 +105,7 @@ protected:
   {
   public:
     bool is_input;
+    bool is_choice;
     BDD current_bdd, next_bdd;
     literalt current_aig;
   };
@@ -350,6 +351,7 @@ void bdd_enginet::allocate_vars(const var_mapt &var_map)
         bv_varidt bv_varid{it.first, bit_nr};
         auto &var = vars[bv_varid];
         var.is_input = it.second.is_input() || it.second.is_nondet();
+        var.is_choice = it.second.is_choice || it.second.is_nondet();
         var.current_aig = it.second.bits[bit_nr].current;
       }
     }
@@ -1129,7 +1131,10 @@ void bdd_enginet::build_BDDs()
   for(const auto &v : vars)
   {
     transition_relation.variables.push_back(
-      {v.second.current_bdd, v.second.next_bdd, v.second.is_input});
+      {v.second.current_bdd,
+       v.second.next_bdd,
+       v.second.is_input,
+       v.second.is_choice});
   }
 
   // Add the next-state variable constraints for

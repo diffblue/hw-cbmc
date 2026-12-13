@@ -29,6 +29,7 @@ void var_mapt::record_as_nondet(literalt::var_not var_no)
   var_mapt::vart &var = map[varid.id];
   var.add_bit().current = literalt(var_no, false);
   var.vartype = var_mapt::vart::vartypet::NONDET;
+  var.is_choice = true;
   reverse_map.emplace(var_no, varid);
   nondets.insert(var_no);
 }
