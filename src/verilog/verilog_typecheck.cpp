@@ -2572,7 +2572,8 @@ bool verilog_typecheck(
   const irep_idt &module_identifier,
   verilog_standardt standard,
   bool warn_implicit_nets,
-  message_handlert &message_handler)
+  message_handlert &message_handler,
+  const exprt::operandst &parameter_assignments)
 {
   // find module source symbol
   symbol_tablet::symbolst::const_iterator it =
@@ -2623,6 +2624,9 @@ bool verilog_typecheck(
 
   try
   {
+    verilog_typecheck.set_top_level_parameter_values(
+      module_source_copy, parameter_assignments);
+
     verilog_typecheck.typecheck_design_element(
       module_source_copy, *new_symbol, instance_identifier);
   }

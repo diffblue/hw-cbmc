@@ -1,0 +1,6 @@
+CORE
+parameter_option2.sv
+--systemverilog --bound 5
+^\[main\.p1\] always .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$

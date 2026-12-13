@@ -1,0 +1,6 @@
+CORE
+parameter_option2.sv
+--systemverilog --bound 5 --parameter "TAPS=8'h2d"
+^\[main\.p1\] always .*: PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$

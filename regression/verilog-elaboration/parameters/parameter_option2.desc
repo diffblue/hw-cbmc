@@ -1,0 +1,6 @@
+CORE
+parameter_option1.sv
+--systemverilog --bound 5 --parameter TEST=2
+^\[main\.test2\.p2\] always \(main\.start && main\.counter == 0 \|=> main\.counter == 9\): PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$

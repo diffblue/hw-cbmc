@@ -19,6 +19,9 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <filesystem>
 #include <iosfwd>
 #include <map>
+#include <string>
+#include <utility>
+#include <vector>
 
 class show_modulest;
 class symbol_tablet;
@@ -52,6 +55,19 @@ public:
   /// the list of the modules in the given parse trees
   static show_modulest show_modules(const parse_treest &);
 
+  /// The parameter assignments of the --parameter options
+  /// for the given top-level module.
+  exprt::operandst top_level_parameter_assignments(
+    const irep_idt &module_identifier,
+    verilog_standardt,
+    const symbol_tablet &);
+
+  /// Checks that each --parameter option names a parameter of at least one
+  /// of the given top-level modules.
+  void check_top_level_parameters(
+    const std::vector<irep_idt> &top_level_modules,
+    const symbol_tablet &);
+
 protected:
   // The Verilog standard for the given file: the one given on the
   // command line, if any, and otherwise a default based on the file
@@ -81,6 +97,9 @@ protected:
     symbol_tablet &);
 
   void elaborate_top_level_module(modulet &, symbol_tablet &);
+
+  // The --parameter options: name, value
+  std::vector<std::pair<irep_idt, std::string>> parameter_options() const;
 
   void create_root_module(
     const std::vector<irep_idt> &top_level_modules,
