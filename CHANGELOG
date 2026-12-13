@@ -15,6 +15,8 @@
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
 * SMV: subtraction of integer ranges and abs() of ranges spanning zero
+* SMV: traces show the values of variables of enumeration type; --bdd and
+  --aig no longer abort on a counterexample with such a variable
 * Verilog: expressions are printed with parentheses around operands of
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
