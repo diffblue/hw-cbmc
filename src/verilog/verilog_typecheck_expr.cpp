@@ -1273,6 +1273,17 @@ exprt verilog_typecheck_exprt::convert_expr_function_call(
     // the compilation-unit scope.
     const symbolt *found = nullptr;
 
+    // The scanner records identifiers made visible by a wildcard
+    // import (IEEE 1800-2017 26.3), unless a local declaration
+    // takes precedence.
+    const auto import = to_verilog_identifier_expr(f_op).import();
+
+    if(import != irep_idt{})
+    {
+      if(ns.lookup("Verilog::" + id2string(import), found))
+        found = nullptr; // not found
+    }
+
     for(auto it = named_blocks.rbegin();
         found == nullptr && it != named_blocks.rend();
         it++)
