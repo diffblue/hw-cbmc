@@ -756,6 +756,22 @@ cubet ic3_solvert::generalize(std::size_t level, cubet cube)
     cube.end(),
     [&](literalt a, literalt b) { return sort_key(a) < sort_key(b); });
 
+  // If a parent lemma exists, first try dropping all literals outside
+  // of it at once. This can save many single-literal queries.
+  if(!parent_lits.empty())
+  {
+    cubet cand;
+    cand.reserve(parent_lits.size());
+    for(auto l : cube)
+      if(parent_lits.count(l.var_no()))
+        cand.push_back(l);
+
+    if(
+      !cand.empty() && cand.size() < cube.size() &&
+      ctg_down(level, cand, ctg_budget))
+      cube = std::move(cand);
+  }
+
   // MIC: try dropping each literal, with ctg_down deciding whether the
   // remainder is still relatively inductive. On success, ctg_down has
   // shrunk the candidate further via the unsatisfiable core. Literals
