@@ -47,6 +47,7 @@
   expressions, e.g., assign #(d + 1) w = b
 * Verilog: the body of a for, repeat, while or forever loop may be a null
   statement
+* Verilog: case statements in constant functions
 * SystemVerilog: generate blocks named by a label before begin
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: for loops with several steps, and declarations of several

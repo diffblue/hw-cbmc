@@ -120,6 +120,61 @@ void verilog_typecheckt::verilog_interpreter(
   {
     // null statement
   }
+  else if(statement.id() == ID_verilog_case)
+  {
+    // 1800-2017 12.5: the first matching case item is executed,
+    // otherwise the default item, if any.
+    const auto &verilog_case = to_verilog_case(statement);
+
+    auto to_int = [this](const exprt &expr, const source_locationt &location)
+    {
+      exprt value = elaborate_constant_expression(expr);
+      mp_integer value_i;
+
+      if(to_integer_non_constant(value, value_i))
+      {
+        throw errort().with_location(location)
+          << "case expression is not constant: " << value.pretty();
+      }
+
+      return value_i;
+    };
+
+    const auto &case_operand = verilog_case.case_operand();
+    const mp_integer operand =
+      to_int(case_operand, case_operand.source_location());
+
+    const verilog_case_itemt *default_item = nullptr;
+    const verilog_case_itemt *match = nullptr;
+
+    for(auto op_it = std::next(verilog_case.operands().begin());
+        op_it != verilog_case.operands().end() && !match;
+        ++op_it)
+    {
+      const auto &item = to_verilog_case_item(*op_it);
+
+      if(item.is_default())
+      {
+        default_item = &item;
+        continue;
+      }
+
+      for(auto &value : item.case_value().operands())
+      {
+        if(to_int(value, value.source_location()) == operand)
+        {
+          match = &item;
+          break;
+        }
+      }
+    }
+
+    if(!match)
+      match = default_item;
+
+    if(match)
+      verilog_interpreter(match->case_statement());
+  }
   else
   {
     throw errort().with_location(statement.source_location())

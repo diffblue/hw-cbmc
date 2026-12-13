@@ -1,0 +1,6 @@
+CORE
+constant_function_case1.sv
+--bound 0
+^\[main\.p0\] always main\.y == 60: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
