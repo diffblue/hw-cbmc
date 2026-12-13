@@ -655,6 +655,14 @@ public:
     set(ID_class, _class);
   }
 
+  // The declaration was given the 'automatic' lifetime explicitly.
+  // Per IEEE 1800-2017 6.21, the initializer of an automatic variable
+  // is evaluated each time the enclosing block is entered.
+  bool is_automatic() const
+  {
+    return find(ID_verilog_lifetime).id() == ID_automatic;
+  }
+
   using declaratort = verilog_declaratort;
   using declaratorst = verilog_declaratorst;
 
