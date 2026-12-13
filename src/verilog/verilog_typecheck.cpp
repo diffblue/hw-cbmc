@@ -1151,6 +1151,13 @@ void verilog_typecheckt::convert_function_call_or_task_enable(
       irep_idt full_identifier =
         id2string(module_instance) + "." + id2string(base_name);
 
+      // Was it made visible by a wildcard import?
+      const auto import =
+        to_verilog_identifier_expr(statement.function()).import();
+
+      if(import != irep_idt{})
+        full_identifier = "Verilog::" + id2string(import);
+
       if(ns.lookup(full_identifier, symbol))
       {
         // not there? Try compilation-unit scope.
