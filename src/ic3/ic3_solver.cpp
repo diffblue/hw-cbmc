@@ -810,11 +810,16 @@ bool ic3_solvert::propagate()
       num_queries++;
       if(trivially_unsat || !S.solve(assumptions))
       {
-        // Push as far forward as possible.
+        // Push as far forward as possible. The clause holds at F_push_to,
+        // so the solver of that frame must contain it: otherwise the
+        // solver keeps returning predecessors that the frame clauses
+        // block already. This also makes the query below a
+        // relative-induction check.
         std::size_t push_to = i + 1;
         while(push_to + 1 < frame_clauses.size())
         {
           auto &S2 = get_solver(push_to);
+          add_minisat_clause(S2, fc.clause);
           IctMinisat::vec<IctMinisat::Lit> asmp2;
           bool triv2 = false;
           for(auto l : cube)
