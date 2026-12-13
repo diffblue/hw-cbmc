@@ -376,6 +376,16 @@ Function: bdd_enginet::compute_counterexample
 
 \*******************************************************************/
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Counterexample.lean: computeCex, Unwinds, FailsIn,
+//     UnwindingFaithful
+// Lean theorems:
+//   Proof/Counterexample.lean: computeCex_sound,
+//     computeCex_trace_of_refuted, check_AGp_counterexample,
+//     unwinding_ignores_assumptions, transition_counterexample1_unsat
+// The unwinding asserts netlist.constraints and netlist.transition in every
+// timeframe, the last one included, but not the 'always' assumptions that
+// build_BDDs adds to the constraints of the BDD engine.
 void bdd_enginet::compute_counterexample(
   propertyt &property,
   unsigned number_of_timeframes)
@@ -750,6 +760,8 @@ Function: bdd_enginet::check_AGp
 // Lean theorems:
 //   Proof/Engine.lean: checkAGp_proved_iff, checkAGp_cover_proved_iff,
 //     agpLoop_refuted_sound
+//   Proof/Counterexample.lean: agpLoop_refuted_min, agpLoop_refuted_path,
+//     check_AGp_counterexample (with compute_counterexample)
 void bdd_enginet::check_AGp(propertyt &property)
 {
   bdd_model_checkert model_checker(transition_relation);
@@ -892,6 +904,9 @@ Function: bdd_enginet::check_states
 //   Impl/Engine.lean: checkStates
 // Lean theorems:
 //   Proof/FGEngine.lean: checkStates_proved_iff, checkStates_refuted_iff
+// A refuted property gets no counterexample: check_states does not call
+// compute_counterexample, so this holds for check_CTL and
+// check_FGp_conjunction.
 void bdd_enginet::check_states(propertyt &property, const BDD &f)
 {
   // Calculate the set of states that satisfy !f, and then check

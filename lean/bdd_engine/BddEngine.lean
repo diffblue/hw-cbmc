@@ -9,6 +9,7 @@ import BddEngine.Spec.Verdict
 import BddEngine.Spec.FG
 import BddEngine.Spec.Netlist
 import BddEngine.Spec.EarlyQuantification
+import BddEngine.Spec.Counterexample
 -- Implementation: models of the C++ functions
 import BddEngine.Impl.Fixedpoint
 import BddEngine.Impl.ModelChecker
@@ -16,6 +17,7 @@ import BddEngine.Impl.Engine
 import BddEngine.Impl.Netlist
 import BddEngine.Impl.EarlyQuantification
 import BddEngine.Impl.EX
+import BddEngine.Impl.Counterexample
 -- Proofs: the implementation meets the specification
 import BddEngine.Proof.TransitionSystem
 import BddEngine.Proof.Fixedpoint
@@ -27,4 +29,5 @@ import BddEngine.Proof.FGEngine
 import BddEngine.Proof.Netlist
 import BddEngine.Proof.EarlyQuantification
 import BddEngine.Proof.EX
+import BddEngine.Proof.Counterexample
 import BddEngine.Proof.Deadends
