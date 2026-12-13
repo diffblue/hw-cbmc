@@ -47,6 +47,17 @@ import BddEngine
 #print axioms BddEngine.agpLoop_saturated_sound
 #print axioms BddEngine.agpLoop_refuted_sound
 #print axioms BddEngine.agpLoop_saturated_iff
+-- compute_counterexample
+#print axioms BddEngine.agpLoop_refuted_min
+#print axioms BddEngine.agpLoop_refuted_path
+#print axioms BddEngine.unwinds_of_netlistR_path
+#print axioms BddEngine.cex_of_unwinding_sound
+#print axioms BddEngine.unwinding_sat_of_refuted
+#print axioms BddEngine.computeCex_sound
+#print axioms BddEngine.computeCex_trace_of_refuted
+#print axioms BddEngine.check_AGp_counterexample
+#print axioms BddEngine.unwinding_ignores_assumptions
+#print axioms BddEngine.transition_counterexample1_unsat
 -- reject_dead_ends and the whole engine
 #print axioms BddEngine.deadEndReachableCode_iff
 #print axioms BddEngine.leftTotalOn_reachable
