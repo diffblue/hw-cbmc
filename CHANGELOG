@@ -14,6 +14,7 @@
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
+* VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
