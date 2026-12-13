@@ -17,7 +17,9 @@ that `compute_counterexample` returns is a path of the design of exactly the
 length the loop found, from an initial state to a state that violates `p`,
 under the assumptions M9 and M10 and two conditions that the C++ does not
 guarantee (see [Counterexamples](#counterexamples)). Every other refuted
-property is reported without a counterexample.
+property is reported without a counterexample. For `F G p`, the proof also
+shows that a lasso-shaped counterexample exists whenever the engine refutes
+(over `netlistR`, M7); the engine does not compute it.
 
 Audited against commit `2819302c4` (#2624 adds the dead-end check; #2637
 adds the `F G p` path: `FGp`, `FGp_conjunction`, `check_FGp_conjunction`,
@@ -229,8 +231,10 @@ loop's `iteration`. `check_CTL` and `check_FGp_conjunction` end in
    (`netlist_engine_refuted_iff`, `netlist_engineFG_refuted_iff`:
    `¬ Holds`, i.e. an initial state outside `sat`); for `F G p`, by the
    definition of `satAFG`, that is an infinite path with `!p` infinitely often.
-   A lasso is not constructed, and is not proved to exist (Lean core has no
-   pigeonhole principle for the list-based `Enumerated`).
+   For `F G p` the proof also shows that a *lasso* exists
+   (`netlist_engineFG_refuted_lasso`, below). This is existence only: it says
+   what a counterexample would look like, not that the C++ produces one, and
+   it does not.
 2. **The `always` assumptions are not in the unwinding.** `build_BDDs` adds
    them to the BDD engine's `constraint_conjuncts`, but `unwind` asserts only
    `netlist.constraints`. The verdict is right, the trace can violate the
@@ -257,6 +261,36 @@ loop's `iteration`. `check_CTL` and `check_FGp_conjunction` end in
 `compute_counterexample` does not check that the trace satisfies the assumptions
 or the property: it trusts the unwinding. Findings 2 and 3 are the cases in
 which the unwinding and the BDD constraints differ.
+
+### Lasso counterexamples to `F G p`
+
+`IsLassoFG R p s i j π` (`Spec/Lasso.lean`) says that `π 0 … π j` is a path of
+`R` of `j` steps from `s` (`π 0 = s`), `i < j`, the loop returns (`π i = π j`),
+and some `k` with `i ≤ k < j` has `¬ p (π k)`. `lassoPath i j π` is the
+infinite path that follows the stem and repeats the loop.
+
+* `lassoPath_isPath`, `lassoPath_infinitely_often`, `not_satAFG_of_lasso`:
+  a lasso is a genuine witness. `lassoPath` is an infinite path of `R` from `s`
+  with `!p` infinitely often, so `satAFG R p s` fails.
+* `lasso_of_not_satAFG`: conversely, if `satAFG R p s` fails and the state
+  space is finite (`Enumerated`), there is a lasso from `s`. The proof takes the
+  first `|S| + 1` positions of the path at which `!p` holds. By the finite
+  pigeonhole principle (`exists_repeat`, from `List.Nodup.length_le_of_subset`)
+  two of them are at the same state; the loop runs between them and contains
+  that violating state. No infinite pigeonhole principle is used.
+* `engineFG_refuted_lasso`, `netlist_engineFG_refuted_lasso`: if every conjunct
+  is `F G p` for a state predicate and `check_FGp_conjunction` reports
+  `refuted`, some constrained initial state has a lasso for one of the
+  conjuncts. It is a lasso of `netlistR N` (M7), as are all results about the
+  fixed points: the inputs of a state are quantified away, so it need not be a
+  path of `designR`.
+
+For a conjunction with CTL conjuncts, a refutation can come from a CTL
+conjunct, and no lasso is claimed. Not proved: that a lasso corresponds to a
+trace of the design, and anything about an implementation that would compute
+one. The C++ (`bdd_enginet::check_states`, `check_FGp_conjunction`) produces
+no counterexample for `F G p` today (KNOWNBUG
+`regression/ebmc/BDD/no_counterexample1`).
 
 ## Termination
 
@@ -306,6 +340,10 @@ proposition reads an input.
 | `netlist_engineFG_proved_iff`, `netlist_engineFG_refuted_iff` | the same for `F G p` and for conjunctions of `F G p` with CTL (`check_FGp_conjunction`): unless the engine fails, `proved` iff every constrained initial state satisfies every conjunct. The `F G p` conjuncts never make the engine fail (`engineFG_ne_failure_of_fg`); a CTL conjunct can, exactly as for `engine_failure_iff` (`engineFG_failure_iff`) |
 | `EGfairsym_eq_satEGfair` | `bdd_model_checkert::EG_fair`, the Emerson-Lei fixed point `Z = f & AND_i EX E[f U (Z & fair_i)]`, is the set of states with an infinite path in `f` on which every `fair_i` holds infinitely often; no assumption on the transition relation |
 | `FGsym_eq_satAFG` | `bdd_enginet::FGp` computes the states all of whose infinite paths satisfy `F G p`: the complement of `EG_fair(true, {!p})` |
+| `exists_repeat` | finite pigeonhole for `Enumerated`: among `g 0 … g |S|` two are equal |
+| `lassoPath_isPath`, `lassoPath_infinitely_often`, `not_satAFG_of_lasso` | a lasso (`IsLassoFG`) denotes an infinite path with `!p` infinitely often, so it refutes `A F G p` |
+| `lasso_of_not_satAFG` | if `A F G p` fails at `s`, there is a lasso from `s` (finite pigeonhole on the first `|S|+1` positions with `!p`) |
+| `engineFG_refuted_lasso`, `netlist_engineFG_refuted_lasso` | if the engine refutes a conjunction of `F G p` properties, a constrained initial state has a lasso for one of them, over `netlistR` (M7). Existence only: the C++ computes no counterexample for `F G p` |
 | `Deadends.engine_rejects_EF_true` | on a system with a reachable dead end, the engine fails on `EF true`, which it would otherwise prove although `sat` says it does not hold |
 
 ## Module map
@@ -321,6 +359,7 @@ proposition reads an input.
 | `Spec/FG.lean` | fair `EG` and `A F G p` over infinite paths, the conjuncts of an `F G p` property (`FGItem`), and `HoldsFG` |
 | `Spec/Netlist.lean` | the netlist, and the relation `designR` it is meant to denote |
 | `Spec/Counterexample.lean` | finite paths, and what a counterexample to `AG p` is (`IsCexAG`) |
+| `Spec/Lasso.lean` | what a lasso counterexample to `F G p` is (`IsLassoFG`), and the infinite path it denotes (`lassoPath`) |
 | `Spec/EarlyQuantification.lean` | quantification over BDD variables, `monolithic`, `ScheduleOK` |
 | `Impl/Fixedpoint.lean` | `bdd_model_checkert::fixedpoint` |
 | `Impl/ModelChecker.lean` | `EX` … `AR` and `EG_fair` of `bdd_model_checkert` |
@@ -340,5 +379,6 @@ proposition reads an input.
 | `Proof/EX.lean` | the model of `EX` over BDD variables computes `EXcode` |
 | `Proof/EarlyQuantification.lean` | correctness of `conjoin_and_quantify` |
 | `Proof/Counterexample.lean` | the loop of `check_AGp` finds the shortest path; the unwinding is satisfiable and every model is a counterexample; where that stops |
+| `Proof/Lasso.lean` | finite pigeonhole; a lasso is an infinite path with `!p` infinitely often; a refuted `A F G p` has a lasso; the engine refuting `F G p` gives a lasso |
 | `Proof/Deadends.lean` | why the dead-end check is needed, and what maximal-path semantics would say |
 | `Axioms.lean` | not part of the library: prints the axiom dependencies of the theorems above, for CI |

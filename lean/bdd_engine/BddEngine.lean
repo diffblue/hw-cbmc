@@ -10,6 +10,7 @@ import BddEngine.Spec.FG
 import BddEngine.Spec.Netlist
 import BddEngine.Spec.EarlyQuantification
 import BddEngine.Spec.Counterexample
+import BddEngine.Spec.Lasso
 -- Implementation: models of the C++ functions
 import BddEngine.Impl.Fixedpoint
 import BddEngine.Impl.ModelChecker
@@ -30,4 +31,5 @@ import BddEngine.Proof.Netlist
 import BddEngine.Proof.EarlyQuantification
 import BddEngine.Proof.EX
 import BddEngine.Proof.Counterexample
+import BddEngine.Proof.Lasso
 import BddEngine.Proof.Deadends
