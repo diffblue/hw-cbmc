@@ -14,13 +14,15 @@ changes, each re-audited:
   generalized `Step.block` (see 3.7);
 * `8bfefd09`, the parent-lemma optimization in `generalize`, which changes
   the order in which MIC tries to drop literals and nothing else (see 4.2);
+  #2686 later adds a first candidate built from the parent lemma (see §8);
 * `c801b37d`, the recycling of frame solvers in `get_solver` (see 5.4);
 * `162c44de` (#2642), the lifting solver and the lift target (see 3.1).
 
 Four changes, #2698 to #2701, are audited in §7, against `00a99722`, the
-head of #2701.
+head of #2701.  #2686, the parent candidate of `generalize`, is audited in
+§8, against the commit that adds §8.
 
-Line citations are for the revision above, except in §7.  The commit that adds this proof
+Line citations are for the revision above, except in §7 and §8.  The commit that adds this proof
 also gives the modelled functions comments that name their Lean model and
 theorems; those shift the line numbers and change no code.
 
@@ -64,6 +66,7 @@ Classification used below:
 | `relative_induction` `if(core.empty()) core = cube;` | `justified_of_cube` | MATCH |
 | `repair_init` | `justified_of_core` (the `reduced` parameter) | MATCH |
 | `generalize` / MIC literal dropping | `justified_of_core` + `blocked_of_superset` | MATCH |
+| `generalize`: the cube ∩ parent candidate (#2686) | `justified_of_core` + `blocked_of_superset` | MATCH, see §8 |
 | `ctg_down` join step | `justified_of_core` | MATCH |
 | `ctg_down` CTG `add_clause(min(level+1, size-1), …)` | `Justified.mono_down` for the level only | UNMODELLED, dead at `CTG_MAX = 0`, see 4.3 |
 | `lift` (predecessor) | `PredecessorQuery`, `liftsInto_of_query` | MATCH since #2642; was a bug, see 3.1 |
@@ -454,8 +457,9 @@ before it is turned on.
 ### 4.2 Generalization strength
 
 `MIC_FAIL_MAX = 2` aborts MIC after two consecutive failed drops, the sort by
-parent lemma and activity fixes which literal is tried first, `JOIN_MAX = 3`
-bounds the joins, and
+parent lemma and activity fixes which literal is tried first, the cube ∩
+parent candidate of #2686 (§8) fixes which multi-literal drop is tried
+before MIC, `JOIN_MAX = 3` bounds the joins, and
 `CTG_MAX = 0` disables CTG entirely. None of these can affect a verdict: in
 `Step.block` the stored clause is arbitrary subject to `Justified`, so every
 choice these heuristics could make is admissible. Note `CTG_MAX = 0` makes the
@@ -786,3 +790,73 @@ every other entry, so all completions satisfy the entry:
   (7.3) are audit obligations.
 * The trail argument is modelled by `Domain.Implied`, not derived from
   MiniSat's data structures.
+
+---
+
+## 8. The parent candidate of `generalize` (#2686)
+
+Audited revision for this section: the commit that adds it, on top of the
+#2698 to #2700 changes in `main`; file `src/ic3/ic3_solver.cpp` (1625
+lines) and `ic3_solver.h` (423 lines).
+
+| C++ | Lean | Class |
+|---|---|---|
+| `generalize`: cube ∩ parent, decided by `ctg_down` (line 1366) | `justified_of_core` + `blocked_of_superset` | MATCH |
+
+`generalize` (from line 1328) looks for a clause of `frame_clauses[level]`
+that subsumes `negate_cube(cube)` and collects the variables of the first
+one in `parent_lits` (lines 1338 to 1348), as since `8bfefd09`.  #2686 adds,
+before the MIC loop (lines 1366 to 1380):
+
+```cpp
+if(!parent_lits.empty())
+{
+  cubet cand;
+  cand.reserve(parent_lits.size());
+  for(auto l : cube)
+    if(parent_lits.count(l.var_no()))
+      cand.push_back(l);
+
+  if(
+    !cand.empty() && cand.size() < cube.size() &&
+    ctg_down(level, cand, ctg_budget))
+    cube = std::move(cand);
+}
+```
+
+The model is unchanged, and so are the Lean theorems; only the module
+docstring of `Generalize.lean` lists the new candidate.  Why:
+
+* `cand` keeps the literals of `cube` whose variable is in `parent_lits`, so
+  its literals are a subset of those of `cube` and, as a state set,
+  `cube ⊆ cand`.  (Since the parent subsumes `negate_cube(cube)`, `cand` is
+  in fact exactly the negation of the parent clause.)
+* `cube` is replaced only when `ctg_down` returns true.  Then, as for every
+  MIC candidate, `cand` has passed `init_intersects` and an unsatisfiable
+  `relative_induction(level, cand, …)` query, and `ctg_down` has set
+  `cand = core`, the repaired core of that query.  That is the instance of
+  `justified_of_core` of §1, with `cube := cand`.  A rejected candidate is
+  discarded, together with whatever the join steps of `ctg_down` did to it,
+  and `cube` is unchanged.
+* The MIC loop that follows starts from the new `cube`, and every later
+  candidate again drops literals of it, so the cube returned at line 1416
+  is still a literal subset of the cube `block_frame` passed in (line 1559).
+  `blocked_of_superset`, with `Pred.subset_trans`, applies as before, and
+  `Step.block` needs nothing more than `Justified` of the stored clause.
+* The guard `!cand.empty()` keeps the empty cube, which denotes every state
+  and would be rejected by `init_intersects` anyway, from being tried; the guard
+  `cand.size() < cube.size()` skips a candidate that drops nothing.  Neither
+  affects soundness.
+
+The audit items that mention `generalize` were re-checked at this revision:
+
+* §3.6: `generalize` still only drops literals, so the argument that the
+  redundancy return of `add_clause` cannot fire from `block_frame` still
+  holds (with `CTG_MAX = 0`).
+* §5.2: `generalize` takes its cube by value, so the copy of `core` that
+  `block_frame` passes at line 1559 is not affected by the extra
+  `relative_induction` call, which overwrites the member `core`;
+  `block_frame` reads `generalized`, not `core`, after the call.
+* §4.3: the extra `ctg_down` call shares `ctg_budget` with the MIC loop, so
+  with `CTG_MAX > 0` it could make a CTG `add_clause` as well; the item is
+  unchanged and still dead at `CTG_MAX = 0`.
