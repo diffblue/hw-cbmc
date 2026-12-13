@@ -1,0 +1,17 @@
+KNOWNBUG
+smv_ltlspec_FG2.smv
+--bdd
+^\[spec1\] F G !\(x & !y\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The BDD engine reports REFUTED.  The condition x & !y depends on the
+input x.  bdd_model_checkert::EX existentially quantifies the
+current-state copies of the inputs, so the fixpoint in
+bdd_model_checkert::EG_fair is over the latches only, and Z & fairness
+pairs the input that makes x & !y true with a continuation that takes a
+different input: a cycle of states with y = 0 can carry x = 1 while its
+transitions take x = 0.  BMC proves the property, and so does NuSMV when
+x is declared as an unassigned VAR.

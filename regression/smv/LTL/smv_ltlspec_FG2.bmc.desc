@@ -1,0 +1,9 @@
+CORE
+smv_ltlspec_FG2.smv
+--bound 5
+^\[spec1\] F G !\(x & !y\): PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
