@@ -227,7 +227,16 @@ void output_aiger(
     }
   }
 
-  // Add constraints
+  // Add constraints. The state invariant constraints, e.g., the
+  // equality of connected ports of module instances, hold in all
+  // states, and so do AIGER constraints.
+  for(auto l : netlist.constraints)
+  {
+    if(l.is_true())
+      continue;
+    aiger_add_constraint(aig, to_aiger_lit(l), nullptr);
+  }
+
   for(auto l : netlist.transition)
   {
     unsigned lit = to_aiger_lit(l);

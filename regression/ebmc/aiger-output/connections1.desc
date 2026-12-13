@@ -1,0 +1,11 @@
+CORE
+connections1.sv
+--aiger --top top
+activate-multi-line-match
+^aag 5 2 0 2 3 0 1\n2\n4\n4\n4\n10\n
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The equality of top.a and top.u.a, which connects the port of the child
+to the port of the parent, is an AIGER constraint.
