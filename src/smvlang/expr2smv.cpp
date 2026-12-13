@@ -842,8 +842,11 @@ expr2smvt::resultt expr2smvt::convert_constant(const constant_exprt &src)
   }
   else if(
     type.id() == ID_integer || type.id() == ID_natural ||
-    type.id() == ID_range || type.id() == ID_smv_enumeration)
+    type.id() == ID_range || type.id() == ID_smv_enumeration ||
+    type.id() == ID_enumeration)
   {
+    // ID_enumeration is the lowered form of ID_smv_enumeration;
+    // the value is the name of the element in both
     dest = id2string(src.get_value());
   }
   else if(type.id() == ID_signedbv || type.id() == ID_unsignedbv)

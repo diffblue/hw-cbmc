@@ -1,0 +1,12 @@
+CORE
+enum6.smv
+--bdd --numbered-trace
+^\[spec1\] AG x != c: REFUTED$
+^Counterexample with 3 states:$
+^x@0 = a$
+^x@1 = b$
+^x@2 = c$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring

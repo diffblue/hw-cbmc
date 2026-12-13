@@ -60,6 +60,17 @@ exprt bitstring_to_expr(const std::string &src, const typet &type)
     mp_integer from = string2integer(type.get_string(ID_from));
     return constant_exprt(integer2string(i + from), type);
   }
+  else if(type.id() == ID_enumeration)
+  {
+    // the value is the index of the element, as in boolbvt
+    const auto &elements = to_enumeration_type(type).elements();
+    mp_integer index = binary2integer(src, false);
+    if(index >= elements.size())
+      return nil_exprt{}; // not an element
+    else
+      return constant_exprt{
+        elements[numeric_cast_v<std::size_t>(index)].id(), type};
+  }
   else if(type.id()==ID_bool)
   {
     if(src=="0")
