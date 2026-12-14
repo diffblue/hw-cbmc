@@ -1,0 +1,40 @@
+-- IC3 must terminate on this model.  When propagation pushes a clause
+-- forward by more than one frame, the solvers of the frames in between
+-- must get the clause as well.  Otherwise such a solver keeps returning
+-- a predecessor that the frame clauses already block, and the blocking
+-- phase does not terminate.
+--
+-- The model was found by random testing.  Whether the problem shows
+-- depends on the order of the IC3 queries, so the unused variables and
+-- the redundant sub-expressions are kept as they are.
+
+MODULE main
+
+VAR x : 0..7;
+VAR y : 0..7;
+VAR b : boolean;
+VAR c : boolean;
+IVAR i : boolean;
+IVAR j : boolean;
+
+INIT x = 1
+
+ASSIGN next(x) :=
+  (((y < 7) xor (x < 2)) ?
+    ((!(y < 6)) ? x : ((x < 7) ? (x + 1) : (x - 7))) :
+    (((y = 5) xor (x < 7)) ? y : 4));
+
+INIT y = 3
+
+ASSIGN next(y) :=
+  (((x = y) xor (y = 2)) ?
+    ((x = 7) ? ((y < 7) ? (y + 1) : y) : ((y < 7) ? (y + 1) : y)) :
+    y);
+
+INIT b = FALSE
+
+ASSIGN next(b) := (((y < 1) | (y = 1)) xor (y = 1));
+
+ASSIGN next(c) := (!((x = y) & (y < 6)));
+
+LTLSPEC G (!(x = 0))
