@@ -32,8 +32,7 @@
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
   where they are relatively inductive
 * k-induction: counterexamples to induction
-* build: the unit test of the IC3 solver is rebuilt when a header it
-  includes changes
+* build: added missing build dependency for the new and old IC3 solvers
 
 # EBMC 6.3
 
