@@ -27,7 +27,8 @@ bool verilog_typecheck(
   const irep_idt &module_identifier,
   verilog_standardt,
   bool warn_implicit_nets,
-  message_handlert &message_handler);
+  message_handlert &message_handler,
+  const exprt::operandst &parameter_assignments = {});
 
 /// copies the source of the given Verilog module or package
 /// into the symbol table
@@ -67,6 +68,13 @@ public:
       ns(_symbol_table),
       assertion_counter(0)
   {}
+
+  // Overrides the parameters of a top-level design element, which is
+  // not instantiated by another design element, with the given
+  // named parameter assignments.
+  void set_top_level_parameter_values(
+    verilog_module_sourcet &,
+    const exprt::operandst &parameter_assignments);
 
   // type checking for all "item containers", which includes
   // all "design elements" (modules, programs, interfaces,

@@ -7,6 +7,9 @@
   (Emerson-Lei EG true with fairness)
 * BDD: LTL properties of the form F G p and G F G p, with a state
   predicate p
+* EBMC, vlsim: --parameter name=value overrides a parameter of the
+  top-level module
+* vlsim: parameters of the top-level module are evaluated
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others

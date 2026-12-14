@@ -10,9 +10,11 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/arith_tools.h>
 #include <util/exit_codes.h>
+#include <util/prefix.h>
 #include <util/std_expr.h>
 
 #include <verilog/verilog_expr.h>
+#include <verilog/verilog_typecheck_base.h>
 
 #include <iostream>
 #include <thread>
@@ -40,6 +42,19 @@ int vl_simulatort::simulate(const irep_idt &module_symbol)
 
   const auto &module_expr =
     static_cast<const verilog_module_exprt &>(sym->value);
+
+  // The parameters of the module have the values given by the type
+  // checker, which includes the overrides of --parameter.
+  const std::string prefix =
+    "Verilog::$root." + id2string(strip_verilog_prefix(module_symbol)) + '.';
+
+  for(const auto &[identifier, symbol] : symbol_table.symbols)
+    if(
+      symbol.is_macro && symbol.value.is_not_nil() &&
+      has_prefix(id2string(identifier), prefix))
+    {
+      sim_state.state[identifier] = sim_state.eval_expr(symbol.value);
+    }
 
   run_module(module_expr);
 
