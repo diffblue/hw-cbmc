@@ -1,0 +1,7 @@
+CORE
+member_of_array_element1.smv
+--bound 1
+^file .* line 4: operand to member operator must be a module instance$
+^EXIT=2$
+^SIGNAL=0$
+--

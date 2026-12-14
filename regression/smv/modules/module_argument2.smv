@@ -1,0 +1,14 @@
+MODULE main
+VAR a : outer;
+VAR m : foo(a.inner);
+SPEC AG !m.flag
+
+MODULE outer
+VAR inner : bar;
+
+MODULE bar
+VAR q : boolean;
+ASSIGN init(q) := FALSE; next(q) := q;
+
+MODULE foo(c)
+DEFINE flag := c.q;
