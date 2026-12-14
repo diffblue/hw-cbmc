@@ -1,0 +1,19 @@
+MODULE main
+
+VAR s : 0..2;
+
+ASSIGN
+  init(s) := 0;
+  next(s) := case s = 0 : {1, 2}; TRUE : s; esac;
+
+-- The paths that get stuck in s = 1 are not fair.
+FAIRNESS s = 2
+
+CTLSPEC AG s != 1
+CTLSPEC A [ s != 1 U s = 2 ]
+CTLSPEC AF s = 2
+CTLSPEC EX s = 1
+CTLSPEC EG s != 2
+CTLSPEC E [ s = 0 U s = 2 ]
+LTLSPEC G s != 1
+LTLSPEC F G s = 2

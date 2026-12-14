@@ -1,0 +1,10 @@
+CORE
+fairness_init1.smv
+--bdd
+^\[spec1\] s = 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As in NuSMV, initial states without fair path are not considered.
