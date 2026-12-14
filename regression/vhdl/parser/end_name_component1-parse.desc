@@ -1,0 +1,8 @@
+CORE
+end_name_component1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file end_name_component1\.vhd line 7 column 17: end name `wrong' does not match component name `sub'$
+--
+^warning: ignoring

@@ -1,0 +1,8 @@
+CORE
+end_name_case1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file end_name_case1\.vhd line 11 column 14: end label `L2' does not match case statement label `l1'$
+--
+^warning: ignoring
