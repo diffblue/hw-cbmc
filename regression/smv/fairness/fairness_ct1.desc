@@ -1,0 +1,14 @@
+CORE
+fairness_ct1.smv
+
+^\[spec1\] F FALSE: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[spec1\] .*: PROVED
+^warning: ignoring
+--
+The shortest fair counterexample (00 01 00 10 00) has four transitions,
+which exceeds the completeness threshold 3 that the two state bits give.
+The completeness-threshold engine must not be used with fairness
+constraints.

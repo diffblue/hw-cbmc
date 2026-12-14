@@ -23,4 +23,8 @@ exprt::operandst property(
 /// Is the given property supported by word-level unwinding?
 bool bmc_supports_property(const exprt &);
 
+/// Does the given property have counterexamples that are infinite paths,
+/// which the word-level unwinding encodes as lassos?
+bool property_uses_lasso(const exprt &);
+
 #endif

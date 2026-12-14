@@ -18,6 +18,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <temporal-logic/nnf.h>
 #include <temporal-logic/temporal_logic.h>
 #include <trans-word-level/next_symbol.h>
+#include <trans-word-level/property.h>
 #include <verilog/sva_expr.h>
 
 #include "bmc.h"
@@ -217,6 +218,26 @@ std::optional<mp_integer> max_completeness_threshold(
   return max_ct;
 }
 
+/// The completeness thresholds above bound the length of the shortest
+/// counterexample. That does not hold with liveness assumptions, e.g.,
+/// the fairness assumption G F p: the shortest counterexample that
+/// satisfies the assumption may have to revisit states, and may hence
+/// be longer than the recurrence diameter.
+static bool assumptions_supported(const ebmc_propertiest &properties)
+{
+  for(auto &property : properties.properties)
+  {
+    if(property.is_disabled() || !property.is_assumed())
+      continue;
+
+    // An assumption that is violated by infinite paths only.
+    if(property_uses_lasso(property.normalized_expr))
+      return false;
+  }
+
+  return true;
+}
+
 property_checker_resultt completeness_threshold(
   const cmdlinet &cmdline,
   const transition_systemt &transition_system,
@@ -224,6 +245,9 @@ property_checker_resultt completeness_threshold(
   const ebmc_solver_factoryt &solver_factory,
   message_handlert &message_handler)
 {
+  if(!assumptions_supported(properties))
+    return property_checker_resultt{properties}; // give up
+
   auto rd_opt = recurrence_diameter(transition_system);
   auto max_ct_opt = max_completeness_threshold(properties, rd_opt);
 
