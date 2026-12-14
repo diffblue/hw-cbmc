@@ -12,6 +12,8 @@
   jointly with the others
 * SMV: bool() accepts signed words
 * SMV: a duplicate current-state assignment is rejected
+* Verilog: functions and tasks imported with a wildcard import, e.g.,
+  `import p::*;`, can be called by their simple names
 * Verilog: expressions are printed with parentheses around operands of
   equal precedence where needed, e.g., a - (b - c)
 * Verilog: shift operators are shown as written, e.g., >>> on an unsigned
