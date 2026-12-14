@@ -1,0 +1,23 @@
+CORE
+generate_labels1.vhd
+--show-parse
+^EXIT=0$
+^SIGNAL=0$
+^ARCHITECTURE rtl OF generate_labels1$
+^  g1: IF GENERATE$
+^    fast: IF$
+^      ASSIGN y$
+^    slow: ELSIF$
+^      SIGNAL t$
+^      ASSIGN t$
+^      ASSIGN y$
+^    other: ELSE$
+^      ASSIGN y$
+^  g2: CASE GENERATE$
+^    zero: WHEN$
+^      ASSIGN z$
+^    rest: WHEN$
+^      ASSIGN z$
+--
+^warning: ignoring
+^syntax error
