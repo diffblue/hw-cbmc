@@ -1,0 +1,12 @@
+CORE
+entity_statements1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::entity_statements1$
+^  vhdl::entity_statements1\.s$
+^  vhdl::entity_statements1\.checker\.both$
+^  vhdl::entity_statements1\.t$
+--
+^warning: ignoring
+^CONVERSION ERROR

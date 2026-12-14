@@ -158,6 +158,30 @@ SCENARIO("Parsing VHDL design units")
     REQUIRE(error);
   }
 
+  GIVEN("Shared and ordinary variable declarations")
+  {
+    // IEEE 1076-2008 6.4.2.4
+    bool error;
+    auto parse_tree = parse(
+      "entity e is end;\n"
+      "architecture a of e is\n"
+      "  shared variable s : bit;\n"
+      "  variable v : bit;\n"
+      "begin\n"
+      "end;\n",
+      error);
+
+    REQUIRE(!error);
+    auto &declarations = parse_tree.items.back().declarations().get_sub();
+    REQUIRE(declarations.size() == 2);
+    auto &shared = to_vhdl_object_declaration(declarations[0]);
+    REQUIRE(shared.id() == ID_vhdl_variable);
+    REQUIRE(shared.is_shared());
+    auto &ordinary = to_vhdl_object_declaration(declarations[1]);
+    REQUIRE(ordinary.id() == ID_vhdl_variable);
+    REQUIRE(!ordinary.is_shared());
+  }
+
   GIVEN("The shift operators")
   {
     // IEEE 1076-2008 9.2.4: each has its own operator id
