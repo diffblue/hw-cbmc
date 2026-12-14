@@ -18,6 +18,8 @@
   operand is no longer shown as >>
 * Verilog: writes of a constant into an element of an unpacked array of
   1-bit variables are now typed properly
+* Verilog: a write to an unpacked array with a variable index that may be
+  out of range no longer adds a multiplexer per bit of the array
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use

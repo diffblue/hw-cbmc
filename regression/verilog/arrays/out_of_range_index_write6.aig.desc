@@ -1,0 +1,16 @@
+CORE
+out_of_range_index_write6.sv
+--aig --bound 1
+^\[main\.pa\] .*: PROVED up to bound 1$
+^\[main\.pb\] .*: PROVED up to bound 1$
+^\[main\.pc\] .*: PROVED up to bound 1$
+^\[main\.pe\] .*: PROVED up to bound 1$
+^\[main\.pf\] .*: PROVED up to bound 1$
+^\[main\.pg\] .*: PROVED up to bound 1$
+^\[main\.ph\] .*: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As out_of_range_index_write6.desc, with the netlist.

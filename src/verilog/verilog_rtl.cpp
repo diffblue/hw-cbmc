@@ -1109,7 +1109,8 @@ Function: verilog_rtl_buildert::lower_lhs
 /// array lies in the declared range of the array, or an empty optional if
 /// every value of the type of the index does. The comparison is done
 /// in a signed type that is wide enough for the index and the bounds of
-/// the range, as on the read side (verilog_lowering.cpp).
+/// the range, as on the read side (verilog_lowering.cpp). A bound that
+/// every value of the type of the index meets is not compared.
 static std::optional<exprt> unpacked_array_index_in_range(
   const exprt &index,
   const verilog_array_typet &array_type)
@@ -1118,9 +1119,10 @@ static std::optional<exprt> unpacked_array_index_in_range(
   auto low = array_type.offset();
   auto high = low + array_type.size_int() - 1;
 
-  // the values of the type of the index
+  // the values of the type of the index, if known
   auto &index_type = index.type();
   auto index_bits = verilog_bits_opt(index_type);
+  std::optional<mp_integer> min_value, max_value;
 
   if(index_bits.has_value() && *index_bits >= 1)
   {
@@ -1130,16 +1132,23 @@ static std::optional<exprt> unpacked_array_index_in_range(
     bool is_signed =
       index_type.id() == ID_signedbv || index_type.id() == ID_verilog_signedbv;
 
-    if(is_unsigned && power(2, *index_bits) - 1 <= high && low <= 0)
-      return {};
-
-    if(
-      is_signed && power(2, *index_bits - 1) - 1 <= high &&
-      low <= -power(2, *index_bits - 1))
+    if(is_unsigned)
     {
-      return {};
+      min_value = 0;
+      max_value = power(2, *index_bits) - 1;
+    }
+    else if(is_signed)
+    {
+      min_value = -power(2, *index_bits - 1);
+      max_value = power(2, *index_bits - 1) - 1;
     }
   }
+
+  bool check_low = !min_value.has_value() || *min_value < low;
+  bool check_high = !max_value.has_value() || *max_value > high;
+
+  if(!check_low && !check_high)
+    return {};
 
   std::size_t index_width =
     numeric_cast_v<std::size_t>(verilog_bits_opt(index.type()).value_or(1));
@@ -1150,9 +1159,21 @@ static std::optional<exprt> unpacked_array_index_in_range(
 
   exprt wide_index = typecast_exprt{index, compare_type};
 
-  return and_exprt{
-    binary_relation_exprt{wide_index, ID_ge, from_integer(low, compare_type)},
-    binary_relation_exprt{wide_index, ID_le, from_integer(high, compare_type)}};
+  exprt::operandst conjuncts;
+
+  if(check_low)
+  {
+    conjuncts.push_back(binary_relation_exprt{
+      wide_index, ID_ge, from_integer(low, compare_type)});
+  }
+
+  if(check_high)
+  {
+    conjuncts.push_back(binary_relation_exprt{
+      wide_index, ID_le, from_integer(high, compare_type)});
+  }
+
+  return conjunction(std::move(conjuncts));
 }
 
 verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
@@ -1177,10 +1198,6 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
     auto old_value = read_lhs(src, state, blocking);
     auto index = substitute(bit_select.index(), state);
 
-    // Per 1800-2017 7.4.6, a write to an unpacked array with an index
-    // outside of the declared range performs no operation.
-    std::optional<exprt> in_range;
-
     // The with-expression uses the internal index, whereas the Verilog
     // index follows the declared range. Map the Verilog index to the
     // internal index, mirroring the read side (verilog_lowering.cpp).
@@ -1189,8 +1206,12 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
       auto &array_type = to_verilog_array_type(src.type());
       auto index_type = array_type.index_type();
 
-      // The range check uses the Verilog index, which the conversion to
-      // the index type below may truncate.
+      // Per 1800-2017 7.4.6, a write to an unpacked array with an index
+      // outside of the declared range performs no operation. The range
+      // check uses the Verilog index, which the conversion to the index
+      // type below may truncate.
+      std::optional<exprt> in_range;
+
       if(array_type.is_unpacked())
         in_range = unpacked_array_index_in_range(index, array_type);
 
@@ -1219,6 +1240,39 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
               from_integer(1, index_type)},
             index};
         }
+
+        // A write with an out-of-range index leaves every element
+        // unchanged. If the index type has a value that is not the
+        // internal index of an element, the write uses the smallest one,
+        // array_size, which the with-expression below matches with no
+        // element. Unlike larger values, array_size is also not mapped to
+        // an element by encodings that compute the bit offset
+        // index * element width modulo the width of the array.
+        // Otherwise, the write stores the old value of element 0 into
+        // element 0. Both avoid a conditional over the whole array, which
+        // the netlist would turn into one multiplexer per bit of the
+        // array.
+        if(in_range.has_value())
+        {
+          auto index_width = to_bitvector_type(index_type).get_width();
+
+          if(power(2, index_width) > array_size)
+          {
+            index = if_exprt{
+              std::move(*in_range),
+              std::move(index),
+              from_integer(array_size, index_type)};
+          }
+          else
+          {
+            auto element_zero = from_integer(0, index_type);
+            index_exprt old_element{
+              old_value, element_zero, array_type.element_type()};
+            rhs = if_exprt{*in_range, std::move(rhs), std::move(old_element)};
+            index = if_exprt{
+              std::move(*in_range), std::move(index), std::move(element_zero)};
+          }
+        }
       }
     }
     else
@@ -1235,13 +1289,8 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
           minus_exprt{verilog_from_integer(width - 1, index.type()), index};
     }
 
-    exprt new_value = with_exprt{old_value, std::move(index), std::move(rhs)};
-
-    if(in_range.has_value())
-    {
-      new_value =
-        if_exprt{std::move(*in_range), std::move(new_value), old_value};
-    }
+    with_exprt new_value{
+      std::move(old_value), std::move(index), std::move(rhs)};
 
     // recursive call
     return lower_lhs(src, std::move(new_value), state, blocking);
