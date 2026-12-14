@@ -61,6 +61,10 @@ void report_results(
       if(property.has_witness_trace())
         json_property["trace"] = json(property.witness_trace.value(), ns);
 
+      if(property.has_cti_trace())
+        json_property["counterexample_to_induction"] =
+          json(property.cti_trace.value(), ns);
+
       if(property.is_proved() && property.proof_via.has_value())
         json_property["proof_via"] = json_stringt{property.proof_via.value()};
 
@@ -85,6 +89,13 @@ void report_results(
 
       if(property.has_witness_trace())
         xml_result.new_element() = xml(property.witness_trace.value(), ns);
+
+      if(property.has_cti_trace())
+      {
+        auto cti_xml = xml(property.cti_trace.value(), ns);
+        cti_xml.name = "counterexample_to_induction";
+        xml_result.new_element() = std::move(cti_xml);
+      }
 
       if(property.is_proved() && property.proof_via.has_value())
         xml_result.set_attribute("proof_via", property.proof_via.value());
@@ -167,23 +178,30 @@ void report_results(
 
       message.result() << messaget::eom;
 
-      if(property.has_witness_trace())
+      // a counterexample to induction is not a real counterexample
+      const bool is_cti =
+        !property.has_witness_trace() && property.has_cti_trace();
+      const auto &shown_trace =
+        is_cti ? property.cti_trace : property.witness_trace;
+
+      if(shown_trace.has_value())
       {
-        auto term = [&property]() {
+        auto term = [&property, is_cti]()
+        {
+          if(is_cti)
+            return "Counterexample to induction";
           return property.is_exists_path() ? "Trace" : "Counterexample";
         };
 
         if(cmdline.isset("trace"))
         {
           message.result() << term() << ":\n" << messaget::eom;
-          show_trans_trace(
-            property.witness_trace.value(), message, ns, std::cout);
+          show_trans_trace(shown_trace.value(), message, ns, std::cout);
         }
         else if(cmdline.isset("numbered-trace"))
         {
           message.result() << term();
-          auto failing_opt =
-            property.witness_trace->get_min_failing_timeframe();
+          auto failing_opt = shown_trace->get_min_failing_timeframe();
           if(failing_opt.has_value())
           {
             if(*failing_opt == 0)
@@ -193,12 +211,12 @@ void report_results(
           }
           message.result() << ':' << messaget::eom;
           show_trans_trace_numbered(
-            property.witness_trace.value(), message, ns, std::cout);
+            shown_trace.value(), message, ns, std::cout);
         }
         else if(cmdline.isset("waveform"))
         {
           message.result() << term() << ":" << messaget::eom;
-          show_waveform(property.witness_trace.value(), ns);
+          show_waveform(shown_trace.value(), ns);
         }
       }
     }
@@ -209,12 +227,13 @@ void report_results(
     const auto outfile_prefix = cmdline.get_value("vcd") + '.';
     for(const auto &property : result.properties)
     {
-      if(property.has_witness_trace())
+      if(property.has_witness_trace() || property.has_cti_trace())
       {
         const auto suffix =
-          (property.status == ebmc_propertiest::propertyt::statust::REFUTED ||
-           property.status ==
-             ebmc_propertiest::propertyt::statust::REFUTED_WITH_BOUND)
+          !property.has_witness_trace() ? "_counterexample_to_induction.vcd"
+          : (property.status == ebmc_propertiest::propertyt::statust::REFUTED ||
+             property.status ==
+               ebmc_propertiest::propertyt::statust::REFUTED_WITH_BOUND)
             ? "_counterexample.vcd"
             : "_witness.vcd";
         const auto filename =
@@ -222,8 +241,10 @@ void report_results(
         auto outfile = output_filet{filename};
         messaget message(message_handler);
         message.status() << "Writing VCD file to " << filename << messaget::eom;
-        show_trans_trace_vcd(
-          property.witness_trace.value(), message, ns, outfile.stream());
+        const auto &vcd_trace = property.has_witness_trace()
+                                  ? property.witness_trace
+                                  : property.cti_trace;
+        show_trans_trace_vcd(vcd_trace.value(), message, ns, outfile.stream());
       }
     }
   }
