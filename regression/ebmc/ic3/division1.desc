@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 division1.sv
 --ic3
 ^\[main\.p1\] always main\.x / 3 < 6: PROVED$
@@ -7,13 +7,12 @@ division1.sv
 --
 ^warning: ignoring
 --
-The IC3 engine refutes this property with a spurious counterexample of
-length 5; --k-induction proves it.  The conversion of the property to
-a netlist literal (build_property_literal in ic3_engine.cpp) introduces
-auxiliary AIG variables for the quotient and the remainder, with
-constraints that tie them to x.  These variables are neither latches nor
-inputs of the netlist's variable map, and ic3_solvert::new_minisat_solver
-restricts the decisions of the SAT solver to the latches and inputs.  The
-solver hence reports "satisfiable" with the auxiliary variables
-unassigned, and the assignment it returns does not satisfy the
-constraints.
+The conversion of the property to a netlist literal (build_property_literal
+in ic3_engine.cpp) introduces auxiliary AIG variables for the quotient and
+the remainder, with constraints that tie them to x.  These variables are
+neither latches nor inputs of the netlist's variable map.  A frame solver
+has to branch on them when they are in the cone of its query.  When the
+frame solvers branched on the latches and inputs only, a solver reported
+"satisfiable" with the auxiliary variables unassigned, for an assignment
+that does not satisfy the constraints, and the engine refuted this property
+with a spurious counterexample of length 5.

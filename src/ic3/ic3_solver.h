@@ -21,6 +21,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 /// A cube is a conjunction of literals (state variable bit assignments).
@@ -176,20 +177,34 @@ private:
 
   /// Per frame-solver bookkeeping of the decision variables; parallel to
   /// frame_solvers. The entry is reset when get_solver replaces the solver.
+  /// A frame solver branches only on the latches and inputs that the
+  /// current query and the clauses of the solver depend on, see
+  /// prepare_query. The vectors are indexed by variable number and cover
+  /// the variables of the base CNF.
   struct solver_statet
   {
-    /// The solver branches on all variables, gates included, and not only
-    /// on latches and inputs (see solve_query).
+    /// The solver branches on all variables, gates included, and the
+    /// decision variables are no longer restricted (see solve_query).
     bool all = false;
+    /// the variables the solver may branch on
+    std::vector<bool> dec;
+    /// the subset of dec that stays for the lifetime of the solver
+    std::vector<bool> perm;
+    /// the members of dec that the last query added: dec without perm
+    std::vector<unsigned> temp;
   };
   std::vector<solver_statet> solver_states;
 
-  /// Solves the query given by the literals \p assumptions with the solver of frame
-  /// \p level, which must have been obtained with get_solver(level).
+  /// Solves the query given by the literals \p assumptions with the solver
+  /// of frame \p level, which must have been obtained with get_solver(level).
+  /// The assumptions are the next-state literals of \p cube, the literals
+  /// \p roots or their negations, and the activation literal of the clause
+  /// ¬cube. The decision variables of the solver are set for this query
+  /// with prepare_query(level, cube, roots) first.
   /// Counts the query in num_queries.
   ///
-  /// The frame solvers branch on latches and inputs only (see
-  /// new_minisat_solver), which makes single queries not terminate on some
+  /// The frame solvers branch on the leaves of the cones of the query only
+  /// (see prepare_query), which makes single queries not terminate on some
   /// designs. The query is therefore first run with a budget of
   /// fallback_conflict_budget conflicts. If the budget runs out, the solver
   /// is switched to branching on all variables, for this query and for all
@@ -205,7 +220,11 @@ private:
   /// gates in addition to the latches and inputs keeps every model total,
   /// so extract_state and lift read the model as before.
   /// \return true iff the query is satisfiable
-  bool solve_query(std::size_t level, const bvt &assumptions);
+  bool solve_query(
+    std::size_t level,
+    const cubet &cube,
+    const bvt &roots,
+    const bvt &assumptions);
   // Every clause ever added to a frame, with its level, in the order of
   // addition: add_clause appends the new clause, and propagate appends a
   // clause again, with the higher level, when it moves the clause up.
@@ -239,12 +258,11 @@ private:
   // literal input_lits[i]. A value is meaningful only if the same bit of
   // the corresponding known mask is set.
   //
-  // The frame solvers decide all latches and inputs, and unit propagation
-  // then assigns all gates, so in a model all bits are known. The masks
-  // are kept so that the pool stays correct if the frame solvers are
-  // changed to return partial models. The requirement on a partial model
-  // is that every completion of the known values of s and of the inputs
-  // is a model of the solver that agrees with the known values of t.
+  // A frame solver only decides the latches and inputs that its query
+  // depends on, so its models are partial and bits can be unknown; see
+  // prepare_query, which establishes what the pool needs: every
+  // completion of the known values of s and of the inputs is a model of
+  // the solver that agrees with the known values of t.
   // The entry then stands for a set of transitions. The lookup treats an
   // unknown bit pessimistically where all of them have to pass: t is
   // only in a cube if the known bits say so, and a logged clause that
@@ -289,6 +307,45 @@ private:
   // relative_induction around the lift of a predecessor from the pool.
   const bvt *lift_inputs_override = nullptr;
 
+  // The gates of the base CNF: fan-in, indexed by the variable number of
+  // the output. A variable without fan-in is a leaf: a latch, an input,
+  // or an auxiliary variable of the conversion of the property or of an
+  // assumption.
+  std::vector<std::pair<literalt, literalt>> fanin;
+  std::vector<bool> has_fanin;
+  void set_fanin(literalt o, literalt a, literalt b);
+
+  // Cones of influence. cone_begin() starts a new cone, cone_add(l) adds
+  // the variables that l is a function of. cone_leaves then holds the
+  // leaves of the cone, and cone_stamp[v] == cone_counter holds exactly
+  // for the variables v (gates and leaves) in the cone.
+  std::vector<unsigned> cone_stamp;
+  unsigned cone_counter = 0;
+  std::vector<unsigned> cone_leaves, dfs_stack;
+  void cone_begin();
+  void cone_add(literalt l);
+
+  // The literals that are asserted in every frame solver: the constraints.
+  bvt permanent_roots;
+  // The leaves of the cones of permanent_roots; decision variables of
+  // every frame solver.
+  std::vector<unsigned> perm_base;
+  // The leaves of the cones of init_units; those that the units leave
+  // open are decision variables of the solver of frame 0.
+  std::vector<unsigned> perm_init;
+  void compute_permanent_cones();
+
+  /// Adds a frame clause to the solver of frame \p level, and makes the
+  /// latches of the clause permanent decision variables of that solver.
+  /// Frame clauses must be added to a frame solver with this function
+  /// only; prepare_query relies on it.
+  void add_lemma_to_solver(std::size_t level, const clauset &);
+
+  /// Sets the decision variables of the solver of frame \p level for a
+  /// query whose assumptions are the next-state literals of \p cube and
+  /// the literals \p roots. Called by solve_query only.
+  void prepare_query(std::size_t level, const cubet &cube, const bvt &roots);
+
   std::vector<std::vector<frame_clauset>> frame_clauses;
 
   static constexpr std::size_t SOLVER_RECYCLE_LIMIT = 500;
@@ -302,7 +359,11 @@ private:
   // the restriction on instances that benefit from it.
   static constexpr int DEFAULT_FALLBACK_CONFLICT_BUDGET = 10000;
   int fallback_conflict_budget = DEFAULT_FALLBACK_CONFLICT_BUDGET;
-  std::unique_ptr<IctMinisat::Solver> new_minisat_solver();
+  /// Returns a solver with the base CNF. The solver branches on all
+  /// latches and inputs if \p decide_latches_and_inputs is set, and has
+  /// no decision variables otherwise.
+  std::unique_ptr<IctMinisat::Solver>
+  new_minisat_solver(bool decide_latches_and_inputs);
 
   /// Returns the solver of frame \p level, creating it if necessary.
   /// After SOLVER_RECYCLE_LIMIT queries the solver is replaced by a fresh
