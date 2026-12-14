@@ -1,0 +1,12 @@
+KNOWNBUG broken-smt-backend
+memory2.btor2
+--max-bound 5 --numbered-trace
+^\[bad25\] : REFUTED$
+^Counterexample with 2 states:$
+^last_data@1 = 7$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+As memory1, but the property fails at depth 1. The counterexample
+must be computed using the array constraints of all time frames.

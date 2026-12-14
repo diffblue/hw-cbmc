@@ -1,0 +1,11 @@
+KNOWNBUG broken-smt-backend
+memory1.btor2
+--max-bound 5
+^\[bad22\] : PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A memory modelled with the array theory. The array constraints for
+the time frames added after the first solver call are missing, and
+a spurious counterexample is reported.

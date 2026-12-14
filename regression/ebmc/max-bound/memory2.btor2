@@ -1,0 +1,25 @@
+1 sort bitvec 4
+2 sort bitvec 8
+3 sort array 1 2
+4 sort bitvec 1
+5 state 3 mem
+6 input 1 addr
+7 input 2 data
+8 write 3 5 6 7
+9 next 3 5 8
+10 state 1 last_addr
+11 state 2 last_data
+12 next 1 10 6
+13 next 2 11 7
+14 state 4 valid
+15 zero 4
+16 init 4 14 15
+17 one 4
+18 next 4 14 17
+19 read 2 5 10
+20 constd 2 7
+21 eq 4 11 20
+22 eq 4 19 20
+23 and 4 21 22
+24 and 4 14 23
+25 bad 24
