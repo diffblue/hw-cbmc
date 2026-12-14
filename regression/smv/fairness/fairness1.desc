@@ -1,9 +1,11 @@
 CORE
 fairness1.smv
-
-^file .* line 5: fairness constraints are not supported$
-^EXIT=2$
+--bound 5
+^\[spec1\] F x: PROVED up to bound 5$
+^\[fairness1\] G F i: ASSUMED$
+^EXIT=0$
 ^SIGNAL=0$
 --
 ^warning: ignoring
 --
+The property only holds on the paths on which i holds infinitely often.

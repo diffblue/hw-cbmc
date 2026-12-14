@@ -18,6 +18,9 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/std_expr.h>
 #include <util/typecheck.h>
 
+#include <temporal-logic/ltl.h>
+#include <verilog/sva_expr.h>
+
 #include "expr2smv.h"
 #include "smv_expr.h"
 #include "smv_index.h"
@@ -2469,8 +2472,14 @@ void smv_typecheckt::typecheck(smv_parse_treet::modulet::elementt &element)
     return;
 
   case smv_parse_treet::modulet::elementt::FAIRNESS:
-    throw errort().with_location(element.location)
-      << "fairness constraints are not supported";
+    // FAIRNESS and JUSTICE constraints. Temporal operators in FAIRNESS
+    // constraints are not supported.
+    typecheck(element.expr, INVAR);
+    convert_expr_to(element.expr, bool_typet{});
+    no_next_allowed(element.expr);
+    no_CTL_allowed(element.expr);
+    no_LTL_allowed(element.expr);
+    return;
 
   case smv_parse_treet::modulet::elementt::ASSIGN_CURRENT:
     typecheck(element.lhs(), OTHER);
@@ -3211,6 +3220,47 @@ void smv_typecheckt::convert(smv_parse_treet::modulet &smv_module)
         // lowering
 
         symbol_table.add(spec_symbol);
+      }
+    }
+  }
+
+  // fairness constraints
+  {
+    unsigned nr = 1;
+
+    for(auto &element : smv_module.elements)
+    {
+      if(element.is_fairness())
+      {
+        // A fairness constraint p restricts the paths that the
+        // specifications are evaluated on to those on which p holds
+        // infinitely often. We record it as the assumption G F p.
+        auto G_F_expr = G_exprt{F_exprt{element.expr}};
+
+        symbolt fairness_symbol;
+
+        fairness_symbol.base_name = "fairness" + std::to_string(nr++);
+        fairness_symbol.name = id2string(smv_module.identifier) +
+                               "::" + id2string(fairness_symbol.base_name);
+        fairness_symbol.module = smv_module.identifier;
+        fairness_symbol.type = bool_typet();
+        fairness_symbol.is_property = true;
+        fairness_symbol.mode = "SMV";
+        fairness_symbol.value = sva_assume_exprt{G_F_expr};
+        fairness_symbol.location = element.location;
+        fairness_symbol.location.set_comment(to_string(G_F_expr));
+
+        if(smv_module.identifier == "smv::main")
+          fairness_symbol.pretty_name = fairness_symbol.base_name;
+        else
+          fairness_symbol.pretty_name = strip_smv_prefix(fairness_symbol.name);
+
+        if(symbol_table.add(fairness_symbol))
+        {
+          throw errort().with_location(element.location)
+            << "the name of fairness constraint `" << fairness_symbol.base_name
+            << "' is already in use";
+        }
       }
     }
   }
