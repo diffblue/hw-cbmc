@@ -13,6 +13,8 @@ guard against it:
 * for each of the two main theorems, one hypothesis is shown to be
   indispensable by exhibiting a system where everything else holds and the
   conclusion fails.
+* a pool entry and a push witness are exhibited on the counter, and the log
+  replay that keeps a pool entry valid is shown to be indispensable.
 
 Nothing else in the development may depend on this module.
 -/
@@ -22,6 +24,8 @@ import IC3.Algorithm
 import IC3.Termination
 import IC3.Refutation
 import IC3.Generalize
+import IC3.Lift
+import IC3.Reuse
 
 namespace IC3
 namespace Sanity
@@ -382,6 +386,130 @@ theorem liftsInto_is_needed :
     (fun _ _ => ⟨true, rfl⟩) false rfl
   cases this with
   | succ step _ => exact step.elim
+
+/-! ## Reused answers: the pool and the push witness
+
+`Reuse.lean` shows that an answer taken from the pool or from a push witness
+is the answer of the SAT oracle.  The checks below make sure that this is a
+statement about something: an entry that hits exists, a stale entry really
+gives a wrong answer, and the log replay really retires it.
+-/
+
+/-- The counter as a netlist: the next-state function, no constraints, and
+an input that plays no part. -/
+def counterNetlist : Netlist Nat Unit where
+  step := fun s _ => s + 1
+  con := fun _ _ => True
+  viol := fun s _ => s = 2
+
+/-- The counter is the transition system of that netlist. -/
+theorem counter_denotes : Denotes counter counterNetlist where
+  next := by
+    intro s s'
+    constructor
+    · intro h; exact ⟨(), trivial, h⟩
+    · intro ⟨_, _, h⟩; exact h
+  bad := by
+    intro s
+    constructor
+    · intro h; exact ⟨(), trivial, h⟩
+    · intro ⟨_, _, h⟩; exact h
+
+/-- The transition `1 → 2`, as a satisfiable query at level 1 returns it
+while the frames have no clauses, e.g., the query for the bad cube `{2}`. -/
+def stored12 : Stored Nat Unit where
+  src := fun s => s = 1
+  inp := fun _ => True
+  dst := fun s => s = 2
+  vlevel := 1
+
+/-- The stored transition is a transition of the netlist. -/
+theorem stored12_genuine : stored12.Genuine counterNetlist :=
+  ⟨⟨(), trivial⟩, fun s hs _ _ => ⟨trivial, by
+    show s + 1 = 2
+    rw [show s = 1 from hs]⟩⟩
+
+/-- The pool test passes for the cube `{2}` at level 1: the stored successor
+is in the cube and the stored state is not. -/
+theorem stored12_hits : stored12.Hits 1 (fun s => s = 2) :=
+  ⟨Nat.le_refl 1, fun _ h => h, 1, rfl, by decide⟩
+
+/-- **A pool hit that is right.**  With no clauses in the frames, the entry
+is valid, it hits, and the clause `¬{2}` is indeed not inductive relative to
+`F_1`: state 1 is in `F_1` and steps to 2. -/
+theorem pool_hit_is_reachable :
+    stored12.InFrames counter (emptyFrames Nat 1) ∧
+    stored12.Hits 1 (fun s => s = 2) ∧
+    ¬ Justified counter (emptyFrames Nat 1) (fun s => ¬ s = 2) 2 := by
+  have hin : stored12.InFrames counter (emptyFrames Nat 1) := by
+    intro i hi s _
+    have h1 : 1 ≤ i := hi
+    exact emptyFrames_mem i (by omega) s
+  exact ⟨hin, stored12_hits,
+    not_justified_of_hit counter_denotes stored12_genuine hin stored12_hits⟩
+
+/-- The clause that blocks state 1. -/
+def notOne : Pred Nat := fun s => ¬ s = 1
+
+/-- **Validity of the entry is indispensable.**  Once the clause that blocks
+state 1 is stored at level 1, the same entry still passes the pool test and
+is still a genuine transition, but the query it would answer "satisfiable"
+is unsatisfiable: `¬{2}` is now inductive relative to `F_1`, and a `block`
+step may store it.  Only `InFrames` tells the two situations apart. -/
+theorem stale_entry_is_wrong :
+    stored12.Genuine counterNetlist ∧
+    stored12.Hits 1 (fun s => s = 2) ∧
+    Justified counter (level1Frames notOne 1 (Nat.le_refl 1)) (fun s => ¬ s = 2) 2 := by
+  refine ⟨stored12_genuine, stored12_hits, ?_, ?_⟩
+  · intro s hs h2
+    rw [show s = 0 from hs] at h2
+    exact absurd h2 (by decide)
+  · intro j' hj' s s' hF _ hnext h2
+    have hne : notOne s := hF.2 1 (by omega) notOne (by simp [level1Frames])
+    have hs' : s' = s + 1 := hnext
+    exact hne (by omega)
+
+/-- **The log replay retires the stale entry.**  `add_clause` logs the new
+clause with its level; the replay finds that the stored state does not
+satisfy it, raises the level of the entry to 2, and the entry no longer
+passes the pool test at level 1.  The advanced entry is valid for the new
+frames, by `Stored.inFrames_advance`. -/
+theorem replay_retires_stale_entry :
+    (stored12.advance [(1, notOne)]).vlevel = 2 ∧
+    ¬ (stored12.advance [(1, notOne)]).Hits 1 (fun s => s = 2) ∧
+    (stored12.advance [(1, notOne)]).InFrames counter
+      (level1Frames notOne 1 (Nat.le_refl 1)) := by
+  have hv : (stored12.advance [(1, notOne)]).vlevel = 2 := by
+    show replay stored12.Satisfies 1 [(1, notOne)] = 2
+    rw [replay_cons_raise [] (Nat.le_refl 1) (fun h => h 1 rfl rfl)]
+    rfl
+  refine ⟨hv, ?_, ?_⟩
+  · intro hit
+    have h1 : (stored12.advance [(1, notOne)]).vlevel ≤ 1 := hit.1
+    rw [hv] at h1
+    exact absurd h1 (by decide)
+  · refine Stored.inFrames_advance (f := emptyFrames Nat 1) ?_ pool_hit_is_reachable.1
+    exact Frames.AddsOnly.of_block
+      (fun j d hd => (level1_hmem notOne 1 (Nat.le_refl 1) j d).1 hd)
+
+/-- **A push witness that is right.**  After `block_frame(1)` the counter's
+frames hold the clause `¬{2}` at level 1.  State 1 is in `F_1` and its
+successor violates the clause, so state 1 is a push witness and the clause
+cannot be pushed to level 2. -/
+theorem push_witness_is_reachable :
+    ¬ ∀ s s', (level1Frames counterClause 1 (Nat.le_refl 1)).F counter 1 s →
+      counter.next s s' → counterClause s' := by
+  refine not_pushable_of_witness (src := fun s => s = 1) ⟨1, rfl⟩ ?_ ?_
+  · intro s hs
+    refine ⟨fun h => absurd h (by decide), ?_⟩
+    intro j _ d hd
+    obtain ⟨_, rfl⟩ := level1_lemma_mem hd
+    rw [show s = 1 from hs]
+    exact fun (h : (1 : Nat) = 2) => absurd h (by decide)
+  · intro s hs
+    refine ⟨2, ?_, fun h => h rfl⟩
+    show 2 = s + 1
+    rw [show s = 1 from hs]
 
 end Sanity
 end IC3

@@ -17,7 +17,10 @@ changes, each re-audited:
 * `c801b37d`, the recycling of frame solvers in `get_solver` (see 5.4);
 * `162c44de` (#2642), the lifting solver and the lift target (see 3.1).
 
-Line citations are for the revision above.  The commit that adds this proof
+Four changes that are under review, #2698 to #2701, are audited in §7,
+against `67b15b90`, the head of #2701.
+
+Line citations are for the revision above, except in §7.  The commit that adds this proof
 also gives the modelled functions comments that name their Lean model and
 theorems; those shift the line numbers and change no code.
 
@@ -346,6 +349,8 @@ assumption cone — does exactly that. If that work lands, `extract_state` and
 the `lift` fallback must be revisited together. Not a bug at this revision;
 flagged because the model makes the dependency explicit and the code does not.
 
+#2700 is that change; §7.3 revisits the two.
+
 ### 3.8 Decisions are restricted to latches and inputs — **unsound with auxiliary variables**
 
 ```cpp
@@ -376,7 +381,8 @@ is a decision variable. A division in the design is not affected: there the
 auxiliary variables are inputs of the variable map.
 
 The model cannot see this, since the oracle's answers are hypotheses of the
-step constructors. Open at this revision.
+step constructors. Open at this revision; #2700 fixes it for the frame
+solvers, see §7.3.
 
 ---
 
@@ -536,8 +542,9 @@ assumption; `Lift.lean` now derives both postconditions from the query, for
 the code as it is after the fix.
 
 The restriction of the SAT solver's decisions to latches and inputs makes
-the oracle wrong for auxiliary variables (§3.8). It is open; the KNOWNBUG
-test is `regression/ebmc/ic3/division1`.
+the oracle wrong for auxiliary variables (§3.8). It is open at the audited
+revision; the KNOWNBUG test is `regression/ebmc/ic3/division1`. #2700, which
+is under review, fixes it for the frame solvers (§7.3).
 
 The other findings were in the Lean model, and three of them would have made
 the theorems inapplicable to the shipped code while still compiling:
@@ -555,3 +562,172 @@ labelled in the statements: `hshrink` on the blocking steps, and the
 for work in flight (§3.5), one argument in the C++ remains un-mechanised
 (§5.1), one piece of coupling can only be watched (§5.2), and the two halves
 of termination that are open are §5.3 and §4.1.
+
+---
+
+## 7. The changes of #2698 to #2701
+
+Audited revision for this section: **`67b15b90`**, the head of #2701, file
+`src/ic3/ic3_solver.cpp` (1672 lines) and `ic3_solver.h` (426 lines).  The
+four PRs are stacked in the order below; none is in `main` yet.
+
+| C++ | Lean | Class |
+|---|---|---|
+| `solve_query`: conflict budget, then all variables are decision variables (#2698) | — | SOUND-OPT, see 7.1 |
+| `lemma_log`, appended in `add_clause` and `propagate` | `Frames.AddsOnly`, `Step.addsOnly`, `LoggedSteps` | MATCH + audit obligation, see 7.2 |
+| `pool_lookup`: the replay of the log, `vlevel`, `log_pos` | `replay`, `Stored.advance`, `Stored.inFrames_advance`, `replay_append` | MATCH |
+| `pool_lookup`: the three tests on the bit vectors | `Stored.Hits`, `Stored.Satisfies` | MATCH + audit obligation, see 7.2 |
+| `relative_induction`: pool hit, no lifting | `query_sat_of_hit`, `not_justified_of_hit` | MATCH |
+| `relative_induction`: pool hit, `lift` with `lift_inputs_override` | `predecessorQuery_of_stored`, `liftsInto_of_stored` | MATCH |
+| `propagate`: pool hit | `not_pushable_of_hit` | MATCH |
+| `pool_insert`: state, inputs and successor of a model | `Stored.Genuine`, `Stored.inFrames_of_subset` | MATCH, with assumption 2 |
+| `pool_insert`: successor values outside the decided cones | `Domain.implied_holds_in_completion` | MATCH |
+| the ring buffer, `CTI_POOL_SIZE`, `CTI_POOL_MAX_BYTES`, the scan order | — | SOUND-OPT: which valid entry hits does not matter |
+| `prepare_query`, `add_lemma_to_solver`, `perm_base`, `perm_init` (#2700) | `Domain.Det` for the clauses of `E` | MATCH + audit obligation, see 7.3 |
+| the comment on `prepare_query`, steps 1 to 3 | `Domain.completion_is_model` | MATCH |
+| the comment on `prepare_query`, last paragraph | `Domain.implied_holds_in_completion` | MATCH, needs the trail |
+| `extract_state` and `lift` on a partial model | `liftsInto_of_partial_inputs` | MATCH, closes 3.5 |
+| `lift()` "is still refuted by propagation" | — | UNMODELLED, performance only |
+| `propagate`: the witness check (#2701) | `witness_valid_of_log`, `not_pushable_of_witness` | MATCH |
+| `block_frame`: the witness of the failed last push | `witness_of_failed_push` | MATCH |
+| `propagate`: witness reset when the clause moves up | — | MATCH: the witness is for the frame it was taken in |
+
+### 7.1 The query fallback (#2698)
+
+`solve_query` (from line 241) takes the assumptions as a `bvt` and converts
+them to MiniSat literals itself.  It runs the query with a budget of
+`fallback_conflict_budget` conflicts (default
+`DEFAULT_FALLBACK_CONFLICT_BUDGET`, 10000; settable with
+`set_fallback_conflict_budget`, which the unit test uses with 0), and on
+`l_Undef` makes every variable a decision variable of that solver, counts
+the switch in `num_fallbacks` (shown in the `IC3:` progress line) and solves
+again.  The budget, the counter and the set of decision variables are not
+part of the query.  A result other than
+`l_Undef` is the result of a regular solve, and after `l_Undef` nothing of
+the abandoned search is read.  The hypotheses of the step constructors are
+therefore those of the final answer, and the model is unchanged.
+
+With #2700, a solver that has fallen back branches on all variables and its
+models are total; `prepare_query` and `add_lemma_to_solver` return early
+for it (`if(st.all) return;`).  `Domain.completion_is_model` covers that
+case as well: every variable is assigned, so every variable is `Det`.
+
+### 7.2 The pool of counterexamples to induction (#2699)
+
+What `Reuse.lean` takes from the C++, to be checked against the code:
+
+* **The log is complete.**  `frame_clauses` gains a clause in two places:
+  `add_clause` (`frame_clauses[level].push_back`, with
+  `lemma_log.emplace_back(level, new_clause.clause)` at line 915 just
+  before it) and `propagate` (`frame_clauses[i + 1].push_back(fc)`, with
+  `lemma_log.emplace_back(i + 1, fc.clause)` at line 1503).  `new_frame`
+  appends an empty frame.  These are the entries of `Step.addsOnly`.  A
+  later edit that adds a clause to a frame without logging it would make
+  pool entries and push witnesses stale without any test noticing.
+* **The bit tests establish `Hits` and `Satisfies`, never more.**  A missing
+  value counts against the entry where all completions have to pass (`t` in
+  the cube; a logged clause is satisfied) and for it where one completion is
+  enough (`s` not in the cube).  `Stored.Hits` has exactly this shape:
+  `dst ⊆ cube`, and `∃ s, src s ∧ ¬ cube s`.
+* **The bit conventions.**  `s_val` and `t_val` hold the value of the latch
+  variable, not of the literal `latch.current`; the successor value is the
+  model value of `latch.next ^ latch.current.sign()`; a cube literal `l`
+  asks for the value `!l.sign()`.  Checked by reading; the identical-search
+  check of #2699 and a diagnostic build that re-solved every hit (140817
+  hits, none wrong) support it.
+* **`core` is not written on a hit.**  `relative_induction` returns `false`
+  before the query; `solve_relative`, `ctg_down` and the push loop of
+  `block_frame` read `core` only after `true`.  This extends 5.2.
+* **An entry is valid from the level of its query.**  `pool_insert(S, level)`
+  sets `vlevel = level`; the model satisfies the clauses of the levels
+  `≥ level` and, at level 0, the initial-state units, which is `F_level`.
+  `Stored.inFrames_of_subset` extends it to the levels above.
+
+The verdicts do not depend on any of this, except through the state that
+`lift` returns when its own query is satisfiable; `liftsInto_of_stored`
+covers that case.
+
+### 7.3 The decision restriction (#2700)
+
+`prepare_query` (from line 560) makes the leaves of the cones of the
+assumptions and the latches of the cube decision variables;
+`add_lemma_to_solver` (line 481) the latches of every frame clause that the
+solver receives; `get_solver` (line 831) the leaves of the cone of
+`constraint_lit` (`perm_base`) and, at frame 0, those leaves of the cones of
+the initial-state units that the units do not fix (`perm_init`, line 866).
+
+The model's `E` is the set of non-gate clauses of a frame solver, and the
+audit obligation is that every variable of every such clause is `Det`:
+
+| clause | why its variables are determined |
+|---|---|
+| a frame clause, also one that was subsumed later | latches; `add_lemma_to_solver` is the only way a frame clause enters a solver (three call sites), and `perm` is never cleared |
+| `¬cube ∨ ¬act` | the cube's latches (`cone_add(l)`), and `act`, an assumption |
+| the unit `constraint_lit` | `perm_base` |
+| the initial-state units, frame 0 | `perm_init`, or assigned by the units themselves |
+| the assumptions, as unit clauses | `cone_add(to_next(l))`, `cone_add(r)` |
+| `¬cube ∨ ¬act` of an earlier query, after `releaseVar(~act)` | satisfied by the unit `¬act`: one true literal with a determined variable is enough, `Domain.eval_of_true_det` |
+
+`Closed` for every clause is what MiniSat's `search` returns `l_True` with:
+no decision variable is unassigned, and `propagate()` returned no conflict.
+It is part of assumption 3.
+
+Findings:
+
+* **3.5 is closed.**  `extract_state` returns a cube when latches are
+  unassigned, and `lift`'s fallback returns that cube.  Every state of it
+  is a predecessor: by `Domain.completion_is_model`, every completion of
+  the latches and inputs is a model of the query, which includes the
+  constraint unit and the assumptions `cube'`.
+* **3.8 is fixed for the frame solvers.**  The cone leaves are the
+  variables without a gate, whatever the variable map says about them, so
+  the auxiliary variables of `aig_prop_constraintt` are decided when they
+  are in a cone.  `regression/ebmc/ic3/division1` is `PROVED` and becomes a
+  CORE test in #2700.  The lifting solver still does not decide them, so
+  its "satisfiable" can be wrong; `lift` uses that answer only to return
+  the state it was given, which is a predecessor by the previous item.  An
+  "unsatisfiable" of the lifting solver is right for any decision set.
+* **`perm_init` is needed**, `Domain.init_gate_counterexample`.  Without it
+  a frame-0 query can be answered "satisfiable" with no initial state
+  behind it.
+* **The cone condition is sufficient, not necessary**,
+  `Domain.det_is_not_necessary`: `get_solver` decides a leaf of an
+  initial-state unit even when another leaf already fixes the unit.
+* **Not proved:** that the query of `lift` is refuted by propagation alone.
+  Only its unsatisfiability follows.  If the lifting solver had to branch,
+  it would branch on latches and inputs that are all assumed; the claim
+  matters for speed only.
+
+`Domain.lean` does not model learnt clauses (implied by the others),
+constant literals (`add_minisat_clause` removes them) and the gate that
+`cnft::lor` creates for the weakened property (an AND gate up to the
+polarity of its output).
+
+### 7.4 The push witness (#2701)
+
+The check at the top of the loop body of `propagate` (from line 1402) reads
+the witness of the clause and the log from `log_pos`, skips entries of a
+level below `i`, and requires a literal that the known values make true in
+every other entry: `witness_valid_of_log`.  A valid witness gives
+`not_pushable_of_witness`.
+
+* The witness is taken from the model of the failed push query in
+  `propagate`, a state of `F_i` with a successor outside the clause, or from
+  the query that ends the eager push loop of `block_frame` (line 1622).  The
+  latter is `F_m ∧ ¬g ∧ T ∧ g'`; its model satisfies the new clause because
+  of `¬g`, which is why the capture is conditional on `WITH_NEGATED_CUBE`,
+  and `witness_of_failed_push` is the statement.
+* When the pool answers that last query, the witness is the stored state of
+  the pool entry; `Stored.InFrames` and `Stored.Hits` give the same two
+  facts.
+* A skipped clause stays in the delta of `F_i`, as after a satisfiable
+  query, so the test `frame_clauses[i].empty()` sees the same frame.
+
+### 7.5 What remains open for these four
+
+* The step from the CNF model of `Domain.lean` to `Stored.Genuine` and to
+  `PredecessorQuery` is assumption 2, not a theorem.
+* The completeness of `lemma_log` (7.2) and the decision of every cone leaf
+  (7.3) are audit obligations.
+* The trail argument is modelled by `Domain.Implied`, not derived from
+  MiniSat's data structures.

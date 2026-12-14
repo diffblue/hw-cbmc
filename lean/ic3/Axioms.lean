@@ -68,6 +68,41 @@ import IC3
 #print axioms IC3.predecessorQuery_tied_input
 #print axioms IC3.predecessorQuery_dead_end
 
+-- Answers reused from earlier satisfiable queries (#2699, #2701): the clause
+-- log, the pool of counterexamples to induction, and the push witness.
+#print axioms IC3.Frames.mem_F_of_addsOnly
+#print axioms IC3.Step.addsOnly
+#print axioms IC3.LoggedSteps.addsOnly
+#print axioms IC3.Steps.logged
+#print axioms IC3.le_replay
+#print axioms IC3.ok_of_replay_le
+#print axioms IC3.replay_append
+#print axioms IC3.Stored.inFrames_of_subset
+#print axioms IC3.Stored.inFrames_advance
+#print axioms IC3.Stored.inFrames_of_run
+#print axioms IC3.query_sat_of_hit
+#print axioms IC3.not_justified_of_hit
+#print axioms IC3.not_pushable_of_hit
+#print axioms IC3.predecessorQuery_of_stored
+#print axioms IC3.liftsInto_of_stored
+#print axioms IC3.liftsInto_of_partial_inputs
+#print axioms IC3.not_pushable_of_witness
+#print axioms IC3.witness_valid_of_log
+#print axioms IC3.witness_of_failed_push
+
+-- The per-query restriction of the decision variables (#2700): every
+-- completion of the solver's partial assignment is a model.
+#print axioms IC3.Domain.eval_satisfies_gate_clauses
+#print axioms IC3.Domain.val_eq_eval_of_det
+#print axioms IC3.Domain.completion_is_model
+#print axioms IC3.Domain.exists_model
+#print axioms IC3.Domain.implied_sound
+#print axioms IC3.Domain.implied_holds_in_completion
+#print axioms IC3.Domain.init_gate_counterexample
+#print axioms IC3.Domain.init_gate_positive
+#print axioms IC3.Domain.det_is_not_necessary
+#print axioms IC3.Domain.closed_is_needed
+
 -- The anti-vacuity obligations: both verdicts are reached by real runs, and
 -- two hypotheses are shown to be indispensable.
 #print axioms IC3.Sanity.latch_safe_via_run
@@ -76,3 +111,7 @@ import IC3
 #print axioms IC3.Sanity.counter_frames_almost_invariant
 #print axioms IC3.Sanity.liftsInto_is_needed
 #print axioms IC3.not_safe_of_counterexample
+#print axioms IC3.Sanity.pool_hit_is_reachable
+#print axioms IC3.Sanity.stale_entry_is_wrong
+#print axioms IC3.Sanity.replay_retires_stale_entry
+#print axioms IC3.Sanity.push_witness_is_reachable

@@ -24,7 +24,22 @@ solver has since changed by
   lifting solver and adds them to the lift target.  `IC3/Lift.lean` models the lifting query as
   it is after that change.
 
-The line-cited audit is in [`AUDIT.md`](AUDIT.md).
+Four changes that are under review, #2698 to #2701, are covered as well.
+They are not part of `162c44de`; the model follows them as of `67b15b90`,
+the head of #2701:
+
+* #2698, the conflict budget of `solve_query` and the fall-back to branching
+  on all variables.  It changes how the SAT solver searches and nothing
+  else, and the answers of the solver are hypotheses of the step
+  constructors, so the model does not see it;
+* #2699, the pool of counterexamples to induction, which answers a query
+  from the model of an earlier one: `IC3/Reuse.lean`;
+* #2700, the per-query restriction of the decision variables, after which
+  the models of the frame solvers are partial: `IC3/Domain.lean`;
+* #2701, the push witness, which skips a push query of `propagate()`:
+  `IC3/Reuse.lean`.
+
+The line-cited audit is in [`AUDIT.md`](AUDIT.md); §7 is about these four.
 
 ```bash
 cd lean/ic3 && lake build
@@ -48,6 +63,13 @@ The proof is about the *algorithm*. It assumes, and does not prove:
    and does not satisfy the constraints on them.
    `regression/ebmc/ic3/division1` is the KNOWNBUG test, a wrong `REFUTED`.
    `AUDIT.md` §3.8.
+
+   #2700 removes the cause for the frame solvers.  A query then branches on
+   every variable without a gate in the cones of its assumptions and of its
+   clauses, the auxiliary variables included, and
+   `Domain.completion_is_model` proves that the answer "satisfiable" is
+   genuine although the assignment is partial.  `division1` is a CORE test
+   in #2700.  `AUDIT.md` §7.3.
 2. **The netlist/CNF encoding faithfully represents the design.** For the
    lifting query, `Denotes` in `IC3/Lift.lean` says what that means: a
    transition is a step of the next-state functions under an input that
@@ -88,6 +110,13 @@ lists them, and §5.1–§5.3 the three arguments that remain open.
 | `IC3.Step.preserves_valid` | every action of `solve`/`block_frame`/`propagate` preserves the frame and queue invariants |
 | `IC3.liftsInto_of_query`, `IC3.bad_of_query` | the lifting query of `lift` delivers what the two obligation-pushing steps assume: a cube of predecessors, and in `solve_bad` a cube of bad states |
 | `IC3.justified_of_core` and friends | the *semantic* step from a query answer to `Justified` — the literal-level bookkeeping of `repair_init` and MIC supplies its `cube ⊆ reduced ⊆ core` hypotheses and is audited, not proved |
+| `IC3.query_sat_of_hit`, `IC3.not_justified_of_hit`, `IC3.not_pushable_of_hit` | **a pool hit is the answer of the SAT oracle** (#2699): a valid entry that passes the test of `pool_lookup` is a model of the query, so "unsat" is not an answer the oracle could give |
+| `IC3.Stored.inFrames_advance`, `IC3.Frames.mem_F_of_addsOnly`, `IC3.Step.addsOnly` | **the log replay keeps a pool entry valid**: every step changes the frames by at most one logged clause, and a state stays in `F_i` for as long as it satisfies the logged clauses of level `≥ i` |
+| `IC3.predecessorQuery_of_stored`, `IC3.liftsInto_of_stored` | for an obligation query that the pool answers, the stored state and input values are a predecessor that `lift` may start from |
+| `IC3.not_pushable_of_witness`, `IC3.witness_valid_of_log`, `IC3.witness_of_failed_push` | **a clause with a valid push witness cannot be pushed** (#2701), and the witness check of `propagate()` decides validity correctly |
+| `IC3.Domain.completion_is_model`, `IC3.Domain.exists_model` | **the answer of a solver with restricted decisions is genuine** (#2700): when unit propagation is at a fixpoint and every leaf in the cone of every non-gate clause is assigned, every completion of the partial assignment is a model of all clauses |
+| `IC3.Domain.implied_holds_in_completion` | a value that propagation derives holds in every completion, also for a variable outside the decided cones; `pool_insert` stores such values |
+| `IC3.liftsInto_of_partial_inputs` | the lifting query when the query solver leaves inputs unassigned |
 | `IC3.no_infinite_strengthening` | at a fixed depth, only finitely many *effective* steps are possible |
 | `IC3.measure_le` | the explicit bound on those: `(depth + 1) · |S|` |
 
@@ -111,6 +140,42 @@ visible in the statements rather than buried:
   of `repair_init` and MIC, same reason.
 
 Everything else between the C++ and the two verdict theorems is proved.
+
+### The reused answers of #2699 and #2701
+
+Neither the pool nor the push witness can make a verdict wrong.  A query
+that is taken to be satisfiable makes the engine not drop a literal, not
+push a clause, or look for a predecessor.  The first two are not steps of
+`Step` at all, and a predecessor goes through `lift`, whose postcondition is
+proved from its own query.  What a wrong "satisfiable" could do is cost
+progress: a clause that is never pushed, a frame that never converges.
+`Reuse.lean` therefore proves that a reused answer is the answer the oracle
+gives, so that the engine with these two changes takes the steps of
+`Algorithm.lean` and no others.
+
+Two links are hypotheses there, both visible in the statements:
+
+* **`Stored.Genuine`** — what the model of a satisfiable query says about
+  the netlist: under every completion of the stored values, the constraints
+  hold and the successor has the stored values.  For a total model this is
+  assumption 2.  For the partial models of #2700 it is assumption 2 applied
+  to `Domain.completion_is_model`; the step from the CNF of `Domain.lean` to
+  the `Netlist` of `Lift.lean` is not formalized.
+* **The log is complete** — `LoggedSteps` takes, for every step, log entries
+  that cover its frame update, and `Step.addsOnly` shows which entry that
+  is.  That `lemma_log` receives it is an audit obligation, `AUDIT.md` §7.2.
+
+### The decision restriction of #2700
+
+`Domain.lean` is about the CNF and the solver, below the level of `Step`.
+It assumes one thing about the solver's final state, for every clause:
+`Closed`, i.e., unit propagation has nothing left to do and the clause is
+not falsified.  From that, and from the leaves of the cones of the non-gate
+clauses being assigned (`Det`), it proves that every completion of the
+unassigned leaves is a model.  That every such leaf is a decision variable
+is what `prepare_query`, `add_lemma_to_solver` and `get_solver` are for, and
+is audited in `AUDIT.md` §7.3.  Learnt clauses, constant literals and the
+gate of `cnft::lor` are not modelled.
 
 ### Open: termination of the inner loop
 
@@ -151,6 +216,8 @@ priority-queue heuristic.
 | `IC3/Generalize.lean` | `relative_induction`, `repair_init`, `generalize`, `ctg_down` | `justified_of_core`, `justified_of_unreachable`, `Justified.mono_down`, `blocked_of_superset` |
 | `IC3/Algorithm.lean` | `solve`, `block_frame`, `propagate` | `Config`, `Valid`, the `Step` relation, `Step.preserves_valid`, the two verdict theorems |
 | `IC3/Termination.lean` | the `while(true)` loops | `Enumerated`, `card`, the frame measure, `no_infinite_strengthening` |
+| `IC3/Reuse.lean` | `lemma_log`, `cti_pool`, `pool_insert`, `pool_lookup`, `frame_clauset::witness` (#2699, #2701) | `Frames.AddsOnly`, `Step.addsOnly`, `LoggedSteps`, `replay`, `Stored`, `query_sat_of_hit`, `not_pushable_of_witness`, `witness_valid_of_log` |
+| `IC3/Domain.lean` | `prepare_query`, `add_lemma_to_solver`, `set_fanin`, `cone_add`, `perm_base`, `perm_init` (#2700) | `Circuit`, `IsGateClause`, `Closed`, `Det`, `eval`, `completion_is_model`, `Implied`, and its own sanity section |
 | `IC3/Sanity.lean` | — | concrete runs of both verdicts, and the anti-vacuity obligations |
 
 ## Findings from the modelling
@@ -214,6 +281,34 @@ priority-queue heuristic.
   deciding every latch — such as restricting decisions to a cone of influence
   — breaks it. `AUDIT.md` §3.5.
 
+  #2700 is such a change, and it keeps the fallback sound in another way:
+  `full_state` is then a cube, and every state of it is a predecessor,
+  because every completion of the solver's assignment is a model
+  (`Domain.completion_is_model`, then `liftsInto_of_partial_inputs`).
+* **The frame-0 solver has to decide the cones of the initial-state units.**
+  The netlist gives the initial-state constraint as one literal, usually a
+  gate, e.g., for SMV's `INIT x | y`.  With its leaves undecided, the solver
+  of frame 0 stops in a state in which every clause is `Closed` and the unit
+  is true, and a completion of the leaves falsifies the unit:
+  `Domain.init_gate_counterexample`.  The prototype of #2700 had this hole;
+  it cost queries, not a verdict, since a predecessor is still checked by
+  `lift` and `init_intersects`.  #2700 has `perm_init` for it.
+* **#2700 removes the cause of the wrong `REFUTED` for auxiliary variables.**
+  A leaf of a cone is any variable without a gate, so the auxiliary
+  variables of a property are decided when they are in the cone of a query.
+  This was noticed when `division1` started to pass. `AUDIT.md` §7.3.
+* **A value outside the decided cones can be trusted only because it is on
+  the trail.**  The final state of the solver alone does not justify it:
+  in `init_gate_counterexample` a gate is assigned, every clause is `Closed`,
+  and a completion gives the gate the other value.  `pool_insert` stores the
+  values of next-state literals whether or not their cones are decided;
+  `Domain.implied_holds_in_completion` is why that is correct.
+* **A pool entry must be re-validated against the clause log.**
+  `Sanity.stale_entry_is_wrong` is a genuine transition that still passes the
+  pool test after its source state has been blocked; the query it would
+  answer "satisfiable" is unsatisfiable.  `replay_retires_stale_entry` shows
+  the replay of the log removing it.
+
 ## Anti-vacuity
 
 A development like this fails most easily by proving something true about
@@ -240,4 +335,13 @@ nothing, so `IC3/Sanity.lean` is part of the proof:
   systems, the query with the constraints in the target lifts the genuine
   predecessor and rejects the over-generalized cube;
 * `liftsInto_is_needed` — weakening `LiftsInto` to "the target is non-empty"
-  makes the predecessor-obligation lemma false.
+  makes the predecessor-obligation lemma false;
+* `pool_hit_is_reachable`, `push_witness_is_reachable` — a pool entry that
+  hits and a push witness, on the counter, so the hypotheses of
+  `not_justified_of_hit` and `not_pushable_of_witness` can be met;
+* `stale_entry_is_wrong`, `replay_retires_stale_entry` — the validity of a
+  pool entry carries weight, and the log replay establishes it;
+* `Domain.init_gate_counterexample`, `Domain.closed_is_needed` — the two
+  hypotheses of `completion_is_model` are each indispensable;
+  `Domain.init_gate_positive` meets them, and `Domain.det_is_not_necessary`
+  shows that the cone condition is sufficient only.
