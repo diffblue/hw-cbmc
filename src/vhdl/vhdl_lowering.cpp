@@ -474,6 +474,32 @@ exprt vhdl_lowering(exprt expr)
   else if(
     (id == ID_and || id == ID_or || id == ID_nand || id == ID_nor ||
      id == ID_xor || id == ID_xnor) &&
+    expr.operands().size() == 1)
+  {
+    // IEEE 1076-2008 9.2.2: the unary logical operators reduce an array
+    // of bit, boolean or std_(u)logic to one element. The array is a
+    // bit-vector after lowering; a null array has been folded by the
+    // type checker.
+    auto &op = to_unary_expr(expr).op();
+    DATA_INVARIANT(
+      op.type().id() == ID_unsignedbv || op.type().id() == ID_signedbv,
+      "the operand of a reduction operator is a bit-vector");
+    if(id == ID_and)
+      return reduction_and_exprt{op};
+    else if(id == ID_or)
+      return reduction_or_exprt{op};
+    else if(id == ID_nand)
+      return reduction_nand_exprt{op};
+    else if(id == ID_nor)
+      return reduction_nor_exprt{op};
+    else if(id == ID_xor)
+      return reduction_xor_exprt{op};
+    else
+      return reduction_xnor_exprt{op};
+  }
+  else if(
+    (id == ID_and || id == ID_or || id == ID_nand || id == ID_nor ||
+     id == ID_xor || id == ID_xnor) &&
     expr.operands().size() == 2 && vhdl_type.id() == ID_vhdl_array)
   {
     // the logical operators on vectors

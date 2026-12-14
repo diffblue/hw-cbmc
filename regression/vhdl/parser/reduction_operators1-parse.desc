@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 reduction_operators1.vhd
 --show-parse
 ^EXIT=0$
@@ -7,5 +7,3 @@ reduction_operators1.vhd
 --
 ^warning: ignoring
 ^syntax error
---
-The VHDL-2008 unary reduction operators are not parsed.

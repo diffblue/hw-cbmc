@@ -184,6 +184,43 @@ SCENARIO("Parsing VHDL design units")
     }
   }
 
+  GIVEN("The unary logical operators")
+  {
+    // IEEE 1076-2008 9.1, 9.2.2: logical_operator primary is a factor,
+    // with the id of the binary operator and one operand
+    bool error;
+    auto parse_tree = parse(
+      "entity e is end;\n"
+      "architecture a of e is begin\n"
+      "  a <= and v; b <= or v; c <= nand v;\n"
+      "  d <= nor v; f <= xor v; g <= xnor v;\n"
+      "  h <= and v and w;\n"
+      "end;\n",
+      error);
+    REQUIRE(!error);
+
+    auto &body = parse_tree.items.back().body().get_sub();
+    REQUIRE(body.size() == 7);
+    const irep_idt expected[] = {
+      ID_and, ID_or, ID_nand, ID_nor, ID_xor, ID_xnor};
+    for(std::size_t i = 0; i < 6; i++)
+    {
+      auto &assignment =
+        to_vhdl_signal_assign(static_cast<const exprt &>(body[i]));
+      REQUIRE(assignment.value().id() == expected[i]);
+      REQUIRE(assignment.value().operands().size() == 1);
+    }
+
+    // the unary form binds tighter: (and v) and w
+    auto &assignment =
+      to_vhdl_signal_assign(static_cast<const exprt &>(body[6]));
+    REQUIRE(assignment.value().id() == ID_and);
+    REQUIRE(assignment.value().operands().size() == 2);
+    auto &reduction = to_binary_expr(assignment.value()).lhs();
+    REQUIRE(reduction.id() == ID_and);
+    REQUIRE(reduction.operands().size() == 1);
+  }
+
   GIVEN("Non-associative relational operators")
   {
     // IEEE 1076-2008 9.1: a = b = c is not an expression
