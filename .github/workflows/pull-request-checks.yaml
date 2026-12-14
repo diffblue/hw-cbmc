@@ -321,7 +321,7 @@ jobs:
             sudo apt-get install --no-install-recommends -yq $packages_to_install
           fi
       - name: Prepare ccache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: .ccache
           key: ${{ runner.os }}-24.04-make-clang-${{ github.ref }}-${{ github.sha }}-PR
@@ -360,7 +360,7 @@ jobs:
             sudo apt-get install --no-install-recommends -yq $packages_to_install
           fi
       - name: Prepare ccache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: .ccache
           key: ${{ runner.os }}-24.04-make-clang-${{ github.ref }}-${{ github.sha }}-PR
