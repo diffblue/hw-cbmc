@@ -1,0 +1,9 @@
+CORE
+based_exponent_negative.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file based_exponent_negative\.vhd line 8 column 8: a negative exponent requires a real literal$
+^CONVERSION ERROR$
+--
+^warning: ignoring
