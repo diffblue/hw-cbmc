@@ -31,6 +31,8 @@
 * Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
   where they are relatively inductive
+* IC3: a frame solver whose query exceeds a conflict budget branches on all
+  variables instead of on latches and inputs only
 * k-induction: counterexamples to induction
 * build: added missing build dependency for the new and old IC3 solvers
 

@@ -317,3 +317,58 @@ SCENARIO("ic3_solvert reports the length of a deeper counterexample")
     }
   }
 }
+
+SCENARIO("ic3_solvert gives the same verdicts after a query fallback")
+{
+  GIVEN("A conflict budget of 0, so that queries fall back at once")
+  {
+    literalt current{0, false};
+    null_message_handlert mh;
+
+    WHEN("a safe property is checked")
+    {
+      literalt prop_lit = !current;
+      auto netlist = make_single_latch_netlist(current, !current, prop_lit);
+      ic3_solvert solver(std::move(netlist), prop_lit, mh);
+      solver.set_fallback_conflict_budget(0);
+
+      THEN("it is still proved, and a fallback has happened")
+      {
+        REQUIRE(solver.solve().outcome == ic3_resultt::outcomet::PROVED);
+        REQUIRE(solver.number_of_fallbacks() > 0);
+      }
+    }
+
+    WHEN("a property violated after one step is checked")
+    {
+      literalt prop_lit = !current;
+      auto netlist =
+        make_single_latch_netlist(const_literal(true), !current, prop_lit);
+      ic3_solvert solver(std::move(netlist), prop_lit, mh);
+      solver.set_fallback_conflict_budget(0);
+
+      THEN("it is still refuted with a two-state counterexample")
+      {
+        auto result = solver.solve();
+        REQUIRE(result.outcome == ic3_resultt::outcomet::REFUTED);
+        REQUIRE(result.counterexample_length == 2);
+        REQUIRE(solver.number_of_fallbacks() > 0);
+      }
+    }
+  }
+
+  GIVEN("The default conflict budget")
+  {
+    literalt current{0, false};
+    literalt prop_lit = !current;
+    auto netlist = make_single_latch_netlist(current, !current, prop_lit);
+    null_message_handlert mh;
+    ic3_solvert solver(std::move(netlist), prop_lit, mh);
+
+    THEN("a small design needs no fallback")
+    {
+      REQUIRE(solver.solve().outcome == ic3_resultt::outcomet::PROVED);
+      REQUIRE(solver.number_of_fallbacks() == 0);
+    }
+  }
+}

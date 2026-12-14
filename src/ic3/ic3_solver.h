@@ -93,6 +93,22 @@ public:
   /// the result includes the length of the counterexample trace.
   ic3_resultt solve();
 
+  /// Sets the number of conflicts that a frame-solver query may use before
+  /// the solver branches on all variables (see solve_query). A budget of 0
+  /// makes the first query that is not decided by propagation alone fall
+  /// back. Meant for tests; the default is DEFAULT_FALLBACK_CONFLICT_BUDGET.
+  void set_fallback_conflict_budget(int budget)
+  {
+    fallback_conflict_budget = budget;
+  }
+
+  /// The number of frame solvers that have switched to branching on all
+  /// variables so far.
+  std::size_t number_of_fallbacks() const
+  {
+    return num_fallbacks;
+  }
+
 private:
   message_handlert &message_handler;
 
@@ -120,6 +136,7 @@ private:
   cubet core;
 
   std::size_t num_queries = 0, num_lifts = 0, num_clauses_added = 0;
+  std::size_t num_fallbacks = 0;
   std::size_t total_clauses() const;
   double average_clause_size() const;
 
@@ -156,9 +173,52 @@ private:
   std::vector<std::unique_ptr<IctMinisat::Solver>> frame_solvers;
   std::vector<std::size_t> frame_solver_queries;
 
+  /// Per frame-solver bookkeeping of the decision variables; parallel to
+  /// frame_solvers. The entry is reset when get_solver replaces the solver.
+  struct solver_statet
+  {
+    /// The solver branches on all variables, gates included, and not only
+    /// on latches and inputs (see solve_query).
+    bool all = false;
+  };
+  std::vector<solver_statet> solver_states;
+
+  /// Solves the query given by the literals \p assumptions with the solver of frame
+  /// \p level, which must have been obtained with get_solver(level).
+  /// Counts the query in num_queries.
+  ///
+  /// The frame solvers branch on latches and inputs only (see
+  /// new_minisat_solver), which makes single queries not terminate on some
+  /// designs. The query is therefore first run with a budget of
+  /// fallback_conflict_budget conflicts. If the budget runs out, the solver
+  /// is switched to branching on all variables, for this query and for all
+  /// later ones until it is recycled, and the query is solved again without
+  /// a budget. Each switch is counted in num_fallbacks.
+  ///
+  /// This does not change any answer: the conflict budget and the set of
+  /// decision variables only affect how the SAT solver searches, not the
+  /// clauses or the assumptions. A result of solveLimited other than
+  /// "undefined" is a regular result, with the model or the conflict
+  /// clause of a regular solve. On "undefined" nothing is used and the
+  /// query is repeated without budget, which terminates. Branching on the
+  /// gates in addition to the latches and inputs keeps every model total,
+  /// so extract_state and lift read the model as before.
+  /// \return true iff the query is satisfiable
+  bool solve_query(std::size_t level, const bvt &assumptions);
+
   std::vector<std::vector<frame_clauset>> frame_clauses;
 
   static constexpr std::size_t SOLVER_RECYCLE_LIMIT = 500;
+  // Number of conflicts a frame-solver query may use while the solver
+  // branches on latches and inputs only (see solve_query). Measured on 289
+  // HWMCC'08/'17 instances with a 60 s timeout: 233 solved without a
+  // budget, 237 with a budget of 100 (8 gained, 4 lost), 239 with 1000
+  // (7 gained, 1 lost), 240 with 10000 (7 gained, none lost). The queries
+  // that the fallback is for do not finish within the timeout otherwise,
+  // so a large budget costs little there, whereas a small budget gives up
+  // the restriction on instances that benefit from it.
+  static constexpr int DEFAULT_FALLBACK_CONFLICT_BUDGET = 10000;
+  int fallback_conflict_budget = DEFAULT_FALLBACK_CONFLICT_BUDGET;
   std::unique_ptr<IctMinisat::Solver> new_minisat_solver();
 
   /// Returns the solver of frame \p level, creating it if necessary.
