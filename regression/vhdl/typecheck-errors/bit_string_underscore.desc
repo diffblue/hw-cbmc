@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 bit_string_underscore.vhd
 --show-symbol-table
 ^EXIT=2$
@@ -7,5 +7,3 @@ bit_string_underscore.vhd
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The scanner and type checker currently accept this; underlines are removed without checking their position.

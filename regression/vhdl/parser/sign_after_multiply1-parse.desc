@@ -1,0 +1,8 @@
+CORE
+sign_after_multiply1.vhd
+--show-parse
+^EXIT=1$
+^SIGNAL=0$
+^file sign_after_multiply1\.vhd line 6 column 12: syntax error: the sign `\+' may not directly follow `\*'; use parentheses$
+--
+^warning: ignoring
