@@ -7,6 +7,8 @@
   (Emerson-Lei EG true with fairness)
 * BDD: LTL properties of the form F G p and G F G p, with a state
   predicate p
+* BDD: fair-cycle checks evaluate conditions that depend on inputs on the
+  transitions of the path
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others
