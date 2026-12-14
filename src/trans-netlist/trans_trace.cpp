@@ -421,9 +421,10 @@ static mp_integer vcd_width(
     for(const auto & it : components)
     {
       const typet &subtype=it.type();
-      mp_integer sub_size = *pointer_offset_size(subtype, ns);
-      if(sub_size==-1) return -1;
-      result+=sub_size;
+      auto sub_size_opt = pointer_offset_size(subtype, ns);
+      if(!sub_size_opt.has_value())
+        return -1;
+      result+=sub_size_opt->get();
     }
 
     return result;
