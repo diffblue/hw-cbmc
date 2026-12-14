@@ -232,6 +232,143 @@ bool ic3_solvert::solve_query(std::size_t level, const bvt &assumption_lits)
   return sat;
 }
 
+void ic3_solvert::pool_insert(const IctMinisat::Solver &S, std::size_t level)
+{
+  const std::size_t words = (latches.size() + 63) / 64;
+  if(cti_pool.size() < pool_capacity)
+    cti_pool.emplace_back();
+  if(cti_next >= cti_pool.size())
+    cti_next = 0;
+  ctit &e = cti_pool[cti_next++];
+  e.s_val.assign(words, 0);
+  e.s_known.assign(words, 0);
+  e.t_val.assign(words, 0);
+  e.t_known.assign(words, 0);
+  // The model satisfies the clauses of all levels >= level that are in
+  // the frames now, i.e., those in lemma_log so far.
+  e.vlevel = level;
+  e.log_pos = lemma_log.size();
+
+  const std::size_t iwords = (input_lits.size() + 63) / 64;
+  e.i_val.assign(iwords, 0);
+  e.i_known.assign(iwords, 0);
+  for(std::size_t i = 0; i < input_lits.size(); i++)
+  {
+    auto val = S.modelValue(to_minisat(input_lits[i]));
+    if(val != IctMinisat::l_Undef)
+    {
+      e.i_known[i >> 6] |= uint64_t(1) << (i & 63);
+      if(val == IctMinisat::l_True)
+        e.i_val[i >> 6] |= uint64_t(1) << (i & 63);
+    }
+  }
+
+  for(std::size_t i = 0; i < latches.size(); i++)
+  {
+    const uint64_t bit = uint64_t(1) << (i & 63);
+    const auto &latch = latches[i];
+    // the value of the latch variable in the state s
+    auto val = S.modelValue((IctMinisat::Var)latch.current.var_no());
+    if(val != IctMinisat::l_Undef)
+    {
+      e.s_known[i >> 6] |= bit;
+      if(val == IctMinisat::l_True)
+        e.s_val[i >> 6] |= bit;
+    }
+    // The value of the latch variable in the successor state t.
+    // latch.next is the next-state value of the literal latch.current,
+    // which is the negation of the variable if latch.current.sign().
+    literalt nl = latch.next ^ latch.current.sign();
+    if(nl.is_constant())
+    {
+      e.t_known[i >> 6] |= bit;
+      if(nl.is_true())
+        e.t_val[i >> 6] |= bit;
+    }
+    else
+    {
+      auto nval = S.modelValue(to_minisat(nl));
+      if(nval != IctMinisat::l_Undef)
+      {
+        e.t_known[i >> 6] |= bit;
+        if(nval == IctMinisat::l_True)
+          e.t_val[i >> 6] |= bit;
+      }
+    }
+  }
+}
+
+const ic3_solvert::ctit *
+ic3_solvert::pool_lookup(std::size_t level, const cubet &cube)
+{
+  if(cti_pool.empty())
+    return nullptr;
+
+  // The literals of cubes and of frame clauses are over the current-state
+  // variables of the latches. A literal l requires its variable to be 1
+  // iff !l.sign().
+  const std::size_t words = (latches.size() + 63) / 64;
+  q_mask.assign(words, 0);
+  q_val.assign(words, 0);
+  for(auto l : cube)
+  {
+    std::size_t i = var_latch[l.var_no()];
+    q_mask[i >> 6] |= uint64_t(1) << (i & 63);
+    if(!l.sign())
+      q_val[i >> 6] |= uint64_t(1) << (i & 63);
+  }
+
+  for(auto &e : cti_pool)
+  {
+    // The successor must be in the cube: every latch of the cube has a
+    // known value in t, and it is the value the cube requires.
+    bool t_in = true;
+    for(std::size_t w = 0; w < words && t_in; w++)
+      if((q_mask[w] & ~e.t_known[w]) || ((e.t_val[w] ^ q_val[w]) & q_mask[w]))
+        t_in = false;
+    if(!t_in)
+      continue;
+    // The predecessor must not be in the cube: some latch of the cube
+    // has a different value in s, or no known value; see ctit for the
+    // latter.
+    bool s_out = false;
+    for(std::size_t w = 0; w < words && !s_out; w++)
+      if((q_mask[w] & ~e.s_known[w]) || ((e.s_val[w] ^ q_val[w]) & q_mask[w]))
+        s_out = true;
+    if(!s_out)
+      continue;
+    // The predecessor must still be in the frame. Replay the clauses
+    // added since the entry was last checked. A clause at a level below
+    // vlevel is not part of any frame the entry is valid for. Any other
+    // clause must be satisfied by a known value of s; otherwise s is no
+    // longer known to be in the frames up to the level of the clause.
+    for(; e.log_pos < lemma_log.size(); e.log_pos++)
+    {
+      const auto &entry = lemma_log[e.log_pos];
+      if(entry.first < e.vlevel)
+        continue;
+      bool satisfied = false;
+      for(auto l : entry.second)
+      {
+        std::size_t i = var_latch[l.var_no()];
+        const uint64_t bit = uint64_t(1) << (i & 63);
+        if(
+          (e.s_known[i >> 6] & bit) &&
+          (((e.s_val[i >> 6] & bit) != 0) != l.sign()))
+        {
+          satisfied = true;
+          break;
+        }
+      }
+      if(!satisfied)
+        e.vlevel = entry.first + 1;
+    }
+    if(e.vlevel <= level)
+      return &e;
+  }
+  return nullptr;
+}
+
 void ic3_solvert::collect_latches_and_inputs(
   const netlistt &netlist,
   const bmc_mapt &bmc_map)
@@ -264,6 +401,20 @@ void ic3_solvert::collect_latches_and_inputs(
   }
 
   lit_activity.resize(latches.size(), 0.0f);
+
+  var_latch.assign(base_cnf->no_variables(), latches.size());
+  for(std::size_t i = 0; i < latches.size(); i++)
+    var_latch[latches[i].current.var_no()] = i;
+
+  // The pool holds CTI_POOL_SIZE transitions, or fewer (but at least 8)
+  // if these would need more than CTI_POOL_MAX_BYTES.
+  const std::size_t latch_words = (latches.size() + 63) / 64;
+  const std::size_t input_words = (input_lits.size() + 63) / 64;
+  const std::size_t entry_bytes = 8 * (4 * latch_words + 2 * input_words);
+  pool_capacity = std::max<std::size_t>(
+    8,
+    std::min<std::size_t>(
+      CTI_POOL_SIZE, CTI_POOL_MAX_BYTES / (entry_bytes + 1)));
 }
 
 void ic3_solvert::initialize_init_solver()
@@ -476,6 +627,7 @@ void ic3_solvert::add_clause(std::size_t level, const clauset &clause)
     if(frame_solvers[i])
       add_minisat_clause(*frame_solvers[i], new_clause.clause);
 
+  lemma_log.emplace_back(level, new_clause.clause);
   frame_clauses[level].push_back(std::move(new_clause));
   num_clauses_added++;
 }
@@ -599,13 +751,24 @@ cubet ic3_solvert::lift(
   // successor; see initialize_base_cnf.
   vec<Lit> assumptions;
   assumptions.push(act);
-  for(auto l : input_lits)
+  if(lift_inputs_override != nullptr)
   {
-    auto val = query_solver.modelValue(to_minisat(l));
-    if(val == l_True)
+    // The input values of a transition from the pool; query_solver is
+    // not consulted. The unsatisfiable core below proves the implication
+    // for these input values, wherever they come from.
+    for(auto l : *lift_inputs_override)
       assumptions.push(to_minisat(l));
-    else if(val == l_False)
-      assumptions.push(to_minisat(!l));
+  }
+  else
+  {
+    for(auto l : input_lits)
+    {
+      auto val = query_solver.modelValue(to_minisat(l));
+      if(val == l_True)
+        assumptions.push(to_minisat(l));
+      else if(val == l_False)
+        assumptions.push(to_minisat(!l));
+    }
   }
   for(auto l : full_state)
     assumptions.push(to_minisat(l));
@@ -644,6 +807,57 @@ bool ic3_solvert::relative_induction(
       return true;
     }
 
+  // A transition s -> t in the pool with t in the cube, s not in the cube
+  // and s in F_level is a model of the query below, so the query is
+  // satisfiable and the SAT call is skipped; see ctit for why s is known
+  // to be in F_level. core is left as it is, as after a satisfiable SAT
+  // call; no caller reads it then.
+  if(const ctit *e = pool_lookup(level, cube))
+  {
+    if(predecessor != nullptr)
+    {
+      // s, as extract_state would return it
+      cubet state;
+      for(std::size_t i = 0; i < latches.size(); i++)
+      {
+        const uint64_t bit = uint64_t(1) << (i & 63);
+        if(e->s_known[i >> 6] & bit)
+          state.push_back(literalt(
+            latches[i].current.var_no(), (e->s_val[i >> 6] & bit) == 0));
+      }
+
+      if(lift_predecessor)
+      {
+        // Lift s with the input values of the stored transition in place
+        // of those of a solver model. This is as sound as lifting a fresh
+        // model: lift() returns a subcube of s only together with an
+        // unsatisfiable core, which proves that all states of the subcube
+        // satisfy the constraints and have, under these input values, a
+        // successor in the cube. This does not depend on where s and the
+        // input values come from. Otherwise lift() returns s itself, of
+        // which the stored transition shows the same.
+        bvt inputs;
+        for(std::size_t i = 0; i < input_lits.size(); i++)
+        {
+          const uint64_t bit = uint64_t(1) << (i & 63);
+          if(e->i_known[i >> 6] & bit)
+            inputs.push_back(input_lits[i] ^ ((e->i_val[i >> 6] & bit) == 0));
+        }
+        // act -> ¬cube'
+        bvt target_clause;
+        target_clause.reserve(cube.size());
+        for(auto l : cube)
+          target_clause.push_back(!to_next(l));
+        lift_inputs_override = &inputs;
+        *predecessor = lift(*lift_minisat, state, target_clause);
+        lift_inputs_override = nullptr;
+      }
+      else
+        *predecessor = std::move(state);
+    }
+    return false;
+  }
+
   auto &S = get_solver(level);
   using namespace IctMinisat;
 
@@ -670,6 +884,9 @@ bool ic3_solvert::relative_induction(
   }
 
   bool unsat = !solve_query(level, assumptions);
+
+  if(!unsat)
+    pool_insert(S, level);
 
   if(unsat)
   {
@@ -877,8 +1094,15 @@ bool ic3_solvert::propagate()
     {
       // The clause itself is in the level-i solver already, so the
       // query F_i ∧ T ∧ cube' needs no activation literal.
-      get_solver(i); // creates or recycles the solver; used by solve_query
       cubet cube = negate_cube(fc.clause);
+
+      // A transition in the pool from a state of F_i into the cube is a
+      // model of the query: the clause cannot be pushed, and the SAT call
+      // is skipped.
+      if(pool_lookup(i, cube) != nullptr)
+        continue;
+
+      auto &S = get_solver(i);
 
       bool trivially_unsat = false;
       bvt assumptions;
@@ -906,7 +1130,10 @@ bool ic3_solvert::propagate()
         if(i + 1 < frame_solvers.size() && frame_solvers[i + 1])
           add_minisat_clause(*frame_solvers[i + 1], fc.clause);
         frame_clauses[i + 1].push_back(fc);
+        lemma_log.emplace_back(i + 1, fc.clause);
       }
+      else
+        pool_insert(S, i);
     }
 
     if(frame_clauses[i].empty())

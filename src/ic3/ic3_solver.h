@@ -17,6 +17,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <solvers/sat/satcheck.h>
 #include <trans-netlist/netlist.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -205,6 +206,88 @@ private:
   /// so extract_state and lift read the model as before.
   /// \return true iff the query is satisfiable
   bool solve_query(std::size_t level, const bvt &assumptions);
+  // Every clause ever added to a frame, with its level, in the order of
+  // addition: add_clause appends the new clause, and propagate appends a
+  // clause again, with the higher level, when it moves the clause up.
+  // Frames only grow, so a state that was in F_i when the log had n
+  // entries is in F_i now iff it satisfies all entries from n onwards
+  // that have level >= i.
+  std::vector<std::pair<std::size_t, clauset>> lemma_log;
+
+  // Pool of counterexamples to induction. A satisfiable frame-solver
+  // query F_level ∧ ¬cube ∧ T ∧ cube' (relative_induction) or
+  // F_level ∧ T ∧ cube' (propagate) yields a transition s -> t under some
+  // input values with s in F_level. The pool keeps the most recent of
+  // these transitions. A later query for (level2, cube2) is satisfiable,
+  // with the same transition as model, if t is in cube2, s is not in cube2
+  // and s is in F_level2; pool_lookup checks exactly this, and the SAT
+  // call is skipped.
+  //
+  // Why s is in F_level2: s was a model of the solver for `level`, which
+  // contains the clauses of all levels >= level, the constraints, and, at
+  // level 0, the initial state constraint. F_i for i >= level is given by
+  // a subset of these clauses, so s was in F_i for all i >= level when it
+  // was found. Clauses are only ever added to frames, and every addition
+  // is in lemma_log. Hence s is in F_i now if it also satisfies the
+  // clauses of level >= i logged since. vlevel is the lowest level for
+  // which this has been established, with respect to the first log_pos
+  // entries of lemma_log.
+  //
+  // Bit i of s_val and t_val is the value of the VARIABLE
+  // latches[i].current.var_no() (not of the literal latches[i].current)
+  // in s and in t, respectively; bit i of i_val is the value of the
+  // literal input_lits[i]. A value is meaningful only if the same bit of
+  // the corresponding known mask is set.
+  //
+  // The frame solvers decide all latches and inputs, and unit propagation
+  // then assigns all gates, so in a model all bits are known. The masks
+  // are kept so that the pool stays correct if the frame solvers are
+  // changed to return partial models. The requirement on a partial model
+  // is that every completion of the known values of s and of the inputs
+  // is a model of the solver that agrees with the known values of t.
+  // The entry then stands for a set of transitions. The lookup treats an
+  // unknown bit pessimistically where all of them have to pass: t is
+  // only in a cube if the known bits say so, and a logged clause that
+  // the known bits of s do not satisfy raises vlevel. For "s is not in
+  // the cube" one transition is enough, so a latch of the cube that is
+  // unknown in s suffices: the completion that differs from the cube on
+  // that latch is a model of the query.
+  struct ctit
+  {
+    std::vector<uint64_t> s_val, s_known, t_val, t_known, i_val, i_known;
+    std::size_t vlevel = 0;  // s is in F_i for all i >= vlevel
+    std::size_t log_pos = 0; // with respect to lemma_log[0..log_pos)
+  };
+
+  // Ring buffer: cti_next is the entry that is overwritten next.
+  std::vector<ctit> cti_pool;
+  std::size_t cti_next = 0;
+  // Number of entries of the ring buffer, set once the latches and
+  // inputs are known: CTI_POOL_SIZE, or fewer when CTI_POOL_MAX_BYTES
+  // would be exceeded.
+  std::size_t pool_capacity = 0;
+
+  // Variable number -> index into latches; latches.size() for a variable
+  // that is not the current-state variable of a latch.
+  std::vector<std::size_t> var_latch;
+
+  // Scratch space of pool_lookup: the latches of the cube and the values
+  // the cube requires for their variables.
+  std::vector<uint64_t> q_mask, q_val;
+
+  /// Stores the transition given by the model of \p S, which must be
+  /// the frame solver for \p level and must have just returned
+  /// "satisfiable". Overwrites the oldest entry when the pool is full.
+  void pool_insert(const IctMinisat::Solver &S, std::size_t level);
+
+  /// Returns a stored transition s -> t with t in \p cube, s not in
+  /// \p cube and s in F_level, or nullptr if there is none.
+  const ctit *pool_lookup(std::size_t level, const cubet &cube);
+
+  // When not nullptr, lift() assumes these input literals instead of the
+  // input values of the model of its query solver. Set by
+  // relative_induction around the lift of a predecessor from the pool.
+  const bvt *lift_inputs_override = nullptr;
 
   std::vector<std::vector<frame_clauset>> frame_clauses;
 
@@ -235,6 +318,19 @@ private:
   static constexpr std::size_t JOIN_MAX = 3;
   // Max consecutive MIC literal-drop failures before early termination
   static constexpr std::size_t MIC_FAIL_MAX = 2;
+  // Number of transitions kept in the pool of counterexamples to
+  // induction. The size matters little: on 289 HWMCC'08/'17 instances
+  // (60 s timeout) pools of 64, 256 and 1024 entries, used for the
+  // queries that need no lifted predecessor, solved 245, 243 and 242
+  // instances; without the pool 236 are solved, and two runs of the same
+  // configuration differ by about 3. 256 is the middle value; a lookup
+  // scans the whole pool, so a larger pool makes misses more expensive.
+  static constexpr std::size_t CTI_POOL_SIZE = 256;
+  // Upper bound on the memory used by the pool entries. An entry has four
+  // bits per latch and two bits per input, so the bound only reduces the
+  // number of entries for designs with more than about half a million
+  // latches. Not tuned.
+  static constexpr std::size_t CTI_POOL_MAX_BYTES = std::size_t(64) << 20;
 
   static constexpr bool WITH_NEGATED_CUBE = true;
 
