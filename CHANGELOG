@@ -49,6 +49,8 @@
 * build: added missing build dependency for the new and old IC3 solvers
 * Verilog: delays of nets, continuous assignments and gates may be
   expressions, e.g., assign #(d + 1) w = b
+* IC3: a pool of recent counterexamples to induction answers satisfiable
+  relative-induction and clause-pushing queries without a SAT call
 
 # EBMC 6.3
 
