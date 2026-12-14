@@ -1,0 +1,7 @@
+CORE
+module_argument2.smv
+--bound 2
+^\[spec1\] AG !m\.flag: PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
