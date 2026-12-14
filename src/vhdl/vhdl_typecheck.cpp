@@ -608,6 +608,14 @@ exprt vhdl_typecheckt::typecheck_sensitivity_name(const exprt &name)
 
 codet vhdl_typecheckt::typecheck_code(exprt statement)
 {
+  // IEEE 1076-2008 12.1: the label of a sequential statement is
+  // declared in the declarative region of the enclosing process, so
+  // two statements with the same label are an error. The body of a
+  // for loop is unrolled in a scope of its own, which is where the
+  // labels of its statements go.
+  declare_label(
+    to_vhdl_statement(statement).label(), statement.source_location());
+
   if(statement.id() == ID_block)
     return typecheck_block(std::move(statement));
   else if(statement.id() == ID_assert)

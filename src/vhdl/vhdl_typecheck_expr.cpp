@@ -763,10 +763,33 @@ static bool closely_related_vectors(const typet &a, const typet &b)
 /// IEEE 1076-2008 9.3.6: type conversion
 exprt vhdl_typecheckt::typecheck_type_conversion(exprt expr, const typet &type)
 {
+  // IEEE 1076-2008 9.3.6: "the type of the operand shall be
+  // determinable independent of the context (in particular,
+  // independent of the target type)". An integer literal is of
+  // universal_integer, which is closely related to the integer types;
+  // the other literals, aggregates and overloaded enumeration literals
+  // take their type from the context, and are rejected.
   if(is_vhdl_universal_type(expr.type()))
-    return convert_to(std::move(expr), type);
+  {
+    if(expr.type().id() == ID_natural)
+      expr = convert_to(std::move(expr), vhdl_integer_type());
+    else
+      throw errort{}.with_location(expr.source_location())
+        << "cannot determine the type of the operand of the type conversion "
+           "to "
+        << vhdl_type_to_string(type) << "; use a qualified expression";
+  }
 
   auto &source_type = expr.type();
+
+  // IEEE 1076-2008 9.3.6: any type is closely related to itself
+  if(
+    type.id() == ID_vhdl_enumeration &&
+    vhdl_types_compatible(source_type, type))
+  {
+    expr.type() = type;
+    return expr;
+  }
 
   if(type.id() == ID_vhdl_array)
   {
@@ -1000,6 +1023,17 @@ std::vector<exprt> vhdl_typecheckt::aggregate_elements(
           if(choice.id() == ID_range)
           {
             auto choice_range = typecheck_range(choice);
+
+            // IEEE 1076-2008 9.3.3.3: a choice that is a null range is
+            // allowed only if the aggregate has a single element
+            // association with a single choice
+            if(
+              choice_range.length() == 0 &&
+              (associations.size() != 1 || association.choices().size() != 1))
+              throw errort{}.with_location(choice.source_location())
+                << "a null range choice requires an aggregate with a single "
+                   "association";
+
             for(mp_integer index = choice_range.low();
                 index <= choice_range.high();
                 ++index)
@@ -1956,6 +1990,15 @@ exprt vhdl_typecheckt::typecheck_binary(exprt expr)
       throw errort{}.with_location(source_location)
         << "arithmetic operator requires integer operands, got "
         << vhdl_type_to_string(type);
+
+    // IEEE 1076-2008 9.2.7: "it is an error if the right operand is
+    // zero"; this is detected when the divisor is static
+    if(id == ID_div || id == ID_mod || id == ID_vhdl_rem)
+    {
+      auto divisor = constant_value(rhs);
+      if(divisor.has_value() && *divisor == 0)
+        throw errort{}.with_location(source_location) << "division by zero";
+    }
 
     if(id == ID_power)
     {
