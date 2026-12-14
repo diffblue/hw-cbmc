@@ -1,0 +1,15 @@
+CORE
+netlist-trace4.sv
+--bound 1 --numbered-trace --aig
+^\[main\.p0\] always main\.c != 1: REFUTED$
+^main\.q@0 = \{ '\{ x: 3'b001, y: 0 \}, '\{ x: 3'b010, y: 1 \} \}$
+^main\.n@0 = '\{ m: \{ 2'b01, 2'b10, 2'b11 \}, e: '\{ x: 3'b100, y: 1 \}, z: 4'b1001 \}$
+^main\.u@0 = '\{ x: 3'b101 \}$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An array of structs, a struct with an array member and a struct member,
+and an unpacked union, in a counterexample from the netlist. The values
+are those of the counterexample of word-level BMC.

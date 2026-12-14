@@ -32,6 +32,8 @@
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
   where they are relatively inductive
 * k-induction: counterexamples to induction
+* netlist: counterexamples (--aig, --bdd) for designs with variables of
+  struct or union type no longer fail a precondition
 
 # EBMC 6.3
 
