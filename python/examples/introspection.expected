@@ -1,0 +1,19 @@
+Modules: ['counter']
+Inputs: ['counter.clk', 'counter.rst']
+State variables: ['counter.cnt']
+counter.p1: always counter.cnt <= 12
+  expr id: sva_always, type: verilog_sva_property
+    operand: <=
+    references signal: counter.cnt
+counter.p2: always counter.cnt != 11
+  expr id: sva_always, type: verilog_sva_property
+    operand: notequal
+    references signal: counter.cnt
+counter.c1: cover counter.cnt == 3
+  expr id: sva_cover, type: verilog_sva_property
+    operand: =
+    references signal: counter.cnt
+counter.c2: cover counter.cnt == 14
+  expr id: sva_cover, type: verilog_sva_property
+    operand: =
+    references signal: counter.cnt
