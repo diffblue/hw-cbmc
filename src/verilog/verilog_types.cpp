@@ -65,8 +65,8 @@ mp_integer verilog_array_typet::offset() const
 
 typet verilog_array_typet::index_type() const
 {
-  return unsignedbv_typet{
-    numeric_cast_v<std::size_t>(address_bits((size_int() + offset())))};
+  // The internal indices are 0, ..., size-1, whatever the declared range.
+  return unsignedbv_typet{address_bits(size_int())};
 }
 
 constant_exprt verilog_unsignedbv_typet::all_x_expr() const

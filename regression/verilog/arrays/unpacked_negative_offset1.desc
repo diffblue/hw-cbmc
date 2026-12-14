@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 unpacked_negative_offset1.sv
 --bound 2
 ^\[main\.p0\] .*: PROVED up to bound 2$
@@ -11,6 +11,6 @@ unpacked_negative_offset1.sv
 ^warning: ignoring
 --
 The internal index of an element of an unpacked array has the index type
-of the array, which is too narrow when the range has negative indices:
-the range [-2:1] gets a 1-bit index type, so t[0] is the same element as
-t[-2], and t[1] the same as t[-1]. p2 and p3 are refuted.
+of the array, which used to be too narrow when the range has negative
+indices: the range [-2:1] got a 1-bit index type, so t[0] was the same
+element as t[-2], and t[1] the same as t[-1].
