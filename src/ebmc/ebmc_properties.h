@@ -53,6 +53,12 @@ public:
 
     std::size_t bound = 0;
     std::optional<trans_tracet> witness_trace;
+
+    /// Only set when the status is INCONCLUSIVE: the induction step
+    /// failed, and this is the counterexample to induction.
+    /// Kept apart from witness_trace, which is for real counterexamples
+    /// and witnesses.
+    std::optional<trans_tracet> cti_trace;
     std::optional<std::string> failure_reason;
     std::optional<std::string> proof_via;
 
@@ -61,6 +67,11 @@ public:
     bool has_witness_trace() const
     {
       return witness_trace.has_value();
+    }
+
+    bool has_cti_trace() const
+    {
+      return cti_trace.has_value();
     }
 
     bool is_unknown() const
@@ -128,6 +139,7 @@ public:
     void unknown()
     {
       status = statust::UNKNOWN;
+      cti_trace.reset();
       failure_reason = {};
       proof_via = {};
     }
@@ -206,8 +218,16 @@ public:
     void inconclusive()
     {
       status = statust::INCONCLUSIVE;
+      cti_trace.reset();
       failure_reason = {};
       proof_via = {};
+    }
+
+    /// Induction step failed; the trace is a counterexample to induction.
+    void inconclusive_cti(trans_tracet cti)
+    {
+      inconclusive();
+      cti_trace = std::move(cti);
     }
 
     std::string status_as_string() const;
@@ -298,7 +318,9 @@ public:
   {
     for(auto &p : properties)
       if(p.is_inconclusive())
+      {
         p.unknown();
+      }
   }
 
   /// Resets properties in UNSUPPORTED state to UNKNOWN/ASSUMED.
