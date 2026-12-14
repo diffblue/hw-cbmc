@@ -24,6 +24,8 @@
   depends on, which speeds up larger designs, and no longer refutes a
   property whose conversion introduces auxiliary variables, e.g., one with a
   division, with a spurious counterexample
+* IC3: clause propagation skips the SAT query for a clause for as long as
+  the state that prevented pushing the clause is still in the frame
 * k-induction: counterexamples to induction
 * netlist conversion: the elements of an unpacked array that is written
   with a variable index are no longer partly unconstrained

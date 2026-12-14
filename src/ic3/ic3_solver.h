@@ -130,7 +130,10 @@ private:
   cubet generalize(std::size_t level, cubet cube);
   bool init_intersects(const cubet &);
   bool is_blocked(const cubet &, std::size_t level);
-  void add_clause(std::size_t level, const clauset &clause);
+  /// Adds the clause to the delta of F_level, unless a clause of F_level
+  /// subsumes it. Returns true iff the clause was added; it is then the
+  /// last element of frame_clauses[level].
+  bool add_clause(std::size_t level, const clauset &clause);
   void new_frame();
   std::size_t number_of_frames() const;
   bool propagate();
@@ -346,6 +349,13 @@ private:
   /// the literals \p roots. Called by solve_query only.
   void prepare_query(std::size_t level, const cubet &cube, const bvt &roots);
 
+  /// The values of the latch variables in a model of a frame solver,
+  /// indexed like \ref latches. A value is unknown if the model does not
+  /// assign the variable.
+  using witnesst = std::vector<tvt>;
+
+  std::shared_ptr<const witnesst> witness_values(const IctMinisat::Solver &);
+
   std::vector<std::vector<frame_clauset>> frame_clauses;
 
   static constexpr std::size_t SOLVER_RECYCLE_LIMIT = 500;
@@ -406,11 +416,17 @@ private:
     const cubet &full_state,
     const bvt &target_clause);
 
+  /// Decides whether ¬cube is inductive relative to F_level, i.e.,
+  /// whether F_level ∧ ¬cube ∧ T ∧ cube' is unsatisfiable. If it is
+  /// satisfiable and \p witness is not null, sets *witness to the latch
+  /// values of the state of the model; see witness_values for the SAT
+  /// call and pool_lookup for a query answered from the pool.
   bool relative_induction(
     std::size_t level,
     const cubet &cube,
     cubet *predecessor,
-    bool lift_predecessor);
+    bool lift_predecessor,
+    std::shared_ptr<const witnesst> *witness);
 
   void repair_init(const cubet &cube, cubet &reduced);
 
