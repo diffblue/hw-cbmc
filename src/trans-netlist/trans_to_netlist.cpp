@@ -895,6 +895,11 @@ void convert_trans_to_netlistt::collect_lhs_rec(
     if(it->type().id() == ID_natural || it->type().id() == ID_integer)
       continue;
 
+    // Neither do member designators, e.g., of a with on a struct; these
+    // have no type.
+    if(it->id() == ID_member_designator)
+      continue;
+
     std::size_t width=boolbv_width(it->type());
 
     if(width==0)
