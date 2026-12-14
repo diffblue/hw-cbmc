@@ -24,6 +24,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <algorithm>
 #include <map>
 
+static const std::map<irep_idt, irep_idt> &known_functions();
+
 exprt vhdl_typecheckt::typecheck_expr(exprt expr)
 {
   auto source_location = expr.source_location();
@@ -89,6 +91,13 @@ exprt vhdl_typecheckt::typecheck_expr_rec(exprt expr)
   else if(expr.id() == ID_member)
   {
     auto &member_expr = to_member_expr(expr);
+
+    // IEEE 1076-2008 8.3: the prefix denotes a package, or a record
+    auto declaration = lookup_selected_name(expr);
+    if(declaration.has_value())
+      return declaration_to_expr(
+        *declaration, member_expr.get_component_name(), expr.source_location());
+
     auto prefix = typecheck_expr(member_expr.compound());
     irep_idt component_name = to_lower(member_expr.get_component_name());
 
@@ -147,47 +156,90 @@ exprt vhdl_typecheckt::typecheck_symbol(symbol_exprt symbol_expr)
   auto declaration = lookup(to_lower(identifier));
 
   if(!declaration.has_value())
-    throw errort{}.with_location(symbol_expr.source_location())
-      << "`" << identifier << "' is not declared";
+    throw not_declared(identifier, symbol_expr.source_location());
 
+  return declaration_to_expr(
+    *declaration, identifier, symbol_expr.source_location());
+}
+
+/// the expression denoted by a name: a literal, a constant, an object
+exprt vhdl_typecheckt::declaration_to_expr(
+  const declarationt &declaration,
+  irep_idt identifier,
+  const source_locationt &source_location)
+{
   exprt result;
 
-  switch(declaration->kind)
+  switch(declaration.kind)
   {
   case declarationt::LITERALS:
     // An enumeration literal, possibly overloaded (IEEE 1076-2008
     // 5.2.2.1); the type is then determined by the context, in
     // convert_to.
-    if(declaration->literals.size() == 1)
-      result = declaration->literals.front();
+    if(declaration.literals.size() == 1)
+      result = declaration.literals.front();
     else
-      result = vhdl_overloaded_literal_exprt{identifier, declaration->literals};
+      result = vhdl_overloaded_literal_exprt{identifier, declaration.literals};
     break;
 
   case declarationt::CONSTANT:
     // constants are inlined
-    result = declaration->value;
+    result = declaration.value;
     break;
 
   case declarationt::OBJECT:
   {
     // signals, ports, variables
-    auto &symbol = symbol_table.lookup_ref(declaration->symbol);
+    auto &symbol = symbol_table.lookup_ref(declaration.symbol);
     result = symbol_exprt{symbol.name, symbol.type};
     break;
   }
 
   case declarationt::TYPE:
-    throw errort{}.with_location(symbol_expr.source_location())
+    throw errort{}.with_location(source_location)
       << "`" << identifier << "' is a type";
 
   case declarationt::LABEL:
-    throw errort{}.with_location(symbol_expr.source_location())
+    throw errort{}.with_location(source_location)
       << "`" << identifier << "' is a label";
+
+  case declarationt::HIDDEN:
+    throw not_declared(identifier, source_location);
   }
 
-  result.add_source_location() = symbol_expr.source_location();
+  result.add_source_location() = source_location;
   return result;
+}
+
+/// The hint for a name that is not visible: the package that declares
+/// it (IEEE 1076-2008 12.4: it requires a use clause or a selected
+/// name), or the two used packages that both declare it, in which case
+/// neither declaration is directly visible.
+std::string vhdl_typecheckt::package_hint(irep_idt lower_case_name) const
+{
+  auto declaration = lookup(lower_case_name);
+
+  if(declaration.has_value() && declaration->kind == declarationt::HIDDEN)
+    return "; it is declared in both " + id2string(declaration->package) +
+           " and " + id2string(declaration->other_package);
+
+  for(auto &[full_name, package] : packages)
+    if(package.declarations.find(lower_case_name) != package.declarations.end())
+      return "; it is in package " + id2string(full_name);
+
+  auto f_it = known_functions().find(lower_case_name);
+  if(f_it != known_functions().end())
+    return "; it is in package ieee." + id2string(f_it->second);
+
+  return {};
+}
+
+vhdl_typecheckt::errort vhdl_typecheckt::not_declared(
+  irep_idt name,
+  const source_locationt &source_location) const
+{
+  return errort{}.with_location(source_location)
+         << "`" << name << "' is not declared" << package_hint(to_lower(name));
 }
 
 /// IEEE 1076-2008 8.4: a static index must be in the index range
@@ -225,10 +277,47 @@ exprt vhdl_typecheckt::typecheck_indexed(exprt expr)
     arguments.push_back(association.actual());
   }
 
-  if(prefix.id() == ID_symbol)
+  if(prefix.id() == ID_member)
   {
-    irep_idt lower_case_name = to_lower(to_symbol_expr(prefix).identifier());
-    auto declaration = lookup(lower_case_name);
+    // a function of the IEEE packages, named by a selected name
+    // (IEEE 1076-2008 8.3), e.g., ieee.numeric_std.to_integer(x)?
+    auto &member = to_member_expr(prefix);
+    irep_idt component = to_lower(member.get_component_name());
+
+    const exprt *root = &member.compound();
+    while(root->id() == ID_member)
+      root = &to_member_expr(*root).compound();
+
+    if(
+      is_known_function(component) && root->id() == ID_symbol &&
+      !declared_in_unit(to_lower(to_symbol_expr(*root).identifier())))
+    {
+      auto &package = package_of(member.compound(), current_context);
+      auto &function_package = known_functions().find(component)->second;
+
+      // conv_integer is in both std_logic_arith and std_logic_unsigned
+      if(
+        package.library != "ieee" || (package.name != function_package &&
+                                      !(function_package == "std_logic_arith" &&
+                                        (package.name == "std_logic_unsigned" ||
+                                         package.name == "std_logic_signed"))))
+        throw errort{}.with_location(prefix.source_location())
+          << "package " << package.full_name() << " has no function `"
+          << member.get_component_name() << "'";
+
+      return typecheck_function_call(
+        component, std::move(arguments), expr.source_location(), false);
+    }
+  }
+
+  if(prefix.id() == ID_symbol || prefix.id() == ID_member)
+  {
+    std::optional<declarationt> declaration;
+
+    if(prefix.id() == ID_symbol)
+      declaration = lookup(to_lower(to_symbol_expr(prefix).identifier()));
+    else
+      declaration = lookup_selected_name(prefix);
 
     if(declaration.has_value() && declaration->kind == declarationt::TYPE)
     {
@@ -242,11 +331,14 @@ exprt vhdl_typecheckt::typecheck_indexed(exprt expr)
     }
 
     // a function of the IEEE packages? Declarations shadow these.
-    if(!declaration.has_value())
+    if(prefix.id() == ID_symbol && !declaration.has_value())
     {
+      irep_idt lower_case_name =
+        to_lower(to_symbol_expr(prefix).get_identifier());
+
       if(!is_known_function(lower_case_name))
-        throw errort{}.with_location(prefix.source_location())
-          << "`" << to_symbol_expr(prefix).identifier() << "' is not declared";
+        throw not_declared(
+          to_symbol_expr(prefix).identifier(), prefix.source_location());
 
       return typecheck_function_call(
         lower_case_name, std::move(arguments), expr.source_location());
@@ -347,8 +439,8 @@ exprt vhdl_typecheckt::typecheck_attribute(exprt expr)
   std::optional<typet> type;
   std::optional<exprt> prefix_expr;
 
-  if(prefix.id() == ID_symbol)
-    type = lookup_type(to_lower(to_symbol_expr(prefix).identifier()));
+  if(prefix.id() == ID_symbol || prefix.id() == ID_member)
+    type = lookup_type_name(prefix);
 
   if(!type.has_value())
   {
@@ -477,7 +569,8 @@ static irep_idt base_name_of(const typet &type)
 exprt vhdl_typecheckt::typecheck_function_call(
   irep_idt name,
   exprt::operandst arguments,
-  const source_locationt &source_location)
+  const source_locationt &source_location,
+  bool check_visibility)
 {
   auto f_it = known_functions().find(name);
   PRECONDITION(f_it != known_functions().end());
@@ -486,11 +579,11 @@ exprt vhdl_typecheckt::typecheck_function_call(
   // conv_integer is in both std_logic_arith and std_logic_unsigned.
   auto package = f_it->second;
   if(
-    !uses_package(package) &&
+    check_visibility && !uses_package(package) &&
     !(package == "std_logic_arith" &&
       (uses_package("std_logic_unsigned") || uses_package("std_logic_signed"))))
     throw errort{}.with_location(source_location)
-      << "`" << name << "' is not declared; it is in package " << package;
+      << "`" << name << "' is not declared; it is in package ieee." << package;
 
   auto expect_arguments = [&](std::size_t n)
   {

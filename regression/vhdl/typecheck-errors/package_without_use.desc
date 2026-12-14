@@ -1,11 +1,9 @@
-KNOWNBUG
+CORE
 package_without_use.vhd
 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
-^file package_without_use\.vhd line 10 column \d+: unknown type `t'$
+^file package_without_use\.vhd line 10 column \d+: unknown type `t'; it is in package work\.pk$
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this; every package in the file is visible everywhere.
