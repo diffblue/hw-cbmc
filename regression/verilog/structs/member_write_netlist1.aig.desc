@@ -1,0 +1,14 @@
+KNOWNBUG
+member_write_netlist1.sv
+--aig --bound 2
+^\[main\.p0\] .*: PROVED up to bound 2$
+^\[main\.p1\] .*: PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A write to a member of an unpacked struct with a variable index is
+s = s WITH [member := new value], where the member is given by a member
+designator, which has no type. The netlist conversion fails an invariant
+when it collects the dependencies of the value of s.
