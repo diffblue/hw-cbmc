@@ -47,6 +47,13 @@ INCLUDES= -I ../src/ -I . -I $(CPROVER_DIR)/unit -I $(CPROVER_DIR)/src
 CPROVER_DIR = ../lib/cbmc
 
 include $(CPROVER_DIR)/src/config.inc
+
+# common includes the dependency files (.d) of the sources in SRC, which
+# hence must be complete before common is included.
+ifneq ($(BUILD_ENV),MSVC)
+SRC += ic3/ic3_solver.cpp
+endif
+
 include $(CPROVER_DIR)/src/common
 
 CXXFLAGS += -D'LOCAL_IREP_IDS=<hw_cbmc_irep_ids.h>'
@@ -67,7 +74,6 @@ OBJ += ../src/ebmc/bdd_model_checker$(OBJEXT) \
        ../src/vlsim/vl_simulator_state$(OBJEXT)
 
 ifneq ($(BUILD_ENV),MSVC)
-SRC += ic3/ic3_solver.cpp
 INCLUDES += -I ../src/old-ic3/minisat
 OBJ += ../src/ic3/ic3$(LIBEXT) \
        ../src/old-ic3/minisat/build/release/lib/libminisat.a
