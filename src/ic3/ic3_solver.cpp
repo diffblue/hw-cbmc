@@ -149,6 +149,18 @@ void ic3_solvert::initialize_base_cnf(
     ::unwind(netlist, bmc_map, message, *base_cnf, unwind_options, 0);
   }
 
+  // Record the gate structure: unwind() has given every AND node of the
+  // netlist a variable and the three clauses that define it.
+  for(std::size_t n = 0; n < netlist.number_of_nodes(); n++)
+  {
+    const aig_nodet &node = netlist.get_node(literalt(n, false));
+    if(node.is_and())
+      set_fanin(
+        bmc_map.translate(0, literalt(n, false)),
+        bmc_map.translate(0, node.a),
+        bmc_map.translate(0, node.b));
+  }
+
   prop_current = bmc_map.translate(0, prop_netlist_lit);
 
   // The initial state constraint, as unit clauses.
@@ -179,25 +191,51 @@ void ic3_solvert::initialize_base_cnf(
   // without successor.
   if(!netlist.constraints.empty() || !netlist.transition.empty())
   {
+    // land and lor either return one of their operands (or a constant),
+    // or add a gate with a new variable; the latter is recorded as fan-in.
     literalt c_all = const_literal(true);
     for(auto c : netlist.constraints)
-      c_all = base_cnf->land(c_all, bmc_map.translate(0, c));
+    {
+      literalt tc = bmc_map.translate(0, c);
+      auto before = base_cnf->no_variables();
+      literalt r = base_cnf->land(c_all, tc);
+      if(base_cnf->no_variables() > before)
+        set_fanin(r, c_all, tc);
+      c_all = r;
+    }
     for(auto c : netlist.transition)
-      c_all = base_cnf->land(c_all, bmc_map.translate(0, c));
+    {
+      literalt tc = bmc_map.translate(0, c);
+      auto before = base_cnf->no_variables();
+      literalt r = base_cnf->land(c_all, tc);
+      if(base_cnf->no_variables() > before)
+        set_fanin(r, c_all, tc);
+      c_all = r;
+    }
 
     if(!c_all.is_true())
     {
       constraint_lit = c_all;
 
       // weaken the property: bad = c_all ∧ ¬P
-      prop_current = base_cnf->lor(!c_all, prop_current);
+      auto before = base_cnf->no_variables();
+      literalt r = base_cnf->lor(!c_all, prop_current);
+      if(base_cnf->no_variables() > before)
+        set_fanin(r, c_all, prop_current);
+      prop_current = r;
+      permanent_roots.push_back(constraint_lit);
     }
   }
 }
 
-bool ic3_solvert::solve_query(std::size_t level, const bvt &assumption_lits)
+bool ic3_solvert::solve_query(
+  std::size_t level,
+  const cubet &cube,
+  const bvt &roots,
+  const bvt &assumption_lits)
 {
   using namespace IctMinisat;
+  prepare_query(level, cube, roots);
   auto &S = *frame_solvers[level];
   auto &st = solver_states[level];
 
@@ -369,6 +407,201 @@ ic3_solvert::pool_lookup(std::size_t level, const cubet &cube)
   return nullptr;
 }
 
+void ic3_solvert::set_fanin(literalt o, literalt a, literalt b)
+{
+  if(o.is_constant())
+    return;
+  if(fanin.size() <= o.var_no())
+  {
+    fanin.resize(o.var_no() + 1);
+    has_fanin.resize(o.var_no() + 1, false);
+  }
+  fanin[o.var_no()] = {a, b};
+  has_fanin[o.var_no()] = true;
+}
+
+void ic3_solvert::cone_begin()
+{
+  // Stamps of earlier cones must not compare equal to the new counter.
+  if(++cone_counter == 0)
+  {
+    std::fill(cone_stamp.begin(), cone_stamp.end(), 0);
+    cone_counter = 1;
+  }
+  cone_leaves.clear();
+}
+
+void ic3_solvert::cone_add(literalt l)
+{
+  if(l.is_constant())
+    return;
+  dfs_stack.push_back(l.var_no());
+  while(!dfs_stack.empty())
+  {
+    unsigned v = dfs_stack.back();
+    dfs_stack.pop_back();
+    if(cone_stamp[v] == cone_counter)
+      continue;
+    cone_stamp[v] = cone_counter;
+    if(has_fanin[v])
+    {
+      if(!fanin[v].first.is_constant())
+        dfs_stack.push_back(fanin[v].first.var_no());
+      if(!fanin[v].second.is_constant())
+        dfs_stack.push_back(fanin[v].second.var_no());
+    }
+    else
+      cone_leaves.push_back(v);
+  }
+}
+
+void ic3_solvert::compute_permanent_cones()
+{
+  auto nv = base_cnf->no_variables();
+  fanin.resize(nv);
+  has_fanin.resize(nv, false);
+  cone_stamp.assign(nv, 0);
+
+  cone_begin();
+  for(auto r : permanent_roots)
+    cone_add(r);
+  perm_base = cone_leaves;
+
+  cone_begin();
+  for(auto l : init_units)
+    cone_add(l);
+  perm_init = cone_leaves;
+}
+
+void ic3_solvert::add_lemma_to_solver(std::size_t level, const clauset &clause)
+{
+  auto &S = *frame_solvers[level];
+  add_minisat_clause(S, clause);
+
+  // The latches of a frame clause are decision variables of the solver
+  // for as long as the solver has the clause, see prepare_query. A clause
+  // that is subsumed later stays in the solver, hence perm is never
+  // cleared. After the fallback of solve_query the solver branches on
+  // all variables, and there is nothing to record.
+  auto &st = solver_states[level];
+  if(st.all)
+    return;
+  for(auto l : clause)
+  {
+    unsigned v = l.var_no();
+    if(!st.perm[v])
+    {
+      st.perm[v] = true;
+      if(!st.dec[v])
+      {
+        st.dec[v] = true;
+        S.setDecisionVar(v, true);
+      }
+    }
+  }
+}
+
+// Restricts the decision variables of the solver of frame `level` to the
+// leaves that the next query depends on. A leaf is a variable that no
+// gate defines: a latch, an input, or an auxiliary variable of the
+// conversion of the property or of an assumption (see
+// initialize_init_solver). The decision variables are
+//  (a) the leaves of the cones of the assumptions, which are the
+//      next-state literals of the cube and the given roots,
+//  (b) the latches of the cube, as relative_induction adds the clause
+//      ¬cube,
+//  (c) the leaves of the cone of the constraint literal (perm_base) and,
+//      in the solver of frame 0, the leaves of the cones of the
+//      initial-state units that these units do not fix (perm_init), see
+//      get_solver,
+//  (d) the latches of every frame clause that was ever added to the
+//      solver, see add_lemma_to_solver.
+// (c) and (d) are permanent; (a) and (b) are replaced by the next query.
+// The solver does not branch on any other leaf, nor on a gate, and
+// leaves them unassigned unless propagation gives them a value.
+//
+// This does not change the answer of the solver. "Unsatisfiable" and the
+// failed assumptions are derived from the clauses, which are the same.
+// The solver answers "satisfiable" when all decision variables are
+// assigned and propagation finds no conflict. Let A be its assignment
+// then. Let M assign the leaves and the activation literals as A does
+// where A assigns them and arbitrarily otherwise, and the gates by
+// evaluating them. M is a model of all clauses of the solver:
+//  1. The clauses that define the gates hold in M by construction.
+//  2. If all leaves of the cone of a literal are assigned in A, then A
+//     gives the literal the value of its function: every gate has the
+//     full three-clause encoding, hence propagation assigns the output of
+//     a gate once its inputs are assigned. So A and M agree on such a
+//     literal. These are the assumptions by (a), and the constraint
+//     literal and the initial-state units by (c); a leaf of an
+//     initial-state unit that is not in (c) is assigned by the units. A
+//     makes these literals true, and so does M.
+//  3. The variables of the frame clauses and of ¬cube are latches, which
+//     are assigned in A by (d) and (b). A does not falsify a clause, so
+//     it satisfies these, and M agrees with A on the latches. The clauses
+//     ¬cube of earlier queries are satisfied by their released activation
+//     literals.
+//  4. Learnt clauses are implied by the other clauses.
+// A value that A gives to any other variable was derived by propagation
+// from the clauses, the decisions and the assumptions, which all hold in
+// M; hence M has the same value.
+//
+// So every state of the cube that extract_state returns satisfies the
+// query, for the assigned input values and any value of the other
+// inputs. lift() assumes the assigned latches and inputs. They include
+// the latches and inputs in the cones of its target, which is the
+// negation of the assumptions and of the constraint literal, so its
+// query is still refuted by propagation, unless the cones contain
+// auxiliary variables, see initialize_init_solver. The other users of
+// such a cube (ctg_down, init_intersects, repair_init) take any cube, as
+// they do for the cubes that lift() returns.
+void ic3_solvert::prepare_query(
+  std::size_t level,
+  const cubet &cube,
+  const bvt &roots)
+{
+  auto &st = solver_states[level];
+  auto &S = *frame_solvers[level];
+
+  // After the fallback of solve_query the solver branches on all
+  // variables, which makes every model total; nothing to restrict.
+  if(st.all)
+    return;
+
+  cone_begin();
+  for(auto l : cube)
+  {
+    cone_add(l);
+    cone_add(to_next(l));
+  }
+  for(auto r : roots)
+    cone_add(r);
+
+  // Drop the decision variables of the previous query that the new query
+  // does not need, unless they have become permanent.
+  std::vector<unsigned> new_temp;
+  for(auto v : st.temp)
+  {
+    if(st.perm[v])
+      continue;
+    if(cone_stamp[v] == cone_counter)
+      new_temp.push_back(v);
+    else
+    {
+      st.dec[v] = false;
+      S.setDecisionVar(v, false);
+    }
+  }
+  for(auto v : cone_leaves)
+    if(!st.dec[v])
+    {
+      st.dec[v] = true;
+      S.setDecisionVar(v, true);
+      new_temp.push_back(v);
+    }
+  st.temp.swap(new_temp);
+}
+
 void ic3_solvert::collect_latches_and_inputs(
   const netlistt &netlist,
   const bmc_mapt &bmc_map)
@@ -427,7 +660,19 @@ void ic3_solvert::initialize_init_solver()
     init_solver->lcnf({constraint_lit});
 
   // Create lifting solver using IC3's MiniSAT (has releaseVar).
-  lift_minisat = new_minisat_solver();
+  // It branches on all latches and inputs, which has no effect: lift()
+  // assumes a value for every latch and input in the cones of its
+  // target, so its queries are refuted by propagation; see prepare_query.
+  // The exception are the auxiliary variables that the conversion of the
+  // property or of an assumption to a netlist literal introduces, e.g.,
+  // the quotient and the remainder of a division. They are leaves that
+  // lift() does not assume and this solver does not branch on. When the
+  // target or the constraint literal depends on them, the query can be
+  // answered "satisfiable" with them unassigned, and lift() returns the
+  // state unchanged. That is sound, but lifting then does not generalize
+  // the cubes of such designs, e.g., the states that solve_bad returns
+  // for a property with a division.
+  lift_minisat = new_minisat_solver(true);
 }
 
 void ic3_solvert::analyze_initial_state()
@@ -468,6 +713,7 @@ ic3_solvert::ic3_solvert(
   bmc_mapt bmc_map(netlist, 1, *base_cnf);
   initialize_base_cnf(netlist, bmc_map, prop_netlist_lit);
   collect_latches_and_inputs(netlist, bmc_map);
+  compute_permanent_cones();
   initialize_init_solver();
   analyze_initial_state();
 
@@ -547,7 +793,8 @@ void ic3_solvert::new_frame()
   frame_clauses.emplace_back();
 }
 
-std::unique_ptr<IctMinisat::Solver> ic3_solvert::new_minisat_solver()
+std::unique_ptr<IctMinisat::Solver>
+ic3_solvert::new_minisat_solver(bool decide_latches_and_inputs)
 {
   auto S = std::make_unique<IctMinisat::Solver>();
   auto nv = base_cnf->no_variables();
@@ -561,10 +808,13 @@ std::unique_ptr<IctMinisat::Solver> ic3_solvert::new_minisat_solver()
   // exceeds its conflict budget.
   for(IctMinisat::Var v = 0; v < S->nVars(); v++)
     S->setDecisionVar(v, false);
-  for(const auto &latch : latches)
-    S->setDecisionVar(latch.current.var_no(), true);
-  for(auto l : input_lits)
-    S->setDecisionVar(l.var_no(), true);
+  if(decide_latches_and_inputs)
+  {
+    for(const auto &latch : latches)
+      S->setDecisionVar(latch.current.var_no(), true);
+    for(auto l : input_lits)
+      S->setDecisionVar(l.var_no(), true);
+  }
   return S;
 }
 
@@ -580,18 +830,39 @@ IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
   auto &fs = frame_solvers[level];
   if(!fs || frame_solver_queries[level] >= SOLVER_RECYCLE_LIMIT)
   {
-    fs = new_minisat_solver();
+    // The solver starts without decision variables other than the
+    // permanent ones; prepare_query adds those of the query.
+    fs = new_minisat_solver(false);
     frame_solver_queries[level] = 0;
-    // the fresh solver branches on latches and inputs only
-    solver_states[level] = solver_statet();
+    auto &st = solver_states[level];
+    st = solver_statet();
+    st.dec.assign(base_cnf->no_variables(), false);
+    st.perm.assign(base_cnf->no_variables(), false);
+    for(auto v : perm_base)
+    {
+      st.dec[v] = st.perm[v] = true;
+      fs->setDecisionVar(v, true);
+    }
     if(!constraint_lit.is_true())
       add_minisat_clause(*fs, {constraint_lit});
     if(level == 0)
+    {
       for(auto l : init_units)
         add_minisat_clause(*fs, {l});
+      // An initial-state unit can be a gate, say the disjunction of two
+      // latches. The leaves of its cone that the units do not fix are
+      // decision variables, so that the unit is satisfied by every
+      // completion of a model, see prepare_query.
+      for(auto v : perm_init)
+        if(fs->value(v) == IctMinisat::l_Undef && !st.perm[v])
+        {
+          st.dec[v] = st.perm[v] = true;
+          fs->setDecisionVar(v, true);
+        }
+    }
     for(std::size_t j = level; j < frame_clauses.size(); j++)
       for(const auto &cl : frame_clauses[j])
-        add_minisat_clause(*fs, cl.clause);
+        add_lemma_to_solver(level, cl.clause);
   }
   frame_solver_queries[level]++;
   return *fs;
@@ -625,7 +896,7 @@ void ic3_solvert::add_clause(std::size_t level, const clauset &clause)
 
   for(std::size_t i = 0; i <= level && i < frame_solvers.size(); i++)
     if(frame_solvers[i])
-      add_minisat_clause(*frame_solvers[i], new_clause.clause);
+      add_lemma_to_solver(i, new_clause.clause);
 
   lemma_log.emplace_back(level, new_clause.clause);
   frame_clauses[level].push_back(std::move(new_clause));
@@ -883,7 +1154,7 @@ bool ic3_solvert::relative_induction(
       assumptions.push_back(nl);
   }
 
-  bool unsat = !solve_query(level, assumptions);
+  bool unsat = !solve_query(level, cube, {}, assumptions);
 
   if(!unsat)
     pool_insert(S, level);
@@ -947,7 +1218,7 @@ std::optional<cubet> ic3_solvert::solve_bad(std::size_t level)
   if(!prop_current.is_false())
     assumptions.push_back(!prop_current);
 
-  if(solve_query(level, assumptions))
+  if(solve_query(level, {}, {prop_current}, assumptions))
   {
     // Lift against the property: act -> prop
     return lift(S, extract_state(S), {prop_current});
@@ -1118,7 +1389,7 @@ bool ic3_solvert::propagate()
           assumptions.push_back(nl);
       }
 
-      if(trivially_unsat || !solve_query(i, assumptions))
+      if(trivially_unsat || !solve_query(i, cube, {}, assumptions))
       {
         // Holds at F_{i+1}: move the delta entry up. The solvers at
         // levels <= i contain the clause already; only level i+1 needs it.
@@ -1128,7 +1399,7 @@ bool ic3_solvert::propagate()
           cls.erase(it);
 
         if(i + 1 < frame_solvers.size() && frame_solvers[i + 1])
-          add_minisat_clause(*frame_solvers[i + 1], fc.clause);
+          add_lemma_to_solver(i + 1, fc.clause);
         frame_clauses[i + 1].push_back(fc);
         lemma_log.emplace_back(i + 1, fc.clause);
       }

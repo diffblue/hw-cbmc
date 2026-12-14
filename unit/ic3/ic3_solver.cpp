@@ -372,3 +372,89 @@ SCENARIO("ic3_solvert gives the same verdicts after a query fallback")
     }
   }
 }
+
+/// Helper: a netlist with the latches a, x, y and z, which keep their
+/// value, except that z becomes 1 when a is 0. The property is !z.
+/// The initial states have z = 0, and \p initial is called to add
+/// further initial-state constraints over a, x and y.
+template <typename initialt>
+static std::pair<netlistt, literalt> make_gate_initial_netlist(initialt initial)
+{
+  netlistt netlist;
+
+  literalt a = netlist.new_input();
+  literalt x = netlist.new_input();
+  literalt y = netlist.new_input();
+  literalt z = netlist.new_input();
+
+  // next_z = z OR !a
+  literalt next_z = !netlist.new_and_node(!z, a);
+
+  auto add_latch = [&netlist](const char *name, literalt current, literalt next)
+  {
+    var_mapt::vart var;
+    var.vartype = var_mapt::vart::vartypet::LATCH;
+    var.type = bool_typet{};
+    var.bits.resize(1);
+    var.bits[0].current = current;
+    var.bits[0].next = next;
+    netlist.var_map.map.emplace(name, var);
+    netlist.var_map.add(name, 0, var);
+  };
+
+  add_latch("a", a, a);
+  add_latch("x", x, x);
+  add_latch("y", y, y);
+  add_latch("z", z, next_z);
+
+  netlist.initial.push_back(!z);
+  initial(netlist, a, x, y);
+
+  return {std::move(netlist), !z};
+}
+
+SCENARIO("ic3_solvert with initial states that are given by gates")
+{
+  // l1 OR l2 OR l3
+  auto lor = [](netlistt &dest, literalt l1, literalt l2, literalt l3)
+  { return !dest.new_and_node(dest.new_and_node(!l1, !l2), !l3); };
+
+  GIVEN("Initial-state constraints that imply a, but not by propagation")
+  {
+    // The four clauses over x and y that remain when a is 0 are
+    // unsatisfiable. No next-state function depends on x or y.
+    auto [netlist, prop_lit] = make_gate_initial_netlist(
+      [&lor](netlistt &dest, literalt a, literalt x, literalt y)
+      {
+        dest.initial.push_back(lor(dest, a, x, y));
+        dest.initial.push_back(lor(dest, a, !x, y));
+        dest.initial.push_back(lor(dest, a, x, !y));
+        dest.initial.push_back(lor(dest, a, !x, !y));
+      });
+
+    null_message_handlert mh;
+    ic3_solvert solver(std::move(netlist), prop_lit, mh);
+
+    THEN("IC3 proves the property")
+    {
+      REQUIRE(solver.solve().outcome == ic3_resultt::outcomet::PROVED);
+    }
+  }
+
+  GIVEN("Initial-state constraints that allow a = 0")
+  {
+    auto [netlist, prop_lit] = make_gate_initial_netlist(
+      [&lor](netlistt &dest, literalt a, literalt x, literalt y)
+      { dest.initial.push_back(lor(dest, a, x, y)); });
+
+    null_message_handlert mh;
+    ic3_solvert solver(std::move(netlist), prop_lit, mh);
+
+    THEN("IC3 refutes the property with a two-state counterexample")
+    {
+      auto result = solver.solve();
+      REQUIRE(result.outcome == ic3_resultt::outcomet::REFUTED);
+      REQUIRE(result.counterexample_length == 2);
+    }
+  }
+}

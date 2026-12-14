@@ -51,6 +51,10 @@
   expressions, e.g., assign #(d + 1) w = b
 * IC3: a pool of recent counterexamples to induction answers satisfiable
   relative-induction and clause-pushing queries without a SAT call
+* IC3: a query of a frame solver only branches on the variables that it
+  depends on, which speeds up larger designs, and no longer refutes a
+  property whose conversion introduces auxiliary variables, e.g., one with a
+  division, with a spurious counterexample
 
 # EBMC 6.3
 
