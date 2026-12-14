@@ -510,21 +510,25 @@ exprt vhdl_typecheckt::typecheck_process(exprt expr)
 
   push_scope(prefix);
 
-  typecheck_declarations(process.declarations());
-
-  // the sensitivity list; we check that the names resolve
+  // IEEE 1076-2008 11.3: the sensitivity list is `all', or a list of
+  // static signal names. The parser gives the list of names as the
+  // sub of a nil irep; nil without names is a process without a
+  // sensitivity list. The list precedes the declarations of the
+  // process, which are therefore not visible in it (12.3).
   auto &sensitivity = process.sensitivity();
 
-  if(sensitivity.id() != ID_all && sensitivity.is_not_nil())
+  if(sensitivity.id() != ID_all && !sensitivity.get_sub().empty())
   {
     exprt new_sensitivity{ID_vhdl_sensitivity};
     for(auto &name : sensitivity.get_sub())
     {
-      auto typed = typecheck_expr(static_cast<const exprt &>(name));
+      auto typed = typecheck_sensitivity_name(static_cast<const exprt &>(name));
       new_sensitivity.move_to_sub(typed);
     }
     sensitivity = std::move(new_sensitivity);
   }
+
+  typecheck_declarations(process.declarations());
 
   // the body
   process.body() = typecheck_code(std::move(process.body()));
@@ -532,6 +536,66 @@ exprt vhdl_typecheckt::typecheck_process(exprt expr)
   pop_scope();
 
   return std::move(process);
+}
+
+/// IEEE 1076-2008 11.3: "each signal name in the sensitivity list
+/// shall be a static signal name", i.e., per 8.1, a name that denotes
+/// a signal or port, possibly with indexed, slice and selected parts
+/// whose indices are static. Constants, variables and expressions are
+/// rejected.
+exprt vhdl_typecheckt::typecheck_sensitivity_name(const exprt &name)
+{
+  auto &source_location = name.source_location();
+
+  // the object the name refers to, before type checking
+  const exprt *root = &name;
+  while(root->id() == ID_vhdl_indexed || root->id() == ID_vhdl_slice ||
+        root->id() == ID_member)
+    root = &root->operands().front();
+
+  // this reports undeclared names
+  auto typed = typecheck_expr(name);
+
+  if(root->id() == ID_symbol)
+  {
+    auto identifier = to_symbol_expr(*root).get_identifier();
+    auto declaration = lookup(to_lower(identifier));
+    // a type or a label would have been rejected by typecheck_expr
+    PRECONDITION(declaration.has_value());
+
+    if(declaration->kind == declarationt::CONSTANT)
+      throw errort{}.with_location(source_location)
+        << "sensitivity list requires a signal, got constant `" << identifier
+        << "'";
+    else if(
+      declaration->kind == declarationt::OBJECT &&
+      symbol_table.lookup_ref(declaration->symbol).is_auxiliary)
+      throw errort{}.with_location(source_location)
+        << "sensitivity list requires a signal, got variable `" << identifier
+        << "'";
+  }
+
+  // IEEE 1076-2008 8.1: the indices of a static name are static;
+  // slices have static ranges already
+  const exprt *base = &typed;
+  while(base->id() == ID_index || base->id() == ID_vhdl_slice ||
+        base->id() == ID_member)
+  {
+    if(
+      base->id() == ID_index &&
+      !constant_value(to_binary_expr(*base).rhs()).has_value())
+      throw errort{}.with_location(source_location)
+        << "sensitivity list requires a static signal name";
+
+    base = &base->operands().front();
+  }
+
+  // the root is a signal when it is a non-auxiliary symbol
+  if(base->id() != ID_symbol || ns.lookup(to_symbol_expr(*base)).is_auxiliary)
+    throw errort{}.with_location(source_location)
+      << "sensitivity list requires a static signal name";
+
+  return typed;
 }
 
 codet vhdl_typecheckt::typecheck_code(exprt statement)
