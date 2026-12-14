@@ -1,0 +1,13 @@
+KNOWNBUG
+out_of_range_index_write4.sv
+--aiger
+^aag 694 24 56 8 614$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The size of the netlist of a write that may be out of range. The no-op
+for an out-of-range index is encoded as a conditional over the whole
+array, which the netlist turns into one multiplexer, i.e., three AND
+gates, per bit of the array: 7 x 8 x 3 = 168 AND gates. The netlist has
+782 AND gates rather than 614.
