@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 out_of_range_index_write5.sv
 --aiger
 ^aag 1585 27 128 8 1430$
@@ -8,5 +8,5 @@ out_of_range_index_write5.sv
 --
 As out_of_range_index_write4, for an array in which every value of the
 4-bit internal index is the index of an element: the conditional over
-the whole array adds 16 x 8 x 3 = 384 AND gates. The netlist has 1796
-AND gates rather than 1430.
+the whole array added 16 x 8 x 3 = 384 AND gates. The netlist had 1796
+AND gates.
