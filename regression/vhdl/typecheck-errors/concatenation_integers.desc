@@ -1,0 +1,9 @@
+CORE
+concatenation_integers.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file concatenation_integers\.vhd line 9 column \d+: no array type for concatenating two values of type integer$
+^CONVERSION ERROR$
+--
+^warning: ignoring

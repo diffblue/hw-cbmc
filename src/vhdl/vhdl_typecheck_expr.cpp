@@ -1561,6 +1561,79 @@ typet vhdl_typecheckt::numeric_type_of(const typet &type) const
     is_signed ? "signed" : "unsigned", array_type.range());
 }
 
+/// IEEE 1076-2008 9.2.5: the concatenation operators are predefined
+/// for every one-dimensional array type, and the concatenation of two
+/// elements requires a visible array type with that element type; the
+/// result is of that type. bit gives bit_vector, std_ulogic and
+/// std_logic give the vectors of std_logic_1164 (not the numeric types,
+/// which have the same element type); for other types, exactly one
+/// visible array type must have the element type.
+vhdl_array_typet vhdl_typecheckt::array_type_for_element(
+  const typet &element_type,
+  const source_locationt &source_location)
+{
+  auto base = base_name_of(element_type);
+
+  if(base == "bit")
+    return vhdl_unconstrained_array_type("bit_vector");
+  else if(base == "std_ulogic")
+  {
+    if(to_vhdl_enumeration_type(element_type).name() == "std_logic")
+      return vhdl_unconstrained_array_type("std_logic_vector");
+    else
+      return vhdl_unconstrained_array_type("std_ulogic_vector");
+  }
+
+  // the visible array types with the element type, one per base type
+  std::vector<vhdl_array_typet> candidates;
+  std::set<irep_idt> hidden; // names declared in an inner region
+
+  for(auto s_it = scopes.rbegin(); s_it != scopes.rend(); s_it++)
+  {
+    for(auto &[name, declaration] : s_it->declarations)
+    {
+      if(!hidden.insert(name).second)
+        continue; // IEEE 1076-2008 12.3: hidden by an inner declaration
+
+      if(
+        declaration.kind != declarationt::TYPE ||
+        declaration.type.id() != ID_vhdl_array)
+        continue;
+
+      auto &array_type = to_vhdl_array_type(declaration.type);
+
+      if(!vhdl_types_compatible(array_type.element_type(), element_type))
+        continue;
+
+      bool known = false;
+      for(auto &candidate : candidates)
+        if(vhdl_types_compatible(candidate, array_type))
+          known = true;
+
+      if(!known)
+        candidates.push_back(array_type);
+    }
+  }
+
+  if(candidates.empty())
+    throw errort{}.with_location(source_location)
+      << "no array type for concatenating two values of type "
+      << vhdl_type_to_string(element_type);
+
+  if(candidates.size() >= 2)
+    throw errort{}.with_location(source_location)
+      << "the concatenation of two values of type "
+      << vhdl_type_to_string(element_type)
+      << " is ambiguous: " << candidates[0].base_name() << " or "
+      << candidates[1].base_name()
+      << "; resolution by the context is not supported yet";
+
+  // the result is of the base type; the range is set by the caller
+  auto result = candidates.front().unconstrained();
+  result.set_name(result.base_name());
+  return result;
+}
+
 /// IEEE 1076-2008 9.2.5: concatenation of arrays and elements.
 /// The operands are two arrays of the same type, an array and an element
 /// of its element type, or two elements of the same type.
@@ -1571,21 +1644,26 @@ exprt vhdl_typecheckt::typecheck_concatenation(
 {
   // the array type for two elements
   auto array_type_for_element =
-    [](const typet &element_type) -> vhdl_array_typet
+    [this, &source_location](const typet &element_type)
+  { return this->array_type_for_element(element_type, source_location); };
+
+  // IEEE 1076-2008 9.2.5, 9.3.2: the concatenation of character and
+  // string literals is a string literal, e.g., '0' & '1' is "01": the
+  // type of both is determined by the context, and & is predefined for
+  // every one-dimensional array type whose element type has the
+  // character literals.
+  auto is_string_literal = [](const exprt &op)
+  { return op.type().id() == ID_char || op.type().id() == ID_string; };
+
+  if(is_string_literal(lhs) && is_string_literal(rhs))
   {
-    auto base = base_name_of(element_type);
-    if(base == "bit")
-      return vhdl_unconstrained_array_type("bit_vector");
-    else if(base == "std_ulogic")
-    {
-      if(to_vhdl_enumeration_type(element_type).name() == "std_logic")
-        return vhdl_unconstrained_array_type("std_logic_vector");
-      else
-        return vhdl_unconstrained_array_type("std_ulogic_vector");
-    }
-    else
-      return vhdl_array_typet{irep_idt{}, element_type, vhdl_natural_type()};
-  };
+    constant_exprt result{
+      id2string(to_constant_expr(lhs).get_value()) +
+        id2string(to_constant_expr(rhs).get_value()),
+      typet{ID_string}};
+    result.add_source_location() = source_location;
+    return std::move(result);
+  }
 
   // a literal operand takes its type from the other operand
   auto convert_literal = [&](exprt &literal, const exprt &other)
