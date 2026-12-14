@@ -32,6 +32,9 @@
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
   where they are relatively inductive
 * k-induction: counterexamples to induction
+* netlist conversion: writes to a member of a struct that are not a
+  constant slice, e.g., s.m[i] = e with a variable index i, no longer
+  fail an invariant
 
 # EBMC 6.3
 
