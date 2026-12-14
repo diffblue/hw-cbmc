@@ -1,0 +1,14 @@
+CORE
+member_assignment7.sv
+--bound 2
+^\[main\.p0\] always main\.n\.e\.y == 1: PROVED up to bound 2$
+^\[main\.p1\] always main\.n\.e\.z == 2: PROVED up to bound 2$
+^\[main\.p2\] always main\.n\.w == 0: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Constants written into 1-bit members of an unpacked struct nested in an
+unpacked struct used to fail the type invariant of the with-expression
+with SAT, and to be rejected by the SMT solvers.
