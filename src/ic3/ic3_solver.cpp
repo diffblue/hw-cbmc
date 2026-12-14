@@ -195,6 +195,43 @@ void ic3_solvert::initialize_base_cnf(
   }
 }
 
+bool ic3_solvert::solve_query(std::size_t level, const bvt &assumption_lits)
+{
+  using namespace IctMinisat;
+  auto &S = *frame_solvers[level];
+  auto &st = solver_states[level];
+
+  vec<Lit> assumptions;
+  for(auto l : assumption_lits)
+    assumptions.push(to_minisat(l));
+
+  bool sat;
+  if(!st.all)
+  {
+    S.setConfBudget(fallback_conflict_budget);
+    lbool r = S.solveLimited(assumptions);
+    S.budgetOff();
+    if(r == l_Undef)
+    {
+      // The query is hard when branching on latches and inputs only:
+      // let this solver branch on the gates as well. Nothing of the
+      // abandoned search is used. The clauses it has learnt stay in the
+      // solver; they are implied by the solver's clauses.
+      st.all = true;
+      num_fallbacks++;
+      for(Var v = 0; v < S.nVars(); v++)
+        S.setDecisionVar(v, true);
+      sat = S.solve(assumptions);
+    }
+    else
+      sat = (r == l_True);
+  }
+  else
+    sat = S.solve(assumptions);
+  num_queries++;
+  return sat;
+}
+
 void ic3_solvert::collect_latches_and_inputs(
   const netlistt &netlist,
   const bmc_mapt &bmc_map)
@@ -369,6 +406,8 @@ std::unique_ptr<IctMinisat::Solver> ic3_solvert::new_minisat_solver()
     add_minisat_clause(*S, clause);
   // Restrict decisions to latch and input variables. AIG gates use
   // full Tseitin encoding, so BCP totalizes any latch+input assignment.
+  // solve_query lifts the restriction for a solver on which a query
+  // exceeds its conflict budget.
   for(IctMinisat::Var v = 0; v < S->nVars(); v++)
     S->setDecisionVar(v, false);
   for(const auto &latch : latches)
@@ -385,11 +424,15 @@ IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
     frame_solvers.emplace_back();
     frame_solver_queries.push_back(0);
   }
+  if(solver_states.size() < frame_solvers.size())
+    solver_states.resize(frame_solvers.size());
   auto &fs = frame_solvers[level];
   if(!fs || frame_solver_queries[level] >= SOLVER_RECYCLE_LIMIT)
   {
     fs = new_minisat_solver();
     frame_solver_queries[level] = 0;
+    // the fresh solver branches on latches and inputs only
+    solver_states[level] = solver_statet();
     if(!constraint_lit.is_true())
       add_minisat_clause(*fs, {constraint_lit});
     if(level == 0)
@@ -604,7 +647,7 @@ bool ic3_solvert::relative_induction(
   auto &S = get_solver(level);
   using namespace IctMinisat;
 
-  vec<Lit> assumptions;
+  bvt assumptions;
   Lit act = lit_Undef;
 
   if(WITH_NEGATED_CUBE)
@@ -616,18 +659,17 @@ bool ic3_solvert::relative_induction(
     for(auto l : cube)
       act_clause.push(to_minisat(!l));
     S.addClause(act_clause);
-    assumptions.push(act);
+    assumptions.push_back(literalt(var(act), false));
   }
 
   for(auto l : cube)
   {
     literalt nl = to_next(l);
     if(!nl.is_true())
-      assumptions.push(to_minisat(nl));
+      assumptions.push_back(nl);
   }
 
-  num_queries++;
-  bool unsat = !S.solve(assumptions);
+  bool unsat = !solve_query(level, assumptions);
 
   if(unsat)
   {
@@ -684,12 +726,11 @@ std::optional<cubet> ic3_solvert::solve_bad(std::size_t level)
 
   auto &S = get_solver(level);
 
-  IctMinisat::vec<IctMinisat::Lit> assumptions;
+  bvt assumptions;
   if(!prop_current.is_false())
-    assumptions.push(to_minisat(!prop_current));
+    assumptions.push_back(!prop_current);
 
-  num_queries++;
-  if(S.solve(assumptions))
+  if(solve_query(level, assumptions))
   {
     // Lift against the property: act -> prop
     return lift(S, extract_state(S), {prop_current});
@@ -836,11 +877,11 @@ bool ic3_solvert::propagate()
     {
       // The clause itself is in the level-i solver already, so the
       // query F_i ∧ T ∧ cube' needs no activation literal.
-      auto &S = get_solver(i);
+      get_solver(i); // creates or recycles the solver; used by solve_query
       cubet cube = negate_cube(fc.clause);
 
       bool trivially_unsat = false;
-      IctMinisat::vec<IctMinisat::Lit> assumptions;
+      bvt assumptions;
       for(auto l : cube)
       {
         literalt nl = to_next(l);
@@ -850,11 +891,10 @@ bool ic3_solvert::propagate()
           break;
         }
         if(!nl.is_true())
-          assumptions.push(to_minisat(nl));
+          assumptions.push_back(nl);
       }
 
-      num_queries++;
-      if(trivially_unsat || !S.solve(assumptions))
+      if(trivially_unsat || !solve_query(i, assumptions))
       {
         // Holds at F_{i+1}: move the delta entry up. The solvers at
         // levels <= i contain the clause already; only level i+1 needs it.
@@ -984,9 +1024,10 @@ ic3_resultt ic3_solvert::solve()
     std::size_t k = number_of_frames() - 1;
 
     message.progress() << "IC3: frame " << k << " (" << num_queries
-                       << " queries, " << num_lifts << " lifts, "
-                       << total_clauses() << " clauses, avg size "
-                       << average_clause_size() << ")" << messaget::eom;
+                       << " queries, " << num_fallbacks << " fallbacks, "
+                       << num_lifts << " lifts, " << total_clauses()
+                       << " clauses, avg size " << average_clause_size() << ")"
+                       << messaget::eom;
 
     if(auto result = block_frame(k); result.has_value())
       return *result;
