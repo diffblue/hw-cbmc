@@ -46,6 +46,8 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* netlist: counterexamples (--aig, --bdd) for designs with variables of
+  struct or union type no longer fail a precondition
 
 # EBMC 6.4
 
