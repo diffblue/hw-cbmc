@@ -155,6 +155,8 @@ void vhdl_typecheckt::add_predefined_types()
   add_type("positive", vhdl_positive_type());
   add_type("std_logic", vhdl_std_logic_type());
   add_type("std_ulogic", vhdl_std_ulogic_type());
+  add_type("character", vhdl_character_type());
+  add_type("string", vhdl_string_type());
 
   // the unconstrained array types; the range is set when constrained
   for(auto name :
@@ -165,16 +167,21 @@ void vhdl_typecheckt::add_predefined_types()
        "signed"})
     add_type(name, vhdl_unconstrained_array_type(name));
 
-  // the literals of boolean; those of bit and std_ulogic are
-  // character literals, which are not names
-  for(auto literal : {"false", "true"})
-  {
-    declarationt declaration;
-    declaration.kind = declarationt::LITERALS;
-    declaration.literals.push_back(
-      constant_exprt{literal, vhdl_boolean_type()});
-    declare(literal, std::move(declaration), source_locationt::nil());
-  }
+  // The literals of the predefined enumeration types that are
+  // identifiers: false and true, and the non-graphic characters of
+  // character (IEEE 1076-2008 16.3), e.g., NUL, CR, LF. The character
+  // literals of bit, std_ulogic and character are not names.
+  for(auto &type : {vhdl_boolean_type(), vhdl_character_type()})
+    for(auto &element : type.elements())
+    {
+      irep_idt literal = element.id();
+      if(vhdl_enumeration_typet::is_character_literal(literal))
+        continue;
+      declarationt declaration;
+      declaration.kind = declarationt::LITERALS;
+      declaration.literals.push_back(constant_exprt{literal, type});
+      declare(literal, std::move(declaration), source_locationt::nil());
+    }
 }
 
 /// IEEE 1076-2008 12.4: the use clauses in the design file, which
@@ -769,17 +776,44 @@ vhdl_typecheckt::value_to_string(const mp_integer &value, const typet &type)
     auto &element_type = to_vhdl_enumeration_type(array_type.element_type());
     auto length = numeric_cast_v<std::size_t>(array_type.length());
 
-    std::string result(length, ' ');
+    std::vector<irep_idt> literals(length);
     mp_integer remaining = value;
     for(std::size_t i = length; i > 0; i--)
     {
       auto digit = remaining % *element_values;
       remaining /= *element_values;
-      // the character of the literal, without its quotes
-      result[i - 1] =
-        id2string(element_type.literal(numeric_cast_v<std::size_t>(digit)))[1];
+      literals[i - 1] =
+        element_type.literal(numeric_cast_v<std::size_t>(digit));
     }
-    return '"' + result + '"';
+
+    // Character literals form a string literal; the elements that are
+    // identifiers, e.g., the non-graphic characters NUL or CR of type
+    // character, are concatenated to it.
+    std::string result;
+    bool in_string = false;
+    for(auto &literal : literals)
+    {
+      bool is_character = vhdl_enumeration_typet::is_character_literal(literal);
+      if(is_character != in_string)
+      {
+        if(!result.empty())
+          result += in_string ? "\" & " : " & ";
+        if(is_character)
+          result += '"';
+        in_string = is_character;
+      }
+      else if(!in_string && !result.empty())
+        result += " & ";
+
+      // the character of a character literal, without its quotes
+      result +=
+        is_character ? id2string(literal).substr(1, 1) : id2string(literal);
+    }
+    if(in_string)
+      result += '"';
+    else if(result.empty())
+      result = "\"\"";
+    return result;
   }
   else
     return integer2string(value);

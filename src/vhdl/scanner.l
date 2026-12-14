@@ -195,6 +195,22 @@ static int isatty(int) { return 0; }
   return TOK_CHAR;
 }
 
+\'[\xC2-\xC3][\x80-\xBF]\' {
+  // A character literal with a graphic character of ISO 8859-1 (codes
+  // 160 to 255, IEEE 1076-2008 15.6) in a UTF-8 encoded file; the
+  // character is kept as its single ISO 8859-1 byte.
+  if(PARSER.last_token == TOK_IDENTIFIER || PARSER.last_token == ')')
+  {
+    yyless(1);
+    set_loc();
+    return '\'';
+  }
+
+  set_loc();
+  yyvhdllval.text=std::string(1, PARSER.latin1_from_utf8(yytext[1], yytext[2]));
+  return TOK_CHAR;
+}
+
 [0-9](_?[0-9])*#[0-9a-fA-F](_?[0-9a-fA-F])*(\.[0-9a-fA-F](_?[0-9a-fA-F])*)?#([eE][+-]?[0-9](_?[0-9])*)? {
   // based literal, IEEE 1076-2008 15.5.3
   set_loc();
@@ -242,6 +258,11 @@ static int isatty(int) { return 0; }
   yyvhdllval.text=PARSER.scanner_buffer;
   BEGIN(GRAMMAR);
   return TOK_STRING;
+}
+[\xC2-\xC3][\x80-\xBF] {
+  // a graphic character of ISO 8859-1 (codes 160 to 255) in a UTF-8
+  // encoded file, kept as its single ISO 8859-1 byte
+  PARSER.scanner_buffer+=PARSER.latin1_from_utf8(yytext[0], yytext[1]);
 }
 . { PARSER.scanner_buffer+=yytext[0]; }
 }
