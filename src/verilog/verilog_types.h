@@ -230,6 +230,7 @@ public:
     return !is_unpacked();
   }
 
+  /// The type of the internal, zero-based indices of the elements
   typet index_type() const;
   mp_integer size_int() const;
   mp_integer offset() const;
