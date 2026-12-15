@@ -195,6 +195,17 @@ void verilog_scanner_init()
    "\\"{NL}      { /* line continuation (1800-2017 5.9) */ }
    "\\n"        { SCANNER.string_literal += '\n'; }       // NL (0x0a) */
    "\\t"        { SCANNER.string_literal += '\t'; }       // HT (0x09) */
+   "\\v"        { SCANNER.string_literal += '\v'; }       // VT (0x0b) */
+   "\\f"        { SCANNER.string_literal += '\f'; }       // FF (0x0c) */
+   "\\a"        { SCANNER.string_literal += '\a'; }       // BEL (0x07) */
+   "\\"[0-7]{1,3} { // octal (1800-2023 5.9.1)
+                  SCANNER.string_literal +=
+                    static_cast<char>(std::strtol(yytext + 1, nullptr, 8));
+                }
+   "\\x"[0-9a-fA-F]{1,2} { // hexadecimal (1800-2023 5.9.1)
+                  SCANNER.string_literal +=
+                    static_cast<char>(std::strtol(yytext + 2, nullptr, 16));
+                }
    "\\".        { SCANNER.string_literal += yytext[1]; }  // ignore the backslash
    [^\\\"\n]*   { SCANNER.string_literal += &yytext[0]; } // everything else
 
