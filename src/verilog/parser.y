@@ -4944,13 +4944,13 @@ assignment_pattern_expression:
 // A.6.8 Looping statements
 
 loop_statement:
-          TOK_FOREVER statement
+          TOK_FOREVER statement_or_null
                 { init($$, ID_forever); mto($$, $2); }
-        | TOK_REPEAT '(' expression ')' statement
+        | TOK_REPEAT '(' expression ')' statement_or_null
                 { init($$, ID_repeat); mto($$, $3); mto($$, $5); }
-        | TOK_WHILE '(' expression ')' statement
+        | TOK_WHILE '(' expression ')' statement_or_null
                 { init($$, ID_while); mto($$, $3); mto($$, $5); }
-        | TOK_FOR '(' for_initialization ';' expression ';' for_step ')' statement
+        | TOK_FOR '(' for_initialization ';' expression ';' for_step ')' statement_or_null
                 { init($$, ID_for); mto($$, $3); mto($$, $5); mto($$, $7); mto($$, $9);
                   stack_expr($$).set(ID_block_id, PARSER.get_next_id()); }
         ;
