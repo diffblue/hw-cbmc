@@ -83,6 +83,15 @@ protected:
   void make_boolean(exprt &expr);
 
   void assignment_conversion(exprt &expr, const typet &type);
+  [[nodiscard]] std::optional<exprt>
+  assignment_pattern_default(const exprt &pattern, const typet &);
+
+  // throws an error if the pattern has more than one default key
+  void check_assignment_pattern_defaults(const exprt &pattern);
+  [[nodiscard]] exprt
+  keyed_struct_assignment_pattern(const exprt &pattern, const struct_typet &);
+  [[nodiscard]] exprt
+  keyed_array_assignment_pattern(const exprt &pattern, const array_typet &);
   static bool unpacked_array_assignment_compatible(
     const typet &lhs_type,
     const typet &rhs_type);
