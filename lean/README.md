@@ -6,6 +6,7 @@ directory per proof:
 | Directory | Subject |
 |---|---|
 | [`joint_induction`](joint_induction) | `--joint-induction`: `src/ebmc/joint_induction.cpp` |
+| [`bdd_engine`](bdd_engine) | the BDD engine: `src/ebmc/bdd_engine.cpp`, `src/ebmc/bdd_model_checker.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
 semantics of C++ here, and the step from the code to the Lean definitions is
@@ -41,8 +42,8 @@ is ignored (see `.gitignore`).
 Keep the specification (what is claimed), the models of the code and the
 proofs in separate modules, so that the specification and the faithfulness
 of the models can each be checked without reading the proofs;
-[`joint_induction`](joint_induction) uses `Spec/`, `Impl/` and `Proof/`
-directories for this.
+[`bdd_engine`](bdd_engine) uses `Spec/`, `Impl/` and `Proof/` directories
+for this.
 
 Keep the C++ quoted in the Lean module headers, and pin the audited commit in
 the proof's README: that is what makes the audit re-checkable, and what tells
@@ -51,10 +52,9 @@ modelled C++ function a comment that names its Lean model and the theorems
 about it, in this form:
 
 ```cpp
-// Lean model, in lean/joint_induction/JointInduction:
-//   Impl/Step.lean: inductionStep, droppedAt, remainingAt
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Engine.lean: agpLoop, checkAGp, agpVerdict
 // Lean theorems:
-//   Proof/Step.lean: inductionStep_unsat, inductionStep_partition,
-//     dropped_ne_nil
-//   Proof/Soundness.lean: joint_induction_sound, induction_step_sound
+//   Proof/Engine.lean: checkAGp_proved_iff, checkAGp_cover_proved_iff,
+//     agpLoop_refuted_sound
 ```
