@@ -1,0 +1,11 @@
+CORE
+invalid_word_digit4.smv
+--bound 1
+^file .* line 5: invalid digit in word constant$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The letter 'a' is not a decimal digit. Since the scanner accepts
+[0-9a-fA-F] for every base, 0ud4_1a was silently converted to the
+value 10 instead of being rejected.

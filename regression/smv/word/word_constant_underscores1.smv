@@ -1,0 +1,8 @@
+MODULE main
+
+-- Underscores may be used to separate digits in word constants of any
+-- base. All letters a-f/A-F are valid hexadecimal digits.
+CTLSPEC 0ub4_10_01 = 0ub4_1001
+CTLSPEC 0uo6_7_7 = 0uo6_77
+CTLSPEC 0ud4_1_0 = 0ud4_10
+CTLSPEC 0uh_dead_BEEF = 0uh_dead_BEEF
