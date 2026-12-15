@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-smt-backend
 abs_negative_range1.smv
 --bound 1
 ^\[spec1\] abs\(0 - 2\) = 2: PROVED up to bound 1$

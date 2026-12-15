@@ -71,7 +71,7 @@ public:
 
   smv_ranget operator-(const smv_ranget &other) const
   {
-    return {from - other.from, to - other.to};
+    return {from - other.to, to - other.from};
   }
 
   // unary minus
