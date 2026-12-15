@@ -1,0 +1,10 @@
+CORE
+event_trigger1.v
+--1364-2005
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--
+^file .* line [0-9]+: -> is a System Verilog operator
+--
+The event trigger operator -> exists since Verilog 1364-1995.

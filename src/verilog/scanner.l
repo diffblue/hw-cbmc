@@ -293,6 +293,7 @@ void verilog_scanner_init()
 "<<<"           { return TOK_LESSLESSLESS; }
 "+:"            { return TOK_PLUSCOLON; } // V2005
 "-:"            { return TOK_MINUSCOLON; } // V2005
+"->"            { return TOK_MINUSGREATER; } // event trigger, 1364-2005 9.7.3
 
                 /* Trinary operators */
 
@@ -321,7 +322,6 @@ void verilog_scanner_init()
 "#-#"           { SYSTEM_VERILOG_OPERATOR(TOK_HASHMINUSHASH, "#-#"); }
 "#=#"           { SYSTEM_VERILOG_OPERATOR(TOK_HASHEQUALHASH, "#=#"); }
 "<->"           { SYSTEM_VERILOG_OPERATOR(TOK_LESSMINUSGREATER, "<->"); }
-"->"            { SYSTEM_VERILOG_OPERATOR(TOK_MINUSGREATER, "->"); }
 "'"             { SYSTEM_VERILOG_OPERATOR('\'', "'"); }
 "::"            { SYSTEM_VERILOG_OPERATOR(TOK_COLONCOLON, "::"); }
 ":="            { SYSTEM_VERILOG_OPERATOR(TOK_COLONEQUAL, ":="); }
