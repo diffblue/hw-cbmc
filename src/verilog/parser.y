@@ -159,6 +159,41 @@ static void add_attributes(YYSTYPE &dest, YYSTYPE &attributes)
 
 /*******************************************************************\
 
+Function: ansi_port_direction
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 23.2.2.3: an ANSI port without direction
+          inherits the direction of the previous port, or
+          is inout when it is the first port. The parser marks
+          these ports using the class nil (net ports) or
+          var (variable ports).
+
+\*******************************************************************/
+
+static void ansi_port_direction(irept &decl, const irept *previous)
+{
+  auto port_class = decl.get(ID_class);
+
+  if(port_class != ID_nil && port_class != ID_var)
+    return; // has a direction
+
+  irep_idt direction =
+    previous == nullptr ? irep_idt{ID_inout} : previous->get(ID_class);
+
+  if(direction == ID_output_register)
+    direction = ID_output;
+
+  if(port_class == ID_var && direction == ID_output)
+    decl.set(ID_class, ID_output_register);
+  else
+    decl.set(ID_class, direction);
+}
+
+/*******************************************************************\
+
 Function: yyverilogerror
 
   Inputs:
@@ -1128,7 +1163,8 @@ list_of_port_declarations: '(' ansi_port_declaration_brace ')' { $$=$2; }
 
 ansi_port_declaration_brace:
           attribute_instance_brace ansi_port_declaration
-                { init($$); mts($$, $2); }
+                { ansi_port_direction(stack_expr($2), nullptr);
+                  init($$); mts($$, $2); }
           // Interface ports are a separate alternative here, rather than an
           // alternative of ansi_port_declaration, to keep the grammar LALR(1):
           // the leading identifier of an interface port has to be shifted
@@ -1136,7 +1172,9 @@ ansi_port_declaration_brace:
         | interface_port_declaration
                 { init($$); mts($$, $1); }
         | ansi_port_declaration_brace ',' attribute_instance_brace ansi_port_declaration
-                { $$=$1; mts($$, $4); }
+                { $$=$1;
+                  ansi_port_direction(stack_expr($4), &stack_expr($$).get_sub().back());
+                  mts($$, $4); }
         | ansi_port_declaration_brace ',' interface_port_declaration
                 { $$=$1; mts($$, $3); }
 
@@ -1218,6 +1256,53 @@ ansi_port_declaration:
                   addswap($2, ID_type, $3);
                   stack_expr($2).set(ID_value, stack_expr($4));
                   mto($$, $2); /* declarator */ }
+          // 1800-2017 A.1.3: the port_direction of net_port_header and
+          // variable_port_header is optional. The direction is determined
+          // by ansi_port_direction. The net_port_type must not be empty,
+          // as a lone port_identifier is a non-ANSI port, or inherits
+          // everything from the previous port.
+        | net_port_type_without_direction port_identifier unpacked_dimension_brace ansi_port_initializer_opt
+                {
+                  // add to the scope
+                  PARSER.scopes.add_identifier(stack_expr($2).get(ID_base_name), verilog_scopet::VAR);
+                  init($$, ID_decl);
+                  stack_expr($$).set(ID_class, ID_nil);
+                  stack_expr($$).type() = std::move(stack_type($1));
+                  addswap($2, ID_type, $3);
+                  stack_expr($2).set(ID_value, stack_expr($4));
+                  mto($$, $2); /* declarator */ }
+        | variable_port_type port_identifier unpacked_dimension_brace ansi_port_initializer_opt
+                {
+                  // add to the scope
+                  PARSER.scopes.add_identifier(stack_expr($2).get(ID_base_name), verilog_scopet::VAR);
+                  init($$, ID_decl);
+                  stack_expr($$).set(ID_class, ID_var);
+                  stack_expr($$).type() = std::move(stack_type($1));
+                  addswap($2, ID_type, $3);
+                  stack_expr($2).set(ID_value, stack_expr($4));
+                  mto($$, $2); /* declarator */ }
+        ;
+
+// A net_port_type that is not empty
+net_port_type_without_direction:
+          net_type signing_opt packed_dimension_brace
+                {
+                  add_as_subtype(stack_type($2), stack_type($1));
+                  add_as_subtype(stack_type($3), stack_type($2));
+                  $$ = $3;
+                }
+        | signing packed_dimension_brace
+                {
+                  add_as_subtype(stack_type($2), stack_type($1));
+                  $$ = $2;
+                }
+        | packed_dimension packed_dimension_brace
+                {
+                  $$ = $1;
+                  add_as_subtype(stack_type($$), stack_type($2));
+                }
+        | TOK_INTERCONNECT
+                { init($$, ID_verilog_interconnect); }
         ;
 
 // IEEE 1800-2017 A.1.3 interface_port_header, applied to
