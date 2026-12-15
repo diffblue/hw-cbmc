@@ -12,6 +12,7 @@ static int isatty(int) { return 0; }
 #endif
 
 #include <cassert>
+#include <charconv>
 #include <cstdlib>
 #include <cstring>
 
@@ -199,12 +200,14 @@ void verilog_scanner_init()
    "\\f"        { SCANNER.string_literal += '\f'; }       // FF (0x0c) */
    "\\a"        { SCANNER.string_literal += '\a'; }       // BEL (0x07) */
    "\\"[0-7]{1,3} { // octal (1800-2023 5.9.1)
-                  SCANNER.string_literal +=
-                    static_cast<char>(std::strtol(yytext + 1, nullptr, 8));
+                  unsigned value = 0;
+                  std::from_chars(yytext + 1, yytext + yyleng, value, 8);
+                  SCANNER.string_literal += static_cast<char>(value);
                 }
    "\\x"[0-9a-fA-F]{1,2} { // hexadecimal (1800-2023 5.9.1)
-                  SCANNER.string_literal +=
-                    static_cast<char>(std::strtol(yytext + 2, nullptr, 16));
+                  unsigned value = 0;
+                  std::from_chars(yytext + 2, yytext + yyleng, value, 16);
+                  SCANNER.string_literal += static_cast<char>(value);
                 }
    "\\".        { SCANNER.string_literal += yytext[1]; }  // ignore the backslash
    [^\\\"\n]*   { SCANNER.string_literal += &yytext[0]; } // everything else
