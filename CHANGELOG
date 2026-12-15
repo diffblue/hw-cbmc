@@ -32,6 +32,9 @@
 * IC3: generalized blocking clauses are pushed eagerly to the highest frame
   where they are relatively inductive
 * k-induction: counterexamples to induction
+* Verilog: elements of unpacked arrays with negative indices no longer
+  share their storage with other elements, e.g., t[0] and t[-2] for the
+  range [-2:1]
 
 # EBMC 6.3
 

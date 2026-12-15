@@ -1,0 +1,14 @@
+CORE
+unpacked_negative_offset3.sv
+--bound 0
+^\[main\.p0\] .*: PROVED up to bound 0$
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Initial values of elements with negative indices. The initial state
+constraints used to contradict each other, since t[0] and t[-2] were the
+same element.
