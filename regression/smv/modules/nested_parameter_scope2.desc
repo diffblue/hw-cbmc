@@ -1,0 +1,8 @@
+CORE broken-smt-backend
+nested_parameter_scope2.smv
+--bound 1
+^\[spec1\] AG m\.l\.x = FALSE: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
