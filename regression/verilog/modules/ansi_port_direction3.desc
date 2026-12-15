@@ -1,0 +1,11 @@
+CORE
+ansi_port_direction2.sv
+--show-symbol-table
+^  flags: input output .* pretty_name=main\.a$
+^  flags: input output .* pretty_name=main\.b$
+^  flags: input output .* pretty_name=main\.c$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The ports default to inout.
