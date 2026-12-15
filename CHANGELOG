@@ -26,6 +26,8 @@
   line and file of the macro use
 * SystemVerilog: several generate loops in one scope may declare a genvar
   with the same name in their header
+* SystemVerilog: the step of a generate loop may use an assignment
+  operator, e.g., i += 2, or a postfix increment or decrement
 * netlist conversion: the elements of an unpacked array that is written
   with a variable index are no longer partly unconstrained
 * Buechi: liveness-only automata no longer get a redundant safety condition
