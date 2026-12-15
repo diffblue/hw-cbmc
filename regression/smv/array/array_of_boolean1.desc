@@ -1,8 +1,11 @@
-KNOWNBUG
+CORE broken-smt-backend
 array_of_boolean1.smv
-
-^EXIT=2$
+--bound 5
+^\[spec1\] AG !\(array_of_boolean\[index\]\): REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
 --
-This does not typecheck.
+The array type used to have its size as an attribute, not as an
+expression, which made the solver treat the array as unbounded, and BMC
+reported the property as proved.

@@ -448,14 +448,21 @@ void smv_typecheckt::check_type(typet &type)
       throw errort().with_location(type.source_location())
         << "array must end with number >= `" << from << '\'';
 
+    // The index of an array element is not adjusted by the offset.
+    if(from != 0)
+      throw errort().with_location(type.source_location())
+        << "no support for arrays that do not start at 0";
+
     // recursive call
     check_type(array_type.element_type());
 
-    type.id(ID_array);
-    type.remove(ID_from);
-    type.remove(ID_to);
-    type.set(ID_size, integer2string(to - from + 1));
-    type.set(ID_offset, integer2string(from));
+    // The size is an expression, not an attribute; otherwise the array is
+    // taken to be unbounded.
+    auto source_location = type.source_location();
+    typet element_type = array_type.element_type();
+    type = array_typet{
+      std::move(element_type), from_integer(to - from + 1, integer_typet{})};
+    type.add_source_location() = std::move(source_location);
   }
   else if(type.id() == ID_smv_enumeration)
   {
