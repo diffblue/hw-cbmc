@@ -30,6 +30,10 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <stack>
 #include <unordered_set>
 
+// Modelled in Lean: lean/smv_frontend/SmvFrontend/Impl/Typecheck.lean,
+// which maps each function below to its Lean counterpart and marks the
+// deliberate differences (lean/smv_frontend/README.md).
+
 class smv_typecheckt:public typecheckt
 {
 public:

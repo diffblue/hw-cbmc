@@ -14,6 +14,9 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <iosfwd>
 
+// Modelled in Lean: lean/smv_frontend/SmvFrontend/Impl/Range.lean
+// Theorems: Range.add_sound, Range.mul_sound, Range.neg_sound,
+//   Range.cppSub_unsound (lean/smv_frontend/SmvFrontend/Proof/Range.lean)
 class smv_ranget
 {
 public:
