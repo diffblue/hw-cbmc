@@ -70,6 +70,60 @@ static mp_integer bitwise_twos_complement(
   return result * 2 >= modulus ? result - modulus : result;
 }
 
+/// Whether \p type is a bit-vector type that gives a width and a
+/// signedness.
+static bool is_integral_type(const typet &type)
+{
+  const irep_idt &id = type.id();
+  return id == ID_signedbv || id == ID_unsignedbv ||
+         id == ID_verilog_signedbv || id == ID_verilog_unsignedbv ||
+         id == ID_bool;
+}
+
+/// Evaluate a shift (1800-2023 11.4.10). The result has the type of the
+/// shift expression. The distance is always treated as unsigned.
+static mp_integer shift(
+  const irep_idt &id,
+  const mp_integer &value,
+  const typet &type,
+  mp_integer distance,
+  const typet &distance_type)
+{
+  const bool left =
+    id == ID_shl || id == ID_verilog_lshl || id == ID_verilog_ashl;
+
+  // The arithmetic right shift fills with the sign bit when the result
+  // type is signed; ashr always fills with the most significant bit.
+  const bool arithmetic =
+    id == ID_ashr ||
+    (id == ID_verilog_ashr &&
+     (type.id() == ID_signedbv || type.id() == ID_verilog_signedbv));
+
+  if(distance < 0)
+  {
+    if(is_integral_type(distance_type))
+      distance += power(2, type_width(distance_type));
+    else
+      distance = 0;
+  }
+
+  if(!is_integral_type(type))
+  {
+    // An untyped operand, e.g., in the arguments of a system task, has no
+    // width, and is shifted as an unbounded integer.
+    return left ? value << distance : value >> distance;
+  }
+
+  const std::size_t width = type_width(type);
+
+  if(left)
+    return normalize(arith_left_shift(value, distance, width), type);
+  else if(arithmetic)
+    return normalize(arith_right_shift(value, distance, width), type);
+  else
+    return normalize(logic_right_shift(value, distance, width), type);
+}
+
 irep_idt
 vl_simulator_statet::declarator_identifier(const verilog_declaratort &d) const
 {
@@ -425,29 +479,18 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     // ~v is -v-1 in two's complement
     return normalize(-eval_expr(expr.operands()[0]) - 1, expr.type());
   }
-  else if(id == ID_lshr)
+  else if(
+    id == ID_shl || id == ID_lshr || id == ID_ashr || id == ID_shr ||
+    id == ID_verilog_lshl || id == ID_verilog_lshr || id == ID_verilog_ashl ||
+    id == ID_verilog_ashr)
   {
-    std::size_t width = type_width(expr.type());
-    return logic_right_shift(
-      eval_expr(expr.operands()[0]), eval_expr(expr.operands()[1]), width);
-  }
-  else if(id == ID_shr)
-  {
-    std::size_t width = type_width(expr.type());
-    return logic_right_shift(
-      eval_expr(expr.operands()[0]), eval_expr(expr.operands()[1]), width);
-  }
-  else if(id == ID_shl)
-  {
-    std::size_t width = type_width(expr.type());
-    return logic_left_shift(
-      eval_expr(expr.operands()[0]), eval_expr(expr.operands()[1]), width);
-  }
-  else if(id == ID_ashr)
-  {
-    std::size_t width = type_width(expr.type());
-    return arith_right_shift(
-      eval_expr(expr.operands()[0]), eval_expr(expr.operands()[1]), width);
+    const auto &shift_expr = to_binary_expr(expr);
+    return shift(
+      id,
+      eval_expr(shift_expr.lhs()),
+      expr.type(),
+      eval_expr(shift_expr.rhs()),
+      shift_expr.rhs().type());
   }
   else if(id == ID_typecast)
     return eval_expr(expr.operands()[0]);
