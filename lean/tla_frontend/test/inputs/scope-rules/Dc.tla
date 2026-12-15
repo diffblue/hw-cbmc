@@ -1,0 +1,3 @@
+---- MODULE Dc ----
+EXTENDS Dd
+====
