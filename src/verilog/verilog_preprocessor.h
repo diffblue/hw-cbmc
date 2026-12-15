@@ -60,6 +60,9 @@ protected:
       std::optional<std::vector<tokent>> default_value;
     };
     using parameterst = std::vector<parametert>;
+    // Whether the definition has a formal argument list, which may be
+    // empty, as in `define M() text.
+    bool has_parameter_list = false;
     parameterst parameters;
     std::vector<tokent> tokens;
     definet() = default;
