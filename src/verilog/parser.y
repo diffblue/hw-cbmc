@@ -4172,11 +4172,23 @@ genvar_initialization:
 
 genvar_iteration:
           genvar_identifier assignment_operator genvar_expression
-                { init($$, ID_generate_assign); mto($$, $1); mto($$, $3); }
+                { // keep the operator of a compound assignment, e.g., +=
+                  if(stack_expr($2).id() == ID_verilog_blocking_assign)
+                    init($$, ID_generate_assign);
+                  else
+                    $$ = $2;
+                  mto($$, $1);
+                  mto($$, $3);
+                }
         | inc_or_dec_operator genvar_identifier
                 { $$ = $1; mto($$, $2); }
         | genvar_identifier inc_or_dec_operator
-                { $$ = $2; mto($$, $1); }
+                { $$ = $2;
+                  stack_expr($$).id(
+                    stack_expr($$).id() == ID_preincrement
+                      ? ID_postincrement : ID_postdecrement);
+                  mto($$, $1);
+                }
         ;
 
 conditional_generate_construct:

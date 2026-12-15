@@ -727,16 +727,30 @@ void verilog_typecheckt::elaborate_generate_for(
         elaborate_generate_assign(
           to_verilog_generate_assign(for_statement.iteration()), dest);
       }
-      else if(statement == ID_preincrement || statement == ID_predecrement)
+      else if(
+        statement == ID_preincrement || statement == ID_predecrement ||
+        statement == ID_postincrement || statement == ID_postdecrement)
       {
         // turn ++x and x++ into x = x + 1
         // turn --x and x-- into x = x - 1
         // The expressions are parse trees, prior to typechecking
         auto &op = to_unary_expr(for_statement.iteration()).op();
         auto one = constant_exprt{ID_1, typet{}};
-        auto new_value = binary_exprt{
-          op, statement == ID_preincrement ? ID_plus : ID_minus, one, typet{}};
+        bool increment =
+          statement == ID_preincrement || statement == ID_postincrement;
+        auto new_value =
+          binary_exprt{op, increment ? ID_plus : ID_minus, one, typet{}};
         auto assignment = verilog_generate_assignt{op, new_value};
+
+        elaborate_generate_assign(assignment, dest);
+      }
+      else if(auto compound_id = compound_operator_id(statement))
+      {
+        // 1800-2017 A.4.2: turn x op= e into x = x op (e)
+        auto &iteration = to_binary_expr(for_statement.iteration());
+        auto new_value =
+          binary_exprt{iteration.lhs(), *compound_id, iteration.rhs(), typet{}};
+        auto assignment = verilog_generate_assignt{iteration.lhs(), new_value};
 
         elaborate_generate_assign(assignment, dest);
       }
