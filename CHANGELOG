@@ -4,6 +4,11 @@
   connections between the ports of module instances, which were dropped
 * EBMC: --cvc3 and --cvc4 are rejected instead of silently using the
   default SAT solver; CBMC no longer supports CVC3 and CVC4
+* EBMC: experimental --lean-frontend, which uses the SystemVerilog front end
+  written in Lean (lean/systemverilog) for elaboration and synthesis instead
+  of the built-in Verilog front end; the design's assertions are checked,
+  and further properties can be given with -p; requires building with
+  LEAN_FRONTEND=1 (see COMPILING.md)
 * IC3: counterexample traces
 * Verilog: event triggers (-> e) in Verilog 1364 files
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
@@ -48,12 +53,9 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * SystemVerilog: functions and tasks imported with a wildcard import
+* SystemVerilog: function calls cast to void as statements, e.g.,
+  void'(f(1));
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
-* EBMC: experimental --lean-frontend, which uses the SystemVerilog front end
-  written in Lean (lean/systemverilog) for elaboration and synthesis instead
-  of the built-in Verilog front end; the design's assertions are checked,
-  and further properties can be given with -p; requires building with
-  LEAN_FRONTEND=1 (see COMPILING.md)
 
 # EBMC 6.4
 
