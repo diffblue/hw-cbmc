@@ -1,0 +1,7 @@
+CORE
+block_declaration_assignment2.sv
+--bound 1
+^\[top\.p\] always top\.y == top\.a: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--

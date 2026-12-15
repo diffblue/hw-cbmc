@@ -3985,6 +3985,17 @@ void verilog_rtl_buildert::build_statement(
         auto lhs = declarator.symbol_expr();
         record_variable(lhs.identifier());
 
+        // The initializer of an automatic variable is evaluated each
+        // time the block is entered, i.e., it is a blocking assignment
+        // at the point of declaration (IEEE 1800-2017 6.21, 10.5).
+        if(decl.is_automatic() && declarator.has_value())
+        {
+          verilog_blocking_assignt assign{lhs, declarator.value()};
+          assign.add_source_location() = declarator.source_location();
+          build_assign(assign, state, true);
+          continue;
+        }
+
         // A static variable declared inside a procedural block with an
         // initializer yields an initial value, exactly like a
         // module-level variable with an initializer. Per IEEE
