@@ -1,0 +1,12 @@
+CORE
+empty_formals1.sv
+--preprocess
+^y data$
+^z data$
+^\(\) x$
+^\[\]$
+^\[y data\]$
+^EXIT=0$
+^SIGNAL=0$
+--
+expecting a define parameter

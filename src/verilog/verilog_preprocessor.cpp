@@ -449,6 +449,16 @@ auto verilog_preprocessort::parse_define_parameters() -> definet::parameterst
 
   definet::parameterst result;
 
+  // An empty list of formal arguments, as in `define M() text.
+  // The grammar in 1800-2023 22.5.1 requires at least one formal
+  // argument, but empty lists are commonly accepted by other tools.
+  tokenizer().skip_ws();
+  if(tokenizer().peek() == ')')
+  {
+    tokenizer().next_token(); // eat )
+    return result;
+  }
+
   while(true)
   {
     tokenizer().skip_ws();
@@ -542,7 +552,7 @@ Function: verilog_preprocessort::parse_define_arguments
 auto verilog_preprocessort::parse_define_arguments(const definet &define)
   -> std::map<std::string, std::vector<tokent>>
 {
-  if(define.parameters.empty())
+  if(!define.has_parameter_list)
     return {};
 
   // skip whitespace
@@ -608,6 +618,15 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
 
   for(auto &argument : arguments)
     trim(argument);
+
+  // For a macro with an empty list of formal arguments, M() has no
+  // actual arguments, as opposed to one empty actual argument.
+  if(
+    define.parameters.empty() && arguments.size() == 1 &&
+    arguments.front().empty())
+  {
+    arguments.clear();
+  }
 
   // An actual argument that is empty or whitespace only is treated as
   // omitted (1800-2017 22.5.1).
@@ -867,7 +886,10 @@ void verilog_preprocessort::directive()
     // 1800-2017: "The left parenthesis shall follow the text macro name
     // immediately, with no space in between."
     if(tokenizer().peek() == '(')
+    {
+      define.has_parameter_list = true;
       define.parameters = parse_define_parameters();
+    }
 
     // skip whitespace
     tokenizer().skip_ws();
