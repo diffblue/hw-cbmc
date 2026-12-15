@@ -578,45 +578,34 @@ void vl_simulatort::run_system_task(
 {
   if(
     name == "$display" || name == "$displayb" || name == "$displayh" ||
-    name == "$displayo")
+    name == "$displayo" || name == "$write" || name == "$writeb" ||
+    name == "$writeh" || name == "$writeo")
   {
+    char default_format = 'd';
+    if(name.back() == 'b' || name.back() == 'h' || name.back() == 'o')
+      default_format = name.back();
+
+    // The string literal arguments are format strings.  The other
+    // arguments that have no corresponding format specification are
+    // displayed in the default format of the task (1800-2023 21.2.1.1).
     std::string output;
-    if(!args.empty() && args[0].type().id() == ID_string)
+    std::size_t arg_index = 0;
+    while(arg_index < args.size())
     {
-      std::size_t arg_index = 1;
-      output = format_display(
-        id2string(to_constant_expr(args[0]).get_value()), args, arg_index);
-    }
-    else
-    {
-      for(std::size_t i = 0; i < args.size(); ++i)
+      const auto &arg = args[arg_index];
+      if(arg.id() == ID_constant && arg.type().id() == ID_string)
       {
-        if(i > 0)
-          output += " ";
-        output += integer2string(sim_state.eval_expr(args[i]));
+        ++arg_index;
+        output += format_display(
+          id2string(to_constant_expr(arg).get_value()), args, arg_index);
       }
+      else
+        output += format_display({'%', default_format}, args, arg_index);
     }
-    std::cout << output << '\n';
-  }
-  else if(
-    name == "$write" || name == "$writeb" || name == "$writeh" ||
-    name == "$writeo")
-  {
-    if(!args.empty() && args[0].type().id() == ID_string)
-    {
-      std::size_t arg_index = 1;
-      std::cout << format_display(
-        id2string(to_constant_expr(args[0]).get_value()), args, arg_index);
-    }
-    else
-    {
-      for(std::size_t i = 0; i < args.size(); ++i)
-      {
-        if(i > 0)
-          std::cout << ' ';
-        std::cout << integer2string(sim_state.eval_expr(args[i]));
-      }
-    }
+
+    std::cout << output;
+    if(name.compare(0, 8, "$display") == 0)
+      std::cout << '\n';
   }
   else if(name == "$finish")
   {

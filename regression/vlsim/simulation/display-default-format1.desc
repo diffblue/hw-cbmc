@@ -1,0 +1,21 @@
+CORE
+display-default-format1.sv
+
+^n = 5, h = 12 5$
+^55$
+^101$
+^12$
+^27$
+^h = 12$
+^5$
+^101$
+^done$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Per 1800-2023 21.2.1.1, an argument that has no corresponding format
+specification is displayed in decimal by $display and $write, in binary
+by $displayb and $writeb, in octal by $displayo and $writeo, and in
+hexadecimal by $displayh and $writeh.  Each string literal argument is a
+format string.  No separator is inserted between the arguments.
