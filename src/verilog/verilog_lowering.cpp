@@ -2075,7 +2075,13 @@ exprt verilog_lowering(exprt expr)
                                     : (offset + array_size - 1 - *index_int);
 
             if(internal >= 0 && internal < array_size)
-              return index_exprt{src, index, element_type};
+            {
+              // the internal index as a constant: later passes, e.g.,
+              // the netlist conversion, take an index expression to be
+              // a variable index
+              return index_exprt{
+                src, from_integer(internal, index_type), element_type};
+            }
 
             auto default_opt = element_default();
             if(default_opt.has_value())

@@ -33,6 +33,8 @@
   where they are relatively inductive
 * k-induction: counterexamples to induction
 * build: added missing build dependency for the new and old IC3 solvers
+* Verilog: a select of an element of an unpacked array with a constant index
+  is lowered with a constant internal index
 
 # EBMC 6.3
 
