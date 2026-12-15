@@ -291,7 +291,8 @@ void verilog_scanner_init()
 "!=?"           { SYSTEM_VERILOG_OPERATOR(TOK_EXCLAMEQUALQUESTION, "!=?"); }
                 /* Table 16-1 in 1800-2017 suggests the following tokens for sequence operators */
 "[*"            { SYSTEM_VERILOG_OPERATOR(TOK_LSQASTERIC, "[*"); }
-"[+"            { SYSTEM_VERILOG_OPERATOR(TOK_LSQPLUS, "[+"); }
+                /* [+ is not a token, as [ may be followed by unary + */
+"[+]"           { SYSTEM_VERILOG_OPERATOR(TOK_LSQPLUSRSQ, "[+]"); }
 "[="            { SYSTEM_VERILOG_OPERATOR(TOK_LSQEQUAL, "[="); }
 "[->"           { SYSTEM_VERILOG_OPERATOR(TOK_LSQMINUSGREATER, "[->"); }
                 /* port connections, patterns */
