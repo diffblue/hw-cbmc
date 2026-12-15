@@ -1,0 +1,13 @@
+CORE
+netlist-conversion5.sv
+--aiger
+^aag 147 24 0 16 123 1 4$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A port connection to an element of an array of wires is an equality on
+the element with a constant index, which defines the bits of the
+element. The bits of the elements used to become inputs of the netlist,
+constrained to equal the port's value: the netlist had 48 inputs, 243 AND
+gates and 10 invariant constraints (now 4).
