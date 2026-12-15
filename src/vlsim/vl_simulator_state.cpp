@@ -26,6 +26,30 @@ static std::size_t type_width(const typet &type)
   return 64;
 }
 
+/// The value of \p value at the width and the signedness of \p type,
+/// i.e., modulo 2^width, and in two's complement for signed types.
+/// The value is returned unchanged when \p type is not a bit-vector type,
+/// e.g., for the untyped arguments of system tasks.
+static mp_integer normalize(const mp_integer &value, const typet &type)
+{
+  const irep_idt &id = type.id();
+  const bool is_signed = id == ID_signedbv || id == ID_verilog_signedbv;
+  if(
+    !is_signed && id != ID_unsignedbv && id != ID_verilog_unsignedbv &&
+    id != ID_bool)
+  {
+    return value;
+  }
+
+  const mp_integer modulus = power(2, type_width(type));
+  mp_integer result = value % modulus;
+  if(result < 0)
+    result += modulus;
+  if(is_signed && result * 2 >= modulus)
+    result -= modulus;
+  return result;
+}
+
 irep_idt
 vl_simulator_statet::declarator_identifier(const verilog_declaratort &d) const
 {
@@ -137,6 +161,10 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
       result += eval_expr(op);
     return result;
   }
+  else if(id == ID_unary_plus)
+    return normalize(eval_expr(to_unary_expr(expr).op()), expr.type());
+  else if(id == ID_unary_minus)
+    return normalize(-eval_expr(to_unary_expr(expr).op()), expr.type());
   else if(id == ID_minus)
   {
     if(expr.operands().size() == 1)
