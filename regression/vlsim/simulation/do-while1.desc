@@ -1,0 +1,16 @@
+CORE
+do-while1.sv
+
+^i = 11$
+^body 1$
+^body 3$
+^body 4$
+^i = 4$
+^done$
+^EXIT=0$
+^SIGNAL=0$
+--
+^body 2$
+--
+The body of a do-while loop runs before the condition is evaluated
+(1800-2017 12.7.5). A continue goes to the evaluation of the condition.

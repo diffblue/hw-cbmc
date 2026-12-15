@@ -1145,6 +1145,10 @@ void verilog_typecheckt::collect_symbols(const verilog_statementt &statement)
   {
     collect_symbols(to_verilog_while(statement).body());
   }
+  else if(statement.id() == ID_dowhile)
+  {
+    collect_symbols(to_verilog_do_while(statement).body());
+  }
   else if(statement.id() == ID_fork)
   {
     for(auto &operand : statement.operands())

@@ -296,6 +296,7 @@ protected:
   void convert_force(class verilog_forcet &);
   void convert_forever(class verilog_forevert &);
   void convert_while(class verilog_whilet &);
+  void convert_do_while(class verilog_do_whilet &);
   void convert_repeat(class verilog_repeatt &);
   void convert_return(class verilog_returnt &);
   void convert_assign(class verilog_assignt &, bool blocking);

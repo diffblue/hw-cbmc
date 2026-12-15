@@ -1084,6 +1084,9 @@ void verilog_typecheckt::interface_statement(
   else if(statement.id()==ID_while)
   {
   }
+  else if(statement.id() == ID_dowhile)
+  {
+  }
   else if(statement.id()==ID_repeat)
   {
   }
