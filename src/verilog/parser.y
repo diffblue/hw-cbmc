@@ -4876,49 +4876,40 @@ member_pattern_list:
 assignment_pattern:
           '\'' '{' expression_brace '}'
                 { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
-        | '\'' '{' structure_pattern_key_brace '}'
-                { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
-        | '\'' '{' array_pattern_key_brace '}'
+        | '\'' '{' pattern_key_brace '}'
                 { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
         ;
 
-structure_pattern_key_and_expression:
-          structure_pattern_key TOK_COLON expression
+// 1800-2017 A.6.7.1 has structure_pattern_key and array_pattern_key.
+// A member_identifier cannot be distinguished from a constant_expression
+// by the parser, and hence, we use one rule for both, and the type
+// checker decides once the type of the pattern is known.
+pattern_key_and_expression:
+          pattern_key TOK_COLON expression
                 { $$ = $1; mto($$, $3); }
         ;
 
-structure_pattern_key_brace:
-          structure_pattern_key_and_expression
+pattern_key_brace:
+          pattern_key_and_expression
                 { init($$); mto($$, $1); }
-        | structure_pattern_key_brace ',' structure_pattern_key_and_expression
+        | pattern_key_brace ',' pattern_key_and_expression
                 { $$ = $1; mto($$, $3); }
         ;
 
-structure_pattern_key:
-          member_identifier
+pattern_key:
+          expression
                 {
-                  init($$, ID_member_initializer);
-                  stack_expr($$).set(ID_member_name, stack_expr($1).get(ID_base_name));
-                }
-        ;
-
-array_pattern_key_and_expression:
-          array_pattern_key TOK_COLON expression
-                { $$ = $1; mto($$, $3); }
-        ;
-
-array_pattern_key_brace:
-          array_pattern_key_and_expression
-                { init($$); mto($$, $1); }
-        | array_pattern_key_brace ',' array_pattern_key_and_expression
-                { $$ = $1; mto($$, $3); }
-        ;
-
-array_pattern_key:
-          number
-                {
+                  // a member identifier or an index
                   init($$, ID_verilog_assignment_pattern_index);
                   mto($$, $1);
+                }
+        | simple_type
+                {
+                  // a type key
+                  init($$, ID_verilog_assignment_pattern_index);
+                  exprt type_key{ID_type};
+                  type_key.type() = stack_type($1);
+                  stack_expr($$).add_to_operands(std::move(type_key));
                 }
         | TOK_DEFAULT
                 {

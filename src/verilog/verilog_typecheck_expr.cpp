@@ -116,6 +116,369 @@ void verilog_typecheck_exprt::enter_named_block(const irep_idt &name)
 
 /*******************************************************************\
 
+Function: is_keyed_assignment_pattern
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 10.9, does the pattern use keys?
+
+\*******************************************************************/
+
+static bool is_keyed_assignment_pattern(const exprt &pattern)
+{
+  // The grammar does not allow mixing keys and positional expressions.
+  return !pattern.operands().empty() &&
+         (pattern.operands().front().id() ==
+            ID_verilog_assignment_pattern_index ||
+          pattern.operands().front().id() ==
+            ID_verilog_assignment_pattern_default ||
+          pattern.operands().front().id() == ID_member_initializer);
+}
+
+/*******************************************************************\
+
+Function: is_type_key
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 10.9, is the entry of the pattern a type:value?
+
+\*******************************************************************/
+
+static bool is_type_key(const exprt &entry)
+{
+  return entry.id() == ID_verilog_assignment_pattern_index &&
+         to_binary_expr(entry).op0().id() == ID_type;
+}
+
+/*******************************************************************\
+
+Function: assignment_pattern_member_name
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 10.9.2, the member name of a member:value entry
+
+\*******************************************************************/
+
+static std::optional<irep_idt>
+assignment_pattern_member_name(const exprt &entry)
+{
+  if(entry.id() == ID_member_initializer)
+    return entry.get(ID_member_name);
+  else if(
+    entry.id() == ID_verilog_assignment_pattern_index &&
+    to_binary_expr(entry).op0().id() == ID_verilog_identifier)
+  {
+    return to_binary_expr(entry).op0().get(ID_base_name);
+  }
+  else
+    return {};
+}
+
+/*******************************************************************\
+
+Function: assignment_pattern_value
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: the value of an entry of a keyed assignment pattern
+
+\*******************************************************************/
+
+static exprt assignment_pattern_value(const exprt &entry)
+{
+  if(entry.id() == ID_verilog_assignment_pattern_index)
+    return to_binary_expr(entry).op1();
+  else
+    return to_unary_expr(entry).op();
+}
+
+/*******************************************************************\
+
+Function: duplicate_assignment_pattern_default
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 10.9, there is at most one default key;
+          returns the second one, if any
+
+\*******************************************************************/
+
+static const exprt *duplicate_assignment_pattern_default(const exprt &pattern)
+{
+  bool found = false;
+
+  for(auto &entry : pattern.operands())
+  {
+    if(entry.id() == ID_verilog_assignment_pattern_default)
+    {
+      if(found)
+        return &entry;
+      found = true;
+    }
+  }
+
+  return nullptr;
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheck_exprt::assignment_pattern_default
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 10.9, the value for an element or a member that
+          is not given by an index or a member name
+
+\*******************************************************************/
+
+std::optional<exprt> verilog_typecheck_exprt::assignment_pattern_default(
+  const exprt &pattern,
+  const typet &type)
+{
+  // The last matching type key is used.
+  for(auto it = pattern.operands().rbegin(); it != pattern.operands().rend();
+      it++)
+  {
+    if(is_type_key(*it))
+    {
+      auto key_type = elaborate_type(to_binary_expr(*it).op0().type());
+      if(key_type == type)
+      {
+        auto value = assignment_pattern_value(*it);
+        assignment_conversion(value, type);
+        return value;
+      }
+    }
+  }
+
+  const exprt *default_entry = nullptr;
+
+  for(auto &entry : pattern.operands())
+    if(entry.id() == ID_verilog_assignment_pattern_default)
+      default_entry = &entry;
+
+  auto is_unpacked_aggregate = [](const typet &type)
+  {
+    if(type.id() == ID_struct || type.id() == ID_union)
+      return !type.get_bool(ID_packed);
+    else if(type.id() == ID_array)
+      return type.get(ID_C_verilog_type) != ID_verilog_packed_array;
+    else
+      return false;
+  };
+
+  if(is_unpacked_aggregate(type))
+  {
+    // The type keys and the default are applied recursively, unless
+    // the value of the default matches the type.
+    bool recursive = default_entry == nullptr ||
+                     assignment_pattern_value(*default_entry).type() != type;
+
+    if(recursive && type.id() != ID_union)
+    {
+      exprt sub_pattern{ID_verilog_assignment_pattern};
+      sub_pattern.add_source_location() = pattern.source_location();
+      sub_pattern.type() = typet{ID_verilog_assignment_pattern};
+      for(auto &entry : pattern.operands())
+        if(is_type_key(entry) || &entry == default_entry)
+          sub_pattern.add_to_operands(entry);
+
+      if(sub_pattern.operands().empty())
+        return {};
+
+      assignment_conversion(sub_pattern, type);
+      return sub_pattern;
+    }
+  }
+
+  if(default_entry == nullptr)
+    return {};
+
+  auto value = assignment_pattern_value(*default_entry);
+  assignment_conversion(value, type);
+  return value;
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheck_exprt::keyed_struct_assignment_pattern
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 10.9.2
+
+\*******************************************************************/
+
+exprt verilog_typecheck_exprt::keyed_struct_assignment_pattern(
+  const exprt &pattern,
+  const struct_typet &struct_type)
+{
+  if(auto duplicate = duplicate_assignment_pattern_default(pattern))
+  {
+    throw errort().with_location(duplicate->source_location())
+      << "duplicate default value in assignment pattern";
+  }
+
+  auto &components = struct_type.components();
+  exprt::operandst initializers{components.size(), nil_exprt{}};
+
+  // member:value
+  for(auto &entry : pattern.operands())
+  {
+    if(
+      entry.id() == ID_verilog_assignment_pattern_default || is_type_key(entry))
+    {
+      continue;
+    }
+
+    auto member_name = assignment_pattern_member_name(entry);
+    if(!member_name.has_value())
+    {
+      throw errort().with_location(entry.source_location())
+        << "the key of a structure assignment pattern must be a member name, "
+           "a type, or default";
+    }
+
+    if(!struct_type.has_component(*member_name))
+    {
+      throw errort().with_location(entry.source_location())
+        << "struct does not have a member `" << *member_name << "'";
+    }
+
+    auto nr = struct_type.component_number(*member_name);
+    auto value = assignment_pattern_value(entry);
+    // rec. call
+    assignment_conversion(value, components[nr].type());
+    initializers[nr] = std::move(value);
+  }
+
+  // type:value and default:value
+  for(std::size_t i = 0; i < components.size(); i++)
+  {
+    if(initializers[i].is_nil())
+    {
+      auto value = assignment_pattern_default(pattern, components[i].type());
+      if(!value.has_value())
+      {
+        throw errort().with_location(pattern.source_location())
+          << "assignment pattern does not assign member `"
+          << components[i].get_name() << "'";
+      }
+      initializers[i] = std::move(*value);
+    }
+  }
+
+  return struct_exprt{std::move(initializers), struct_type}
+    .with_source_location(pattern.source_location());
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheck_exprt::keyed_array_assignment_pattern
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 10.9.1
+
+\*******************************************************************/
+
+exprt verilog_typecheck_exprt::keyed_array_assignment_pattern(
+  const exprt &pattern,
+  const array_typet &array_type)
+{
+  if(auto duplicate = duplicate_assignment_pattern_default(pattern))
+  {
+    throw errort().with_location(duplicate->source_location())
+      << "duplicate default value in assignment pattern";
+  }
+
+  auto &element_type = array_type.element_type();
+  auto array_size =
+    numeric_cast_v<mp_integer>(to_constant_expr(array_type.size()));
+
+  exprt::operandst initializers(
+    numeric_cast_v<std::size_t>(array_size), nil_exprt{});
+
+  // index:value
+  for(auto &entry : pattern.operands())
+  {
+    if(
+      entry.id() == ID_verilog_assignment_pattern_default || is_type_key(entry))
+    {
+      continue;
+    }
+
+    if(entry.id() != ID_verilog_assignment_pattern_index)
+    {
+      throw errort().with_location(entry.source_location())
+        << "the key of an array assignment pattern must be an index, "
+           "a type, or default";
+    }
+
+    auto index =
+      convert_integer_constant_expression(to_binary_expr(entry).op0());
+
+    if(index < 0 || index >= array_size)
+    {
+      throw errort().with_location(entry.source_location())
+        << "array index " << index << " out of range";
+    }
+
+    auto index_int = numeric_cast_v<std::size_t>(index);
+
+    // 1800-2017 10.9.1: "It shall be an error to specify the same index
+    // more than once in a single array pattern expression."
+    if(initializers[index_int].is_not_nil())
+    {
+      throw errort().with_location(entry.source_location())
+        << "array index " << index << " is given more than once";
+    }
+
+    auto value = to_binary_expr(entry).op1();
+    assignment_conversion(value, element_type);
+    initializers[index_int] = std::move(value);
+  }
+
+  // type:value and default:value
+  for(std::size_t i = 0; i < initializers.size(); i++)
+  {
+    if(initializers[i].is_nil())
+    {
+      auto value = assignment_pattern_default(pattern, element_type);
+      if(!value.has_value())
+      {
+        throw errort().with_location(pattern.source_location())
+          << "array index " << i << " not assigned and no default given";
+      }
+      initializers[i] = std::move(*value);
+    }
+  }
+
+  auto result = array_exprt{std::move(initializers), array_type};
+  result.add_source_location() = pattern.source_location();
+  return std::move(result);
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheck_exprt::assignment_conversion
 
   Inputs:
@@ -182,39 +545,9 @@ void verilog_typecheck_exprt::assignment_conversion(
       auto &struct_type = to_struct_type(lhs_type);
       auto &components = struct_type.components();
 
-      if(
-        !rhs.operands().empty() &&
-        rhs.operands().front().id() == ID_member_initializer)
+      if(is_keyed_assignment_pattern(rhs))
       {
-        exprt::operandst initializers{components.size(), nil_exprt{}};
-
-        for(auto &op : rhs.operands())
-        {
-          PRECONDITION(op.id() == ID_member_initializer);
-          auto member_name = op.get(ID_member_name);
-          if(!struct_type.has_component(member_name))
-          {
-            throw errort().with_location(op.source_location())
-              << "struct does not have a member `" << member_name << "'";
-          }
-          auto nr = struct_type.component_number(member_name);
-          auto value = to_unary_expr(op).op();
-          // rec. call
-          assignment_conversion(value, components[nr].type());
-          initializers[nr] = std::move(value);
-        }
-
-        // Is every member covered?
-        for(std::size_t i = 0; i < components.size(); i++)
-          if(initializers[i].is_nil())
-          {
-            throw errort().with_location(rhs.source_location())
-              << "assignment pattern does not assign member `"
-              << components[i].get_name() << "'";
-          }
-
-        rhs = struct_exprt{std::move(initializers), struct_type}
-                .with_source_location(rhs.source_location());
+        rhs = keyed_struct_assignment_pattern(rhs, struct_type);
       }
       else
       {
@@ -241,12 +574,12 @@ void verilog_typecheck_exprt::assignment_conversion(
     {
       if(
         rhs.operands().size() == 1 &&
-        rhs.operands().front().id() == ID_member_initializer)
+        assignment_pattern_member_name(rhs.operands().front()).has_value())
       {
         // find the named component
         auto &union_type = to_struct_union_type(lhs_type);
         auto &initializer = rhs.operands().front();
-        auto member_name = initializer.get(ID_member_name);
+        auto member_name = *assignment_pattern_member_name(initializer);
         auto &component = union_type.get_component(member_name);
         if(component.is_nil())
         {
@@ -254,7 +587,7 @@ void verilog_typecheck_exprt::assignment_conversion(
             << "union does not have a member `" << member_name << "'";
         }
 
-        auto value = to_unary_expr(initializer).op();
+        auto value = assignment_pattern_value(initializer);
 
         // rec. call
         assignment_conversion(value, component.type());
@@ -270,66 +603,10 @@ void verilog_typecheck_exprt::assignment_conversion(
       auto array_size =
         numeric_cast_v<mp_integer>(to_constant_expr(array_type.size()));
 
-      if(
-        !rhs.operands().empty() &&
-        (rhs.operands().front().id() == ID_verilog_assignment_pattern_index ||
-         rhs.operands().front().id() == ID_verilog_assignment_pattern_default))
+      if(is_keyed_assignment_pattern(rhs))
       {
-        // 1800-2017 10.9.2 -- index-keyed assignment pattern
-        exprt::operandst initializers(
-          numeric_cast_v<std::size_t>(array_size), nil_exprt{});
-
-        // Find the default value, if any.
-        std::optional<exprt> default_value;
-        for(auto &op : rhs.operands())
-        {
-          if(op.id() == ID_verilog_assignment_pattern_default)
-          {
-            if(default_value.has_value())
-            {
-              throw errort().with_location(op.source_location())
-                << "duplicate default value in assignment pattern";
-            }
-            default_value = to_unary_expr(op).op();
-            assignment_conversion(*default_value, element_type);
-          }
-        }
-
-        // Apply indexed entries.
-        for(auto &op : rhs.operands())
-        {
-          if(op.id() == ID_verilog_assignment_pattern_index)
-          {
-            auto index = numeric_cast_v<mp_integer>(
-              to_constant_expr(to_binary_expr(op).op0()));
-            if(index < 0 || index >= array_size)
-            {
-              throw errort().with_location(op.source_location())
-                << "array index " << index << " out of range";
-            }
-            auto value = to_binary_expr(op).op1();
-            assignment_conversion(value, element_type);
-            initializers[numeric_cast_v<std::size_t>(index)] = std::move(value);
-          }
-        }
-
-        // Fill remaining entries with default.
-        for(std::size_t i = 0; i < initializers.size(); i++)
-        {
-          if(initializers[i].is_nil())
-          {
-            if(!default_value.has_value())
-            {
-              throw errort().with_location(rhs.source_location())
-                << "array index " << i << " not assigned and no default given";
-            }
-            initializers[i] = *default_value;
-          }
-        }
-
-        auto source_location = rhs.source_location();
-        rhs = array_exprt{std::move(initializers), array_type};
-        rhs.add_source_location() = std::move(source_location);
+        // 1800-2017 10.9.1 -- keyed array assignment pattern
+        rhs = keyed_array_assignment_pattern(rhs, array_type);
         return;
       }
 
@@ -4561,8 +4838,10 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
   else if(expr.id() == ID_verilog_assignment_pattern_index)
   {
     // assignment patterns, 1800 2017 10.9
-    for(auto &op : expr.operands())
-      convert_expr(op);
+    // The key is a member name, an index or a type, depending on the type
+    // of the pattern, which is not known yet. The key is converted by
+    // assignment_conversion.
+    convert_expr(expr.op1());
     return std::move(expr);
   }
   else
