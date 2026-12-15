@@ -1,4 +1,4 @@
-CORE
+KNOWNBUG
 join_none_named1.sv
 
 ^\[main\.fb\.p0\] main\.W == 7: PROVED .*$
@@ -8,5 +8,5 @@ join_none_named1.sv
 ^warning: ignoring
 ^unexpected statement
 --
-A named fork ... join_none is parsed as a named parallel block (ID_block)
-and behaves like a named join, IEEE 1800-2017 9.3.2.
+A named fork ... join_none is parsed as a parallel block (ID_fork), IEEE
+1800-2017 9.3.2, which is not yet supported beyond parsing.

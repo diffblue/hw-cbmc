@@ -4622,30 +4622,27 @@ seq_block:
         ;
 
 par_block:
-          TOK_FORK statement_or_null_brace TOK_JOIN end_identifier_opt
-                { init($$, ID_fork); swapop($$, $2); }
-        | TOK_FORK statement_or_null_brace TOK_JOIN_ANY
-                { init($$, ID_fork); swapop($$, $2); }
-        | TOK_FORK statement_or_null_brace TOK_JOIN_NONE
-                { init($$, ID_fork); swapop($$, $2); }
-        | TOK_FORK TOK_COLON any_identifier
-          statement_or_null_brace TOK_JOIN end_identifier_opt
-                { init($$, ID_block);
-                  swapop($$, $4);
-                  stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
+          TOK_FORK statement_or_null_brace join_keyword end_identifier_opt
+                { init($$, ID_fork);
+                  swapop($$, $2);
+                  stack_expr($$).set(ID_verilog_join_keyword, stack_expr($3).id());
                 }
         | TOK_FORK TOK_COLON any_identifier
-          statement_or_null_brace TOK_JOIN_ANY
-                { init($$, ID_block);
+          statement_or_null_brace join_keyword end_identifier_opt
+                { init($$, ID_fork);
                   swapop($$, $4);
                   stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
+                  stack_expr($$).set(ID_verilog_join_keyword, stack_expr($5).id());
                 }
-        | TOK_FORK TOK_COLON any_identifier
-          statement_or_null_brace TOK_JOIN_NONE
-                { init($$, ID_block);
-                  swapop($$, $4);
-                  stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
-                }
+        ;
+
+join_keyword:
+          TOK_JOIN
+                { init($$, ID_verilog_join); }
+        | TOK_JOIN_ANY
+                { init($$, ID_verilog_join_any); }
+        | TOK_JOIN_NONE
+                { init($$, ID_verilog_join_none); }
         ;
 
 // System Verilog standard 1800-2017

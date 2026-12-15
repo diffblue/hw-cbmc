@@ -1,5 +1,7 @@
 # EBMC 6.5
 
+* SystemVerilog: fix for named parallel blocks (fork : name ... join)
+
 # EBMC 6.4
 
 * BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
