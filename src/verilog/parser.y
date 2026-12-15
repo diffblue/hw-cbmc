@@ -382,7 +382,7 @@ int yyverilogerror(const char *error)
 %token TOK_EQUALEQUALQUESTION   "==?"
 %token TOK_EXCLAMEQUALQUESTION  "!=?"
 %token TOK_LSQASTERIC           "[*"
-%token TOK_LSQPLUS              "[+"
+%token TOK_LSQPLUSRSQ           "[+]"
 %token TOK_LSQEQUAL             "[="
 %token TOK_LSQMINUSGREATER      "[->"
 %token TOK_DOTASTERIC           ".*"
@@ -3614,7 +3614,7 @@ consecutive_repetition:
                 { init($$, ID_sva_sequence_repetition_star);
                   stack_expr($$).add_to_operands(nil_exprt{}, nil_exprt{});
                 }
-        | "[+" ']'
+        | "[+]"
                 { init($$, ID_sva_sequence_repetition_plus);
                   stack_expr($$).add_to_operands(nil_exprt{}, nil_exprt{});
                 }
@@ -3653,7 +3653,7 @@ cycle_delay_range:
                 { $$ = $3; }
         | "##" "[*" ']'
                 { init($$, ID_sva_cycle_delay_star); }
-        | "##" "[+" ']'
+        | "##" "[+]"
                 { init($$, ID_sva_cycle_delay_plus); }
         ;
 
