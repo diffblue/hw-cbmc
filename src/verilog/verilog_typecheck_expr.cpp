@@ -1053,6 +1053,27 @@ exprt verilog_typecheck_exprt::convert_expr_rec(exprt expr)
   }
   else if(expr.id() == ID_verilog_assignment_pattern_with_type)
   {
+    // 1800-2017 10.9: the prefix must be a data type
+    auto &prefix = static_cast<const exprt &>(expr.find(ID_prefix));
+    if(prefix.is_not_nil())
+    {
+      // e.g., the identifier of a value parameter, given as the
+      // operand of a size cast
+      if(
+        prefix.id() == ID_verilog_explicit_size_cast &&
+        prefix.operands().size() == 1)
+      {
+        throw errort().with_location(expr.source_location())
+          << "the prefix of an assignment pattern must be a type, but got `"
+          << to_string(to_unary_expr(prefix).op()) << '\'';
+      }
+      else
+      {
+        throw errort().with_location(expr.source_location())
+          << "the prefix of an assignment pattern must be a type";
+      }
+    }
+
     // multi-ary -- may become a struct or array, depending
     // on context.
     for(auto &op : expr.operands())

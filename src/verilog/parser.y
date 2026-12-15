@@ -4935,8 +4935,17 @@ assignment_pattern_expression:
         | casting_type assignment_pattern
                 {
                   $$ = $2;
-                  stack_expr($$).type() = stack_expr($1).type();
                   stack_expr($$).id(ID_verilog_assignment_pattern_with_type);
+                  if(stack_expr($1).id() == ID_verilog_explicit_type_cast)
+                    stack_expr($$).type() = stack_expr($1).type();
+                  else
+                  {
+                    // Not a data type, e.g., the identifier of a value
+                    // parameter. We keep the prefix, and the type checker
+                    // rejects it.
+                    stack_expr($$).add(ID_prefix) =
+                      std::move(stack_expr($1));
+                  }
                 }
         ;
 

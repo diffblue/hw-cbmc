@@ -1,0 +1,11 @@
+CORE
+assignment_pattern_expr3.sv
+
+^file assignment_pattern_expr3\.sv line \d+: the prefix of an assignment pattern must be a type, but got `T'$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The prefix of the assignment pattern is the identifier of a value
+parameter, which is not a type.
