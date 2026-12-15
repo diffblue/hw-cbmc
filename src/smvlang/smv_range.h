@@ -24,7 +24,8 @@ public:
   smv_ranget(mp_integer _from, mp_integer _to)
     : from(std::move(_from)), to(std::move(_to))
   {
-    PRECONDITION(_from <= _to);
+    // _from and _to have been moved from
+    PRECONDITION(from <= to);
   }
 
   mp_integer from, to;
@@ -71,7 +72,8 @@ public:
 
   smv_ranget operator-(const smv_ranget &other) const
   {
-    return {from - other.from, to - other.to};
+    // the smallest difference is from - other.to
+    return {from - other.to, to - other.from};
   }
 
   // unary minus
