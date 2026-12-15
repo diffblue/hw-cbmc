@@ -4836,6 +4836,9 @@ variable_assignment: net_assignment;
 subroutine_call_statement:
           subroutine_call ';'
                 { $$=$1; }
+        | TOK_VOID '\'' '(' function_subroutine_call ')' ';'
+                { // 1800-2017 13.4.1: the return value is discarded
+                  $$=$4; }
         ;
 
 // System Verilog standard 1800-2017
