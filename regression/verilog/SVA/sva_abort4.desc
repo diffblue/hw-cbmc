@@ -1,0 +1,17 @@
+CORE
+sva_abort4.sv
+--bound 10
+^\[main\.p0\] accept_on \(main\.c == 2\) always main\.c != 3: PROVED up to bound 10$
+^\[main\.p1\] accept_on \(main\.c == 7\) always main\.c != 3: REFUTED$
+^\[main\.p2\] accept_on \(main\.c == 2\) s_eventually main\.c == 20: PROVED up to bound 10$
+^\[main\.p3\] accept_on \(main\.c == 2\) main\.c != 3 s_until main\.c == 5: PROVED up to bound 10$
+^\[main\.p4\] accept_on \(main\.c == 2\) main\.c != 3 until main\.c == 5: PROVED up to bound 10$
+^\[main\.p5\] reject_on \(main\.c == 2\) always main\.c != 20: REFUTED$
+^\[main\.p6\] accept_on \(main\.c == 2\) s_eventually \[0:1\] main\.c == 9: REFUTED$
+^\[main\.p7\] accept_on \(main\.c == 1\) s_eventually \[0:1\] main\.c == 9: PROVED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The word-level BMC engine agrees with --buechi on all of these.
