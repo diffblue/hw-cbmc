@@ -1,5 +1,6 @@
 # EBMC 6.5
 
+* Verilog: event triggers (-> e) in Verilog 1364 files
 * SystemVerilog: fix for named parallel blocks (fork : name ... join)
 
 # EBMC 6.4
