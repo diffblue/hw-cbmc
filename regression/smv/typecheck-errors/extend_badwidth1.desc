@@ -1,0 +1,10 @@
+CORE
+extend_badwidth1.smv
+--bound 1
+^file .* line 5: extend width must not be negative$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The type checker did not check that the extend width is non-negative,
+so a negative width reached the word type constructor and aborted.
