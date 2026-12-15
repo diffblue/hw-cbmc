@@ -18,6 +18,8 @@
   operand is no longer shown as >>
 * Verilog: writes of a constant into an element of an unpacked array of
   1-bit variables are now typed properly
+* SystemVerilog: function calls cast to void as statements, e.g.,
+  void'(f(1));
 * Verilog: a write to an unpacked array with a variable index that may be
   out of range no longer adds a multiplexer per bit of the array
 * SystemVerilog: $past with a gating expression

@@ -3670,6 +3670,17 @@ void verilog_rtl_buildert::build_function_call(
   tf_framet tf_frame;
   framest body_frames{frames.loop, &tf_frame};
 
+  // A function with a return value may be called as a statement,
+  // e.g., in a cast to void (1800-2017 13.4.1). The return value is
+  // assigned to the symbol with the function's name, and is discarded.
+  const symbolt *return_symbol;
+  if(!ns.lookup(
+       id2string(symbol.name) + "." + id2string(symbol.base_name),
+       return_symbol))
+  {
+    tf_frame.return_value = return_symbol->symbol_expr();
+  }
+
   // remember the guard
   auto entry_guard = state.guard;
 

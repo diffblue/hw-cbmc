@@ -1,0 +1,10 @@
+CORE
+void_cast1.sv
+
+^\[main\.0\.assert\.1\] main\.count == 3: PROVED .*$
+^\[main\.0\.assert\.2\] main\.count == 7: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
