@@ -694,9 +694,7 @@ void vl_simulatort::run_system_task(
       {
         if(i > 0)
           output += " ";
-        output += format_decimal(
-          sim_state.eval_expr(args[i]),
-          argument_type(args[i], symbol_table, sim_state));
+        output += integer2string(sim_state.eval_expr(args[i]));
       }
     }
     std::cout << output << '\n';
@@ -717,9 +715,7 @@ void vl_simulatort::run_system_task(
       {
         if(i > 0)
           std::cout << ' ';
-        std::cout << format_decimal(
-          sim_state.eval_expr(args[i]),
-          argument_type(args[i], symbol_table, sim_state));
+        std::cout << integer2string(sim_state.eval_expr(args[i]));
       }
     }
   }

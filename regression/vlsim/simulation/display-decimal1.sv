@@ -10,6 +10,5 @@ module top;
     b = 1;
     $display("x = %d", x);
     $display(":%d: :%d: :%d:", r, s, b);
-    $display(x);
   end
 endmodule
