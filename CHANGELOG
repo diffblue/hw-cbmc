@@ -46,6 +46,8 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* Verilog: a select of an element of an unpacked array with a constant index
+  is lowered with a constant internal index
 
 # EBMC 6.4
 
