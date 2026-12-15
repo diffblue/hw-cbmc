@@ -793,29 +793,6 @@ std::string vl_simulatort::format_display(
         result += spec;
       }
     }
-    else if(fmt[i] == '\\' && i + 1 < fmt.size())
-    {
-      ++i;
-      switch(fmt[i])
-      {
-      case 'n':
-        result += '\n';
-        break;
-      case 't':
-        result += '\t';
-        break;
-      case '\\':
-        result += '\\';
-        break;
-      case '"':
-        result += '"';
-        break;
-      default:
-        result += '\\';
-        result += fmt[i];
-        break;
-      }
-    }
     else
     {
       result += fmt[i];
