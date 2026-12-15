@@ -2507,11 +2507,36 @@ defparam_assignment:
                 { init($$, ID_parameter_assignment); mto($$, $1); mto($$, $3); }
         ;
 
+// 1800-2017 6.20.1: a parameter declaration in a parameter_port_list
+// without parameter or localparam keyword has the kind of the previous
+// declaration, or is a parameter when it is the first one.
+// A param_assignment without type belongs to the list_of_param_assignments
+// of the previous declaration, and hence has its type.
 parameter_port_declaration_brace:
           parameter_port_declaration
-                { init($$, ID_parameter_decl); mto($$, $1); }
+                { init($$, ID_parameter_decl);
+                  if(stack_expr($1).id() == ID_decl)
+                    stack_expr($1).id(ID_parameter_decl);
+                  mto($$, $1); }
         | parameter_port_declaration_brace ',' parameter_port_declaration
-                { $$=$1; mto($$, $3); }
+                { $$=$1;
+                  auto &previous = stack_expr($$).operands().back();
+                  auto &declaration = stack_expr($3);
+                  if(declaration.id() != ID_decl)
+                    mto($$, $3);
+                  else if(declaration.type().is_nil() &&
+                          previous.type().id() != ID_type)
+                  {
+                    // add the declarator to the previous declaration
+                    previous.add_to_operands(
+                      std::move(to_unary_expr(declaration).op()));
+                  }
+                  else
+                  {
+                    declaration.id(previous.id());
+                    mto($$, $3);
+                  }
+                }
         ;
 
 list_of_variable_decl_assignments:
@@ -2553,17 +2578,17 @@ list_of_variable_identifiers:
 // to cover list_of_param_assignments.
 parameter_port_declaration:
           TOK_PARAMETER data_type_or_implicit param_assignment
-                { init($$, ID_decl); stack_expr($$).type() = std::move(stack_type($2)); mto($$, $3); }
+                { init($$, ID_parameter_decl); stack_expr($$).type() = std::move(stack_type($2)); mto($$, $3); }
         | TOK_PARAMETER TOK_TYPE type_assignment
-                { init($$, ID_decl); stack_expr($$).type() = typet{ID_type}; mto($$, $3); }
+                { init($$, ID_parameter_decl); stack_expr($$).type() = typet{ID_type}; mto($$, $3); }
         | TOK_LOCALPARAM data_type_or_implicit param_assignment
-                { init($$, ID_decl); stack_expr($$).type() = std::move(stack_type($2)); mto($$, $3); }
+                { init($$, ID_local_parameter_decl); stack_expr($$).type() = std::move(stack_type($2)); mto($$, $3); }
         | TOK_LOCALPARAM TOK_TYPE type_assignment
-                { init($$, ID_decl); stack_expr($$).type() = typet{ID_type}; mto($$, $3); }
+                { init($$, ID_local_parameter_decl); stack_expr($$).type() = typet{ID_type}; mto($$, $3); }
         | data_type param_assignment
                 { init($$, ID_decl); stack_expr($$).type() = std::move(stack_type($1)); mto($$, $2); }
         | param_assignment
-                { init($$, ID_decl); mto($$, $1); }
+                { init($$, ID_decl); stack_expr($$).type().make_nil(); mto($$, $1); }
         | TOK_TYPE type_assignment
                 { init($$, ID_decl); stack_expr($$).type() = typet{ID_type}; mto($$, $2); }
         ;

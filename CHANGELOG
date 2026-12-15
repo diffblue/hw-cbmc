@@ -25,6 +25,9 @@
 * SystemVerilog: sequence declarations that begin with a clocking event
 * SystemVerilog: nonblocking event triggers (->>) and conditional event
   controls (iff)
+* SystemVerilog: a parameter in a parameter port list without type has
+  the type of the previous parameter, and local parameters in a parameter
+  port list cannot be overridden
 
 # EBMC 6.4
 
