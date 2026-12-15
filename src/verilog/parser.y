@@ -4235,6 +4235,20 @@ generate_block:
                   stack_expr($$).add_source_location() =
                     stack_expr($3).source_location();
                 }
+          // We use block_identifier for generate_block_identifier, and
+          // an attribute_instance_brace, to avoid conflicts with the
+          // labels of concurrent assertions in module_or_generate_item.
+        | attribute_instance_brace block_identifier TOK_COLON TOK_BEGIN
+                { push_scope(stack_expr($2).get(ID_base_name), ".", verilog_scopet::BLOCK); }
+          generate_item_brace TOK_END end_identifier_opt
+                { // the label names the block, as in begin : label
+                  pop_scope();
+                  init($$, ID_generate_block);
+                  swapop($$, $6);
+                  stack_expr($$).set(ID_base_name, stack_expr($2).get(ID_base_name));
+                  stack_expr($$).add_source_location() =
+                    stack_expr($2).source_location();
+                }
         ;
 
 generate_item:

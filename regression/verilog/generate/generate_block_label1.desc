@@ -1,0 +1,11 @@
+CORE
+generate_block_label1.sv
+--bound 0
+^\[main\.p1\] always main\.g1\.w == 1: PROVED up to bound 0$
+^\[main\.p2\] always main\.g2\[1\]\.v == 11: PROVED up to bound 0$
+^\[main\.p3\] always main\.g3\.u == 5: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
