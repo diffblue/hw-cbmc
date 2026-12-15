@@ -2187,6 +2187,51 @@ inline verilog_whilet &to_verilog_while(exprt &expr)
   return static_cast<verilog_whilet &>(expr);
 }
 
+/// do statement_or_null while ( expression ) ;
+/// The condition is evaluated after each iteration (1800-2017 12.7.5).
+class verilog_do_whilet : public verilog_statementt
+{
+public:
+  verilog_do_whilet() : verilog_statementt(ID_dowhile)
+  {
+    operands().resize(2);
+  }
+
+  exprt &condition()
+  {
+    return op0();
+  }
+
+  const exprt &condition() const
+  {
+    return op0();
+  }
+
+  verilog_statementt &body()
+  {
+    return static_cast<verilog_statementt &>(op1());
+  }
+
+  const verilog_statementt &body() const
+  {
+    return static_cast<const verilog_statementt &>(op1());
+  }
+};
+
+inline const verilog_do_whilet &to_verilog_do_while(const exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_dowhile);
+  binary_exprt::check(expr);
+  return static_cast<const verilog_do_whilet &>(expr);
+}
+
+inline verilog_do_whilet &to_verilog_do_while(exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_dowhile);
+  binary_exprt::check(expr);
+  return static_cast<verilog_do_whilet &>(expr);
+}
+
 class verilog_repeatt:public verilog_statementt
 {
 public:

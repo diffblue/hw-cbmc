@@ -1752,6 +1752,27 @@ void verilog_typecheckt::convert_while(
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::convert_do_while
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+void verilog_typecheckt::convert_do_while(verilog_do_whilet &statement)
+{
+  exprt &condition = statement.condition();
+  convert_expr(condition);
+  make_boolean(condition);
+
+  convert_statement(statement.body());
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::convert_repeat
 
   Inputs:
@@ -1879,6 +1900,8 @@ void verilog_typecheckt::convert_statement(
     convert_for(to_verilog_for(statement));
   else if(statement.id()==ID_while)
     convert_while(to_verilog_while(statement));
+  else if(statement.id() == ID_dowhile)
+    convert_do_while(to_verilog_do_while(statement));
   else if(statement.id()==ID_repeat)
     convert_repeat(to_verilog_repeat(statement));
   else if(statement.id()==ID_forever)

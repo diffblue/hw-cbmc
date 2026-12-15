@@ -5006,6 +5006,8 @@ loop_statement:
                 { init($$, ID_repeat); mto($$, $3); mto($$, $5); }
         | TOK_WHILE '(' expression ')' statement_or_null
                 { init($$, ID_while); mto($$, $3); mto($$, $5); }
+        | TOK_DO statement_or_null TOK_WHILE '(' expression ')' ';'
+                { init($$, ID_dowhile); mto($$, $5); mto($$, $2); }
         | TOK_FOR '(' for_initialization ';' expression ';' for_step ')' statement_or_null
                 { init($$, ID_for); mto($$, $3); mto($$, $5); mto($$, $7); mto($$, $9);
                   stack_expr($$).set(ID_block_id, PARSER.get_next_id()); }

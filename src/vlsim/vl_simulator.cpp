@@ -505,6 +505,19 @@ void vl_simulatort::run_statement(const verilog_statementt &statement)
         break;
     }
   }
+  else if(id == ID_dowhile)
+  {
+    const auto &do_while_stmt = to_verilog_do_while(statement);
+    while(!sim_state.finish_code.has_value())
+    {
+      run_statement(do_while_stmt.body());
+      if(loop_exit())
+        break;
+      mp_integer cond = sim_state.eval_expr(do_while_stmt.condition());
+      if(cond == 0)
+        break;
+    }
+  }
   else if(id == ID_repeat)
   {
     const auto &repeat_stmt = to_verilog_repeat(statement);

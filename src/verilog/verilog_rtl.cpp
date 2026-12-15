@@ -3937,6 +3937,11 @@ void verilog_rtl_buildert::build_statement(
     throw errort().with_location(statement.source_location())
       << "cannot synthesize `forever'";
   }
+  else if(statement.id() == ID_dowhile)
+  {
+    throw errort().with_location(statement.source_location())
+      << "statement `do while' is not supported by RTL construction";
+  }
   else if(statement.id() == ID_procedural_continuous_assign)
   {
     // 1800-2017 10.6.1: the procedural continuous assignment "assign
