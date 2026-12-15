@@ -1,0 +1,13 @@
+CORE
+instance1.tla
+--show-parse
+^  INSTANCE Third \(c <- \(infix \+ x 1\)\)$
+^  N == INSTANCE Other \(a <- x\) \(b <- 1\)$
+^  \(def D \(infix < x \(prefix -\. 1\)\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+WITH substitutions of named and unnamed instances.  `<-` is `<` followed
+by `-`, so `x<-1` is still `x < -1`.

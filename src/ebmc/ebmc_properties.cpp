@@ -91,6 +91,8 @@ ebmc_propertiest ebmc_propertiest::from_transition_system(
       properties.properties.back().mode = symbol.mode;
       properties.properties.back().description =
         id2string(symbol.location.get_comment());
+      for(const auto &r : symbol.location.find(ID_requires).get_sub())
+        properties.properties.back().required_properties.push_back(r.id());
 
       // Don't try to prove assumption properties.
       if(properties.properties.back().is_assumption())
@@ -115,6 +117,53 @@ ebmc_propertiest ebmc_propertiest::from_transition_system(
   }
 
   return properties;
+}
+
+void ebmc_propertiest::apply_requirements(propertiest &properties)
+{
+  // use the statuses before any change, so that the order of the
+  // properties does not matter
+  std::map<irep_idt, const propertyt *> by_identifier;
+  for(const auto &p : properties)
+    by_identifier[p.identifier] = &p;
+
+  std::map<irep_idt, std::vector<std::string>> missing;
+  for(const auto &p : properties)
+  {
+    if(!p.is_proved())
+      continue;
+    for(const auto &r : p.required_properties)
+    {
+      auto it = by_identifier.find(r);
+      if(
+        it != by_identifier.end() &&
+        (it->second->is_proved() || it->second->is_assumed()))
+      {
+        continue;
+      }
+      std::string name =
+        it == by_identifier.end() ? id2string(r) : id2string(it->second->name);
+      if(it != by_identifier.end() && it->second->is_disabled())
+        name += " (not checked)";
+      missing[p.identifier].push_back(name);
+    }
+  }
+
+  for(auto &p : properties)
+  {
+    auto it = missing.find(p.identifier);
+    if(it == missing.end())
+      continue;
+    std::string reason = "proved if ";
+    for(std::size_t i = 0; i < it->second.size(); i++)
+    {
+      if(i != 0)
+        reason += i + 1 == it->second.size() ? " and " : ", ";
+      reason += it->second[i];
+    }
+    reason += it->second.size() == 1 ? " holds" : " hold";
+    p.inconclusive(reason);
+  }
 }
 
 void ebmc_propertiest::select_property(

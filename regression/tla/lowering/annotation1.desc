@@ -1,0 +1,11 @@
+CORE
+annotation1.tla
+--bound 9
+^\[deadlock\] no deadlock: PROVED up to bound 9$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A @type annotation that is a constant set gives the domain of x; leaving it is an evaluation error.

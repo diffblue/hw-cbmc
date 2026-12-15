@@ -1,0 +1,10 @@
+CORE
+unsupported_proof4.tla
+--show-parse
+^file unsupported_proof4\.tla line 2 column 6: error: unsupported: proofs \(ASSUME/PROVE\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+ASSUME/PROVE is rejected as unsupported.

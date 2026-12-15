@@ -1,0 +1,12 @@
+CORE
+incomparable2.tla
+--bound 3
+^\[Inv\] invariant Inv: PROVED up to bound 3$
+^\[Inv2\] invariant Inv2: PROVED up to bound 3$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Comparing a record with a tuple is a TLC error; tuples of different lengths, records with different fields, and the empty function compare without an error.

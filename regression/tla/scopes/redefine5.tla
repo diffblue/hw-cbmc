@@ -1,0 +1,6 @@
+---- MODULE redefine5 ----
+EXTENDS Naturals
+CONSTANT X
+VARIABLE X
+ASSUME TRUE
+====

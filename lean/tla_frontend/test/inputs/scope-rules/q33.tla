@@ -1,0 +1,4 @@
+---- MODULE q33 ----
+EXTENDS AsA
+ASSUME A == FALSE
+====

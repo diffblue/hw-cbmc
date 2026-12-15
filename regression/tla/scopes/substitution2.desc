@@ -1,0 +1,10 @@
+CORE
+substitution2.tla
+
+^file substitution2\.tla line 4 column 1: error: INSTANCE substitution for foo, which is not a CONSTANT or VARIABLE of the module substitution_inner$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+WITH can only substitute constants and variables of the instantiated module.

@@ -1,0 +1,4 @@
+---- MODULE p30 ----
+EXTENDS Dd
+INSTANCE Dd
+====

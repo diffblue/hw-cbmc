@@ -1,0 +1,12 @@
+CORE buechi
+instance4.tla
+--buechi --bound 4
+^\[Inv\] invariant Inv: PROVED up to bound 4$
+^\[Live\] property Live: PROVED up to bound 4$
+^\[Box\] property Box: PROVED up to bound 4$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Subscripts and fairness subscripts of the form M!Op.

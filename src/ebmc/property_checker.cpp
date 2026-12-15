@@ -496,6 +496,7 @@ property_checker_resultt property_checker(
 
   if(result.status == property_checker_resultt::statust::VERIFICATION_RESULT)
   {
+    ebmc_propertiest::apply_requirements(result.properties);
     const namespacet ns{transition_system.symbol_table};
     report_results(cmdline, use_heuristic_engine, result, ns, message_handler);
   }

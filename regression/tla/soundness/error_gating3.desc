@@ -1,0 +1,13 @@
+CORE buechi
+error_gating3.tla
+--buechi --bound 6
+^\[Inv1\] invariant Inv1: PROVED up to bound 6$
+^\[Live\] property Live: PROVED up to bound 6$
+^\[Live2\] property Live2: PROVED up to bound 6$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Every behaviour reaches the error at x = 2, so no behaviour without errors violates the temporal properties.

@@ -1,0 +1,12 @@
+CORE
+exists_shortcut1.tla
+--k-induction --bound 3
+^\[Inv\] invariant Inv: PROVED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC stops evaluating \\E at the first element that satisfies the body; the Assert in a later element is not evaluated.

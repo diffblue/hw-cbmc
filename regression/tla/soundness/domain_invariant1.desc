@@ -1,0 +1,12 @@
+CORE
+domain_invariant1.tla
+--k-induction --bound 8
+^\[Inv\] invariant Inv: REFUTED$
+^\[deadlock\] no deadlock: INCONCLUSIVE: proved if Inv holds$
+^\[well_defined\] no TLC evaluation errors: INCONCLUSIVE: proved if Inv holds$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The domain of x comes from the invariant Inv.  A step that leaves the domain violates Inv, so Inv must not be PROVED (found by the review).  The other properties are only proved for the behaviours within the domain, so they are not PROVED either.

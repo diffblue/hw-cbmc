@@ -1,0 +1,10 @@
+CORE
+missing1.tla
+--bound 1
+^file missing1\.cfg: error: constant N has no value in the configuration$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A declared constant needs a value in the configuration.

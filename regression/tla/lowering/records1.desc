@@ -1,0 +1,13 @@
+CORE
+records1.tla
+--bound 8
+^\[TypeOK\] invariant TypeOK: PROVED up to bound 8$
+^\[NotRight\] invariant NotRight: REFUTED$
+^\[deadlock\] no deadlock: PROVED up to bound 8$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 8$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Records, EXCEPT with @, record and function sets in TypeOK, primed field access.  The violation needs 7 steps.
