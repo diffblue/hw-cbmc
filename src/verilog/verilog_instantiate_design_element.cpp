@@ -36,9 +36,12 @@ verilog_typecheckt::get_parameter_declarators(
   // We do the parameter ports first.
   const auto &parameter_port_decls = module_source.parameter_port_decls();
 
+  // Local parameters in the parameter port list cannot be overridden
+  // (1800-2017 6.20.1).
   for(auto &declaration : parameter_port_decls)
-    for(auto &declarator : declaration.declarators())
-      declarators.push_back(declarator);
+    if(declaration.id() != ID_local_parameter_decl)
+      for(auto &declarator : declaration.declarators())
+        declarators.push_back(declarator);
 
   // We do the module item ports second.
   const auto &module_items = module_source.module_items();
@@ -162,6 +165,11 @@ void verilog_typecheckt::set_parameter_values(
   auto &parameter_port_decls = module_source.parameter_port_decls();
 
   for(auto &declaration : parameter_port_decls)
+  {
+    // Local parameters cannot be overridden (1800-2017 6.20.1).
+    if(declaration.id() == ID_local_parameter_decl)
+      continue;
+
     for(auto &declarator : declaration.declarators())
     {
       DATA_INVARIANT(
@@ -180,6 +188,7 @@ void verilog_typecheckt::set_parameter_values(
 
       p_it++;
     }
+  }
 
   auto &module_items = module_source.module_items();
 
