@@ -1,0 +1,13 @@
+CORE
+display-time-char1.sv
+
+^\[                   5\] \[                   7\] \[x\]$
+^\[A\] \[AB\] \[e\]$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+%t displays its argument with the default time format, which has a
+minimum field width of 20 characters (1800-2023 20.4.3).  %c displays
+an ASCII character, and %s displays the 8-bit ASCII codes of an integral
+value, without leading zeros (1800-2023 21.2.1.7).
