@@ -16,6 +16,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <verilog/verilog_expr.h>
 
 #include <cctype>
+#include <climits>
 
 static std::size_t type_width(const typet &type)
 {
@@ -24,6 +25,31 @@ static std::size_t type_width(const typet &type)
   if(can_cast_type<bitvector_typet>(type))
     return to_bitvector_type(type).get_width();
   return 64;
+}
+
+/// Division and remainder with truncation towards zero (1800-2023 11.4.3).
+/// BigInt::div divides by zero when the most significant digit of a
+/// divisor with more than one digit has all bits set, e.g., for 2^64-1.
+/// Both operands are then doubled, which does not change the quotient.
+static void divide(
+  const mp_integer &a,
+  const mp_integer &b,
+  mp_integer &quotient,
+  mp_integer &remainder)
+{
+  const mp_integer abs_a = a < 0 ? -a : a;
+  const mp_integer abs_b = b < 0 ? -b : b;
+
+  const std::size_t digit_bits = sizeof(mp_integer::onedig_t) * CHAR_BIT;
+  const std::size_t msb = abs_b.floorPow2();
+  const bool scale = msb >= digit_bits && msb % digit_bits == digit_bits - 1;
+
+  const mp_integer abs_quotient =
+    scale ? (abs_a * 2) / (abs_b * 2) : abs_a / abs_b;
+  const mp_integer abs_remainder = abs_a - abs_quotient * abs_b;
+
+  quotient = (a < 0) != (b < 0) ? -abs_quotient : abs_quotient;
+  remainder = a < 0 ? -abs_remainder : abs_remainder;
 }
 
 irep_idt
@@ -156,7 +182,9 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     mp_integer rhs = eval_expr(expr.operands()[1]);
     if(rhs == 0)
       return 0;
-    return lhs / rhs;
+    mp_integer quotient, remainder;
+    divide(lhs, rhs, quotient, remainder);
+    return quotient;
   }
   else if(id == ID_mod)
   {
@@ -164,7 +192,9 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     mp_integer rhs = eval_expr(expr.operands()[1]);
     if(rhs == 0)
       return 0;
-    return lhs % rhs;
+    mp_integer quotient, remainder;
+    divide(lhs, rhs, quotient, remainder);
+    return remainder;
   }
   else if(id == ID_equal)
     return mp_integer{

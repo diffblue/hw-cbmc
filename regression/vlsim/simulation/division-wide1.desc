@@ -1,0 +1,10 @@
+CORE
+division-wide1.sv
+
+^q = 2, r = 1$
+^r = 3$
+^t = -4294967297$
+^t = -6$
+^EXIT=0$
+^SIGNAL=0$
+--
