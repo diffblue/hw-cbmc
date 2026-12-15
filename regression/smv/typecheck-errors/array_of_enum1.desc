@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-smt-backend
 array_of_enum1.smv
 --bound 1
 ^\[spec1\] a\[0\] = x: PROVED up to bound 1$
@@ -6,7 +6,5 @@ array_of_enum1.smv
 ^SIGNAL=0$
 --
 --
-lower(typet &) only converts the top-level type from
-ID_smv_enumeration to ID_enumeration. For an array of an enumeration
-type, the element type is left as smv_enumeration, which aborts in
-boolbv_widtht::get_entry.
+lower(typet &) now recursively lowers the element types of arrays, so
+arrays of enumeration types work.
