@@ -40,6 +40,8 @@
   where they are relatively inductive
 * k-induction: counterexamples to induction
 * build: added missing build dependency for the new and old IC3 solvers
+* Verilog: delays of nets, continuous assignments and gates may be
+  expressions, e.g., assign #(d + 1) w = b
 
 # EBMC 6.3
 

@@ -2354,10 +2354,11 @@ delay3_opt:
         | delay3
         ;
 
+// 1800-2017 A.2.2.3. This also covers delay2.
 delay3:   '#' delay_value { $$=$2; }
-        | '#' '(' delay_value ')' { $$=$3; }
-        | '#' '(' delay_value ',' delay_value ')' { $$=$3; }
-        | '#' '(' delay_value ',' delay_value ',' delay_value ')' { $$=$3; }
+        | '#' '(' mintypmax_expression ')' { $$=$3; }
+        | '#' '(' mintypmax_expression ',' mintypmax_expression ')' { $$=$3; }
+        | '#' '(' mintypmax_expression ',' mintypmax_expression ',' mintypmax_expression ')' { $$=$3; }
         ;
 
 delay_value:
