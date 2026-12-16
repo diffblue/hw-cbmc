@@ -33,6 +33,9 @@
   with the same name in their header
 * SystemVerilog: the step of a generate loop may use an assignment
   operator, e.g., i += 2, or a postfix increment or decrement
+* SystemVerilog: a parameter in a parameter port list without type has
+  the type of the previous parameter, and local parameters in a parameter
+  port list cannot be overridden
 * netlist conversion: the elements of an unpacked array that is written
   with a variable index are no longer partly unconstrained
 * Verilog: the body of a for, repeat, while or forever loop may be a null
