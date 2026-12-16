@@ -34,4 +34,5 @@ regression/vhdl/**/modules.xml
 
 # Lean proof build outputs
 lean/*/.lake/
+lean/aiger_backend/lake-manifest.json
 lean/buechi/lake-manifest.json
