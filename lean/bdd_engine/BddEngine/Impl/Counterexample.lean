@@ -2,23 +2,29 @@
 Module: Implementation — `compute_counterexample`
 
 Models `bdd_enginet::compute_counterexample` (src/ebmc/bdd_engine.cpp), which
-`check_AGp` calls with the loop's `iteration` after it has refuted a property
-(or proved a `cover`).  No other property class gets a counterexample:
+`check_AGp` calls with the state predicate `p` of `AG p` and the loop's
+`iteration` after it has refuted a property (or proved a `cover`).  A
+conjunction `AG p_1 & ... & AG p_n` reaches `check_AGp` as
+`AG (p_1 & ... & p_n)` (`AGp_conjunction_to_AGp`, part of the property
+normalisation, M5).  No other property class gets a counterexample:
 `check_CTL` and `check_FGp_conjunction` end in `check_states`, which sets the
 verdict and nothing else.
 
 The function
 
-    if(!netlist_bmc_supports_property(property.normalized_expr))
-      return;
+    p_literal = instantiate_convert(aig_prop, netlist.var_map, p, ...);
 
     satcheckt solver{message.get_message_handler()};
     const auto bmc_map = bmc_mapt{netlist, number_of_timeframes, solver};
 
     ::unwind(netlist, bmc_map, message, solver);
-    ...
-    property.timeframe_literals =
-      ::unwind_property(netlist_property->second.value(), bmc_map);
+
+    for(std::size_t t = 0; t < number_of_timeframes; t++)
+      for(auto l : assumption_literals)
+        solver.l_set_to_true(bmc_map.translate(t, l));
+
+    for(std::size_t t = 0; t < number_of_timeframes; t++)
+      property.timeframe_literals.push_back(bmc_map.translate(t, p_literal));
 
     // we need the propertyt to fail in one of the timeframes
     bvt clause=property.timeframe_literals;
@@ -53,21 +59,27 @@ variable {S : Type}
 
 /-- The CNF that `unwind(netlist, bmc_map, message, solver)` asserts for `k`
 timeframes, as the predicate on the valuations `σ 0, …, σ (k-1)` of the
-timeframes that satisfy it.  A valuation covers the latches and the inputs.
+timeframes that satisfy it, together with the `always` assumptions that
+`compute_counterexample` asserts in every timeframe.  A valuation covers the
+latches and the inputs.
 
 * `initial` are the conjuncts of `netlist.initial`, asserted in timeframe 0:
 
       for(const auto & n : netlist.initial)
         solver.l_set_to(bmc_map.translate(0, n), true);
 
-* `netConstraints` are the conjuncts of `netlist.constraints`, asserted in
-  *every* timeframe. They are the in-state constraints of the netlist, and
-  not the `always` assumptions, which `build_BDDs` appends to the BDD engine's
-  `constraint_conjuncts` only (`Proof.Counterexample.unwinding_ignores_assumptions`):
+* `constraints` are the conjuncts of `netlist.constraints`, which `unwind`
+  asserts, followed by the literals of the `always` assumptions, which
+  `compute_counterexample` asserts, in *every* timeframe.  These are the
+  in-state constraints of the BDD engine, in the order in which `build_BDDs`
+  appends them to `constraint_conjuncts`:
 
       if(options.add_constraints)
         for(const auto &c : netlist.constraints)
           solver.l_set_to(bmc_map.translate(t, c), true);
+      ...
+      for(auto l : assumption_literals)
+        solver.l_set_to_true(bmc_map.translate(t, l));
 
 * `netlist.transition` is asserted in *every* timeframe, the last one
   included:
@@ -89,10 +101,10 @@ timeframes that satisfy it.  A valuation covers the latches and the inputs.
 
   The successor `s'` that `trans` relates to `σ t` agrees with `σ (t+1)` on
   all latches, which is `N.inputEq s' (σ (t + 1))`. -/
-def Unwinds (N : NetlistSystem S) (initial netConstraints : List (StateSet S))
+def Unwinds (N : NetlistSystem S) (initial constraints : List (StateSet S))
     (k : Nat) (σ : Nat → S) : Prop :=
   StateSet.allOf initial (σ 0) ∧
-  (∀ t, t < k → StateSet.allOf netConstraints (σ t)) ∧
+  (∀ t, t < k → StateSet.allOf constraints (σ t)) ∧
   (∀ t, t < k → ∃ s', N.trans (σ t) s' ∧ (t + 1 < k → N.inputEq s' (σ (t + 1))))
 
 /-- Assumption M9: how the SAT unwinding and the BDD relation read the same
@@ -121,16 +133,13 @@ structure UnwindingFaithful (N : NetlistSystem S) (initial : List (StateSet S)) 
     for(auto & l : clause) l=!l;
     solver.lcnf(clause);
 
-`pLit` is the set of valuations on which the literal of the property's `p`
-(`unwind_property`) is true. -/
+`pLit` is the set of valuations on which `p_literal`, the literal that
+`instantiate_convert` yields for `p`, is true. -/
 def FailsIn (pLit : StateSet S) (k : Nat) (σ : Nat → S) : Prop :=
   ∃ t, t < k ∧ ¬ pLit (σ t)
 
 /-- The outcomes of `compute_counterexample`. -/
 inductive CexResult (S : Type) where
-  /-- `netlist_bmc_supports_property` is false: the function returns and
-  leaves the property without a trace. -/
-  | noTrace
   /-- `P_SATISFIABLE`: the property gets the trace of this model. -/
   | trace (σ : Nat → S)
   /-- `P_UNSATISFIABLE`: `throw "SAT solver says UNSAT!"`, which makes the
@@ -141,10 +150,9 @@ inductive CexResult (S : Type) where
 the CNF if the CNF has one, `unsat` otherwise (assumption M10; the solver's
 `P_ERROR` outcome is not modelled). -/
 noncomputable def computeCex (N : NetlistSystem S)
-    (initial netConstraints : List (StateSet S)) (pLit : StateSet S)
-    (supported : Bool) (k : Nat) : CexResult S :=
-  if supported = false then CexResult.noTrace
-  else if h : ∃ σ, Unwinds N initial netConstraints k σ ∧ FailsIn pLit k σ then
+    (initial constraints : List (StateSet S)) (pLit : StateSet S)
+    (k : Nat) : CexResult S :=
+  if h : ∃ σ, Unwinds N initial constraints k σ ∧ FailsIn pLit k σ then
     CexResult.trace (Classical.choose h)
   else CexResult.unsat
 

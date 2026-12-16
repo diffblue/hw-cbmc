@@ -99,6 +99,10 @@ protected:
 
   std::vector<BDD> initial_BDDs;
 
+  // The literals of the 'always p' assumptions that build_BDDs adds to
+  // the in-state constraints of the transition relation
+  std::vector<literalt> assumption_literals;
+
   bdd_transition_relationt transition_relation;
 
   class vart
@@ -142,9 +146,15 @@ protected:
   void get_atomic_propositions(const exprt &);
   void check_property(propertyt &);
 
+  // a trace of the given number of timeframes that ends in a state
+  // that violates the state predicate p
   void compute_counterexample(
     propertyt &,
+    const exprt &p,
     unsigned number_of_timeframes);
+
+  // AG p_1 & ... & AG p_n is AG (p_1 & ... & p_n)
+  static exprt AGp_conjunction_to_AGp(exprt);
 
   // Is the verdict for this CTL formula only correct if no reachable
   // state is a dead end (a state without successor)? This holds if the
@@ -212,6 +222,7 @@ property_checker_resultt bdd_enginet::operator()()
         auto converted_opt = property_supported(property.normalized_expr);
         if(converted_opt.has_value())
         {
+          *converted_opt = AGp_conjunction_to_AGp(*converted_opt);
           property.normalized_expr = *converted_opt;
           get_atomic_propositions(*converted_opt);
         }
@@ -382,32 +393,41 @@ Function: bdd_enginet::compute_counterexample
 // Lean theorems:
 //   Proof/Counterexample.lean: computeCex_sound,
 //     computeCex_trace_of_refuted, check_AGp_counterexample,
-//     unwinding_ignores_assumptions, transition_counterexample1_unsat
-// The unwinding asserts netlist.constraints and netlist.transition in every
-// timeframe, the last one included, but not the 'always' assumptions that
-// build_BDDs adds to the constraints of the BDD engine.
+//     transition_counterexample1_unsat
+// The unwinding asserts netlist.constraints, the 'always' assumptions and
+// netlist.transition in every timeframe, the last one included.
 void bdd_enginet::compute_counterexample(
   propertyt &property,
+  const exprt &p,
   unsigned number_of_timeframes)
 {
-  // Supported by BMC engine?
-  if(!netlist_bmc_supports_property(property.normalized_expr))
-    return;
-
   message.status() << "Computing counterexample with " << number_of_timeframes
                    << " timeframe(s)" << messaget::eom;
+
+  // The netlist literal for p. This adds nodes to the netlist, and hence
+  // needs to be done before unwinding it.
+  literalt p_literal;
+
+  {
+    aig_prop_constraintt aig_prop(netlist, message.get_message_handler());
+    p_literal = instantiate_convert(
+      aig_prop, netlist.var_map, p, ns, message.get_message_handler());
+  }
 
   satcheckt solver{message.get_message_handler()};
   const auto bmc_map = bmc_mapt{netlist, number_of_timeframes, solver};
 
   ::unwind(netlist, bmc_map, message, solver);
 
-  // find the netlist property
-  auto netlist_property = netlist.properties.find(property.identifier);
-  CHECK_RETURN(netlist_property != netlist.properties.end());
+  // The 'always' assumptions are in-state constraints of the BDD
+  // transition relation, but not of the netlist.
+  for(std::size_t t = 0; t < number_of_timeframes; t++)
+    for(auto l : assumption_literals)
+      solver.l_set_to_true(bmc_map.translate(t, l));
 
-  property.timeframe_literals =
-    ::unwind_property(netlist_property->second.value(), bmc_map);
+  property.timeframe_literals.clear();
+  for(std::size_t t = 0; t < number_of_timeframes; t++)
+    property.timeframe_literals.push_back(bmc_map.translate(t, p_literal));
 
   // we need the propertyt to fail in one of the timeframes
   bvt clause=property.timeframe_literals;
@@ -545,6 +565,37 @@ std::optional<exprt> bdd_enginet::property_supported(const exprt &expr)
   }
 
   return {};
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::AGp_conjunction_to_AGp
+
+  Inputs: a CTL formula
+
+ Outputs: AG (p_1 & ... & p_n) if the formula is AG p_1 & ... & AG p_n
+          with state predicates p_i, and the formula otherwise
+
+ Purpose: check_AGp computes a counterexample for a top-level AG p,
+          and does not need the transition relation to be left total
+
+\*******************************************************************/
+
+exprt bdd_enginet::AGp_conjunction_to_AGp(exprt expr)
+{
+  if(
+    expr.id() != ID_and || expr.operands().empty() ||
+    !std::all_of(expr.operands().begin(), expr.operands().end(), is_AGp))
+  {
+    return expr;
+  }
+
+  exprt::operandst conjuncts;
+
+  for(auto &op : expr.operands())
+    conjuncts.push_back(to_AG_expr(op).op());
+
+  return AG_exprt{conjunction(std::move(conjuncts))};
 }
 
 /*******************************************************************\
@@ -805,7 +856,7 @@ void bdd_enginet::check_AGp(propertyt &property)
         property.refuted("BDD");
         message.status() << "Property refuted" << messaget::eom;
       }
-      compute_counterexample(property, iteration);
+      compute_counterexample(property, sub_expr, iteration);
       break;
     }
 
@@ -1248,6 +1299,7 @@ void bdd_enginet::build_BDDs()
           p.id() == ID_literal, "assumed property must be G literal");
         auto l = to_literal_expr(p).get_literal();
         transition_relation.constraint_conjuncts.push_back(aig2bdd(l, BDDs));
+        assumption_literals.push_back(l);
       }
     }
 }

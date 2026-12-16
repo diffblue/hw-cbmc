@@ -9,6 +9,8 @@
   (Emerson-Lei EG true with fairness)
 * BDD: LTL properties of the form F G p and G F G p, with a state
   predicate p
+* BDD: counterexamples satisfy the assumptions, and a conjunction of AG p
+  properties gets a counterexample
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others
