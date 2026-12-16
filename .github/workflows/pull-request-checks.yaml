@@ -385,7 +385,7 @@ jobs:
     name: Build+test ebmc (CentOS 8)
     runs-on: ubuntu-22.04
     container:
-      image: centos:8
+      image: quay.io/centos/centos:8
     steps:
       - name: Install Packages
         run: |
