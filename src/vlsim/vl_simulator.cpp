@@ -800,6 +800,51 @@ void vl_simulatort::run_system_task(
   // silently ignore other system tasks
 }
 
+/// Formats \p value in binary, octal or hexadecimal, given the number of
+/// bits per digit.  Per 1800-2023 21.2.1.2, the result has the number of
+/// digits needed for the width of \p type, including leading zeros.
+static std::string
+format_radix(mp_integer value, const typet &type, std::size_t bits_per_digit)
+{
+  std::size_t width = 0;
+  if(type.id() == ID_bool)
+    width = 1;
+  else if(can_cast_type<bitvector_typet>(type))
+    width = to_bitvector_type(type).get_width();
+
+  // two's complement representation of negative values
+  if(width != 0)
+  {
+    value %= power(2, mp_integer{width});
+    if(value < 0)
+      value += power(2, mp_integer{width});
+  }
+
+  // the width is not known for other types
+  std::string sign;
+  if(value < 0)
+  {
+    sign = "-";
+    value = -value;
+  }
+
+  const mp_integer base = power(2, mp_integer{bits_per_digit});
+  std::string digits;
+  do
+  {
+    digits.insert(
+      digits.begin(), "0123456789abcdef"[numeric_cast_v<int>(value % base)]);
+    value /= base;
+  } while(value > 0);
+
+  const std::size_t number_of_digits =
+    (width + bits_per_digit - 1) / bits_per_digit;
+  if(digits.size() < number_of_digits)
+    digits.insert(0, number_of_digits - digits.size(), '0');
+
+  return sign + digits;
+}
+
 /*******************************************************************\
 
 Function: vl_simulatort::format_display
@@ -850,31 +895,34 @@ std::string vl_simulatort::format_display(
       {
         if(arg_index < args.size())
         {
-          mp_integer v = sim_state.eval_expr(args[arg_index++]);
-          if(v == 0)
-            result += '0';
-          else
-          {
-            std::string bits;
-            mp_integer tmp = v;
-            while(tmp > 0)
-            {
-              bits = (char)('0' + numeric_cast_v<int>(tmp % 2)) + bits;
-              tmp /= 2;
-            }
-            result += bits;
-          }
+          const auto &arg = args[arg_index++];
+          result += format_radix(
+            sim_state.eval_expr(arg),
+            argument_type(arg, symbol_table, sim_state),
+            1);
         }
       }
       else if(spec == 'h' || spec == 'H' || spec == 'x' || spec == 'X')
       {
         if(arg_index < args.size())
-          result += integer2string(sim_state.eval_expr(args[arg_index++]), 16);
+        {
+          const auto &arg = args[arg_index++];
+          result += format_radix(
+            sim_state.eval_expr(arg),
+            argument_type(arg, symbol_table, sim_state),
+            4);
+        }
       }
       else if(spec == 'o' || spec == 'O')
       {
         if(arg_index < args.size())
-          result += integer2string(sim_state.eval_expr(args[arg_index++]), 8);
+        {
+          const auto &arg = args[arg_index++];
+          result += format_radix(
+            sim_state.eval_expr(arg),
+            argument_type(arg, symbol_table, sim_state),
+            3);
+        }
       }
       else if(spec == 's' || spec == 'S')
       {

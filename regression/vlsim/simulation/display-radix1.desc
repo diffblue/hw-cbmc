@@ -1,0 +1,14 @@
+CORE
+display-radix1.sv
+
+^:00a: :000000001010: :0012:$
+^:00a: :00a: :00a:$
+^:fd: :11111101: :375:$
+^:1: :1: :1:$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Per 1800-2023 21.2.1.2, the hexadecimal, binary and octal formats display
+the number of digits needed for the width of the expression, including
+leading zeros.  Hexadecimal digits are lower case.
