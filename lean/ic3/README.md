@@ -25,7 +25,7 @@ solver has since changed by
   it is after that change.
 
 Four changes of the IC3 engine, #2698 to #2701, are covered as well.
-They are not part of `162c44de`; the model follows them as of `ffed19a5`,
+They are not part of `162c44de`; the model follows them as of `00a99722`,
 the head of #2701:
 
 * #2698, the conflict budget of `solve_query` and the fall-back to branching
@@ -113,7 +113,7 @@ lists them, and §5.1–§5.3 the three arguments that remain open.
 | `IC3.query_sat_of_hit`, `IC3.not_justified_of_hit`, `IC3.not_pushable_of_hit` | **a pool hit is the answer of the SAT oracle** (#2699): a valid entry that passes the test of `pool_lookup` is a model of the query, so "unsat" is not an answer the oracle could give |
 | `IC3.Stored.inFrames_advance`, `IC3.Frames.mem_F_of_addsOnly`, `IC3.Step.addsOnly` | **the log replay keeps a pool entry valid**: every step changes the frames by at most one logged clause, and a state stays in `F_i` for as long as it satisfies the logged clauses of level `≥ i` |
 | `IC3.predecessorQuery_of_stored`, `IC3.liftsInto_of_stored` | for an obligation query that the pool answers, the stored state and input values are a predecessor that `lift` may start from |
-| `IC3.not_pushable_of_witness`, `IC3.witness_valid_of_log`, `IC3.witness_of_failed_push` | **a clause with a valid push witness cannot be pushed** (#2701), and the witness check of `propagate()` decides validity correctly |
+| `IC3.not_pushable_of_witness`, `IC3.witness_valid_of_log`, `IC3.witness_of_failed_push`, `IC3.witness_of_model`, `IC3.witness_of_hit` | **a clause with a valid push witness cannot be pushed** (#2701), the witness check of `propagate()` decides validity correctly, and both sources of the witness in `block_frame` (a SAT call and the pool) establish its invariant: one completion of the witness is in the frame |
 | `IC3.Domain.completion_is_model`, `IC3.Domain.exists_model` | **the answer of a solver with restricted decisions is genuine** (#2700): when unit propagation is at a fixpoint and every leaf in the cone of every non-gate clause is assigned, every completion of the partial assignment is a model of all clauses |
 | `IC3.Domain.implied_holds_in_completion` | a value that propagation derives holds in every completion, also for a variable outside the decided cones; `pool_insert` stores such values |
 | `IC3.liftsInto_of_partial_inputs` | the lifting query when the query solver leaves inputs unassigned |
@@ -216,7 +216,7 @@ priority-queue heuristic.
 | `IC3/Generalize.lean` | `relative_induction`, `repair_init`, `generalize`, `ctg_down` | `justified_of_core`, `justified_of_unreachable`, `Justified.mono_down`, `blocked_of_superset` |
 | `IC3/Algorithm.lean` | `solve`, `block_frame`, `propagate` | `Config`, `Valid`, the `Step` relation, `Step.preserves_valid`, the two verdict theorems |
 | `IC3/Termination.lean` | the `while(true)` loops | `Enumerated`, `card`, the frame measure, `no_infinite_strengthening` |
-| `IC3/Reuse.lean` | `lemma_log`, `cti_pool`, `pool_insert`, `pool_lookup`, `frame_clauset::witness` (#2699, #2701) | `Frames.AddsOnly`, `Step.addsOnly`, `LoggedSteps`, `replay`, `Stored`, `query_sat_of_hit`, `not_pushable_of_witness`, `witness_valid_of_log` |
+| `IC3/Reuse.lean` | `lemma_log`, `cti_pool`, `pool_insert`, `pool_lookup`, `frame_clauset::witness` (#2699, #2701) | `Frames.AddsOnly`, `Step.addsOnly`, `LoggedSteps`, `replay`, `Stored`, `query_sat_of_hit`, `not_pushable_of_witness`, `witness_valid_of_log`, `witness_of_hit` |
 | `IC3/Domain.lean` | `prepare_query`, `add_lemma_to_solver`, `set_fanin`, `cone_add`, `perm_base`, `perm_init` (#2700) | `Circuit`, `IsGateClause`, `Closed`, `Det`, `eval`, `completion_is_model`, `Implied`, and its own sanity section |
 | `IC3/Sanity.lean` | — | concrete runs of both verdicts, and the anti-vacuity obligations |
 
@@ -339,6 +339,9 @@ nothing, so `IC3/Sanity.lean` is part of the proof:
 * `pool_hit_is_reachable`, `push_witness_is_reachable` — a pool entry that
   hits and a push witness, on the counter, so the hypotheses of
   `not_justified_of_hit` and `not_pushable_of_witness` can be met;
+* `pool_witness_is_partial` — a push witness that `block_frame` takes from
+  the pool can have completions that violate the new clause, so
+  `witness_of_failed_push` must not require all completions to satisfy it;
 * `stale_entry_is_wrong`, `replay_retires_stale_entry` — the validity of a
   pool entry carries weight, and the log replay establishes it;
 * `Domain.init_gate_counterexample`, `Domain.closed_is_needed` — the two

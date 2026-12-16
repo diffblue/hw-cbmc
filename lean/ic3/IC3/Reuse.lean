@@ -19,9 +19,9 @@ model of an earlier satisfiable query:
       }
 
 * the *push witness* (`frame_clauset::witness`) keeps, with a clause that
-  `propagate()` could not push from `F_i`, the state of `F_i` whose
-  successor violates the clause, and skips the push query for as long as
-  that state is still in `F_i`.
+  could not be pushed from `F_i`, the known latch values of a state of
+  `F_i` whose successor violates the clause, and `propagate()` skips the
+  push query for as long as that state is still in `F_i`.
 
 Neither can make a verdict wrong: a query that is taken to be satisfiable
 makes the engine *not* drop a literal, *not* push a clause, or look for a
@@ -47,7 +47,10 @@ because of a stale answer.  That is the content of this module:
 * `not_pushable_of_hit`, `not_pushable_of_witness` — the same for the push
   query of `propagate()`;
 * `predecessorQuery_of_stored` — for an obligation query, the stored state
-  and input values are a predecessor that `lift` may start from.
+  and input values are a predecessor that `lift` may start from;
+* `witness_of_failed_push`, `witness_of_model`, `witness_of_hit` — the
+  witness that `block_frame` attaches to a new clause, from a SAT call or
+  from the pool, has a completion in the frame.
 
 A stored state is a *set* of states here (`Stored.src`), because the models
 of the frame solvers are partial once the solver only branches on the
@@ -465,15 +468,30 @@ theorem liftsInto_of_partial_inputs (hn : Denotes ts n) {pred target : Pred S}
   obtain ⟨i, hi⟩ := hne
   exact liftsInto_of_query hn (hquery i hi)
 
-/-! ## The push witness -/
+/-! ## The push witness
+
+A push witness of a clause `cl` in the delta of `F_i` is, like a pool entry,
+the set `src` of the completions of the known latch values.  The engine
+keeps two facts about it:
+
+* every completion has a successor that violates `cl`;
+* *some* completion is a state of `F_i`.
+
+The second fact is weaker than "every completion is a state of `F_i`", and
+it has to be: a witness that `block_frame` takes from a pool entry may lack
+values for latches of the new clause, and then some of its completions
+violate the new clause and are not in `F_i` once the clause is added
+(`Sanity.pool_witness_is_partial`).  The check of `propagate()` only ever
+tests the known values, that is, all completions at once, so the one
+completion that is in `F_i` stays there for as long as the check passes. -/
 
 /-- **A clause with a valid push witness cannot be pushed.**
 
 `src` is the set of completions of the witness of the clause `cl` in the
-delta of `F_i`: states of `F_i`, each with a successor that violates `cl`.
-The push query `F_i ∧ T ∧ ¬cl'` is satisfiable, so the hypothesis `hquery`
-of `Step.propagate` does not hold, and `propagate()` skips no step when it
-skips the SAT call:
+delta of `F_i`: each has a successor that violates `cl`, and one of them is a
+state of `F_i`.  The push query `F_i ∧ T ∧ ¬cl'` is satisfiable, so the
+hypothesis `hquery` of `Step.propagate` does not hold, and `propagate()`
+skips no step when it skips the SAT call:
 
     if(valid)
     {
@@ -481,18 +499,18 @@ skips the SAT call:
       continue;
     } -/
 theorem not_pushable_of_witness {i : Nat} {cl src : Pred S}
-    (hne : ∃ s, src s) (hin : src ⊆ f.F ts i)
+    (hin : ∃ s, src s ∧ f.F ts i s)
     (hviol : ∀ s, src s → ∃ s', ts.next s s' ∧ ¬ cl s') :
     ¬ ∀ s s', f.F ts i s → ts.next s s' → cl s' := by
   intro hquery
-  obtain ⟨s, hs⟩ := hne
+  obtain ⟨s, hs, hF⟩ := hin
   obtain ⟨s', hnext, hnot⟩ := hviol s hs
-  exact hnot (hquery s s' (hin s hs) hnext)
+  exact hnot (hquery s s' hF hnext)
 
-/-- **The witness check of `propagate()` is correct.**  A witness that was in
-`F_i` when it was taken, or when it was last checked (`log_pos`), is in
-`F_i` now if all its completions satisfy every clause logged since at a
-level `≥ i`:
+/-- **The witness check of `propagate()` is correct.**  If a completion of
+the witness was in `F_i` when the witness was taken, or when it was last
+checked (`log_pos`), then a completion is in `F_i` now, provided all
+completions satisfy every clause logged since at a level `≥ i`:
 
     for(; valid && pos < lemma_log.size(); pos++)
     {
@@ -503,25 +521,67 @@ level `≥ i`:
         valid = false;
     } -/
 theorem witness_valid_of_log {f' : Frames S} {L : List (LogEntry S)}
-    (hadd : f.AddsOnly f' L) {i : Nat} {src : Pred S} (hin : src ⊆ f.F ts i)
-    (hlog : ∀ le ∈ L, i ≤ le.1 → src ⊆ le.2) : src ⊆ f'.F ts i :=
-  fun s hs => Frames.mem_F_of_addsOnly hadd (hin s hs)
-    (fun le hle hlevel => hlog le hle hlevel s hs)
+    (hadd : f.AddsOnly f' L) {i : Nat} {src : Pred S}
+    (hin : ∃ s, src s ∧ f.F ts i s)
+    (hlog : ∀ le ∈ L, i ≤ le.1 → src ⊆ le.2) : ∃ s, src s ∧ f'.F ts i s := by
+  obtain ⟨s, hs, hF⟩ := hin
+  exact ⟨s, hs, Frames.mem_F_of_addsOnly hadd hF
+    (fun le hle hlevel => hlog le hle hlevel s hs)⟩
 
 /-- The witness that `block_frame` takes from the query that ends the eager
-push loop.  That query is `F_m ∧ ¬g ∧ T ∧ g'` for the new clause `¬g`, so
-its model is a state of `F_m` that satisfies the new clause.  The clause is
-then stored at level `m`, and the witness is in `F_m` of the *updated*
-frames: the only logged clause is the new one, which the witness satisfies.
+push loop.  That query is `F_m ∧ ¬g ∧ T ∧ g'` for the new clause `cl = ¬g`.
+Every completion of the witness is a state of `F_m` before the clause is
+added, and at least one satisfies the clause; that one is in `F_m` of the
+*updated* frames, since the only logged clause is the new one.
 
-    frame_clauses[push_to].back().witness = last_witness;
-    frame_clauses[push_to].back().log_pos = lemma_log.size(); -/
+    frame_clauses[push_to].back().witness = std::move(witness);
+    frame_clauses[push_to].back().log_pos = lemma_log.size();
+
+`hcl` holds for both sources of the witness: for the model of a SAT call,
+every completion satisfies the clause (`witness_of_model`); for a pool
+entry, `Stored.Hits` provides one completion outside the cube
+(`witness_of_hit`). -/
 theorem witness_of_failed_push {f' : Frames S} {m : Nat} {cl src : Pred S}
-    (hadd : f.AddsOnly f' [(m, cl)]) (hin : src ⊆ f.F ts m) (hcl : src ⊆ cl) :
-    src ⊆ f'.F ts m := by
-  refine witness_valid_of_log hadd hin ?_
+    (hadd : f.AddsOnly f' [(m, cl)]) (hin : src ⊆ f.F ts m)
+    (hcl : ∃ s, src s ∧ cl s) : ∃ s, src s ∧ f'.F ts m s := by
+  obtain ⟨s, hs, hc⟩ := hcl
+  refine ⟨s, hs, Frames.mem_F_of_addsOnly hadd (hin s hs) ?_⟩
   intro le hle _
   rw [List.mem_singleton.1 hle]
-  exact hcl
+  exact hc
+
+/-- A witness from the model of a SAT call: the model gives values to the
+latches of the cube (`prepare_query`, item (b)) and satisfies the clause
+`¬cube` of the query, so every completion satisfies it. -/
+theorem witness_of_model {cl src : Pred S} (hne : ∃ s, src s) (hcl : src ⊆ cl) :
+    ∃ s, src s ∧ cl s := by
+  obtain ⟨s, hs⟩ := hne
+  exact ⟨s, hs, hcl s hs⟩
+
+/-- **A witness from the pool.**  When the pool answers the query that ends
+the eager push loop, the witness is the stored state of the entry:
+
+    if(witness != nullptr)
+    {
+      ...
+      *witness = std::move(w);
+    }
+
+Every completion is a state of `F_m` and has a successor in the cube, which
+violates the new clause `¬cube`; at least one completion is outside the
+cube.  That is all that `witness_of_failed_push` and, afterwards,
+`not_pushable_of_witness` need.  It is not true in general that every
+completion satisfies the new clause (`Sanity.pool_witness_is_partial`). -/
+theorem witness_of_hit (hn : Denotes ts n) (hg : e.Genuine n)
+    (hf : e.InFrames ts f) {m : Nat} {cube : Pred S} (hit : e.Hits m cube) :
+    e.src ⊆ f.F ts m ∧ (∃ s, e.src s ∧ ¬ cube s) ∧
+      ∀ s, e.src s → ∃ s', ts.next s s' ∧ ¬ ¬ cube s' := by
+  obtain ⟨hlevel, hdst, hout⟩ := hit
+  obtain ⟨⟨i, hi⟩, hmodel⟩ := hg
+  refine ⟨hf m hlevel, hout, ?_⟩
+  intro s hs
+  obtain ⟨hcon, hstep⟩ := hmodel s hs i hi
+  exact ⟨n.step s i, (hn.next s _).2 ⟨i, hcon, rfl⟩,
+    fun h => h (hdst _ hstep)⟩
 
 end IC3
