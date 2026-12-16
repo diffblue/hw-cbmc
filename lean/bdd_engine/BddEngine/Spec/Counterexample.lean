@@ -34,9 +34,8 @@ starts in an initial state, all its states satisfy the in-state constraints
 `c`, each pair of consecutive states satisfies the transition constraints of
 `N`, and the last state violates `p`.
 
-`c` is a parameter, because the engine's constraints are those of the netlist
-together with the `always` assumptions, and the SAT unwinding enforces only
-the first (`Proof.Counterexample.unwinding_ignores_assumptions`). With
+`c` is a parameter; the engine's constraints are those of the netlist
+together with the `always` assumptions, which is `N.constraint`. With
 `c = N.constraint`, this is a path of `designR N`
 (`isCexAG_designR`). -/
 structure IsCexAG (N : NetlistSystem S) (c init p : StateSet S) (n : Nat)

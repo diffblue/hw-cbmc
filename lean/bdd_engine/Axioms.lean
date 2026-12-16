@@ -56,7 +56,6 @@ import BddEngine
 #print axioms BddEngine.computeCex_sound
 #print axioms BddEngine.computeCex_trace_of_refuted
 #print axioms BddEngine.check_AGp_counterexample
-#print axioms BddEngine.unwinding_ignores_assumptions
 #print axioms BddEngine.transition_counterexample1_unsat
 -- lasso counterexamples to F G p
 #print axioms BddEngine.exists_repeat
