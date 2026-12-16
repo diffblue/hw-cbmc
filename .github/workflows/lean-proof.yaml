@@ -31,6 +31,21 @@ jobs:
         run: |
           curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Restore lake cache
+        id: restore-lake-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: lean/*/.lake
+          # lake-manifest.json is excluded: for a dependency-free proof
+          # (see lean/README.md) it does not exist until "lake build"
+          # creates it, which would make this key differ from the one the
+          # save step below computes after the build, so the cache could
+          # never be hit.
+          key: ${{ runner.os }}-lake-${{ hashFiles('lean/*/lean-toolchain') }}-${{ hashFiles('lean/*/lakefile.toml') }}-${{ hashFiles('lean/**/*.lean') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-lake-${{ hashFiles('lean/*/lean-toolchain') }}-${{ hashFiles('lean/*/lakefile.toml') }}-${{ hashFiles('lean/**/*.lean') }}
+            ${{ runner.os }}-lake-${{ hashFiles('lean/*/lean-toolchain') }}-${{ hashFiles('lean/*/lakefile.toml') }}
+            ${{ runner.os }}-lake-${{ hashFiles('lean/*/lean-toolchain') }}
       - name: Check the proofs
         run: |
           set -o pipefail
@@ -86,3 +101,11 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
+      - name: Save lake cache
+        # Skip on an exact hit: the restore step above already got this
+        # build's cache, so saving again would just collide with it.
+        if: always() && steps.restore-lake-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: lean/*/.lake
+          key: ${{ runner.os }}-lake-${{ hashFiles('lean/*/lean-toolchain') }}-${{ hashFiles('lean/*/lakefile.toml') }}-${{ hashFiles('lean/**/*.lean') }}-${{ github.sha }}

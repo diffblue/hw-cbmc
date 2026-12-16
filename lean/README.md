@@ -34,6 +34,15 @@ turn: it builds it and fails on any warning, rejects `sorry`, `axiom`, `opaque`,
 `partial def` and `native_decide`, and checks that `Axioms.lean` reports no
 axiom beyond `propext`, `Classical.choice` and `Quot.sound`.
 
+The job caches the `.lake` directories of all proofs across runs. The cache
+key hashes the `lean-toolchain` and `lakefile.toml` files and the `.lean`
+sources of all proofs. When a proof changes, the job restores the newest
+cache with the same toolchains (and, if possible, the same lakefiles), and
+`lake build` rebuilds only the modules whose sources changed; lake compares
+content hashes, not timestamps. A new proof needs no change to the cache
+steps. A cache saved by a pull request is visible only to that pull
+request; other pull requests start from the cache saved on `main`.
+
 Prefer Lean core over Mathlib: a model of one engine rarely needs it, and
 without it the proof builds offline in seconds. If a proof does need a
 dependency, commit its `lake-manifest.json` so that its build stays
