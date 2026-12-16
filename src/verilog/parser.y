@@ -5602,8 +5602,6 @@ expression:
                 { init($$, ID_verilog_ashr); mto($$, $1); mto($$, $3); }
         | expression TOK_QUESTION expression TOK_COLON expression
                 { init($$, ID_if); mto($$, $1); mto($$, $3); mto($$, $5); }
-        | TOK_QSTRING
-                { init($$, ID_constant); stack_expr($$).type()=typet(ID_string); addswap($$, ID_value, $1); }
         | inside_expression
         | tagged_union_expression
         ;
@@ -5664,6 +5662,12 @@ primary:  primary_literal
 primary_literal:
           number
         | time_literal
+        | string_literal
+        ;
+
+string_literal:
+          TOK_QSTRING
+                { init($$, ID_constant); stack_expr($$).type()=typet(ID_string); addswap($$, ID_value, $1); }
         ;
 
 constant_primary: primary
