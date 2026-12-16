@@ -47,6 +47,8 @@
 * build: added missing build dependency for the new and old IC3 solvers
 * Verilog: delays of nets, continuous assignments and gates may be
   expressions, e.g., assign #(d + 1) w = b
+* Verilog: the direction of ANSI ports may be omitted, e.g., (signed a, b)
+  or (input a, wire b)
 
 # EBMC 6.3
 
