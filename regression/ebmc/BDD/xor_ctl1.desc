@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 xor_ctl1.smv
 --bdd
 ^\[spec1\] .*: PROVED$
@@ -7,8 +7,7 @@ xor_ctl1.smv
 --
 ^warning: ignoring
 --
-The conversion of an atomic proposition may create new AIG nodes after
-the BDD variable map has been built (get_atomic_propositions in
-src/ebmc/bdd_engine.cpp).  build_BDDs then aborts with the invariant
-violation "non-AND BDD already done", as the new nodes have no BDD
-variable.  The property is true.
+The atomic proposition (EX p) and (EX q) are converted into the netlist
+while the netlist's properties are converted, together with the rest of
+the netlist, rather than afterwards, so any AIG node this creates is
+not left as an orphan for the BDD engine to trip over.

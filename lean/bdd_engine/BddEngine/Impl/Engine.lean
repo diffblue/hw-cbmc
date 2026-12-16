@@ -4,7 +4,12 @@ Module: Implementation — the engine
 Models the functions of `bdd_enginet` (src/ebmc/bdd_engine.cpp) that decide
 properties:
 
-  * `bdd_enginet::CTL`               -> `eval`
+  * `bdd_enginet::CTL`               -> `eval`, together with `andN`, `orN`,
+                                        `xorN`, `xnorN`, `nandN`, `norN`,
+                                        `iteF` and `condN` for the operators
+                                        with more than two operands, or
+                                        (`iteF`, `condN`) that `Formula` has
+                                        no constructor of its own for
   * `bdd_enginet::check_CTL`         -> `checkCTL`
   * `bdd_enginet::check_AGp`         -> `agpLoop` / `checkAGp` / `agpVerdict`
   * `bdd_enginet::needs_left_total`  -> `needsLeftTotal`
@@ -84,6 +89,82 @@ noncomputable def eval [Enumerated S] (R : S → S → Prop) (L : A → StateSet
   | .AU f g => AUsym R (eval R L f) (eval R L g)
   | .ER f g => ERsym R (eval R L f) (eval R L g)
   | .AR f g => ARsym R (eval R L f) (eval R L g)
+
+/-! ### `bdd_enginet::CTL`: `ID_xor`, `ID_xnor`, `ID_nand`, `ID_nor`, `ID_if`,
+`ID_cond`
+
+None of these need a new `Formula` constructor or a new case of `eval`:
+each is defined, here, directly in terms of `.not`, `.iff`, `.and`, `.or`
+(for `xorN`, `xnorN`, `nandN`, `norN`) or of those plus `iteF` (for `condN`),
+so `eval`'s existing equations already compute them, and `Proof.CTL.sat`'s
+induction over `Formula` already covers every formula built with them. -/
+
+/-- An `ID_xor` with operands `fs`, folded into `mgr.False()` via `^`:
+
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result ^ CTL(op, mc);
+    return result;
+
+`Proof.Engine.eval_xorN` shows that `eval` of this formula is the same fold,
+over `StateSet.xor`. -/
+def xorN (fs : List (Formula A)) : Formula A :=
+  fs.foldl (fun a b => .not (.iff a b)) Formula.fls
+
+/-- An `ID_xnor` with operands `fs`: the same fold as `xorN`, negated:
+
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result ^ CTL(op, mc);
+    return !result; -/
+def xnorN (fs : List (Formula A)) : Formula A := .not (xorN fs)
+
+/-- An `ID_nand` with operands `fs`: `andN`, negated:
+
+    BDD result = mgr.True();
+    for(const auto &op : expr.operands())
+      result = result & CTL(op, mc);
+    return !result; -/
+def nandN (fs : List (Formula A)) : Formula A := .not (andN fs)
+
+/-- An `ID_nor` with operands `fs`: `orN`, negated:
+
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result | CTL(op, mc);
+    return !result; -/
+def norN (fs : List (Formula A)) : Formula A := .not (orN fs)
+
+/-- `ID_if`, i.e. `cond ? true_case : false_case`:
+
+    BDD cond = CTL(if_expr.cond(), mc);
+    BDD then_bdd = CTL(if_expr.true_case(), mc);
+    BDD else_bdd = CTL(if_expr.false_case(), mc);
+    return (cond & then_bdd) | ((!cond) & else_bdd);
+
+Named `iteF`, not `ite`, so it does not clash with the `if`-`then`-`else`
+notation (`ite`) that the rest of this development, like most Lean proofs,
+uses throughout. -/
+def iteF (c t e : Formula A) : Formula A := .or (.and c t) (.and (.not c) e)
+
+/-- An `ID_cond`, i.e. a chain of condition/value pairs with a default
+value last:
+
+    BDD result = CTL(operands.back(), mc);
+    for(std::size_t i = operands.size() - 2; i > 0; i -= 2)
+    {
+      BDD cond = CTL(operands[i - 2], mc);
+      BDD value = CTL(operands[i - 1], mc);
+      result = (cond & value) | ((!cond) & result);
+    }
+    return result;
+
+which is `iteF` chained from the right, with `default` as the base case;
+`pairs` lists the `(cond, value)` pairs in the order the C++ loop produces
+them, from the first pair to the last. -/
+def condN (pairs : List (Formula A × Formula A)) (default : Formula A) :
+    Formula A :=
+  pairs.foldr (fun p acc => iteF p.1 p.2 acc) default
 
 /-! ### `bdd_enginet::check_CTL` -/
 

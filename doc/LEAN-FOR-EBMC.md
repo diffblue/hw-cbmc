@@ -288,8 +288,9 @@ differential test against an independent tool alongside any spec-and-audit
 proof; it checks the specification, which the proof cannot.
 
 **What it does not cover, and should be said out loud.** `make_netlist`,
-`build_BDDs`/`aig2bdd`, `instantiate_convert`, `LTL_to_CTL`, `SVA_to_LTL` and
-`compute_counterexample` are all outside the model. A spec-and-audit proof of
+`build_BDDs`/`aig2bdd`, `instantiate_convert`, `get_atomic_propositions`,
+`LTL_to_CTL`, `SVA_to_LTL` and `compute_counterexample` are all outside the
+model. A spec-and-audit proof of
 the decision core does not touch them, and that is the honest summary of the
 technique: it secures the algorithm and tells you where the remaining risk is
 concentrated.
