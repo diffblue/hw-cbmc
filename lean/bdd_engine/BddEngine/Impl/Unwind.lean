@@ -1,0 +1,59 @@
+/-
+Module: Implementation — unwinding for `compute_counterexample`
+
+Models `unwind` (`src/trans-netlist/unwind_netlist.cpp`), as used by
+`bdd_enginet::compute_counterexample` (`src/ebmc/bdd_engine.cpp`) to build the
+SAT instance that produces a counterexample once `check_AGp`'s loop has
+refuted the property: a finite prefix of `number_of_timeframes` states,
+numbered `0 .. n` with `n = number_of_timeframes - 1`.
+
+`compute_counterexample` always asks for `add_initial_state` and
+`add_constraints`; the only option that matters here is
+`add_transition_constraints_at_last_timeframe`, called `lastTransition`
+below.  With it on (the default, and the behaviour before this change), the
+"next" literals of the netlist's `TRANS` are asserted at the last timeframe
+too, and since nothing joins them to a further timeframe, this amounts to
+requiring the last state to have *some* successor.  With it off (what
+`compute_counterexample` now sets), the last state is left without that
+requirement, matching the fact that a finite counterexample prefix need not
+continue.
+
+The theorems about this model are in `Proof.Unwind`.
+-/
+
+import BddEngine.Spec.Netlist
+
+namespace BddEngine
+
+variable {S : Type}
+
+/-- The SAT instance `compute_counterexample(property, n + 1)` builds and
+hands to the solver, read as a statement about the existence of a sequence
+of states `π 0, ..., π n`:
+
+  * `π 0` satisfies the initial-state constraint (`add_initial_state`,
+    `netlist.initial`);
+  * every `π t` satisfies the in-state constraints (`add_constraints`,
+    `netlist.constraints`), folded together with the transition constraints
+    into `designR` for consecutive frames;
+  * consecutive frames are joined by the transition constraints
+    (`netlist.transition`), which `unwind`'s "joining the latches between
+    timeframe and timeframe+1" code ties to the next frame's current-state
+    literals;
+  * the last frame needs a successor too when `lastTransition` holds
+    (`add_transition_constraints_at_last_timeframe`); and
+  * the property is violated at the last frame — the case
+    `compute_counterexample(property, iteration)` relies on, since
+    `iteration` is the least number of timeframes for which `check_AGp`'s
+    loop found the target reachable (`Proof.Engine.agpLoop_saturated_sound`
+    rules out a violation at any earlier frame). -/
+def unwindSat (N : NetlistSystem S) (lastTransition : Prop) (target : StateSet S)
+    (n : Nat) : Prop :=
+  ∃ π : Nat → S,
+    N.init (π 0) ∧
+    N.constraint (π 0) ∧
+    (∀ t < n, designR N (π t) (π (t + 1))) ∧
+    (lastTransition → ∃ s', N.trans (π n) s') ∧
+    target (π n)
+
+end BddEngine
