@@ -1,0 +1,5 @@
+counter.p1: proved_up_to_bound
+counter.p2: refuted
+  counterexample with 15 time frames
+counter.c1: proved
+counter.c2: refuted_up_to_bound
