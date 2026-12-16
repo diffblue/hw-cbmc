@@ -5,11 +5,19 @@ Machine-checked soundness proof of `--joint-induction`
 style described in [`doc/LEAN-FOR-EBMC.md`](../../doc/LEAN-FOR-EBMC.md):
 technique (A), spec-and-audit, with Lean core only (no Mathlib).
 
-Audited C++: `src/ebmc/joint_induction.cpp` at commit `d5c97046` (the
-`EBMC: experimental --joint-induction engine` commit). To check that a
-function has not changed since, use for example
+Audited C++: `src/ebmc/joint_induction.cpp` as of the last commit that
+changed this directory, git blob `5dc3c72d3facacfd44b5ebee1104832def152286`.
+The blob is given, and not the commit, as the hash of a commit changes when a
+branch is rebased. The file is unchanged if the following prints that hash:
 
-    git log --oneline -L :induction_step:src/ebmc/joint_induction.cpp d5c97046..HEAD
+    git rev-parse HEAD:src/ebmc/joint_induction.cpp
+
+If it does not, the commits that changed a function since are given by, for
+example,
+
+    f=src/ebmc/joint_induction.cpp
+    git log --oneline -L :induction_step:$f \
+      $(git log -1 --format=%h -- lean/joint_induction)..HEAD
 
 ## Layout
 
@@ -30,18 +38,45 @@ function has not changed since, use for example
 * `inductionStep_partition`: every property of the cluster ends up `proved`
   or `inconclusive`.
 * The loop terminates (Lean accepts `inductionStep` as a total function, with
-  the cluster length as measure). `dropped_ne_nil`: with a witness of the
-  step formula, `dropped == 0` is not taken, so the give-up branch is only
-  for solvers that cannot deliver a model.
+  the cluster length as measure).
+* `dropped_ne_nil`: if the handle of every property that the witness of the
+  step formula violates in timeframe `k` reads false, then `dropped == 0` is
+  not taken. The give-up branch is only for decision procedures that do not
+  give these values.
 
 The decision procedure is an *oracle with evidence*, not a `Bool`: "unsat"
 is the statement `StepUnsat`, "sat" comes with a path satisfying the step
 formula.
 
-A counterexample is an infinite path, as everywhere in ebmc. Finite
-unrollings (base and step) are statements about finite paths; every finite
-prefix of an infinite path is such a path, so dead ends cannot make the
-engine claim more than the infinite-path semantics gives.
+The first three results hold whichever properties the loop drops. The outcome
+of `solver.get(handles[i]).is_false()` is an arbitrary function `handleFalse`
+in the model, which need not agree with the witness; only `dropped_ne_nil`
+has a hypothesis about it.
+
+## The solver queries, and states without successor
+
+A counterexample is an infinite path, as everywhere in ebmc. The two solver
+queries (base and step) are about finite paths, and `Spec/Checks.lean` says
+which: `k + 1` timeframes *and a transition out of the last one*. `unwind`
+adds the transition constraint in every timeframe, including the last, so
+that the state in timeframe `k` has a successor.
+
+This matters when a state has no successor (a dead end, e.g., owing to an
+SMV `TRANS` constraint). For
+
+    VAR x : 0..3;
+    INIT x = 0
+    TRANS (x = 0 & next(x) = 0) | (x = 1 & next(x) = 2)
+    LTLSPEC G x != 2
+
+`--joint-induction --bound 1` reports `PROVED`: the step is unsatisfiable, as
+the state `x = 2` has no successor. A specification of the step with `k`
+transitions is satisfied by the path `1, 2`, and "unsat" would then claim
+more than the solver has established.
+
+The proof needs no assumption about dead ends, reachable or not. Every window
+of an infinite path has the further transition, so the queries, as specified,
+are exactly what the induction over an infinite path uses.
 
 ## Assumptions and what is not modelled
 
@@ -49,9 +84,20 @@ engine claim more than the infinite-path semantics gives.
   `bmc` with bound `k` reported `PROVED_WITH_BOUND`, with the user's
   assumptions in force. The BMC encoding is not modelled.
 * `hQ`: the other step assumptions are properties proved *without bound*
-  earlier (`step_assumptions`). `PROVED_WITH_BOUND` ones must not be used,
-  and a proved `cover` says the opposite; the proof needs the hypothesis,
-  and the audit has to check the filter in `step_assumptions`.
+  earlier (`step_assumptions`), with the same user assumptions.
+  `PROVED_WITH_BOUND` ones must not be used, and a proved `cover` says the
+  opposite; the proof needs the hypothesis, and the audit has to check the
+  filter in `step_assumptions`. Audited: `is_proved()` is the status `PROVED`
+  only, and `supported` rejects `cover`. With `--joint-induction` given on
+  the command line no property is `PROVED` when the engine starts, so there
+  are no such assumptions, and no regression test has one. A caller of
+  `joint_induction(k, ...)` that passes `PROVED` properties has to make sure
+  that `hQ` holds for them.
+* The in-state constraints of the transition system (`trans_expr.invar()`:
+  SMV `INVAR`, and the definitions of Verilog wires) are not a part of
+  `System`. `unwind` adds them in the timeframes `0, ..., k`, exactly as the
+  step does for the user's assumptions; they are to be read as members of
+  the list of user assumptions.
 * Not modelled: the choice of the cluster in `operator()`, handling of
   unsupported assumptions and properties, `instrument_past`, cone of
   influence, `unwind`/`instantiate`, and the solver. That `p` and its
