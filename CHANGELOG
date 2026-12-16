@@ -25,6 +25,8 @@
   out of range no longer adds a multiplexer per bit of the array
 * SystemVerilog: generate blocks named by a label before begin
 * SystemVerilog: $past with a gating expression
+* SystemVerilog: for loops with several steps, and declarations of several
+  variables of the same type in the initialization of a for loop
 * SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
   line and file of the macro use
 * SystemVerilog: several generate loops in one scope may declare a genvar

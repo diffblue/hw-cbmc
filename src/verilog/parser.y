@@ -5009,6 +5009,14 @@ for_variable_declaration_brace:
                 { init($$); mto($$, $1); }
         | for_variable_declaration_brace ',' for_variable_declaration
                 { $$ = $1; mto($$, $3); }
+        | for_variable_declaration_brace ',' variable_identifier '=' expression
+                { // a further variable with the type of the previous one
+                  $$ = $1;
+                  stack_expr($3).id(ID_declarator);
+                  addswap($3, ID_value, $5);
+                  stack_expr($$).operands().back().add_to_operands(
+                    std::move(stack_expr($3)));
+                }
         ;
 
 for_variable_declaration:
@@ -5032,7 +5040,20 @@ for_variable_declaration:
                 }
         ;
 
-for_step: for_step_assignment
+for_step:
+          for_step_assignment
+        | for_step ',' for_step_assignment
+                { // Several steps are turned into an unnamed block.
+                  if(stack_expr($1).id() == ID_block)
+                    $$ = $1;
+                  else
+                  {
+                    init($$, ID_block);
+                    stack_expr($$).set(ID_block_id, PARSER.get_next_id());
+                    mto($$, $1);
+                  }
+                  mto($$, $3);
+                }
         ;
 
 for_step_assignment:

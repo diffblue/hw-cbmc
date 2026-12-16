@@ -1,0 +1,10 @@
+CORE
+for_variable_declaration3.sv
+
+^\[main\.0\.assert\.1\] .*: PROVED .*$
+^\[main\.0\.assert\.2\] main\.0\.w == 8: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
