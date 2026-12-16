@@ -1,0 +1,10 @@
+CORE
+enum_typedef_in_block1.sv
+--bound 0
+^\[main\.1\.assert\.1\] always main\.1\.x == main\.B: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The enum type of the typedef must be elaborated in the scope of the
+typedef, not in the scope of the procedural block that uses it first.

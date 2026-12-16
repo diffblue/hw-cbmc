@@ -115,6 +115,10 @@ protected:
   void elaborate_symbol_rec(irep_idt) override;
   static std::pair<typet, exprt>
   parameter_type_and_value(const typet &, exprt folded);
+  void check_enum_name_value(
+    const exprt &unconverted,
+    const exprt &converted,
+    const verilog_enum_typet &);
   void add_symbol(symbolt);
   void collect_symbols(const typet &);
   void collect_symbols(const verilog_module_sourcet &);
@@ -132,6 +136,17 @@ protected:
   void collect_port_symbols(const verilog_declt &);
   std::vector<irep_idt> symbols_added;
   std::set<irep_idt> let_symbols;
+
+  // The scope of the declaration of symbols that are elaborated on
+  // demand, e.g., typedefs and enum names. Their first use may be in
+  // a nested scope, e.g., a procedural block.
+  struct declaration_scopet
+  {
+    named_blockst named_blocks;
+    irep_idt function_or_task_name;
+  };
+  std::map<irep_idt, declaration_scopet> declaration_scopes;
+  void record_declaration_scope(irep_idt identifier);
 
   // instances
   void process_design_element_instantiations(verilog_module_exprt &);
