@@ -327,6 +327,9 @@ protected:
   // module items
   void convert_decl(class verilog_declt &);
   void convert_function_or_task(class verilog_function_or_task_declt &);
+  void check_randc_operands(
+    const class verilog_classt &,
+    const verilog_module_itemt &constraint);
   void convert_class(class verilog_classt &);
   void convert_always_base(class verilog_always_baset &);
   void convert_initial(class verilog_initialt &);

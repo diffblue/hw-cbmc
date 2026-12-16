@@ -1686,7 +1686,13 @@ class_property_or_method:
                   const_type.add_subtype().swap(type);
                   type.swap(const_type); }
         | class_member_qualifier class_property_or_method
-                { $$ = $2; }
+                { $$ = $2;
+                  if(stack_expr($1).id() == ID_verilog_randc)
+                    stack_expr($$).set(ID_verilog_randc, true); }
+        | lifetime random_qualifier data_declaration_var
+                { $$ = $3;
+                  if(stack_expr($2).id() == ID_verilog_randc)
+                    stack_expr($$).set(ID_verilog_randc, true); }
         | TOK_PURE TOK_VIRTUAL class_item_qualifier_brace method_prototype ';'
                 { $$ = $4; stack_expr($$).set(ID_verilog_pure_virtual, true); }
         | TOK_EXTERN method_qualifier_brace method_prototype ';'
@@ -1702,8 +1708,11 @@ class_property_or_method:
 class_member_qualifier:
           random_qualifier
         | TOK_PROTECTED
+                { init($$); }
         | TOK_LOCAL
+                { init($$); }
         | TOK_VIRTUAL
+                { init($$); }
         ;
 
 class_constructor_prototype:
@@ -1737,7 +1746,9 @@ random_qualifier_opt:
 
 random_qualifier:
           TOK_RAND
+                { init($$, ID_verilog_rand); }
         | TOK_RANDC
+                { init($$, ID_verilog_randc); }
         ;
 
 method_qualifier_brace:
@@ -1784,27 +1795,91 @@ endnew_opt:
 // System Verilog standard 1800-2017
 // A.1.10 Constraints
 
+// The constraints are not stored in the parse tree. We only keep
+// the operands that must not be randc variables, i.e., the operands
+// of soft constraints, distributions and solve-before
+// (1800-2017 18.5.4, 18.5.10, 18.5.14).
 constraint_declaration:
           TOK_CONSTRAINT constraint_identifier constraint_block
                 { init($$, ID_verilog_constraint);
-                  stack_expr($$).set(ID_base_name, stack_expr($2).get(ID_base_name)); }
+                  stack_expr($$).set(ID_base_name, stack_expr($2).get(ID_base_name));
+                  addswap($$, ID_verilog_no_randc_operands, $3); }
+        | TOK_STATIC TOK_CONSTRAINT constraint_identifier constraint_block
+                { init($$, ID_verilog_constraint);
+                  stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
+                  addswap($$, ID_verilog_no_randc_operands, $4); }
         ;
 
 constraint_block: '{' constraint_block_item_brace '}'
+                { $$ = $2; }
         ;
 
 constraint_block_item_brace:
           /* Optional */
+                { init($$); }
         | constraint_block_item_brace constraint_block_item
+                { $$ = $1;
+                  for(auto &op : stack_expr($2).operands())
+                    stack_expr($$).add_to_operands(std::move(op)); }
         ;
 
 constraint_block_item:
-          TOK_SOLVE ';'
+          TOK_SOLVE solve_before_list TOK_BEFORE solve_before_list ';'
+                { $$ = $2;
+                  for(auto &op : stack_expr($4).operands())
+                    stack_expr($$).add_to_operands(std::move(op)); }
         | constraint_expression
         ;
 
+solve_before_list:
+          constraint_primary
+                { init($$); mto($$, $1); }
+        | solve_before_list ',' constraint_primary
+                { $$ = $1; mto($$, $3); }
+        ;
+
+constraint_primary: hierarchical_identifier_select
+        ;
+
 constraint_expression:
-          expression_or_dist ';'
+          expression ';'
+                { init($$); }
+        | expression TOK_DIST '{' dist_list '}' ';'
+                { init($$); mto($$, $1); }
+        | TOK_SOFT expression ';'
+                { init($$); mto($$, $2); }
+        | TOK_SOFT expression TOK_DIST '{' dist_list '}' ';'
+                { init($$); mto($$, $2); }
+        | uniqueness_constraint ';'
+                { init($$); }
+        | TOK_IF '(' expression ')' constraint_set %prec LT_TOK_ELSE
+                { $$ = $5; }
+        | TOK_IF '(' expression ')' constraint_set TOK_ELSE constraint_set
+                { $$ = $5;
+                  for(auto &op : stack_expr($7).operands())
+                    stack_expr($$).add_to_operands(std::move(op)); }
+        | TOK_DISABLE TOK_SOFT constraint_primary ';'
+                { init($$); }
+        ;
+
+constraint_expression_list:
+          constraint_expression
+        | constraint_expression_list constraint_expression
+                { $$ = $1;
+                  for(auto &op : stack_expr($2).operands())
+                    stack_expr($$).add_to_operands(std::move(op)); }
+        ;
+
+constraint_set:
+          constraint_expression
+        | '{' '}'
+                { init($$); }
+        | '{' constraint_expression_list '}'
+                { $$ = $2; }
+        ;
+
+uniqueness_constraint:
+          TOK_UNIQUE '{' open_range_list '}'
         ;
 
 dist_list:
@@ -1822,9 +1897,39 @@ dist_weight:
         | ":/" expression
         ;
 
-constraint_prototype: TOK_CONSTRAINT constraint_identifier ';'
+constraint_prototype:
+          TOK_CONSTRAINT constraint_identifier ';'
                 { init($$, ID_verilog_constraint);
                   stack_expr($$).set(ID_base_name, stack_expr($2).get(ID_base_name)); }
+        | TOK_STATIC TOK_CONSTRAINT constraint_identifier ';'
+                { init($$, ID_verilog_constraint);
+                  stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name)); }
+          // The qualifiers of the extern case are a superset of the
+          // static qualifier, to avoid conflicts with method prototypes.
+        | TOK_EXTERN method_qualifier_brace TOK_CONSTRAINT constraint_identifier ';'
+                { init($$, ID_verilog_constraint);
+                  stack_expr($$).set(ID_base_name, stack_expr($4).get(ID_base_name));
+                  stack_expr($$).add_source_location() = stack_expr($4).source_location();
+                  stack_expr($$).set(ID_extern, true); }
+        | TOK_PURE TOK_CONSTRAINT constraint_identifier ';'
+                { init($$, ID_verilog_constraint);
+                  stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name)); }
+        | TOK_PURE TOK_STATIC TOK_CONSTRAINT constraint_identifier ';'
+                { init($$, ID_verilog_constraint);
+                  stack_expr($$).set(ID_base_name, stack_expr($4).get(ID_base_name)); }
+        ;
+
+extern_constraint_declaration:
+          TOK_CONSTRAINT class_scope constraint_identifier constraint_block
+                { init($$, ID_verilog_constraint);
+                  stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
+                  stack_expr($$).set(ID_verilog_class_scope, stack_expr($2).get(ID_base_name));
+                  addswap($$, ID_verilog_no_randc_operands, $4); }
+        | TOK_STATIC TOK_CONSTRAINT class_scope constraint_identifier constraint_block
+                { init($$, ID_verilog_constraint);
+                  stack_expr($$).set(ID_base_name, stack_expr($4).get(ID_base_name));
+                  stack_expr($$).set(ID_verilog_class_scope, stack_expr($3).get(ID_base_name));
+                  addswap($$, ID_verilog_no_randc_operands, $5); }
         ;
 
 // System Verilog standard 1800-2017
@@ -1862,6 +1967,7 @@ package_or_generate_item_declaration:
         | ';'
                 { init($$, ID_verilog_empty_item); }
         | assertion_item_declaration
+        | extern_constraint_declaration
         ;
 
 // System Verilog standard 1800-2017
