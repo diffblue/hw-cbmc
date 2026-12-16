@@ -1037,6 +1037,25 @@ exprt verilog_typecheck_exprt::convert_expr_rec(exprt expr)
   {
     return convert_expr_function_call(to_function_call_expr(expr));
   }
+  else if(
+    expr.id() == ID_verilog_blocking_assign ||
+    expr.id() == ID_verilog_blocking_assign_plus ||
+    expr.id() == ID_verilog_blocking_assign_minus ||
+    expr.id() == ID_verilog_blocking_assign_mult ||
+    expr.id() == ID_verilog_blocking_assign_div ||
+    expr.id() == ID_verilog_blocking_assign_mod ||
+    expr.id() == ID_verilog_blocking_assign_bitand ||
+    expr.id() == ID_verilog_blocking_assign_bitor ||
+    expr.id() == ID_verilog_blocking_assign_bitxor ||
+    expr.id() == ID_verilog_blocking_assign_lshr ||
+    expr.id() == ID_verilog_blocking_assign_lshl ||
+    expr.id() == ID_verilog_blocking_assign_ashr ||
+    expr.id() == ID_verilog_blocking_assign_ashl)
+  {
+    // 1800-2017 11.3.6, e.g., a = (b = c)
+    throw errort().with_location(expr.source_location())
+      << "no support for assignments within expressions";
+  }
   else if(expr.id() == ID_verilog_assignment_pattern)
   {
     // multi-ary -- may become a struct or array, depending

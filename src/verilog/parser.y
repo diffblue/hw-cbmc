@@ -5531,6 +5531,9 @@ expression:
         | unary_operator attribute_instance_brace primary
                 { $$=$1; mto($$, $3); add_attributes($$, $2); }
         | inc_or_dec_expression
+        | '(' operator_assignment ')'
+                { // 1800-2017 11.3.6, an assignment within an expression
+                  $$ = $2; }
         | expression "->" expression
                 { init($$, ID_verilog_implies); mto($$, $1); mto($$, $3); }
         | expression "<->" expression
