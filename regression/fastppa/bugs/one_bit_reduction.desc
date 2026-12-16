@@ -1,0 +1,8 @@
+CORE
+one_bit_reduction.sv
+--top main --verbosity 8
+^  Operators:           3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^  reduction_or:

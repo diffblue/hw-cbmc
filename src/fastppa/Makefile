@@ -1,10 +1,11 @@
 SRC = \
+      cost_table.cpp \
       estimate.cpp \
       main.cpp \
       fastppa_estimator.cpp \
       fastppa_frontend.cpp \
+      fastppa_netlist.cpp \
       fastppa_parse_options.cpp \
-      technology_db.cpp \
       #empty line
 
 OBJ+= $(CPROVER_DIR)/util/util$(LIBEXT) \
