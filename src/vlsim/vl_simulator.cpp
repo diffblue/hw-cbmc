@@ -716,8 +716,21 @@ std::string vl_simulatort::format_display(
   {
     if(fmt[i] == '%' && i + 1 < fmt.size())
     {
+      const std::size_t percent = i;
       ++i;
+
+      // optional field width, 1800-2023 21.2.1.2
+      bool has_field_width = false;
+      std::size_t field_width = 0;
+      while(i + 1 < fmt.size() && fmt[i] >= '0' && fmt[i] <= '9')
+      {
+        has_field_width = true;
+        field_width = field_width * 10 + (fmt[i] - '0');
+        ++i;
+      }
+
       char spec = fmt[i];
+      const std::size_t start = result.size();
       if(spec == '%')
       {
         result += '%';
@@ -823,8 +836,35 @@ std::string vl_simulatort::format_display(
       }
       else
       {
-        result += '%';
-        result += spec;
+        result += fmt.substr(percent, i + 1 - percent);
+      }
+
+      // An explicit field width replaces the automatic size, and the value
+      // is padded to the field width.  Decimal, string and time values are
+      // padded with spaces, hexadecimal, octal and binary values with zeros.
+      const std::string space_specs = "dDtTsScC";
+      const std::string zero_specs = "hHxXoObB";
+      const bool zeros = zero_specs.find(spec) != std::string::npos;
+      if(
+        has_field_width && result.size() > start &&
+        (zeros || space_specs.find(spec) != std::string::npos))
+      {
+        const char pad = zeros ? '0' : ' ';
+        std::string field = result.substr(start);
+        result.resize(start);
+
+        // remove the automatic padding of numbers, but keep at least one
+        // character
+        if(spec != 's' && spec != 'S' && spec != 'c' && spec != 'C')
+        {
+          field.erase(
+            0, std::min(field.find_first_not_of(pad), field.size() - 1));
+        }
+
+        if(field.size() < field_width)
+          field.insert(0, field_width - field.size(), pad);
+
+        result += field;
       }
     }
     else
