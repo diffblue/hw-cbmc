@@ -1,7 +1,7 @@
 CORE
 loop-null-body1.sv
 
-^for 5$
+^for           5$
 ^repeat$
 ^while$
 ^EXIT=0$
