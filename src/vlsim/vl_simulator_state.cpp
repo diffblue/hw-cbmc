@@ -304,12 +304,16 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
   }
   else if(id == ID_concatenation)
   {
+    // The operands are concatenated as unsigned bit patterns, with the
+    // first operand in the most significant bits; any width is allowed.
     mp_integer result = 0;
     for(const auto &op : expr.operands())
     {
-      std::size_t width = type_width(op.type());
-      result = logic_left_shift(result, mp_integer{width}, 128);
-      result = bitwise_or(result, eval_expr(op));
+      const mp_integer modulus = power(2, type_width(op.type()));
+      mp_integer bits = eval_expr(op) % modulus;
+      if(bits < 0)
+        bits += modulus;
+      result = result * modulus + bits;
     }
     return result;
   }
