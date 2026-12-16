@@ -17,8 +17,8 @@ changes, each re-audited:
 * `c801b37d`, the recycling of frame solvers in `get_solver` (see 5.4);
 * `162c44de` (#2642), the lifting solver and the lift target (see 3.1).
 
-Four changes that are under review, #2698 to #2701, are audited in §7,
-against `ffed19a5`, the head of #2701.
+Four changes, #2698 to #2701, are audited in §7, against `00a99722`, the
+head of #2701.
 
 Line citations are for the revision above, except in §7.  The commit that adds this proof
 also gives the modelled functions comments that name their Lean model and
@@ -567,10 +567,10 @@ of termination that are open are §5.3 and §4.1.
 
 ## 7. The changes of #2698 to #2701
 
-Audited revision for this section: **`ffed19a5`**, the head of #2701, file
-`src/ic3/ic3_solver.cpp` (1686 lines) and `ic3_solver.h` (435 lines).  The
-four PRs are stacked in the order below; #2698 is in `main` as `58d6df0c`,
-the other three are not.
+Audited revision for this section: **`00a99722`**, the head of #2701, file
+`src/ic3/ic3_solver.cpp` (1702 lines) and `ic3_solver.h` (436 lines).  The
+four PRs are stacked in the order below; #2698 to #2700 are in `main` as
+`58d6df0c`, `abdab2ab` and `2f882107`, #2701 is not.
 
 | C++ | Lean | Class |
 |---|---|---|
@@ -590,12 +590,12 @@ the other three are not.
 | `extract_state` and `lift` on a partial model | `liftsInto_of_partial_inputs` | MATCH, closes 3.5 |
 | `lift()` "is still refuted by propagation" | — | UNMODELLED, performance only |
 | `propagate`: the witness check (#2701) | `witness_valid_of_log`, `not_pushable_of_witness` | MATCH |
-| `block_frame`: the witness of the failed last push | `witness_of_failed_push` | MATCH |
+| `block_frame`: the witness of the failed last push | `witness_of_failed_push`, `witness_of_model`, `witness_of_hit` | MATCH, see 7.4 |
 | `propagate`: witness reset when the clause moves up | — | MATCH: the witness is for the frame it was taken in |
 
 ### 7.1 The query fallback (#2698)
 
-`solve_query` (from line 241) takes the assumptions as a `bvt` and converts
+`solve_query` (from line 244) takes the assumptions as a `bvt` and converts
 them to MiniSat literals itself; with #2700 it also takes the cube and the
 roots of the query, for `prepare_query`.  It runs the query with a budget of
 `fallback_conflict_budget` conflicts (default
@@ -620,9 +620,9 @@ What `Reuse.lean` takes from the C++, to be checked against the code:
 
 * **The log is complete.**  `frame_clauses` gains a clause in two places:
   `add_clause` (`frame_clauses[level].push_back`, with
-  `lemma_log.emplace_back(level, new_clause.clause)` at line 932 just
+  `lemma_log.emplace_back(level, new_clause.clause)` at line 935 just
   before it) and `propagate` (`frame_clauses[i + 1].push_back(fc)`, with
-  `lemma_log.emplace_back(i + 1, fc.clause)` at line 1517).  `new_frame`
+  `lemma_log.emplace_back(i + 1, fc.clause)` at line 1523).  `new_frame`
   appends an empty frame.  These are the entries of `Step.addsOnly`.  A
   later edit that adds a clause to a frame without logging it would make
   pool entries and push witnesses stale without any test noticing.
@@ -651,13 +651,13 @@ covers that case.
 
 ### 7.3 The decision restriction (#2700)
 
-`prepare_query` (from line 568) makes the leaves of the cones of the
+`prepare_query` (from line 571) makes the leaves of the cones of the
 assumptions and the latches of the cube decision variables;
-`add_lemma_to_solver` (line 486) the latches of every frame clause that the
-solver receives; `get_solver` (line 848) the leaves of the cone of
+`add_lemma_to_solver` (line 489) the latches of every frame clause that the
+solver receives; `get_solver` (line 851) the leaves of the cone of
 `constraint_lit` (`perm_base`) and, at frame 0, those leaves of the cones of
-the initial-state units that the units do not fix (`perm_init`, line 883).
-`prepare_query` is called by `solve_query` only (line 248), before every
+the initial-state units that the units do not fix (`perm_init`, line 886).
+`prepare_query` is called by `solve_query` only (line 251), before every
 query of a frame solver.
 
 The model's `E` is the set of non-gate clauses of a frame solver, and the
@@ -714,21 +714,36 @@ polarity of its output).
 
 ### 7.4 The push witness (#2701)
 
-The check at the top of the loop body of `propagate` (from line 1417) reads
+The witness is modelled as the set of completions of its known values.
+The invariant is that every completion has a successor that violates the
+clause, and that *some* completion is a state of `F_i`.
+
+The check at the top of the loop body of `propagate` (from line 1423) reads
 the witness of the clause and the log from `log_pos`, skips entries of a
 level below `i`, and requires a literal that the known values make true in
-every other entry: `witness_valid_of_log`.  A valid witness gives
-`not_pushable_of_witness`.
+every other entry, so all completions satisfy the entry:
+`witness_valid_of_log`.  A valid witness gives `not_pushable_of_witness`.
 
 * The witness is taken from the model of the failed push query in
-  `propagate`, a state of `F_i` with a successor outside the clause, or from
-  the query that ends the eager push loop of `block_frame` (line 1636).  The
-  latter is `F_m ∧ ¬g ∧ T ∧ g'`; its model satisfies the new clause because
-  of `¬g`, which is why the capture is conditional on `WITH_NEGATED_CUBE`,
-  and `witness_of_failed_push` is the statement.
-* When the pool answers that last query, the witness is the stored state of
-  the pool entry; `Stored.InFrames` and `Stored.Hits` give the same two
-  facts.
+  `propagate`, whose completions are all states of `F_i` with a successor
+  outside the clause, or from the query that ends the eager push loop of
+  `block_frame` (line 1652).  The latter is `F_m ∧ ¬g ∧ T ∧ g'`, which is
+  why the capture is conditional on `WITH_NEGATED_CUBE`.  Every completion
+  is in `F_m` before `add_clause`, and `witness_of_failed_push` needs one
+  completion that satisfies the new clause.
+* When a SAT call answers that last query, the model assigns the latches of
+  the cube (`prepare_query`, item (b)), so every completion satisfies the
+  new clause: `witness_of_model`.
+* When the pool answers it, the witness is the stored state of the pool
+  entry: `witness_of_hit`.  `Stored.Hits` gives only *one* completion
+  outside the cube, because a latch of the cube can be unknown in the
+  entry.  Other completions can then violate the new clause and are not in
+  `F_m` after `add_clause` (`Sanity.pool_witness_is_partial`).  The version
+  of the proof audited against `ffed19a5` asked for every completion to
+  satisfy the new clause (`hcl : src ⊆ cl` in `witness_of_failed_push`) and
+  claimed here that the pool gives that; it does not.  The invariant above
+  is what the engine maintains, and the C++ comments on
+  `frame_clauset::witness`, `propagate` and `block_frame` now state it.
 * A skipped clause stays in the delta of `F_i`, as after a satisfiable
   query, so the test `frame_clauses[i].empty()` sees the same frame.
 

@@ -89,6 +89,8 @@ import IC3
 #print axioms IC3.not_pushable_of_witness
 #print axioms IC3.witness_valid_of_log
 #print axioms IC3.witness_of_failed_push
+#print axioms IC3.witness_of_model
+#print axioms IC3.witness_of_hit
 
 -- The per-query restriction of the decision variables (#2700): every
 -- completion of the solver's partial assignment is a model.
@@ -115,3 +117,4 @@ import IC3
 #print axioms IC3.Sanity.stale_entry_is_wrong
 #print axioms IC3.Sanity.replay_retires_stale_entry
 #print axioms IC3.Sanity.push_witness_is_reachable
+#print axioms IC3.Sanity.pool_witness_is_partial

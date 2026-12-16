@@ -14,7 +14,10 @@ guard against it:
   indispensable by exhibiting a system where everything else holds and the
   conclusion fails.
 * a pool entry and a push witness are exhibited on the counter, and the log
-  replay that keeps a pool entry valid is shown to be indispensable.
+  replay that keeps a pool entry valid is shown to be indispensable;
+* a push witness from the pool is shown to have a completion that violates
+  the new clause, so only one completion can be required to be in the
+  frame.
 
 Nothing else in the development may depend on this module.
 -/
@@ -499,17 +502,64 @@ cannot be pushed to level 2. -/
 theorem push_witness_is_reachable :
     ¬ ∀ s s', (level1Frames counterClause 1 (Nat.le_refl 1)).F counter 1 s →
       counter.next s s' → counterClause s' := by
-  refine not_pushable_of_witness (src := fun s => s = 1) ⟨1, rfl⟩ ?_ ?_
-  · intro s hs
-    refine ⟨fun h => absurd h (by decide), ?_⟩
+  refine not_pushable_of_witness (src := fun s => s = 1) ⟨1, rfl, ?_⟩ ?_
+  · refine ⟨fun h => absurd h (by decide), ?_⟩
     intro j _ d hd
     obtain ⟨_, rfl⟩ := level1_lemma_mem hd
-    rw [show s = 1 from hs]
     exact fun (h : (1 : Nat) = 2) => absurd h (by decide)
   · intro s hs
     refine ⟨2, ?_, fun h => h rfl⟩
     show 2 = s + 1
     rw [show s = 1 from hs]
+
+/-- The cube `{s | 2 ≤ s}` of the counter, and the clause that blocks it. -/
+def geTwo : Pred Nat := fun s => 2 ≤ s
+
+/-- The clause `¬geTwo`. -/
+def ltTwo : Pred Nat := fun s => ¬ 2 ≤ s
+
+/-- A pool entry with a missing value: the stored state is known only up to
+one bit, so it stands for the states 1 and 2, which both step into
+`geTwo`. -/
+def stored12or23 : Stored Nat Unit where
+  src := fun s => s = 1 ∨ s = 2
+  inp := fun _ => True
+  dst := geTwo
+  vlevel := 1
+
+/-- **A push witness from the pool can violate the new clause.**  The entry
+`stored12or23` is a genuine transition, valid while the frames have no
+clauses, and it answers the last query of the eager push loop for the cube
+`geTwo` at level 1, because state 1 is outside the cube.  State 2 is a
+completion of the same witness and violates the new clause `ltTwo`, so the
+witness is not a subset of the clause, and `witness_of_failed_push` must
+not ask for that.  The weaker invariant still holds: after `add_clause(1,
+ltTwo)`, state 1 is in `F_1` and steps out of the clause, so the clause
+cannot be pushed. -/
+theorem pool_witness_is_partial :
+    stored12or23.Genuine counterNetlist ∧
+    stored12or23.Hits 1 geTwo ∧
+    ¬ (stored12or23.src ⊆ ltTwo) ∧
+    ¬ ∀ s s', (level1Frames ltTwo 1 (Nat.le_refl 1)).F counter 1 s →
+      counter.next s s' → ltTwo s' := by
+  have hg : stored12or23.Genuine counterNetlist := by
+    refine ⟨⟨(), trivial⟩, fun s hs _ _ => ⟨trivial, ?_⟩⟩
+    show 2 ≤ s + 1
+    rcases hs with rfl | rfl <;> decide
+  have hin : stored12or23.InFrames counter (emptyFrames Nat 1) := by
+    intro i hi s _
+    have h1 : 1 ≤ i := hi
+    exact emptyFrames_mem i (by omega) s
+  have hit : stored12or23.Hits 1 geTwo :=
+    ⟨Nat.le_refl 1, fun _ h => h, 1, Or.inl rfl, by
+      show ¬ (2 ≤ 1)
+      omega⟩
+  refine ⟨hg, hit, fun h => h 2 (Or.inr rfl) (Nat.le_refl 2), ?_⟩
+  obtain ⟨hsub, hout, hviol⟩ := witness_of_hit counter_denotes hg hin hit
+  have hadd : (emptyFrames Nat 1).AddsOnly (level1Frames ltTwo 1 (Nat.le_refl 1))
+      [(1, ltTwo)] :=
+    Frames.AddsOnly.of_block (fun j d hd => (level1_hmem ltTwo 1 (Nat.le_refl 1) j d).1 hd)
+  exact not_pushable_of_witness (witness_of_failed_push hadd hsub hout) hviol
 
 end Sanity
 end IC3
