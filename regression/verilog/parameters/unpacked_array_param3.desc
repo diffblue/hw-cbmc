@@ -1,0 +1,9 @@
+CORE
+unpacked_array_param3.sv
+--bound 0
+^\[main\.assert\.1\] always main\.M == 3: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+An element of an unpacked array parameter in a constant expression.

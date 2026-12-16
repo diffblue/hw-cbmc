@@ -24,6 +24,7 @@
 * Verilog: a write to an unpacked array with a variable index that may be
   out of range no longer adds a multiplexer per bit of the array
 * SystemVerilog: generate blocks named by a label before begin
+* Verilog: return statements and local variables in constant functions
 * SystemVerilog: $past with a gating expression
 * SystemVerilog: for loops with several steps, and declarations of several
   variables of the same type in the initialization of a for loop
@@ -47,6 +48,13 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* SystemVerilog: parameters and local parameters in procedural blocks
+* SystemVerilog: unpacked array parameters given by assignment patterns
+* SystemVerilog: elements of constant unpacked arrays in constant
+  expressions
+* SystemVerilog: unpacked dimensions of task and function ports
+* SystemVerilog: functions and tasks with an empty body
+* SystemVerilog: selects applied to package-scoped identifiers
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators
