@@ -583,6 +583,10 @@ grapht<graph_nodet<hoat::graph_edget>> hoat::graph() const
   return graph;
 }
 
+// Lean model, in lean/buechi/Buechi:
+//   Impl/Hoa.lean: Hoa.cleanup, Hoa.OnCycle
+// Lean theorems:
+//   Proof/Hoa.lean: Hoa.cleanup_accepts_iff
 void hoat::buechi_acceptance_cleanup()
 {
   using hoa_grapht = grapht<graph_nodet<hoat::graph_edget>>;

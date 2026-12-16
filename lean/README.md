@@ -7,6 +7,7 @@ directory per proof:
 |---|---|
 | [`joint_induction`](joint_induction) | `--joint-induction`: `src/ebmc/joint_induction.cpp` |
 | [`bdd_engine`](bdd_engine) | the BDD engine: `src/ebmc/bdd_engine.cpp`, `src/ebmc/bdd_model_checker.cpp` |
+| [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
 semantics of C++ here, and the step from the code to the Lean definitions is
@@ -29,7 +30,7 @@ Create `lean/<name>/` containing
 
 and add the directory to the `PROOFS` list of
 `.github/workflows/lean-proof.yaml`. That one CI job checks each proof in
-turn: it builds it and fails on any warning, rejects `sorry`, `axiom`,
+turn: it builds it and fails on any warning, rejects `sorry`, `axiom`, `opaque`,
 `partial def` and `native_decide`, and checks that `Axioms.lean` reports no
 axiom beyond `propext`, `Classical.choice` and `Quot.sound`.
 
@@ -41,8 +42,8 @@ is ignored (see `.gitignore`).
 
 Keep the specification (what is claimed), the models of the code and the
 proofs in separate modules, so that the specification and the faithfulness
-of the models can each be checked without reading the proofs;
-[`bdd_engine`](bdd_engine) uses `Spec/`, `Impl/` and `Proof/` directories
+of the models can each be checked without reading the proofs; each proof
+directory listed above uses `Spec/`, `Impl/` and `Proof/` directories
 for this.
 
 Keep the C++ quoted in the Lean module headers, and pin the audited commit in
