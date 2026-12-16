@@ -27,6 +27,10 @@ instance : Inter (StateSet S) := ⟨fun p q s => p s ∧ q s⟩
 /-- Complement; models `!bdd`. -/
 def compl (p : StateSet S) : StateSet S := fun s => ¬ p s
 
+/-- Symmetric difference; models `a ^ b`, the BDD operator `ID_xor`'s fold
+uses. A state is in the result iff it is in exactly one of `p`, `q`. -/
+def xor (p q : StateSet S) : StateSet S := fun s => ¬ (p s ↔ q s)
+
 /-- The full set; models `mgr.True()`. -/
 def univ : StateSet S := fun _ => True
 
@@ -37,6 +41,7 @@ def empty : StateSet S := fun _ => False
 @[simp] theorem union_apply {p q : StateSet S} {s : S} : (p ∪ q) s ↔ p s ∨ q s := Iff.rfl
 @[simp] theorem inter_apply {p q : StateSet S} {s : S} : (p ∩ q) s ↔ p s ∧ q s := Iff.rfl
 @[simp] theorem compl_apply {p : StateSet S} {s : S} : p.compl s ↔ ¬ p s := Iff.rfl
+@[simp] theorem xor_apply {p q : StateSet S} {s : S} : (p.xor q) s ↔ ¬ (p s ↔ q s) := Iff.rfl
 @[simp] theorem univ_apply {s : S} : (univ : StateSet S) s ↔ True := Iff.rfl
 @[simp] theorem empty_apply {s : S} : (empty : StateSet S) s ↔ False := Iff.rfl
 

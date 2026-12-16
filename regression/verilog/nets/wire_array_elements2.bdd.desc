@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 wire_array_elements2.sv
 --bdd
 ^\[main\.p0\] .*: PROVED$
@@ -12,5 +12,8 @@ wire_array_elements2.sv
 --
 ^Invariant check failed$
 --
-As wire_array_elements2.desc, with the bdd engine. The engine fails the
-invariant "non-AND BDD already done", also on main.
+As wire_array_elements2.desc, with the bdd engine. p4 and p5 have a
+variable array index, whose atomic proposition is converted into the
+netlist together with the rest of the netlist, rather than afterwards,
+so any AIG node this creates is not left as an orphan for the BDD
+engine to trip over.
