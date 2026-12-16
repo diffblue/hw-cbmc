@@ -18,7 +18,7 @@ changes, each re-audited:
 * `162c44de` (#2642), the lifting solver and the lift target (see 3.1).
 
 Four changes that are under review, #2698 to #2701, are audited in §7,
-against `67b15b90`, the head of #2701.
+against `ffed19a5`, the head of #2701.
 
 Line citations are for the revision above, except in §7.  The commit that adds this proof
 also gives the modelled functions comments that name their Lean model and
@@ -567,9 +567,10 @@ of termination that are open are §5.3 and §4.1.
 
 ## 7. The changes of #2698 to #2701
 
-Audited revision for this section: **`67b15b90`**, the head of #2701, file
-`src/ic3/ic3_solver.cpp` (1672 lines) and `ic3_solver.h` (426 lines).  The
-four PRs are stacked in the order below; none is in `main` yet.
+Audited revision for this section: **`ffed19a5`**, the head of #2701, file
+`src/ic3/ic3_solver.cpp` (1686 lines) and `ic3_solver.h` (435 lines).  The
+four PRs are stacked in the order below; #2698 is in `main` as `58d6df0c`,
+the other three are not.
 
 | C++ | Lean | Class |
 |---|---|---|
@@ -595,7 +596,8 @@ four PRs are stacked in the order below; none is in `main` yet.
 ### 7.1 The query fallback (#2698)
 
 `solve_query` (from line 241) takes the assumptions as a `bvt` and converts
-them to MiniSat literals itself.  It runs the query with a budget of
+them to MiniSat literals itself; with #2700 it also takes the cube and the
+roots of the query, for `prepare_query`.  It runs the query with a budget of
 `fallback_conflict_budget` conflicts (default
 `DEFAULT_FALLBACK_CONFLICT_BUDGET`, 10000; settable with
 `set_fallback_conflict_budget`, which the unit test uses with 0), and on
@@ -618,9 +620,9 @@ What `Reuse.lean` takes from the C++, to be checked against the code:
 
 * **The log is complete.**  `frame_clauses` gains a clause in two places:
   `add_clause` (`frame_clauses[level].push_back`, with
-  `lemma_log.emplace_back(level, new_clause.clause)` at line 915 just
+  `lemma_log.emplace_back(level, new_clause.clause)` at line 932 just
   before it) and `propagate` (`frame_clauses[i + 1].push_back(fc)`, with
-  `lemma_log.emplace_back(i + 1, fc.clause)` at line 1503).  `new_frame`
+  `lemma_log.emplace_back(i + 1, fc.clause)` at line 1517).  `new_frame`
   appends an empty frame.  These are the entries of `Step.addsOnly`.  A
   later edit that adds a clause to a frame without logging it would make
   pool entries and push witnesses stale without any test noticing.
@@ -649,12 +651,14 @@ covers that case.
 
 ### 7.3 The decision restriction (#2700)
 
-`prepare_query` (from line 560) makes the leaves of the cones of the
+`prepare_query` (from line 568) makes the leaves of the cones of the
 assumptions and the latches of the cube decision variables;
-`add_lemma_to_solver` (line 481) the latches of every frame clause that the
-solver receives; `get_solver` (line 831) the leaves of the cone of
+`add_lemma_to_solver` (line 486) the latches of every frame clause that the
+solver receives; `get_solver` (line 848) the leaves of the cone of
 `constraint_lit` (`perm_base`) and, at frame 0, those leaves of the cones of
-the initial-state units that the units do not fix (`perm_init`, line 866).
+the initial-state units that the units do not fix (`perm_init`, line 883).
+`prepare_query` is called by `solve_query` only (line 248), before every
+query of a frame solver.
 
 The model's `E` is the set of non-gate clauses of a frame solver, and the
 audit obligation is that every variable of every such clause is `Det`:
@@ -694,9 +698,14 @@ Findings:
   `Domain.det_is_not_necessary`: `get_solver` decides a leaf of an
   initial-state unit even when another leaf already fixes the unit.
 * **Not proved:** that the query of `lift` is refuted by propagation alone.
-  Only its unsatisfiability follows.  If the lifting solver had to branch,
-  it would branch on latches and inputs that are all assumed; the claim
-  matters for speed only.
+  If the lifting solver had to branch, it would branch on latches and
+  inputs that are all assumed; the claim matters for speed only.  It does
+  not hold when the cones of the target or of `constraint_lit` contain
+  auxiliary variables, which `lift` does not assume and the lifting solver
+  does not decide: the query can then be answered "satisfiable", and `lift`
+  returns the state unchanged (the comment in `initialize_init_solver`).
+  This is the lifting solver of the 3.8 item above; it costs
+  generalization only.
 
 `Domain.lean` does not model learnt clauses (implied by the others),
 constant literals (`add_minisat_clause` removes them) and the gate that
@@ -705,7 +714,7 @@ polarity of its output).
 
 ### 7.4 The push witness (#2701)
 
-The check at the top of the loop body of `propagate` (from line 1402) reads
+The check at the top of the loop body of `propagate` (from line 1417) reads
 the witness of the clause and the log from `log_pos`, skips entries of a
 level below `i`, and requires a literal that the known values make true in
 every other entry: `witness_valid_of_log`.  A valid witness gives
@@ -713,7 +722,7 @@ every other entry: `witness_valid_of_log`.  A valid witness gives
 
 * The witness is taken from the model of the failed push query in
   `propagate`, a state of `F_i` with a successor outside the clause, or from
-  the query that ends the eager push loop of `block_frame` (line 1622).  The
+  the query that ends the eager push loop of `block_frame` (line 1636).  The
   latter is `F_m ∧ ¬g ∧ T ∧ g'`; its model satisfies the new clause because
   of `¬g`, which is why the capture is conditional on `WITH_NEGATED_CUBE`,
   and `witness_of_failed_push` is the statement.

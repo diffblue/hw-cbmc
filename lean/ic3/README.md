@@ -24,8 +24,8 @@ solver has since changed by
   lifting solver and adds them to the lift target.  `IC3/Lift.lean` models the lifting query as
   it is after that change.
 
-Four changes that are under review, #2698 to #2701, are covered as well.
-They are not part of `162c44de`; the model follows them as of `67b15b90`,
+Four changes of the IC3 engine, #2698 to #2701, are covered as well.
+They are not part of `162c44de`; the model follows them as of `ffed19a5`,
 the head of #2701:
 
 * #2698, the conflict budget of `solve_query` and the fall-back to branching
