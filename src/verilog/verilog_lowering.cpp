@@ -231,6 +231,29 @@ static std::optional<mp_integer> bitvector_bits_opt(const typet &type)
     return verilog_bits_opt(type);
 }
 
+/// The members of a packed union all have the same width (1800-2017
+/// 7.3.1), but an unpacked union, like a C union, allows members of
+/// different widths, with the union sized to fit its widest member. Any
+/// member as wide as the union itself captures the union's entire
+/// storage, which a narrower member would not; we hence pick such a
+/// member, rather than always the first one, to represent the union as a
+/// bit-vector.
+static const struct_union_typet::componentt &
+widest_union_component(const union_typet &union_type)
+{
+  auto &components = union_type.components();
+  DATA_INVARIANT(
+    !components.empty(), "union type must have at least one field");
+
+  return *std::max_element(
+    components.begin(),
+    components.end(),
+    [](const struct_union_typet::componentt &a,
+       const struct_union_typet::componentt &b) {
+      return verilog_bits(a.type()) < verilog_bits(b.type());
+    });
+}
+
 exprt from_bitvector(
   const exprt &src,
   const mp_integer &offset,
@@ -329,13 +352,8 @@ exprt from_bitvector(
   }
   else if(dest.id() == ID_union)
   {
-    // We use the first field of the union.
-    // All fields of a SystemVerilog packed union must have the same width.
     const auto &union_type = to_union_type(dest);
-    DATA_INVARIANT(
-      !union_type.components().empty(),
-      "union type must have at least one field");
-    auto &field = union_type.components().front();
+    auto &field = widest_union_component(union_type);
 
     // rec. call
     auto field_value = from_bitvector(src, offset, field.type());
@@ -525,10 +543,7 @@ exprt to_bitvector(const exprt &src)
   else if(src_type.id() == ID_union)
   {
     const auto &union_type = to_union_type(src_type);
-    DATA_INVARIANT(
-      !union_type.components().empty(),
-      "union type must have at least one field");
-    auto &field = union_type.components().front();
+    auto &field = widest_union_component(union_type);
     auto member = member_exprt{src, field};
     return to_bitvector(member); // rec. call
   }
