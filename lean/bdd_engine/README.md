@@ -19,8 +19,7 @@ relating `EG_fair` and `F G p` to `designR`.
 For a top-level `AG p`, the proof also covers the counterexample: the trace
 that `compute_counterexample` returns is a path of the design of exactly the
 length the loop found, from an initial state to a state that violates `p`,
-under the assumptions M9 and M10 and a condition that the C++ does not
-guarantee (see [Counterexamples](#counterexamples)). A conjunction of `AG p`
+under the assumptions M9 and M10 (see [Counterexamples](#counterexamples)). A conjunction of `AG p`
 properties is checked as `AG` of the conjunction, and gets the same
 counterexample. Every other refuted property is reported without a
 counterexample. For `F G p`, the proof also
@@ -43,12 +42,30 @@ modelled" table below now names it too; #2661 adds Boolean
 properties whose atomic propositions contain a temporal operator or
 cannot be converted with AND nodes only (`atomic_propositions_supported`,
 `get_atomic_propositions`), which is control flow around the proved core
-and not modelled; this commit, #2840, adds the `on_transition` argument of `EX`,
+and not modelled; #2840 adds the `on_transition` argument of `EX`,
 `depends_on_inputs` and the mode of `EG_fair` for fairness conditions
 that depend on the inputs, with the precondition that `f` does not,
-modelled in `Impl/Liveness.lean` and `Impl/EX.lean`). From here on,
-whenever the C++ changes, update this pin to the commit that changed it, or note here that
+modelled in `Impl/Liveness.lean` and `Impl/EX.lean`; this commit, #2575,
+makes `compute_counterexample` no longer assert the transition
+constraints in the last timeframe of the unwinding
+(`add_transition_constraints_at_last_timeframe`, modelled by `Unwinds` in
+`Impl/Counterexample.lean`). From here on, whenever the C++ changes,
+update this pin to the commit that changed it, or note here that
 only comments changed.
+
+`Impl/Unwind.lean` and `Proof/Unwind.lean` compare the two settings of
+`add_transition_constraints_at_last_timeframe` at the level of states:
+relaxing the transition constraints at the last timeframe only weakens the
+SAT instance (`unwindSat_true_imp_false`), a satisfiable relaxed instance is
+a counterexample of the netlist (`unwindSat_false_sound`), and, on the netlist of
+`regression/ebmc/BDD/transition_counterexample1`, the relaxation is exactly
+what is needed (`Unwind.fix_matters`).
+The relaxation is sound for the design only if the transition constraints
+of the netlist all refer to the next state (M4): with an in-state
+constraint among them, it finds violations that the design does not have
+(`Misplaced.in_state_matters`), which is why #2575 also moves the
+additional definitions of nets into the in-state constraints.
+
 Lean 4.36.0, **no external dependencies** (Lean core only, so it builds
 offline; Mathlib is deliberately not used).
 
@@ -107,7 +124,21 @@ refinement. If the C++ changes, the model does not follow automatically.
   correct only if a variable absent from `support(b)` really cannot influence
   `b` (`Indep` in `Spec/EarlyQuantification.lean`).
 * **M4 — The netlist and the atomic-proposition BDDs are faithful.** See the
-  first row of the table above.
+  first row of the table above. Every theorem is about the system the
+  netlist denotes (`designR`), so a netlist that differs from the design
+  makes all of them true and useless. One part of M4 matters in
+  particular for dead ends and counterexamples: **every transition
+  conjunct refers to the next state**, and a conjunct that only mentions
+  the current state is an in-state constraint. A current-state conjunct
+  among the transition constraints holds only in states with a successor,
+  so it creates dead ends that the design does not have, and the relaxed
+  unwinding of `compute_counterexample` finds violations in them
+  (`unwindSat_moveToTrans_genuine`, `Misplaced.in_state_matters`). Before
+  #2575, `trans_to_netlist` put the additional definitions of a net, e.g.
+  a second driver, among the transition constraints; it now puts them
+  among the in-state constraints, and the transition constraints are the
+  next-state functions and additional definitions of latches, and the
+  constraints with `next` (`convert_constraints`).
 * **M5 — Property normalisation is faithful.** See the second row.
 * **M6 — Trace printing.** See the third row. The *content* of the trace
   is covered by M9 and M10.
@@ -147,7 +178,8 @@ refinement. If the C++ changes, the model does not follow automatically.
   `Impl/Counterexample.lean`). Used only for the counterexample. The inputs
   equivalence `inputEq` is an equivalence relation; `trans s s'` does not
   depend on the inputs of `s'` (the transition conjuncts are `next_l == f_l(s)`
-  for the latches `l`, and AIG literals over the current state); the
+  for the latches `l`, and constraints that refer to the next state, see
+  M4); the
   initial-state conjuncts do not read the inputs. The last one is the caveat
   that already applies to `check_AGp` (see below). Also, the literal that
   `instantiate_convert` yields for `p` in `compute_counterexample` denotes the
@@ -268,12 +300,13 @@ verdict and computes nothing else.
   `cex_of_unwinding_sound`). Unlike the fixed point, the trace is over the
   design with its own inputs, not over `netlistR` with its input quantification
   (M7), so M7 does not enter into the trace.
-* If, in addition, every state that violates `p` and satisfies the constraints
-  has a successor for the transition constraints of the netlist (`hbad`),
-  `compute_counterexample` returns a trace (`computeCex_trace_of_refuted`,
-  `check_AGp_counterexample`).
+* `compute_counterexample` returns a trace (`computeCex_trace_of_refuted`,
+  `check_AGp_counterexample`). The last state need not have a successor for
+  the transition constraints of the netlist: since #2575 the unwinding does
+  not assert them in the last timeframe (`transition_counterexample1_sat`,
+  `regression/ebmc/BDD/transition_counterexample1`).
 
-**What it does not guarantee** (findings, each with a reproducer):
+**What it does not guarantee** (a finding, with a reproducer):
 
 1. **A refuted property that is neither a top-level `AG p` nor a conjunction
    of them has no counterexample.** This covers the other CTL properties
@@ -289,17 +322,15 @@ verdict and computes nothing else.
    (`netlist_engineFG_refuted_lasso`, below). This is existence only: it says
    what a counterexample would look like, not that the C++ produces one, and
    it does not.
-2. **`unwind` asserts `netlist.transition` in the last timeframe.** If the
-   state that violates `p` has no successor for the `TRANS` constraints,
-   the unwinding is unsatisfiable, and `compute_counterexample` throws
-   "SAT solver says UNSAT!", which makes the engine report an error although
-   the property is refuted (`transition_counterexample1_unsat`; the KNOWNBUG
-   test `regression/ebmc/BDD/transition_counterexample1`, already present).
-   This is `hbad`.
+
+Before #2575, `unwind` also asserted `netlist.transition` in the last
+timeframe. If the state that violates `p` had no successor for the `TRANS`
+constraints, the unwinding was unsatisfiable, and `compute_counterexample`
+threw "SAT solver says UNSAT!" although the property is refuted
+(`Unwind.fix_matters`).
 
 `compute_counterexample` does not check that the trace satisfies the assumptions
-or the property: it trusts the unwinding. Finding 2 is the case in which the
-unwinding and the BDD constraints differ. The unwinding asserts the
+or the property: it trusts the unwinding. The unwinding asserts the
 `always` assumptions in every timeframe, as the BDD engine's constraints
 include them (`regression/ebmc/BDD/assumption_counterexample1`).
 
@@ -370,10 +401,10 @@ proposition reads an input.  The exceptions are the theorems about
 | `deadEndReachableCode_iff`, `deadEnds_netlist` | `reject_dead_ends` and `dead_ends` compute what they claim |
 | `agpLoop_refuted_sound` | if the `check_AGp` loop exits at `iteration == k`, a witness reaches the target within `k-1` steps |
 | `agpLoop_refuted_min`, `agpLoop_refuted_path` | …and in no fewer: there is a path of `netlistR` of exactly `k-1` steps from an initial state to the target, so `compute_counterexample(property, iteration)` asks for exactly the right number of timeframes |
-| `unwinds_of_netlistR_path`, `unwinding_sat_of_refuted` | a path of `netlistR` gives a model of the SAT unwinding with `k` timeframes (the unwinding picks the input values that the transition needs), if the violating state has a `TRANS` successor |
+| `unwinds_of_netlistR_path`, `unwinding_sat_of_refuted` | a path of `netlistR` gives a model of the SAT unwinding with `k` timeframes (the unwinding picks the input values that the transition needs); the violating state needs no `TRANS` successor |
 | `cex_of_unwinding_sound`, `computeCex_sound` | every model of the unwinding in which `p` fails is a counterexample (`IsCexAG`) of exactly `k-1` steps on the design: from an initial state, constraints in every state, `trans` between consecutive states, last state violates `p` (M9, M10) |
-| `computeCex_trace_of_refuted`, `check_AGp_counterexample` | `check_AGp` followed by `compute_counterexample` returns a trace, which is such a counterexample, if no violating state is a `TRANS` dead end (`hbad`) |
-| `transition_counterexample1_unsat` | `hbad` cannot be dropped: the unwinding can be unsatisfiable for a refuted property |
+| `computeCex_trace_of_refuted`, `check_AGp_counterexample` | `check_AGp` followed by `compute_counterexample` returns a trace, which is such a counterexample |
+| `transition_counterexample1_sat` | the unwinding is satisfiable when the last state of the counterexample is a `TRANS` dead end |
 | `BddEX.EX_eq_pre`, `BddEX.EXmonolithic_eq_pre` | the `EX` and `EX_monolithic` of `bdd_model_checker.cpp`, modelled over BDD variables — in-state constraints conjoined on both sides, `current_to_next`, next-state variables and current-state *input* variables quantified — compute exactly the pre-image of `netlistR`, given M8 |
 | `EXcode_eq_pre` | the same, for the reading of `EX` as a set of states (`EXcode`); `BddEX.EXmonolithic_eq_EXcode` connects the two readings |
 | `netlistR_iff_designR`, `designR_ne_netlistR` | how the relation the engine checks differs from the intended one (M7) |
@@ -399,6 +430,11 @@ proposition reads an input.  The exceptions are the theorems about
 | `FGcode_eq_FGsym` | for `p` that does not read an input, `FGp` is the old `FGsym (netlistR N)`, so `engineFG` and the theorems above about it model `check_FGp_conjunction` when no `F G p` operand reads an input; no assumption |
 | `netlist_engineFGnet_proved_iff`, `netlist_engineFGnet_refuted_iff` | the whole engine on an `F G p` conjunction of a netlist, with `FGp` as the C++ computes it (`engineFGnet`): unless it fails, `proved` iff every constrained initial state satisfies every conjunct, the `F G p` conjuncts over `designR` and the CTL conjuncts over `netlistR` (`HoldsFGdesign`; M11, `IClosed`) |
 | `Deadends.engine_rejects_EF_true` | on a system with a reachable dead end, the engine fails on `EF true`, which it would otherwise prove although `sat` says it does not hold |
+| `unwindSat_false_sound` | if `unwind`'s SAT instance for `compute_counterexample` is satisfiable with the transition constraints relaxed at the last timeframe, a genuine counterexample exists |
+| `unwindSat_true_imp_false`, `unwindSat_iff_of_leftTotal` | the relaxation only weakens the instance, and makes no difference at all when the transition relation is left-total |
+| `Unwind.fix_matters` | on the netlist of `regression/ebmc/BDD/transition_counterexample1.smv`, a counterexample exists, the relaxed instance finds it, and the instance before this change could not, solely because of the deadend at the end of the path |
+| `unwindSat_moveToTrans_genuine`, `unwindSat_moveToTrans_true_last` | if an in-state constraint `c` of the design is among the transition constraints of the netlist, a model of the relaxed instance is a counterexample of the design when its last state satisfies `c`, and only then; the instance with `lastTransition` enforces `c` in the last state (M4) |
+| `Misplaced.in_state_matters`, `Misplaced.old_unsat` | on a net with two drivers (`regression/verilog/primitive_gates/nand4.sv`, one bit), the design has no counterexample, the relaxed instance finds one when the second driver is a transition constraint, and none when it is an in-state constraint; with `lastTransition`, the instance has no model ("SAT solver says UNSAT!") |
 
 ## Module map
 
@@ -424,6 +460,7 @@ proposition reads an input.  The exceptions are the theorems about
 | `Impl/Liveness.lean` | `EX(f, on_transition)` (`EXonCode`) and `depends_on_inputs` as sets of states; `EG_fair` with its two modes (`EGfairCode`, `tauEGfairTrans`); `FGp` (`FGcode`); `check_FGp_conjunction` on a netlist (`engineFGnet`) |
 | `Impl/EarlyQuantification.lean` | `conjoin_and_quantify` |
 | `Impl/Counterexample.lean` | `compute_counterexample`: the CNF of `unwind` as `Unwinds`, the clause as `FailsIn`, the result `computeCex`; the assumption `UnwindingFaithful` |
+| `Impl/Unwind.lean` | `unwind` (`src/trans-netlist/unwind_netlist.cpp`) as used by `compute_counterexample`: `unwindSat`, with the `lastTransition` option modelling `add_transition_constraints_at_last_timeframe` |
 | `Proof/TransitionSystem.lean` | path constructions, reachability lemmas |
 | `Proof/Fixedpoint.lean` | `lfpFrom`/`gfpFrom`/`gfpPost` compute least/greatest fixed points; `gfpPost_inv`, an invariant of the loop |
 | `Proof/CTL.lean` | the duals of the path quantifiers |
@@ -435,7 +472,8 @@ proposition reads an input.  The exceptions are the theorems about
 | `Proof/EX.lean` | the model of `EX` over BDD variables computes `EXcode`; that of `EX` with `on_transition` the input projection of the pre-image of `designR` restricted to the transitions that satisfy the conditions |
 | `Proof/Liveness.lean` | `EG_fair` with fairness conditions on inputs, `FGp` and `check_FGp_conjunction` over `designR`; M11 and `IClosed` for the netlist of a transition relation |
 | `Proof/EarlyQuantification.lean` | correctness of `conjoin_and_quantify` |
-| `Proof/Counterexample.lean` | the loop of `check_AGp` finds the shortest path; the unwinding is satisfiable and every model is a counterexample; where that stops |
+| `Proof/Counterexample.lean` | the loop of `check_AGp` finds the shortest path; the unwinding is satisfiable and every model is a counterexample; the dead-end example `transition_counterexample1` |
 | `Proof/Lasso.lean` | finite pigeonhole; a lasso is an infinite path with `!p` infinitely often; a refuted `A F G p` has a lasso; the engine refuting `F G p` gives a lasso |
 | `Proof/Deadends.lean` | why the dead-end check is needed, and what maximal-path semantics would say |
+| `Proof/Unwind.lean` | soundness of `unwindSat`; the `lastTransition` option only weakens it, and makes no difference under left-totality; the worked example behind `regression/ebmc/BDD/transition_counterexample1.desc`; what a current-state constraint among the transition constraints does (M4) |
 | `Axioms.lean` | not part of the library: prints the axiom dependencies of the theorems above, for CI |

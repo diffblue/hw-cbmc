@@ -17,7 +17,9 @@ The function
     satcheckt solver{message.get_message_handler()};
     const auto bmc_map = bmc_mapt{netlist, number_of_timeframes, solver};
 
-    ::unwind(netlist, bmc_map, message, solver);
+    unwind_optionst unwind_options;
+    unwind_options.add_transition_constraints_at_last_timeframe = false;
+    ::unwind(netlist, bmc_map, message, solver, unwind_options);
 
     for(std::size_t t = 0; t < number_of_timeframes; t++)
       for(auto l : assumption_literals)
@@ -81,17 +83,22 @@ latches and the inputs.
       for(auto l : assumption_literals)
         solver.l_set_to_true(bmc_map.translate(t, l));
 
-* `netlist.transition` is asserted in *every* timeframe, the last one
-  included:
+* `netlist.transition` is asserted in every timeframe but the last one,
+  as `compute_counterexample` sets
+  `add_transition_constraints_at_last_timeframe` to `false`:
 
-      for(const auto & c : netlist.transition)
-        solver.l_set_to(bmc_map.translate(t, c), true);
+      if(
+        options.add_transition_constraints &&
+        (!last || options.add_transition_constraints_at_last_timeframe))
+      {
+        for(const auto &c : netlist.transition)
+          solver.l_set_to(bmc_map.translate(t, c), true);
+      }
 
   Its literals and the `next` literals of the latches are AIG nodes over the
-  valuation of timeframe `t` alone. So the last timeframe needs a successor
-  for the `trans` of the netlist (`∃ s', N.trans (σ t) s'`) although there is
-  no timeframe `t + 1`.  This is the KNOWNBUG test
-  `regression/ebmc/BDD/transition_counterexample1`.
+  valuation of timeframe `t` alone, so asserting them in the last timeframe
+  would require a successor for the `trans` of the netlist although there
+  is no timeframe `t + 1` (`regression/ebmc/BDD/transition_counterexample1`).
 
 * The latches of timeframe `t + 1` are those that `next` yields in timeframe
   `t`; the inputs of timeframe `t + 1` are free:
@@ -105,7 +112,7 @@ def Unwinds (N : NetlistSystem S) (initial constraints : List (StateSet S))
     (k : Nat) (σ : Nat → S) : Prop :=
   StateSet.allOf initial (σ 0) ∧
   (∀ t, t < k → StateSet.allOf constraints (σ t)) ∧
-  (∀ t, t < k → ∃ s', N.trans (σ t) s' ∧ (t + 1 < k → N.inputEq s' (σ (t + 1))))
+  (∀ t, t + 1 < k → ∃ s', N.trans (σ t) s' ∧ N.inputEq s' (σ (t + 1)))
 
 /-- Assumption M9: how the SAT unwinding and the BDD relation read the same
 netlist.  Each field follows from the shape of what `build_BDDs` and `unwind`
