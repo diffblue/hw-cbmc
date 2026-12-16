@@ -248,10 +248,10 @@ widest_union_component(const union_typet &union_type)
   return *std::max_element(
     components.begin(),
     components.end(),
-    [](const struct_union_typet::componentt &a,
-       const struct_union_typet::componentt &b) {
-      return verilog_bits(a.type()) < verilog_bits(b.type());
-    });
+    [](
+      const struct_union_typet::componentt &a,
+      const struct_union_typet::componentt &b)
+    { return verilog_bits(a.type()) < verilog_bits(b.type()); });
 }
 
 exprt from_bitvector(
