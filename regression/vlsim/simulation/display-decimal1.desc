@@ -1,0 +1,12 @@
+CORE
+display-decimal1.sv
+
+^x =          42$
+^:  10: :  -3: :1:$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Per 1800-2023 21.2.1.2, the decimal format is sized automatically to the
+number of characters needed for the largest possible value of the
+expression; leading zeros are replaced by spaces.

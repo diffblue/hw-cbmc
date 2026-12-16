@@ -10,12 +10,54 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/arith_tools.h>
 #include <util/exit_codes.h>
+#include <util/expr_iterator.h>
 #include <util/std_expr.h>
 
 #include <verilog/verilog_expr.h>
+#include <verilog/verilog_typecheck_expr.h>
 
 #include <iostream>
 #include <thread>
+
+/// Formats \p value in decimal.  Per 1800-2023 21.2.1.2, the result is
+/// padded with leading spaces to the number of characters needed for the
+/// largest possible value of \p type, including the sign of signed types.
+static std::string format_decimal(mp_integer value, const typet &type)
+{
+  std::size_t width = 0;
+  if(type.id() == ID_bool)
+    width = 1;
+  else if(can_cast_type<bitvector_typet>(type))
+    width = to_bitvector_type(type).get_width();
+
+  // the width is not known for other types
+  if(width == 0)
+    return integer2string(value);
+
+  const bool is_signed =
+    type.id() == ID_signedbv || type.id() == ID_verilog_signedbv;
+  const mp_integer modulus = power(2, mp_integer{width});
+
+  value %= modulus;
+  if(value < 0)
+    value += modulus;
+
+  std::size_t field_width;
+  if(is_signed)
+  {
+    if(value >= modulus / 2)
+      value -= modulus;
+    field_width = integer2string(modulus / 2).size() + 1;
+  }
+  else
+    field_width = integer2string(modulus - 1).size();
+
+  std::string digits = integer2string(value);
+  if(digits.size() < field_width)
+    digits.insert(0, field_width - digits.size(), ' ');
+
+  return digits;
+}
 
 /*******************************************************************\
 
@@ -566,6 +608,65 @@ void vl_simulatort::run_statement(const verilog_statementt &statement)
   // silently ignore statements we don't handle
 }
 
+/// The self-determined type of an argument of a display task, or nil when
+/// it is not known.  The arguments of system tasks are not type checked,
+/// and hence, the variables are resolved here, and the type checker is run
+/// on a copy of the argument.
+static typet argument_type(
+  exprt expr,
+  const symbol_tablet &symbol_table,
+  const vl_simulator_statet &sim_state)
+{
+  if(expr.type().id() == ID_bool || can_cast_type<bitvector_typet>(expr.type()))
+  {
+    return expr.type();
+  }
+
+  for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
+  {
+    if(
+      it->id() == ID_function_call &&
+      it->operands()[0].id() == ID_verilog_identifier)
+    {
+      // A call of a user-defined function has its return type.  The scope
+      // of an unresolved call is that of the function itself, i.e., 'm.f.'.
+      std::string scope =
+        id2string(to_verilog_identifier_expr(it->operands()[0]).scope());
+      if(!scope.empty() && scope.back() == '.')
+        scope.pop_back();
+      const irep_idt key{"Verilog::$root." + scope};
+      const symbolt *symbol = symbol_table.lookup(key);
+      if(symbol != nullptr && symbol->type.id() == ID_code)
+      {
+        it.mutate() =
+          symbol_exprt{key, to_code_type(symbol->type).return_type()};
+      }
+    }
+    else if(it->id() == ID_verilog_identifier)
+    {
+      const irep_idt key = sim_state.lookup_key(*it);
+      const symbolt *symbol = symbol_table.lookup(key);
+      if(symbol != nullptr && symbol->type.id() != ID_code)
+        it.mutate() = symbol_exprt{key, symbol->type};
+    }
+  }
+
+  null_message_handlert null_message_handler;
+  const namespacet ns{symbol_table};
+  if(verilog_typecheck(
+       expr,
+       irep_idt{},
+       irep_idt{},
+       verilog_standardt::SV2017,
+       null_message_handler,
+       ns))
+  {
+    return typet{ID_nil};
+  }
+
+  return expr.type();
+}
+
 /*******************************************************************\
 
 Function: vl_simulatort::run_system_task
@@ -738,7 +839,12 @@ std::string vl_simulatort::format_display(
       else if(spec == 'd' || spec == 'D')
       {
         if(arg_index < args.size())
-          result += integer2string(sim_state.eval_expr(args[arg_index++]));
+        {
+          const auto &arg = args[arg_index++];
+          result += format_decimal(
+            sim_state.eval_expr(arg),
+            argument_type(arg, symbol_table, sim_state));
+        }
       }
       else if(spec == 'b' || spec == 'B')
       {
