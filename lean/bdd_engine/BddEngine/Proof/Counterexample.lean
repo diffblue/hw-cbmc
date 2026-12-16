@@ -13,10 +13,9 @@ assumptions in every timeframe, which are the constraints of the BDD engine
 (`regression/ebmc/BDD/assumption_counterexample1`).
 
 The unwinding is satisfiable, so `compute_counterexample` does not throw
-"SAT solver says UNSAT!", provided that every state that violates `p` and
-satisfies the constraints has a successor for the transition constraints of
-the netlist (`hbad`). Without it the engine may abort
-(`transition_counterexample1_unsat`, and the KNOWNBUG test
+"SAT solver says UNSAT!": it does not assert the transition constraints in
+the last timeframe, so the last state need not have a successor
+(`transition_counterexample1_sat`, and the test
 `regression/ebmc/BDD/transition_counterexample1`).
 -/
 
@@ -137,19 +136,18 @@ theorem trans_of_unwinds (hF : UnwindingFaithful N initial) {k : Nat}
     {σ : Nat → S} (h : Unwinds N initial netC k σ) :
     ∀ i, i + 1 < k → N.trans (σ i) (σ (i + 1)) := by
   intro i hi
-  obtain ⟨s', ht, heq⟩ := h.2.2 i (by omega)
-  exact hF.trans_free _ _ _ ht (heq hi)
+  obtain ⟨s', ht, heq⟩ := h.2.2 i hi
+  exact hF.trans_free _ _ _ ht heq
 
 /-- **A path of `netlistR` gives a model of the unwinding.**  The path of the
 engine lets each state take the transitions of an input variant of itself
 (`netlistR`); the unwinding uses that variant as the state, so the inputs it
-chooses are those the transition needs.  Only the last state needs more: the
-unwinding asserts `transition` there too (`hlast_t`). -/
+chooses are those the transition needs.  The last state needs no successor:
+the unwinding does not assert `transition` there. -/
 theorem unwinds_of_netlistR_path (hF : UnwindingFaithful N initial)
     (hC : ∀ s, N.constraint s → StateSet.allOf netC s)
     (m : Nat) (σ : Nat → S) (hpath : IsFinitePath (netlistR N) m σ)
-    (hinit : StateSet.allOf initial (σ 0)) (hlast_c : StateSet.allOf netC (σ m))
-    (hlast_t : ∃ s', N.trans (σ m) s') :
+    (hinit : StateSet.allOf initial (σ 0)) (hlast_c : StateSet.allOf netC (σ m)) :
     ∃ σ' : Nat → S, Unwinds N initial netC (m + 1) σ' ∧ σ' m = σ m := by
   have hch : ∀ i, ∃ s₀, i < m →
       (N.inputEq (σ i) s₀ ∧ N.constraint s₀ ∧ N.trans s₀ (σ (i + 1)) ∧
@@ -182,24 +180,16 @@ theorem unwinds_of_netlistR_path (hF : UnwindingFaithful N initial)
       rw [e, hm]
       exact hlast_c
   · intro t ht
-    by_cases h : t < m
-    · refine ⟨σ (t + 1), ?_, ?_⟩
-      · rw [hlt t h]
-        exact (hv t h).2.2.1
-      · intro _
-        by_cases h2 : t + 1 < m
-        · rw [hlt _ h2]
-          exact (hv (t + 1) h2).1
-        · have e : t + 1 = m := by omega
-          rw [e, hm]
-          exact hF.equiv.refl _
-    · have e : t = m := by omega
-      obtain ⟨s', hs'⟩ := hlast_t
-      refine ⟨s', ?_, ?_⟩
-      · rw [e, hm]
-        exact hs'
-      · intro h3
-        omega
+    have h : t < m := by omega
+    refine ⟨σ (t + 1), ?_, ?_⟩
+    · rw [hlt t h]
+      exact (hv t h).2.2.1
+    · by_cases h2 : t + 1 < m
+      · rw [hlt _ h2]
+        exact (hv (t + 1) h2).1
+      · have e : t + 1 = m := by omega
+        rw [e, hm]
+        exact hF.equiv.refl _
 
 end Unwinding
 
@@ -248,16 +238,13 @@ theorem cex_of_unwinding_sound (hF : UnwindingFaithful N initial)
   exact hnp
 
 /-- **The unwinding is satisfiable** when the loop of `check_AGp` refutes at
-`iteration == k`, if every constrained state that violates `p` has a
-successor for `trans` (`hbad`). -/
+`iteration == k`. -/
 theorem unwinding_sat_of_refuted (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
     (k : Nat)
     (hloop : agpLoop (netlistR N) (StateSet.allOf initial) 0
       (StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))) =
-        AGpResult.refutedAt k)
-    (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
-      ∃ s', N.trans s s') :
+        AGpResult.refutedAt k) :
     ∃ σ, Unwinds N initial (netC ++ assumptions) k σ ∧
       FailsIn (sat (netlistR N) L p) k σ := by
   obtain ⟨hk, σ, hinit, hpath, hT⟩ := agpLoop_refuted_path (netlistR N)
@@ -265,7 +252,7 @@ theorem unwinding_sat_of_refuted (hF : UnwindingFaithful N initial)
   have hTc : StateSet.allOf (netC ++ assumptions) (σ (k - 1)) :=
     fun q hq => hT q (List.mem_cons.2 (Or.inr hq))
   obtain ⟨σ', hU, hm⟩ := unwinds_of_netlistR_path N initial (netC ++ assumptions) hF
-    (fun s h => (hcons s).1 h) (k - 1) σ hpath hinit hTc (hbad _ hT)
+    (fun s h => (hcons s).1 h) (k - 1) σ hpath hinit hTc
   have hk' : k - 1 + 1 = k := by omega
   rw [hk'] at hU
   refine ⟨σ', hU, k - 1, by omega, ?_⟩
@@ -307,52 +294,48 @@ theorem computeCex_sound (hF : UnwindingFaithful N initial)
   exact cex_of_unwinding_sound N L initial netC assumptions p hF hcons k hloop σ hU hFail
 
 /-- **Completeness: `compute_counterexample` finds a trace.**  When the loop
-refutes at `iteration == k` and `hbad` holds, `compute_counterexample` does not
+refutes at `iteration == k`, `compute_counterexample` does not
 throw: it returns a model of the unwinding. -/
 theorem computeCex_trace_of_refuted (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
     (k : Nat)
     (hloop : agpLoop (netlistR N) (StateSet.allOf initial) 0
       (StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))) =
-        AGpResult.refutedAt k)
-    (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
-      ∃ s', N.trans s s') :
+        AGpResult.refutedAt k) :
     ∃ σ, computeCex N initial (netC ++ assumptions) (sat (netlistR N) L p) k =
       CexResult.trace σ := by
-  have hex := unwinding_sat_of_refuted N L initial netC assumptions p hF hcons k hloop hbad
+  have hex := unwinding_sat_of_refuted N L initial netC assumptions p hF hcons k hloop
   refine ⟨Classical.choose hex, ?_⟩
   simp [computeCex, hex]
 
 /-- **`check_AGp` and `compute_counterexample` together.**  If `check_AGp`
 refutes the property at `iteration == k`, then `compute_counterexample` returns
 a trace, and every trace it can return is a counterexample of `k - 1` steps,
-on the design, from an initial state: no more than `hbad` (no violating state
-is a dead end of the transition constraints) is needed beyond M9 and M10. -/
+on the design, from an initial state: nothing is needed beyond M9 and M10. -/
 theorem check_AGp_counterexample (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
     (hp : temporalFree p = true) (k : Nat)
     (hloop : checkAGp (netlistR N) L initial (netC ++ assumptions) p =
-      AGpResult.refutedAt k)
-    (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
-      ∃ s', N.trans s s') :
+      AGpResult.refutedAt k) :
     ∃ σ, computeCex N initial (netC ++ assumptions) (sat (netlistR N) L p) k =
         CexResult.trace σ ∧
       IsCexAG N N.constraint (StateSet.allOf initial) (sat (netlistR N) L p)
         (k - 1) σ := by
   rw [checkAGp_eq (netlistR N) L initial (netC ++ assumptions) p hp] at hloop
   obtain ⟨σ, hσ⟩ := computeCex_trace_of_refuted N L initial netC assumptions p hF hcons k
-    hloop hbad
+    hloop
   exact ⟨σ, hσ, computeCex_sound N L initial netC assumptions p hF hcons k hloop σ hσ⟩
 
 end Cex
 
-/-! ### Where the guarantee stops -/
+/-! ### The last state need not have a successor -/
 
 /-- `regression/ebmc/BDD/transition_counterexample1.smv`: `x` is true
 initially, `next(x) := FALSE`, `TRANS x | next(x)`. The path `x = true`,
-`x = false` is a counterexample to `AG x` for `netlistR`, but the unwinding
-is unsatisfiable: it asserts `TRANS` in the last timeframe too, where
-`x = false` has no successor. -/
+`x = false` is a counterexample to `AG x` for `netlistR`; `x = false` has no
+successor.  The unwinding does not assert `TRANS` in the last timeframe, so
+it is satisfiable (`transition_counterexample1_sat`); `Proof.Unwind` shows
+that with `TRANS` asserted there as well it would not be. -/
 def deadEndSystem : NetlistSystem Bool where
   trans := fun s s' => s' = false ∧ (s = true ∨ s' = true)
   constraint := fun _ => True
@@ -369,18 +352,21 @@ theorem transition_counterexample1_path :
   subst this
   exact ⟨true, rfl, trivial, ⟨rfl, Or.inl rfl⟩, trivial⟩
 
-theorem transition_counterexample1_unsat :
-    ¬ ∃ σ : Nat → Bool,
+/-- The last state `x = false` is a dead end, and yet the unwinding with two
+timeframes has a model in which `x` fails. -/
+theorem transition_counterexample1_sat :
+    ∃ σ : Nat → Bool,
       Unwinds deadEndSystem [deadEndSystem.init] [] 2 σ ∧
         FailsIn (fun s => s = true) 2 σ := by
-  rintro ⟨σ, ⟨_, _, ht⟩, _⟩
-  obtain ⟨s0, ⟨hs0, _⟩, heq⟩ := ht 0 (by omega)
-  obtain ⟨s1, ⟨hs1, hor⟩, _⟩ := ht 1 (by omega)
-  have e : s0 = σ 1 := heq (by omega)
-  rcases hor with h | h
-  · rw [← e, hs0] at h
-    exact absurd h (by decide)
-  · rw [hs1] at h
-    exact absurd h (by decide)
+  refine ⟨fun i => decide (i = 0), ⟨?_, ?_, ?_⟩, 1, by omega, by decide⟩
+  · intro q hq
+    rcases List.mem_singleton.1 hq with rfl
+    rfl
+  · intro t _ q hq
+    exact absurd hq (List.not_mem_nil)
+  · intro t ht
+    have : t = 0 := by omega
+    subst this
+    exact ⟨false, ⟨rfl, Or.inl rfl⟩, rfl⟩
 
 end BddEngine
