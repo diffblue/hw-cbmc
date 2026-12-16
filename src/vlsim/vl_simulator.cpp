@@ -765,12 +765,57 @@ std::string vl_simulatort::format_display(
           if(arg.type().id() == ID_string)
             result += id2string(to_constant_expr(arg).get_value());
           else
-            result += integer2string(sim_state.eval_expr(arg));
+          {
+            // 8-bit ASCII codes, without leading zeros (1800-2023 21.2.1.7)
+            mp_integer value = sim_state.eval_expr(arg);
+            std::string characters;
+            while(value > 0)
+            {
+              characters.insert(
+                characters.begin(),
+                static_cast<char>(numeric_cast_v<int>(value % 256)));
+              value /= 256;
+            }
+            result += characters;
+          }
+        }
+      }
+      else if(spec == 'c' || spec == 'C')
+      {
+        // the ASCII character given by the least significant 8 bits
+        if(arg_index < args.size())
+        {
+          mp_integer value = sim_state.eval_expr(args[arg_index++]) % 256;
+          if(value < 0)
+            value += 256;
+          result += static_cast<char>(numeric_cast_v<int>(value));
         }
       }
       else if(spec == 't' || spec == 'T')
       {
-        result += integer2string(sim_state.current_time);
+        // The system functions are not evaluated; $time, $stime and
+        // $realtime give the current simulation time.
+        mp_integer time = sim_state.current_time;
+        if(arg_index < args.size())
+        {
+          const auto &arg = args[arg_index++];
+          irep_idt name;
+          if(arg.id() == ID_function_call)
+          {
+            const auto &function = to_verilog_function_call(arg).function();
+            if(function.id() == ID_verilog_identifier)
+              name = to_verilog_identifier_expr(function).base_name();
+          }
+          if(name != "$time" && name != "$stime" && name != "$realtime")
+            time = sim_state.eval_expr(arg);
+        }
+
+        // The default time format has a minimum field width of 20
+        // characters (1800-2023 20.4.3).
+        std::string digits = integer2string(time);
+        if(digits.size() < 20)
+          digits.insert(0, 20 - digits.size(), ' ');
+        result += digits;
       }
       else if(spec == 'm' || spec == 'M')
       {
