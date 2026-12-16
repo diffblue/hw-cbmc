@@ -152,6 +152,10 @@ int ebmc_parse_optionst::doit()
   else
     ui_message_handler.set_verbosity(messaget::M_STATUS); // default
 
+  // -E is a synonym for --preprocess, as with C compilers.
+  if(cmdline.isset('E'))
+    cmdline.set("preprocess");
+
   // Process Verilog-style +plusarg+ arguments.
   plus_arg("define");
   plus_arg("incdir");
@@ -585,7 +589,7 @@ void ebmc_parse_optionst::help()
     " {y--initial-zero}              \t initialize variables with zero\n"
     "\n"
     "Debugging options:\n"
-    " {y--preprocess}                \t output the preprocessed source file\n"
+    " {y--preprocess}, {y-E}         \t output the preprocessed source file\n"
     " {y--show-parse}                \t show parse trees\n"
     " {y--show-modules}              \t show a list of the modules\n"
     " {y--show-module-hierarchy}     \t show the hierarchy of module instantiations\n"
