@@ -16,7 +16,15 @@ Audited against commit `2819302c4` (#2624 adds the dead-end check; #2637
 adds the `F G p` path: `FGp`, `FGp_conjunction`, `check_FGp_conjunction`,
 `check_states` and `EG_fair`). Since then the C++ has changed only by
 comments that name, for each modelled function, its Lean model and the
-theorems about it.
+theorems about it, except for #2575, which also narrows the gap in **M6**
+below: `Impl/Unwind.lean` models `unwind`
+(`src/trans-netlist/unwind_netlist.cpp`) as used by
+`compute_counterexample`, and `Proof/Unwind.lean` shows that relaxing the
+transition constraints at the last timeframe only weakens the SAT instance
+(`unwindSat_true_imp_false`), that a satisfiable relaxed instance is a sound
+counterexample (`unwindSat_false_sound`), and, on the netlist of the
+regression test the PR adds, that the relaxation is exactly what is needed
+(`Unwind.fix_matters`).
 Lean 4.36.0, **no external dependencies** (Lean core only, so it builds
 offline; Mathlib is deliberately not used).
 
@@ -60,7 +68,7 @@ refinement. If the C++ changes, the model does not follow automatically.
 |---|---|
 | `make_netlist`, `build_BDDs`, `aig2bdd`, `instantiate_convert` | The model starts from the transition conjuncts, in-state constraint conjuncts, initial conjuncts and a labelling of the atomic propositions. Whether those faithfully represent the Verilog/SMV design is a separate question. |
 | `property_supported`, `LTL_to_CTL`, `SVA_to_LTL`, `LTL_with_FG` | The proof starts from a CTL formula, or from the list of conjuncts of an `F G p` property (`FGItem`). A property that is mistranslated into either before it reaches the engine is outside the statement. In particular `G F G p`, which `LTL_with_FG` replaces by `F G p`, is not modelled as such. |
-| `compute_counterexample` (SAT-based netlist unwinding) | The proof shows a counterexample of the requested length *exists*; it does not show that the SAT unwinding finds it. |
+| `compute_counterexample` (SAT-based netlist unwinding) | `Proof/Unwind.lean` shows that the SAT instance, if satisfiable, is a sound counterexample (`unwindSat_false_sound`), and that relaxing the transition constraints at the last timeframe only weakens it (`unwindSat_true_imp_false`). It does not show the converse, that a counterexample of the requested length makes the instance satisfiable, i.e. that the SAT unwinding is *complete* — nor does it model the bit-level encoding (`netlist.transition`/`netlist.constraints` as BDD-engine-style conjunct lists, `bmc_mapt`, the literal translation) that `unwind_netlist.cpp` actually performs. |
 | unsupported properties and assumptions, `--show-bdds`, the `INCONCLUSIVE` downgrade of refuted properties under unsupported assumptions, liveness-to-safety | Control flow around the proved core. |
 
 ## Assumptions
@@ -77,7 +85,10 @@ refinement. If the C++ changes, the model does not follow automatically.
 * **M4 — The netlist and the atomic-proposition BDDs are faithful.** See the
   first row of the table above.
 * **M5 — Property normalisation is faithful.** See the second row.
-* **M6 — Counterexample extraction.** See the third row.
+* **M6 — Counterexample extraction.** See the third row: soundness is
+  proved, completeness is not, and the model is at the level of states and
+  the transition relation `designR` denotes, not of BDD-engine-style
+  conjunct lists or bits.
 * **M7 — Inputs.** A state is a valuation of the latches *and* the inputs.
   `EX` quantifies the current-state input variables away, so in `netlistR`
   (`Impl/Netlist.lean`) the successors of a state are those of *some* choice
@@ -212,6 +223,9 @@ proposition reads an input.
 | `EGfairsym_eq_satEGfair` | `bdd_model_checkert::EG_fair`, the Emerson-Lei fixed point `Z = f & AND_i EX E[f U (Z & fair_i)]`, is the set of states with an infinite path in `f` on which every `fair_i` holds infinitely often; no assumption on the transition relation |
 | `FGsym_eq_satAFG` | `bdd_enginet::FGp` computes the states all of whose infinite paths satisfy `F G p`: the complement of `EG_fair(true, {!p})` |
 | `Deadends.engine_rejects_EF_true` | on a system with a reachable dead end, the engine fails on `EF true`, which it would otherwise prove although `sat` says it does not hold |
+| `unwindSat_false_sound` | if `unwind`'s SAT instance for `compute_counterexample` is satisfiable with the transition constraints relaxed at the last timeframe, a genuine counterexample exists |
+| `unwindSat_true_imp_false`, `unwindSat_iff_of_leftTotal` | the relaxation only weakens the instance, and makes no difference at all when the transition relation is left-total |
+| `Unwind.fix_matters` | on the netlist of `regression/ebmc/BDD/transition_counterexample1.smv`, a counterexample exists, the relaxed instance finds it, and the instance before this change could not, solely because of the deadend at the end of the path |
 
 ## Module map
 
@@ -232,6 +246,7 @@ proposition reads an input.
 | `Impl/Netlist.lean` | `netlistR`; the C++ `EX` and the `valid` set of `dead_ends`, as sets of states |
 | `Impl/EX.lean` | `current_to_next`, `project_next`, `project_inputs`, `EX_monolithic` and `EX`, over BDD variables; the netlist that a `bdd_transition_relationt` denotes |
 | `Impl/EarlyQuantification.lean` | `conjoin_and_quantify` |
+| `Impl/Unwind.lean` | `unwind` (`src/trans-netlist/unwind_netlist.cpp`) as used by `compute_counterexample`: `unwindSat`, with the `lastTransition` option modelling `add_transition_constraints_at_last_timeframe` |
 | `Proof/TransitionSystem.lean` | path constructions, reachability lemmas |
 | `Proof/Fixedpoint.lean` | `lfpFrom`/`gfpFrom`/`gfpPost` compute least/greatest fixed points |
 | `Proof/CTL.lean` | the duals of the path quantifiers |
@@ -243,4 +258,5 @@ proposition reads an input.
 | `Proof/EX.lean` | the model of `EX` over BDD variables computes `EXcode` |
 | `Proof/EarlyQuantification.lean` | correctness of `conjoin_and_quantify` |
 | `Proof/Deadends.lean` | why the dead-end check is needed, and what maximal-path semantics would say |
+| `Proof/Unwind.lean` | soundness of `unwindSat`; the `lastTransition` option only weakens it, and makes no difference under left-totality; the worked example behind `regression/ebmc/BDD/transition_counterexample1.desc` |
 | `Axioms.lean` | not part of the library: prints the axiom dependencies of the theorems above, for CI |

@@ -81,3 +81,8 @@ import BddEngine
 #print axioms BddEngine.Deadends.engine_rejects_EF_true
 #print axioms BddEngine.Deadends.engine_disagrees_with_maximal_paths
 #print axioms BddEngine.Deadends.AFmax_eq_satAF
+-- compute_counterexample / unwind
+#print axioms BddEngine.unwindSat_true_imp_false
+#print axioms BddEngine.unwindSat_false_sound
+#print axioms BddEngine.unwindSat_iff_of_leftTotal
+#print axioms BddEngine.Unwind.fix_matters

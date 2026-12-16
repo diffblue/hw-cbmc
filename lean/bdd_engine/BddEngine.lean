@@ -16,6 +16,7 @@ import BddEngine.Impl.Engine
 import BddEngine.Impl.Netlist
 import BddEngine.Impl.EarlyQuantification
 import BddEngine.Impl.EX
+import BddEngine.Impl.Unwind
 -- Proofs: the implementation meets the specification
 import BddEngine.Proof.TransitionSystem
 import BddEngine.Proof.Fixedpoint
@@ -28,3 +29,4 @@ import BddEngine.Proof.Netlist
 import BddEngine.Proof.EarlyQuantification
 import BddEngine.Proof.EX
 import BddEngine.Proof.Deadends
+import BddEngine.Proof.Unwind
