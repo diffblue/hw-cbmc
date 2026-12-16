@@ -464,7 +464,7 @@ Function: bdd_enginet::compute_counterexample
 // Lean theorems:
 //   Proof/Counterexample.lean: computeCex_sound,
 //     computeCex_trace_of_refuted, check_AGp_counterexample,
-//     transition_counterexample1_unsat
+//     transition_counterexample1_sat
 // The unwinding asserts netlist.constraints and the 'always' assumptions
 // in every timeframe, and netlist.transition in every timeframe but the
 // last one.

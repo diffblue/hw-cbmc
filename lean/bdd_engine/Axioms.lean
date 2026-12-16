@@ -63,7 +63,7 @@ import BddEngine
 #print axioms BddEngine.computeCex_sound
 #print axioms BddEngine.computeCex_trace_of_refuted
 #print axioms BddEngine.check_AGp_counterexample
-#print axioms BddEngine.transition_counterexample1_unsat
+#print axioms BddEngine.transition_counterexample1_sat
 -- lasso counterexamples to F G p
 #print axioms BddEngine.exists_repeat
 #print axioms BddEngine.lassoPath_isPath
@@ -129,3 +129,12 @@ import BddEngine
 #print axioms BddEngine.Deadends.engine_rejects_EF_true
 #print axioms BddEngine.Deadends.engine_disagrees_with_maximal_paths
 #print axioms BddEngine.Deadends.AFmax_eq_satAF
+-- compute_counterexample / unwind
+#print axioms BddEngine.unwindSat_true_imp_false
+#print axioms BddEngine.unwindSat_false_sound
+#print axioms BddEngine.unwindSat_iff_of_leftTotal
+#print axioms BddEngine.Unwind.fix_matters
+#print axioms BddEngine.unwindSat_moveToTrans_genuine
+#print axioms BddEngine.unwindSat_moveToTrans_true_last
+#print axioms BddEngine.Misplaced.in_state_matters
+#print axioms BddEngine.Misplaced.old_unsat

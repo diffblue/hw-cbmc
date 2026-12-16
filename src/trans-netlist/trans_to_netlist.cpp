@@ -763,6 +763,8 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
         // An additional constraint. Unless it refers to the next state,
         // it must hold in every state, including one that has no
         // successor, and is hence an invariant constraint.
+        // Lean model, in lean/bdd_engine/BddEngine:
+        //   Proof/Unwind.lean: moveToTrans, Misplaced.in_state_matters
         const auto l = aig_prop.lequal(lhs.l, rhs_value);
         if(
           lhs.var->is_latch() ||
