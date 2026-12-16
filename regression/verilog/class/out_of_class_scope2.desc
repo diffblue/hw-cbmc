@@ -1,0 +1,9 @@
+CORE
+out_of_class_scope2.sv
+--show-symbol-table
+^  Verilog::main::myClass::f\.val$
+^EXIT=0$
+^SIGNAL=0$
+--
+^  Verilog::main\.f
+--

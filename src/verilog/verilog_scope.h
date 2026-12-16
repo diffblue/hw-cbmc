@@ -140,6 +140,9 @@ public:
 
   void enter_unit_scope();
 
+  // find the class scope with given base name, and enter it
+  void enter_class_scope(irep_idt base_name);
+
   // Create the given sub-scope of the current scope, and enter it.
   void push_scope(
     irep_idt _base_name,

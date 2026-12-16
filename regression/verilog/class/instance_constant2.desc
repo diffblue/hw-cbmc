@@ -1,0 +1,9 @@
+CORE
+instance_constant2.sv
+
+^file .* line 5: assignment to const$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+1800-2017 8.19: instance constants are only assigned in the constructor.
