@@ -1,0 +1,11 @@
+CORE
+null_body3.sv
+
+^file .* line 3: cannot synthesize `forever'$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+^.*syntax error
+--
+The null body is parsed; RTL construction does not support forever.

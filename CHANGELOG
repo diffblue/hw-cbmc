@@ -32,6 +32,8 @@
   operator, e.g., i += 2, or a postfix increment or decrement
 * netlist conversion: the elements of an unpacked array that is written
   with a variable index are no longer partly unconstrained
+* Verilog: the body of a for, repeat, while or forever loop may be a null
+  statement
 * Buechi: liveness-only automata no longer get a redundant safety condition
 * Buechi: disable iff, accept_on and reject_on are supported when the operand
   of the abort is built from the property operators

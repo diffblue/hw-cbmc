@@ -116,6 +116,10 @@ void verilog_typecheckt::verilog_interpreter(
     else if(verilog_if.has_else_case())
       verilog_interpreter(verilog_if.else_case());
   }
+  else if(statement.id() == ID_skip)
+  {
+    // null statement
+  }
   else
   {
     throw errort().with_location(statement.source_location())
