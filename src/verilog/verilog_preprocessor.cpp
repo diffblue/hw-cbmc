@@ -289,7 +289,8 @@ void verilog_preprocessort::preprocessor()
           {
             // Create a new context for the define argument.
             // We then continue in that context.
-            context_stack.emplace_back(a_it->second);
+            context_stack.emplace_back(
+              a_it->second.tokens, a_it->second.expanding);
           }
         }
       }
@@ -549,8 +550,9 @@ Function: verilog_preprocessort::parse_define_arguments
 
 \*******************************************************************/
 
-auto verilog_preprocessort::parse_define_arguments(const definet &define)
-  -> std::map<std::string, std::vector<tokent>>
+auto verilog_preprocessort::parse_define_arguments(
+  const std::string &name,
+  const definet &define) -> define_argumentst
 {
   if(!define.has_parameter_list)
     return {};
@@ -564,6 +566,17 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
   // We start with a vector of size 1,
   // which contains one empty vector of argument tokens.
   std::vector<std::vector<tokent>> arguments = {{}};
+
+  // For each actual argument, the macros whose expansion is in progress
+  // where the macro uses in the argument text came from. This includes
+  // the set of the calling context when the argument contains a macro
+  // use that is not part of a forwarded argument of an enclosing macro.
+  struct argument_expandingt
+  {
+    expandingt expanding;
+    bool has_own_macro_use = false;
+  };
+  std::vector<argument_expandingt> arguments_expanding = {{}};
 
   // 1800-2017 22.5.1: an actual argument that contains a comma must be
   // enclosed within parentheses, brackets or braces. Commas and the
@@ -580,6 +593,7 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
     if(token == ',' && nesting == 0)
     {
       arguments.push_back({}); // next argument
+      arguments_expanding.push_back({});
       tokenizer().skip_ws();
     }
     else if(token == ')' && nesting == 0)
@@ -598,11 +612,22 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
       auto a_it = context().define_arguments.find(token.text);
       if(token.is_identifier() && a_it != context().define_arguments.end())
       {
-        for(const auto &t : a_it->second)
+        for(const auto &t : a_it->second.tokens)
           arguments.back().push_back(t);
+        arguments_expanding.back().expanding.insert(
+          a_it->second.expanding.begin(), a_it->second.expanding.end());
       }
       else
+      {
+        // a backtick, or the name of a macro after a backtick
+        if(
+          token == '`' || (token.is_identifier() && !arguments.back().empty() &&
+                           arguments.back().back() == '`'))
+        {
+          arguments_expanding.back().has_own_macro_use = true;
+        }
         arguments.back().push_back(std::move(token));
+      }
     }
   }
 
@@ -646,8 +671,19 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
       << "expected " << define.parameters.size() << " arguments, but got "
       << arguments.size();
 
+  for(auto &argument_expanding : arguments_expanding)
+  {
+    if(argument_expanding.has_own_macro_use)
+      argument_expanding.expanding.insert(
+        context().expanding.begin(), context().expanding.end());
+  }
+
+  // A default value is part of the text of the macro.
+  expandingt default_expanding = context().expanding;
+  default_expanding.insert(name);
+
   // sort into the map
-  std::map<std::string, std::vector<tokent>> result;
+  define_argumentst result;
 
   for(std::size_t i = 0; i < define.parameters.size(); i++)
   {
@@ -657,17 +693,18 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
     if(have_argument && !is_empty(arguments[i]))
     {
       // an actual argument was given
-      result[parameter.name] = std::move(arguments[i]);
+      result[parameter.name] = {
+        std::move(arguments[i]), std::move(arguments_expanding[i].expanding)};
     }
     else if(parameter.default_value.has_value())
     {
       // omitted or empty, but a default value is available
-      result[parameter.name] = *parameter.default_value;
+      result[parameter.name] = {*parameter.default_value, default_expanding};
     }
     else if(have_argument)
     {
       // omitted argument without default: empty substitution
-      result[parameter.name] = std::move(arguments[i]);
+      result[parameter.name] = {std::move(arguments[i]), {}};
     }
     else
     {
@@ -1081,7 +1118,7 @@ void verilog_preprocessort::directive()
     {
       auto a_it = context().define_arguments.find(token.text);
       if(a_it != context().define_arguments.end())
-        return as_string(a_it->second);
+        return as_string(a_it->second.tokens);
       return token.text;
     };
 
@@ -1162,7 +1199,11 @@ void verilog_preprocessort::directive()
       tokenizer().next_token(); // eat the \n
     }
 
+    // An `include produced by a macro expansion is part of the
+    // expansion of that macro.
+    expandingt expanding = context().expanding;
     context_stack.emplace_back(true, in, full_path);
+    context().expanding = std::move(expanding);
     emit_line_directive(1); // 'enter'
     // we now continue in the new context
   }
@@ -1249,12 +1290,21 @@ void verilog_preprocessort::directive()
         << "unknown preprocessor directive \"" << text << "\"";
     }
 
+    // 1800-2023 22.5.1: the text of a macro must not contain a use
+    // of the same macro, directly or indirectly.
+    if(context().expanding.find(text) != context().expanding.end())
+    {
+      throw verilog_preprocessor_errort() << "recursive use of macro " << text;
+    }
+
     // Found it!
     // Parse the arguments, if any.
-    auto arguments = parse_define_arguments(it->second);
+    auto arguments = parse_define_arguments(text, it->second);
 
     // Create a new context. We then continue in that context.
-    context_stack.emplace_back(it->second.tokens);
+    expandingt expanding = context().expanding;
+    expanding.insert(text);
+    context_stack.emplace_back(it->second.tokens, std::move(expanding));
     context().define_arguments = std::move(arguments);
   }
 }

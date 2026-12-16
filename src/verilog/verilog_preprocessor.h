@@ -13,6 +13,7 @@
 #include <list>
 #include <map>
 #include <optional>
+#include <set>
 
 class verilog_preprocessort:public preprocessort
 {
@@ -92,8 +93,24 @@ protected:
   static std::size_t stringified_end(const std::string &);
   static std::vector<tokent> tokenize_stringified(const std::string &);
 
-  using define_argumentst = std::map<std::string, std::vector<tokent>>;
-  define_argumentst parse_define_arguments(const definet &);
+  // The names of the macros whose expansion is in progress. A macro
+  // must not be used in the text of its own expansion (1800-2023 22.5.1),
+  // as this would yield an infinite expansion.
+  using expandingt = std::set<std::string>;
+
+  // An actual argument of a macro use, with the set of macros whose
+  // expansion was in progress where the argument text came from.
+  // An actual argument may contain a use of the same macro, e.g.,
+  // `F(`F(x)), since the argument is not part of the macro's text.
+  struct define_argumentt
+  {
+    std::vector<tokent> tokens;
+    expandingt expanding;
+  };
+
+  using define_argumentst = std::map<std::string, define_argumentt>;
+  define_argumentst
+  parse_define_arguments(const std::string &name, const definet &);
 
   // for ifdef, else, endif
   
@@ -171,6 +188,9 @@ protected:
     // for `define with parameters
     define_argumentst define_arguments;
 
+    // the macros whose expansion is in progress in this context
+    expandingt expanding;
+
     contextt(
       bool _deallocate_in,
       std::istream *_in,
@@ -182,11 +202,12 @@ protected:
     {
     }
 
-    explicit contextt(const std::vector<tokent> &tokens)
+    contextt(const std::vector<tokent> &tokens, expandingt _expanding)
       : deallocate_in(false),
         in(nullptr),
         path(),
-        tokenizer(new vector_token_sourcet(tokens))
+        tokenizer(new vector_token_sourcet(tokens)),
+        expanding(std::move(_expanding))
     {
     }
 
