@@ -156,6 +156,15 @@ protected:
 
   std::optional<exprt> convert_property(const exprt &);
 
+  // Converts the literal for each atomic (non-propositional, non-temporal)
+  // state predicate reachable from a property, into dest.atomic_propositions,
+  // using the same propositional/temporal skeleton that bdd_enginet uses to
+  // find its own atomic propositions -- so that any AIG node this creates
+  // is created while this function still runs inside
+  // convert_trans_to_netlistt::operator(), and is thus picked up, like any
+  // other unclaimed AIG variable, by the nondet pass below.
+  void collect_atomic_propositions(const exprt &);
+
   void allocate_state_variables(netlistt &);
 };
 
@@ -307,6 +316,7 @@ void convert_trans_to_netlistt::operator()(
   {
     auto netlist_expr_opt = convert_property(property_expr);
     dest.properties.emplace(id, netlist_expr_opt);
+    collect_atomic_propositions(property_expr);
   }
 
   // find the nondet nodes
@@ -412,6 +422,67 @@ convert_trans_to_netlistt::convert_property(const exprt &expr)
   {
     // contains temporal operator, but not propositional skeleton
     return {};
+  }
+}
+
+/*******************************************************************\
+
+Function: convert_trans_to_netlistt::collect_atomic_propositions
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Unlike convert_property, which stops decomposing a
+          sub-expression as soon as it has no temporal operator left in
+          it, this recurses all the way down to the atomic (non-
+          propositional, non-temporal) state predicates, matching the
+          granularity that bdd_enginet::get_atomic_propositions needs:
+          it looks up the very same predicates individually, to give
+          each its own BDD.
+
+\*******************************************************************/
+
+void convert_trans_to_netlistt::collect_atomic_propositions(const exprt &expr)
+{
+  if(is_SVA_operator(expr))
+  {
+    // Unlike get_atomic_propositions(), this walks the raw property
+    // expression, which property_supported() has not yet rewritten, and
+    // so may still contain SVA operators. Turn them into LTL first, the
+    // same way property_supported() does, so that the two walks reach
+    // the same atomic leaves.
+    try
+    {
+      collect_atomic_propositions(SVA_to_LTL(expr));
+    }
+    catch(sva_to_ltl_unsupportedt)
+    {
+      // property_supported() will reject the property containing this,
+      // for the same reason, so get_atomic_propositions() never sees it.
+    }
+  }
+  else if(
+    expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_not ||
+    expr.id() == ID_xor || expr.id() == ID_xnor || expr.id() == ID_nand ||
+    expr.id() == ID_nor || expr.id() == ID_implies || expr.id() == ID_if ||
+    expr.id() == ID_cond ||
+    (expr.id() == ID_equal &&
+     to_equal_expr(expr).lhs().type().id() == ID_bool) ||
+    is_temporal_operator(expr))
+  {
+    for(const auto &op : expr.operands())
+      if(op.type().id() == ID_bool)
+        collect_atomic_propositions(op);
+  }
+  else
+  {
+    PRECONDITION(expr.type().id() == ID_bool);
+
+    if(dest.atomic_propositions.find(expr) != dest.atomic_propositions.end())
+      return; // already converted
+
+    dest.atomic_propositions.emplace(expr, solver.convert(expr));
   }
 }
 
