@@ -1,0 +1,16 @@
+KNOWNBUG
+implies2.sv
+
+^\[main\.p0\] .*: PROVED .*$
+^\[main\.p1\] .*: PROVED .*$
+^\[main\.p2\] .*: PROVED .*$
+^\[main\.p3\] .*: PROVED .*$
+^\[main\.p4\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+1800-2017 11.4.7 defines a -> b as !a || b.  Hence, 0 -> x and x -> 1 are
+1, as !0 || x and !x || 1 are.  EBMC gives x for a -> b whenever a or b
+has x or z: p0, p1 and p2 are refuted, and p4 is proved.
