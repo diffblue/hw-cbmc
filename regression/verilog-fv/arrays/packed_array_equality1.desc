@@ -1,0 +1,17 @@
+CORE
+packed_array_equality1.sv
+--bound 0
+^\[main\.p0\] always main\.a == main\.b: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^\[main\.p0\] .*: REFUTED$
+--
+The property holds. The SMT2 output used to give the packed arrays a and
+b the sort (Array (_ BitVec 64) (_ BitVec 1)), although each has only one
+element, constrained only element 0 of b, and translated a == b into
+(= a b), which compares the two arrays at all 2^64 indices, so the SMT
+solvers reported REFUTED. A packed array with two or more dimensions is
+now the vector of its bits, also when it is compared. The test is
+solver-neutral, so that make test-z3 and make test-bitwuzla run it with
+those solvers.
