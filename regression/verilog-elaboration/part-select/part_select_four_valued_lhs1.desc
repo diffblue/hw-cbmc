@@ -1,0 +1,19 @@
+CORE
+part_select_four_valued_lhs1.sv
+--bound 2
+^\[main\.p0\] .*: PROVED up to bound 2$
+^\[main\.p1\] .*: PROVED up to bound 2$
+^\[main\.p2\] .*: PROVED up to bound 2$
+^\[main\.p3\] .*: PROVED up to bound 2$
+^\[main\.p4\] .*: PROVED up to bound 2$
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Invariant check failed
+--
+A part-select of a four-valued variable or net on the left-hand side of an
+assignment is four-valued.  The value that is assigned is converted to a
+two-valued one, as the variables and nets are modelled two-valued; the
+known bits of a value with x and z bits are assigned.

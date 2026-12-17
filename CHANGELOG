@@ -36,6 +36,11 @@
 * Verilog: bit-selects and part-selects of a vector that was assigned earlier
   in the same block, or in a constant function, use the declared range of
   the vector
+* Verilog: part-selects of values with x/z bits, e.g., of a parameter, no
+  longer fail an invariant; the result has the x/z bits of the selected
+  bits, and the bits that are out of range are x
+* Verilog: a value with x/z bits on a two-valued input port no longer
+  leaves the model without states
 * Verilog: defparam in generate blocks, and defparam for instances in
   generate blocks, for elements of instance arrays, and for instances below
   instances; a defparam that does not apply to any parameter is rejected

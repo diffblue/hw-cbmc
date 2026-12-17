@@ -890,6 +890,126 @@ exprt aval_bval(const shift_exprt &expr)
   return if_exprt{distance_has_xz, x, combined};
 }
 
+/// The bits of the aval/bval-encoded vector \p src that have the declared
+/// indices \p index - \p below up to \p index - \p below + width - 1, where
+/// width is the width of the four-valued type \p type of the result, and
+/// \p src_type gives the declared range of the vector. The bits that are
+/// outside of the vector are x, and the result is x if the index has x or
+/// z (1800-2017 11.5.1).
+static exprt aval_bval_part_select(
+  const exprt &src,
+  const verilog_vector_typet &src_type,
+  const exprt &index,
+  const mp_integer &below,
+  const typet &type)
+{
+  PRECONDITION(is_aval_bval(src));
+  PRECONDITION(is_four_valued(type));
+
+  const std::size_t src_width = aval_bval_width(src);
+  const std::size_t width = to_bitvector_type(type).get_width();
+  const auto x = make_x(type);
+
+  // Pad the vector with 'width' x bits on either side. A selection that
+  // has a bit of the vector is then within the padded vector.
+  const bv_typet padding_type{width};
+  const bv_typet padded_type{src_width + 2 * width};
+
+  const concatenation_exprt padded_aval{
+    {padding_type.all_zeros_expr(), aval(src), padding_type.all_zeros_expr()},
+    padded_type};
+
+  const concatenation_exprt padded_bval{
+    {padding_type.all_ones_expr(), bval(src), padding_type.all_ones_expr()},
+    padded_type};
+
+  // The least significant bit of the selection is the bit 'bottom' of the
+  // padded vector. The declared index i is the bit i-offset of a vector
+  // with a decreasing range, and the bit (src_width-1)-(i-offset) of a
+  // vector with an increasing range (1800-2017 7.4.1). Hence,
+  //   bottom = index - base, with base = offset + below - width
+  // for a decreasing range, and
+  //   bottom = base - index, with base = src_width + offset + below
+  // for an increasing range. The selection has a bit of the vector iff
+  // 0 < bottom < src_width + width.
+  const bool increasing = src_type.increasing();
+  const mp_integer base = increasing ? src_width + src_type.offset() + below
+                                     : src_type.offset() + below - width;
+  const mp_integer bottom_limit = src_width + width;
+
+  if(index.is_constant() && !is_aval_bval(index))
+  {
+    const auto index_int = numeric_cast_v<mp_integer>(to_constant_expr(index));
+    const mp_integer bottom = increasing ? base - index_int : index_int - base;
+
+    if(bottom <= 0 || bottom >= bottom_limit)
+      return x;
+
+    const auto bottom_expr = from_integer(bottom, integer_typet{});
+
+    return combine_aval_bval(
+      extractbits_exprt{padded_aval, bottom_expr, padding_type},
+      extractbits_exprt{padded_bval, bottom_expr, padding_type},
+      lower_to_aval_bval(type));
+  }
+
+  // The index is not constant. Compute 'bottom' in a signed type that is
+  // wide enough for the index, the base and their difference, and shift.
+  const auto index_value = aval_underlying(index);
+  const std::size_t index_width =
+    index_value.type().id() == ID_bool
+      ? 1
+      : to_bitvector_type(index_value.type()).get_width();
+  const mp_integer magnitude = (base < 0 ? -base : base) + bottom_limit;
+  const signedbv_typet bottom_type{
+    std::max(index_width, address_bits(magnitude + 1)) + 2};
+
+  const typecast_exprt index_cast{index_value, bottom_type};
+  const auto base_expr = from_integer(base, bottom_type);
+  const minus_exprt bottom = increasing ? minus_exprt{base_expr, index_cast}
+                                        : minus_exprt{index_cast, base_expr};
+
+  const or_exprt out_of_range{
+    binary_relation_exprt{bottom, ID_le, from_integer(0, bottom_type)},
+    binary_relation_exprt{
+      bottom, ID_ge, from_integer(bottom_limit, bottom_type)}};
+
+  // the shift distance must have a numerical interpretation
+  const typecast_exprt distance{
+    bottom, unsignedbv_typet{bottom_type.get_width()}};
+
+  // shift aval and bval separately
+  auto selected = combine_aval_bval(
+    extractbits_exprt{lshr_exprt{padded_aval, distance}, 0, padding_type},
+    extractbits_exprt{lshr_exprt{padded_bval, distance}, 0, padding_type},
+    lower_to_aval_bval(type));
+
+  return if_exprt{or_exprt{has_xz(index), out_of_range}, x, selected};
+}
+
+exprt aval_bval(
+  const verilog_non_indexed_part_select_exprt &expr,
+  const verilog_vector_typet &src_type)
+{
+  // The indices are constants, and msb >= lsb.
+  return aval_bval_part_select(
+    expr.src(), src_type, expr.lsb(), 0, expr.type());
+}
+
+exprt aval_bval(
+  const verilog_indexed_part_select_plus_or_minus_exprt &expr,
+  const verilog_vector_typet &src_type)
+{
+  // [index +: width] selects the indices index up to index+width-1, and
+  // [index -: width] selects the indices index-width+1 up to index.
+  const mp_integer width = to_bitvector_type(expr.type()).get_width();
+  const mp_integer below =
+    expr.id() == ID_verilog_indexed_part_select_minus ? width - 1 : 0;
+
+  return aval_bval_part_select(
+    expr.src(), src_type, expr.index(), below, expr.type());
+}
+
 exprt aval_bval(const binary_relation_exprt &expr)
 {
   auto &type = expr.type();

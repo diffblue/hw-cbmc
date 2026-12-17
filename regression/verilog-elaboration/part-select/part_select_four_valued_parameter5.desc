@@ -1,0 +1,30 @@
+CORE
+part_select_four_valued_parameter5.sv
+--bound 1
+^\[main\.u\.assert\.1\] .*: PROVED up to bound 1$
+^\[main\.u\.assert\.2\] .*: PROVED up to bound 1$
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: PROVED up to bound 1$
+^\[main\.p5\] .*: PROVED up to bound 1$
+^\[main\.p6\] .*: PROVED up to bound 1$
+^\[main\.p7\] .*: PROVED up to bound 1$
+^\[main\.p8\] .*: PROVED up to bound 1$
+^\[main\.p9\] .*: PROVED up to bound 1$
+^\[main\.p10\] .*: PROVED up to bound 1$
+^\[main\.p11\] .*: PROVED up to bound 1$
+^\[main\.p12\] .*: PROVED up to bound 1$
+^\[main\.p13\] .*: PROVED up to bound 1$
+^\[main\.p14\] .*: PROVED up to bound 1$
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Invariant check failed
+--
+Part-selects of values with x and z bits that are themselves given by a
+part-select (a localparam, a concatenation), of a signed value and of a
+module parameter, and operators that are applied to the result.
