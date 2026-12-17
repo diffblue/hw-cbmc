@@ -1,0 +1,1 @@
+tests/errors/elab_task_selected.sv:4:12: type error in module 'top': elaboration task $error (20.11)

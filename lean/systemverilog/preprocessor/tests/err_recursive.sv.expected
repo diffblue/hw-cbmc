@@ -1,0 +1,1 @@
+err_recursive.sv:3:20: preprocessor error: recursive use of macro `A

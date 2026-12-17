@@ -1,0 +1,1 @@
+tests/errors/constraint_incdec.sv:3:19: type error in compilation unit, class 'C', constraint 'c': operators with side effects (increment, decrement, assignment) are not allowed in constraints (18.5)

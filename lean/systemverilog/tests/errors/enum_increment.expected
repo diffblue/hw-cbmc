@@ -1,0 +1,1 @@
+tests/errors/enum_increment.sv:4:12: type error in module 'm', initial: increment/decrement of a variable of enum type 'enum E': the int result needs a cast (6.19.4)

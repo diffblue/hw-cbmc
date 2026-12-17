@@ -1,0 +1,1 @@
+tests/errors/nettype_as_type.sv:3:16: type error in module 'm': 'rNet' is a nettype: it can only be used to declare a net (6.6.7)

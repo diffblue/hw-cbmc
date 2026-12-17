@@ -1,0 +1,1 @@
+tests/errors/elab_top_no_default.sv:4:28: type error in module 'top': no top-level module: 'top' is not instantiated, and it is not implicitly instantiated because its parameter 'N' has no default value; give the value with -P (6.20.2, 23.3.1)

@@ -1,0 +1,1 @@
+tests/errors/const_function_output.sv:8:10: type error in module 'const_function_output': the function 'f' has the output argument 'y': it cannot be called in a constant expression (13.4.3)

@@ -1,0 +1,1 @@
+tests/errors/const_function_class_spec.sv:5:16: type error in module 'top', constant function 'w': $error in a constant function: W must be positive (20.10.1)

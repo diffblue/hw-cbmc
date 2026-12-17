@@ -1,0 +1,2144 @@
+/-
+  Elaboration of module items, generate constructs (Clause 27), instances
+  (23.3), interfaces and modports (Clause 25), classes (Clause 8),
+  sequence/property declarations and concurrent assertions (Clause 16),
+  design units, packages, and source text.
+
+  In the default mode each design unit is checked once, with its
+  parameters at their default values, and the body of a generate loop is
+  checked once, for the first value of the genvar; errors in generate
+  blocks are deferred (`deferGen`).  Then `checkSourceEnv` elaborates the
+  design from its top-level units with `Env.select`: generate loops are
+  unrolled, only the selected generate blocks are elaborated, and each
+  instance refers to the specialization of its unit with the instance's
+  parameter values (23.3.1, 23.10, 27.3–27.5).  `Env.unroll` (see
+  `Elaborate.lean`) expands generate constructs in the same way for the
+  simulator.
+-/
+import elaboration.Stmt
+import elaboration.Rewrite
+
+namespace SV
+
+open TC
+
+/-! ### Instances -/
+
+/-- Is `e` a net lvalue whose nets are all `interconnect` nets (6.6.8)?
+An error if it mixes them with other nets. -/
+def isInterconnectLv (e : Expr Pos) : TC Bool := do
+  let roots := lvRoots e
+  if roots.isEmpty || !isLv e then return false
+  let mut ics := 0
+  for (s, n) in roots do
+    if let some (.interconnect _) ← lookup s n then ics := ics + 1
+  if ics == 0 then return false
+  if ics < roots.length then
+    error "a port connection that mixes interconnect nets with other nets (6.6.8)"
+  return true
+
+def portConn (sig : Option (List PortSig)) (idx : Nat) (c : PortConn Pos) :
+    TC (PortConn Ann) := do
+  let portTy : Option PortSig := sig.bind fun ps =>
+    match c with
+    | .ordered _ => ps[idx]?
+    | .named n _ | .namedImplicit n => ps.find? (·.name == n)
+    | .wildcard => none
+  let connect (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
+    -- an interconnect net connects to ports only, as a net lvalue of
+    -- interconnect nets (6.6.8); it takes the type of what it connects
+    if ← isInterconnectLv e then
+      if let some { isVar := true, .. } := portTy then
+        error "an interconnect net connected to a variable port (23.3.3.2)"
+      let saved := (← get).inConn
+      modify fun env => { env with inConn := true }
+      let ea ← annSelf e
+      modify fun env => { env with inConn := saved }
+      return ea
+    if let some { interconnect := true, .. } := portTy then
+      -- an interconnect port takes the type of its connection
+      declareImplicit e
+      return ← annSelf e
+    match portTy with
+    | some { ty := .intf i _, .. } =>
+      -- an interface port takes an interface instance or port (25.3)
+      let ea ← annSelf e
+      match ea.ann.self with
+      | .intf j _ =>
+        unless unitBase i == unitBase j || i == "*" do
+          error s!"interface port of type '{i}' connected to an instance of '{j}' (25.3)"
+      | t => error s!"interface port of type '{i}' connected to {describe t} (25.3)"
+      return ea
+    | some { empty := true, .. } =>
+      -- nothing inside the instance is connected to an empty port
+      declareImplicit e
+      annSelf e
+    | some p =>
+      declareImplicit e
+      if p.dir == .input then annAssign p.ty e
+      else
+        let ea := propagateSelf (← formals) (← inferNetLvalue e)
+        -- the connection to an output port is a continuous assignment (6.5)
+        if p.dir == .output then recordDriver .port e
+        return ea
+    | none =>
+      declareImplicit e
+      annSelf e
+  match c with
+  | .ordered none => return .ordered none
+  | .ordered (some e) => return .ordered (some (← connect e))
+  | .named n none => return .named n none
+  | .named n (some e) => return .named n (some (← connect e))
+  | .namedImplicit n =>
+    if (← lookup none n).isNone then error s!"implicit connection '.{n}': '{n}' is not declared"
+    if let some { dir := .output, .. } := portTy then recordDriver .port (.ident (← get).pos none n)
+    return .namedImplicit n
+  | .wildcard => return .wildcard
+
+/-- A subroutine with its signature elaborated and no body. -/
+def subroutineStub (f : Subroutine Pos) : TC (Subroutine Ann) := withScope do
+  let (reta, ret) ← elabType f.ret
+  let ports ← f.ports.mapM fun q => withPos q.d.ann do
+    let (dta, t) ← elabType q.dt
+    let d ← declarator t { q.d with init := none } (fun t => .var t false)
+    pure { dir := q.dir, dt := dta, d, isConst := q.isConst : TfPort Ann }
+  return { isTask := f.isTask, lifetime := f.lifetime, ret := reta, name := f.name, ports,
+           decls := [], body := [], ann := .same ret }
+
+/-! ### DPI (Clause 35) -/
+
+/-- The result types of imported and exported functions (35.5.5). -/
+def dpiResultOk : Ty → Bool
+  | .void | .real _ | .chandle | .string => true
+  | .atom k _ => k != .integer && k != .time
+  | .logic _ _ ds => ds.all (·.width == 1) && ds.length ≤ 1
+  | _ => false
+
+/-- The types of formal arguments of DPI subroutines (35.5.6): C types,
+packed types, enums, and unpacked arrays and structures of those. -/
+def dpiFormalOk : Ty → Bool
+  | .void | .real _ | .chandle | .string | .atom .. | .logic .. | .enum .. | .packedArr .. => true
+  | .struct _ k packed _ ms => packed || (k == .struct && go ms)
+  | .unpacked e _ => dpiFormalOk e
+  | _ => false
+where go : Members → Bool
+  | .nil => true
+  | .cons _ t r => dpiFormalOk t && go r
+
+/-! ### Predeclaration -/
+
+/-- Declare an imported subroutine (35.5.4) ahead of its import
+declaration, which declares it again; `false` if its signature cannot be
+elaborated yet. -/
+def predeclareImport (f : Subroutine Pos) : TC Bool := do
+  if (← currentScope).contains f.name then return true
+  try
+    let (ret, fs, nreq, nms) ← subroutineSig f
+    declare f.name (.subr f.isTask ret fs nreq nms)
+    allowRedeclaration f.name
+    return true
+  catch _ => return false
+
+/-- Declare the signature of the subroutines of a scope before checking
+its items, so that they can be called before their declaration. -/
+def predeclareSubroutines (items : List (Item Pos)) : TC Unit := do
+  for it in items do
+    if let .subroutine f := it then
+      if !(← currentScope).contains f.name then
+        try
+          let (ret, fs, nreq, nms) ← subroutineSig f
+          declare f.name (.subr f.isTask ret fs nreq nms)
+          registerFunBody f
+        catch _ => pure ()
+    if let .dpiImport _ _ _ _ f := it then discard (predeclareImport f)
+
+def hasEnum : DataType Pos → Bool
+  | .enum .. => true
+  | .struct _ _ _ ms _ => ms.attach.any fun | ⟨.mk t _ _, _⟩ => hasEnum t
+  | _ => false
+decreasing_by have := List.sizeOf_lt_of_mem ‹_›; simp_wf; simp at this; omega
+
+/-- Declare the nets and variables of a scope before checking its
+items, so that procedural code can refer to them before their
+declaration.  The declarations are elaborated again in order. -/
+def predeclareData (items : List (Item Pos)) : TC Unit := do
+  for it in items do
+    let d? : Option (Decl Pos) := match it with
+      | .decl (.var c lt dt ds) => some (.var c lt dt (ds.map ({ · with init := none })))
+      | .decl (.net nt _ dt _ ds) => some (.net nt {} dt [] (ds.map ({ · with init := none })))
+      | _ => none
+    if let some d := d? then
+      -- enum types declare their constants; those are not predeclared
+      let (dt, ds, isNet) := match d with
+        | .var _ _ dt ds => (dt, ds, false)
+        | .net _ _ dt _ ds => (dt, ds, true)
+        | _ => (DataType.void, [], false)
+      unless hasEnum dt do
+        -- on an error, the state is restored and the item is skipped
+        try
+          let (_, t) ← elabType dt
+          for x in ds do
+            if !(← currentScope).contains x.name then
+              let (_, us) ← unpackedDims x.udims
+              declare x.name (.var (withUdims t us) isNet)
+              allowRedeclaration x.name
+        catch _ => pure ()
+
+/-- Declare named sequences and properties and class names before
+checking the items of a scope (16.8, 8.27). -/
+def predeclareNames (items : List (Item Pos)) : TC Unit := do
+  for it in items do
+    match it with
+    | .svaDecl d =>
+      if !(← currentScope).contains d.name then
+        declare d.name (.svaDecl d)
+        allowRedeclaration d.name
+    | .classDecl cd =>
+      if !(← currentScope).contains cd.name then
+        declare cd.name (.classT cd.name)
+        allowRedeclaration cd.name
+    | _ => pure ()
+
+/-! ### Generate constructs (27.4–27.6) -/
+
+/-- New value of a genvar after the iteration step of a generate loop. -/
+def genStep (v : String) (cur : Int) (step : Expr Pos) : TC Int := withScope do
+  declare v (.genvar (some cur))
+  -- the new value of `v` as in an assignment to an integer genvar
+  -- (27.4, 11.4.1)
+  let genvarTy := Ty.atom .integer true
+  match step with
+  | .assign p op (.ident q none w) r =>
+    unless w == v do error s!"the step of a generate loop must assign '{v}' (27.4)"
+    let rhs ← match op.toBinOp? with
+      | none => pure r
+      | some b => pure (Expr.binary p b (.ident q none w) r)
+    constInt (← evalConstAt genvarTy rhs) genvarTy
+  | .incDec p op (.ident q none w) =>
+    unless w == v do error s!"the step of a generate loop must assign '{v}' (27.4)"
+    let one : Expr Pos := .lit p (.int { size := none, based := false, signed := true,
+                                         base := .dec, digits := "1" })
+    let b := if op == .preInc || op == .postInc then BinOp.add else BinOp.sub
+    constInt (← evalConstAt genvarTy (.binary p b (.ident q none w) one)) genvarTy
+  | _ => error "unsupported generate loop step"
+
+/-- A `localparam` for the value of a genvar in an unrolled loop
+iteration (27.4). -/
+def genvarParam (p : Pos) (v : String) (val : Int) : Item Pos :=
+  .decl (.param true (.atom .int none) [{ name := v, udims := [], init := some (intLitExpr p val), ann := p }])
+
+/-! ### Classes (Clause 8) -/
+
+/-! ### Items -/
+
+
+/-! ### Design units and packages -/
+
+/-- The data type of a port of a user-defined nettype (6.6.7), or of an
+`interconnect` port (6.6.8, 23.2.2.3: no data type, no `signed`, no
+default value); `true` for an interconnect port.  Other ports keep `t`. -/
+def portNettype (nt : Option NetType) (dt : Option (DataType Pos)) (t : Ty)
+    (d : Declarator Pos) : TC (Ty × Bool) := withPos d.ann do
+  match nt with
+  | some (.user sc n) =>
+    match ← lookup sc n with
+    | some (.nettype t _) => return (t, false)
+    | _ => error s!"'{n}' is not a nettype (6.6.7)"
+  | some .interconnect =>
+    match dt with
+    | none | some (.implicit none _) => pure ()
+    | some (.implicit (some _) _) => error s!"interconnect port '{d.name}' declared with a signing (23.2.2.1)"
+    | some _ => error s!"interconnect port '{d.name}' with a data type: an interconnect has no data type (6.6.8)"
+    if d.init.isSome then error s!"interconnect port '{d.name}' with a default value (23.2.2.4)"
+    return (t, true)
+  | _ => return (t, false)
+
+/-- For a port `n` of an unresolved user-defined nettype (6.6.7), just
+declared: record it among `Env.unresolvedNets`; `true` if it is one. -/
+def unresolvedPort (nt : Option NetType) (n : String) : TC Bool := do
+  let some (.user sc m) := nt | return false
+  let some (.nettype _ none) ← lookup sc m | return false
+  let sid := (← get).scopeIds.headD 0
+  modify fun e => { e with unresolvedNets := e.unresolvedNets.insert (sid, n) }
+  return true
+
+/-- ANSI port declarations (23.2.2.2), with the inheritance of omitted
+direction, kind and type from the previous port (23.2.2.3), and
+interface ports (25.3). -/
+def ansiPorts (ps : List (Port Pos)) : TC (List (Port Ann) × List PortSig) := do
+  let mut out := []
+  let mut sigs := []
+  let mut prev : Option (Dir × Option (DataType Pos) × Option NetType × Bool) := none
+  for p in ps do
+    setPos p.d.ann
+    if let some (i, mp) := p.intf then
+      let iname := i.getD "*"
+      if let some i := i then
+        match (← get).units.get? i with
+        | some u =>
+          unless u.kind == .interface do error s!"'{i}' is not an interface"
+          if let some m := mp then
+            unless (u.modports.lookup m).isSome do error s!"interface '{i}' has no modport '{m}'"
+        | none => error s!"unknown interface '{i}'"
+      declare p.d.name (.intfInst iname mp)
+      let t := Ty.intf iname mp
+      out := out ++ [{ dir := none, nt := none, isVar := false, dt := none,
+                       d := { name := p.d.name, udims := [], init := none, ann := .same t },
+                       intf := p.intf : Port Ann }]
+      sigs := sigs ++ [{ name := p.d.name, dir := .inout, ty := t : PortSig }]
+      prev := none
+      continue
+    let inherit := p.dir.isNone && p.dt.isNone && p.nt.isNone && !p.isVar
+    let (dir, dt, nt, isVar) := match inherit, prev with
+      | true, some (d, dt, nt, v) => (d, dt, nt, v)
+      | _, _ =>
+        let d : Dir := p.dir.getD ((prev.map (fun x => x.1)).getD Dir.inout)
+        (d, p.dt, p.nt, p.isVar)
+    prev := some (dir, dt, nt, isVar)
+    let (dta, t) ← match dt with
+      | some dt => do
+        let (a, t) ← elabType dt
+        pure (some a, t)
+      | none => pure (none, Ty.logic true false [])
+    if let .intf i mp := t then
+      -- `I x`: an interface port named by its interface (25.3)
+      declare p.d.name (.intfInst i mp)
+      out := out ++ [{ dir := none, nt := none, isVar := false, dt := dta,
+                       d := { name := p.d.name, udims := [], init := none, ann := .same t },
+                       intf := some (some i, mp) : Port Ann }]
+      sigs := sigs ++ [{ name := p.d.name, dir := .inout, ty := t : PortSig }]
+      prev := none
+      continue
+    let isNet := nt.isSome || (!isVar && dir != Dir.ref && match dt with
+      | some (.implicit ..) | none => true
+      | _ => dir == Dir.input || dir == Dir.inout)
+    let (t, ic) ← portNettype nt dt t p.d
+    let d ← declarator t p.d (fun t => if ic then .interconnect t else .var t isNet)
+    -- a variable input port is driven by the port (6.5); so is an input
+    -- port of an unresolved nettype (6.6.7)
+    if dir == Dir.input && (!isNet || (← unresolvedPort nt p.d.name)) then
+      recordDriver DriverKind.input (.ident p.d.ann none p.d.name)
+    out := out ++ [{ dir := p.dir, nt := p.nt, isVar := p.isVar, dt := dta, d : Port Ann }]
+    sigs := sigs ++ [{ name := p.d.name, dir, ty := d.ann.self, interconnect := ic,
+                       isVar := !isNet : PortSig }]
+  return (out, sigs)
+
+/-- The port identifiers of a non-ANSI port expression (23.2.2.1). -/
+def portRefNames : Expr α → List String
+  | .ident _ _ n => [n]
+  | .select _ b _ | .range _ b _ _ | .indexed _ b _ _ _ => portRefNames b
+  | .concat _ es => (es.attach.map fun ⟨x, _⟩ => portRefNames x).flatten
+  | _ => []
+decreasing_by all_goals (try have := List.sizeOf_lt_of_mem ‹_›); simp_wf; omega
+
+/-- Directions of the ports declared in a non-ANSI module body. -/
+def portDirs (is : List (Item Pos)) : List (String × Dir) :=
+  is.foldr (fun it acc => match it with
+    | .portDecl dir _ _ _ ds => ds.map (fun d => (d.name, dir)) ++ acc
+    | _ => acc) []
+
+/-- Modports declared in the items of an interface. -/
+def modportsOf (is : List (Item α)) : List (String × List (Dir × String)) :=
+  is.attach.flatMap fun
+    | ⟨.modport n ps _, _⟩ => [(n, ps)]
+    | ⟨.genRegion is, _⟩ => modportsOf is
+    | _ => []
+termination_by is
+decreasing_by have := List.sizeOf_lt_of_mem ‹_›; simp_wf; simp at this; omega
+
+/-- Check the generate block `b` (named `name`) of a conditional or loop
+generate construct with `m`.  In the default mode, parameters have their
+default values, which need not be those of any instance, and a block that
+is not selected is not elaborated (27.3, 27.5): an error in the block is
+not reported here but left to the elaboration of the design
+(`checkSourceEnv`), and the block is kept empty. -/
+def deferGen (name : String) (b : GenBlock Pos) (m : TC (GenBlock Ann)) (isArray := false) :
+    TC (GenBlock Ann) := do
+  if (← expanding) then m else
+  try m catch _ =>
+    modify fun e => { e with deferred := e.deferred + 1 }
+    let .mk n _ := b
+    let base := (name.splitOn "[").headD name
+    let id := String.intercalate "." ((← get).path.reverse ++ [name])
+    modify fun e => { e with blockScopes := e.blockScopes.insert id {} }
+    if !(← currentScope).contains base then declare base (.block id (isArray || base != name))
+    return .mk n []
+
+/-- Run `m`, a constant evaluation for a generate construct with
+`select`; `none` if the value is beyond the constant evaluator: the value
+of a parameter is unknown (a parameter of `c`, or one that the error of
+`m` names), or the expression is not supported.  Other errors, such as
+a genvar with x or z bits (27.4), are errors, and so are all in `unroll`
+mode. -/
+def genValue? (c : Expr Pos) (m : TC α) : TC (Option α) := do
+  if (← get).unroll then return some (← m)
+  try some <$> m catch e =>
+    let noValue (s : Option String) (n : String) : TC Bool := do
+      return (← lookup s n) matches some (.param _ none)
+    if ← c.idents.anyM fun (_, s, n) => noValue s n then return none
+    if (e.splitOn "unsupported constant expression").length > 1 then return none
+    -- the names quoted in the error
+    let quoted := ((e.splitOn "'").zipIdx.filter (·.2 % 2 == 1)).map (·.1)
+    if ← quoted.anyM (noValue none) then return none
+    throw e
+
+/-- The key of the specialization of unit `m` with parameter values
+`vals` (23.10). -/
+def specKey (m : String) (vals : List (String × ParamVal)) : String :=
+  s!"{m}#({String.intercalate "," (vals.map fun (n, v) => s!"{n}={v.key}")})"
+
+/-- Run `m` in the default mode, without `select` (`Env.fallback`). -/
+def withoutSelect (m : TC α) : TC α := do
+  let e0 ← get
+  -- the hierarchy below is not known (defparams, 23.10.1)
+  if e0.select && e0.dp.active then
+    modify fun e => { e with dp := { e.dp with unsure := e.dp.unsure.push (e.dp.inst ++ e.path.reverse.drop 1) } }
+  modify fun e => { e with select := false, fallback := true }
+  let r ← m
+  modify fun e => { e with select := e0.select, fallback := e0.fallback }
+  return r
+
+/-- The components of the hierarchical name of a defparam (23.6), with
+the constant indices of instance arrays and generate loops (`g[1]`). -/
+def dpName : Expr Pos → TC (List String)
+  | .ident _ none n => pure [n]
+  | .member _ b n => do return (← dpName b) ++ [n]
+  | .select _ b i => do
+    let cs ← dpName b
+    let k ← evalConst i
+    match cs.reverse with
+    | c :: rest => return rest.reverse ++ [s!"{c}[{k}]"]
+    | [] => return cs
+  | e => withPos e.ann (error "a defparam assigns a hierarchical parameter name (23.10.1)")
+
+/-- The parameters of a unit that an instance can override (23.2.3,
+23.10): its parameter port list, or without one, the `parameter`
+declarations of its body. -/
+def overridable (m : Module Pos) : List (Decl Pos) :=
+  if !m.params.isEmpty then m.params else
+  m.items.filterMap fun | .decl d@(.param false ..) | .decl d@(.typeParam false ..) => some d | _ => none
+
+/-! ### `defparam` with hierarchical targets (23.10.1, 23.10.4.1)
+
+With defparams that `Rewrite` does not resolve (`DefparamState.active`),
+the elaboration of the design from the top-level units records the
+absolute path of every instance and generate block and every defparam
+(`DefparamRec`); `resolveDefparams` resolves the targets to instance paths,
+and the design is elaborated again with these values until they no longer
+change (`checkSourceEnv`). -/
+
+def dpJoin (p : List String) : String := String.intercalate "." p
+
+/-- Run `m`; in a pass that only collects defparams
+(`DefparamState.probe`), an error gives `dflt`. -/
+def probeCatch (dflt : α) (m : TC α) : TC α := do
+  if (← get).dp.probe then try m catch _ => pure dflt else m
+
+/-- The absolute path of the current scope (an instance and the generate
+blocks in it). -/
+def dpScope : TC (List String) := do
+  let e ← get
+  return e.dp.inst ++ e.path.reverse.drop 1
+
+/-- Record a scope of the design: an instance of `unit`, or a generate
+block. -/
+def dpAddPath (path : List String) (unit : Option String) (level : Nat) : TC Unit :=
+  modify fun e => { e with dp := { e.dp with paths := e.dp.paths.push { path, unit, level } } }
+
+/-- The parameter values `vals` of an instance of `md`, with the values
+`dv` of the defparams that target it, which take precedence (23.10.3). -/
+def dpMerge (md : Module Pos) (vals dv : List (String × ParamVal)) : List (String × ParamVal) :=
+  let ok := (Rewrite.overridableNames md).filter (!·.2) |>.map (·.1)
+  let dv := dv.filter (ok.contains ·.1)
+  vals.filter (fun (n, _) => !dv.any (·.1 == n)) ++ dv
+
+/-- The part of the key of the specialization of the instance `x` for the
+defparams that target instances below it: two instances of a unit with
+the same parameter values differ if these do. -/
+def dpBelow (vals : Std.HashMap String (List (String × ParamVal))) (x : String) : String :=
+  let pre := x ++ "."
+  let es := vals.fold (fun acc k vs =>
+    if k.startsWith pre then
+      acc ++ vs.map fun (n, v) => s!"{(k.drop pre.length).toString}.{n}={v.key}"
+    else acc) ([] : List String)
+  if es.isEmpty then "" else "{" ++ String.intercalate "," (es.toArray.qsort (· < ·)).toList ++ "}"
+
+/-- The defparam state for the elaboration of the instance `x` of unit
+`m` (an array of instances if `isArr`). -/
+def dpEnter (x : List String) (m : String) (isArr : Bool) : TC DefparamState := do
+  let e ← get
+  let inGen := e.path.length > 1
+  return { e.dp with inst := x, chain := (x.length, m) :: e.dp.chain,
+                     fence := if isArr then x.length else if inGen then x.length - 1 else e.dp.fence,
+                     level := e.dp.level + (e.path.length - 1) }
+
+/-- The defparams and scopes met in the elaboration of an instance with
+the state `st` (`dpEnter`), relative to the instance. -/
+def dpRelative (st : DefparamState) (rs : Array DefparamRec) (ps : Array DefparamPath) :
+    Array DefparamRec × Array DefparamPath :=
+  let n := st.inst.length
+  (rs.map fun r => { r with origin := r.origin.drop n,
+                            chain := (r.chain.filter (·.1 > n)).map fun (k, u) => (k - n, u),
+                            fence := if r.fence > n then r.fence - n else 0,
+                            level := r.level - st.level },
+   ps.map fun q => { q with path := q.path.drop n, level := q.level - st.level })
+
+/-- Record the defparams and scopes `c` of a specialization (`dpRelative`)
+for a further instance of it with the state `st`. -/
+def dpReplay (st : DefparamState) (c : Array DefparamRec × Array DefparamPath) : TC Unit := do
+  let n := st.inst.length
+  let rs := c.1.map fun r => { r with origin := st.inst ++ r.origin,
+                                      chain := r.chain.map (fun (k, u) => (k + n, u)) ++ st.chain,
+                                      fence := if r.fence > 0 then r.fence + n else st.fence,
+                                      level := r.level + st.level }
+  let ps := c.2.map fun q => { q with path := st.inst ++ q.path, level := q.level + st.level }
+  modify fun e => { e with dp := { e.dp with found := e.dp.found ++ rs, paths := e.dp.paths ++ ps } }
+
+/-- The terminals of a gate, switch or UDP instance `gi` (28.3.6, 29.3):
+`outs` tells for each terminal whether it is an output or inout terminal
+(a net lvalue, driven like by a continuous assignment) or an input (an
+expression).  An identifier that is not declared is an implicit net
+(6.10).  Each terminal has one bit, or, for an array of `n` instances, one
+or `n` bits (28.3.6). -/
+def terminals (what : String) (gi : GateInst Pos) (outs : List Bool) :
+    TC (GateInst Ann) := do
+  let (ra, n) ← match gi.range with
+    | some (m, l) => do
+      let ma ← annSelf m
+      let la ← annSelf l
+      let vm ← evalConst m
+      let vl ← evalConst l
+      pure (some (ma, la), (vm - vl).natAbs + 1)
+    | none => pure (none, 1)
+  let fm ← formals
+  let ts ← (gi.terms.zip outs).zipIdx.mapM fun ((t, out), i) => withPos t.ann do
+    if t matches .empty _ then error s!"terminal {i + 1} of the {what} instance is empty (28.3.6)"
+    let ta ← if out then do
+        let lt ← inferNetLvalue t
+        recordDriver .cont t
+        pure (propagateSelf fm lt)
+      else do
+        if t matches .ident _ none _ then declareImplicit t
+        annSelf t
+    let some w := ta.ann.self.ws?.map (·.1) |
+      error s!"terminal {i + 1} of the {what} instance has type {describe ta.ann.self}, which is not integral (28.3.6)"
+    unless w == 1 || w == n do
+      error s!"terminal {i + 1} of the {what} instance has {w} bits; {
+        if n == 1 then "it must have 1 bit" else s!"it must have 1 or {n} bits for an array of {n} instances"} (28.3.6)"
+    pure ta
+  return { pos := gi.pos, name := gi.name, range := ra, terms := ts }
+
+/-- A gate or switch instance of type `k` (Clause 28): the number of
+terminals and which of them are outputs (28.4–28.10). -/
+def gateInst (k : String) (c : GateClass) (gi : GateInst Pos) : TC (GateInst Ann) :=
+  withPos gi.pos do
+  let nt := gi.terms.length
+  let need (ok : Bool) (what : String) : TC Unit := unless ok do
+    error s!"a '{k}' instance has {what} terminals, not {nt} ({
+      match c with
+      | .nInput => "28.4" | .nOutput => "28.5" | .enable => "28.6" | .mos => "28.7"
+      | .pass | .passEn => "28.8" | .cmos => "28.9" | .pull => "28.10"})"
+  match c with
+  | .nInput | .nOutput => need (nt ≥ 2) "at least two"
+  | .enable | .mos | .passEn => need (nt == 3) "three"
+  | .cmos => need (nt == 4) "four"
+  | .pass => need (nt == 2) "two"
+  | .pull => need (nt == 1) "one"
+  let outs := (List.range nt).map fun i =>
+    match c with
+    | .nOutput => i + 1 < nt
+    | .pass | .passEn => i < 2
+    | _ => i == 0
+  terminals s!"'{k}'" gi outs
+
+/-- Number of the next generate construct in the current scope (27.6). -/
+def genNumber : TC Nat := do
+  let n := (← get).counter + 1
+  modify fun e => { e with counter := n }
+  return n
+
+def blockName (b : GenBlock Pos) (n : Nat) : String :=
+  match b with
+  | .mk (some name) _ => name
+  | .mk none _ => s!"genblk{n}"
+
+/-- A sequence or property declaration: the body is elaborated with each
+formal as a variable of its type (`logic` if untyped); a body that
+cannot be elaborated without its actual arguments is elaborated at each
+instance only. -/
+def svaDeclAnn (d : SvaDecl Pos) : TC (SvaDecl Ann) := do
+  svaLocalsCheck d
+  let r ← try
+      withScope do
+        -- an untyped formal may be bound to a local variable (16.10)
+        modify fun e => { e with svaLocals := d.ports.map (·.name) ++ e.svaLocals }
+        let ports ← d.ports.mapM fun p => do
+          let (kind, t) ← match p.kind with
+            | .data dt => do
+              let (a, t) ← elabType dt
+              pure (SvaPortKind.data a, t)
+            | .untyped => pure (.untyped, Ty.logic true false [])
+            | .sequence => pure (.sequence, Ty.logic true false [])
+            | .property => pure (.property, Ty.logic true false [])
+          declare p.name (.var t false)
+          pure { kind, name := p.name, dflt := none : SvaPort Ann }
+        let dis ← d.disableIff.mapM svaBool
+        let body ← svaElab d.body
+        modify fun e => { e with svaLocals := e.svaLocals.drop d.ports.length }
+        pure (some { pos := d.pos, isProperty := d.isProperty, name := d.name, ports,
+                     disableIff := dis, body : SvaDecl Ann })
+    catch e =>
+      if d.ports.all (fun p => p.kind matches .data _) then throw e
+      pure none
+  match r with
+  | some x => return x
+  | none =>
+    let ports := d.ports.map fun p =>
+      { kind := .untyped, name := p.name, dflt := none : SvaPort Ann }
+    return { pos := d.pos, isProperty := d.isProperty, name := d.name, ports,
+             disableIff := none, body := .bool (.ident ⟨.void, .void⟩ none "<elaborated per instance>") }
+
+/-- The pure virtual methods of class `c`, its base classes and its
+interface classes, with the class declaring them and their signatures
+(8.21, 8.26). -/
+def pureMethods (env : Env) (c : String) : List (String × String × Sym) :=
+  go (env.classes.size + 1) c
+where
+  /-- `fuel`: the number of classes bounds the depth of the (acyclic)
+  class hierarchy -/
+  go : Nat → String → List (String × String × Sym)
+  | 0, _ => []
+  | fuel + 1, c =>
+    match env.classes.get? c with
+    | some ci =>
+      let own := ci.quals.toList.filterMap fun (n, q) =>
+        if q.isPure then (ci.members.get? n).map fun s => (n, c, s) else none
+      own ++ (ci.base.map (go fuel)).getD [] ++ ci.ifaces.flatMap (go fuel)
+    | none => []
+
+/-- The implementation of method `n` in class `c` or a base class. -/
+def implementation? (env : Env) (c n : String) : Option Sym :=
+  go (env.classes.size + 1) c
+where
+  /-- `fuel`: the number of classes bounds the depth of the (acyclic)
+  class hierarchy -/
+  go : Nat → String → Option Sym
+  | 0, _ => none
+  | fuel + 1, c =>
+    match env.classes.get? c with
+    | some ci =>
+      match ci.members.get? n with
+      | some s@(.subr ..) =>
+        if (ci.quals.get? n).any (·.isPure) then ci.base.bind (go fuel ·) else some s
+      | _ => ci.base.bind (go fuel ·)
+    | none => none
+
+def sameSig : Sym → Sym → Bool
+  | .subr t1 r1 f1 _ _, .subr t2 r2 f2 _ _ => t1 == t2 && decide (r1 = r2) && decide (f1 = f2)
+  | _, _ => false
+
+/-- Every pure virtual method that class `c` inherits has one prototype
+(8.26.6); a non-virtual class implements each of them with a method of
+the same prototype (8.21, 8.26.2). -/
+def checkImplemented (c : String) (isAbstract : Bool) : TC Unit := do
+  let env ← get
+  -- pure constraints (18.5.2): the qualifiers without a member symbol
+  let rec pureCons (k : String) (fuel : Nat) : List (String × String) :=
+    match fuel, env.classes.get? k with
+    | f + 1, some ci =>
+      (ci.quals.toList.filterMap fun (n, q) =>
+        if q.isPure && (ci.members.get? n).isNone then some (n, k) else none) ++
+      ((ci.base.map (pureCons · f)).getD [])
+    | _, _ => []
+  let rec hasCons (k n : String) (fuel : Nat) : Bool :=
+    match fuel, env.classes.get? k with
+    | f + 1, some ci =>
+      (ci.members.get? n).isNone && (ci.quals.get? n).any (!·.isPure) ||
+        ci.base.any (hasCons · n f)
+    | _, _ => false
+  unless isAbstract do
+    for (n, d) in pureCons c 100 do
+      unless hasCons c n 100 do
+        error s!"class '{c}' does not implement the pure constraint '{n}' of '{d}' (18.5.2); a class with unimplemented constraints must be virtual"
+  let ms := pureMethods env c
+  for (n, d, s) in ms do
+    if let some (_, d', _) := ms.find? fun (n', _, s') => n' == n && !sameSig s s' then
+      error s!"class '{c}' inherits the method '{n}' with different prototypes from '{d}' and '{d'}' (8.26.6)"
+    match implementation? env c n with
+    | some impl =>
+      unless sameSig impl s do
+        error s!"method '{n}' of class '{c}' does not match the prototype of '{n}' in '{d}' (8.26.2)"
+    | none =>
+      unless isAbstract do
+        error s!"class '{c}' does not implement the pure virtual method '{n}' of '{d}' (8.21, 8.26.2); a class with unimplemented methods must be virtual"
+
+/-- A class with a parameter without a default (8.25): the generic class
+has no values for it, so only its specializations are elaborated; if
+the generic class cannot be elaborated, it is kept without members. -/
+def classNoDefault (cd : ClassDecl Pos) : Bool :=
+  cd.params.any fun
+    | .param _ _ ds => ds.any (·.init.isNone)
+    | .typeParam _ _ none _ => true
+    | _ => false
+
+/-- The declaration part of a class declaration: the class, its default
+specialization, and the specializations requested while it was only
+forward declared (6.18). -/
+def classDeclSig (cd : ClassDecl Pos) : TC Unit := withPos cd.pos <|
+  withWhere s!"class '{cd.name}'" do
+  if let some (.classT _) := (← currentScope).get? cd.name then
+    unless (← get).redeclarable.contains cd.name do
+      error s!"class '{cd.name}' is already declared"
+  -- the built-in methods `randomize`, `rand_mode` and `constraint_mode`
+  -- cannot be overridden (18.6.1, 18.8, 18.9)
+  for it in cd.items do
+    if let .method _ f := it then
+      if ["randomize", "rand_mode", "constraint_mode"].contains f.name then
+        withPos f.ann (error s!"the built-in method '{f.name}' cannot be overridden (18.6.1, 18.8, 18.9)")
+  -- a class declared again (in another elaboration of the unit that
+  -- declares it, with other parameter values): its specializations are
+  -- elaborated again, in the new scopes of the declaration
+  if ((← get).classDecls.get? cd.name).isSome then
+    let stale := (← get).classes.toList.filterMap fun (k, _) =>
+      if k.startsWith (cd.name ++ "#(") || k.startsWith (cd.name ++ "::") then some k else none
+    modify fun e => { e with classes := stale.foldl (·.erase ·) e.classes }
+  modify fun e => { e with classDecls := e.classDecls.insert cd.name (cd, e.scopes) }
+  if !(← currentScope).contains cd.name || (← get).redeclarable.contains cd.name then
+    declare cd.name (.classT cd.name)
+  if classNoDefault cd then
+    tryCatch (classSig cd cd.name []) fun _ => do
+      let ci : ClassInfo := { name := cd.name, base := none, isVirtual := cd.isVirtual,
+                              members := {}, isInterface := cd.isInterface }
+      modify fun e => { e with classes := e.classes.insert cd.name ci }
+  else classSig cd cd.name []
+  let (mine, rest) := (← get).pendingSpecs.partition (·.1 == cd.name)
+  modify fun e => { e with pendingSpecs := rest }
+  let names : List String := cd.params.flatMap fun
+    | .param false _ ds => ds.map (·.name)
+    | .typeParam false n _ _ => [n]
+    | _ => []
+  for (_, key, vals) in mine do
+    if ((← get).classes.get? key).isSome then continue
+    let mut named := []
+    let mut i := 0
+    for (n?, v) in vals do
+      match n? with
+      | some n => named := named ++ [(n, v)]
+      | none =>
+        let some n := names[i]? | error s!"too many parameter assignments for class '{cd.name}'"
+        named := named ++ [(n, v)]
+      i := i + 1
+    let canon ← canonicalKey cd named
+    if canon != key then
+      modify fun e => { e with classAlias := e.classAlias.insert canon key,
+                               classSame := (e.classSame.insert canon key).insert key canon }
+    classSig cd key (← fullParamVals cd named)
+
+/-- A forward type declaration among `is` is resolved in the same scope
+(6.18). -/
+def checkForwardTypes (is : List (Item Pos)) : TC Unit := do
+  for it in is do
+    if let .decl (.forwardType n p) := it then
+      if let some (.classT _) := (← currentScope).get? n then
+        if ((← get).classDecls.get? n).isNone then
+          withPos p (error s!"the forward type declaration of '{n}' is not resolved to a data type in the same scope (6.18)")
+
+
+mutual
+
+def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
+  match fuel with
+  | 0 => error depthLimitMsg
+  | fuel + 1 =>
+  match it with
+  | .decl d => return .decl (← decl d)
+  | .portDecl dir nt isVar dt ds =>
+    if let some d := ds.head? then setPos d.ann
+    let (dta, t) ← elabType dt
+    let dsa ← ds.mapM fun d => withPos d.ann do
+      let (uda, us) ← unpackedDims d.udims
+      let (t, ic) ← portNettype nt (some dt) t d
+      let full := withUdims t us
+      declare d.name (if ic then .interconnect full else .var full nt.isSome)
+      allowRedeclaration d.name
+      if dir == .input && (← unresolvedPort nt d.name) then
+        recordDriver .input (.ident d.ann none d.name)
+      let init ← match d.init with
+        | some x => pure (some (← annAssign full x))
+        | none => pure none
+      pure { name := d.name, udims := uda, init, ann := .same full : Declarator Ann }
+    return .portDecl dir nt isVar dta dsa
+  | .contAssign st delay as =>
+    let da ← delay.mapM annSelf
+    let asa ← as.mapM fun a => do
+      let (l, r) ← assignment a.lhs a.rhs inferNetLvalue
+      recordDriver .cont a.lhs
+      unless st.isDefault do
+        -- a continuous assignment to a variable takes no drive strength
+        -- (A.6.1)
+        for (s, n) in lvRoots a.lhs do
+          if let some (.var _ false) ← lookup s n then
+            withPos a.lhs.ann (error s!"drive strength in a continuous assignment to the variable '{n}': only nets take a drive strength (10.3.4, A.6.1)")
+      pure { lhs := l, rhs := r : Assignment Ann }
+    return .contAssign st da asa
+  | .initial s => return .initial (← withWhere "initial" (stmt s))
+  | .final s => return .final (← withWhere "final" (stmt s))
+  | .always k s => withWhere "always" do
+    -- the clock of a procedural concurrent assertion (16.14.6)
+    let saved := (← get).procClock
+    if let .timed (.event evs) _ := s then
+      if evs.any (·.edge.isSome) then
+        let t ← timing (.event evs)
+        modify fun e => { e with procClock := some t }
+    let sa ← stmt s
+    modify fun e => { e with procClock := saved }
+    return .always k sa
+  | .subroutine f => return .subroutine (← subroutine f)
+  | .inst p m ps insts => withPos p <| withWhere s!"instance of '{m}'" do
+    let some u0 := (← get).units.get? m | error s!"module '{m}' not found"
+    let psa ← ps.mapM paramConnAnn
+    if let some k := u0.nparams then
+      if (ps.filter (fun | .ordered .. | .orderedType .. => true | _ => false)).length > k then
+        error s!"too many parameter assignments: '{m}' has {k} parameter(s)"
+    -- an instance with parameter overrides refers to a specialization of
+    -- the unit, elaborated on demand with the overridden values (23.10)
+    -- with `select`, every instance does, also one without overrides
+    let sel0 := (← get).select
+    if (← get).fallback then modify fun e => { e with unsure := e.unsure.insert m }
+    -- the absolute path of the instance, for defparams (23.10.1); then
+    -- each item has one instance (`Rewrite.splitInsts`)
+    let dpOn := (sel0 || (← get).unroll) && (← get).dp.active && !(← get).fallback
+    let iname := (insts.head?.map (·.name)).getD ""
+    let xpath := (← dpScope) ++ [iname]
+    let isArr := insts.any (!·.udims.isEmpty)
+    -- the elements of an array of instances (23.3.2, 28.3.5), and
+    -- whether defparams target them
+    let elems ← if dpOn && sel0 && isArr then do
+        let dv := (← get).dp.vals
+        match insts with
+        | [i] =>
+          match (← unpackedDims i.udims).2 with
+          | [.range r] =>
+            let lo := min r.msb r.lsb
+            pure <| (List.range (max r.msb r.lsb - lo + 1).toNat).map fun (k : Nat) =>
+              let xk := xpath.dropLast ++ [s!"{i.name}[{lo + k}]"]
+              let x := dpJoin xk
+              (xk, dv.contains x || !(dpBelow dv x).isEmpty)
+          | _ => pure []
+        | _ => pure []
+      else pure []
+    -- if defparams target all elements, the array is the first one
+    let xbase := match elems with
+      | (xk, _) :: _ => if elems.all (·.2) then xk else xpath
+      | [] => xpath
+    let (unitKey, u) ← if (← get).unroll then
+        -- the specialization elaborated by `checkSourceEnv`, if any, for
+        -- the first pass of `Sim.elabInst`
+        match (← get).unitDecls.get? m with
+        | none => pure (m, u0)
+        | some md =>
+          let vals ← paramVals (overridable md) ps (lenient := true)
+          let x := dpJoin xpath
+          let dv := (← get).dp.vals
+          let (vals, below) := if dpOn then (dpMerge md vals ((dv.get? x).getD []), dpBelow dv x)
+            else (vals, "")
+          let key := specKey m vals ++ below
+          match (← get).units.get? key with
+          | some u => pure (key, u)
+          | none => pure (m, u0)
+      else if ps.isEmpty && !sel0 then pure (m, u0) else
+      match (← get).unitDecls.get? m with
+      | none => pure (m, u0)
+      | some md => instSpecF fuel m md u0 ps (if dpOn then some (xbase, isArr) else none)
+    if dpOn && sel0 then
+      let lv := (← get).dp.level + ((← get).path.length - 1)
+      if !isArr then dpAddPath xpath (some m) lv
+      -- an element that defparams target is elaborated as a
+      -- specialization of its own (the ports are those of the array)
+      for (xk, targeted) in elems do
+        dpAddPath xk (some m) lv
+        if targeted && xk != xbase then
+          if let some md := (← get).unitDecls.get? m then
+            discard <| instSpecF fuel m md u0 ps (some (xk, true))
+    -- in a pass that collects defparams, an error here does not drop the
+    -- defparams of the instance
+    probeCatch () do
+      if let some ports := u.ports then
+        for i in insts do
+          let k := (i.conns.filter (· matches .ordered _)).length
+          if k > ports.length then
+            error s!"too many port connections: '{m}' has {ports.length} port(s), got {k}"
+    let vals ← if (← get).unroll then
+        match (← get).unitDecls.get? m with
+        | some md => paramVals (overridable md) ps
+        | none => pure []
+      else pure []
+    let isa ← probeCatch [] <| insts.mapM fun i => do
+      let (uda, _) ← unpackedDims i.udims
+      let path := String.intercalate "." ((← get).path.reverse ++ [i.name])
+      -- in unroll mode, the ports of the instance's own parameterization
+      -- in unroll mode, the unit with the instance's own parameterization
+      let env ← get
+      let (unitKey, u) := if env.unroll then
+          match env.instUnits.get? path with
+          | some k => match env.units.get? k with
+            | some ui => (k, ui)
+            | none => (unitKey, u)
+          | none => (unitKey, u)
+        else (unitKey, u)
+      let ports := u.ports
+      let mut cs := []
+      let mut idx := 0
+      let mut seen : List String := []
+      for c in i.conns do
+        match c with
+        | .named n _ | .namedImplicit n =>
+          if seen.contains n then error s!"port '{n}' is connected twice (23.3.2)"
+          seen := n :: seen
+        | _ => pure ()
+        cs := cs ++ [← portConn ports idx c]
+        idx := idx + 1
+      -- `.*` connects the output ports not connected by name (23.3.2.4)
+      if i.conns.any (· matches .wildcard) then
+        for p in ports.getD [] do
+          if p.dir == .output && !seen.contains p.name && !p.name.isEmpty then
+            recordDriver .port (.ident (← get).pos none p.name)
+      declare i.name (if u.kind == .interface then .intfInst unitKey none else .inst unitKey)
+      if (← get).unroll then
+        unless i.udims.isEmpty do error "arrays of instances are not supported in elaboration"
+        modify fun e => { e with instances := e.instances.push (path, m, vals) }
+      pure { name := i.name, udims := uda, conns := cs : Instance Ann }
+    return .inst p m psa isa
+  | .genRegion is => return .genRegion (← itemsF fuel is)
+  | .genFor declGv v init c step body => withWhere s!"generate loop over '{v}'" do
+    let c0 := (← get).counter
+    let n ← genNumber
+    let name := match body with
+      | .mk (some b) _ => b
+      | .mk none _ => s!"genblk{n}"
+    if (← expanding) then
+      -- the values of the genvar (27.4); unknown if the constant evaluator
+      -- cannot compute them
+      let mut vals : Option (Array Int) := some #[]
+      match ← genValue? init (evalConst init) with
+      | none => vals := none
+      | some v0 =>
+        let mut cur := v0
+        -- at most 100001 values: the loop reports an error before it ends
+        for _ in [0:100002] do
+          -- the condition is true if it is 1, not x or z (12.4)
+          let ok? ← genValue? c (withScope do
+            declare v (.genvar (some cur))
+            constTrue c)
+          match ok? with
+          | none => vals := none; break
+          | some false => break
+          | some true =>
+            vals := vals.map (·.push cur)
+            if (vals.map (·.size)).getD 0 > 100000 then error "generate loop does not terminate (27.4)"
+            match ← genValue? step (genStep v cur step) with
+            | none => vals := none; break
+            | some x => cur := x
+      let some vs := vals | do
+        -- checked as in the default mode
+        modify fun e => { e with counter := c0, where_ := e.where_.drop 1 }
+        let r ← withoutSelect (itemF fuel it)
+        modify fun e => { e with where_ := s!"generate loop over '{v}'" :: e.where_ }
+        return r
+      let mut out : List (Item Ann) := []
+      for cur in vs do
+        let .mk _ is := body
+        let blk ← genBlockNamedF fuel s!"{name}[{cur}]" (.mk (some s!"{name}[{cur}]")
+          (genvarParam init.ann v cur :: is))
+        out := out ++ [.genBlock blk]
+      return .genRegion out
+    let r ← withScope do
+      let ia ← annSelf init
+      let iv ← evalConst init
+      -- the body is annotated for the first iteration
+      declare v (.genvar (some iv))
+      let ca ← annSelf c
+      let sa ← annSelf step
+      let blk ← deferGen name body (genBlockNamedF fuel name body (isArray := true)) (isArray := true)
+      return .genFor declGv v ia ca sa blk
+    -- the block name belongs to the enclosing scope, not the genvar's
+    let id := String.intercalate "." ((← get).path.reverse ++ [name])
+    if !(← currentScope).contains name then declare name (.block id true)
+    return r
+  | .genIf c t e =>
+    -- a condition that the constant evaluator cannot compute: checked as
+    -- in the default mode
+    if (← get).select then
+      if (← genValue? c (constTrue c)).isNone then return ← withoutSelect (itemF fuel it)
+    let n ← genNumber
+    if (← expanding) then
+      let b := if (← constTrue c) then some t else e
+      match b with
+      | some b => return .genBlock (← genBlockNamedF fuel (blockName b n) b)
+      | none => return .genRegion []
+    let ca ← annSelf c
+    -- both branches are checked: their writes are exclusive (6.5)
+    let alt ← freshUid
+    let ta ← withAlt alt 0 (deferGen (blockName t n) t (genBlockNamedF fuel (blockName t n) t))
+    let ea ← match e with
+      | some e => pure (some (← withAlt alt 1 (deferGen (blockName e n) e (genBlockNamedF fuel (blockName e n) e))))
+      | none => pure none
+    return .genIf ca ta ea
+  | .genCase e cs =>
+    let c0 := (← get).counter
+    let n ← genNumber
+    let (e, labels) ← typeCase e (cs.map fun | .mk ls _ => ls)
+    let cs := (cs.zip labels).map fun | (.mk _ b, ls) => GenCaseItem.mk ls b
+    let (ea, lsa) ← caseExprs e labels
+    if (← expanding) then
+      -- the expression and the labels at their common type, compared
+      -- with `===` (27.5, 12.5); an expression or label that the constant
+      -- evaluator cannot compute: checked as in the default mode
+      let unknown ← do
+        if (← genValue? e (withPos e.ann (evalAnn ea))).isNone then pure true
+        else (cs.zip lsa).anyM fun (c, las) => match c with
+          | .mk ls _ => (ls.zip las).anyM fun (l, la) => do
+            return (← genValue? l (withPos l.ann (evalAnn la))).isNone
+      if unknown then
+        modify fun e => { e with counter := c0 }
+        return ← withoutSelect (itemF fuel it)
+      let v ← withPos e.ann (evalAnn ea)
+      let mut chosen : Option (GenBlock Pos) := none
+      for (c, las) in cs.zip lsa do
+        match c with
+        | .mk ls b =>
+          if chosen.isNone then
+            for (l, la) in ls.zip las do
+              if CEval.caseMatchV .case v (← withPos l.ann (evalAnn la)) then chosen := some b
+      if chosen.isNone then
+        chosen := cs.findSome? fun | .mk [] b => some b | _ => none
+      match chosen with
+      | some b => return .genBlock (← genBlockNamedF fuel (blockName b n) b)
+      | none => return .genRegion []
+    let mut out := []
+    let alt ← freshUid
+    let mut k := 0
+    for (c, ls) in cs.zip lsa do
+      match c with
+      | .mk _ b => out := out ++ [GenCaseItem.mk ls (← withAlt alt k (deferGen (blockName b n) b (genBlockNamedF fuel (blockName b n) b)))]
+      k := k + 1
+    return .genCase ea out
+  | .genBlock b =>
+    let n ← genNumber
+    return .genBlock (← genBlockNamedF fuel (blockName b n) b)
+  | .elabTask n as =>
+    let asa ← as.mapM fun a => do return propagateSelf (← formals) (← inferArg a)
+    if (← expanding) && (n == "$error" || n == "$fatal") then
+      withPos ((as.head?.map (·.ann)).getD {}) (error s!"elaboration task {n} (20.11)")
+    return .elabTask n asa
+  | .assertion l s => return .assertion l (← withWhere "assertion" (stmt s))
+  | .concurrent c => return .concurrent (← concAssert stmt c)
+  | .svaDecl d => withPos d.pos <| withWhere s!"declaration of '{d.name}'" do
+    if !(← currentScope).contains d.name then declare d.name (.svaDecl d)
+    return .svaDecl (← svaDeclAnn d)
+  | .defaultClocking ev =>
+    -- `default clocking name;` takes the event of the clocking block (14.12)
+    let t ← match ev with
+      | .event [{ edge := none, e := .ident p none n, iff := none }] =>
+        match (← get).clockings.get? n with
+        | some t => pure t
+        | none =>
+          if let some (.block ..) ← lookup none n then timing ev
+          else withPos p (error s!"'{n}' is not a clocking block (14.12)")
+      | _ => timing ev
+    modify fun e => { e with defaultClock := some t }
+    return .defaultClocking t
+  | .clocking p name isGlobal ev skews sigs => withPos p do
+    let t ← timing ev
+    let skA ← skews.mapM annSelf
+    -- the clockvars (14.3): an input is read only; each stands for a signal
+    -- of the enclosing scope, or for the expression `= e`
+    let (sigsA, sc) ← withScope do
+      let mut out := []
+      for s in sigs do
+        let ea ← withPos s.pos do
+          match s.e with
+          | some x => pure (some (← annSelf x))
+          | none =>
+            if (← lookup none s.name).isNone then
+              error s!"clockvar '{s.name}' of a clocking block: '{s.name}' is not declared (14.3)"
+            pure none
+        let ty ← match ea with
+          | some x => pure x.ann.self
+          | none => pure (← annSelf (.ident s.pos none s.name)).ann.self
+        let skA ← s.skews.mapM annSelf
+        out := out ++ [{ pos := s.pos, dir := s.dir, name := s.name, e := ea, skews := skA : ClockingSig Ann }]
+        if (← currentScope).contains s.name then
+          withPos s.pos (error s!"clockvar '{s.name}' is declared twice (14.3)")
+        declare s.name (if s.dir == .input then .constVar ty else .var ty false)
+      return (out, ← currentScope)
+    if let some n := name then
+      registerBlock n sc
+      modify fun e => { e with clockings := e.clockings.insert n t }
+    let _ := isGlobal
+    return .clocking p name isGlobal t skA sigsA
+  | .dpiImport p sp pr cn f => withPos p <| withWhere s!"DPI import '{f.name}'" do
+    if !f.isTask && f.ret matches .implicit none [] then
+      error "an imported function must declare its result type or void (35.5.5)"
+    let (reta, ret) ← elabType f.ret
+    unless f.isTask || dpiResultOk ret do
+      error s!"the result type {describe ret} of an imported function is not a small value: void, byte, shortint, int, longint, real, shortreal, chandle, string, or a scalar bit or logic (35.5.5)"
+    let (_, fs, nreq, nms) ← subroutineSig f
+    let ports ← withScope do
+      f.ports.mapM fun q => withPos q.d.ann do
+        if q.dir == .ref then
+          error s!"argument '{q.d.name}' of an imported subroutine: 'ref' cannot be used in import declarations (35.5.4)"
+        let (dta, t) ← elabType q.dt
+        let d ← declarator t q.d (fun t => .var t false)
+        unless dpiFormalOk d.ann.self do
+          error s!"argument '{q.d.name}' of an imported subroutine has type {describe d.ann.self}, which DPI cannot pass (35.5.6)"
+        pure { dir := q.dir, dt := dta, d : TfPort Ann }
+    -- a second import of the name into the scope is a redeclaration (35.5.4)
+    declare f.name (.subr f.isTask ret fs nreq nms)
+    let _ := sp
+    return .dpiImport p sp pr cn
+      { isTask := f.isTask, lifetime := f.lifetime, ret := reta, name := f.name, ports,
+        decls := [], body := [], ann := .same ret }
+  | .dpiExport p sp cn isTask n => withPos p do
+    -- the exported subroutine is declared in the same scope (35.5.4);
+    -- it may follow the export declaration
+    let _ := (sp, cn)
+    match (← currentScope).get? n with
+    | some (.subr t ret fs _ _) =>
+      if t != isTask then
+        error s!"export of '{n}' as a {if isTask then "task" else "function"}: it is a {if t then "task" else "function"} (35.5.4)"
+      unless t || dpiResultOk ret do
+        error s!"the result type {describe ret} of an exported function is not a small value (35.5.5)"
+      if fs.any (· matches .unpacked _ .dynamic) then
+        error s!"an exported subroutine cannot have dynamic array arguments (35.5.6)"
+    | _ => error s!"'{n}' is not a {if isTask then "task" else "function"} declared in this scope (35.5.4)"
+    return .dpiExport p sp cn isTask n
+  | .defaultDisable x =>
+    let xa ← svaBool x
+    modify fun e => { e with defaultDisable := some xa }
+    return .defaultDisable xa
+  | .modport n ports imports =>
+    for (_, x) in ports do
+      if (← lookup none x).isNone then error s!"modport '{n}': '{x}' is not declared in the interface (25.5)"
+    for x in imports do
+      match ← lookup none x with
+      | some (.subr ..) => pure ()
+      | _ => error s!"modport '{n}': '{x}' is not a subroutine of the interface (25.5)"
+    return .modport n ports imports
+  | .classDecl cd => return .classDecl (← classDeclF fuel cd)
+  | .pkgExport p pk x => withPos p do
+    -- a package item (A.1.11), checked with the package (26.6)
+    let env ← get
+    unless env.curPackage.any (·.2 == env.scopes.length) do
+      error "a package export declaration is only allowed in a package (26.6, A.1.11)"
+    modify fun e => { e with pkgExports := e.pkgExports ++ [(p, pk, x)] }
+    return .pkgExport p pk x
+  | .defparam p as => withPos p <| withWhere "defparam" do
+    -- the targets in the scope of the defparam were resolved by
+    -- `Rewrite.scope`, which moved the values to the parameter value
+    -- assignments of the instances; with other targets, the elaboration
+    -- of the design records all defparams (`resolveDefparams`)
+    let asa ← as.mapM fun (l, r) => do
+      if let some n ← nonConstRef? r then
+        withPos r.ann (error s!"the value of a defparam is a constant expression: '{n}' is not a constant (23.10.1)")
+      let ra ← annSelf r
+      let e ← get
+      if e.select && e.dp.active && !e.fallback && !e.unroll then withPos l.ann do
+        let cs ← dpName l
+        let some prm := cs.getLast? | error "a defparam needs a parameter name (23.10.1)"
+        if (← typeName? r).isSome then
+          error s!"'{prm}': a defparam cannot set a type parameter (6.20.3)"
+        -- the value is evaluated in the scope of the defparam (23.10.1)
+        let (v, t) ← evalConstV r
+        let origin ← dpScope
+        let rec_ : DefparamRec :=
+          { pos := l.ann, text := String.intercalate "." cs, origin, chain := e.dp.chain,
+            fence := if e.path.length > 1 then origin.length else e.dp.fence,
+            level := e.dp.level + (e.path.length - 1), comps := cs.dropLast, param := prm,
+            value := .value v t, refs := r.idents.filterMap fun (_, sc, n) => if sc.isNone then some n else none }
+        modify fun e => { e with dp := { e.dp with found := e.dp.found.push rec_ } }
+      pure (l, ra)
+    return .defparam p asa
+  | .gate p k st d is => withPos p <| withWhere s!"'{k}' instance" do
+    let some c := gateClass? k | error s!"unknown gate type '{k}'"
+    let da ← d.mapM annSelf
+    let isa ← is.mapM (gateInst k c)
+    return .gate p k st da isa
+  | .udpInst p u st d is => withPos p <| withWhere s!"instance of UDP '{u}'" do
+    let some ud := (← get).udps.get? u | error s!"UDP '{u}' not found"
+    let da ← d.mapM annSelf
+    let isa ← is.mapM fun gi => withPos gi.pos do
+      if gi.terms.length != ud.ports.length then
+        error s!"UDP '{u}' has {ud.ports.length} terminals, not {gi.terms.length} (29.3, A.5.4)"
+      terminals s!"UDP '{u}'" gi (gi.terms.zipIdx.map fun (_, i) => i == 0)
+    return .udpInst p u st da isa
+  | .timeunits p u pr => return .timeunits p u pr
+  | .udp u => return .udp u
+
+/-- The specialization of unit `md` (`u0`: its default
+parameterization) for an instance with the parameter value assignments
+`ps` (23.10), elaborated on demand; `dp`: with defparams with
+hierarchical targets, the absolute path of the instance and whether it
+is an array of instances (23.10.1). -/
+def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : List (ParamConn Pos))
+    (dp : Option (List String × Bool)) : TC (String × UnitInfo) := do
+  match fuel with
+  | 0 => error depthLimitMsg
+  | fuel + 1 =>
+        let sel0 := (← get).select
+        -- values that `evalConst` cannot represent (4-state, real) and
+        -- runaway recursive instantiation (generate branches are not
+        -- selected here) fall back to the default parameterization
+        let vals ← paramVals (overridable md) ps (lenient := true)
+        -- with such a value, the specialization is checked in the default
+        -- mode (its generate constructs may depend on the value)
+        let unknown := vals.length < (ps.filter (!· matches .named _ none)).length
+        let sel := sel0 && !unknown
+        if sel0 && unknown then modify fun e => { e with unsure := e.unsure.insert m }
+        -- the values of the defparams that target the instance, and those
+        -- that target instances below it (23.10.1)
+        let (vals, below) ← match dp with
+          | some (xpath, _) => do
+            let e ← get
+            let x := dpJoin xpath
+            unless sel do
+              modify fun e => { e with dp := { e.dp with unsure := e.dp.unsure.push xpath } }
+            pure (dpMerge md vals ((e.dp.vals.get? x).getD []), dpBelow e.dp.vals x)
+          | none => pure (vals, "")
+        let dpSt ← match dp with
+          | some (xpath, isArr) => some <$> dpEnter xpath m isArr
+          | none => pure none
+        if vals.isEmpty && !sel then pure (m, u0) else
+        let key := specKey m vals ++ below
+        -- with `select`, a specialization of the default mode is
+        -- elaborated again
+        let env1 ← get
+        let cached := (env1.units.get? key).filter fun _ =>
+          !sel || env1.elaborated.any (·.1 == key)
+        match cached with
+        | some u =>
+          -- the defparams and scopes of the specialization, for this
+          -- instance
+          if let some st := dpSt then
+            if let some c := env1.dp.cache.get? key then dpReplay st c
+          pure (key, u)
+        | none =>
+          let env ← get
+          if sel && env.specDepth ≥ 64 then
+            error s!"instantiation of '{m}' is nested too deeply (recursive instantiation?)"
+          if env.specDepth ≥ 8 && !sel then pure (m, u0) else
+          let base := env.curUnit.map (·.2) |>.getD env.scopes.length
+          modify fun e => { e with scopes := e.scopes.drop (e.scopes.length - base),
+                                   scopeIds := e.scopeIds.drop (e.scopes.length - base),
+                                   overrides := vals, specDepth := e.specDepth + 1,
+                                   curClass := none, retTy := none, procClock := none,
+                                   inFork := false, select := sel,
+                                   fallback := e.fallback || (sel0 && !sel),
+                                   -- an error in the unit is reported in its context
+                                   where_ := if sel then [] else e.where_ }
+          if let some st := dpSt then modify fun e => { e with dp := st }
+          let r ← try some <$> checkUnitF fuel md catch e =>
+            -- an error that only shows in a nested specialization is
+            -- reported for the default parameterization, if at all;
+            -- with `select`, the specialization is the one elaborated
+            -- (also if it is checked in the default mode)
+            if env.specDepth > 0 && !sel0 then pure none else throw e
+          modify fun e => { e with scopes := env.scopes, scopeIds := env.scopeIds,
+                                   overrides := env.overrides, select := env.select,
+                                   fallback := env.fallback,
+                                   specDepth := env.specDepth, curClass := env.curClass,
+                                   retTy := env.retTy, procClock := env.procClock, inFork := env.inFork,
+                                   where_ := env.where_, pos := env.pos,
+                                   redeclarable := env.redeclarable }
+          if let some st := dpSt then
+            let e ← get
+            -- the defparams and scopes met in the specialization
+            let c := dpRelative st (e.dp.found.extract env.dp.found.size e.dp.found.size)
+              (e.dp.paths.extract env.dp.paths.size e.dp.paths.size)
+            modify fun e => { e with dp := { e.dp with inst := env.dp.inst, chain := env.dp.chain,
+                                                       fence := env.dp.fence, level := env.dp.level,
+                                                       cache := if r.isSome then e.dp.cache.insert key c else e.dp.cache } }
+          match r with
+          | none => pure (m, u0)
+          | some (ma, sigs, sc) =>
+            let info := { u0 with ports := sigs, scope := sc }
+            modify fun e => { e with units := e.units.insert key info,
+                                     elaborated := if sel then e.elaborated.push (key, ma) else e.elaborated }
+            pure (key, info)
+
+/-- A class declaration (Clause 8): the default specialization is
+elaborated, and the property initializers and method bodies are checked
+in the scope of the class. -/
+def classDeclF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) := do
+  match fuel with
+  | 0 => error depthLimitMsg
+  | fuel + 1 =>
+  classDeclSig cd
+  classDeclBodyOrStubF fuel cd
+
+/-- `classDeclBody`; for a class with a parameter without a default
+whose generic class cannot be checked, the class without members. -/
+def classDeclBodyOrStubF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) := do
+  match fuel with
+  | 0 => error depthLimitMsg
+  | fuel + 1 =>
+  if classNoDefault cd then
+    tryCatch (classDeclBodyF fuel cd) fun _ =>
+      pure { pos := cd.pos, isVirtual := cd.isVirtual, name := cd.name, params := [], base := none,
+             baseArgs := [], items := [], isInterface := cd.isInterface }
+  else classDeclBodyF fuel cd
+
+/-- The checking part of a class declaration: property initializers and
+method bodies in the scope of the class. -/
+def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
+  match fuel with
+  | 0 => error depthLimitMsg
+  | fuel + 1 => withPos cd.pos <|
+  withWhere s!"class '{cd.name}'" do
+  let env ← get
+  let savedScopes := env.scopes
+  let savedClass := env.curClass
+  let savedRedecl := env.redeclarable
+  let savedGeneric := env.genericTypes
+  modify fun e => { e with scopes := classScope e cd.name :: e.scopes, curClass := some cd.name,
+                           scopeIds := e.uid :: e.scopeIds, uid := e.uid + 1, redeclarable := {},
+                           genericTypes := cd.params.any (· matches .typeParam ..) }
+  -- every member of the class scope may be checked again in order
+  for (k, _) in (classScope (← get) cd.name).toList do allowRedeclaration k
+  let paramsA ← cd.params.mapM fun d => withScope (decl d)
+  let baseA ← match cd.base with
+    | some (b, ps) => pure (some (b, ← ps.mapM paramConnAnn))
+    | none => pure none
+  let baseArgsA ← cd.baseArgs.mapM annSelf
+  let implA ← cd.implements.mapM fun (i, ps) => do pure (i, ← ps.mapM paramConnAnn)
+  let mut itemsA := []
+  for it in cd.items do
+    match it with
+    | .prop q d =>
+      match d with
+      | .var c lt dt ds =>
+        if cd.isInterface then
+          error s!"property in interface class '{cd.name}': only pure virtual methods, types and parameters are allowed (8.26)"
+        let (dta, t) ← elabType dt
+        -- types that cannot be random (18.4)
+        if q.isRand then withPos ((ds.head?.map (·.ann)).getD cd.pos) do
+          let what := if q.isRandc then "randc" else "rand"
+          match t with
+          | .struct _ .union false _ _ =>
+            error s!"an unpacked union cannot be declared {what} (18.4)"
+          | .struct _ .taggedUnion _ _ _ =>
+            error s!"a tagged union cannot be declared {what} (18.4)"
+          | _ => pure ()
+          if q.isRandc then
+            match t with
+            | .real _ => error "a real variable cannot be declared randc (18.4)"
+            | .cls _ => error "an object handle cannot be declared randc (18.4)"
+            | .struct _ .struct false _ _ => error "an unpacked structure cannot be declared randc (18.4)"
+            | _ => pure ()
+        let dsa ← ds.mapM fun x => withPos x.ann do
+          let (uda, us) ← unpackedDims x.udims
+          let full := withUdims t us
+          let init ← match x.init with
+            | some i => pure (some (← annAssign full i))
+            | none => pure none
+          pure { name := x.name, udims := uda, init, ann := .same full : Declarator Ann }
+        itemsA := itemsA ++ [ClassItem.prop q (.var c lt dta dsa)]
+      | d => itemsA := itemsA ++ [ClassItem.prop q (← decl d)]
+    | .method q f =>
+      if q.isPure then error s!"pure virtual method '{f.name}' with a body (8.21)"
+      if cd.isInterface then
+        error s!"method '{f.name}' with a body in interface class '{cd.name}': only pure virtual methods are allowed (8.26)"
+      let consts := if f.name == "new" then
+          cd.items.flatMap fun
+            | .prop _ (.var true _ _ ds) => (ds.filter (·.init.isNone)).map (·.name)
+            | _ => []
+        else []
+      modify fun e => { e with ctorConsts := consts }
+      -- in the generic body of a class with type parameters, a method is
+      -- checked only as far as the default types allow: an expression may
+      -- depend on the actual types, such as `T::f()` or `m.f()` for a
+      -- property `T m` with the default `T = int` (8.25); a method that
+      -- does not check with the defaults is kept with its signature only
+      let fa ← if cd.params.any (· matches .typeParam ..) then
+          tryCatch (subroutine f) fun _ => subroutineStub f
+        else subroutine f
+      modify fun e => { e with ctorConsts := [] }
+      itemsA := itemsA ++ [ClassItem.method q fa]
+    | .proto q f =>
+      unless cd.isVirtual || cd.isInterface do
+        error s!"pure virtual method '{f.name}' in a non-virtual class (8.21)"
+      let (reta, rt) ← elabType f.ret
+      let proto : Subroutine Ann :=
+        ⟨f.isTask, f.lifetime, reta, f.name, [], [], [], .same rt⟩
+      itemsA := itemsA ++ [ClassItem.proto q proto]
+    | .constraint q n p body =>
+      if q.isPure && !cd.isVirtual then
+        error s!"pure constraint '{n}' in a non-virtual class (18.5.2)"
+      -- the constraint expressions are checked in the scope of the class
+      -- (18.5); in the generic body of a class with type parameters, as
+      -- far as the default types allow (as for methods)
+      let check := withWhere s!"constraint '{n}'" do
+        consItems (some (cd.name, (← get).scopes.length)) body
+      let bodyA ← if cd.params.any (· matches .typeParam ..) then
+          tryCatch check fun _ => pure []
+        else check
+      itemsA := itemsA ++ [ClassItem.constraint q n p bodyA]
+    | .cls icd =>
+      -- a nested class (8.23), declared by `classSig` under `C::name`; it
+      -- has no implicit access to the non-static properties and methods
+      -- of the class
+      let e ← get
+      let outer := e.scopes.headD {}
+      let visible := outer.fold (fun acc k v =>
+        match v with
+        | .var .. | .constVar _ | .subr .. =>
+          if ((memberDecl? e cd.name k).map (·.2.isStatic)).getD true then acc.insert k v else acc
+        | _ => acc.insert k v) ({} : Scope)
+      modify fun e => { e with scopes := visible :: e.scopes.drop 1 }
+      let ia ← classDeclBodyF fuel { icd with name := cd.name ++ "::" ++ icd.name }
+      modify fun e' => { e' with scopes := e.scopes }
+      itemsA := itemsA ++ [ClassItem.cls { ia with name := icd.name }]
+  -- no circular `solve ... before` orderings among the constraints of the
+  -- class (18.5.9)
+  unless cd.params.any (· matches .typeParam ..) do
+    checkSolveOrder (cd.items.flatMap fun | .constraint _ _ _ b => b | _ => [])
+  modify fun e => { e with scopes := savedScopes, scopeIds := env.scopeIds, curClass := savedClass,
+                           redeclarable := savedRedecl, genericTypes := savedGeneric }
+  checkImplemented cd.name (cd.isVirtual || cd.isInterface)
+  return { pos := cd.pos, isVirtual := cd.isVirtual, name := cd.name, params := paramsA,
+           base := baseA, baseArgs := baseArgsA, items := itemsA,
+           isInterface := cd.isInterface, implements := implA }
+
+def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false) :
+    TC (List (Item Ann)) := do
+  match fuel with
+  | 0 => error depthLimitMsg
+  | fuel + 1 =>
+  predeclareNames is
+  predeclareSubroutines is
+  predeclareData is
+  -- imported subroutines whose signature uses types declared later are
+  -- declared as soon as those types are
+  let mut pending := is.filterMap fun | .dpiImport _ _ _ _ f => some f | _ => none
+  pending ← pending.filterM fun f => do return !(← predeclareImport f)
+  -- the bodies of the classes are checked after the other items, so that
+  -- they may use classes declared later (forward declarations, 6.18)
+  let mut out : Array (Option (Item Ann)) := #[]
+  let mut bodies : Array (Nat × Item Pos) := #[]
+  for it in is do
+    unless pending.isEmpty do
+      pending ← pending.filterM fun f => do return !(← predeclareImport f)
+    match it with
+    | .classDecl cd =>
+      classDeclSig cd
+      bodies := bodies.push (out.size, it)
+      out := out.push none
+    -- in a package, subroutine bodies too (they have no hierarchical
+    -- names to be resolved in order)
+    | .subroutine _ =>
+      if deferSubroutines then
+        -- the signature, if it uses types declared since the
+        -- predeclaration (for constant function calls, 13.4.3)
+        predeclareSubroutines [it]
+        bodies := bodies.push (out.size, it)
+        out := out.push none
+      else out := out.push (← probeCatch none (some <$> itemF fuel it))
+    | _ => out := out.push (← probeCatch none (some <$> itemF fuel it))
+  for (i, it) in bodies do
+    let ia ← match it with
+      | .classDecl cd => pure (Item.classDecl (← classDeclBodyOrStubF fuel cd))
+      | it => itemF fuel it
+    out := out.set! i (some ia)
+  checkForwardTypes is
+  return out.toList.filterMap id
+
+/-- A generate block (27.5); its scope is registered under `name` for
+hierarchical references (27.6). -/
+def genBlockNamedF (fuel : Nat) (name : String) (b : GenBlock Pos) (isArray : Bool := false) :
+    TC (GenBlock Ann) := do
+  match fuel with
+  | 0 => error depthLimitMsg
+  | fuel + 1 =>
+  match b with
+  | .mk n is =>
+    let savedCounter := (← get).counter
+    modify fun e => { e with path := name :: e.path, counter := 0 }
+    -- in unroll mode, an unnamed block gets its implicit name (27.6)
+    let n := if (← expanding) then some name else n
+    let (r, sc) ← withScope do
+      let ia ← itemsF fuel is
+      return (GenBlock.mk n ia, ← currentScope)
+    modify fun e => { e with path := e.path.drop 1, counter := savedCounter }
+    -- a scope of the design, for defparams (23.10.1)
+    let e ← get
+    if e.select && e.dp.active && !e.fallback then
+      dpAddPath ((← dpScope) ++ [name]) none (e.dp.level + e.path.length)
+    -- the scope of a loop block `name[i]` is reachable as `name[...]`
+    let base := (name.splitOn "[").headD name
+    let id := String.intercalate "." ((← get).path.reverse ++ [name])
+    modify fun e => { e with blockScopes := e.blockScopes.insert id sc }
+    if !(← currentScope).contains base then
+      declare base (.block id (isArray || base != name))
+    return r
+
+/-- Check a module, interface or program.  Returns the annotated unit,
+its port signatures, and the scope of its body. -/
+def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig × Scope) :=
+  match fuel with
+  | 0 => error depthLimitMsg
+  | fuel + 1 => withPos m.pos <|
+  withWhere s!"{m.kind.name} '{m.name}'" do
+  let saved ← get
+  modify fun e => { e with redeclarable := {}, defaultClock := none, defaultDisable := none,
+                           drivers := #[], genAlt := [],
+                           path := [m.name], counter := 0,
+                           curUnit := some (m.name, e.scopes.length) }
+  let r ← withScope do
+    let ia ← m.imports.mapM decl
+    let pa ← m.params.mapM decl
+    if m.ansi then
+      let (ports, sigs) ← ansiPorts m.ports
+      let is ← itemsF fuel m.items
+      return ({ pos := m.pos, kind := m.kind, name := m.name, imports := ia, params := pa,
+                ansi := true, ports, items := is, lifetime := m.lifetime : Module Ann }, sigs, ← currentScope)
+    else
+      let is ← itemsF fuel m.items
+      let dirs := portDirs m.items
+      -- each port has exactly one direction declaration, and only ports
+      -- in the port list have one (23.2.2.1)
+      -- the port identifiers referenced by the port list
+      let refs : List String := (m.ports.map fun p => match p.pexpr with
+        | none => [p.d.name]
+        | some (some e) => portRefNames e
+        | some none => []).flatten
+      let mut seen : List String := []
+      for (n, _) in dirs do
+        if seen.contains n then error s!"port '{n}' has more than one direction declaration"
+        unless refs.contains n do error s!"'{n}' is declared as a port but is not in the port list"
+        seen := n :: seen
+      let mut ports := []
+      let mut sigs := []
+      for p in m.ports do
+        let n := p.d.name
+        match p.pexpr with
+        | none =>
+          match ← lookup none n, dirs.lookup n with
+          | some (.var t isNet), some dir =>
+            ports := ports ++ [{ dir := none, nt := none, isVar := false, dt := none,
+                                 d := { name := n, udims := [], init := none, ann := .same t } : Port Ann }]
+            sigs := sigs ++ [{ name := n, dir, ty := t, isVar := !isNet : PortSig }]
+          | some (.interconnect t), some dir =>
+            ports := ports ++ [{ dir := none, nt := none, isVar := false, dt := none,
+                                 d := { name := n, udims := [], init := none, ann := .same t } : Port Ann }]
+            sigs := sigs ++ [{ name := n, dir, ty := t, interconnect := true : PortSig }]
+          | _, _ => withPos p.d.ann (error s!"port '{n}' has no port declaration")
+        | some none =>
+          ports := ports ++ [{ dir := none, nt := none, isVar := false, dt := none, pexpr := some none,
+                               d := { name := n, udims := [], init := none, ann := .same .void } : Port Ann }]
+          sigs := sigs ++ [{ name := n, dir := .inout, ty := .void, empty := true : PortSig }]
+        | some (some e) =>
+          let (portA, sg) ← withPos p.d.ann do
+            -- `.x(e)`, `{a, b}`, `a[i]`: all port identifiers of the
+            -- expression have the same direction (23.2.2.1)
+            let mut dir? : Option Dir := none
+            for r in portRefNames e do
+              match dirs.lookup r with
+              | some d =>
+                if let some d' := dir? then
+                  unless d == d' do error s!"port expression with ports of different directions ('{r}')"
+                dir? := some d
+              | none => error s!"port '{r}' has no port declaration"
+            let some dir := dir? | error "empty port expression"
+            let ea ← annSelf e
+            let t := ea.ann.self
+            unless t.isIntegral do
+              error s!"port expressions other than a port identifier must be integral, not {describe t}"
+            pure (({ dir := none, nt := none, isVar := false, dt := none, pexpr := some (some ea),
+                     d := { name := n, udims := [], init := none, ann := .same t } : Port Ann }),
+                  ({ name := n, dir, ty := t, inner := some ea : PortSig }))
+          ports := ports ++ [portA]
+          sigs := sigs ++ [sg]
+      return ({ pos := m.pos, kind := m.kind, name := m.name, imports := ia, params := pa,
+                ansi := false, ports, items := is, lifetime := m.lifetime : Module Ann }, sigs, ← currentScope)
+  -- multiple drivers of variables (6.5)
+  unless (← get).dp.probe do checkDrivers (← get).drivers
+  modify fun e => { e with path := saved.path, counter := saved.counter,
+                           defaultClock := saved.defaultClock, defaultDisable := saved.defaultDisable,
+                           curUnit := saved.curUnit, drivers := saved.drivers, genAlt := saved.genAlt }
+  return r
+
+end
+
+/-- An annotated module item (see `itemF`). -/
+def item (it : Item Pos) : TC (Item Ann) := itemF elabDepthLimit it
+
+/-- The specialization of unit `md` for an instance (see `instSpecF`). -/
+def instSpec (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : List (ParamConn Pos))
+    (dp : Option (List String × Bool)) : TC (String × UnitInfo) :=
+  instSpecF elabDepthLimit m md u0 ps dp
+
+/-- A class declaration (see `classDeclF`). -/
+def classDecl (cd : ClassDecl Pos) : TC (ClassDecl Ann) := classDeclF elabDepthLimit cd
+
+/-- See `classDeclBodyOrStubF`. -/
+def classDeclBodyOrStub (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
+  classDeclBodyOrStubF elabDepthLimit cd
+
+/-- The checking part of a class declaration (see `classDeclBodyF`). -/
+def classDeclBody (cd : ClassDecl Pos) : TC (ClassDecl Ann) := classDeclBodyF elabDepthLimit cd
+
+/-- The annotated items of a scope (see `itemsF`). -/
+def items (is : List (Item Pos)) (deferSubroutines : Bool := false) : TC (List (Item Ann)) :=
+  itemsF elabDepthLimit is deferSubroutines
+
+/-- A generate block (see `genBlockNamedF`). -/
+def genBlockNamed (name : String) (b : GenBlock Pos) (isArray : Bool := false) :
+    TC (GenBlock Ann) :=
+  genBlockNamedF elabDepthLimit name b isArray
+
+/-- Check a module, interface or program (see `checkUnitF`). -/
+def checkUnit (m : Module Pos) : TC (Module Ann × List PortSig × Scope) :=
+  checkUnitF elabDepthLimit m
+
+/-- The limit of the nesting of the specializations of interfaces for
+virtual interface types (`intfSpecializeImpl`): the limit of
+`Env.specDepth` for them, which every nested specialization increments. -/
+def intfSpecLimit : Nat := 8
+
+/-- See `intfSpecialize`: elaborate interface `md` with the parameter
+values `vals`, as the specialization of an instance with these values
+(see the `inst` item), in a scope of its own outside of the current unit
+or package.  The specializer of the nested specializations is
+`intfSpecializeImpl fuel`; with `intfSpecializeImpl intfSpecLimit` as the
+specializer at the top (`checkSourceEnv`), the fuel is never exhausted
+before `env.specDepth` reaches `intfSpecLimit`, where no specialization
+is elaborated anyway. -/
+def intfSpecializeImpl : Nat → IntfSpecializer
+  | 0, _, _, core => return (none, core)
+  | fuel + 1, md, vals, core => do
+  let env : Env := Env.ofCore core (intfSpecializeImpl fuel)
+  let some u0 := env.units.get? md.name | return (none, core)
+  if env.specDepth ≥ intfSpecLimit then return (none, core)
+  let base := (env.curUnit.map (·.2)).getD 1
+  let env1 := { env with scopes := env.scopes.drop (env.scopes.length - base),
+                         scopeIds := env.scopeIds.drop (env.scopes.length - base),
+                         overrides := vals, specDepth := env.specDepth + 1,
+                         curClass := none, curPackage := none, retTy := none, procClock := none,
+                         inFork := false, genericTypes := false }
+  let ((_, sigs, sc), env2) ← (checkUnit md).run env1
+  let env3 := { env2 with scopes := env.scopes, scopeIds := env.scopeIds,
+                          overrides := env.overrides, curUnit := env.curUnit,
+                          specDepth := env.specDepth, curClass := env.curClass,
+                          curPackage := env.curPackage,
+                          retTy := env.retTy, procClock := env.procClock, inFork := env.inFork,
+                          genericTypes := env.genericTypes,
+                          where_ := env.where_, pos := env.pos,
+                          redeclarable := env.redeclarable, drivers := env.drivers }
+  return (some { u0 with ports := sigs, scope := sc }, env3.toCore)
+
+/-- The declarations of package `pk` that other scopes can import or
+reference (26.3, 26.6), from the scope `sc` of its body: its own
+declarations, and the imported declarations that it exports.  Checks the
+package exports (26.6). -/
+def exportedScope (pk : String) (sc : Scope) : TC Scope := do
+  let env ← get
+  let sid := env.scopeIds.headD 0
+  -- the names imported into the package, with the package and the
+  -- original declaration; a name hidden by a later declaration is not
+  -- imported (26.3)
+  let imported (n : String) : Option (String × String) :=
+    match env.importedAt.get? (sid, n) with
+    | some (q, o, _) => some (q, o)
+    | none => none
+  let originIn (q n : String) : String := (env.exportOrigin.get? s!"{q}::{n}").getD s!"{q}::{n}"
+  let mut exported : List String := []
+  for (p, q?, x?) in env.pkgExports do
+    if let some q := q? then
+      if (env.packages.lookup q).isNone then withPos p <| error s!"unknown package '{q}' in a package export (26.6)"
+    match q?, x? with
+    | none, _ =>
+      -- `export *::*`: all imported declarations
+      for (n, _) in sc.toList do
+        if (imported n).isSome then exported := n :: exported
+    | some q, none =>
+      -- `export q::*`: the declarations imported from `q` (26.6)
+      let qsc := ((env.packages.lookup q).getD {})
+      for (n, _) in sc.toList do
+        if let some (_, o) := imported n then
+          if qsc.contains n && originIn q n == o then exported := n :: exported
+    | some q, some x =>
+      let qsc := ((env.packages.lookup q).getD {})
+      unless qsc.contains x do
+        withPos p <| error s!"package '{q}' has no member '{x}' to export (26.6)"
+      match imported x with
+      | some (_, o) =>
+        unless o == originIn q x do
+          withPos p <| error s!"'{q}::{x}' is exported, but '{x}' is imported from another declaration (26.6)"
+        exported := x :: exported
+      | none => withPos p <| error s!"'{q}::{x}' is exported, but '{x}' is not imported into package '{pk}' (26.6)"
+  let mut out : Scope := {}
+  for (n, s) in sc.toList do
+    match imported n with
+    | none => out := out.insert n s
+    | some (_, o) =>
+      if exported.contains n then
+        out := out.insert n s
+        modify fun e => { e with exportOrigin := e.exportOrigin.insert s!"{pk}::{n}" o }
+  return out
+
+def checkPackage (p : Package Pos) : TC (Package Ann) := withPos p.pos <|
+  withWhere s!"package '{p.name}'" do
+  let (is, sc) ← withScope do
+    modify fun e => { e with curPackage := some (p.name, e.scopes.length), pkgExports := [] }
+    let is ← items p.items (deferSubroutines := true)
+    modify fun e => { e with curPackage := none }
+    return (is, ← exportedScope p.name (← currentScope))
+  modify fun e => { e with packages := (p.name, sc) :: e.packages }
+  return { pos := p.pos, name := p.name, items := is, lifetime := p.lifetime }
+
+/-- Units instantiated by the items of a unit. -/
+def instantiated (is : List (Item α)) : List String :=
+  is.attach.flatMap fun
+    | ⟨.inst _ m _ _, _⟩ => [m]
+    | ⟨.genRegion is, _⟩ => instantiated is
+    | ⟨.genFor _ _ _ _ _ (.mk _ is), _⟩ => instantiated is
+    | ⟨.genIf _ (.mk _ t) e, _⟩ =>
+      instantiated t ++ (match e with | some (.mk _ is) => instantiated is | none => [])
+    | ⟨.genCase _ cs, _⟩ => cs.attach.flatMap fun | ⟨.mk _ (.mk _ is), _⟩ => instantiated is
+    | ⟨.genBlock (.mk _ is), _⟩ => instantiated is
+    | _ => []
+termination_by is
+decreasing_by all_goals item_decr
+
+/-- Order design units so that interfaces come first and instantiated
+units precede the units that instantiate them (for port signatures and
+hierarchical references). -/
+def unitOrder (ms : List (Module Pos)) : List (Module Pos) := Id.run do
+  let mut done : List String := []
+  let mut out : List (Module Pos) := []
+  let rec visit (fuel : Nat) (m : Module Pos) (done : List String) (out : List (Module Pos)) :
+      List String × List (Module Pos) :=
+    match fuel with
+    | 0 => (done, out)
+    | fuel + 1 =>
+    if done.contains m.name then (done, out) else
+    let done := m.name :: done
+    let (done, out) := (instantiated m.items).foldl (fun (d, o) n =>
+      match ms.find? (·.name == n) with
+      | some c => visit fuel c d o
+      | none => (d, o)) (done, out)
+    (done, out ++ [m])
+  for m in ms.filter (·.kind == .interface) ++ ms.filter (·.kind != .interface) do
+    (done, out) := visit 1000 m done out
+  return out
+
+/-- Register the design units of a source text. -/
+def registerUnits (src : SourceText Pos) (env : Env) : Env :=
+  src.foldl (fun env d => match d with
+    | .module m =>
+      let k := m.params.foldl (fun k d => match d with
+        | .param false _ ds => k + ds.length
+        | .typeParam false .. => k + 1
+        | _ => k) 0
+      { env with
+        units := env.units.insert m.name
+          { kind := m.kind, nparams := if m.params.isEmpty then none else some k,
+            modports := if m.kind == .interface then modportsOf m.items else [] }
+        unitDecls := env.unitDecls.insert m.name m }
+    | _ => env) env
+
+/-- The parameters without a default value of a unit (6.20.2) that
+`known` does not override; a unit with such a parameter is not
+implicitly instantiated as a top-level unit. -/
+def missingParams (m : Module Pos) (known : List (String × ParamVal)) : List (String × Pos) :=
+  ((overridable m).flatMap fun
+    | .param false _ ds => ds.filterMap fun x =>
+      if x.init.isNone then some (x.name, x.ann) else none
+    | .typeParam false n none p => [(n, p)]
+    | _ => []).filter fun (n, _) => (known.lookup n).isNone
+
+/-- A parameter override of a top-level unit, e.g. from the command
+line: the unit (all top-level units if `none`), the parameter, and the
+value (a constant expression or a type). -/
+structure TopParam where
+  unit : Option String
+  name : String
+  value : Expr Pos
+
+/-- The target instance of the defparam `r` in the scopes `paths` of the
+design (23.8): the first component of the name is looked up in the scope
+of the defparam and the enclosing scopes of its unit (a downward name),
+then in the scopes of the enclosing instances and their units (an upward
+name, which may also start with the name of the unit of an enclosing
+instance), then among the top-level units.  Per 23.10.4.1 and 23.10.4.2,
+a defparam is resolved as early as possible: with the scopes of at most
+as many generate blocks as the defparam is in, then with one more, and
+so on. -/
+def dpTarget (paths : Std.HashMap String DefparamPath) (maxLevel : Nat) (tops : List String)
+    (r : DefparamRec) : Option (List String) := Id.run do
+  let n0 := (r.chain.head?.map (·.1)).getD 0
+  let some c0 := r.comps.head? | return some (r.origin.take n0)
+  if c0 == "$root" then return some r.comps.tail
+  for lv in [r.level : maxLevel + 1] do
+    let ok (q : List String) : Bool := (paths.get? (dpJoin q)).any (·.level ≤ lv)
+    -- downwards from the scope of the defparam or an enclosing scope
+    for j in [0 : r.origin.length - n0 + 1] do
+      let k := r.origin.length - j
+      if ok (r.origin.take k ++ [c0]) then return some (r.origin.take k ++ r.comps)
+    -- upwards
+    for ((len, u), i) in r.chain.zipIdx do
+      if c0 == u then return some (r.origin.take len ++ r.comps.tail)
+      let pl := (r.chain[i+1]?.map (·.1)).getD 0
+      for j in [0 : len - pl] do
+        let k := len - 1 - j
+        if k == 0 then
+          if tops.contains c0 then return some r.comps
+        else if ok (r.origin.take k ++ [c0]) then return some (r.origin.take k ++ r.comps)
+  return none
+
+/-- The values of the defparams met in a pass of the elaboration of the
+design (`env.dp`), by target instance.  With `strict`, a defparam whose
+target is not found, is not a parameter of an instance that a defparam
+can set, or is outside of the generate block or array of instances of
+the defparam is an error; otherwise it is ignored (but a target that
+does not exist yet is kept: it may exist with the values). -/
+def resolveDefparams (env : Env) (tops : List String) (order : String → Nat) (strict : Bool) :
+    Except String (Std.HashMap String (List (String × ParamVal))) := do
+  let paths : Std.HashMap String DefparamPath :=
+    env.dp.paths.foldl (fun m q => m.insert (dpJoin q.path) q) {}
+  let maxLevel := env.dp.paths.foldl (fun m q => max m q.level) 0
+  let unsure := env.dp.unsure.toList.map dpJoin
+  let isUnsure (t : List String) : Bool :=
+    (List.range (t.length + 1)).any fun k => unsure.contains (dpJoin (t.take k))
+  let mut sel : Array (DefparamRec × String) := #[]
+  for r in env.dp.found do
+    let fail (msg : String) : Except String Unit :=
+      if strict then throw s!"{r.pos}: type error: defparam '{r.text}': {msg}" else pure ()
+    let n0 := (r.chain.head?.map (·.1)).getD 0
+    match dpTarget paths maxLevel tops r with
+    | none =>
+      unless isUnsure r.origin do
+        fail s!"'{r.comps.headD ""}' is not found (23.8, 23.10.1)"
+    | some t =>
+      let tx := dpJoin t
+      if r.fence > 0 && !(t.length > r.fence && t.take r.fence == r.origin.take r.fence) then
+        fail s!"'{tx}' is outside of the generate block or array of instances '{dpJoin (r.origin.take r.fence)}' of the defparam, which cannot change parameters outside of it (23.10.1)"
+      else if t == r.origin.take n0 && r.refs.contains r.param then
+        fail s!"the value depends on the parameter '{r.param}' that the defparam sets (23.10.1)"
+      else match paths.get? tx with
+        | some q =>
+          match q.unit.bind env.unitDecls.get? with
+          | some md =>
+            match (Rewrite.allParamNames md).find? (·.1 == r.param) with
+            | none =>
+              let spec := md.items.any fun
+                | .decl (.var true _ _ ds) => ds.any (·.name == r.param)
+                | _ => false
+              if spec then
+                fail s!"'{r.param}' is a specparam of '{md.name}', which a defparam cannot set (6.20.5)"
+              else fail s!"'{md.name}' has no parameter '{r.param}' (23.10.1)"
+            | some (_, true, _) =>
+              fail s!"'{r.param}' is a type parameter of '{md.name}', which a defparam cannot set (6.20.3)"
+            | some (_, false, true) =>
+              fail s!"'{r.param}' is a local parameter of '{md.name}', which a defparam cannot set (6.20.4)"
+            | some _ => sel := sel.push (r, tx)
+          | none => fail s!"'{tx}' is a generate block, not an instance (23.10.1)"
+        | none =>
+          if !strict then sel := sel.push (r, tx)
+          else unless isUnsure t do fail s!"there is no instance '{tx}' (23.10.1)"
+  -- the last defparam of a parameter in the source text wins (23.10.1):
+  -- units in the order of the source text, then by position
+  let key (r : DefparamRec) : Nat :=
+    (order ((r.chain.head?.map (·.2)).getD "") * 2 ^ 32 + r.pos.line) * 2 ^ 32 + r.pos.col
+  let sorted := sel.qsort (fun a b => key a.1 < key b.1)
+  let mut out : Std.HashMap String (List (String × ParamVal)) := {}
+  let mut last : Std.HashMap String DefparamRec := {}
+  for (r, tx) in sorted do
+    let k := s!"{tx}.{r.param}"
+    if let some q := last.get? k then
+      -- one defparam in instances of a unit that set different values
+      if strict && q.pos == r.pos && q.value.key != r.value.key then
+        throw s!"{r.pos}: type error: defparam '{r.text}': the instances of the defparam set different values ({q.value.key} and {r.value.key}) of '{tx}.{r.param}' (23.10.1)"
+    last := last.insert k r
+    out := out.insert tx (((out.get? tx).getD []).filter (·.1 != r.param) ++ [(r.param, r.value)])
+  return out.fold (fun m k vs => m.insert k (vs.toArray.qsort (fun a b => a.1 < b.1)).toList) {}
+
+/-- A canonical form of defparam values, for comparison. -/
+def dpSig (m : Std.HashMap String (List (String × ParamVal))) : List String :=
+  (m.fold (fun acc k vs => acc ++ vs.map fun (n, v) => s!"{k}.{n}={v.key}") ([] : List String)
+    ).toArray.qsort (· < ·) |>.toList
+
+/-- Type check a source text.  Packages and compilation-unit items are
+checked first (in order); then the design units, interfaces first and
+instantiated units before the units that instantiate them.  `params`
+override parameters of the top-level units (23.10).  Returns the
+annotated source text and the final environment. -/
+def checkSourceEnv (src : SourceText Pos) (params : List TopParam := []) :
+    Except String (SourceText Ann × Env) := do
+  -- modules, interfaces and programs share the definitions name space;
+  -- packages have a name space of their own (3.13)
+  let mut defs : List String := []
+  for d in src do
+    let some (n, p) := (match d with
+      | .module m => some (m.name, m.pos)
+      | .package p => some ("package " ++ p.name, p.pos)
+      | .item _ => none) | continue
+    if defs.contains n then throw s!"{p}: type error: duplicate definition of '{(n.dropPrefix "package ").toString}' (3.13)"
+    defs := n :: defs
+  let hier := Rewrite.needsHier src
+  let src ← Rewrite.source src
+  let mut env : Env := { registerUnits src {} with dp := { active := hier },
+                                                   intfSpec := intfSpecializeImpl intfSpecLimit }
+  -- user-defined primitives (29) share the definitions name space
+  for d in src do
+    if let .item (.udp u) := d then
+      if defs.contains u.name then
+        throw s!"{u.pos}: type error: duplicate definition of '{u.name}' (3.13)"
+      defs := u.name :: defs
+      env := { env with udps := env.udps.insert u.name u }
+  -- a preliminary scope of each interface, for virtual interfaces in
+  -- classes of the compilation unit and packages (25.9); computed again
+  -- below, with the packages
+  let pre (m : Module Pos) : TC Scope := withScope do
+    for d in m.params do
+      try discard (decl d) catch _ => pure ()
+    -- the ANSI ports (23.2.2.2); a port without a data type is a logic
+    for p in m.ports do
+      if p.intf.isSome then continue
+      try
+        let t ← match p.dt with
+          | some dt => pure (← elabType dt).2
+          | none => pure (Ty.logic true false [])
+        let (_, us) ← unpackedDims p.d.udims
+        if !(← currentScope).contains p.d.name then
+          declare p.d.name (.var (withUdims t us) (p.nt.isSome || !p.isVar))
+          allowRedeclaration p.d.name
+      catch _ => pure ()
+    predeclareNames m.items
+    predeclareSubroutines m.items
+    predeclareData m.items
+    currentScope
+  let mut early : List String := []
+  for d in src do
+    if let .module m := d then
+      if m.kind == .interface then
+        if let .ok (sc, _) := (pre m).run env then
+          env := { env with units := env.units.modify m.name fun u => { u with scope := some sc } }
+          early := m.name :: early
+  let mut done : Array (Option (Description Ann)) := #[]
+  for d in src do
+    match d with
+    | .package p =>
+      let (pa, env') ← (checkPackage p).run env
+      env := env'; done := done.push (some (.package pa))
+    | .item i =>
+      let (ia, env') ← (withWhere "compilation unit" (item i)).run env
+      env := env'; done := done.push (some (.item ia))
+    | .module _ => done := done.push none
+  let cuItems := src.filterMap fun | .item i => some i | _ => none
+  let ((), env') ← (withWhere "compilation unit" (checkForwardTypes cuItems)).run env
+  env := env'
+  let ms := src.filterMap fun | .module m => some m | _ => none
+  -- parameter overrides of the top-level units (23.3.1, 23.10)
+  let used := ms.flatMap fun m => instantiated m.items
+  let tops := ms.filter fun m => m.kind != .interface && !used.contains m.name
+  for tp in params do
+    if let some u := tp.unit then
+      unless tops.any (·.name == u) do
+        throw s!"{tp.value.ann}: error: '{u}' is not a top-level module (parameter override {u}.{tp.name})"
+    let applies := tops.filter fun m =>
+      tp.unit.all (· == m.name) &&
+      (overridable m).any fun
+        | .param _ _ ds => ds.any (·.name == tp.name)
+        | .typeParam _ n _ _ => n == tp.name
+        | _ => false
+    if applies.isEmpty then
+      throw s!"{tp.value.ann}: error: no top-level module has a parameter '{tp.name}'"
+  for m in tops do
+    let conns := params.filter (fun tp => tp.unit.all (· == m.name)) |>.filterMap fun tp =>
+      if (overridable m).any (fun
+          | .param _ _ ds => ds.any (·.name == tp.name)
+          | .typeParam _ n _ _ => n == tp.name
+          | _ => false)
+      then some (ParamConn.named tp.name (some tp.value)) else none
+    if conns.isEmpty then continue
+    let (vals, _) ← (withWhere s!"parameter override of '{m.name}'"
+      (paramVals (overridable m) conns)).run env
+    env := { env with topParams := env.topParams.insert m.name vals }
+  -- a preliminary scope of each unit (its parameters, subroutines, nets
+  -- and variables), for hierarchical references between units that refer
+  -- to each other (23.6, 23.8); replaced when the unit is checked
+  for m in ms do
+    match (pre m).run env with
+    | .ok (sc, _) =>
+      env := { env with units := env.units.modify m.name fun u =>
+        if u.scope.isNone || early.contains m.name then { u with scope := some sc } else u }
+    | .error _ => pure ()
+  -- the default mode: each unit with its default parameter values (the
+  -- top-level units with those of `params`), for the annotated tree and
+  -- for the scopes of hierarchical references between units
+  let mut results : Std.HashMap String (Module Ann) := {}
+  let mut deferredUnits : List String := []
+  let mut failed : List (Module Pos × String) := []
+  for m in unitOrder ms do
+    match (checkUnit m).run { env with overrides := (env.topParams.get? m.name).getD [], deferred := 0 } with
+    | .ok ((ma, sigs, sc), env') =>
+      env := { env' with units := env'.units.modify m.name fun u => { u with ports := sigs, scope := sc } }
+      results := results.insert m.name ma
+      if env'.deferred > 0 then deferredUnits := m.name :: deferredUnits
+    | .error e => failed := failed ++ [(m, e)]
+  -- further attempts, for upward hierarchical references (23.8), until
+  -- no more units can be checked
+  let mut pending := failed
+  let mut progress := true
+  -- each pass with progress checks one more unit
+  for _ in [0:failed.length + 1] do
+    unless progress && !pending.isEmpty do break
+    progress := false
+    let mut next := []
+    for (m, _) in pending do
+      match (checkUnit m).run { env with overrides := (env.topParams.get? m.name).getD [], deferred := 0 } with
+      | .ok ((ma, sigs, sc), env') =>
+        env := { env' with units := env'.units.modify m.name fun u => { u with ports := sigs, scope := sc } }
+        results := results.insert m.name ma
+        if env'.deferred > 0 then deferredUnits := m.name :: deferredUnits
+        progress := true
+      | .error e => next := next ++ [(m, e)]
+    pending := next
+  -- the elaboration of the design (23.3.1, 27.3, 27.5): each top-level
+  -- unit with its parameter values, and each instance, recursively, with
+  -- the values of the instance; only the selected generate blocks are
+  -- elaborated
+  env := { env with select := true, elaborated := #[], deferred := 0 }
+  -- a unit with a parameter without a default is not implicitly
+  -- instantiated (6.20.2), unless -P gives the values
+  let missing (m : Module Pos) := missingParams m ((env.topParams.get? m.name).getD [])
+  let elabTops := tops.filter (missing · |>.isEmpty)
+  if elabTops.isEmpty then
+    if let some m := tops.head? then
+      if let some (n, p) := (missing m).head? then
+        throw s!"{p}: type error in {m.kind.name} '{m.name}': no top-level module: '{m.name}' is not instantiated, and it is not implicitly instantiated because its parameter '{n}' has no default value; give the value with -P (6.20.2, 23.3.1)"
+  -- one elaboration of the design, with the values `dv` of the defparams
+  -- with hierarchical targets (23.10.1); with `probe`, only to collect
+  -- the defparams
+  let runTops (env : Env) (probe : Bool) (dv : Std.HashMap String (List (String × ParamVal))) :
+      Env × List (Module Pos × String) := Id.run do
+    let mut env := { env with dp := { env.dp with probe, vals := dv } }
+    let mut topFailed : List (Module Pos × String) := []
+    let mut topRuns : List (Module Pos) := unitOrder elabTops
+    let mut progress := true
+    -- each pass with progress elaborates one more top-level unit
+    for _ in [0:topRuns.length + 1] do
+      unless progress && !topRuns.isEmpty do break
+      progress := false
+      topFailed := []
+      for m in topRuns do
+        let ovs := (env.topParams.get? m.name).getD []
+        let env0 := { env with overrides := if env.dp.active then dpMerge m ovs ((dv.get? m.name).getD []) else ovs,
+                               where_ := [], specDepth := 0 }
+        let env0 := if env.dp.active then
+            { env0 with dp := { env0.dp with inst := [m.name], chain := [(1, m.name)], fence := 0, level := 0,
+                                             paths := env0.dp.paths.push { path := [m.name], unit := some m.name, level := 0 } } }
+          else env0
+        match (checkUnit m).run env0 with
+        | .ok ((ma, sigs, sc), env') =>
+          env := { env' with units := env'.units.modify m.name fun u => { u with ports := sigs, scope := sc },
+                             elaborated := env'.elaborated.push (m.name, ma) }
+          progress := true
+        | .error e => topFailed := topFailed ++ [(m, e)]
+      topRuns := topFailed.map (·.1)
+    return (env, topFailed)
+  let topNames := tops.map (·.name)
+  let order (u : String) : Nat := (ms.findIdx? (·.name == u)).getD 0
+  let mut topFailed : List (Module Pos × String) := []
+  if !env.dp.active then
+    (env, topFailed) := runTops env false {}
+  else
+    -- defparams with hierarchical targets (23.10.1, 23.10.4.1): the design
+    -- is elaborated with the values of the defparams of the previous pass
+    -- until they do not change (a pass that fails only collects the
+    -- defparams, ignoring errors)
+    let base := env
+    let mut dv : Std.HashMap String (List (String × ParamVal)) := {}
+    let mut probe := true
+    let mut converged := false
+    let mut finished := false
+    let mut iter := 0
+    let mut firstPos : Pos := {}
+    -- the 17th pass reports that the values do not converge
+    for _ in [0:17] do
+      if finished then break
+      if iter ≥ 16 then
+        throw s!"{firstPos}: type error: the values of the defparams do not converge: a defparam changes a parameter that its own value or target depends on (23.10.4.1)"
+      iter := iter + 1
+      let (e1, failed1) := runTops base probe dv
+      env := e1
+      let dv1 ← resolveDefparams e1 topNames order false
+      let same := dpSig dv1 == dpSig dv
+      if let some r := e1.dp.found[0]? then firstPos := r.pos
+      if !probe then
+        if failed1.isEmpty then
+          if same then
+            topFailed := []; finished := true
+          else
+            dv := dv1; converged := false
+        else if converged then
+          -- the values are a fixed point of the collecting passes
+          topFailed := failed1; finished := true
+        else
+          -- the defparams of a pass that fails may be incomplete
+          probe := true
+      else
+        converged := same
+        if !same then dv := dv1
+        probe := false
+    if topFailed.isEmpty then
+      discard <| resolveDefparams env topNames order true
+  if let some (_, e) := topFailed.head? then throw e
+  -- a unit that is instantiated only in generate blocks that are not
+  -- selected is not part of the design and is not elaborated (27.5), and
+  -- a unit with a parameter without a default is not implicitly
+  -- instantiated (6.20.2); the errors of the other units that are not
+  -- elaborated (interfaces that are not instantiated, units instantiated
+  -- with `fallback`) are those of the default mode
+  let reached := env.elaborated.toList.map (unitBase ·.1)
+  -- and those of the units they instantiate
+  let mut unsure := env.unsure
+  let mut todo := unsure.toList
+  -- each pass but the first adds the units instantiated by a unit not
+  -- seen before
+  for _ in [0:env.unitDecls.size + 2] do
+    if todo.isEmpty then break
+    let mut next := []
+    for n in todo do
+      if let some md := env.unitDecls.get? n then
+        for c in instantiated md.items do
+          unless unsure.contains c do
+            unsure := unsure.insert c
+            next := c :: next
+    todo := next
+  for (m, e) in pending do
+    if reached.contains m.name || !(missingParams m []).isEmpty then continue
+    if !used.contains m.name || unsure.contains m.name then throw e
+  env := { env with select := false, overrides := [] }
+  let mut out := []
+  for (d, a) in src.zip done.toList do
+    match d, a with
+    | _, some a => out := out ++ [a]
+    | .module m, none =>
+      -- the annotated unit of the default mode, or else (an error or a
+      -- deferred generate block there) the first elaborated one
+      let spec := env.elaborated.find? (unitBase ·.1 == m.name) |>.map (·.2)
+      match results.get? m.name, spec with
+      | some ma, none => out := out ++ [.module ma]
+      | some ma, some ea =>
+        out := out ++ [.module (if deferredUnits.contains m.name then ea else ma)]
+      | none, some ea => out := out ++ [.module ea]
+      | none, none => pure ()
+    | _, none => pure ()
+  return (out, env)
+
+def checkSource (src : SourceText Pos) : Except String (SourceText Ann) :=
+  (·.1) <$> checkSourceEnv src
+
+end SV

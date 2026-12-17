@@ -1,0 +1,1 @@
+tests/errors/find_without_with.sv:3:16: type error in module 'top', initial: the locator method 'find' requires a 'with' clause (7.12.1)

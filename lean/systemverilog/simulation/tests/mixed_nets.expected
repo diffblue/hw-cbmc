@@ -1,0 +1,8 @@
+0 a=0 b=0 wa=0 wo=0 t0=St0 t1=St0 g=Su0 vcc=Su1 bus=z000 w=0 rn=HiZ rp=Pu0 cm=HiZ tr=We0 We0 rt=Su0 Pu0 tb=St0St0
+1 a=1 b=0 wa=0 wo=1 t0=St1 t1=St0 g=Su0 vcc=Su1 bus=0x10 w=x rn=Pu1 rp=HiZ cm=HiZ tr=We1 We1 rt=Su0 Pu0 tb=St1St0
+2 a=1 b=1 wa=1 wo=1 t0=St1 t1=St1 g=Su0 vcc=Su1 bus=x111 w=1 rn=Pu1 rp=HiZ cm=St1 tr=We1 We1 rt=Su1 Pu1 tb=St1St1
+3 a=z b=x wa=x wo=x t0=Pu0 t1=StX g=Su0 vcc=Su1 bus=1xzx w=x rn=PuH rp=PuL cm=HiZ tr=HiZ HiZ rt=SuX PuX tb=HiZStX
+4 a=0 b=z wa=0 wo=0 t0=St0 t1=Pu1 g=Su0 vcc=Su1 bus=100z w=0 rn=HiZ rp=Pu0 cm=StL tr=We0 We0 rt=HiZ HiZ tb=St0HiZ
+5 a=0 b=z wa=0 wo=0 t0=St0 t1=Pu1 g=Su0 vcc=Su1 bus=101z w=0 rn=HiZ rp=Pu0 cm=StL tr=We0 We0 rt=HiZ HiZ tb=St0HiZ
+6 a=1 b=z wa=1 wo=1 t0=St1 t1=Pu1 g=Su0 vcc=Su1 bus=111z w=0 rn=Pu1 rp=HiZ cm=StH tr=We1 We1 rt=HiZ HiZ tb=St1HiZ
+7 a=1 b=z wa=1 wo=1 t0=St1 t1=Pu1 g=Su0 vcc=Su1 bus=111z w=1 rn=Pu1 rp=HiZ cm=StH tr=We1 We1 rt=HiZ HiZ tb=St1HiZ

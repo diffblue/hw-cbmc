@@ -1,0 +1,1 @@
+tests/errors/pattern_mixed.sv:1:42: syntax error: assignment pattern items must be all positional or all keyed (10.9)

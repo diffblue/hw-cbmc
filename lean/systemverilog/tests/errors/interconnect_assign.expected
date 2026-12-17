@@ -1,0 +1,1 @@
+tests/errors/interconnect_assign.sv:3:10: type error in module 'm': interconnect net 'w1' used in an expression: it can only be connected to ports (6.6.8)

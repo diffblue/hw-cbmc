@@ -1,0 +1,1 @@
+tests/errors/repl_xz.sv:3:22: type error in module 'top': the multiplier of a replication has x or z bits (11.4.12.1)

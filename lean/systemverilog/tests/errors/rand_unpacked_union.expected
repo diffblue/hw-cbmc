@@ -1,0 +1,1 @@
+tests/errors/rand_unpacked_union.sv:3:12: type error in compilation unit, class 'C': an unpacked union cannot be declared rand (18.4)

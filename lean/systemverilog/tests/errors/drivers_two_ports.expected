@@ -1,0 +1,1 @@
+tests/errors/drivers_two_ports.sv:8:22: type error in module 'top': output port connection to variable 'x', which is also driven by the output port connection at tests/errors/drivers_two_ports.sv:7:21 (6.5)

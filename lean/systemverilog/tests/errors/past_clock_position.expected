@@ -1,0 +1,1 @@
+tests/errors/past_clock_position.sv:3:19: type error in module 'm', always: the clocking event of $past is its fourth argument (16.9.3)

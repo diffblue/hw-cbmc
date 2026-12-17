@@ -1,0 +1,1 @@
+tests/errors/class_assign.sv:8:9: type error in module 'm', initial: a value of type 'class animal' cannot be assigned to type 'class dog' (6.22.3)

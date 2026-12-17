@@ -1,0 +1,1 @@
+tests/errors/interconnect_delays.sv:2:25: type error in module 'm': an interconnect net has at most one delay value (6.7.1)

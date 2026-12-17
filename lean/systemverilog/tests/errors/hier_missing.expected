@@ -1,0 +1,1 @@
+tests/errors/hier_missing.sv:5:16: type error in module 'top', initial: 'scope unit:leaf' has no member 'nosuch'

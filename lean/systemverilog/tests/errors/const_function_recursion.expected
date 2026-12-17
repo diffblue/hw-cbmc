@@ -1,0 +1,1 @@
+tests/errors/const_function_recursion.sv:4:12: type error in module 'const_function_recursion', constant function 'f': the recursion of constant function calls is deeper than 1000 calls (13.4.3)

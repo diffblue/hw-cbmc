@@ -1,0 +1,1 @@
+tests/errors/uconcat_nested_empty.sv:3:19: type error in module 'top', initial: an unpacked array concatenation cannot be an item of an unpacked array concatenation (10.10.3)

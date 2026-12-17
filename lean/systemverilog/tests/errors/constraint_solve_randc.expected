@@ -1,0 +1,1 @@
+tests/errors/constraint_solve_randc.sv:5:35: type error in compilation unit, class 'a', constraint 'c2': the randc variable 'b2' in 'solve ... before': randc variables are always solved first (18.5.9)

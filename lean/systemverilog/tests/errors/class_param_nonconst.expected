@@ -1,0 +1,1 @@
+tests/errors/class_param_nonconst.sv:3:14: type error in compilation unit, class 'C': parameter 'P': 'g' is not a constant (11.2.1)

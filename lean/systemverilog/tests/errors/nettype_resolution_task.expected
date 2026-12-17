@@ -1,0 +1,1 @@
+tests/errors/nettype_resolution_task.sv:4:16: type error in module 'm': the resolution function 't' is a task, not a function (6.6.7)

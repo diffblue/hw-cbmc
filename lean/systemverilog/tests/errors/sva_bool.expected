@@ -1,0 +1,1 @@
+tests/errors/sva_bool.sv:3:35: type error in module 'm', assertion: a Boolean expression in a sequence or property must be integral (16.6), not 'real'

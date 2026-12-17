@@ -1,0 +1,1 @@
+tests/errors/port_expr_dirs.sv:1:10: type error in module 'm': port expression with ports of different directions ('b')

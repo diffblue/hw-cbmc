@@ -1,0 +1,1 @@
+tests/errors/virtual_intf_param_width.sv:11:6: type error in module 'm', initial: 'interface bus#(W=4)' has no member 'nosuch'

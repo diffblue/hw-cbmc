@@ -1,0 +1,1 @@
+tests/errors/export_unknown_package.sv:2:10: type error in package 'b': unknown package 'nopkg' in a package export (26.6)

@@ -1,0 +1,1 @@
+tests/errors/rand_randc.sv:2:8: syntax error: only one of 'rand' or 'randc' is allowed in a declaration (18.4) (found keyword 'randc')

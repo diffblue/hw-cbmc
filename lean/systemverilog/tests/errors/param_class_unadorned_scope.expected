@@ -1,0 +1,1 @@
+tests/errors/param_class_unadorned_scope.sv:6:15: type error in module 'top', initial: 'P::b': outside of the class, a parameterized class scope needs a specialization 'P#(...)::' (8.25.1)

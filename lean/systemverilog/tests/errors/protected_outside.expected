@@ -1,0 +1,1 @@
+tests/errors/protected_outside.sv:10:6: type error in module 'm', initial: 'f' is a protected member of class 'A': it is not visible here (8.18)

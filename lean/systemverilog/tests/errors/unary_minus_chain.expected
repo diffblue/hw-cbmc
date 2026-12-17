@@ -1,0 +1,1 @@
+tests/errors/unary_minus_chain.sv:1:42: syntax error: the operand of a unary operator must be a primary (A.8.3) (found '-')

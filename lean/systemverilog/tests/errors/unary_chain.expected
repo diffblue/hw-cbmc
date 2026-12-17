@@ -1,0 +1,1 @@
+tests/errors/unary_chain.sv:1:35: syntax error: the operand of a unary operator must be a primary (A.8.3) (found '~')

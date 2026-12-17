@@ -1,0 +1,1 @@
+tests/errors/const_function_sysfun.sv:5:14: type error in module 'const_function_sysfun', constant function 'f': the system function '$random' is not allowed in a constant expression (11.2.1)

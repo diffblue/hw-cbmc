@@ -1,0 +1,1 @@
+tests/errors/inline_constraint_scope.sv:7:47: type error in module 'm', initial: undeclared identifier 'z'

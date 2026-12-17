@@ -1,0 +1,1 @@
+tests/errors/extern_constraint_missing.sv:1:1: syntax error: 'extern' constraint 'C::c' has no out-of-block declaration (18.5.1)

@@ -1,0 +1,1 @@
+tests/errors/assign_part_select.sv:1:42: type error in module 'm', initial: the left-hand side of 'assign' shall not be a bit-select or part-select (10.6)

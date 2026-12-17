@@ -1,0 +1,1 @@
+tests/errors/interconnect_var_port.sv:5:9: type error in module 'm', instance of 'sub': an interconnect net connected to a variable port (23.3.3.2)

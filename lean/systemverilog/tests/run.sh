@@ -1,0 +1,85 @@
+#!/bin/sh
+# Regression tests for svtype.  Run from lean/systemverilog after `lake build`.
+#   tests/*.sv, tests/*.v         must be accepted (exit 0, SelfRule validated)
+#   tests/errors/*.sv, *.v        must be rejected with the message in *.expected
+#   tests/options/                command-line options
+B=.lake/build/bin/svtype
+fail=0
+err=/tmp/svtype_err.$$
+out=/tmp/svtype_out.$$
+for f in tests/*.sv tests/*.v; do
+  if ! $B --stats "$f" >/dev/null 2>$err; then
+    echo "FAIL (rejected): $f"; cat $err; fail=1
+  fi
+done
+for f in tests/errors/*.sv tests/errors/*.v; do
+  $B "$f" >/dev/null 2>$err
+  code=$?
+  if [ $code -ne 1 ] || ! cmp -s $err "${f%.*}.expected"; then
+    echo "FAIL (exit $code): $f"; diff "${f%.*}.expected" $err; fail=1
+  fi
+done
+# expect OPTIONS... -- LINES...: svtype with OPTIONS on tests/options/top.sv
+# prints each of LINES
+expect() {
+  opts=""
+  while [ "$1" != "--" ]; do opts="$opts $1"; shift; done
+  shift
+  $B $opts tests/options/top.sv >$out 2>&1
+  for l in "$@"; do
+    if ! grep -qxF -- "$l" $out; then
+      echo "FAIL: svtype$opts: missing '$l'"; cat $out; fail=1
+    fi
+  done
+}
+expect -I tests/options/inc -- "  var v : logic [3:0]" "  var t : logic" "  var w : logic [1:0]"
+expect +incdir+tests/options/inc -P N=12 -P top.T=byte -DW=5 -- \
+  "  var v : logic [11:0]" "  var t : byte" "  var w : logic [4:0]"
+expect --incdir tests/options/inc --define W=7 --parameter N=2+3 -- \
+  "  var v : logic [4:0]" "  var w : logic [6:0]"
+expect -Itests/options/inc -P M=1 -- \
+  "-P M:1:1: error: no top-level module has a parameter 'M'"
+expect -I tests/options/inc -P other.N=1 -- \
+  "-P other.N:1:1: error: 'other' is not a top-level module (parameter override other.N)"
+expect -- "tests/options/top.sv:1:1: preprocessor error: cannot open include file 'w.svh'"
+expect --1800-2017 --1800-2023 -- "error: more than one Verilog standard given on the command line"
+expect -I tests/options/inc --1364-2005 -- \
+  "tests/options/top.sv:2:46: syntax error: expected ')' (found identifier 'T')"
+# a module with a parameter without a default is only a top-level module
+# with -P (6.20.2, 23.3.1)
+$B -P N=6 tests/options/nodefault.sv >$out 2>&1
+grep -qxF -- "  port output v : logic [5:0]" $out || { echo "FAIL: svtype -P N=6 tests/options/nodefault.sv"; cat $out; fail=1; }
+$B tests/options/nodefault.sv >$out 2>&1
+grep -qxF -- "tests/options/nodefault.sv:3:34: type error in module 'nodefault': no top-level module: 'nodefault' is not instantiated, and it is not implicitly instantiated because its parameter 'N' has no default value; give the value with -P (6.20.2, 23.3.1)" $out ||
+  { echo "FAIL: svtype tests/options/nodefault.sv"; cat $out; fail=1; }
+# --show-parse: the parse tree before elaboration (parser/Show.lean)
+expect -I tests/options/inc --show-parse -- \
+  "  (params (param _ (implicit _) (dcl N (udims) (num 4))) (type_param _ T (vec logic _)))" \
+  "  (var _ _ (packed (vec logic _) (r (- (id N) (num 1)) (num 0))) (dcl v (udims) _))" \
+  "  (var _ _ (named T (params)) (dcl t (udims) _))"
+# tree: FILE -- LINES...: svtype --show-parse FILE prints each of LINES
+tree() {
+  f=$1; shift; shift
+  $B --show-parse "$f" >$out 2>&1
+  for l in "$@"; do
+    if ! grep -qxF -- "$l" $out; then
+      echo "FAIL: svtype --show-parse $f: missing '$l'"; cat $out; fail=1
+    fi
+  done
+}
+tree tests/parse/trees.sv -- \
+  "    (= (id z) (& (id a) (id b)) (@ (ev _ (id q)))))" \
+  "    (= (id z) (+ (id a) (id b)) (# (id d))))" \
+  "      (param local (implicit _) (dcl p (udims) (num 1))))" \
+  "    _)" \
+  "  (var _ _ (atom byte _) (dcl e (udims) _))" \
+  "  (assign _ (= (id y) (+ (u- (u- (id a))) (u~& (id b))))))"
+$B --stats tests/parse/trees.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/trees.sv"; cat $err; fail=1; }
+tree tests/parse/sva_let.sv -- \
+  "  (let eq (ports (let_port _ x _) (let_port (atom int _) y (num 1))) (== (id x) (id y)))" \
+  "  (sequence s (ports) _ (sva_locals (var _ _ (atom int _) (dcl v (udims) (num 0))) (## (match_items (id a) (assign_expr += (id v) (id d)) (sys \$display (id v))) (sr (num 1)) (first_match (match_items (id b) (post++ (id v)))))))" \
+  "      (concurrent expect _ (@ (ev posedge (id clk))) _ (id s)"
+$B --stats tests/parse/sva_let.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/sva_let.sv"; cat $err; fail=1; }
+rm -f $err $out
+[ $fail -eq 0 ] && echo "all tests passed"
+exit $fail

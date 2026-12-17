@@ -1,0 +1,1 @@
+tests/errors/enum_unsized.sv:1:16: syntax error: expected an enum base type or '{' (A.2.2.1) (found '[')

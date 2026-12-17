@@ -1,0 +1,1 @@
+tests/errors/strength_highz.sv:3:10: syntax error: the drive strengths (highz0, highz1) and (highz1, highz0) are illegal (10.3.4)

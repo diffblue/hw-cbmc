@@ -1,0 +1,1 @@
+tests/errors/elab_loop_iteration.sv:6:7: type error in module 'top', generate loop over 'i', instance of 'missing_cell': module 'missing_cell' not found

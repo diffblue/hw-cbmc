@@ -1,0 +1,1 @@
+tests/errors/file_macro_1364.v:2:20: preprocessor error: `__FILE__ requires 1800-2009 or later (the standard is 1364-2005)

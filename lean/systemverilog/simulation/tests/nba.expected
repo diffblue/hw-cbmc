@@ -1,0 +1,6 @@
+after NBA scheduled: x=0
+after #0: x=0
+at time 1: x=1
+strobe at 1: a=2 b=1
+next step: a=2 b=1 c=2 d=2
+second edge: a=1 b=2 c=2 d=2

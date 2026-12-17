@@ -1,0 +1,104 @@
+# svtype tests
+
+Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
+
+- `*.sv` and `*.v` must be accepted (exit code 0) and pass translation validation:
+  - `bitlength.sv`: expression bit lengths (11.6, 11.8);
+  - `rtl.sv`: packages, structs, enums, functions, generate, instances;
+  - `sva.sv`: sequences, properties, concurrent assertions (16);
+  - `intf.sv`: interfaces, modports, interface ports (25);
+  - `classes.sv`: classes, inheritance, parameterized classes (8);
+  - `hier.sv`: hierarchical references, generate block names,
+    parameterized instances (23.6, 23.10, 27.6);
+  - `keywords_1364.v`: SystemVerilog keywords are identifiers in 1364-2005;
+  - `begin_keywords.sv`: `` `begin_keywords `` regions (22.14);
+  - `annexA.sv`: constructs of the formal syntax found by differential
+    fuzzing against EBMC: delays with several and mintypmax values,
+    `1step`, attribute instances where Annex A allows them, timing controls
+    `@name`/`#name` without parentheses, intra-assignment `repeat`,
+    procedural continuous assignments, omitted arguments, `for` steps,
+    assignment pattern keys (including type keys), non-ANSI port
+    expressions and empty ports, casts in parameter connections, generate
+    `if` without `begin`, `genvar_iteration`;
+  - `arrays.sv`: unpacked array concatenation, queue slices, array
+    methods and `with` clauses (7.10, 7.12, 10.10);
+  - `strengths.sv`: drive and charge strengths (10.3.4, 6.3.2);
+  - `iface_classes.sv`: interface classes (8.26);
+  - `out_of_block.sv`: `extern` methods and constraints (8.24, 18.5.1);
+  - `clocking.sv`: clocking blocks (14);
+  - `randseq.sv`: `randcase` and `randsequence` (18.16, 18.17);
+  - `sysfuns.sv`: system function signatures (20);
+  - `class_consts.sv`: `const` properties assigned in `new` (8.19),
+    lists of type parameters;
+  - `tagged.sv`: tagged unions and pattern matching (11.9, 12.6);
+  - `misc_decls.sv`: enum name ranges and x/z values (6.19), `specparam`,
+    string literals to byte arrays (5.9), replication in structure
+    patterns, shallow copies, `->>`;
+  - `dpi_std.sv`: DPI imports and exports (35), named arguments (13.5.4),
+    the `std` package (`semaphore`, `mailbox`, `process`), randomization
+    methods (18.6–18.11), class scopes `P::C#(...)::T`;
+  - `encapsulation.sv`: `local` and `protected` members (8.18);
+  - `type_op.sv`: type references `type(e)` and `type(data_type)` in
+    declarations, parameters and casts, type comparisons in expressions,
+    `case` and generate `case`/`if` (6.23);
+  - `nettypes.sv`: user-defined nettypes with and without resolution
+    functions (also class static methods), aliases, nets and ports of
+    nettypes, `interconnect` nets and ports (the examples of 6.6.7, 6.6.8
+    and 6.7);
+  - `sva_locals.sv`: local variables of sequences and properties and their
+    flow, sequence match items with subroutine calls (16.10, 16.11),
+    `expect` (16.17), `@s` on a named sequence (9.4.2.4);
+  - `let.sv`: `let` declarations (11.12): defaults, typed formals, named
+    arguments, packages, blocks, subroutines, generate blocks, scoping in
+    the declarative context, sampled value functions, constant
+    expressions;
+  - `constraints.sv`: constraint blocks and inline constraints with every
+    kind of constraint item, class and local scopes, `local::` (18.5, 18.7,
+    18.12);
+  - `nested_classes.sv`: nested classes, class scopes `A::B` and `A::B::t`,
+    access to the members of the containing class (8.23);
+  - `class_const_function.sv`: static class methods as constant functions
+    (13.4.3, 13.8): `C#(...)::f`, `P::C#(...)::f`, typedefs, base and
+    nested classes, type parameters, parameters without defaults (the
+    example of 13.8), classes declared in parameterized modules;
+  - `elaboration.sv`: elaboration from the top-level modules (23.3.1,
+    27.3–27.5): generate blocks that are not selected (missing modules,
+    zero replications, loops without iterations, driver conflicts),
+    parameters without defaults (6.20.2), one elaboration per
+    specialization, modules only instantiated in blocks that are not
+    selected, zero replications in concatenations (11.4.12.1);
+  - `defparam_hier.sv`: defparams with hierarchical targets (23.10.1):
+    downwards through instances, generate blocks and an element of an
+    array of instances, from a generate block, two instances of a unit
+    with different values, upward and absolute names from other units, a
+    defparam that selects a generate block with the target of another
+    one, the last of several defparams, early resolution (23.10.4.2);
+    each check is a `$error` in a module whose parameter `W` must have
+    the expected value;
+  - `const_width.sv`, `const_function.sv`, `const_param_select.sv`,
+    `const_struct_param.sv`, `const_real.sv`, `const_enum_param.sv`:
+    constant evaluation (11.2.1) at the bit lengths of 11.6 with 4-state
+    values, constant functions (13.4.3), selects of parameters, members of
+    structure parameters, real constants (6.12.2) and enum parameters
+    passed through instances (23.10); each check is a `$bits` or an
+    unpacked dimension that is negative if the check fails.
+- `parse/trees.sv` and `parse/sva_let.sv` must be accepted, and `svtype
+  --show-parse` must print the parse trees listed in `run.sh` (timing
+  controls without parentheses, a generate `if` with one item, unary
+  operators, `let`, local variables and match items, `expect`).
+- `errors/*.sv` and `errors/*.v` must be rejected (exit code 1) with
+  exactly the message in the matching `.expected` file, including the
+  source position. Two of the tests check positions through a macro and an
+  `` `include `` file; three check constructs and keywords that the
+  default standard of the file does not have.  The others check
+  deviations from Annex A: unary operators on non-primaries, null
+  statements after `always`/`final`/labels, port declarations after a port
+  list, `for` steps and `genvar_iteration`, mixed assignment patterns and
+  port connections, attribute instances, enum base types, delays and
+  `1step`, and type errors of procedural continuous assignments, omitted
+  arguments and port expressions.  The rest check the legality rules of
+  the features above (one file per rule, named after it).
+- `options/`: include directories (`-I`, `--incdir`, `+incdir+`), macro
+  definitions (`-D`, `--define`), parameter overrides of the top-level
+  module (`-P`, `--parameter`, including a type parameter), and errors for
+  unknown parameters or modules and for two standard options.

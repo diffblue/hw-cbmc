@@ -1,0 +1,1 @@
+tests/errors/constraint_unique_types.sv:4:29: type error in compilation unit, class 'C', constraint 'c': 'unique' of 'y' of type 'int', which is not equivalent to 'bit [3:0]' (18.5.4)

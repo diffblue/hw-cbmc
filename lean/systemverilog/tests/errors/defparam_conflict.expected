@@ -1,0 +1,1 @@
+tests/errors/defparam_conflict.sv:4:15: type error: defparam 't.u.W': the instances of the defparam set different values (2 and 1) of 't.u.W' (23.10.1)

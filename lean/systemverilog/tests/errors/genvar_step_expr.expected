@@ -1,0 +1,1 @@
+tests/errors/genvar_step_expr.sv:1:39: syntax error: expected an assignment operator, '++' or '--' (genvar_iteration, A.4.2) (found '+')

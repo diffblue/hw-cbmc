@@ -1,0 +1,1 @@
+tests/errors/randcase_weight.sv:5:5: type error in module 'top', initial: randcase weight has non-integral type 'real'

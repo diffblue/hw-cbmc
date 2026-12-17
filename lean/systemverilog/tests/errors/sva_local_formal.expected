@@ -1,0 +1,1 @@
+tests/errors/sva_local_formal.sv:4:9: type error in module 'm', declaration of 'sub_seq3': local variable 'lv' has the name of a formal argument of 'sub_seq3' (16.10)

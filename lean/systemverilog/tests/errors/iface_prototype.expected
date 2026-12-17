@@ -1,0 +1,1 @@
+tests/errors/iface_prototype.sv:4:1: type error in compilation unit, class 'C': method 'f' of class 'C' does not match the prototype of 'f' in 'I' (8.26.2)

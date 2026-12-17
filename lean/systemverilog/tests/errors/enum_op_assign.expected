@@ -1,0 +1,1 @@
+tests/errors/enum_op_assign.sv:6:10: type error in module 'm', initial: operator assignment to a variable of enum type 'enum E': the int result needs a cast (6.19.4)

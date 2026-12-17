@@ -1,0 +1,1 @@
+tests/errors/step_in_expr.sv:1:35: syntax error: '1step' is only allowed as a delay value (A.2.2.3) (found literal)

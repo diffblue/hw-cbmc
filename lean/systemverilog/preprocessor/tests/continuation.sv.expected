@@ -1,0 +1,66 @@
+`line 1 "continuation.sv" 0
+
+
+
+
+
+
+
+module continuation;
+  wire w = a 
+b
+`line 9 "continuation.sv" 0
+; wire v = 9;
+  wire u = 1 
+  + 1 
+  + 1
+`line 10 "continuation.sv" 0
+ + 10;
+  wire t = 11;
+
+a 
+b
+`line 14 "continuation.sv" 0
+a 
+b
+`line 14 "continuation.sv" 0
+ a 
+b
+`line 14 "continuation.sv" 0
+ 14
+15
+
+
+
+  initial $display("abcd", 19);
+
+
+
+  initial $display("y-y", 23);
+
+
+
+  initial $display("""z
+z"""
+`line 27 "continuation.sv" 0
+, 27);
+
+
+
+  wire \esc
+ q
+`line 31 "continuation.sv" 0
+;
+
+
+
+  wire first 
+  second
+`line 35 "continuation.sv" 0
+;
+
+
+
+
+  wire g = 40;
+endmodule

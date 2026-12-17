@@ -1,0 +1,300 @@
+/-
+  The event scheduler (4.4, 4.5).
+
+  Each time step runs the regions
+
+    Active  → Inactive (#0) → NBA → (back to Active while events remain)
+    → Postponed ($strobe, $monitor)
+
+  and then advances to the earliest time in the time wheel.  Concurrent
+  assertions sample their operands in the Preponed region: the value of a
+  signal at the beginning of the time step is kept when it is first
+  written (`State.prevVal`).  Assertion attempts are evaluated when the
+  clocking event occurs, on those sampled values.
+-/
+import simulation.Build
+
+namespace SV.Sim
+
+open SV
+
+/-- The maximum number of continuations a process runs without
+suspending (a zero-delay loop). -/
+def maxProcSteps : Nat := 50000000
+
+/-- The maximum number of rounds of the scheduler in one time step
+(events run, region switches), and the maximum number of time steps
+(README, "Limits").  Both fit in 32 bits, so that they are literals of
+the compiled code. -/
+def maxStepRounds : Nat := 4000000000
+def maxTimeSteps : Nat := 4000000000
+
+/-- The continuations of the running process, until it suspends or ends;
+`fuel` is the number of continuations it may still run. -/
+def runConts (scope : Nat) : Nat → SimM Unit
+  | 0 => zeroDelay scope
+  | fuel + 1 => do
+    let s ← get
+    if s.suspended || s.finished then return
+    match s.stack with
+    | [] => return
+    | k :: rest =>
+      set { s with stack := rest }
+      execK k
+      if fuel == 0 then zeroDelay scope
+      runConts scope fuel
+where
+  zeroDelay (scope : Nat) : SimM Unit := do
+    simError s!"process in '{(← get).scopes[scope]!.name}' runs without suspending (zero-delay loop?)"
+
+/-- Run a process until it suspends or ends. -/
+def runProc (pid tok : Nat) : SimM Unit := do
+  let s ← get
+  let p := s.procs[pid]!
+  if p.status == .done || p.token != tok then return
+  set { s with cur := pid, stack := p.stack, scope := p.scope, locals := p.locals,
+               suspended := false, funDepth := 0,
+               procs := s.procs.modify pid fun p => { p with status := .ready, stack := [] } }
+  -- the error after `maxProcSteps + 1` continuations
+  runConts p.scope (maxProcSteps + 1)
+  let s ← get
+  let status := if s.suspended then PStatus.waiting else if s.stack.isEmpty then .done else .ready
+  let st := if s.finished && status == .ready then .waiting else status
+  let procs := s.procs.modify pid fun q =>
+    { q with stack := s.stack, scope := s.scope, locals := s.locals, status := st }
+  set { s with procs, stack := [], locals := [] }
+
+def spawn (s : Stmt Ann) (sid : Nat) : SimM Unit := do
+  let pid := (← get).procs.size
+  modify fun st => { st with procs := st.procs.push { stack := [.stmt s], scope := sid, locals := [] } }
+  pushActive (.run pid 0)
+
+/-- Resume the process blocked by an `expect` statement (16.17), with the
+pass or fail statement of its action block. -/
+def resumeExpect (ca : CAssert) (s : Option (Stmt Ann)) : SimM Unit := do
+  let some pid := ca.waiter | return
+  modify fun st => { st with procs := st.procs.modify pid fun p =>
+    { p with stack := (match s with | some x => [K.stmt x] | none => []) ++ p.stack } }
+  wake pid
+
+/-- A clock tick of a concurrent assertion (16.14). -/
+def assertTick (aid : Nat) : SimM Unit := do
+  modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with tickQueued := false } }
+  let ca := (← get).asserts[aid]!
+  let t := ca.hist.size
+  if t == 0 then
+    let init ← withReadMode 2 (withCtx ca.scope [] (ca.sargs.mapM eval))
+    modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with argInit := init } }
+  let row ← withReadMode 1 (withCtx ca.scope [] (ca.sargs.mapM eval))
+  modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with argHist := c.argHist.push row } }
+  let disabled ← match ca.disableIff with
+    | some d => do pure (isTrue (← withCtx ca.scope [] (eval d)))
+    | none => pure false
+  modify fun s => { s with svaCtx := some (aid, t) }
+  let lrow ← try
+      withReadMode 1 (withCtx ca.scope [] (ca.leaves.mapM fun e => do pure (isTrue (← eval e))))
+    catch e =>
+      modify fun s => { s with svaCtx := none }
+      throw e
+  modify fun s => { s with svaCtx := none }
+  -- an `expect` statement (16.17) starts one attempt, at the first tick
+  -- after it is executed
+  let start := !disabled && (ca.kind != .expect || ca.armed)
+  modify fun s => { s with asserts := s.asserts.modify aid fun c =>
+    { c with hist := c.hist.push lrow, armed := false,
+             pending := if disabled then #[] else if start then c.pending.push t else c.pending } }
+  let ca := (← get).asserts[aid]!
+  let mut keep := #[]
+  for i in ca.pending do
+    match propEval ca.hist ca.prop i with
+    | .pend => keep := keep.push i
+    | .pass =>
+      if let some id := ca.trigger then
+        -- the end point of a match of a sequence in an event control
+        let v ← readSig id
+        writeSig id (.bv ((v.toBV 32).add (BV.ofNat 32 1)))
+      else if ca.kind == .expect then resumeExpect ca ca.pass
+      else if let some s := ca.pass then spawn s ca.scope
+    | .fail =>
+      if ca.kind == .cover || ca.kind == .coverSeq then continue
+      modify fun s => { s with failures := s.failures + 1 }
+      if ca.kind == .expect && ca.fail.isSome then resumeExpect ca ca.fail; continue
+      match ca.fail with
+      | some s => spawn s ca.scope
+      | none =>
+        if ca.kind == .expect then resumeExpect ca none
+        let lbl := match ca.label with
+          | some l => s!"assertion {l}"
+          | none => "assertion"
+        emit s!"{ca.pos}: {lbl} failed at time {(← get).time}\n"
+  modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with pending := keep } }
+
+def runEv (ev : Ev) : SimM Unit := do
+  match ev with
+  | .run pid tok => runProc pid tok
+  | .assign aid => runAssign aid
+  | .update r v => writeRef r v
+  | .updateSig id v => writeSig id v
+  | .atick aid => assertTick aid
+  | .drive did v => driveSlot did v
+  | .decay nid e => decayNet nid e
+
+/-- `$strobe` and `$monitor` (21.2.2, 21.2.3), in the Postponed region. -/
+def postponed : SimM Unit := do
+  let s ← get
+  let strobes := s.strobes
+  modify fun s => { s with strobes := #[] }
+  for m in strobes do
+    let txt ← withCtx m.scope m.locals (formatArgs m.args m.radix)
+    emit (txt ++ "\n")
+  if !s.monitorOn then return
+  for k in [0:s.monitors.size] do
+    let m := (← get).monitors[k]!
+    -- changes of `$time` do not trigger the monitor
+    let vals ← withCtx m.scope m.locals (m.args.mapM fun a => match a with
+      | .sysCall _ n _ => if n == "$time" || n == "$stime" || n == "$realtime" then pure Val.null else eval a
+      | a => eval a)
+    if m.last.all (fun l => !(l == vals)) then
+      let txt ← withCtx m.scope m.locals (formatArgs m.args m.radix)
+      emit (txt ++ "\n")
+      modify fun s => { s with monitors := s.monitors.modify k fun m => { m with last := some vals } }
+
+/-- The regions of the current time step (4.4), until no events remain
+in them or `$finish`; `fuel` is the number of rounds left. -/
+def timeStep : Nat → SimM Unit
+  | 0 => simError s!"a time step exceeds the limit of {maxStepRounds} scheduler rounds (zero-delay loop?)"
+  | fuel + 1 => do
+    let s ← get
+    if s.finished then return
+    if s.activeHead < s.active.size then
+      let ev := s.active[s.activeHead]!
+      set { s with activeHead := s.activeHead + 1 }
+      runEv ev
+      timeStep fuel
+    else if !s.active.isEmpty then
+      set { s with active := #[], activeHead := 0 }
+      timeStep fuel
+    else if !s.inactive.isEmpty then
+      set { s with active := s.inactive, activeHead := 0, inactive := #[] }
+      timeStep fuel
+    else if !s.nba.isEmpty then
+      set { s with nba := #[] }
+      for ev in s.nba do runEv ev
+      timeStep fuel
+    else return
+
+/-- The time steps, until no events remain, `$finish`, or the time limit;
+`fuel` is the number of time steps left. -/
+def timeSteps : Nat → SimM Unit
+  | 0 => simError s!"the simulation exceeds the limit of {maxTimeSteps} time steps"
+  | fuel + 1 => do
+    timeStep maxStepRounds
+    if (← get).finished then return
+    postponed
+    if (← get).finished then return
+    let s ← get
+    match s.wheel.minEntry? with
+    | none => return
+    | some (t, evs) =>
+      if let some m := s.opts.maxTime then
+        if t > m then return
+      set { s with wheel := s.wheel.erase t, time := t, prevVal := {} }
+      for ev in evs do
+        match ev with
+        | .update .. | .updateSig .. | .drive .. => pushNBA ev
+        | ev => pushActive ev
+      timeSteps fuel
+
+/-- Run the scheduler until no events remain, `$finish`, or the time
+limit. -/
+def simulate : SimM Unit := timeSteps maxTimeSteps
+
+/-- Run the `final` procedures (9.2.3). -/
+def runFinals : SimM Unit := do
+  let fs := (← get).finals
+  modify fun s => { s with finished := false }
+  for (st, sid) in fs do
+    let pid ← newProc [.stmt st] sid
+    runProc pid 0
+    if (← get).procs[pid]!.status != .done then
+      simError "a final procedure must not suspend (9.2.3)"
+
+/-- Build the model of the design hierarchy `tops` with the packages and
+compilation-unit items of `src`, and run it.  Returns the warnings. -/
+def runDesign (src : SourceText Ann) (tops : List InstNode) : SimM (Array String) := do
+  let unitSid ← newScope "$unit" none
+  let rootSid ← newScope "$root" none
+  modify fun s => { s with unitScope := unitSid, rootScope := rootSid }
+  let build : BM Unit := do
+    -- the compilation unit and the packages (3.12.1, 26)
+    for d in src do
+      match d with
+      | .item i =>
+        declItems default unitSid unitSid "" [i]
+      | .package p =>
+        let sid ← newScope p.name (some unitSid)
+        modifyThe State fun s => { s with packages := s.packages.insert p.name sid }
+        declItems default sid sid "" p.items (p.lifetime == some .automatic)
+      | .module _ => pure ()
+    let ds := (← getThe BuildSt).deferred
+    modify fun b => { b with deferred := #[] }
+    for d in ds do buildDeferred d
+    for t in tops do
+      let sid ← buildInst t none none
+      declareIn rootSid t.unit (.scope sid)
+  -- the user-defined primitives (29)
+  let udpDecls : Std.HashMap String Udp := src.foldl (fun m d =>
+    match d with
+    | .item (.udp u) => m.insert u.name u
+    | _ => m) {}
+  let ((), b) ← build.run { udpDecls }
+  for w in b.warnings do IO.eprintln s!"warning: {w}"
+  -- variable initializers, before any process starts (6.8, 10.5)
+  for (id, init, sid) in b.inits do
+    let v ← withCtx sid [] (eval init)
+    writeSig id (convert v init.ann.final (← get).sigs[id]!.ty)
+  -- the drivers of nets (6.6, 28.12)
+  setupNets b
+  -- sensitivity of continuous assignments and assertion clocks
+  let st ← get
+  for aid in [0:st.assigns.size] do
+    let ca := st.assigns[aid]!
+    if let .udp uid ins sid := ca.rhs then
+      -- the inputs of a UDP instance, for the order of their changes
+      for (t, k) in ins.zipIdx do
+        for id in (← withCtx sid [] (exprSigs t.e)).eraseDups do
+          modify fun s => { s with watchers := s.watchers.modify id fun l => .udpIn aid uid k :: l }
+      continue
+    let sens ← match ca.rhs with
+      | .expr e sid => withCtx sid [] (exprSigs e)
+      | .sig id _ => pure [id]
+      | .gate _ ins sid => do pure (← withCtx sid [] (ins.mapM (exprSigs ·.e))).flatten
+      | .sw _ d ctl sid => do pure (← withCtx sid [] ((d :: ctl).mapM (exprSigs ·.e))).flatten
+      | .tranCtl _ c sid => withCtx sid [] (exprSigs c.e)
+      | _ => pure []
+    for id in sens.eraseDups do
+      modify fun s => { s with watchers := s.watchers.modify id fun l => .assign aid :: l }
+  for aid in [0:st.asserts.size] do
+    let ca := st.asserts[aid]!
+    let mut sens := []
+    for ev in ca.clock do sens := sens ++ (← withCtx ca.scope [] (exprSigs ev.e))
+    for id in sens.eraseDups do
+      modify fun s => { s with watchers := s.watchers.modify id fun l => .aclock aid :: l }
+    if let some d := ca.disableIff then
+      for id in (← withCtx ca.scope [] (exprSigs d)).eraseDups do
+        modify fun s => { s with watchers := s.watchers.modify id fun l => .adisable aid :: l }
+  modify fun s => { s with prevVal := {} }
+  for aid in [0:(← get).asserts.size] do
+    let ca := (← get).asserts[aid]!
+    let olds ← ca.clock.mapM fun ev => withCtx ca.scope [] (eval ev.e)
+    modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with clockOld := olds } }
+  -- time 0: continuous assignments, then the processes
+  for aid in [0:(← get).assigns.size] do
+    modify fun s => { s with assigns := s.assigns.modify aid fun c => { c with pending := true } }
+    pushActive (.assign aid)
+  for pid in [0:(← get).procs.size] do pushActive (.run pid 0)
+  simulate
+  runFinals
+  return b.warnings
+
+end SV.Sim

@@ -1,0 +1,1 @@
+tests/errors/pattern_no_member.sv:5:5: type error in module 'm', initial: tagged union 'union VInt' has no member 'Other' (12.6)

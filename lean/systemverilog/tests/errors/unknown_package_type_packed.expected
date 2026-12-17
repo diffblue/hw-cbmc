@@ -1,0 +1,1 @@
+tests/errors/unknown_package_type_packed.sv:2:18: type error in module 'm': unknown package or class 'nopkg'

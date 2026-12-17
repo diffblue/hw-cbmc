@@ -1,0 +1,1 @@
+tests/errors/udp_init_value.sv:2:15: syntax error: invalid initial value of UDP 'p': 0, 1, 1'b0, 1'b1 or 1'bx (29.6, A.5.3)

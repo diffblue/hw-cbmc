@@ -1,0 +1,1 @@
+tests/errors/randc_real.sv:2:14: type error in compilation unit, class 'C': a real variable cannot be declared randc (18.4)

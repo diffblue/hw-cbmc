@@ -1,0 +1,1 @@
+tests/errors/const_outside_new.sv:4:24: type error in compilation unit, class 'C', function 'set': assignment to const variable 'c' (6.20.6)

@@ -1,0 +1,1 @@
+tests/errors/pattern_repl_item.sv:1:42: syntax error: a replication in an assignment pattern must be its only item (10.9.1)

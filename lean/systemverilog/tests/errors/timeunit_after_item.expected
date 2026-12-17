@@ -1,0 +1,1 @@
+tests/errors/timeunit_after_item.sv:3:3: syntax error: a timeunit declaration must precede the other items of its time scope (3.14.2.2)

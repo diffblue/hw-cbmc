@@ -1,0 +1,1 @@
+tests/errors/positional_after_named.sv:4:24: syntax error: a positional argument after a named argument (13.5.4) (found literal)

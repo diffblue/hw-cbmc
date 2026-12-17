@@ -1,0 +1,1 @@
+tests/errors/defparam_array_outside.sv:4:28: type error: defparam 'top.s.W': 'top.s' is outside of the generate block or array of instances 'top.c' of the defparam, which cannot change parameters outside of it (23.10.1)

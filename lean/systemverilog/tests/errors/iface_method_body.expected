@@ -1,0 +1,1 @@
+tests/errors/iface_method_body.sv:1:1: type error in compilation unit, class 'I': method 'f' with a body in interface class 'I': only pure virtual methods are allowed (8.26)

@@ -1,0 +1,1 @@
+tests/errors/tagged_needs_pattern.sv:5:5: type error in module 'm', initial: member 'Valid' of 'union VInt' is not void: the pattern 'tagged Valid' needs a nested pattern (12.6)

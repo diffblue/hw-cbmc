@@ -1,0 +1,1 @@
+tests/errors/const_function_fatal.sv:4:16: type error in module 'const_function_fatal', constant function 'f': $error in a constant function: too large (20.10.1)

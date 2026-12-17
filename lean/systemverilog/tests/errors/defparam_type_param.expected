@@ -1,0 +1,1 @@
+tests/errors/defparam_type_param.sv:4:3: type error: defparam '(. (id u) T)': 'T' is a type parameter of 'sub', which a defparam cannot set (6.20.3)

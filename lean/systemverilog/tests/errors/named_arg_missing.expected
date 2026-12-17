@@ -1,0 +1,1 @@
+tests/errors/named_arg_missing.sv:4:15: type error in module 'm', initial: argument 'a' of function 'f' is not bound and has no default value (13.5.4)
