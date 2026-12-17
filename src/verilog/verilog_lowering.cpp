@@ -1474,10 +1474,19 @@ exprt verilog_lowering(exprt expr)
         src, src_array_type, lsb, msb, verilog_lowering(part_select.type()));
     }
 
+    // A part-select of a four-valued vector is four-valued.
+    if(is_four_valued(expr.type()) && any_aval_bval())
+    {
+      return aval_bval(
+        part_select, to_verilog_vector_type(verilog_operand_type(0)));
+    }
+
     // The source must be a vector.
     src = coerce_two_valued(src, verilog_operand_type(0));
     if(src.type().id() == ID_bool)
       src = typecast_exprt{src, unsignedbv_typet{1}};
+
+    expr.type() = two_valued_vector_type(expr.type());
 
     return part_select.lower();
   }
@@ -1523,10 +1532,21 @@ exprt verilog_lowering(exprt expr)
         src, src_array_type, lsb, msb, verilog_lowering(part_select.type()));
     }
 
+    // A part-select of a four-valued vector is four-valued; the source
+    // or the index may have x/z.
+    if(is_four_valued(expr.type()) && any_aval_bval())
+    {
+      src = to_aval_bval(src, verilog_operand_type(0));
+      return aval_bval(
+        part_select, to_verilog_vector_type(verilog_operand_type(0)));
+    }
+
     // The source must be a vector, and so must be the index.
     coerce_operands();
     if(src.type().id() == ID_bool)
       src = typecast_exprt{src, unsignedbv_typet{1}};
+
+    expr.type() = two_valued_vector_type(expr.type());
 
     return part_select.lower();
   }

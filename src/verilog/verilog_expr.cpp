@@ -438,6 +438,20 @@ exprt verilog_inside_exprt::lower() const
 {
   exprt::operandst disjuncts;
 
+  const bool four_valued = op().type().id() == ID_verilog_unsignedbv ||
+                           op().type().id() == ID_verilog_signedbv;
+
+  // A relation of four-valued operands is four-valued, and is x if an
+  // operand has x or z. The result of inside is Boolean; x is false.
+  auto relation = [this, four_valued](irep_idt id, const exprt &bound) -> exprt
+  {
+    binary_relation_exprt result{op(), id, bound};
+    if(!four_valued)
+      return std::move(result);
+    result.type() = verilog_unsignedbv_typet{1};
+    return typecast_exprt{std::move(result), bool_typet{}};
+  };
+
   for(auto &range : range_list())
   {
     if(range.id() == ID_verilog_value_range)
@@ -450,8 +464,7 @@ exprt verilog_inside_exprt::lower() const
         op().type() == range_expr.rhs().type(),
         "inside_exprt type consistency");
       disjuncts.push_back(and_exprt{
-        binary_relation_exprt{op(), ID_ge, range_expr.lhs()},
-        binary_relation_exprt{op(), ID_le, range_expr.rhs()}});
+        relation(ID_ge, range_expr.lhs()), relation(ID_le, range_expr.rhs())});
     }
     else
     {
