@@ -1,0 +1,22 @@
+CORE
+packed_array_parameter6.sv
+--bound 1
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: PROVED up to bound 1$
+^\[main\.p5\] .*: PROVED up to bound 1$
+^\[main\.p6\] .*: PROVED up to bound 1$
+^\[main\.p7\] .*: PROVED up to bound 1$
+^\[main\.p8\] .*: PROVED up to bound 1$
+^\[main\.p9\] .*: PROVED up to bound 1$
+^\[main\.p10\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Overrides of module parameters of packed array types: ordered, by name,
+with defparam, through two levels of the hierarchy, from a package, and
+with a value whose type differs in the direction of the range, in the
+number of dimensions or in the size. p10 is refuted on purpose.

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 packed_array_parameter1.sv
 --bound 1
 ^\[main\.p1\] .*: PROVED up to bound 1$
@@ -14,10 +14,8 @@ packed_array_parameter1.sv
 --
 ^warning: ignoring
 --
-A parameter of a packed array type with two or more dimensions is
-refused with "expected constant expression, but got `{ 4'b0010, 4'b0001 }'":
-the value is converted to an array of the elements, which is not
-recognised as a constant.  This happens for any form of the value
-(sized literal, concatenation, '0, '1, replication).  The same design
-with a vector type is accepted, and a variable of the packed array type
-with the same initializer works.
+Parameters of packed array types with two or more dimensions. The value
+is given as a sized literal, a concatenation, '0, '1 and a replication;
+'1 sets all bits of the array (1800-2017 5.7.1). The element with the
+highest index is the most significant one (1800-2017 7.4.1). p8 is
+refuted on purpose.

@@ -1,0 +1,27 @@
+CORE
+packed_array_parameter9.sv
+--bound 1
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: PROVED up to bound 1$
+^\[main\.p5\] .*: PROVED up to bound 1$
+^\[main\.p6\] .*: PROVED up to bound 1$
+^\[main\.p7\] .*: PROVED up to bound 1$
+^\[main\.p8\] .*: PROVED up to bound 1$
+^\[main\.p9\] .*: PROVED up to bound 1$
+^\[main\.p10\] .*: PROVED up to bound 1$
+^\[main\.p11\] .*: PROVED up to bound 1$
+^\[main\.p12\] .*: PROVED up to bound 1$
+^\[main\.p13\] .*: PROVED up to bound 1$
+^\[main\.p14\] .*: PROVED up to bound 1$
+^\[main\.p15\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Element selects, slices and indexed part-selects of a parameter of a
+packed array type, with constant and non-constant indices, and the
+parameter as the index of a bit-select and of an indexed part-select.
+p15 is refuted on purpose.

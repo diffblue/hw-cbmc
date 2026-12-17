@@ -63,6 +63,12 @@ verilog_bit_ranget verilog_vector_bit_range(
 /// index 0 occupies the least significant bits.
 bool verilog_array_element_zero_is_msb(const array_typet &);
 
+/// Do two types that are equal have the same layout? Type equality
+/// ignores the direction of the ranges of packed arrays, which determines
+/// the order of their elements (\ref verilog_array_element_zero_is_msb),
+/// also for the members of packed structs and unions.
+bool verilog_same_layout(const typet &, const typet &);
+
 /// The lowest bit of the element with the given (zero-based) array index
 /// of an array with constant size, as laid out by
 /// \ref verilog_array_element_zero_is_msb.
