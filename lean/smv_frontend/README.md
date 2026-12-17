@@ -99,8 +99,16 @@ parse error, 2 for a type error.  `Axioms.lean` must report only
   `soundness/abs_negative_range1`.
 
 The lexer, parser, type checker and explicit-state checker are not proved
-correct; they are `partial` where that was convenient.  They are tested by
-`differential.sh`.
+correct.  They are total functions (no `partial def`), which the CI job
+for the Lean proofs requires: structural or well-founded recursion where the
+recursion is over a term (`shiftNext`, `rename`, `convertExpr`, …) and fuel
+where it is not.  The fuel is the size of the input for the lexer (one unit
+per character) and the parser (four per token), the number of defines for
+`typecheckDefine`, and a limit for the depth of an expression
+(`exprDepthLimit`, 10000) and the size of an instantiated model
+(`flattenLimit`, 100000 elements); running out is an error, not a wrong
+answer.  The fixed points of the explicit-state checker take at most
+`n + 1` iterations on `n` states.  They are tested by `differential.sh`.
 
 ## Differential testing
 
