@@ -6,7 +6,7 @@ endmodule
 module main(input clk);
 
   // tri0 and tri1 nets connected to output ports that the instance does not
-  // drive read their pull value 0 / 1 (1800-2017 6.6.4, 23.3.3).
+  // drive read their pull value 0 / 1 (1800-2017 6.6.5, 23.3.3.7).
   tri0 t0;
   tri1 t1;
   tri0 [1:0] v0;

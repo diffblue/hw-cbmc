@@ -1,7 +1,7 @@
 module main(input clk, input [3:0] a);
 
   // tri0 and tri1 nets, and bits of them, that have no driver read their
-  // pull value 0 / 1 (1800-2017 6.6.4).
+  // pull value 0 / 1 (1800-2017 6.6.5).
   tri0 t0;
   tri1 t1;
   tri0 [3:0] v0;

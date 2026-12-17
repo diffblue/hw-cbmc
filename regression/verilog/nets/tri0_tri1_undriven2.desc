@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 tri0_tri1_undriven2.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -10,6 +10,5 @@ tri0_tri1_undriven2.sv
 --
 ^warning: ignoring
 --
-As tri0_tri1_undriven1.sv, for tri0 and tri1 nets connected to output
-ports that are not driven, or driven in part: p0, p1 and p2 are refuted,
-as the undriven bits are unconstrained.
+As tri0_tri1_undriven1.sv, for tri0 and tri1 nets that are connected to
+output ports that are not driven in the instance, or are driven in part.
