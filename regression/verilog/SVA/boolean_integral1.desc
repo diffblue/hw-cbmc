@@ -1,0 +1,16 @@
+KNOWNBUG
+boolean_integral1.sv
+--bound 1
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+require_sva_sequence and require_sva_property accept vectors and Booleans
+only: the type checker refuses each of the operands with "sequence
+required, but got packed array [2] of [3:0]", "... struct packed", and
+"... [1:0]" for the enum.
