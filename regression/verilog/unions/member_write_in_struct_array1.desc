@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 member_write_in_struct_array1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -10,7 +10,7 @@ member_write_in_struct_array1.sv
 --
 ^warning: ignoring
 --
-The write m.p[1].s.hi = a writes the low bits of the union element
-instead of the member hi: p0, p1 and p2 are refuted, and p3 is proved.
-The write is right when the array of unions is not a member of a struct,
-or when the element is a struct rather than a union.
+A write to a member of a packed struct in a packed union that is an element
+of an unpacked array that is a member of an unpacked struct. The write
+m.p[1].s.hi = a goes to bits [7:4] of the element, and not to its low bits
+(p3).
