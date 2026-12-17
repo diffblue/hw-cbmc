@@ -2341,6 +2341,50 @@ exprt verilog_lowering(exprt expr)
 
     auto &operands = expr.operands();
 
+    if(expr.type().id() == ID_union)
+    {
+      // The members of a union share the bits of the union (1800-2017
+      // 7.3.1), with the layout that to_bitvector gives to their types;
+      // this is how a member is read, see ID_member above. Hence, the new
+      // value of a member replaces the low bits of the union. A
+      // with-expression would instead store the new value with the layout
+      // that the back-end gives to the type of the member, which differs
+      // when the member is, e.g., a packed struct, whose first member is
+      // the most significant (1800-2017 7.2.1).
+      auto &union_type = to_union_type(expr.type());
+      auto union_width = verilog_bits(union_type);
+      exprt bits = to_bitvector(operands[0]);
+
+      for(std::size_t i = 1; i + 1 < operands.size(); i += 2)
+      {
+        auto &component =
+          union_type.get_component(operands[i].get(ID_component_name));
+        DATA_INVARIANT(
+          component.is_not_nil(), "union type must have the member written");
+
+        auto member_width = verilog_bits(component.type());
+        auto member_bits =
+          to_bitvector(coerce_to_type(operands[i + 1], component.type()));
+
+        if(member_width == union_width)
+          bits = std::move(member_bits);
+        else
+        {
+          // A member of an unpacked union may be narrower than the union;
+          // the bits above the member keep their value.
+          auto upper_width =
+            numeric_cast_v<std::size_t>(union_width - member_width);
+          auto upper =
+            extract(bits, member_width, unsignedbv_typet{upper_width});
+          bits = concatenation_exprt{
+            {std::move(upper), std::move(member_bits)},
+            bv_typet{numeric_cast_v<std::size_t>(union_width)}};
+        }
+      }
+
+      return from_bitvector(bits, 0, union_type);
+    }
+
     for(std::size_t i = 1; i + 1 < operands.size(); i += 2)
     {
       auto &new_value = operands[i + 1];

@@ -6,15 +6,6 @@
 // same bits.  Here the struct "h" has fields hi (MS 4 bits) and lo (LS 4
 // bits), overlaying the 8-bit vector "w".  After writing h.hi = 4'hA and
 // h.lo = 4'h5, reading w must yield 8'hA5.
-//
-// EBMC currently refutes this: verilog_rtl_buildert::decompose_lhs
-// (src/verilog/verilog_rtl.cpp) returns {} for the aggregate-typed member
-// u.h, so assign_to falls back to lower_lhs, which rewrites the assignment
-// into a "with"/member_designator expression on the packed union.  These
-// "with" expressions are not lowered to the 1800-2017 7.2.1 bit layout by
-// verilog_lowering.cpp (it has no ID_with case), so the solver applies
-// CBMC's own LSB-first struct/union flattening and hi/lo end up swapped;
-// the trace shows w == 8'h50 instead of 8'hA5.
 module main(input clk);
 
   typedef union packed {

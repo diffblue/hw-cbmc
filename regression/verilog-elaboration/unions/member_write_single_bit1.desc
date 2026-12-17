@@ -1,0 +1,16 @@
+CORE broken-smt-backend
+member_write_single_bit1.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Writes to single-bit members of packed unions, with a constant or a
+variable index. Tagged broken-smt-backend: the SMT2 back-end converts a
+member of type Bool of a union as a bit-vector of width 1, which Bitwuzla
+and older versions of Z3 reject; this happens on main as well, e.g. for
+a read of q.x after q = c, with no member write.

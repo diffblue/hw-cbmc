@@ -1,0 +1,17 @@
+CORE
+member_write_in_struct_array4.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A write to a member of a packed struct in a packed union in a packed struct
+in a packed union, where the outer union is an element of an unpacked array
+in an unpacked struct, two levels deep. The write goes to bits [7:4] of the
+outer union, and not to its low bits (p4).
