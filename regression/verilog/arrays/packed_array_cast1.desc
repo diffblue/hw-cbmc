@@ -1,0 +1,16 @@
+KNOWNBUG
+packed_array_cast1.sv
+--bound 0
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: PROVED up to bound 0$
+^\[main\.p3\] .*: PROVED up to bound 0$
+^\[main\.p4\] .*: PROVED up to bound 0$
+^\[main\.p5\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The type checker refuses $signed, $unsigned and size casts with a packed
+array with two dimensions as operand, e.g., "$signed takes an unsigned
+bit-vector as argument".
