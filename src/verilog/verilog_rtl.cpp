@@ -177,6 +177,27 @@ protected:
   /// driver may be in any module.
   void force_interface_port_connections();
 
+  /// the tri0 and tri1 nets, with the value that they are pulled to
+  std::map<irep_idt, bool> pull_nets;
+
+  /// the port connections, as the port and the expression connected to it
+  std::vector<std::pair<module_typet::portt, exprt>> port_connections;
+
+  /// the terminals of the primitive gates that may drive a net
+  std::vector<exprt> gate_terminals;
+
+  /// Collects the slices that the given lvalue denotes, most significant
+  /// first. Returns false if the expression is not an lvalue. \p exact
+  /// is cleared if the slices given are more than what the lvalue
+  /// denotes, e.g., for a select with an index that is not a constant.
+  bool lvalue_slices(const exprt &lvalue, std::vector<lhst> &, bool &exact);
+
+  /// Defines the bits of the tri0 and tri1 nets that have no driver to
+  /// be their pull value (1800-2017 6.6.5). This is done once the entire
+  /// module hierarchy has been built, since the driver may be in any
+  /// module.
+  void pull_undriven_nets();
+
   /// per-loop state for break and continue statements
   class loop_framet
   {
@@ -4479,6 +4500,18 @@ void verilog_rtl_buildert::build_module_item_decl(
     }
   }
 
+  // tri0 and tri1 nets are pulled to a constant when they are not driven
+  if(decl_class == ID_tri0 || decl_class == ID_tri1)
+  {
+    for(auto &declarator : module_item.declarators())
+    {
+      auto identifier = declarator.symbol_expr().identifier();
+
+      if(!ns.lookup(identifier).is_lvalue)
+        pull_nets.emplace(identifier, decl_class == ID_tri1);
+    }
+  }
+
   for(auto &declarator : module_item.declarators())
   {
     DATA_INVARIANT(declarator.id() == ID_declarator, "must have declarator");
@@ -4589,6 +4622,362 @@ void verilog_rtl_buildert::force_interface_port_connections()
       rtl.forced.insert(identifier);
 }
 
+/// Is the given expression a vector of bits, or a concatenation of
+/// these? When two such expressions are equal, their bits are equal by
+/// position. This is not the case for arrays, whose elements are equal
+/// by index, irrespective of the index ranges.
+static bool is_vector(const exprt &expr)
+{
+  if(expr.id() == ID_concatenation)
+  {
+    return std::all_of(
+      expr.operands().begin(), expr.operands().end(), is_vector);
+  }
+  else
+  {
+    auto &id = expr.type().id();
+    return id == ID_bool || id == ID_unsignedbv || id == ID_signedbv ||
+           id == ID_verilog_unsignedbv || id == ID_verilog_signedbv;
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::lvalue_slices
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Collects the slices that the given lvalue denotes, most
+          significant first. A select with an index that is not a
+          constant, or that is out of range, yields what it selects
+          from, and clears the exact flag.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::lvalue_slices(
+  const exprt &lvalue,
+  std::vector<lhst> &dest,
+  bool &exact)
+{
+  if(lvalue.id() == ID_concatenation)
+  {
+    for(auto &op : lvalue.operands())
+      if(!lvalue_slices(op, dest, exact))
+        return false;
+
+    return true;
+  }
+  else if(lvalue.id() == ID_symbol)
+  {
+    auto &symbol_expr = to_symbol_expr(lvalue);
+    dest.emplace_back(symbol_expr, whole_slice(symbol_expr));
+    return true;
+  }
+  else if(
+    lvalue.id() == ID_verilog_bit_select ||
+    lvalue.id() == ID_verilog_non_indexed_part_select ||
+    lvalue.id() == ID_verilog_indexed_part_select_plus ||
+    lvalue.id() == ID_verilog_indexed_part_select_minus ||
+    lvalue.id() == ID_member || lvalue.id() == ID_typecast)
+  {
+    auto &op = to_multi_ary_expr(lvalue).op0();
+    std::optional<lhst> lhs_opt;
+
+    // a typecast that changes the number of bits does not denote a slice
+    if(
+      lvalue.id() != ID_typecast ||
+      verilog_bits_opt(lvalue.type()) == verilog_bits_opt(op.type()))
+    {
+      // decompose throws for an index of a packed array that is out of
+      // range. The type checker has accepted the lvalue already, and this
+      // is an analysis of the drivers only: such a select is handled
+      // below like one with an index that is not a constant, i.e., all
+      // bits that it selects from count as driven.
+      try
+      {
+        lhs_opt = decompose(
+          lvalue, [this](const exprt &index) { return constant_index(index); });
+      }
+      catch(const errort &)
+      {
+      }
+    }
+
+    if(lhs_opt.has_value())
+    {
+      auto whole = whole_slice(lhs_opt->symbol);
+
+      if(
+        whole.lower <= lhs_opt->slice.lower &&
+        lhs_opt->slice.higher <= whole.higher)
+      {
+        dest.push_back(std::move(*lhs_opt));
+        return true;
+      }
+    }
+
+    // any of the bits that are selected from
+    exact = false;
+    return lvalue_slices(op, dest, exact);
+  }
+  else
+    return false; // not an lvalue
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::pull_undriven_nets
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: The bits of a tri0 or tri1 net that have no driver are 0 or
+          1, respectively (1800-2017 6.6.5). The net bits on the two
+          sides of a port connection are one net (1800-2017 23.3.3.7):
+          a driver of one of them drives the other, and the bit is
+          pulled if one of them is a bit of a tri0 or tri1 net. The
+          bits of the tri0 and tri1 nets that have no driver are
+          defined to be the pull value. The bits that connect a tri0
+          net and a tri1 net remain unconstrained (Table 23-1 gives
+          the type of the external net), and so do the bits of a
+          connection that we do not follow bit by bit, e.g., one of
+          arrays or one that extends or truncates.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::pull_undriven_nets()
+{
+  if(pull_nets.empty())
+    return;
+
+  // what is known about a bit of a net: it has a driver,
+  // it is connected to a tri0 net, it is connected to a tri1 net
+  enum : unsigned char
+  {
+    DRIVEN = 1,
+    TRI0 = 2,
+    TRI1 = 4
+  };
+
+  using flagst = std::vector<unsigned char>;
+  std::map<irep_idt, flagst> flag_map;
+
+  auto flags_of = [this, &flag_map](const symbol_exprt &symbol) -> flagst &
+  {
+    auto &flags = flag_map[symbol.identifier()];
+    auto width = numeric_cast_v<std::size_t>(whole_slice(symbol).width());
+    if(flags.size() < width)
+      flags.resize(width);
+    return flags;
+  };
+
+  auto is_net = [this](const symbol_exprt &symbol)
+  {
+    const symbolt *symbol_ptr;
+    return !ns.lookup(symbol.identifier(), symbol_ptr) &&
+           !symbol_ptr->is_lvalue && !symbol_ptr->is_macro &&
+           !symbol_ptr->is_type;
+  };
+
+  auto set_flag = [&flags_of, &is_net](const lhst &lhs, unsigned char flag)
+  {
+    if(is_net(lhs.symbol))
+    {
+      auto &flags = flags_of(lhs.symbol);
+      auto lower = numeric_cast_v<std::size_t>(lhs.slice.lower);
+      auto higher = numeric_cast_v<std::size_t>(lhs.slice.higher);
+
+      for(auto i = lower; i <= higher && i < flags.size(); i++)
+        flags[i] |= flag;
+    }
+  };
+
+  auto whole = [this](const symbol_exprt &symbol) {
+    return lhst{symbol, whole_slice(symbol)};
+  };
+
+  // the bits of a net port and the net bits that they are connected to
+  struct connectiont
+  {
+    flagst &port, &net;
+    std::size_t port_lower, net_lower, width;
+  };
+
+  std::vector<connectiont> connections;
+
+  for(auto &port_connection : port_connections)
+  {
+    const symbol_exprt port{
+      port_connection.first.identifier(), port_connection.first.type()};
+    std::vector<lhst> slices;
+    bool exact = true;
+
+    // An expression that is not an lvalue drives the port. The nets that
+    // it reads have no driver in the connection.
+    if(!lvalue_slices(port_connection.second, slices, exact))
+    {
+      slices.clear();
+      exact = false;
+    }
+
+    std::size_t nets = 0;
+    mp_integer width = 0;
+
+    for(auto &slice : slices)
+    {
+      if(is_net(slice.symbol))
+        nets++;
+
+      width += slice.slice.width();
+    }
+
+    if(
+      exact && is_net(port) && nets == slices.size() &&
+      width == whole_slice(port).width() && is_vector(port) &&
+      is_vector(port_connection.second))
+    {
+      // from the least to the most significant bit of the port
+      std::size_t port_lower = 0;
+
+      for(auto it = slices.rbegin(); it != slices.rend(); it++)
+      {
+        auto slice_width = numeric_cast_v<std::size_t>(it->slice.width());
+        connections.push_back(
+          {flags_of(port),
+           flags_of(it->symbol),
+           port_lower,
+           numeric_cast_v<std::size_t>(it->slice.lower),
+           slice_width});
+        port_lower += slice_width;
+      }
+    }
+    else
+    {
+      // Variables that are connected to an output do not drive it.
+      // Otherwise, either side may drive the other, e.g., when the
+      // connection extends or truncates, or is not a vector. We do
+      // not track which.
+      if(
+        port_connection.first.direction() != ID_output || slices.empty() ||
+        nets != 0)
+      {
+        set_flag(whole(port), DRIVEN);
+      }
+
+      for(auto &slice : slices)
+        set_flag(slice, DRIVEN);
+    }
+  }
+
+  for(auto &terminal : gate_terminals)
+  {
+    std::vector<lhst> slices;
+    bool exact = true;
+
+    if(lvalue_slices(terminal, slices, exact))
+      for(auto &slice : slices)
+        set_flag(slice, DRIVEN);
+  }
+
+  // the inputs of the top-level module are driven by the environment
+  for(auto &port : to_module_type(ns.lookup(module).type).ports())
+  {
+    if(port.input())
+      set_flag(whole(symbol_exprt{port.identifier(), port.type()}), DRIVEN);
+  }
+
+  for(auto &pull_net : pull_nets)
+  {
+    set_flag(
+      whole(ns.lookup(pull_net.first).symbol_expr()),
+      pull_net.second ? TRI1 : TRI0);
+  }
+
+  // the wire definitions, e.g., from continuous assignments
+  for(auto &flags_entry : flag_map)
+  {
+    auto slice_map_it = rtl.identifier_map.find(flags_entry.first);
+
+    if(slice_map_it != rtl.identifier_map.end())
+    {
+      auto symbol = ns.lookup(flags_entry.first).symbol_expr();
+
+      for(auto &slice_entry : slice_map_it->second)
+        set_flag(lhst{symbol, slice_entry.first}, DRIVEN);
+    }
+  }
+
+  // The bits that are connected are one net.
+  for(bool progress = true; progress;)
+  {
+    progress = false;
+
+    for(auto &connection : connections)
+    {
+      for(std::size_t i = 0; i < connection.width; i++)
+      {
+        auto &port_bit = connection.port[connection.port_lower + i];
+        auto &net_bit = connection.net[connection.net_lower + i];
+
+        if(port_bit != net_bit)
+        {
+          port_bit = net_bit = port_bit | net_bit;
+          progress = true;
+        }
+      }
+    }
+  }
+
+  for(auto &pull_net : pull_nets)
+  {
+    const symbolt &symbol = ns.lookup(pull_net.first);
+    const auto &flags = flags_of(symbol.symbol_expr());
+    const unsigned char other_pull = pull_net.second ? TRI0 : TRI1;
+    bool other_pull_found = false;
+
+    // the first of the bits that are pulled, if any
+    std::optional<std::size_t> lower;
+
+    for(std::size_t i = 0; i <= flags.size(); i++)
+    {
+      if(i < flags.size() && (flags[i] & (DRIVEN | other_pull)) == 0)
+      {
+        if(!lower.has_value())
+          lower = i;
+      }
+      else if(lower.has_value())
+      {
+        // the bits lower..i-1 have no driver
+        auto width = i - *lower;
+        auto value = from_integer(
+          pull_net.second ? power(2, width) - 1 : mp_integer{0},
+          unsignedbv_typet{width});
+
+        rtl.identifier_map[pull_net.first].emplace(
+          verilog_rtl_slicet{*lower, i - 1},
+          verilog_rtl_definitiont{kindt::WIRE, std::move(value)});
+
+        lower = {};
+      }
+
+      if(i < flags.size() && (flags[i] & (DRIVEN | other_pull)) == other_pull)
+        other_pull_found = true;
+    }
+
+    if(other_pull_found)
+    {
+      warning().source_location = symbol.location;
+      warning() << (pull_net.second ? "tri1" : "tri0") << " net `"
+                << symbol.display_name() << "' is connected to a "
+                << (pull_net.second ? "tri0" : "tri1")
+                << " net; the bits without a driver are unconstrained" << eom;
+    }
+  }
+}
+
 /*******************************************************************\
 
 Function: verilog_rtl_buildert::build_port_connection
@@ -4618,6 +5007,9 @@ void verilog_rtl_buildert::build_port_connection(
   }
 
   symbol_exprt port_symbol{port.identifier(), port.type()};
+
+  // a connection may drive a net, see pull_undriven_nets()
+  port_connections.emplace_back(port, value);
 
   // A ref port and its actual denote the same variable (1800-2017
   // 23.2.2.3): a write on either side is visible on the other. The two
@@ -4888,6 +5280,10 @@ void verilog_rtl_buildert::build_gate_instances(
       constraint.type() = bool_typet{};
       constraint.set(ID_module, module);
       rtl.constraints.push_back(std::move(constraint));
+
+      // any of the terminals may be driven
+      for(auto &connection : instance.connections())
+        gate_terminals.push_back(connection);
     }
     else if(
       module == ID_and || module == ID_nand || module == ID_or ||
@@ -4917,6 +5313,7 @@ void verilog_rtl_buildert::build_gate_instances(
       statet state;
       rtl.constraints.push_back(
         equal_exprt{output, substitute(std::move(op), state)});
+      gate_terminals.push_back(output);
     }
     else if(module == ID_buf || module == ID_not)
     {
@@ -4944,6 +5341,7 @@ void verilog_rtl_buildert::build_gate_instances(
         statet state;
         rtl.constraints.push_back(
           equal_exprt{instance.connections()[i], substitute(rhs, state)});
+        gate_terminals.push_back(instance.connections()[i]);
       }
     }
     else
@@ -5199,6 +5597,7 @@ verilog_rtlt verilog_rtl_buildert::build()
 
   // now that all drivers are known
   force_interface_port_connections();
+  pull_undriven_nets();
   mark_self_dependent_wires();
 
   return std::move(rtl);

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 tri0_tri1_undriven1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -12,7 +12,5 @@ tri0_tri1_undriven1.sv
 --
 ^warning: ignoring
 --
-p0 to p3 are refuted: the elaborator gives tri0 and tri1 nets the net kind
-wire (verilog_elaborate.cpp), so the undriven nets and the undriven bits
-of v0 and v1 are unconstrained instead of reading the pull value.  Driven
-tri0 and tri1 nets are right.
+tri0 and tri1 nets without a driver, and the bits of v0 and v1 without a
+driver, are the pull value.
