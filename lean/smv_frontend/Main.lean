@@ -20,7 +20,7 @@ structure Options where
   limit : Nat := 4096
   file : Option String := none
 
-partial def parseArgs : List String → Options → Except String Options
+def parseArgs : List String → Options → Except String Options
   | [], o => .ok o
   | "--top" :: m :: rest, o | "--module" :: m :: rest, o =>
     parseArgs rest { o with top := m }

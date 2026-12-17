@@ -190,166 +190,185 @@ def numRange : P (String × String) := do
 mutual
 
 /-- An expression all of whose infix operators are at level `≥ minLevel`. -/
-partial def expr (minLevel : Nat := 1) : P Expr := do
-  let lhs ← prefixExpr
-  infixLoop minLevel lhs
+def expr (fuel : Nat) (minLevel : Nat := 1) : P Expr :=
+  match fuel with
+  | 0 => fail "expression nested too deeply"
+  | fuel + 1 => do
+      let lhs ← prefixExpr fuel
+      infixLoop fuel minLevel lhs
 
-partial def infixLoop (minLevel : Nat) (lhs : Expr) : P Expr := do
-  match infixInfo (← peek) with
-  | some (level, right, kind) =>
-    if level < minLevel then return lhs
-    advance
-    let rhsLevel := if right then level else level + 1
-    let lhs' ← match kind with
-      | .bin op => pure (.bin op lhs (← expr rhsLevel))
-      | .j op => pure (jBinary op lhs (← expr rhsLevel))
-      | .ternary => do
-        let t ← expr
-        expectSym ":"
-        let e ← expr rhsLevel
-        pure (.ite lhs t e)
-      | .member => do
-        match ← peek with
-        | .ident s => advance; pure (.member lhs s)
-        | _ => unexpected "identifier"
-      | .index => do
-        let i ← expr
-        if ← isSym ":" then
-          advance
-          let lo ← expr
-          expectSym "]"
-          pure (.bitsel lhs i lo)
-        else
-          expectSym "]"
-          pure (.bin .index lhs i)
-    infixLoop minLevel lhs'
-  | none => return lhs
-
-partial def exprList : P (List Expr) := do
-  let first ← expr
-  let mut acc := #[first]
-  while ← isSym "," do
-    advance
-    acc := acc.push (← expr)
-  return acc.toList
-
-partial def caseList : P (List (Expr × Expr)) := do
-  let mut acc := #[]
-  while !(← isKw "esac") do
-    let c ← expr
-    expectSym ":"
-    let v ← expr
-    expectSym ";"
-    acc := acc.push (c, v)
-  advance
-  return acc.toList
-
-partial def prefixExpr : P Expr := do
-  match ← peek with
-  | .kw "TRUE" => advance; return .tt
-  | .kw "FALSE" => advance; return .ff
-  | .number n => advance; return .num n
-  | .word w => advance; return .word w
-  | .ident s => advance; return .ident s
-  | .qident s => advance; return .ident (s.drop 1).toString
-  | .kw "self" => advance; return .self
-  | .sym "(" => do
-    advance
-    let e ← expr
-    expectSym ")"
-    return e
-  | .sym "!" => advance; return .un .not (← expr 17)
-  | .sym "-" => advance; return .un .neg (← expr 16)
-  | .sym "{" => do
-    advance
-    let es ← exprList
-    expectSym "}"
-    return .nary .set es
-  | .kw "case" => advance; return .cases (← caseList)
-  | .kw "count" => do
-    advance
-    expectSym "("
-    let es ← exprList
-    expectSym ")"
-    return .nary .count es
-  | .kw "A" => quantifiedPath true
-  | .kw "E" => quantifiedPath false
-  | .kw k =>
-    if let some op := unaryKw k then
-      advance
-      expectSym "("
-      let e ← expr
-      expectSym ")"
-      return .un op e
-    else if let some op := binaryKw k then
-      advance
-      expectSym "("
-      let a ← expr
-      expectSym ","
-      let b ← expr
-      expectSym ")"
-      return .bin op a b
-    else if let some op := temporalPrefix k then
-      advance
-      if (op == .H || op == .O) && (← isSym "[") then
+def infixLoop (fuel : Nat) (minLevel : Nat) (lhs : Expr) : P Expr :=
+  match fuel with
+  | 0 => fail "expression nested too deeply"
+  | fuel + 1 => do
+      match infixInfo (← peek) with
+      | some (level, right, kind) =>
+        if level < minLevel then return lhs
         advance
-        let lo ← number
-        expectSym ","
-        let hi ← number
-        expectSym "]"
-        return .boundedPast op lo hi (← expr 7)
-      else
-        return .un op (← expr 7)
-    else if let some op := rtKw k then
+        let rhsLevel := if right then level else level + 1
+        let lhs' ← match kind with
+          | .bin op => pure (.bin op lhs (← expr fuel rhsLevel))
+          | .j op => pure (jBinary op lhs (← expr fuel rhsLevel))
+          | .ternary => do
+            let t ← expr fuel
+            expectSym ":"
+            let e ← expr fuel rhsLevel
+            pure (.ite lhs t e)
+          | .member => do
+            match ← peek with
+            | .ident s => advance; pure (.member lhs s)
+            | _ => unexpected "identifier"
+          | .index => do
+            let i ← expr fuel
+            if ← isSym ":" then
+              advance
+              let lo ← expr fuel
+              expectSym "]"
+              pure (.bitsel lhs i lo)
+            else
+              expectSym "]"
+              pure (.bin .index lhs i)
+        infixLoop fuel minLevel lhs'
+      | none => return lhs
+
+def exprList (fuel : Nat) : P (List Expr) :=
+  match fuel with
+  | 0 => fail "expression nested too deeply"
+  | fuel + 1 => do
+      let first ← expr fuel
+      let mut acc := #[first]
+      while ← isSym "," do
+        advance
+        acc := acc.push (← expr fuel)
+      return acc.toList
+
+def caseList (fuel : Nat) : P (List (Expr × Expr)) :=
+  match fuel with
+  | 0 => fail "expression nested too deeply"
+  | fuel + 1 => do
+      let mut acc := #[]
+      while !(← isKw "esac") do
+        let c ← expr fuel
+        expectSym ":"
+        let v ← expr fuel
+        expectSym ";"
+        acc := acc.push (c, v)
       advance
-      let (lo, hi) ← numRange
-      return .rt op lo hi (← expr 7)
-    else unexpected
-  | _ => unexpected
+      return acc.toList
+
+def prefixExpr (fuel : Nat) : P Expr :=
+  match fuel with
+  | 0 => fail "expression nested too deeply"
+  | fuel + 1 => do
+      match ← peek with
+      | .kw "TRUE" => advance; return .tt
+      | .kw "FALSE" => advance; return .ff
+      | .number n => advance; return .num n
+      | .word w => advance; return .word w
+      | .ident s => advance; return .ident s
+      | .qident s => advance; return .ident (s.drop 1).toString
+      | .kw "self" => advance; return .self
+      | .sym "(" => do
+        advance
+        let e ← expr fuel
+        expectSym ")"
+        return e
+      | .sym "!" => advance; return .un .not (← expr fuel 17)
+      | .sym "-" => advance; return .un .neg (← expr fuel 16)
+      | .sym "{" => do
+        advance
+        let es ← exprList fuel
+        expectSym "}"
+        return .nary .set es
+      | .kw "case" => advance; return .cases (← caseList fuel)
+      | .kw "count" => do
+        advance
+        expectSym "("
+        let es ← exprList fuel
+        expectSym ")"
+        return .nary .count es
+      | .kw "A" => quantifiedPath fuel true
+      | .kw "E" => quantifiedPath fuel false
+      | .kw k =>
+        if let some op := unaryKw k then
+          advance
+          expectSym "("
+          let e ← expr fuel
+          expectSym ")"
+          return .un op e
+        else if let some op := binaryKw k then
+          advance
+          expectSym "("
+          let a ← expr fuel
+          expectSym ","
+          let b ← expr fuel
+          expectSym ")"
+          return .bin op a b
+        else if let some op := temporalPrefix k then
+          advance
+          if (op == .H || op == .O) && (← isSym "[") then
+            advance
+            let lo ← number
+            expectSym ","
+            let hi ← number
+            expectSym "]"
+            return .boundedPast op lo hi (← expr fuel 7)
+          else
+            return .un op (← expr fuel 7)
+        else if let some op := rtKw k then
+          advance
+          let (lo, hi) ← numRange
+          return .rt op lo hi (← expr fuel 7)
+        else unexpected
+      | _ => unexpected
 
 /-- `A [ p U q ]`, `A [ p R q ]`, `A [ p BU a..b q ]`, and the same for `E` -/
-partial def quantifiedPath (universal : Bool) : P Expr := do
-  advance
-  expectSym "["
-  let a ← expr 7
-  match ← peek with
-  | .kw "U" => do
-    advance
-    let b ← expr 7
-    expectSym "]"
-    return .bin (if universal then .AU else .EU) a b
-  | .kw "R" => do
-    advance
-    let b ← expr 7
-    expectSym "]"
-    return .bin (if universal then .AR else .ER) a b
-  | .kw "BU" => do
-    advance
-    let (lo, hi) ← numRange
-    let b ← expr
-    expectSym "]"
-    return .bu universal a lo hi b
-  | _ => unexpected "U"
+def quantifiedPath (fuel : Nat) (universal : Bool) : P Expr :=
+  match fuel with
+  | 0 => fail "expression nested too deeply"
+  | fuel + 1 => do
+      advance
+      expectSym "["
+      let a ← expr fuel 7
+      match ← peek with
+      | .kw "U" => do
+        advance
+        let b ← expr fuel 7
+        expectSym "]"
+        return .bin (if universal then .AU else .EU) a b
+      | .kw "R" => do
+        advance
+        let b ← expr fuel 7
+        expectSym "]"
+        return .bin (if universal then .AR else .ER) a b
+      | .kw "BU" => do
+        advance
+        let (lo, hi) ← numRange
+        let b ← expr fuel
+        expectSym "]"
+        return .bu universal a lo hi b
+      | _ => unexpected "U"
 
 end
 
 /-- `complex_identifier`, used on the left of `:=` and in `VAR`. -/
-partial def complexIdentifier : P Expr := do
+def complexIdentifier (fuel : Nat) : P Expr := do
   let base ← identifier
-  let rec loop (e : Expr) : P Expr := do
+  let mut e := Expr.ident base
+  repeat
     if ← isSym "." then
       advance
       match ← peek with
-      | .ident s => advance; loop (.member e s)
-      | .qident s => advance; loop (.member e (s.drop 1).toString)
+      | .ident s => advance; e := .member e s
+      | .qident s => advance; e := .member e (s.drop 1).toString
       | _ => unexpected "identifier"
     else if ← isSym "[" then
       advance
-      let i ← expr
+      let i ← expr fuel
       expectSym "]"
-      loop (.bin .index e i)
-    else return e
-  loop (.ident base)
+      e := .bin .index e i
+    else break
+  return e
 
 def moduleName : P String := do
   match ← peek with
@@ -358,66 +377,69 @@ def moduleName : P String := do
   | _ => unexpected "identifier or quoted string"
 
 /-- `parameter_list_paren_opt` -/
-def argumentsOpt : P (List Expr) := do
+def argumentsOpt (fuel : Nat) : P (List Expr) := do
   if ← isSym "(" then
     advance
-    let es ← exprList
+    let es ← exprList fuel
     expectSym ")"
     return es
   else return []
 
 /-- `simple_type_specifier`; the enumeration elements are returned too,
 since the parser adds them to the module as it goes. -/
-partial def simpleType : P (TypeSpec × List String) := do
-  match ← peek with
-  | .kw "array" => do
-    advance
-    let lo ← expr 11
-    expectSym ".."
-    let hi ← expr
-    expectKw "of"
-    let (t, es) ← simpleType
-    return (.array lo hi t, es)
-  | .kw "boolean" => advance; return (.bool, [])
-  | .kw "word" => do
-    advance
-    expectSym "["
-    let w ← expr
-    expectSym "]"
-    return (.word none w, [])
-  | .kw "signed" | .kw "unsigned" => do
-    let s := (← peek) == .kw "signed"
-    advance
-    expectKw "word"
-    expectSym "["
-    let w ← expr
-    expectSym "]"
-    return (.word (some s) w, [])
-  | .sym "{" => do
-    advance
-    let mut acc := #[]
-    repeat
+def simpleType (fuel : Nat) : P (TypeSpec × List String) :=
+  match fuel with
+  | 0 => fail "expression nested too deeply"
+  | fuel + 1 => do
       match ← peek with
-      | .ident s => advance; acc := acc.push s
-      | _ => unexpected "identifier"
-      if ← isSym "," then advance else break
-    expectSym "}"
-    return (.enum acc.toList, acc.toList)
-  | .number _ => do
-    let (lo, hi) ← numRange
-    return (.range lo hi, [])
-  | _ => unexpected "type"
+      | .kw "array" => do
+        advance
+        let lo ← expr fuel 11
+        expectSym ".."
+        let hi ← expr fuel
+        expectKw "of"
+        let (t, es) ← simpleType fuel
+        return (.array lo hi t, es)
+      | .kw "boolean" => advance; return (.bool, [])
+      | .kw "word" => do
+        advance
+        expectSym "["
+        let w ← expr fuel
+        expectSym "]"
+        return (.word none w, [])
+      | .kw "signed" | .kw "unsigned" => do
+        let s := (← peek) == .kw "signed"
+        advance
+        expectKw "word"
+        expectSym "["
+        let w ← expr fuel
+        expectSym "]"
+        return (.word (some s) w, [])
+      | .sym "{" => do
+        advance
+        let mut acc := #[]
+        repeat
+          match ← peek with
+          | .ident s => advance; acc := acc.push s
+          | _ => unexpected "identifier"
+          if ← isSym "," then advance else break
+        expectSym "}"
+        return (.enum acc.toList, acc.toList)
+      | .number _ => do
+        let (lo, hi) ← numRange
+        return (.range lo hi, [])
+      | _ => unexpected "type"
 
-def typeSpec : P (TypeSpec × List String) := do
+def typeSpec (fuel : Nat) : P (TypeSpec × List String) := do
   match ← peek with
   | .ident _ | .str _ => do
     let m ← moduleName
-    return (.inst m (← argumentsOpt), [])
+    return (.inst m (← argumentsOpt fuel), [])
   | .kw "process" => do
     advance
     let m ← moduleName
-    return (.process m (← argumentsOpt), [])
-  | _ => simpleType
+    return (.process m (← argumentsOpt fuel), [])
+  | _ => simpleType fuel
 
 def semiOpt : P Unit := do
   if ← isSym ";" then advance
@@ -429,31 +451,31 @@ followed by `INIT`, as an empty section (`parser.y`, `trans_constraint`
 and the rules next to it), so that a truncated file silently weakens the
 model (KNOWNBUG syntax-errors/bare_section_headers1).  Here it is a
 syntax error. -/
-def formulaOpt : P (Option Expr) := do
+def formulaOpt (fuel : Nat) : P (Option Expr) := do
   if startsExpr (← peek) then
-    let e ← expr
+    let e ← expr fuel
     semiOpt
     return some e
   else unexpected "expression"
 
 /-- `SPEC`, `CTLSPEC`, `LTLSPEC`, with optional `NAME n :=` -/
-def specification : P (Option (Option String × Expr)) := do
+def specification (fuel : Nat) : P (Option (Option String × Expr)) := do
   if ← isKw "NAME" then
     advance
     let n ← identifier
     expectSym ":="
-    let e ← expr
+    let e ← expr fuel
     semiOpt
     return some (some n, e)
   else
-    return (← formulaOpt).map (none, ·)
+    return (← formulaOpt fuel).map (none, ·)
 
 def isVarStart : Tok → Bool
   | .ident _ | .qident _ | .str _ => true
   | _ => false
 
 /-- The elements of one section, each with its line. -/
-partial def moduleSection : P (List LElement) := do
+def moduleSection (fuel : Nat) : P (List LElement) := do
   let l ← line
   let one (e : Element) : List LElement := [⟨l, e⟩]
   match ← peek with
@@ -464,9 +486,9 @@ partial def moduleSection : P (List LElement) := do
       let l ← line
       let name ← match ← peek with
         | .str s => do advance; pure (Expr.ident s)
-        | _ => complexIdentifier
+        | _ => complexIdentifier fuel
       expectSym ":"
-      let (t, enums) ← typeSpec
+      let (t, enums) ← typeSpec fuel
       expectSym ";"
       for e in enums do acc := acc.push ⟨l, .enumDecl e⟩
       acc := acc.push ⟨l, .var false name t⟩
@@ -478,7 +500,7 @@ partial def moduleSection : P (List LElement) := do
       let l ← line
       let name ← identifier
       expectSym ":"
-      let (t, enums) ← simpleType
+      let (t, enums) ← simpleType fuel
       expectSym ";"
       for e in enums do acc := acc.push ⟨l, .enumDecl e⟩
       acc := acc.push ⟨l, .var true (.ident name) t⟩
@@ -495,9 +517,9 @@ partial def moduleSection : P (List LElement) := do
     let mut acc := #[]
     while (match ← peek with | .ident _ | .qident _ => true | _ => false) do
       let l ← line
-      let lhs ← complexIdentifier
+      let lhs ← complexIdentifier fuel
       expectSym ":="
-      let rhs ← expr
+      let rhs ← expr fuel
       expectSym ";"
       acc := acc.push ⟨l, .define lhs rhs⟩
     return acc.toList
@@ -511,31 +533,31 @@ partial def moduleSection : P (List LElement) := do
         let isInit := (← peek) == .kw "init"
         advance
         expectSym "("
-        let lhs ← complexIdentifier
+        let lhs ← complexIdentifier fuel
         expectSym ")"
         expectSym ":="
-        let rhs ← expr
+        let rhs ← expr fuel
         expectSym ";"
         acc := acc.push
           ⟨l, if isInit then .assignInit lhs rhs else .assignNext lhs rhs⟩
       | .ident _ | .qident _ => do
-        let lhs ← complexIdentifier
+        let lhs ← complexIdentifier fuel
         expectSym ":="
-        let rhs ← expr
+        let rhs ← expr fuel
         expectSym ";"
         acc := acc.push ⟨l, .assignCurrent lhs rhs⟩
       | _ => break
     return acc.toList
-  | .kw "TRANS" => advance; return (← formulaOpt).toList.map (⟨l, .trans ·⟩)
-  | .kw "INIT" => advance; return (← formulaOpt).toList.map (⟨l, .init ·⟩)
-  | .kw "INVAR" => advance; return (← formulaOpt).toList.map (⟨l, .invar ·⟩)
-  | .kw "FAIRNESS" => advance; return (← formulaOpt).toList.map (⟨l, .fairness ·⟩)
+  | .kw "TRANS" => advance; return (← formulaOpt fuel).toList.map (⟨l, .trans ·⟩)
+  | .kw "INIT" => advance; return (← formulaOpt fuel).toList.map (⟨l, .init ·⟩)
+  | .kw "INVAR" => advance; return (← formulaOpt fuel).toList.map (⟨l, .invar ·⟩)
+  | .kw "FAIRNESS" => advance; return (← formulaOpt fuel).toList.map (⟨l, .fairness ·⟩)
   | .kw "SPEC" | .kw "CTLSPEC" => do
     advance
-    return (← specification).toList.map fun (n, e) => ⟨l, .ctlspec n e⟩
+    return (← specification fuel).toList.map fun (n, e) => ⟨l, .ctlspec n e⟩
   | .kw "LTLSPEC" => do
     advance
-    return (← specification).toList.map fun (n, e) => ⟨l, .ltlspec n e⟩
+    return (← specification fuel).toList.map fun (n, e) => ⟨l, .ltlspec n e⟩
   | _ => return one (.init .tt) -- unreachable, see `isSectionStart`
 
 def isSectionStart : Tok → Bool
@@ -544,7 +566,7 @@ def isSectionStart : Tok → Bool
                "LTLSPEC", "COMPUTE", "ISA" ].contains s
   | _ => false
 
-def module : P Module := do
+def module (fuel : Nat) : P Module := do
   let l ← line
   expectKw "MODULE"
   let name ← moduleName
@@ -561,15 +583,15 @@ def module : P Module := do
     else pure []
   let mut elements := #[]
   while isSectionStart (← peek) do
-    elements := elements ++ (← moduleSection).toArray
+    elements := elements ++ (← moduleSection fuel).toArray
   return { name, params, elements := elements.toList, line := l }
 
-def file : P ParseTree := do
-  let mut acc := #[← module]
+def file (fuel : Nat) : P ParseTree := do
+  let mut acc := #[← module fuel]
   repeat
     match ← peek with
     | .eof => break
-    | .kw "MODULE" => acc := acc.push (← module)
+    | .kw "MODULE" => acc := acc.push (← module fuel)
     | _ => unexpected "MODULE"
   return acc.toList
 
@@ -579,7 +601,9 @@ def parse (input : String) : Except ParseError ParseTree := do
   let tokens ← match lex input with
     | .ok ts => pure ts
     | .error e => throw ⟨e.line, e.msg⟩
-  match (Parser.file.run tokens).run 0 with
+  -- Between two tokens the parser nests at most four calls of the mutual
+  -- functions, each of which consumes a unit of fuel.
+  match ((Parser.file (4 * tokens.size + 8)).run tokens).run 0 with
   | .ok (t, _) => pure t
   | .error e => throw e
 
