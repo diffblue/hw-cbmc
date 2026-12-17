@@ -1507,6 +1507,9 @@ void verilog_typecheckt::convert_case(verilog_case_statement_baset &statement)
 
   convert_expr(case_operand);
 
+  // a packed array is used as the vector of its bits
+  array_decay(case_operand);
+
   // Per 1800-2017 12.5, the bit length of all expressions in
   // a case statement shall be the maximum of all of them.
   // First pass: typecheck all case item values and find the
@@ -1525,6 +1528,7 @@ void verilog_typecheckt::convert_case(verilog_case_statement_baset &statement)
       for(auto &op : values.operands())
       {
         convert_expr(op);
+        array_decay(op);
         max_t = max_type(max_t, op.type());
       }
     }

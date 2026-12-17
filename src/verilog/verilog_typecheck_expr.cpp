@@ -27,6 +27,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_bits.h"
 #include "verilog_constant_folding.h"
 #include "verilog_expr.h"
+#include "verilog_layout.h"
 #include "verilog_lowering.h"
 #include "verilog_simplifier.h"
 #include "verilog_types.h"
@@ -726,7 +727,7 @@ void verilog_typecheck_exprt::assignment_conversion(
     }
   }
 
-  if(lhs_type == rhs.type())
+  if(lhs_type == rhs.type() && verilog_same_layout(lhs_type, rhs.type()))
     return;
 
   if(lhs_type.id() == ID_struct && !lhs_type.get_bool(ID_packed))
@@ -774,6 +775,20 @@ void verilog_typecheck_exprt::assignment_conversion(
     throw errort().with_location(rhs.source_location())
       << "failed to convert `" << to_string(original_rhs_type) << "' to `"
       << to_string(lhs_type) << "'";
+  }
+
+  if(
+    lhs_type.id() == ID_array &&
+    lhs_type.get(ID_C_verilog_type) == ID_verilog_packed_array)
+  {
+    // 1800-2017 7.4.1: a packed array is a vector that is subdivided into
+    // elements. The right-hand side is converted as in an assignment to
+    // that vector, which is the context for its size, e.g., for '1 or for
+    // sign extension (1800-2017 10.7), and is then split into the elements.
+    auto width = numeric_cast_v<std::size_t>(get_width(lhs_type));
+    assignment_conversion(rhs, unsignedbv_typet{width}); // rec. call
+    rhs = typecast_exprt{std::move(rhs), lhs_type};
+    return;
   }
 
   // Implements 1800-2017 10.7 and 1800-2017 11.8.3.
@@ -1411,6 +1426,13 @@ exprt verilog_typecheck_exprt::convert_expr_rec(exprt expr)
     // 1800-2017 11.3.6, e.g., a = (b = c)
     throw errort().with_location(expr.source_location())
       << "no support for assignments within expressions";
+  }
+  else if(expr.id() == ID_array)
+  {
+    // Done already, as for typed constants in convert_constant: the value
+    // of a parameter of a packed array type that is passed on to a module
+    // instance. The parser does not generate these.
+    return expr;
   }
   else if(expr.id() == ID_verilog_assignment_pattern)
   {
@@ -3024,6 +3046,9 @@ verilog_typecheck_exprt::convert_integer_constant_expression(exprt expr)
   // copy the source location, we will modify 'expr'
   auto source_location = expr.source_location();
 
+  // a packed array is used as the vector of its bits
+  array_decay(expr);
+
   exprt tmp = elaborate_constant_expression_check(expr);
 
   if(tmp.id() == ID_infinity)
@@ -3180,7 +3205,9 @@ Function: verilog_typecheck_exprt::elaborate_constant_expression_check
 
 \*******************************************************************/
 
-exprt verilog_typecheck_exprt::elaborate_constant_expression_check(exprt expr)
+exprt verilog_typecheck_exprt::elaborate_constant_expression_check(
+  exprt expr,
+  bool allow_packed_array)
 {
   source_locationt source_location = expr.find_source_location();
 
@@ -3210,8 +3237,16 @@ exprt verilog_typecheck_exprt::elaborate_constant_expression_check(exprt expr)
 
   exprt tmp = elaborate_constant_expression(std::move(expr));
 
+  // The value of a packed array with two or more dimensions is folded
+  // into the array of the values of its elements, not into a constant.
+  // It is an elaboration-time constant if the elements are.
+  const bool is_packed_array_value =
+    allow_packed_array && tmp.id() == ID_array &&
+    tmp.type().get(ID_C_verilog_type) == ID_verilog_packed_array &&
+    is_constant_value(tmp);
+
   // $ counts as a constant
-  if(!tmp.is_constant() && tmp.id() != ID_infinity)
+  if(!tmp.is_constant() && tmp.id() != ID_infinity && !is_packed_array_value)
   {
     std::string tmp_string =
       given_type.has_value() ? *given_type : to_string(tmp);
@@ -4164,6 +4199,7 @@ exprt verilog_typecheck_exprt::convert_unary_expr(unary_exprt expr)
   else if(expr.id() == ID_bitnot)
   {
     convert_expr(expr.op());
+    array_decay(expr.op());
     enum_decay(expr.op());
     expr.type() = expr.op().type();
 
@@ -4283,6 +4319,9 @@ exprt verilog_typecheck_exprt::convert_bit_select_expr(
     throw errort().with_location(index.source_location())
       << "real number index is not allowed";
   }
+
+  // a packed array is used as the vector of its bits
+  array_decay(index);
 
   if(src.type().id() == ID_array)
   {
@@ -4666,9 +4705,16 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
     convert_expr(expr.lhs());
     convert_expr(expr.rhs());
 
-    // There is no need to decay structs, unions, arrays if
+    // Packed arrays are compared as the vectors of their bits
+    // (1800-2017 7.4.1); type equality ignores the direction of ranges.
+    array_decay(expr.lhs());
+    array_decay(expr.rhs());
+
+    // There is no need to decay structs, unions, unpacked arrays if
     // the types are equal.
-    if(expr.lhs().type() != expr.rhs().type())
+    if(
+      expr.lhs().type() != expr.rhs().type() ||
+      !verilog_same_layout(expr.lhs().type(), expr.rhs().type()))
     {
       // Two unpacked arrays of equivalent type can be compared
       // (1800-2017 7.6, 11.4.5). Their declared index ranges may differ;
@@ -4697,9 +4743,16 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
     enum_decay(expr.lhs());
     enum_decay(expr.rhs());
 
-    // There is no need to decay structs, unions, arrays if
+    // Packed arrays are compared as the vectors of their bits
+    // (1800-2017 7.4.1); type equality ignores the direction of ranges.
+    array_decay(expr.lhs());
+    array_decay(expr.rhs());
+
+    // There is no need to decay structs, unions, unpacked arrays if
     // the types are equal.
-    if(expr.lhs().type() != expr.rhs().type())
+    if(
+      expr.lhs().type() != expr.rhs().type() ||
+      !verilog_same_layout(expr.lhs().type(), expr.rhs().type()))
     {
       // Two unpacked arrays of equivalent type can be compared
       // (1800-2017 7.6, 11.4.5). Their declared index ranges may differ;
@@ -5224,6 +5277,9 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
     // The index need not be a constant.
     exprt &index = part_select.index();
     convert_expr(index);
+
+    // a packed array is used as the vector of its bits
+    array_decay(index);
 
     // The width of the indexed part select must be an
     // elaboration-time constant.

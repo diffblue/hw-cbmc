@@ -569,8 +569,8 @@ void verilog_typecheckt::parameterize_instantiated_design_elements(
       {
         // constant-fold
         convert_expr(value);
-        value =
-          elaborate_constant_expression_check(value).with_source_location(*it);
+        value = elaborate_constant_expression_check(value, true)
+                  .with_source_location(*it);
       }
     }
     else
@@ -584,7 +584,8 @@ void verilog_typecheckt::parameterize_instantiated_design_elements(
         // constant-fold
         convert_expr(*it);
         *it =
-          elaborate_constant_expression_check(*it).with_source_location(*it);
+          elaborate_constant_expression_check(*it, true).with_source_location(
+            *it);
       }
     }
   }

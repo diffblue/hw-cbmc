@@ -474,6 +474,7 @@ exprt verilog_typecheck_exprt::convert_other_sva(exprt expr)
     auto from_location = from_op.source_location();
 
     convert_expr(from_op);
+    array_decay(from_op); // a packed array is the vector of its bits
     from_op = elaborate_constant_expression_check(from_op);
     from_op.add_source_location() = from_location;
 
@@ -502,6 +503,7 @@ exprt verilog_typecheck_exprt::convert_other_sva(exprt expr)
       auto to_location = to_op.source_location();
 
       convert_expr(to_op);
+      array_decay(to_op); // a packed array is the vector of its bits
       to_op = elaborate_constant_expression_check(to_op);
 
       if(to_op.id() != ID_infinity)

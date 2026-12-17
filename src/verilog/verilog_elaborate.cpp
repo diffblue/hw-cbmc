@@ -28,6 +28,8 @@ Author: Daniel Kroening, kroening@kroening.com
 std::pair<typet, exprt>
 verilog_typecheckt::parameter_type_and_value(const typet &type, exprt folded)
 {
+  // e.g. the value of a packed array with two or more dimensions, which
+  // has the two-valued modelling of the declared type
   if(!folded.is_constant())
     return {folded.type(), folded};
 
@@ -782,8 +784,8 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
 
             assignment_conversion(default_value, symbol.type);
 
-            parameter.default_value() =
-              elaborate_constant_expression_check(std::move(default_value));
+            parameter.default_value() = elaborate_constant_expression_check(
+              std::move(default_value), true);
           }
         }
 
@@ -1735,7 +1737,7 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
         symbol.type = symbol.value.type();
       else
       {
-        auto folded = elaborate_constant_expression_check(symbol.value);
+        auto folded = elaborate_constant_expression_check(symbol.value, true);
         auto value_type = folded.type();
         std::tie(symbol.type, symbol.value) =
           parameter_type_and_value(value_type, std::move(folded));
@@ -1795,6 +1797,26 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
           // four-valued. The parameter is then given the two-valued type
           // unless the value does contain x/z, see
           // parameter_type_and_value.
+          // The value of a packed array is converted via the vector of
+          // its bits (1800-2017 7.4.1), which gives it the ranges of the
+          // declared type; type equality ignores these.
+          if(!is_let)
+            array_decay(symbol.value);
+
+          // The value of a packed array is modelled two-valued, which
+          // would lose x/z.
+          if(
+            !is_let && elaborated_type.id() == ID_array &&
+            elaborated_type.get(ID_C_verilog_type) == ID_verilog_packed_array)
+          {
+            auto folded = elaborate_constant_expression(symbol.value);
+            if(folded.is_constant() && is_four_valued(folded.type()))
+            {
+              throw errort().with_location(symbol.location)
+                << "no support for x/z in a parameter of packed array type";
+            }
+          }
+
           // Convert to the given type. These are assignment contexts.
           assignment_conversion(symbol.value, elaborated_type);
 
@@ -1802,7 +1824,8 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
             symbol.type = elaborated_type;
           else
           {
-            auto folded = elaborate_constant_expression_check(symbol.value);
+            auto folded =
+              elaborate_constant_expression_check(symbol.value, true);
             std::tie(symbol.type, symbol.value) =
               parameter_type_and_value(elaborated_type, std::move(folded));
           }
