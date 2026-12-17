@@ -1038,8 +1038,14 @@ def typecheckModule (pt : ParseTree) (top : String := "main") :
       match t with
       | .inst _ => false
       | _ => true
+    let syms := (← get).syms
+    let inputs := vars.filterMap fun (x, _) =>
+      match syms[x]? with
+      | some (.var true _) => some x
+      | _ => none
     return {
       vars
+      inputs
       invar := c.invar.toList
       init := c.init.toList
       trans := c.trans.toList

@@ -18,8 +18,14 @@ The C++ additionally adds one `INVAR` constraint `d = body` per `DEFINE`
 `d`, and makes `d` a state variable.  Here a define is evaluated as the
 body it stands for, so that defines are not part of the state.
 
-States assign every variable (`VAR` and `IVAR`) a value of its type;
-input variables are part of the state, as in ebmc.
+States assign every variable (`VAR` and `IVAR`) a value of its type, so
+that an infinite path also fixes the input of every step: the value of an
+`IVAR` in a state is the input of the step that leaves it.  A formula
+speaks about the `VAR`s: a path quantifier `E…` chooses the inputs of the
+state it starts in, and so does `Live`.  This is what NuSMV does (inputs
+are quantified existentially in the pre-image) and what ebmc's BDD engine
+does.  In an LTL formula, which is evaluated along one path, an input is
+the input of that step.
 -/
 
 import SmvFrontend.Spec.Eval
@@ -36,6 +42,8 @@ deriving Repr, Inhabited
 
 structure Model where
   vars : List (String × Ty)
+  /-- the names of the `IVAR`s, a subset of `vars` -/
+  inputs : List String := []
   invar : List TExpr
   init : List TExpr
   trans : List TExpr
@@ -63,6 +71,10 @@ def Initial (s : State) : Prop :=
 def Trans (s s' : State) : Prop :=
   M.Valid s ∧ M.Valid s' ∧ M.Invar s ∧ M.Invar s' ∧
   ∀ c ∈ M.trans, Holds ⟨s, s'⟩ c
+
+/-- two states that agree on the `VAR`s: they differ at most in the
+inputs -/
+def Same (s t : State) : Prop := ∀ x, x ∉ M.inputs → s x = t x
 
 /-- an infinite path -/
 def Path (π : Nat → State) : Prop := ∀ i, M.Trans (π i) (π (i + 1))
@@ -110,21 +122,22 @@ end CTL
 def InBounds (lo hi : Int) (k : Nat) : Prop := lo ≤ (k : Int) ∧ (k : Int) ≤ hi
 
 /-- The meaning of a CTL formula in a state.  Atoms are state predicates;
-the path quantifiers range over infinite paths. -/
+the path quantifiers range over infinite paths that start in a state with
+the same `VAR`s. -/
 def CTL.Sat (M : Model) : CTL → State → Prop
   | .atom e, s => Holds (Env.at1 s) e
   | .not φ, s => ¬ CTL.Sat M φ s
   | .and φ ψ, s => CTL.Sat M φ s ∧ CTL.Sat M ψ s
   | .or φ ψ, s => CTL.Sat M φ s ∨ CTL.Sat M ψ s
-  | .EX φ, s => ∃ π, M.Path π ∧ π 0 = s ∧ CTL.Sat M φ (π 1)
-  | .EU φ ψ, s => ∃ π, M.Path π ∧ π 0 = s ∧
+  | .EX φ, s => ∃ π, M.Path π ∧ M.Same (π 0) s ∧ CTL.Sat M φ (π 1)
+  | .EU φ ψ, s => ∃ π, M.Path π ∧ M.Same (π 0) s ∧
       ∃ k, CTL.Sat M ψ (π k) ∧ ∀ j < k, CTL.Sat M φ (π j)
-  | .EG φ, s => ∃ π, M.Path π ∧ π 0 = s ∧ ∀ k, CTL.Sat M φ (π k)
-  | .EBF lo hi φ, s => ∃ π, M.Path π ∧ π 0 = s ∧
+  | .EG φ, s => ∃ π, M.Path π ∧ M.Same (π 0) s ∧ ∀ k, CTL.Sat M φ (π k)
+  | .EBF lo hi φ, s => ∃ π, M.Path π ∧ M.Same (π 0) s ∧
       ∃ k, InBounds lo hi k ∧ CTL.Sat M φ (π k)
-  | .EBG lo hi φ, s => ∃ π, M.Path π ∧ π 0 = s ∧
+  | .EBG lo hi φ, s => ∃ π, M.Path π ∧ M.Same (π 0) s ∧
       ∀ k, InBounds lo hi k → CTL.Sat M φ (π k)
-  | .EBU lo hi φ ψ, s => ∃ π, M.Path π ∧ π 0 = s ∧
+  | .EBU lo hi φ ψ, s => ∃ π, M.Path π ∧ M.Same (π 0) s ∧
       ∃ k, InBounds lo hi k ∧ CTL.Sat M ψ (π k) ∧ ∀ j < k, CTL.Sat M φ (π j)
 
 /-- LTL with past operators; `F`, `G`, `O` and `H` are derived. -/
@@ -265,8 +278,9 @@ def toLTLList : List TExpr → Option (List LTL)
 
 end
 
-/-- A state from which an infinite path starts -/
-def Model.Live (M : Model) (s : State) : Prop := ∃ π, M.Path π ∧ π 0 = s
+/-- A state from which an infinite path starts, with some input -/
+def Model.Live (M : Model) (s : State) : Prop :=
+  ∃ π, M.Path π ∧ M.Same (π 0) s
 
 /-- What `PROVED` means for a property. A property that is not a formula
 (`toCTL`/`toLTL` fail) is never proved.
