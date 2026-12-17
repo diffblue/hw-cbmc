@@ -23,5 +23,6 @@ module main(input clk, input [7:0] a, input [7:0] b);
   p0: assert property (@(posedge clk) m.p[1].w[3:0] == b[3:0]);
   p1: assert property (@(posedge clk)
     m.p[1].w[7:4] == {a[7], a[2], a[1], a[4]});
+  p2: assert property (@(posedge clk) m.p[1].w[7:4] == b[7:4]);
 
 endmodule
