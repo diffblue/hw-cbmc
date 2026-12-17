@@ -26,6 +26,7 @@ jobs:
         lean/buechi
         lean/systemverilog
         lean/ic3
+        lean/smv_frontend
     steps:
       - uses: actions/checkout@v7
       - name: Install elan
