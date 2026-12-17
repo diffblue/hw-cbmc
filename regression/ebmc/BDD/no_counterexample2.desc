@@ -1,0 +1,15 @@
+KNOWNBUG
+no_counterexample2.smv
+--bdd --numbered-trace
+^\[spec1\] F G x: REFUTED$
+^Counterexample with \d+ states:$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Only a top-level AG p, or a conjunction of AG p, gets a counterexample:
+check_AGp calls compute_counterexample.  check_CTL and
+check_FGp_conjunction report REFUTED through check_states, which computes
+no trace.  The same holds for every other refuted CTL property, e.g.
+!EF !x or AX x.  A counterexample to F G p is a lasso.
