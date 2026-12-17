@@ -1,0 +1,14 @@
+KNOWNBUG
+past_x1.sv
+--bound 2
+^\[main\.p0\] .*: PROVED up to bound 2$
+^\[main\.p1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Invariant check failed
+--
+$past of a four-valued value that contains x aborts with an invariant
+violation in verilog_past_exprt::default_value (src/verilog/verilog_expr.cpp):
+verilog_default_initializer gives no value for the type of the argument.
