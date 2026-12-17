@@ -1,0 +1,13 @@
+KNOWNBUG
+range_multiplication1.smv
+--bound 3
+^\[spec1\] AG .*: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The product of integer-range operands keeps its range type, which the
+bit-level back end (boolbv) does not convert: the value of v * 1 is
+unconstrained, and BMC reports the property as REFUTED with a spurious
+counterexample ("SAT checker inconsistent").  The same happens with v * 0,
+1 * v and v * 2; the --smt2 back end fails a precondition in convert_mult.
