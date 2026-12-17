@@ -4754,12 +4754,14 @@ void verilog_rtl_buildert::pull_undriven_nets()
     return;
 
   // what is known about a bit of a net: it has a driver,
-  // it is connected to a tri0 net, it is connected to a tri1 net
+  // it is connected to a tri0 net, it is connected to a tri1 net,
+  // it is a bit of an input port that its actual drives
   enum : unsigned char
   {
     DRIVEN = 1,
     TRI0 = 2,
-    TRI1 = 4
+    TRI1 = 4,
+    FED = 8
   };
 
   using flagst = std::vector<unsigned char>;
@@ -4808,6 +4810,16 @@ void verilog_rtl_buildert::pull_undriven_nets()
 
   std::vector<connectiont> connections;
 
+  // the input ports that are not connected bit by bit, and the slices
+  // of their actuals
+  struct input_connectiont
+  {
+    flagst &port;
+    std::vector<lhst> actual;
+  };
+
+  std::vector<input_connectiont> input_connections;
+
   for(auto &port_connection : port_connections)
   {
     const symbol_exprt port{
@@ -4853,6 +4865,15 @@ void verilog_rtl_buildert::pull_undriven_nets()
            slice_width});
         port_lower += slice_width;
       }
+    }
+    else if(port_connection.first.direction() == ID_input)
+    {
+      // The actual drives the port, e.g., when the connection extends
+      // or truncates. The port drives the actual only if it has a
+      // driver of its own in the instance, such as the output of a
+      // gate; this is decided below, once all drivers are known.
+      set_flag(whole(port), FED);
+      input_connections.push_back({flags_of(port), std::move(slices)});
     }
     else
     {
@@ -4929,6 +4950,39 @@ void verilog_rtl_buildert::pull_undriven_nets()
         }
       }
     }
+
+    // An input port that has a driver of its own may drive its actual
+    // (port coercion, 1800-2017 23.3.3.1). As the connection is not
+    // followed bit by bit, all bits of the actual count as driven.
+    for(auto &input_connection : input_connections)
+    {
+      if(!std::any_of(
+           input_connection.port.begin(),
+           input_connection.port.end(),
+           [](unsigned char flags) { return (flags & DRIVEN) != 0; }))
+      {
+        continue;
+      }
+
+      for(auto &slice : input_connection.actual)
+      {
+        if(!is_net(slice.symbol))
+          continue;
+
+        auto &flags = flags_of(slice.symbol);
+        auto lower = numeric_cast_v<std::size_t>(slice.slice.lower);
+        auto higher = numeric_cast_v<std::size_t>(slice.slice.higher);
+
+        for(auto i = lower; i <= higher && i < flags.size(); i++)
+        {
+          if((flags[i] & DRIVEN) == 0)
+          {
+            flags[i] |= DRIVEN;
+            progress = true;
+          }
+        }
+      }
+    }
   }
 
   for(auto &pull_net : pull_nets)
@@ -4943,7 +4997,7 @@ void verilog_rtl_buildert::pull_undriven_nets()
 
     for(std::size_t i = 0; i <= flags.size(); i++)
     {
-      if(i < flags.size() && (flags[i] & (DRIVEN | other_pull)) == 0)
+      if(i < flags.size() && (flags[i] & (DRIVEN | FED | other_pull)) == 0)
       {
         if(!lower.has_value())
           lower = i;
@@ -4963,8 +5017,12 @@ void verilog_rtl_buildert::pull_undriven_nets()
         lower = {};
       }
 
-      if(i < flags.size() && (flags[i] & (DRIVEN | other_pull)) == other_pull)
+      if(
+        i < flags.size() &&
+        (flags[i] & (DRIVEN | FED | other_pull)) == other_pull)
+      {
         other_pull_found = true;
+      }
     }
 
     if(other_pull_found)
