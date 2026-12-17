@@ -116,7 +116,7 @@ def requireIntegerConstant : Expr → TcM Int
   | _ => err "expected constant expression"
 
 /-- `check_type` -/
-partial def checkType : TypeSpec → TcM Ty
+def checkType : TypeSpec → TcM Ty
   | .bool => pure .bool
   | .word signed w => do
     let w ← requireIntegerConstant w
@@ -184,7 +184,7 @@ def typeMismatch {α} (dest : Ty) (e : TExpr) : TcM α :=
     `{e.toSmv}', which is of type `{e.ty}'"
 
 /-- `convert_expr_to` -/
-partial def convertTo (e : TExpr) (dest : Ty) : TcM TExpr := do
+def convertTo (e : TExpr) (dest : Ty) : TcM TExpr := do
   let src := e.ty
   if src == dest then return e
   match dest with
@@ -224,13 +224,14 @@ partial def convertTo (e : TExpr) (dest : Ty) : TcM TExpr := do
 def conditionalCast (e : TExpr) (t : Ty) : TExpr :=
   if e.ty == t then e else .typecast e t
 
+mutual
 /-- `set_to_predicate`: the constraint that `var` is an element of `set` -/
-partial def setToPredicate (var set : TExpr) : TcM TExpr := do
+def setToPredicate (var set : TExpr) : TcM TExpr := do
   match set.ty with
   | .set elementType =>
     match set with
     | .app .setLit es _ => do
-      return TExpr.disjunction (← es.mapM (setToPredicate var ·))
+      return TExpr.disjunction (← setToPredicateList var es)
     | .app .setRange [lo, hi] _ => do
       let u ← typeUnion var.ty elementType
       let v := conditionalCast var u
@@ -246,14 +247,30 @@ partial def setToPredicate (var set : TExpr) : TcM TExpr := do
       -- The C++ goes through `cond_exprt::lower()`, which ignores the
       -- condition of the last case.  DIFFERENCE: here no case applying is
       -- undefined, as for any `case`.
-      let cs' ← cs.mapM fun (c, v) => do pure (c, ← setToPredicate var v)
-      return .cases cs' .bool
+      return .cases (← setToPredicateCases var cs) .bool
     | _ => err "unexpected set expression"
   | _ => do
     let u ← typeUnion var.ty set.ty
     let a ← convertTo var u
     let b ← convertTo set u
     return .app .eq [a, b] .bool
+termination_by (sizeOf set, 0)
+
+def setToPredicateList (var : TExpr) : List TExpr → TcM (List TExpr)
+  | [] => return []
+  | e :: es => do
+    let p ← setToPredicate var e
+    return p :: (← setToPredicateList var es)
+termination_by es => (sizeOf es, 0)
+
+def setToPredicateCases (var : TExpr) :
+    List (TExpr × TExpr) → TcM (List (TExpr × TExpr))
+  | [] => return []
+  | (c, v) :: cs => do
+    let p ← setToPredicate var v
+    return (c, p) :: (← setToPredicateCases var cs)
+termination_by cs => (sizeOf cs, 0)
+end
 
 /-! ## Expressions -/
 
@@ -311,14 +328,27 @@ def constInt : TExpr → Option Int
   | .const (.int i) _ => some i
   | _ => none
 
+mutual
 /-- shift every variable into the next state -/
-partial def shiftNext : TExpr → TExpr
+def shiftNext : TExpr → TExpr
   | .var x _ t => .var x true t
   | .define x _ b => .define x true (shiftNext b)
-  | .app op args t => .app op (args.map shiftNext) t
+  | .app op args t => .app op (shiftNextList args) t
   | .typecast e t => .typecast (shiftNext e) t
-  | .cases cs t => .cases (cs.map fun (c, v) => (shiftNext c, shiftNext v)) t
+  | .cases cs t => .cases (shiftNextCases cs) t
   | e => e
+termination_by e => (sizeOf e, 0)
+
+def shiftNextList : List TExpr → List TExpr
+  | [] => []
+  | e :: es => shiftNext e :: shiftNextList es
+termination_by es => (sizeOf es, 0)
+
+def shiftNextCases : List (TExpr × TExpr) → List (TExpr × TExpr)
+  | [] => []
+  | (c, v) :: cs => (shiftNext c, shiftNext v) :: shiftNextCases cs
+termination_by cs => (sizeOf cs, 0)
+end
 
 def intConstOf (s : String) : TExpr :=
   let v := s.toInt!
@@ -336,327 +366,359 @@ def logical (boolOp bitOp : Op) (ops : List TExpr) : TcM TExpr := do
   let ops' ← ops.mapM (convertTo · t)
   return .app (if t.isWord then bitOp else boolOp) ops' t
 
+/-- The type checker is recursive over the expression, with a unit of fuel
+for every call.  An expression nested deeper than this is rejected, as the
+C++ would run out of stack. -/
+def exprDepthLimit : Nat := 10000
+
 mutual
 
 /-- `typecheck_expr_node` and `process_smv_next_rec`.  `next` says whether
 the expression is below a `next(...)`. -/
-partial def tc (next : Bool) (e : Expr) : TcM TExpr := do
-  match e with
-  | .tt => return TExpr.tt
-  | .ff => return TExpr.ff
-  | .num n => return intConstOf n
-  | .word w => convertWordConstant w
-  | .enumLit x => return .const (.enum x) (.enum [x])
-  | .sym x => symbol next x
-  | .un .next a =>
-    if next then err "next(next(...)) encountered"
-    tc true a
-  | .un .not a => logical .not .bitnot [← tc next a]
-  | .nary .and as => logical .and .bitand (← as.mapM (tc next))
-  | .nary .or as => logical .or .bitor (← as.mapM (tc next))
-  | .nary .xor as => logical .xor .bitxor (← as.mapM (tc next))
-  | .bin .xnor a b => logical .xnor .bitxnor [← tc next a, ← tc next b]
-  | .bin .implies a b =>
-    logical .implies .bitimplies [← tc next a, ← tc next b]
-  | .bin .iff a b => do
-    let a ← tc next a
-    let b ← tc next b
-    if a.ty.isWord then
-      return .app .bitxnor [a, ← convertTo b a.ty] a.ty
-    else
-      return .app .eq [← convertTo a .bool, ← convertTo b .bool] .bool
-  | .bin .eq a b => tcRelation next .eq a b
-  | .bin .ne a b => tcRelation next .ne a b
-  | .bin .lt a b => tcRelation next .lt a b
-  | .bin .le a b => tcRelation next .le a b
-  | .bin .gt a b => tcRelation next .gt a b
-  | .bin .ge a b => tcRelation next .ge a b
-  | .ite c t f => do
-    let c ← tc next c
-    let t ← tc next t
-    let f ← tc next f
-    let c ← convertTo c .bool
-    let ty ← setTypeUnion [t.ty, f.ty]
-    return .app .ite [c, ← convertTo t ty, ← convertTo f ty] ty
-  | .bin .add a b => tcArith next .add a b
-  | .bin .sub a b => tcArith next .sub a b
-  | .bin .mul a b => tcArith next .mul a b
-  | .bin .div a b => tcArith next .div a b
-  | .bin .mod a b => tcArith next .mod a b
-  | .cases cs => do
-    if cs.isEmpty then err "Expected at least one case for cases expression"
-    let cs ← cs.mapM fun (c, v) => do pure (← tc next c, ← tc next v)
-    let ty ← setTypeUnion (cs.map (·.2.ty))
-    let cs ← cs.mapM fun (c, v) => do pure (← convertTo c .bool, ← convertTo v ty)
-    return .cases cs ty
-  | .un .AG a => tcTemporalUnary next .AG a
-  | .un .AX a => tcTemporalUnary next .AX a
-  | .un .AF a => tcTemporalUnary next .AF a
-  | .un .EG a => tcTemporalUnary next .EG a
-  | .un .EX a => tcTemporalUnary next .EX a
-  | .un .EF a => tcTemporalUnary next .EF a
-  | .un .X a => tcTemporalUnary next .X a
-  | .un .F a => tcTemporalUnary next .F a
-  | .un .G a => tcTemporalUnary next .G a
-  | .un .H a => tcTemporalUnary next .H a
-  | .un .O a => tcTemporalUnary next .O a
-  | .un .Y a => tcTemporalUnary next .Y a
-  | .un .Z a => tcTemporalUnary next .Z a
-  | .bin .AU a b => tcTemporalBinary next .AU a b
-  | .bin .EU a b => tcTemporalBinary next .EU a b
-  | .bin .AR a b => tcTemporalBinary next .AR a b
-  | .bin .ER a b => tcTemporalBinary next .ER a b
-  | .bin .U a b => tcTemporalBinary next .U a b
-  | .bin .R a b => tcTemporalBinary next .R a b
-  | .bin .S a b => tcTemporalBinary next .S a b
-  | .bin .T a b => tcTemporalBinary next .T a b
-  | .rt op lo hi a => do
-    let a ← convertTo (← tc next a) .bool
-    let (lo, hi) := (lo.toInt!, hi.toInt!)
-    let op' := match op with
-      | .EBF => Op.EBF lo hi | .ABF => .ABF lo hi | .EBG => .EBG lo hi
-      | .ABG => .ABG lo hi
-    return .app op' [a] .bool
-  | .bu universal a lo hi b => do
-    let a ← convertTo (← tc next a) .bool
-    let b ← convertTo (← tc next b) .bool
-    let (lo, hi) := (lo.toInt!, hi.toInt!)
-    return .app (if universal then .ABU lo hi else .EBU lo hi) [a, b] .bool
-  | .boundedPast op _ _ _ =>
-    err s!"No type checking for smv_bounded_{if op == .H then "H" else "O"}"
-  | .bin .index a i => do
-    let a ← tc next a
-    let i ← tc next i
-    match a.ty with
-    | .array _ _ t =>
-      -- DIFFERENCE: the C++ does not check the type of the index (KNOWNBUG
-      -- typecheck-errors/array_index_type1)
-      match i.ty with
-      | .range .. | .word .. => return .app .index [a, i] t
-      | _ => err "array index must be an integer"
-    | t => err s!"Operand to index select operator must be an array, but got {t}"
-  | .bin .setin a b => do
-    let a ← tc next a
-    let b ← tc next b
-    -- the lowering of `smv_setin`
-    setToPredicate a b
-  | .un .neg a => do
-    let a ← tc next a
-    let t ← match a.ty with
-      | .range lo hi => let r := Range.neg ⟨lo, hi⟩; pure (Ty.range r.lo r.hi)
-      | .word s w => pure (Ty.word s w)
-      | t => err s!"Operand to unary minus must be integer or word type, but got {t}"
-    -- constant folding
-    match a, t with
-    | .const (.int v) _, .range .. => return .const (.int (-v)) t
-    | .const (.word s w b) _, _ =>
-      return .const (Value.ofInt s w (-(Value.wordToInt s w b))) t
-    | _, _ => return .app .neg [a] t
-  | .bin .swconst a b => tcWordConst next .swconst a b
-  | .bin .uwconst a b => tcWordConst next .uwconst a b
-  | .un .abs a => do
-    let a ← tc next a
-    match a.ty with
-    | .range lo hi =>
-      -- DIFFERENCE: the C++ uses `Range.cppAbs`, which is wrong when
-      -- `lo < 0`, e.g. `-3..1` becomes `3..1` (KNOWNBUG
-      -- soundness/abs_negative_range1)
-      let r := Range.abs ⟨lo, hi⟩
-      return .app .abs [a] (.range r.lo r.hi)
-    | _ => err "abs expects integer"
-  | .bitsel a hi lo => do
-    let a ← tc next a
-    let hi ← tc next hi
-    let lo ← tc next lo
-    let w ← match a.ty with
-      | .word _ w => pure w
-      | _ => err "bit selection expects word"
-    if !isIntegerTy hi.ty then
-      err s!"bit-select high must be integer, but got {hi.ty}"
-    let some h := constInt hi | err "bit-select high must be constant"
-    if !isIntegerTy lo.ty then
-      err s!"bit-select low must be integer, but got {lo.ty}"
-    let some l := constInt lo | err "bit-select low must be constant"
-    if l > h then err "bit-select high must not be smaller than low"
-    -- DIFFERENCE: the C++ does not check against the width (KNOWNBUG
-    -- typecheck-errors/bit_select_out_of_range1)
-    if l < 0 || h ≥ w then err "bit-select out of range"
-    return .app (.extract h.toNat l.toNat) [a] (.word false (h - l + 1).toNat)
-  | .un .bool a => do
-    let a ← tc next a
-    match a.ty with
-    | .bool | .word .. | .range .. => return .app .toBool [a] .bool
-    | _ => err "bool expects boolean, integer or word"
-  | .nary .count as => do
-    let as ← as.mapM (tc next)
-    for a in as do
-      if a.ty != .bool then err "count expects boolean arguments"
-    return .app .count as (.range 0 as.length)
-  | .bin .max a b => tcMinMax next .max a b
-  | .bin .min a b => tcMinMax next .min a b
-  | .un .toint a => do
-    let a ← tc next a
-    match a.ty with
-    | .bool => return .app .toint [a] (.range 0 1)
-    | .word s w => return .app .toint [a] (.range (Ty.wordMin s w) (Ty.wordMax s w))
-    | .range .. => return .app .toint [a] a.ty
-    | _ => err "toint expects boolean, integer or word"
-  | .un .word1 a => do
-    let a ← tc next a
-    if a.ty != .bool then err "word1 expects boolean argument"
-    return .app .word1 [a] (.word false 1)
-  | .bin .shr a b => tcShift next .shr a b
-  | .bin .shl a b => tcShift next .shl a b
-  | .bin .concat a b => do
-    let a ← tc next a
-    let b ← tc next b
-    match a.ty, b.ty with
-    | .word _ wa, .word _ wb => return .app .concat [a, b] (.word false (wa + wb))
-    | _, _ => err "Concatenation operand must have word type"
-  | .un .sizeof a => do
-    let a ← tc next a
-    match a.ty with
-    | .word _ w => return .const (.int w) (.range w w)
-    | _ => err "sizeof operand must have word type"
-  | .bin .resize a b => tcResize next .resize a b
-  | .bin .extend a b => tcResize next .extend a b
-  | .un .unsigned a => do
-    let a ← tc next a
-    match a.ty with
-    | .word true w => return .app .unsignedCast [a] (.word false w)
-    | _ => err "unsigned operand must have signed word type"
-  | .un .signed a => do
-    let a ← tc next a
-    match a.ty with
-    | .word false w => return .app .signedCast [a] (.word true w)
-    | _ => err "signed operand must have unsigned word type"
-  | .nary .set as => setLiteral (← as.mapM (tc next))
-  | .bin .union a b => setLiteral [← tc next a, ← tc next b]
-  | .bin .range a b => do
-    let a ← tc next a
-    let b ← tc next b
-    let some lo := constInt a | err "expected constant expression"
-    let some hi := constInt b | err "expected constant expression"
-    if lo > hi then err "empty ranges are not allowed"
-    return .app .setRange [a, b] (.set (.range lo hi))
-  | .self => err "no support for self"
-  | .ident _ | .member .. => err "internal: unconverted identifier"
+def tc (fuel : Nat) (next : Bool) (e : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      match e with
+      | .tt => return TExpr.tt
+      | .ff => return TExpr.ff
+      | .num n => return intConstOf n
+      | .word w => convertWordConstant w
+      | .enumLit x => return .const (.enum x) (.enum [x])
+      | .sym x => symbol next x
+      | .un .next a =>
+        if next then err "next(next(...)) encountered"
+        tc fuel true a
+      | .un .not a => logical .not .bitnot [← tc fuel next a]
+      | .nary .and as => logical .and .bitand (← as.mapM (tc fuel next))
+      | .nary .or as => logical .or .bitor (← as.mapM (tc fuel next))
+      | .nary .xor as => logical .xor .bitxor (← as.mapM (tc fuel next))
+      | .bin .xnor a b => logical .xnor .bitxnor [← tc fuel next a, ← tc fuel next b]
+      | .bin .implies a b =>
+        logical .implies .bitimplies [← tc fuel next a, ← tc fuel next b]
+      | .bin .iff a b => do
+        let a ← tc fuel next a
+        let b ← tc fuel next b
+        if a.ty.isWord then
+          return .app .bitxnor [a, ← convertTo b a.ty] a.ty
+        else
+          return .app .eq [← convertTo a .bool, ← convertTo b .bool] .bool
+      | .bin .eq a b => tcRelation fuel next .eq a b
+      | .bin .ne a b => tcRelation fuel next .ne a b
+      | .bin .lt a b => tcRelation fuel next .lt a b
+      | .bin .le a b => tcRelation fuel next .le a b
+      | .bin .gt a b => tcRelation fuel next .gt a b
+      | .bin .ge a b => tcRelation fuel next .ge a b
+      | .ite c t f => do
+        let c ← tc fuel next c
+        let t ← tc fuel next t
+        let f ← tc fuel next f
+        let c ← convertTo c .bool
+        let ty ← setTypeUnion [t.ty, f.ty]
+        return .app .ite [c, ← convertTo t ty, ← convertTo f ty] ty
+      | .bin .add a b => tcArith fuel next .add a b
+      | .bin .sub a b => tcArith fuel next .sub a b
+      | .bin .mul a b => tcArith fuel next .mul a b
+      | .bin .div a b => tcArith fuel next .div a b
+      | .bin .mod a b => tcArith fuel next .mod a b
+      | .cases cs => do
+        if cs.isEmpty then err "Expected at least one case for cases expression"
+        let cs ← cs.mapM fun (c, v) => do pure (← tc fuel next c, ← tc fuel next v)
+        let ty ← setTypeUnion (cs.map (·.2.ty))
+        let cs ← cs.mapM fun (c, v) => do pure (← convertTo c .bool, ← convertTo v ty)
+        return .cases cs ty
+      | .un .AG a => tcTemporalUnary fuel next .AG a
+      | .un .AX a => tcTemporalUnary fuel next .AX a
+      | .un .AF a => tcTemporalUnary fuel next .AF a
+      | .un .EG a => tcTemporalUnary fuel next .EG a
+      | .un .EX a => tcTemporalUnary fuel next .EX a
+      | .un .EF a => tcTemporalUnary fuel next .EF a
+      | .un .X a => tcTemporalUnary fuel next .X a
+      | .un .F a => tcTemporalUnary fuel next .F a
+      | .un .G a => tcTemporalUnary fuel next .G a
+      | .un .H a => tcTemporalUnary fuel next .H a
+      | .un .O a => tcTemporalUnary fuel next .O a
+      | .un .Y a => tcTemporalUnary fuel next .Y a
+      | .un .Z a => tcTemporalUnary fuel next .Z a
+      | .bin .AU a b => tcTemporalBinary fuel next .AU a b
+      | .bin .EU a b => tcTemporalBinary fuel next .EU a b
+      | .bin .AR a b => tcTemporalBinary fuel next .AR a b
+      | .bin .ER a b => tcTemporalBinary fuel next .ER a b
+      | .bin .U a b => tcTemporalBinary fuel next .U a b
+      | .bin .R a b => tcTemporalBinary fuel next .R a b
+      | .bin .S a b => tcTemporalBinary fuel next .S a b
+      | .bin .T a b => tcTemporalBinary fuel next .T a b
+      | .rt op lo hi a => do
+        let a ← convertTo (← tc fuel next a) .bool
+        let (lo, hi) := (lo.toInt!, hi.toInt!)
+        let op' := match op with
+          | .EBF => Op.EBF lo hi | .ABF => .ABF lo hi | .EBG => .EBG lo hi
+          | .ABG => .ABG lo hi
+        return .app op' [a] .bool
+      | .bu universal a lo hi b => do
+        let a ← convertTo (← tc fuel next a) .bool
+        let b ← convertTo (← tc fuel next b) .bool
+        let (lo, hi) := (lo.toInt!, hi.toInt!)
+        return .app (if universal then .ABU lo hi else .EBU lo hi) [a, b] .bool
+      | .boundedPast op _ _ _ =>
+        err s!"No type checking for smv_bounded_{if op == .H then "H" else "O"}"
+      | .bin .index a i => do
+        let a ← tc fuel next a
+        let i ← tc fuel next i
+        match a.ty with
+        | .array _ _ t =>
+          -- DIFFERENCE: the C++ does not check the type of the index (KNOWNBUG
+          -- typecheck-errors/array_index_type1)
+          match i.ty with
+          | .range .. | .word .. => return .app .index [a, i] t
+          | _ => err "array index must be an integer"
+        | t => err s!"Operand to index select operator must be an array, but got {t}"
+      | .bin .setin a b => do
+        let a ← tc fuel next a
+        let b ← tc fuel next b
+        -- the lowering of `smv_setin`
+        setToPredicate a b
+      | .un .neg a => do
+        let a ← tc fuel next a
+        let t ← match a.ty with
+          | .range lo hi => let r := Range.neg ⟨lo, hi⟩; pure (Ty.range r.lo r.hi)
+          | .word s w => pure (Ty.word s w)
+          | t => err s!"Operand to unary minus must be integer or word type, but got {t}"
+        -- constant folding
+        match a, t with
+        | .const (.int v) _, .range .. => return .const (.int (-v)) t
+        | .const (.word s w b) _, _ =>
+          return .const (Value.ofInt s w (-(Value.wordToInt s w b))) t
+        | _, _ => return .app .neg [a] t
+      | .bin .swconst a b => tcWordConst fuel next .swconst a b
+      | .bin .uwconst a b => tcWordConst fuel next .uwconst a b
+      | .un .abs a => do
+        let a ← tc fuel next a
+        match a.ty with
+        | .range lo hi =>
+          -- DIFFERENCE: the C++ uses `Range.cppAbs`, which is wrong when
+          -- `lo < 0`, e.g. `-3..1` becomes `3..1` (KNOWNBUG
+          -- soundness/abs_negative_range1)
+          let r := Range.abs ⟨lo, hi⟩
+          return .app .abs [a] (.range r.lo r.hi)
+        | _ => err "abs expects integer"
+      | .bitsel a hi lo => do
+        let a ← tc fuel next a
+        let hi ← tc fuel next hi
+        let lo ← tc fuel next lo
+        let w ← match a.ty with
+          | .word _ w => pure w
+          | _ => err "bit selection expects word"
+        if !isIntegerTy hi.ty then
+          err s!"bit-select high must be integer, but got {hi.ty}"
+        let some h := constInt hi | err "bit-select high must be constant"
+        if !isIntegerTy lo.ty then
+          err s!"bit-select low must be integer, but got {lo.ty}"
+        let some l := constInt lo | err "bit-select low must be constant"
+        if l > h then err "bit-select high must not be smaller than low"
+        -- DIFFERENCE: the C++ does not check against the width (KNOWNBUG
+        -- typecheck-errors/bit_select_out_of_range1)
+        if l < 0 || h ≥ w then err "bit-select out of range"
+        return .app (.extract h.toNat l.toNat) [a] (.word false (h - l + 1).toNat)
+      | .un .bool a => do
+        let a ← tc fuel next a
+        match a.ty with
+        | .bool | .word .. | .range .. => return .app .toBool [a] .bool
+        | _ => err "bool expects boolean, integer or word"
+      | .nary .count as => do
+        let as ← as.mapM (tc fuel next)
+        for a in as do
+          if a.ty != .bool then err "count expects boolean arguments"
+        return .app .count as (.range 0 as.length)
+      | .bin .max a b => tcMinMax fuel next .max a b
+      | .bin .min a b => tcMinMax fuel next .min a b
+      | .un .toint a => do
+        let a ← tc fuel next a
+        match a.ty with
+        | .bool => return .app .toint [a] (.range 0 1)
+        | .word s w => return .app .toint [a] (.range (Ty.wordMin s w) (Ty.wordMax s w))
+        | .range .. => return .app .toint [a] a.ty
+        | _ => err "toint expects boolean, integer or word"
+      | .un .word1 a => do
+        let a ← tc fuel next a
+        if a.ty != .bool then err "word1 expects boolean argument"
+        return .app .word1 [a] (.word false 1)
+      | .bin .shr a b => tcShift fuel next .shr a b
+      | .bin .shl a b => tcShift fuel next .shl a b
+      | .bin .concat a b => do
+        let a ← tc fuel next a
+        let b ← tc fuel next b
+        match a.ty, b.ty with
+        | .word _ wa, .word _ wb => return .app .concat [a, b] (.word false (wa + wb))
+        | _, _ => err "Concatenation operand must have word type"
+      | .un .sizeof a => do
+        let a ← tc fuel next a
+        match a.ty with
+        | .word _ w => return .const (.int w) (.range w w)
+        | _ => err "sizeof operand must have word type"
+      | .bin .resize a b => tcResize fuel next .resize a b
+      | .bin .extend a b => tcResize fuel next .extend a b
+      | .un .unsigned a => do
+        let a ← tc fuel next a
+        match a.ty with
+        | .word true w => return .app .unsignedCast [a] (.word false w)
+        | _ => err "unsigned operand must have signed word type"
+      | .un .signed a => do
+        let a ← tc fuel next a
+        match a.ty with
+        | .word false w => return .app .signedCast [a] (.word true w)
+        | _ => err "signed operand must have unsigned word type"
+      | .nary .set as => setLiteral (← as.mapM (tc fuel next))
+      | .bin .union a b => setLiteral [← tc fuel next a, ← tc fuel next b]
+      | .bin .range a b => do
+        let a ← tc fuel next a
+        let b ← tc fuel next b
+        let some lo := constInt a | err "expected constant expression"
+        let some hi := constInt b | err "expected constant expression"
+        if lo > hi then err "empty ranges are not allowed"
+        return .app .setRange [a, b] (.set (.range lo hi))
+      | .self => err "no support for self"
+      | .ident _ | .member .. => err "internal: unconverted identifier"
 
-partial def tcRelation (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr := do
-  let a ← tc next a
-  let b ← tc next b
-  let u ← typeUnion a.ty b.ty
-  let a ← convertTo a u
-  let b ← convertTo b u
-  let op' := match op with
-    | .eq => Op.eq | .ne => .ne | .lt => .lt | .le => .le | .gt => .gt
-    | _ => .ge
-  if op' != .eq && op' != .ne then
-    match a.ty with
-    | .range .. | .word .. => pure ()
-    | _ => err s!"Expected number type for {a.toSmv} {op'.symbol} {b.toSmv}"
-  return .app op' [a, b] .bool
+def tcRelation (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      let a ← tc fuel next a
+      let b ← tc fuel next b
+      let u ← typeUnion a.ty b.ty
+      let a ← convertTo a u
+      let b ← convertTo b u
+      let op' := match op with
+        | .eq => Op.eq | .ne => .ne | .lt => .lt | .le => .le | .gt => .gt
+        | _ => .ge
+      if op' != .eq && op' != .ne then
+        match a.ty with
+        | .range .. | .word .. => pure ()
+        | _ => err s!"Expected number type for {a.toSmv} {op'.symbol} {b.toSmv}"
+      return .app op' [a, b] .bool
 
-partial def tcArith (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr := do
-  let a ← tc next a
-  let b ← tc next b
-  let op' := match op with
-    | .add => Op.add | .sub => .sub | .mul => .mul | .div => .div | _ => .mod
-  match a.ty with
-  | .range .. | .bool =>
-    let (lo0, hi0) ← rangeOf a.ty
-    let (lo1, hi1) ← rangeOf b.ty
-    let (r0, r1) : Range × Range := (⟨lo0, hi0⟩, ⟨lo1, hi1⟩)
-    let r ← match op' with
-      | .add => pure (r0.add r1)
-      -- DIFFERENCE: the C++ uses `Range.cppSub` (KNOWNBUG
-      -- soundness/range_subtraction1)
-      | .sub => pure (r0.sub r1)
-      | .mul => pure (r0.mul r1)
-      | .div => err "no support for / on integer operands"
-      | _ => err "no support for % on integer operands"
-    let final ← typeUnion (.range r.lo r.hi) (← typeUnion a.ty b.ty)
-    return .app op' [← convertTo a final, ← convertTo b final] final
-  | .word .. =>
-    return .app op' [a, ← convertTo b a.ty] a.ty
-  | _ => err "arithmetic operator requires integer or word type operands"
+def tcArith (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      let a ← tc fuel next a
+      let b ← tc fuel next b
+      let op' := match op with
+        | .add => Op.add | .sub => .sub | .mul => .mul | .div => .div | _ => .mod
+      match a.ty with
+      | .range .. | .bool =>
+        let (lo0, hi0) ← rangeOf a.ty
+        let (lo1, hi1) ← rangeOf b.ty
+        let (r0, r1) : Range × Range := (⟨lo0, hi0⟩, ⟨lo1, hi1⟩)
+        let r ← match op' with
+          | .add => pure (r0.add r1)
+          -- DIFFERENCE: the C++ uses `Range.cppSub` (KNOWNBUG
+          -- soundness/range_subtraction1)
+          | .sub => pure (r0.sub r1)
+          | .mul => pure (r0.mul r1)
+          | .div => err "no support for / on integer operands"
+          | _ => err "no support for % on integer operands"
+        let final ← typeUnion (.range r.lo r.hi) (← typeUnion a.ty b.ty)
+        return .app op' [← convertTo a final, ← convertTo b final] final
+      | .word .. =>
+        return .app op' [a, ← convertTo b a.ty] a.ty
+      | _ => err "arithmetic operator requires integer or word type operands"
 
-partial def tcTemporalUnary (next : Bool) (op : UnOp) (a : Expr) : TcM TExpr := do
-  let a ← convertTo (← tc next a) .bool
-  let op' := match op with
-    | .AG => Op.AG | .AX => .AX | .AF => .AF | .EG => .EG | .EX => .EX
-    | .EF => .EF | .X => .X | .F => .F | .G => .G | .H => .H | .O => .O
-    | .Y => .Y | _ => .Z
-  return .app op' [a] .bool
+def tcTemporalUnary (fuel : Nat) (next : Bool) (op : UnOp) (a : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      let a ← convertTo (← tc fuel next a) .bool
+      let op' := match op with
+        | .AG => Op.AG | .AX => .AX | .AF => .AF | .EG => .EG | .EX => .EX
+        | .EF => .EF | .X => .X | .F => .F | .G => .G | .H => .H | .O => .O
+        | .Y => .Y | _ => .Z
+      return .app op' [a] .bool
 
-partial def tcTemporalBinary (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr := do
-  let a ← convertTo (← tc next a) .bool
-  let b ← convertTo (← tc next b) .bool
-  let op' := match op with
-    | .AU => Op.AU | .EU => .EU | .AR => .AR | .ER => .ER | .U => .U
-    | .R => .R | .S => .S | _ => .T
-  return .app op' [a, b] .bool
+def tcTemporalBinary (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      let a ← convertTo (← tc fuel next a) .bool
+      let b ← convertTo (← tc fuel next b) .bool
+      let op' := match op with
+        | .AU => Op.AU | .EU => .EU | .AR => .AR | .ER => .ER | .U => .U
+        | .R => .R | .S => .S | _ => .T
+      return .app op' [a, b] .bool
 
-partial def tcWordConst (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr := do
-  let a ← tc next a
-  let b ← tc next b
-  -- DIFFERENCE: the C++ fails a PRECONDITION for non-constant arguments
-  -- (KNOWNBUG typecheck-errors/uwconst_nonconstant1)
-  let name := if op == .swconst then "swconst" else "uwconst"
-  match constInt a, constInt b with
-  | some v, some bits =>
-    if bits < 1 then err "word width must be 1 or larger"
-    let s := op == .swconst
-    return .const (Value.ofInt s bits.toNat v) (.word s bits.toNat)
-  | _, _ => err s!"{name} argument must be constant"
+def tcWordConst (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      let a ← tc fuel next a
+      let b ← tc fuel next b
+      -- DIFFERENCE: the C++ fails a PRECONDITION for non-constant arguments
+      -- (KNOWNBUG typecheck-errors/uwconst_nonconstant1)
+      let name := if op == .swconst then "swconst" else "uwconst"
+      match constInt a, constInt b with
+      | some v, some bits =>
+        if bits < 1 then err "word width must be 1 or larger"
+        let s := op == .swconst
+        return .const (Value.ofInt s bits.toNat v) (.word s bits.toNat)
+      | _, _ => err s!"{name} argument must be constant"
 
-partial def tcMinMax (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr := do
-  let a ← tc next a
-  let b ← tc next b
-  let t ← typeUnion a.ty b.ty
-  match t with
-  | .range .. =>
-    return .app (if op == .max then .max else .min)
-      [← convertTo a t, ← convertTo b t] t
-  | _ => err "min/max expect integers"
+def tcMinMax (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      let a ← tc fuel next a
+      let b ← tc fuel next b
+      let t ← typeUnion a.ty b.ty
+      match t with
+      | .range .. =>
+        return .app (if op == .max then .max else .min)
+          [← convertTo a t, ← convertTo b t] t
+      | _ => err "min/max expect integers"
 
-partial def tcShift (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr := do
-  let a ← tc next a
-  let b ← tc next b
-  let (s, w) ← match a.ty with
-    | .word s w => pure (s, w)
-    | _ => err "Shift operand must be word type"
-  if !isIntegerTy b.ty then
-    err s!"Shift distance must be integer, but got {b.ty}"
-  let some d := constInt b | err "Shift distance must be constant"
-  if d < 0 then err "Shift distance must not be negative"
-  if d > w then err "Shift distance is too large"
-  let op' := if op == .shl then Op.shl d.toNat
-    else if s then .ashr d.toNat else .lshr d.toNat
-  return .app op' [a] a.ty
+def tcShift (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      let a ← tc fuel next a
+      let b ← tc fuel next b
+      let (s, w) ← match a.ty with
+        | .word s w => pure (s, w)
+        | _ => err "Shift operand must be word type"
+      if !isIntegerTy b.ty then
+        err s!"Shift distance must be integer, but got {b.ty}"
+      let some d := constInt b | err "Shift distance must be constant"
+      if d < 0 then err "Shift distance must not be negative"
+      if d > w then err "Shift distance is too large"
+      let op' := if op == .shl then Op.shl d.toNat
+        else if s then .ashr d.toNat else .lshr d.toNat
+      return .app op' [a] a.ty
 
-partial def tcResize (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr := do
-  let a ← tc next a
-  let b ← tc next b
-  let name := if op == .resize then "resize" else "extend"
-  -- DIFFERENCE: the C++ fails a PRECONDITION if not constant
-  let some n := constInt b | err s!"{name} argument must be constant"
-  match a.ty with
-  | .word s w =>
-    let w' := if op == .resize then n else w + n
-    if w' < 1 then err "word width must be 1 or larger"
-    return .app (if op == .resize then .resize else .extend) [a] (.word s w'.toNat)
-  | _ => err s!"{name} operand must have word type"
+def tcResize (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
+  match fuel with
+  | 0 => err "expression nested too deeply"
+  | fuel + 1 => do
+      let a ← tc fuel next a
+      let b ← tc fuel next b
+      let name := if op == .resize then "resize" else "extend"
+      -- DIFFERENCE: the C++ fails a PRECONDITION if not constant
+      let some n := constInt b | err s!"{name} argument must be constant"
+      match a.ty with
+      | .word s w =>
+        let w' := if op == .resize then n else w + n
+        if w' < 1 then err "word width must be 1 or larger"
+        return .app (if op == .resize then .resize else .extend) [a] (.word s w'.toNat)
+      | _ => err s!"{name} operand must have word type"
 
 /-- `{ ... }` and `a union b`, which mean the same -/
-partial def setLiteral (es : List TExpr) : TcM TExpr := do
+def setLiteral (es : List TExpr) : TcM TExpr := do
   let t ← setTypeUnion (es.map (·.ty))
   let t := if t.isSet then t else .set t
   match t with
   | .set (.word ..) => err "sets of word-typed elements are not allowed"
   | _ => return .app .setLit es t
 
-partial def symbol (next : Bool) (x : String) : TcM TExpr := do
+def symbol (next : Bool) (x : String) : TcM TExpr := do
   let st ← get
   match st.syms[x]? with
   | some (.var _ t) => return .var x next t
@@ -729,19 +791,19 @@ def variableChecks (m : Module) : TcM Unit := do
       enums := x :: enums
     | _ => pure ()
 
+mutual
 /-- `convert(exprt &)`: identifiers become variables or enumeration
 constants, `a.b` and `a[2]` (for an `a` that is not an array) become
 flattened names. -/
-partial def convertExpr (e : Expr) : TcM Expr := do
+def convertExpr (e : Expr) : TcM Expr := do
   let e ← match e with
     | .member a c => pure (.member (← convertExpr a) c)
     | .un op a => pure (.un op (← convertExpr a))
     | .bin op a b => pure (.bin op (← convertExpr a) (← convertExpr b))
-    | .nary op as => pure (.nary op (← as.mapM convertExpr))
+    | .nary op as => pure (.nary op (← convertExprList as))
     | .ite c t f => pure (.ite (← convertExpr c) (← convertExpr t) (← convertExpr f))
     | .bitsel a h l => pure (.bitsel (← convertExpr a) (← convertExpr h) (← convertExpr l))
-    | .cases cs => pure (.cases (← cs.mapM fun (c, v) => do
-        pure (← convertExpr c, ← convertExpr v)))
+    | .cases cs => pure (.cases (← convertExprCases cs))
     | .boundedPast op lo hi a => pure (.boundedPast op lo hi (← convertExpr a))
     | .rt op lo hi a => pure (.rt op lo hi (← convertExpr a))
     | .bu u a lo hi b => pure (.bu u (← convertExpr a) lo hi (← convertExpr b))
@@ -766,11 +828,29 @@ partial def convertExpr (e : Expr) : TcM Expr := do
       return .sym (x ++ "." ++ v)
   | .self => err "no support for self"
   | e => return e
+termination_by (sizeOf e, 0)
 
+def convertExprList : List Expr → TcM (List Expr)
+  | [] => return []
+  | e :: es => do
+    let e' ← convertExpr e
+    return e' :: (← convertExprList es)
+termination_by es => (sizeOf es, 0)
+
+def convertExprCases : List (Expr × Expr) → TcM (List (Expr × Expr))
+  | [] => return []
+  | (c, v) :: cs => do
+    let c' ← convertExpr c
+    let v' ← convertExpr v
+    return (c', v') :: (← convertExprCases cs)
+termination_by cs => (sizeOf cs, 0)
+end
+
+mutual
 /-- Rename the identifiers of an instantiated module: parameters are
 replaced by the arguments, enumeration constants stay, everything else
 gets the context prefix. -/
-partial def rename (enums : List String) (params : List (String × Expr))
+def rename (enums : List String) (params : List (String × Expr))
     (context : String) : Expr → Expr
   | .ident x =>
     match params.lookup x with
@@ -779,19 +859,34 @@ partial def rename (enums : List String) (params : List (String × Expr))
   | .member a c => .member (rename enums params context a) c
   | .un op a => .un op (rename enums params context a)
   | .bin op a b => .bin op (rename enums params context a) (rename enums params context b)
-  | .nary op as => .nary op (as.map (rename enums params context))
+  | .nary op as => .nary op (renameList enums params context as)
   | .ite c t f =>
     .ite (rename enums params context c) (rename enums params context t)
       (rename enums params context f)
   | .bitsel a h l =>
     .bitsel (rename enums params context a) (rename enums params context h)
       (rename enums params context l)
-  | .cases cs =>
-    .cases (cs.map fun (c, v) => (rename enums params context c, rename enums params context v))
+  | .cases cs => .cases (renameCases enums params context cs)
   | .boundedPast op lo hi a => .boundedPast op lo hi (rename enums params context a)
   | .rt op lo hi a => .rt op lo hi (rename enums params context a)
   | .bu u a lo hi b => .bu u (rename enums params context a) lo hi (rename enums params context b)
   | e => e
+termination_by e => (sizeOf e, 0)
+
+def renameList (enums : List String) (params : List (String × Expr))
+    (context : String) : List Expr → List Expr
+  | [] => []
+  | e :: es => rename enums params context e :: renameList enums params context es
+termination_by es => (sizeOf es, 0)
+
+def renameCases (enums : List String) (params : List (String × Expr))
+    (context : String) : List (Expr × Expr) → List (Expr × Expr)
+  | [] => []
+  | (c, v) :: cs =>
+    (rename enums params context c, rename enums params context v) ::
+      renameCases enums params context cs
+termination_by cs => (sizeOf cs, 0)
+end
 
 def renameElement (r : Expr → Expr) : Element → Element
   -- DIFFERENCE: the C++ renames `element.expr` only, which does not
@@ -824,9 +919,17 @@ def instantiate (moduleName inst : String) (args : List Expr) :
   let r := rename st.enumNames (m.params.zip args) (inst ++ ".")
   return m.elements.map fun le => { le with elem := renameElement r le.elem }
 
+/-- The most elements that `flatten` processes; a module that instantiates
+itself would otherwise expand forever. -/
+def flattenLimit : Nat := 100000
+
 /-- `flatten_hierarchy`: instances are expanded by appending to the list
-that is being traversed -/
-partial def flatten (elements : Array LElement) (i : Nat) : TcM (Array LElement) := do
+that is being traversed.  Every step consumes a unit of fuel. -/
+def flatten (fuel : Nat) (elements : Array LElement) (i : Nat) :
+    TcM (Array LElement) :=
+  match fuel with
+  | 0 => err "the instantiated model has too many elements"
+  | fuel + 1 => do
   if h : i < elements.size then
     let le := elements[i]
     setLine le.line
@@ -840,9 +943,9 @@ partial def flatten (elements : Array LElement) (i : Nat) : TcM (Array LElement)
       let new ← instantiate m inst args
       -- the arguments as converted
       let elements := elements.set i { le with elem := .var false name (.inst m args) }
-      flatten (elements ++ new.toArray) (i + 1)
+      flatten fuel (elements ++ new.toArray) (i + 1)
     | .var _ _ (.process ..) => err "no support for asynchronous processes"
-    | _ => flatten elements (i + 1)
+    | _ => flatten fuel elements (i + 1)
   else return elements
 
 /-- `create_var_symbols` -/
@@ -892,30 +995,50 @@ def collectDefines (elements : Array LElement) : TcM Unit := do
         defines := s.defines.insert x { value := rhs, line := le.line },
         defineOrder := s.defineOrder.push x }
 
-partial def definesUsed (e : Expr) : List String :=
-  match e with
+mutual
+def definesUsed : Expr → List String
   | .sym x => [x]
   | .member a _ | .un _ a | .boundedPast _ _ _ a | .rt _ _ _ a => definesUsed a
   | .bin _ a b | .bu _ a _ _ b => definesUsed a ++ definesUsed b
-  | .nary _ as => as.flatMap definesUsed
+  | .nary _ as => definesUsedList as
   | .ite a b c | .bitsel a b c => definesUsed a ++ definesUsed b ++ definesUsed c
-  | .cases cs => cs.flatMap fun (c, v) => definesUsed c ++ definesUsed v
+  | .cases cs => definesUsedCases cs
   | _ => []
+termination_by e => (sizeOf e, 0)
 
-/-- `typecheck_defines` and `typecheck_define`, as a depth-first search -/
-partial def typecheckDefine (x : String) : TcM Unit := do
+def definesUsedList : List Expr → List String
+  | [] => []
+  | e :: es => definesUsed e ++ definesUsedList es
+termination_by es => (sizeOf es, 0)
+
+def definesUsedCases : List (Expr × Expr) → List String
+  | [] => []
+  | (c, v) :: cs => definesUsed c ++ definesUsed v ++ definesUsedCases cs
+termination_by cs => (sizeOf cs, 0)
+end
+
+/-- `typecheck_defines` and `typecheck_define`, as a depth-first search.
+The search marks every define it enters as in progress, so its depth is at
+most the number of defines, which `typecheckDefine` gives as fuel. -/
+def typecheckDefineAux (fuel : Nat) (x : String) : TcM Unit :=
+  match fuel with
+  | 0 => err s!"definition of `{x}' is cyclic"
+  | fuel + 1 => do
   let some d := (← get).defines[x]? | return
   if d.typed.isSome then return
   if d.inProgress then err s!"definition of `{x}' is cyclic"
   modify fun s => { s with defines := s.defines.insert x { d with inProgress := true } }
   for y in definesUsed d.value do
-    if (← get).defines.contains y then typecheckDefine y
+    if (← get).defines.contains y then typecheckDefineAux fuel y
   setLine d.line
-  let b ← tc false d.value
+  let b ← tc exprDepthLimit false d.value
   noCTLAllowed b
   noLTLAllowed b
   modify fun s => { s with
     defines := s.defines.insert x { d with typed := some b, inProgress := false } }
+
+def typecheckDefine (x : String) : TcM Unit := do
+  typecheckDefineAux ((← get).defines.size + 1) x
 
 /-- `assignment_lhs_checks` -/
 def assignmentLhsChecks (lhs : TExpr) (kind : String) : TcM String := do
@@ -962,7 +1085,7 @@ structure Collected where
 def typecheckElement (c : Collected) (le : LElement) : TcM Collected := do
   setLine le.line
   let formula (e : Expr) (allowNext : Bool) (ctl ltl : Bool) : TcM TExpr := do
-    let e ← convertTo (← tc false e) .bool
+    let e ← convertTo (← tc exprDepthLimit false e) .bool
     if !allowNext then noNextAllowed e
     if !ctl then noCTLAllowed e
     if !ltl then noLTLAllowed e
@@ -982,16 +1105,16 @@ def typecheckElement (c : Collected) (le : LElement) : TcM Collected := do
   | .ltlspec n e => return property n (← formula e false false true) true
   | .fairness _ => err "fairness constraints are not supported"
   | .assignCurrent l r => do
-    let l ← tc false l
-    let r ← tc false r
+    let l ← tc exprDepthLimit false l
+    let r ← tc exprDepthLimit false r
     discard <| assignmentLhsChecks l "current"
     let a ← typecheckAssignment l r
     noCTLAllowed a
     noLTLAllowed a
     return { c with trans := c.trans.push a }
   | .assignInit l r => do
-    let l ← tc false l
-    let r ← tc false r
+    let l ← tc exprDepthLimit false l
+    let r ← tc exprDepthLimit false r
     discard <| assignmentLhsChecks l "init"
     noNextAllowed r
     let a ← typecheckAssignment l r
@@ -999,8 +1122,8 @@ def typecheckElement (c : Collected) (le : LElement) : TcM Collected := do
     noLTLAllowed a
     return { c with init := c.init.push a }
   | .assignNext l r => do
-    let l ← tc true l
-    let r ← tc false r
+    let l ← tc exprDepthLimit true l
+    let r ← tc exprDepthLimit false r
     discard <| assignmentLhsChecks l "next"
     let a ← typecheckAssignment l r
     noCTLAllowed a
@@ -1020,7 +1143,7 @@ def typecheckModule (pt : ParseTree) (top : String := "main") :
     for m in pt do variableChecks m
     let some m := pt.find? (·.name == top)
       | do setLine 0; err s!"failed to find module {top}"
-    let elements ← flatten m.elements.toArray 0
+    let elements ← flatten flattenLimit m.elements.toArray 0
     createVarSymbols elements
     let elements ← elements.mapM fun le => do
       setLine le.line

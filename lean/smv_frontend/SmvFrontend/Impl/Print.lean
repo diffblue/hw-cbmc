@@ -43,7 +43,13 @@ def isInfix : Op → Bool
 
 end Op
 
-partial def TExpr.toSmv : TExpr → String
+def TExpr.isInfixApp : TExpr → Bool
+  | .app o _ _ => o.isInfix
+  | _ => false
+
+mutual
+
+def TExpr.toSmv : TExpr → String
   | .const v _ => v.toString
   | .var x false _ => x
   | .var x true _ => s!"next({x})"
@@ -51,34 +57,52 @@ partial def TExpr.toSmv : TExpr → String
   | .define x true _ => s!"next({x})"
   | .typecast e _ => e.toSmv
   | .cases cs _ =>
-    "case " ++ " ".intercalate (cs.map fun (c, v) => s!"{c.toSmv} : {v.toSmv};")
-      ++ " esac"
+    "case " ++ " ".intercalate (TExpr.caseList cs) ++ " esac"
   | .app op args _ =>
-    let p (e : TExpr) : String :=
-      match e with
-      | .app o _ _ => if o.isInfix then s!"({e.toSmv})" else e.toSmv
-      | _ => e.toSmv
     match op, args with
-    | .ite, [c, a, b] => s!"{p c} ? {p a} : {p b}"
-    | .index, [a, i] => s!"{p a}[{i.toSmv}]"
-    | .extract hi lo, [a] => s!"{p a}[{hi}:{lo}]"
-    | .shl d, [a] | .lshr d, [a] | .ashr d, [a] => s!"{p a} {op.symbol} {d}"
-    | .setLit, es => "{" ++ ", ".intercalate (es.map toSmv) ++ "}"
+    | .ite, [c, a, b] => s!"{c.paren} ? {a.paren} : {b.paren}"
+    | .index, [a, i] => s!"{a.paren}[{i.toSmv}]"
+    | .extract hi lo, [a] => s!"{a.paren}[{hi}:{lo}]"
+    | .shl d, [a] | .lshr d, [a] | .ashr d, [a] => s!"{a.paren} {op.symbol} {d}"
+    | .setLit, es => "{" ++ ", ".intercalate (TExpr.list es) ++ "}"
     | .setRange, [a, b] => s!"{a.toSmv}..{b.toSmv}"
     | .AU, [a, b] => s!"A[{a.toSmv} U {b.toSmv}]"
     | .EU, [a, b] => s!"E[{a.toSmv} U {b.toSmv}]"
     | .AR, [a, b] => s!"A[{a.toSmv} R {b.toSmv}]"
     | .ER, [a, b] => s!"E[{a.toSmv} R {b.toSmv}]"
     | .EBF lo hi, [a] | .ABF lo hi, [a] | .EBG lo hi, [a] | .ABG lo hi, [a] =>
-      s!"{op.symbol} {lo}..{hi} {p a}"
+      s!"{op.symbol} {lo}..{hi} {a.paren}"
     | .EBU lo hi, [a, b] => s!"E[{a.toSmv} BU {lo}..{hi} {b.toSmv}]"
     | .ABU lo hi, [a, b] => s!"A[{a.toSmv} BU {lo}..{hi} {b.toSmv}]"
-    | .not, [a] | .bitnot, [a] => s!"!{p a}"
-    | .neg, [a] => s!"-{p a}"
+    | .not, [a] | .bitnot, [a] => s!"!{a.paren}"
+    | .neg, [a] => s!"-{a.paren}"
     | o, [a] =>
-      if o.isCTL || o.isLTL then s!"{o.symbol} {p a}" else s!"{o.symbol}({a.toSmv})"
+      if o.isCTL || o.isLTL then s!"{o.symbol} {a.paren}" else s!"{o.symbol}({a.toSmv})"
     | o, es =>
-      if o.isInfix then s!" {o.symbol} ".intercalate (es.map p)
-      else s!"{o.symbol}(" ++ ", ".intercalate (es.map toSmv) ++ ")"
+      if o.isInfix then s!" {o.symbol} ".intercalate (TExpr.parenList es)
+      else s!"{o.symbol}(" ++ ", ".intercalate (TExpr.list es) ++ ")"
+termination_by e => (sizeOf e, 0)
+
+/-- an operand: parenthesised if it is an infix application -/
+def TExpr.paren (e : TExpr) : String :=
+  if e.isInfixApp then s!"({e.toSmv})" else e.toSmv
+termination_by (sizeOf e, 1)
+
+def TExpr.list : List TExpr → List String
+  | [] => []
+  | e :: es => e.toSmv :: TExpr.list es
+termination_by es => (sizeOf es, 0)
+
+def TExpr.caseList : List (TExpr × TExpr) → List String
+  | [] => []
+  | (c, v) :: cs => s!"{c.toSmv} : {v.toSmv};" :: TExpr.caseList cs
+termination_by cs => (sizeOf cs, 0)
+
+def TExpr.parenList : List TExpr → List String
+  | [] => []
+  | e :: es => e.paren :: TExpr.parenList es
+termination_by es => (sizeOf es, 0)
+
+end
 
 end Smv
