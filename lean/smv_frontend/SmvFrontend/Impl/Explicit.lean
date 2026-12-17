@@ -91,19 +91,22 @@ def cl (g : Graph) (z : Sat) : Sat :=
 def ex (g : Graph) (z : Sat) : Sat :=
   g.succ.map fun ts => ts.any fun t => g.live[t]! && z[t]!
 
-/-- Least fixed point of `f`, from the empty set; terminates since `f` is
-monotone and the sets are finite.  `partial`: not proved. -/
-partial def lfp (g : Graph) (f : Sat → Sat) : Sat :=
-  let rec go (z : Sat) : Sat :=
+/-- Iterate `f` from `z` until nothing changes.  A monotone `f` on subsets
+of the `n` states reaches its fixed point within `n + 1` steps, so that is
+the fuel; with a non-monotone `f` the result is the last iterate. -/
+def iterate (f : Sat → Sat) (z : Sat) : Nat → Sat
+  | 0 => z
+  | fuel + 1 =>
     let z' := f z
-    if z' == z then z else go z'
-  go (g.states.map fun _ => false)
+    if z' == z then z else iterate f z' fuel
 
-partial def gfp (g : Graph) (f : Sat → Sat) : Sat :=
-  let rec go (z : Sat) : Sat :=
-    let z' := f z
-    if z' == z then z else go z'
-  go (g.states.map fun _ => true)
+/-- Least fixed point of the monotone `f`, from the empty set -/
+def lfp (g : Graph) (f : Sat → Sat) : Sat :=
+  iterate f (g.states.map fun _ => false) (g.states.size + 1)
+
+/-- Greatest fixed point of the monotone `f`, from the full set -/
+def gfp (g : Graph) (f : Sat → Sat) : Sat :=
+  iterate f (g.states.map fun _ => true) (g.states.size + 1)
 
 def zipWith (f : Bool → Bool → Bool) (a b : Sat) : Sat :=
   (a.zip b).map fun (x, y) => f x y

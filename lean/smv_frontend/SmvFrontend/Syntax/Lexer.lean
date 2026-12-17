@@ -106,84 +106,98 @@ private def countNewlines (s : Array Char) (i j : Nat) : Nat := Id.run do
 private def substr (s : Array Char) (i j : Nat) : String :=
   String.ofList ((s.extract i j).toList)
 
-/-- Tokenise a whole file.  `partial`: the position strictly increases in
-every iteration, but nothing is proved about the lexer. -/
-partial def lex (input : String) : Except LexError (Array Token) :=
+/-- the end of the comment that starts at `j`, and the line there -/
+def skipComment (s : Array Char) (j line : Nat) : Except LexError (Nat × Nat) :=
+  if h : j + 1 < s.size then
+    if s.getD j ' ' == '*' && s.getD (j + 1) ' ' == '/' then
+      .ok (j + 2, line)
+    else
+      skipComment s (j + 1) (if s.getD j ' ' == '\n' then line + 1 else line)
+  else .error ⟨line, "EOF in comment"⟩
+termination_by s.size - j
+
+/-- the end of the line -/
+def skipLine (s : Array Char) (j : Nat) : Nat :=
+  if h : j < s.size then
+    if s.getD j ' ' != '\n' then skipLine s (j + 1) else j
+  else j
+termination_by s.size - j
+
+/-- the first position from `j` at which `p` does not hold -/
+def skipWhile (s : Array Char) (p : Char → Bool) (j : Nat) : Nat :=
+  if h : j < s.size then
+    if p (s.getD j ' ') then skipWhile s p (j + 1) else j
+  else j
+termination_by s.size - j
+
+/-- the position of the next `"` from `j` -/
+def findQuote (s : Array Char) (j : Nat) : Option Nat :=
+  if h : j < s.size then
+    if s.getD j ' ' == '"' then some j else findQuote s (j + 1)
+  else none
+termination_by s.size - j
+
+/-- Tokenise a whole file.  Every iteration of `go` consumes at least one
+character, so `s.size + 1` is enough fuel. -/
+def lex (input : String) : Except LexError (Array Token) :=
   let s := input.toList.toArray
-  let rec go (i : Nat) (line : Nat) (acc : Array Token) :
+  let rec go (fuel : Nat) (i : Nat) (line : Nat) (acc : Array Token) :
       Except LexError (Array Token) :=
+    match fuel with
+    | 0 => .ok (acc.push ⟨.eof, line⟩)
+    | fuel + 1 =>
     if h : i < s.size then
       let c := s[i]
       let next := s.getD (i + 1) ' '
       -- white space
       if c == ' ' || c == '\t' || c == '\n' then
-        go (i + 1) (if c == '\n' then line + 1 else line) acc
+        go fuel (i + 1) (if c == '\n' then line + 1 else line) acc
       -- comments
       else if c == '/' && next == '*' then
         -- look for the end of the comment
-        let rec skip (j : Nat) (line : Nat) : Except LexError (Nat × Nat) :=
-          if j + 1 < s.size then
-            if s.getD j ' ' == '*' && s.getD (j + 1) ' ' == '/' then
-              .ok (j + 2, line)
-            else
-              skip (j + 1) (if s.getD j ' ' == '\n' then line + 1 else line)
-          else .error ⟨line, "EOF in comment"⟩
-        match skip (i + 2) line with
-        | .ok (j, line') => go j line' acc
+        match skipComment s (i + 2) line with
+        | .ok (j, line') => go fuel j line' acc
         | .error e => .error e
       else if (c == '/' && next == '/') || (c == '-' && next == '-') ||
               c == '#' then
-        let rec eol (j : Nat) : Nat :=
-          if j < s.size && s.getD j ' ' != '\n' then eol (j + 1) else j
-        go (eol i) line acc
+        go fuel (skipLine s i) line acc
       -- identifiers and keywords
       else if isIdentStart c then
-        let rec stop (j : Nat) : Nat :=
-          if j < s.size && isIdentChar (s.getD j ' ') then stop (j + 1) else j
-        let j := stop (i + 1)
+        let j := skipWhile s isIdentChar (i + 1)
         let text := substr s i j
         let tok := if keywords.contains text then Tok.kw text else Tok.ident text
-        go j line (acc.push ⟨tok, line⟩)
+        go fuel j line (acc.push ⟨tok, line⟩)
       else if c == '\\' then
-        let rec stopQ (j : Nat) : Nat :=
-          if j < s.size && (let d := s.getD j ' '
-                            d.isAlphanum || d == '_' || d == '$' || d == '#' ||
-                            d == '-') then stopQ (j + 1) else j
-        let j := stopQ (i + 1)
-        go j line (acc.push ⟨.qident (substr s i j), line⟩)
+        let j := skipWhile s (fun d => d.isAlphanum || d == '_' || d == '$' ||
+                                       d == '#' || d == '-') (i + 1)
+        go fuel j line (acc.push ⟨.qident (substr s i j), line⟩)
       -- numbers and word constants
       else if c.isDigit then
         match matchWord s i with
-        | some n => go (i + n) line (acc.push ⟨.word (substr s i (i + n)), line⟩)
+        | some n => go fuel (i + n) line (acc.push ⟨.word (substr s i (i + n)), line⟩)
         | none =>
-          let rec stopN (j : Nat) : Nat :=
-            if j < s.size && (s.getD j ' ').isDigit then stopN (j + 1) else j
-          let j := stopN (i + 1)
-          go j line (acc.push ⟨.number (substr s i j), line⟩)
+          let j := skipWhile s Char.isDigit (i + 1)
+          go fuel j line (acc.push ⟨.number (substr s i j), line⟩)
       -- string literals; may span lines
       else if c == '"' then
-        let rec close (j : Nat) : Option Nat :=
-          if j < s.size then
-            if s.getD j ' ' == '"' then some j else close (j + 1)
-          else none
-        match close (i + 1) with
+        match findQuote s (i + 1) with
         | some j =>
-          go (j + 1) (line + countNewlines s i j)
+          go fuel (j + 1) (line + countNewlines s i j)
             (acc.push ⟨.str (substr s (i + 1) j), line⟩)
-        | none => go (i + 1) line (acc.push ⟨.sym "\"", line⟩)
+        | none => go fuel (i + 1) line (acc.push ⟨.sym "\"", line⟩)
       -- operators, longest match first
       else
         let three := substr s i (i + 3)
         let two := substr s i (i + 2)
         if threeCharSyms.contains three then
-          go (i + 3) line (acc.push ⟨.sym three, line⟩)
+          go fuel (i + 3) line (acc.push ⟨.sym three, line⟩)
         else if twoCharSyms.contains two then
-          go (i + 2) line (acc.push ⟨.sym two, line⟩)
+          go fuel (i + 2) line (acc.push ⟨.sym two, line⟩)
         else
           let one := if c == '~' then "!" else c.toString
-          go (i + 1) line (acc.push ⟨.sym one, line⟩)
+          go fuel (i + 1) line (acc.push ⟨.sym one, line⟩)
     else
       .ok (acc.push ⟨.eof, line⟩)
-  go 0 1 #[]
+  go (s.size + 1) 0 1 #[]
 
 end Smv
