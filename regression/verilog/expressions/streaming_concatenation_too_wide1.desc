@@ -1,0 +1,9 @@
+CORE
+streaming_concatenation_too_wide1.sv
+
+^file streaming_concatenation_too_wide1\.sv line 3: stream of 16 bits is wider than the 8 bits of the target$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+1800-2017 11.4.14.1
