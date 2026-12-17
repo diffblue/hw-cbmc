@@ -28,6 +28,8 @@ structure Graph where
   initial : Array Bool
   succ : Array (Array Nat)
   live : Array Bool
+  /-- `cls[k]`: the states that differ from state `k` at most in the inputs -/
+  cls : Array (Array Nat)
 
 namespace Explicit
 
@@ -67,9 +69,24 @@ def build (M : Model) (limit : Nat) : Except String Graph := do
     let live' := succ.map fun ts => ts.any (live[·]!)
     changed := live' != live
     live := live'
-  return { names, states, initial, succ, live }
+  -- states with the same VARs, grouped
+  let isInput := fun x => M.inputs.contains x
+  let key := fun (s : Array Value) =>
+    (names.zip s).foldl (init := "") fun acc (x, v) =>
+      if isInput x then acc else acc ++ s!"{repr v};"
+  let mut groups : Std.HashMap String (Array Nat) := {}
+  for k in List.range states.size do
+    let kk := key states[k]!
+    groups := groups.insert kk ((groups.getD kk #[]).push k)
+  let cls := states.map fun s => groups.getD (key s) #[]
+  return { names, states, initial, succ, live, cls }
 
 abbrev Sat := Array Bool
+
+/-- a state satisfies `cl z` if some state with the same VARs satisfies
+`z`: the path quantifiers choose the inputs of the state they start in -/
+def cl (g : Graph) (z : Sat) : Sat :=
+  g.cls.map fun ks => ks.any (z[·]!)
 
 def ex (g : Graph) (z : Sat) : Sat :=
   g.succ.map fun ts => ts.any fun t => g.live[t]! && z[t]!
@@ -99,18 +116,18 @@ def check (M : Model) (g : Graph) : CTL → Sat
   | .not φ => (check M g φ).map (!·)
   | .and φ ψ => zipWith (· && ·) (check M g φ) (check M g ψ)
   | .or φ ψ => zipWith (· || ·) (check M g φ) (check M g ψ)
-  | .EX φ => ex g (check M g φ)
+  | .EX φ => cl g (ex g (check M g φ))
   | .EU φ ψ =>
     let a := check M g φ
     let b := zipWith (· && ·) (check M g ψ) g.live
-    lfp g fun z => zipWith (· || ·) b (zipWith (· && ·) a (ex g z))
+    cl g (lfp g fun z => zipWith (· || ·) b (zipWith (· && ·) a (ex g z)))
   | .EG φ =>
     let a := zipWith (· && ·) (check M g φ) g.live
-    gfp g fun z => zipWith (· && ·) a (ex g z)
+    cl g (gfp g fun z => zipWith (· && ·) a (ex g z))
   | .EBF lo hi φ =>
     let a := zipWith (· && ·) (check M g φ) g.live
     let lo := lo.toNat
-    if hi < lo then g.states.map fun _ => false else
+    if hi < lo then g.states.map fun _ => false else cl g <|
     -- e k: φ is reached in exactly k steps
     let (_, acc) := (List.range (hi.toNat + 1)).foldl
       (fun (e, acc) k =>
@@ -120,7 +137,7 @@ def check (M : Model) (g : Graph) : CTL → Sat
     acc
   | .EBG lo hi φ =>
     let a := check M g φ
-    if hi < 0 || hi < lo then g.live else
+    cl g <| if hi < 0 || hi < lo then g.live else
     (List.range (hi.toNat + 1)).reverse.foldl
       (fun w (j : Nat) =>
         let c := if (j : Int) ≥ lo then a else g.states.map fun _ => true
@@ -130,7 +147,7 @@ def check (M : Model) (g : Graph) : CTL → Sat
   | .EBU lo hi φ ψ =>
     let a := check M g φ
     let b := zipWith (· && ·) (check M g ψ) g.live
-    if hi < 0 then g.states.map fun _ => false else
+    cl g <| if hi < 0 then g.states.map fun _ => false else
     (List.range (hi.toNat + 1)).reverse.foldl
       (fun v (j : Nat) =>
         let here := if (j : Int) ≥ lo then b else g.states.map fun _ => false
@@ -202,8 +219,9 @@ def verdict (M : Model) (g : Graph) (p : Property) : Verdict :=
   | none => .unsupported (if p.ltl then "LTL formula" else "formula")
   | some φ =>
     let sat := check M g φ
+    let live := cl g g.live
     let ok := (List.range g.states.size).all fun k =>
-      !(g.initial[k]! && g.live[k]!) || sat[k]!
+      !(g.initial[k]! && live[k]!) || sat[k]!
     if ok then .proved else .refuted
 
 end Explicit
