@@ -1,0 +1,17 @@
+KNOWNBUG
+partial_definition1.sv
+--bdd
+^\[main\.p0\] .*: PROVED$
+^\[main\.p1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^SAT solver says UNSAT!$
+--
+The BDD engine refutes p0, which word-level BMC proves, and then fails to
+compute the counterexample ("SAT solver says UNSAT!").  This happens when
+some bits of a net are defined in the module and the others are driven
+through a port: in the netlist (--show-netlist), the bits that the port
+drives are tied to the net by transition constraints.  A net that is
+driven entirely through the port, or by two instances, is right.
