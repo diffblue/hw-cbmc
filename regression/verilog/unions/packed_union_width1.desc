@@ -1,0 +1,10 @@
+KNOWNBUG
+packed_union_width1.sv
+
+^file .* line 5: .*$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+Per 1800-2017 7.3.1, the members of a packed union must all have the same
+size. EBMC accepts a packed union with an 8-bit and a 4-bit member.
