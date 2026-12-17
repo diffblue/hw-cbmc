@@ -976,6 +976,23 @@ void verilog_typecheckt::check_inout_connection(
   }
 }
 
+/// The type that a value assigned to \p lhs is converted to. A part-select
+/// of a four-valued vector is four-valued (1800-2017 11.5.1). The variables
+/// and nets are modelled two-valued, and so is a value that is assigned to
+/// a part of them.
+static typet assignment_type(const exprt &lhs)
+{
+  if(
+    lhs.id() == ID_verilog_non_indexed_part_select ||
+    lhs.id() == ID_verilog_indexed_part_select_plus ||
+    lhs.id() == ID_verilog_indexed_part_select_minus)
+  {
+    return two_valued_vector_type(lhs.type());
+  }
+  else
+    return lhs.type();
+}
+
 /*******************************************************************\
 
 Function: verilog_typecheckt::convert_procedural_continuous_assign
@@ -1008,7 +1025,7 @@ void verilog_typecheckt::convert_procedural_continuous_assign(
     convert_expr(lhs);
     convert_expr(rhs);
 
-    assignment_conversion(rhs, lhs.type());
+    assignment_conversion(rhs, assignment_type(lhs));
 
     check_lhs(lhs, A_PROCEDURAL_CONTINUOUS);
   }
@@ -1081,7 +1098,7 @@ void verilog_typecheckt::convert_continuous_assign(
 
     convert_expr(rhs);
 
-    assignment_conversion(rhs, lhs.type());
+    assignment_conversion(rhs, assignment_type(lhs));
 
     check_lhs(lhs, A_CONTINUOUS);
   }
@@ -1211,7 +1228,7 @@ void verilog_typecheckt::convert_force(verilog_forcet &statement)
   convert_expr(lhs);
   convert_expr(rhs);
 
-  assignment_conversion(rhs, lhs.type());
+  assignment_conversion(rhs, assignment_type(lhs));
   //check_lhs(lhs, blocking?A_BLOCKING:A_NON_BLOCKING);
 }
 
@@ -1273,7 +1290,7 @@ void verilog_typecheckt::convert_assign(
 
   convert_expr(lhs);
   check_lhs(lhs, blocking?A_BLOCKING:A_NON_BLOCKING);
-  assignment_conversion(rhs, lhs.type());
+  assignment_conversion(rhs, assignment_type(lhs));
 }
 
 /*******************************************************************\
