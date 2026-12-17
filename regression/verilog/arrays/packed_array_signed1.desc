@@ -1,0 +1,15 @@
+KNOWNBUG
+packed_array_signed1.sv
+--bound 0
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: PROVED up to bound 0$
+^\[main\.p3\] .*: PROVED up to bound 0$
+^\[main\.p4\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The type checker gives the signedness of a packed array with two
+dimensions to its elements instead of to the array as a whole. The
+array is then unsigned, and its elements are signed.
