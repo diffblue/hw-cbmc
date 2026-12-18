@@ -1,0 +1,13 @@
+CORE
+event-order1.sv
+
+^a \[ +10\] i = 0$
+^b \[ +14\]$
+^a \[ +20\] i = 1$
+^b \[ +28\]$
+^a \[ +30\] i = 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$
+Two processes with delays are interleaved by the time of their events.

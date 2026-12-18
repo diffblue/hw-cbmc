@@ -17,7 +17,6 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <verilog/verilog_typecheck_expr.h>
 
 #include <iostream>
-#include <thread>
 
 /// Formats \p value in decimal.  Per 1800-2023 21.2.1.2, the result is
 /// padded with leading spaces to the number of characters needed for the
@@ -115,154 +114,119 @@ void vl_simulatort::run_module(const verilog_module_exprt &module_expr)
     else if(item.id() == ID_initial)
     {
       processt process;
-      process.statement = &to_verilog_initial(item).statement();
-      process.sequence = next_sequence++;
-      processes.push_back(process);
+      process.index = processes.size();
+      process.resume = &to_verilog_initial(item).statement();
+      processes.push_back(std::move(process));
     }
   }
 
-  std::vector<std::thread> threads;
-  for(std::size_t i = 0; i < processes.size(); ++i)
-    threads.emplace_back([this, i]() { run_process(i); });
+  // schedule the initialization events into the time zero slot
+  for(const auto &process : processes)
+    active_region.push_back(process.index);
 
-  // the scheduler
+  execute_simulation();
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::execute_simulation
+
+  Purpose: execute_simulation of 1800-2017 section 4.5.  The simulation
+           ends at $finish, or when no time slot is left, i.e., when there
+           are no further events.
+
+\*******************************************************************/
+
+void vl_simulatort::execute_simulation()
+{
+  sim_state.current_time = 0;
+
+  while(!sim_state.finish_code.has_value())
   {
-    std::unique_lock<std::mutex> lock(mutex);
-    while(!sim_state.finish_code.has_value())
+    execute_time_slot();
+
+    // move to the first nonempty time slot
+    if(future_time_slots.empty())
+      break;
+
+    auto first = future_time_slots.begin();
+    sim_state.current_time = first->first;
+    active_region = std::move(first->second);
+    future_time_slots.erase(first);
+    steps_in_time_step = 0;
+  }
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::execute_time_slot
+
+  Purpose: execute_time_slot of 1800-2017 section 4.5, for the Active and
+           Inactive regions.  Events are executed in the order in which they
+           were scheduled, which is one of the orders permitted by 4.4.2.2.
+
+\*******************************************************************/
+
+void vl_simulatort::execute_time_slot()
+{
+  while(!sim_state.finish_code.has_value())
+  {
+    if(active_region.empty())
     {
-      std::optional<std::size_t> next;
-      for(std::size_t i = 0; i < processes.size(); ++i)
-      {
-        if(processes[i].done)
-          continue;
-        if(
-          !next.has_value() ||
-          processes[i].wake_time < processes[*next].wake_time ||
-          (processes[i].wake_time == processes[*next].wake_time &&
-           processes[i].sequence < processes[*next].sequence))
-          next = i;
-      }
-
-      // no events left: the simulation ends
-      if(!next.has_value())
+      // move the events of the Inactive region to the Active region
+      if(inactive_region.empty())
         break;
-
-      if(processes[*next].wake_time != sim_state.current_time)
-        steps_in_time_step = 0;
-      sim_state.current_time = processes[*next].wake_time;
-      turn = *next;
-      condition.notify_all();
-      condition.wait(lock, [this]() { return turn == scheduler_turn; });
+      active_region = std::move(inactive_region);
+      inactive_region.clear();
     }
 
-    // release processes that are still waiting
-    aborting = true;
-    condition.notify_all();
+    const std::size_t process = active_region.front();
+    active_region.pop_front();
+    execute(processes[process]);
   }
-
-  for(auto &thread : threads)
-    thread.join();
-
-  if(exception)
-    std::rethrow_exception(exception);
 }
 
 /*******************************************************************\
 
-Function: vl_simulatort::wait_for_turn
+Function: vl_simulatort::schedule
 
 \*******************************************************************/
 
-namespace
+void vl_simulatort::schedule(std::size_t process, const mp_integer &delay)
 {
-thread_local std::size_t current_process = 0;
-
-struct simulation_abortt
-{
-};
-} // namespace
-
-void vl_simulatort::wait_for_turn(std::size_t index)
-{
-  std::unique_lock<std::mutex> lock(mutex, std::adopt_lock);
-  condition.wait(lock, [this, index]() { return turn == index || aborting; });
-  lock.release();
-  if(aborting)
-    throw simulation_abortt();
+  if(delay <= 0)
+    inactive_region.push_back(process);
+  else
+    future_time_slots[sim_state.current_time + delay].push_back(process);
 }
 
 /*******************************************************************\
 
-Function: vl_simulatort::run_process
+Function: vl_simulatort::execute
 
 \*******************************************************************/
 
-void vl_simulatort::run_process(std::size_t index)
+void vl_simulatort::execute(processt &process)
 {
-  mutex.lock();
-  try
+  process.suspended = false;
+
+  if(process.resume != nullptr)
   {
-    wait_for_turn(index);
-    current_process = index;
-    run_statement(*processes[index].statement);
+    const verilog_statementt &statement = *process.resume;
+    process.resume = nullptr;
+    start(process, statement);
   }
-  catch(const simulation_abortt &)
+
+  while(!process.stack.empty() && !process.suspended)
   {
-  }
-  catch(...)
-  {
-    // pass the exception on to the main thread, and stop the simulation
-    if(!exception)
-      exception = std::current_exception();
-    if(!sim_state.finish_code.has_value())
-      sim_state.finish_code = CPROVER_EXIT_INTERNAL_ERROR;
-  }
-  processes[index].done = true;
-  turn = scheduler_turn;
-  condition.notify_all();
-  mutex.unlock();
-}
-
-/*******************************************************************\
-
-Function: vl_simulatort::delay
-
-\*******************************************************************/
-
-void vl_simulatort::delay(const mp_integer &amount)
-{
-  // called with the mutex held, from a process
-  auto &process = processes[current_process];
-  process.wake_time = sim_state.current_time + (amount < 0 ? 0 : amount);
-  process.sequence = next_sequence++;
-  std::size_t index = current_process;
-
-  // Keep running when no other process is due earlier; this avoids a
-  // thread switch.
-  bool earliest = true;
-  for(std::size_t i = 0; i < processes.size(); ++i)
-  {
-    if(i != index && !processes[i].done)
+    if(sim_state.finish_code.has_value())
     {
-      if(processes[i].wake_time <= process.wake_time)
-      {
-        earliest = false;
-        break;
-      }
+      process.stack.clear();
+      return;
     }
-  }
 
-  if(earliest)
-  {
-    if(process.wake_time != sim_state.current_time)
-      steps_in_time_step = 0;
-    sim_state.current_time = process.wake_time;
-    return;
+    step(process);
   }
-
-  turn = scheduler_turn;
-  condition.notify_all();
-  wait_for_turn(index);
 }
 
 /*******************************************************************\
@@ -317,11 +281,12 @@ bool vl_simulatort::loop_exit()
 
 /*******************************************************************\
 
-Function: vl_simulatort::call_function
+Function: vl_simulatort::enter_function
 
 \*******************************************************************/
 
-mp_integer vl_simulatort::call_function(const verilog_function_callt &call)
+const verilog_function_or_task_declt *
+vl_simulatort::enter_function(const verilog_function_callt &call)
 {
   irep_idt key;
   if(call.function().id() == ID_symbol)
@@ -341,11 +306,11 @@ mp_integer vl_simulatort::call_function(const verilog_function_callt &call)
         id2string(vid.base_name())};
   }
   else
-    return 0;
+    return nullptr;
 
   auto it = functions.find(key);
   if(it == functions.end())
-    return 0;
+    return nullptr;
 
   const auto &decl = *it->second;
 
@@ -380,30 +345,46 @@ mp_integer vl_simulatort::call_function(const verilog_function_callt &call)
     for(const auto &d : port.declarators())
       sim_state.visible[d.base_name()] = sim_state.declarator_identifier(d);
 
-  return_value = 0;
-  for(const auto &s : decl.body().statements())
-  {
-    run_statement(s);
-    if(sim_state.finish_code.has_value() || flow != flowt::NORMAL)
-      break;
-  }
+  return &decl;
+}
 
-  // 'return' and 'disable' of the function itself end here
-  if(flow == flowt::RETURN)
-    flow = flowt::NORMAL;
-  else if(flow == flowt::DISABLE && disable_target == decl.base_name())
-    flow = flowt::NORMAL;
+/*******************************************************************\
+
+Function: vl_simulatort::call_function
+
+\*******************************************************************/
+
+mp_integer vl_simulatort::call_function(const verilog_function_callt &call)
+{
+  const auto *decl = enter_function(call);
+  if(decl == nullptr)
+    return 0;
+
+  // A function is evaluated within an expression, and runs to completion.
+  // It has its own stack, and cannot be suspended.
+  return_value = 0;
+  processt process;
+  framet frame{framet::kindt::FUNCTION};
+  frame.function = decl;
+  frame.children = &decl->body().operands();
+  process.stack.push_back(frame);
+
+  ++synchronous;
+  execute(process);
+  --synchronous;
 
   return return_value;
 }
 
 /*******************************************************************\
 
-Function: vl_simulatort::run_statement
+Function: vl_simulatort::start
 
 \*******************************************************************/
 
-void vl_simulatort::run_statement(const verilog_statementt &statement)
+void vl_simulatort::start(
+  processt &process,
+  const verilog_statementt &statement)
 {
   if(sim_state.finish_code.has_value())
     return;
@@ -422,18 +403,10 @@ void vl_simulatort::run_statement(const verilog_statementt &statement)
 
   if(id == ID_block)
   {
-    for(const auto &s : statement.operands())
-    {
-      run_statement(to_verilog_statement(s));
-      if(sim_state.finish_code.has_value() || flow != flowt::NORMAL)
-        break;
-    }
-
-    // 'disable' of this named block ends it
-    if(
-      flow == flowt::DISABLE && !statement.get(ID_base_name).empty() &&
-      statement.get(ID_base_name) == disable_target)
-      flow = flowt::NORMAL;
+    framet frame{framet::kindt::BLOCK};
+    frame.statement = &statement;
+    frame.children = &statement.operands();
+    process.stack.push_back(frame);
   }
   else if(id == ID_break)
     flow = flowt::BREAK;
@@ -472,84 +445,63 @@ void vl_simulatort::run_statement(const verilog_statementt &statement)
     const auto &if_stmt = to_verilog_if(statement);
     mp_integer cond = sim_state.eval_expr(if_stmt.cond());
     if(cond != 0)
-      run_statement(if_stmt.then_case());
+      start(process, if_stmt.then_case());
     else if(if_stmt.has_else_case())
-      run_statement(if_stmt.else_case());
+      start(process, if_stmt.else_case());
   }
   else if(id == ID_for)
   {
-    const auto &for_stmt = to_verilog_for(statement);
-    for(const auto &init : for_stmt.initialization())
-      run_statement(init);
-    while(!sim_state.finish_code.has_value())
-    {
-      mp_integer cond = sim_state.eval_expr(for_stmt.condition());
-      if(cond == 0)
-        break;
-      run_statement(for_stmt.body());
-      if(loop_exit())
-        break;
-      run_statement(for_stmt.inc_statement());
-    }
+    framet frame{framet::kindt::FOR};
+    frame.statement = &statement;
+    process.stack.push_back(frame);
   }
   else if(id == ID_while)
   {
-    const auto &while_stmt = to_verilog_while(statement);
-    while(!sim_state.finish_code.has_value())
-    {
-      mp_integer cond = sim_state.eval_expr(while_stmt.condition());
-      if(cond == 0)
-        break;
-      run_statement(while_stmt.body());
-      if(loop_exit())
-        break;
-    }
+    framet frame{framet::kindt::WHILE};
+    frame.statement = &statement;
+    process.stack.push_back(frame);
   }
   else if(id == ID_dowhile)
   {
-    const auto &do_while_stmt = to_verilog_do_while(statement);
-    while(!sim_state.finish_code.has_value())
-    {
-      run_statement(do_while_stmt.body());
-      if(loop_exit())
-        break;
-      mp_integer cond = sim_state.eval_expr(do_while_stmt.condition());
-      if(cond == 0)
-        break;
-    }
+    framet frame{framet::kindt::DO_WHILE};
+    frame.statement = &statement;
+    process.stack.push_back(frame);
   }
   else if(id == ID_repeat)
   {
-    const auto &repeat_stmt = to_verilog_repeat(statement);
-    mp_integer count = sim_state.eval_expr(repeat_stmt.condition());
-    for(mp_integer i = 0; i < count && !sim_state.finish_code.has_value(); ++i)
-    {
-      run_statement(repeat_stmt.body());
-      if(loop_exit())
-        break;
-    }
+    framet frame{framet::kindt::REPEAT};
+    frame.statement = &statement;
+    frame.count = sim_state.eval_expr(to_verilog_repeat(statement).condition());
+    process.stack.push_back(frame);
   }
   else if(id == ID_forever)
   {
-    const auto &forever_stmt = to_verilog_forever(statement);
-    while(!sim_state.finish_code.has_value())
-    {
-      run_statement(forever_stmt.body());
-      if(loop_exit())
-        break;
-    }
+    framet frame{framet::kindt::FOREVER};
+    frame.statement = &statement;
+    process.stack.push_back(frame);
   }
   else if(id == ID_delay)
   {
     const auto &delay_stmt = to_verilog_delay(statement);
     mp_integer amount = sim_state.eval_expr(delay_stmt.delay_value());
-    delay(amount);
-    run_statement(delay_stmt.body());
+
+    if(synchronous != 0)
+    {
+      // cannot suspend within an expression
+      start(process, delay_stmt.body());
+    }
+    else
+    {
+      // suspend the process, and resume it with the body of the delay
+      process.resume = &delay_stmt.body();
+      process.suspended = true;
+      schedule(process.index, amount);
+    }
   }
   else if(id == ID_event_guard)
   {
     const auto &guard = to_verilog_event_guard(statement);
-    run_statement(guard.body());
+    start(process, guard.body());
   }
   else if(id == ID_function_call)
   {
@@ -560,8 +512,14 @@ void vl_simulatort::run_statement(const verilog_statementt &statement)
         id2string(to_verilog_identifier_expr(call.function()).base_name());
       run_system_task(base_name, call.arguments());
     }
-    else
-      call_function(call);
+    else if(const auto *decl = enter_function(call))
+    {
+      framet frame{framet::kindt::FUNCTION};
+      frame.function = decl;
+      frame.children = &decl->body().operands();
+      return_value = 0;
+      process.stack.push_back(frame);
+    }
   }
   else if(
     id == ID_verilog_immediate_assert || id == ID_verilog_assert_property ||
@@ -619,6 +577,153 @@ void vl_simulatort::run_statement(const verilog_statementt &statement)
     sim_state.assign(assign.lhs(), new_val);
   }
   // silently ignore statements we don't handle
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::step
+
+\*******************************************************************/
+
+void vl_simulatort::step(processt &process)
+{
+  // 'frame' is invalidated by 'start', and must not be used after it
+  framet &frame = process.stack.back();
+
+  switch(frame.kind)
+  {
+  case framet::kindt::BLOCK:
+  case framet::kindt::FUNCTION:
+    if(
+      frame.index < frame.children->size() &&
+      !sim_state.finish_code.has_value() && flow == flowt::NORMAL)
+    {
+      const auto &child = (*frame.children)[frame.index++];
+      start(process, to_verilog_statement(child));
+      break;
+    }
+
+    if(frame.kind == framet::kindt::BLOCK)
+    {
+      // 'disable' of this named block ends it
+      if(
+        flow == flowt::DISABLE && !frame.statement->get(ID_base_name).empty() &&
+        frame.statement->get(ID_base_name) == disable_target)
+        flow = flowt::NORMAL;
+    }
+    else
+    {
+      // 'return' and 'disable' of the function itself end here
+      if(flow == flowt::RETURN)
+        flow = flowt::NORMAL;
+      else if(
+        flow == flowt::DISABLE && disable_target == frame.function->base_name())
+        flow = flowt::NORMAL;
+    }
+    process.stack.pop_back();
+    break;
+
+  case framet::kindt::FOR:
+  {
+    const auto &for_stmt = to_verilog_for(*frame.statement);
+
+    if(frame.after_body)
+    {
+      frame.after_body = false;
+      if(loop_exit())
+        process.stack.pop_back();
+      else
+        start(process, for_stmt.inc_statement());
+    }
+    else if(frame.index < for_stmt.initialization().size())
+      start(process, for_stmt.initialization()[frame.index++]);
+    else if(sim_state.eval_expr(for_stmt.condition()) == 0)
+      process.stack.pop_back();
+    else
+    {
+      frame.after_body = true;
+      start(process, for_stmt.body());
+    }
+    break;
+  }
+
+  case framet::kindt::WHILE:
+  {
+    const auto &while_stmt = to_verilog_while(*frame.statement);
+
+    if(frame.after_body)
+    {
+      frame.after_body = false;
+      if(loop_exit())
+        process.stack.pop_back();
+    }
+    else if(sim_state.eval_expr(while_stmt.condition()) == 0)
+      process.stack.pop_back();
+    else
+    {
+      frame.after_body = true;
+      start(process, while_stmt.body());
+    }
+    break;
+  }
+
+  case framet::kindt::DO_WHILE:
+  {
+    const auto &do_while_stmt = to_verilog_do_while(*frame.statement);
+
+    if(frame.after_body)
+    {
+      frame.after_body = false;
+      if(loop_exit() || sim_state.eval_expr(do_while_stmt.condition()) == 0)
+        process.stack.pop_back();
+    }
+    else
+    {
+      frame.after_body = true;
+      start(process, do_while_stmt.body());
+    }
+    break;
+  }
+
+  case framet::kindt::REPEAT:
+  {
+    const auto &repeat_stmt = to_verilog_repeat(*frame.statement);
+
+    if(frame.after_body)
+    {
+      frame.after_body = false;
+      if(loop_exit())
+        process.stack.pop_back();
+    }
+    else if(frame.count <= 0)
+      process.stack.pop_back();
+    else
+    {
+      --frame.count;
+      frame.after_body = true;
+      start(process, repeat_stmt.body());
+    }
+    break;
+  }
+
+  case framet::kindt::FOREVER:
+  {
+    const auto &forever_stmt = to_verilog_forever(*frame.statement);
+
+    if(frame.after_body)
+    {
+      frame.after_body = false;
+      if(loop_exit())
+        process.stack.pop_back();
+    }
+    else
+    {
+      frame.after_body = true;
+      start(process, forever_stmt.body());
+    }
+    break;
+  }
+  }
 }
 
 /// The self-determined type of an argument of a display task, or nil when

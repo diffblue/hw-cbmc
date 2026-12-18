@@ -1,0 +1,12 @@
+CORE
+task-delay1.sv
+
+^task done \[ +5\]$
+^other \[ +6\]$
+^task done \[ +12\]$
+^main done \[ +12\]$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$
+A task that executes a delay suspends the calling process.
