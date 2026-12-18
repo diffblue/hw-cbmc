@@ -1,6 +1,13 @@
 # EBMC 6.5
 
 * SystemVerilog: fix for named parallel blocks (fork : name ... join)
+* SystemVerilog: parameters of packed array types with two or more
+  dimensions
+* SystemVerilog: a packed array with two or more dimensions is the vector
+  of its bits when it is assigned a value of another size, e.g., '1 sets
+  all bits, when it is used as an index, as a condition, as a case
+  expression or as the operand of ~, and when it is assigned, connected
+  to a port or compared with an array with another range direction
 
 # EBMC 6.4
 
@@ -71,13 +78,6 @@
 * SystemVerilog: the step of a generate loop may use an assignment
   operator, e.g., i += 2, or a postfix increment or decrement
 * SystemVerilog: do-while statements
-* SystemVerilog: parameters of packed array types with two or more
-  dimensions
-* SystemVerilog: a packed array with two or more dimensions is the vector
-  of its bits when it is assigned a value of another size, e.g., '1 sets
-  all bits, when it is used as an index, as a condition, as a case
-  expression or as the operand of ~, and when it is assigned, connected
-  to a port or compared with an array with another range direction
 * build: added missing build dependency for the new and old IC3 solvers
 
 # EBMC 6.3
