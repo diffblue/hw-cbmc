@@ -1247,16 +1247,35 @@ bool ic3_solvert::ctg_down(
     }
 
     // Counterexample-to-generalization: try to block the predecessor.
-    // The budget is shared across the enclosing generalize call —
-    // unbounded CTG blocking floods the frames with weak clauses.
-    if(
-      ctg_budget > 0 && level > 0 && !init_intersects(predecessor) &&
-      relative_induction(level, predecessor, nullptr, false))
+    // The budget (CTG_MAX) is shared across the enclosing generalize call.
+    // Unbounded CTG blocking floods the frames with weak clauses.
+    if(ctg_budget > 0 && level > 0 && !init_intersects(predecessor))
     {
-      add_clause(
-        std::min(level + 1, frame_clauses.size() - 1), negate_cube(core));
-      ctg_budget--;
-      continue;
+      // CTG: removing the predecessor from F_level requires it to be
+      // inductive relative to F_{level-1}.
+      cubet pred_pred;
+      if(relative_induction(level - 1, predecessor, &pred_pred, false))
+      {
+        add_clause(level, negate_cube(core));
+        ctg_budget--;
+        continue;
+      }
+
+      // EXCTG: block the predecessor's predecessor at F_{level-1},
+      // then retry the predecessor.
+      if(
+        ctg_budget > 1 && level > 1 && !init_intersects(pred_pred) &&
+        relative_induction(level - 2, pred_pred, nullptr, false))
+      {
+        add_clause(level - 1, negate_cube(core));
+        ctg_budget--;
+        if(relative_induction(level - 1, predecessor, nullptr, false))
+        {
+          add_clause(level, negate_cube(core));
+          ctg_budget--;
+          continue;
+        }
+      }
     }
 
     // Join cand with the predecessor.
