@@ -23,8 +23,8 @@ Every input is run from this directory with:
 | `lazy.sv` | arguments and defaults are expanded only when substituted (unused ones may contain undefined macros); pasting an argument that is a macro usage; `` `TOP `` example |
 | `err_recursive.sv` | recursive macro error |
 | `err_undefined.sv` | use of an undefined macro |
-| `directives_valid.sv` | legal `` `timescale ``, `` `unconnected_drive ``, `` `pragma `` directives |
-| `err_timescale_*.sv`, `err_unconnected_drive.sv`, `err_pragma_name.sv`, `err_line_level.sv` | illegal arguments of `` `timescale `` (22.7), `` `unconnected_drive `` (22.9), `` `pragma `` (22.11), `` `line `` (22.12) |
+| `directives_valid.sv` | legal `` `timescale ``, `` `default_nettype `` (all values, one given by a macro), `` `unconnected_drive ``, `` `pragma `` directives |
+| `err_timescale_*.sv`, `err_default_nettype.sv`, `err_unconnected_drive.sv`, `err_pragma_name.sv`, `err_line_level.sv`, `err_line_zero.sv` | illegal arguments of `` `timescale `` (22.7), `` `default_nettype `` (22.8), `` `unconnected_drive `` (22.9), `` `pragma `` (22.11), `` `line `` (22.12) |
 
 To run all tests, after `lake build`:
 

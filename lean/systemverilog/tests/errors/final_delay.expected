@@ -1,0 +1,1 @@
+tests/errors/final_delay.sv:3:16: type error in module 'm', final: a timing control in a final procedure (9.2.3): final procedures cannot block

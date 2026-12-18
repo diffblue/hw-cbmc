@@ -337,9 +337,10 @@ def constInt (v : Sim.Val) (t : Ty) : TC Int :=
   | _ => error s!"a constant expression of type {describe t} where an integral value is needed"
 
 /-- Record the declaration of function `f` of the current scope, for
-constant function calls (13.4.3). -/
+constant function calls (13.4.3); and of task `f`, for the check of the
+task calls of `always_comb`, `always_latch` and `always_ff` procedures
+(9.2.2.2.2, 9.2.2.4). -/
 def registerFunBody (f : Subroutine Pos) : TC Unit := do
-  if f.isTask then return
   let n := funBodyName f.name
   if (← currentScope).contains n then return
   let k ← freshUid
@@ -566,11 +567,13 @@ def memberSym (t : Ty) (f : String) : TC (Option Sym) := do
         if mp.isNone && (u.modports.lookup f).isSome then
           return some (.intfInst i (some f))
         if let some m := mp then
-          let some ports := u.modports.lookup m | error s!"interface '{i}' has no modport '{m}'"
-          if !(ports.any (·.2 == f)) && !(sc.get? f matches some (.subr ..)) then
-            error s!"'{f}' is not in modport '{i}.{m}' (25.5)"
+          let some ports := u.modports.lookup m | error s!"interface '{unitBase i}' has no modport '{m}'"
+          -- a subroutine of the interface only if the modport imports it
+          -- (25.5, 25.7)
+          if !(ports.any (·.2 == f)) then
+            error s!"'{f}' is not in modport '{unitBase i}.{m}' (25.5)"
         return sc.get? f
-      | none => error s!"interface '{i}' is not elaborated yet"
+      | none => error s!"interface '{unitBase i}' is not elaborated yet"
     | none => error s!"unknown interface '{i}'"
   | .cls c => return classMember? env c f
   | _ => return none
@@ -1134,7 +1137,9 @@ def annSelf (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) :=
   | 0 => elabOutOfFuel
   | fuel + 1 => do
   let t ← infer fuel e
-  return propagateSelf (← formals) t
+  let r := propagateSelf (← formals) t
+  noteTypes e r
+  return r
 termination_by structural fuel
 
 /-- Annotate an expression evaluated as in an assignment to type `t`. -/
@@ -1144,7 +1149,9 @@ def annAssign (fuel : Nat) (t : Ty) (e : Expr Pos) : TC (Expr Ann) :=
   | fuel + 1 => do
   let et ← inferWith fuel t e
   withPos e.ann (checkAssignE t et)
-  return propagate (← formals) (assignCtx t et.ann) et
+  let r := propagate (← formals) (assignCtx t et.ann) et
+  noteTypes e r
+  return r
 termination_by structural fuel
 
 -- Data types (6, 7)
@@ -1234,6 +1241,7 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
     let mut itemsA := []
     let mut afterXZ := false
     let mut nXZ := 0
+    let mut xzFlags : List Bool := []
     for it in items do
       match it with
       | .mk n val =>
@@ -1260,6 +1268,18 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
           if afterXZ then
             error s!"enum name '{n}' follows a name with an x or z value and needs an explicit value (6.19)"
           itemsA := itemsA ++ [EnumItem.mk n none]
+        -- the values are unique (6.19)
+        let isXZ := match val with
+          | some x => hasXZ x
+          | none => false
+        if !isXZ then
+          if let some (m, _) := (vals.zip xzFlags).find? (fun ((_, w), f) => !f && w == v) |>.map (·.1) then
+            let p0 := (← get).pos
+            let p := match val with
+              | some x => x.ann
+              | none => p0
+            withPos p (error s!"enum name '{n}' has the same value {v} as '{m}' (6.19)")
+        xzFlags := xzFlags ++ [isXZ]
         vals := vals ++ [(n, v)]
         -- usable in later initializers of the same enum, as a constant of
         -- the base type, since the enum type is not yet complete (6.19)
@@ -1308,6 +1328,21 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
               | .named _ _ _ d => d
               | _ => []
             return (.named scope n psA da, ty)
+    -- an interface-based typedef `port.T` (6.18): the type `T` declared
+    -- in the interface of the interface port `port`
+    if let some s := scope then
+      if s.endsWith "." then
+        let ip := (s.take (s.length - 1)).toString
+        let some (.intfInst i _) ← lookup none ip |
+          error s!"'{ip}' is not an interface port (6.18)"
+        let env ← get
+        let some u := env.units.get? i | error s!"unknown interface '{i}'"
+        let some sc := u.scope | error s!"interface '{unitBase i}' is not elaborated yet"
+        match sc.get? n with
+        | some (.typedef t) => return (.named scope n psA [], t)
+        | some (.classT c) => return (.named scope n psA [], .cls c)
+        | some _ => error s!"'{ip}.{n}' is not a type (6.18)"
+        | none => error s!"interface '{unitBase i}' has no type '{n}' (6.18)"
     match ← lookup scope n with
     | some (.typedef t) =>
       unless ps.isEmpty do error s!"'{n}' is not a parameterized class"
@@ -1401,15 +1436,42 @@ def paramVals (fuel : Nat) (decls : List (Decl Pos)) (ps : List (ParamConn Pos))
   -- type does not depend on the scope (no names); otherwise
   -- self-determined.  With `lenient`, a value that cannot be evaluated
   -- leaves the parameter at its default
-  let dts : List (String × DataType Pos) := decls.flatMap fun
-    | .param false dt ds => ds.map (·.name, dt)
+  let dts : List (String × DataType Pos × List (Dim Pos)) := decls.flatMap fun
+    | .param false dt ds => ds.map fun d => (d.name, dt, d.udims)
     | _ => []
   let value1 (n : String) (e : Expr Pos) : TC ParamVal := do
     match dts.lookup n with
-    | some dt =>
-      if dt.closed && !(dt matches .implicit _ []) then
-        let (_, t) ← elabType fuel dt
-        return .value (← evalConstAt fuel t e) t
+    | some (dt, ud) =>
+      -- an assignment pattern also takes a named type (a structure
+      -- type), as far as it is visible here
+      let isPat := e matches .pattern ..
+      if (dt.closed && !(dt matches .implicit _ [])) || (isPat && dt matches .named _ _ [] _) then
+        let t0? ← if dt.closed then pure (some (← elabType fuel dt).2) else
+          try pure (some (← elabType fuel dt).2) catch _ => pure none
+        let some t := t0? | do
+          let (v, t) ← evalConstV fuel e
+          return .value v t
+        -- with the unpacked dimensions of the parameter, if they are
+        -- constants that do not depend on the scope
+        let udClosed := ud.all fun
+          | .range m l => m.idents.isEmpty && l.idents.isEmpty
+          | .size m => m.idents.isEmpty
+          | .unsized | .queue none => true
+          | .queue (some b) => b.idents.isEmpty
+          | _ => false
+        let t? ← if ud.isEmpty then pure (some t) else if !udClosed then pure none else
+          try pure (some ((← unpackedDims fuel ud).2.foldr (fun d t => Ty.unpacked t d) t))
+          catch _ => pure none
+        match t? with
+        | some t =>
+          if dt.closed then return .value (← evalConstAt fuel t e) t
+          -- a named type that is not visible here: self-determined
+          try return .value (← evalConstAt fuel t e) t catch _ =>
+            let (v, t) ← evalConstV fuel e
+            return .value v t
+        | none =>
+          let (v, t) ← evalConstV fuel e
+          return .value v t
       else
         let (v, t) ← evalConstV fuel e
         return .value v t
@@ -2325,7 +2387,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
       | .cls a, .cls b =>
         if a == b then some (Ty.cls a)
         else none
-      | a, b => condTy a b
+      | a, b => condTyC ct.ann a b
     match ty? with
     | some ty => return .cond ty ct tt ft
     | none => error s!"incompatible branch types {describe tt.ann} and {describe ft.ann}"
@@ -2545,7 +2607,9 @@ def methodCallTy (fuel : Nat) (ot : Expr Ty) (n : String) (as : List (Expr Pos))
     match sym, n with
     | some (.subr isTask ret fs nreq nms), _ =>
       if isTask && !asStmt then error s!"task '{n}' called as a function"
-      if isTask && (← get).inFunc then error s!"task '{n}' called from a function (13.4.4)"
+      if isTask && (← get).inFunc then
+        let (w, c, _) ← funcCtx
+        error s!"task '{n}' called from {w} ({c})"
       return .methodCall ret ot n (← callArgs fuel s!"method '{n}'" fs nreq true as nms)
     | none, "new" => return .methodCall .void ot n (← callArgs fuel "constructor" [] 0 true as)
     | some _, _ => error s!"'{n}' is not a method"
@@ -2595,7 +2659,7 @@ def inferWith (fuel : Nat) (t : Ty) (e : Expr Pos) : TC (Expr Ty) :=
       unless ct.ann.isNumeric do error s!"condition has type {describe ct.ann}"
       return (ct, ← inferWith fuel t a)
     let bt ← inferWith fuel t b
-    match condTy at_.ann bt.ann with
+    match condTyC ct.ann at_.ann bt.ann with
     | some ty => return .cond ty ct at_ bt
     | none => error s!"incompatible branch types {describe at_.ann} and {describe bt.ann}"
   | .methodCall p (.call _ (some "#") c cs) "new" as =>
@@ -2989,7 +3053,7 @@ def inferLvalueAs (fuel : Nat) (procedural : Bool) (e : Expr Pos) : TC (Expr Ty)
       if let .member _ (.ident _ none _) f := e then
         let ports := (((← get).units.get? i).map (·.modports)).getD [] |>.lookup mp
         if ports.any (·.any fun (d, x) => x == f && d == .input) then
-          error s!"assignment to '{f}', an input of modport '{i}.{mp}' (25.5)"
+          error s!"assignment to '{f}', an input of modport '{unitBase i}.{mp}' (25.5)"
     | some (.block id _) =>
       -- an input clockvar, or a const variable of a named block (14.3, 6.20.6)
       if let .member _ (.ident _ none _) f := e then
@@ -3464,11 +3528,19 @@ def constTrue (c : Expr Pos) : TC Bool := withPos c.ann do
 
 /-- Declare implicit scalar nets (6.10) for the undeclared identifiers of a
 net lvalue or port connection: the identifier itself, or the members of a
-concatenation. -/
+concatenation.  They have the net type of `` `default_nettype ``; with
+`` `default_nettype none `` the identifier is an error (22.8). -/
 def declareImplicit : Expr Pos → TC Unit
-  | .ident _ none n => do
+  | .ident p none n => do
     if (← lookup none n).isNone && ((← get).units.get? n).isNone then
-      declare n (.var (.logic true false []) true)
+      match (← get).implicitNet with
+      | none =>
+        withPos p (error s!"undeclared identifier '{n}': there are no implicit nets with `default_nettype none (6.10, 22.8)")
+      | some nt =>
+        let t := Ty.logic true false []
+        declare n (.var t true)
+        unless nt == .wire do
+          modify fun e => { e with implicitNets := (n, t) :: e.implicitNets }
   | .concat _ es => es.attach.forM fun ⟨x, _⟩ => declareImplicit x
   | _ => pure ()
 

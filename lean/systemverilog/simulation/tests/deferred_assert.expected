@@ -1,0 +1,11 @@
+t=1 ai failed: a=1 b=0
+t=2 ai failed: a=0 b=1
+t=2 a0 failed: a=0 b=1 c=1
+t=4 fix(1)
+t=5 f2 failed: u=5
+simulation/tests/deferred_assert.sv:35:9: assertion failed at time 5
+t=6 c1 covered
+t=6 f3 passed: u=7
+t=8 a5 failed: v=1 w=0
+simulation/tests/deferred_assert.sv:61:7: assertion failed at time 10
+t=11 done

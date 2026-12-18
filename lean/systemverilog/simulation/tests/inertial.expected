@@ -1,0 +1,88 @@
+0 x=0 en=1 y=x g=x h=x r=x z=x a=0 q=xxxx qz=xxxx
+3 x=0 en=1 y=x g=x h=x r=x z=x a=0 q=0000 qz=xxxx
+4 x=0 en=1 y=x g=x h=0 r=x z=0 a=0 q=0000 qz=0000
+5 x=0 en=1 y=x g=x h=0 r=0 z=0 a=0 q=0000 qz=0000
+6 x=0 en=1 y=x g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+10 x=0 en=1 y=0 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+20 x=1 en=1 y=0 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+22 x=1 en=1 y=0 g=0 h=0 r=1 z=1 a=0 q=0000 qz=0000
+23 x=1 en=1 y=0 g=1 h=0 r=1 z=1 a=0 q=0000 qz=0000
+24 x=1 en=1 y=0 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+25 x=0 en=1 y=0 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+29 x=0 en=1 y=0 g=1 h=0 r=1 z=0 a=0 q=0000 qz=0000
+30 x=0 en=1 y=0 g=1 h=0 r=0 z=0 a=0 q=0000 qz=0000
+31 x=0 en=1 y=0 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+45 x=1 en=1 y=0 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+47 x=1 en=1 y=0 g=0 h=0 r=1 z=1 a=0 q=0000 qz=0000
+48 x=1 en=1 y=0 g=1 h=0 r=1 z=1 a=0 q=0000 qz=0000
+49 x=1 en=1 y=0 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+55 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+60 x=0 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+64 x=0 en=1 y=1 g=1 h=0 r=1 z=0 a=0 q=0000 qz=0000
+65 x=0 en=1 y=1 g=1 h=0 r=0 z=0 a=0 q=0000 qz=0000
+66 x=0 en=1 y=1 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+70 x=0 en=1 y=0 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+80 x=1 en=1 y=0 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+82 x=1 en=1 y=0 g=0 h=0 r=1 z=1 a=0 q=0000 qz=0000
+83 x=1 en=1 y=0 g=1 h=0 r=1 z=1 a=0 q=0000 qz=0000
+84 x=0 en=1 y=0 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+88 x=0 en=1 y=0 g=1 h=0 r=1 z=0 a=0 q=0000 qz=0000
+89 x=0 en=1 y=0 g=1 h=0 r=0 z=0 a=0 q=0000 qz=0000
+90 x=0 en=1 y=0 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+104 x=x en=1 y=0 g=0 h=0 r=0 z=0 a=0 q=0000 qz=0000
+106 x=x en=1 y=0 g=0 h=0 r=x z=x a=0 q=0000 qz=0000
+107 x=x en=1 y=0 g=x h=0 r=x z=x a=0 q=0000 qz=0000
+108 x=x en=1 y=0 g=x h=x r=x z=x a=0 q=0000 qz=0000
+114 x=x en=1 y=x g=x h=x r=x z=x a=0 q=0000 qz=0000
+124 x=1 en=1 y=x g=x h=x r=x z=x a=0 q=0000 qz=0000
+126 x=1 en=1 y=x g=x h=x r=1 z=1 a=0 q=0000 qz=0000
+127 x=1 en=1 y=x g=1 h=x r=1 z=1 a=0 q=0000 qz=0000
+128 x=1 en=1 y=x g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+134 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+144 x=1 en=0 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+148 x=1 en=0 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=zzzz
+150 x=1 en=0 y=1 g=0 h=1 r=1 z=1 a=0 q=0000 qz=zzzz
+151 x=1 en=0 y=1 g=0 h=1 r=1 z=z a=0 q=0000 qz=zzzz
+164 x=1 en=x y=1 g=0 h=1 r=1 z=z a=0 q=0000 qz=zzzz
+166 x=1 en=x y=1 g=0 h=1 r=1 z=x a=0 q=0000 qz=zzzz
+167 x=1 en=x y=1 g=x h=1 r=1 z=x a=0 q=0000 qz=zzzz
+168 x=1 en=x y=1 g=x h=1 r=1 z=x a=0 q=0000 qz=xxxx
+184 x=1 en=1 y=1 g=x h=1 r=1 z=x a=0 q=0000 qz=xxxx
+186 x=1 en=1 y=1 g=x h=1 r=1 z=1 a=0 q=0000 qz=xxxx
+187 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=xxxx
+188 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+204 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=5 q=0000 qz=0000
+205 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=5 q=0101 qz=0000
+206 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=0101 qz=0000
+208 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=3 q=0101 qz=0000
+209 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=3 q=0011 qz=0000
+212 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=3 q=0011 qz=0011
+228 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=x q=0011 qz=0011
+229 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=x q=xxxx qz=0011
+232 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=x q=xxxx qz=xxxx
+248 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=xxxx qz=xxxx
+251 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=xxxx
+252 x=1 en=1 y=1 g=1 h=1 r=1 z=1 a=0 q=0000 qz=0000
+300 a=0 b=0 wo=0 u=1 z0=0
+310 a=1 b=0 wo=0 u=1 z0=1
+312 a=0 b=1 wo=0 u=0 z0=0
+315 a=0 b=0 wo=0 u=0 z0=0
+316 a=0 b=0 wo=0 u=1 z0=0
+325 a=1 b=0 wo=0 u=1 z0=1
+327 a=1 b=0 wo=0 u=0 z0=1
+328 a=1 b=0 wo=1 u=0 z0=1
+335 a=0 b=0 wo=1 u=0 z0=0
+338 a=0 b=0 wo=0 u=0 z0=0
+339 a=0 b=0 wo=0 u=1 z0=0
+400 x=0 y=0 v=0 w=0
+410 x=1 y=0 v=0 w=0
+415 x=0 y=1 v=0 w=0
+420 x=0 y=0 v=0 w=0
+425 x=0 y=0 v=1 w=0
+427 x=0 y=0 v=2 w=0
+429 x=0 y=0 v=1 w=0
+434 x=0 y=0 v=1 w=1
+439 x=0 y=0 v=3 w=1
+440 x=0 y=0 v=2 w=1
+441 x=0 y=0 v=3 w=1
+446 x=0 y=0 v=3 w=3

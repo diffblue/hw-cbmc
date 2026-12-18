@@ -1,0 +1,1 @@
+tests/errors/default_nettype_invalid.sv:3:1: preprocessor error: `default_nettype: expected wire, tri, tri0, tri1, wand, triand, wor, trior, trireg, uwire or none, not 'supply0' (22.8)

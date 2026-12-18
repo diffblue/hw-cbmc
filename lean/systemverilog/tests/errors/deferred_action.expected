@@ -1,0 +1,1 @@
+tests/errors/deferred_action.sv:6:5: type error in module 'm', always: an action of a deferred assertion that is not a subroutine call (16.4)

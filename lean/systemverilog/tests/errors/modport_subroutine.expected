@@ -1,0 +1,1 @@
+tests/errors/modport_subroutine.sv:9:12: type error in module 'user', initial: 'setup' is not in modport 'ifc.mp' (25.5)

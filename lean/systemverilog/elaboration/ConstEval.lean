@@ -262,7 +262,7 @@ def symValue (h : Hooks) (n : String) (sym : Option Sym) (unscoped : Bool := fal
 
 def evalLit (l : Literal) (a : Ann) : Val :=
   match l with
-  | .int il => toFinal (.bv (litValue il)) a.self a.final
+  | .int il => toFinal (.bv (litValueIn il a.final)) a.self a.final
   | .real t => toFinal (.real (parseReal t)) a.self a.final
   | .time t => toFinal (.real (parseReal t)) a.self a.final
   | .unbased c =>
@@ -337,6 +337,10 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
   if a.self.width > constWidthLimit || a.final.width > constWidthLimit then
     error s!"a constant expression of {max a.self.width a.final.width} bits exceeds the implementation limit of {constWidthLimit} bits"
   match e with
+  | .lit _ (.time t) =>
+    -- in the time unit of the design element (5.8)
+    let (u, p) := (← get).timeScale
+    return toFinal (.real (timeLitValue t u p p)) a.self a.final
   | .lit _ l => return evalLit l a
   | .ident _ s n =>
     if s.isNone then
@@ -378,16 +382,16 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
         match valInt? (← evalA h i) i.ann.final.signed with
         | some k =>
           match selLayout bt k with
-          | some (off, ew) => pure (.bv (x.extract off ew))
-          | none => pure (.bv (BV.allX w))
-        | none => pure (.bv (BV.allX w))
+          | some (off, ew) => pure (.bv ((x.extract off ew).selIn a.self))
+          | none => pure (.bv ((BV.allX w).selIn a.self))
+        | none => pure (.bv ((BV.allX w).selIn a.self))
     return toFinal r a.self a.final
   | .range _ b m l =>
     let bv ← evalA h b
     let some mi := valInt? (← evalA h m) m.ann.final.signed |
-      return toFinal (.bv (BV.allX a.self.width)) a.self a.final
+      return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     let some li := valInt? (← evalA h l) l.ann.final.signed |
-      return toFinal (.bv (BV.allX a.self.width)) a.self a.final
+      return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     match b.ann.self, bv with
     | .unpacked et d, .arr es =>
       let p1 := arrPos d mi
@@ -399,13 +403,13 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
         if p ≥ 0 && p.toNat < es.size then es[p.toNat]! else defaultVal et)
     | bt, _ =>
       let (off, w) := rangeLayout bt mi li
-      return toFinal (.bv ((bv.toBV bt.width).extract off w)) a.self a.final
+      return toFinal (.bv (((bv.toBV bt.width).extract off w).selIn a.self)) a.self a.final
   | .indexed _ b st up wd =>
     let bv ← evalA h b
     let some w := valInt? (← evalA h wd) wd.ann.final.signed | unsupported "an x/z part-select width"
     let bt := b.ann.self
     match valInt? (← evalA h st) st.ann.final.signed with
-    | none => return toFinal (.bv (BV.allX a.self.width)) a.self a.final
+    | none => return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     | some s =>
       let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
       match bt, bv with
@@ -420,7 +424,7 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
         let (r, _) := leadDim bt
         let (m, l) := if r.msb ≥ r.lsb then (m, l) else (l, m)
         let (off, ww) := rangeLayout bt m l
-        return toFinal (.bv ((bv.toBV bt.width).extract off ww)) a.self a.final
+        return toFinal (.bv (((bv.toBV bt.width).extract off ww).selIn a.self)) a.self a.final
   | .member _ b f =>
     match b.ann.self with
     | .scope id =>
@@ -453,7 +457,8 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
       return .bv (match op with
         | .minus => bv.neg
         | .bnot => bv.bnot
-        | _ => bv)
+        -- unary plus is an arithmetic operator: x if any bit is x or z (11.4.3)
+        | _ => if bv.b != 0 then BV.allX bv.w else bv)
     else
       let r : B3 := match op, v with
         | .lnot, v => (truthOf v).not
@@ -468,12 +473,11 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
   | .binary _ op l r => evalBinary h op l r a
   | .cond _ c t f =>
     match truthOf (← evalA h c) with
-    | .t => evalA h t
-    | .f => evalA h f
+    | .t => return condBranch (← evalA h t) t.ann.final a.final
+    | .f => return condBranch (← evalA h f) f.ann.final a.final
     | .x =>
-      match ← evalA h t, ← evalA h f with
-      | .bv x, .bv y => return .bv (x.merge y)
-      | _, y => return y
+      return condMerge (condBranch (← evalA h t) t.ann.final a.final)
+        (condBranch (← evalA h f) f.ann.final a.final)
   | .inside _ x set =>
     let v ← evalA h x
     let mut res : B3 := .f

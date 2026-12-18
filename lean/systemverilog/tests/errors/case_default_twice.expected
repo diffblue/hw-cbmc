@@ -1,0 +1,1 @@
+tests/errors/case_default_twice.sv:6:7: syntax error: multiple default items in a case statement (12.5) (found keyword 'default')

@@ -1,0 +1,1 @@
+tests/errors/proc_comb_intra_delay.sv:3:20: type error in module 'm', always: a timing control of a blocking assignment in an always_comb procedure (9.2.2.2.2): always_comb procedures cannot block

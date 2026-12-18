@@ -1,0 +1,1 @@
+tests/errors/final_return.sv:2:1: type error in module 'm', final: a return statement outside of a subroutine (12.8)

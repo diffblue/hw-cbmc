@@ -60,13 +60,22 @@ def paramDeclarator (isLocal : Bool) (dt : DataType Pos) (d : Declarator Pos) (d
     declare d.name (.param t none)
     return { name := d.name, udims := uda, init := none, ann := .same t }
   | some x =>
+    -- without a range (6.20.2): an integral final value gives a logic
+    -- vector of its size with the range `[size-1:0]` (at least 32 bits for
+    -- an unsized value such as `'0`), with its signedness unless `signed`
+    -- is given
+    let vec (x : Expr Pos) (xt : Ty) (signed : Bool) : Ty :=
+      let w := match x with
+        | .lit _ (.unbased _) => max 32 xt.width
+        | _ => xt.width
+      .logic true signed [⟨(w : Int) - 1, 0⟩]
     let t ← match dt with
       | .implicit none [] => do
         let xt ← infer x
-        pure xt.ann
+        pure (if xt.ann.isIntegral then vec x xt.ann xt.ann.signed else xt.ann)
       | .implicit (some s) [] => do
         let xt ← infer x
-        pure (Ty.bv xt.ann.width (s == Signing.signed) xt.ann.fs)
+        pure (vec x xt.ann (s == Signing.signed))
       | _ => pure dtTy
     let t := withUdims t us
     -- an override is the literal of a value of type `vt` (23.10): the
@@ -74,17 +83,26 @@ def paramDeclarator (isLocal : Bool) (dt : DataType Pos) (d : Declarator Pos) (d
     let xa ← if let some (.value _ vt) := override then do
         checkAssign t vt
         let et ← inferWith t x
-        pure (propagate (← formals) (assignCtx t et.ann) et)
+        let r := propagate (← formals) (assignCtx t et.ann) et
+        noteTypes x r
+        pure r
       else annAssign t x
     if let some r ← nonConstRef? x then
       error s!"parameter '{d.name}': '{r}' is not a constant (11.2.1)"
     -- the value at the type of the parameter (11.8.2, 6.20.2)
     let v ← try some <$> (do return Sim.convert (← evalAnn xa) xa.ann.final t) catch msg => do
-      -- reported if the parameter is used in a constant expression
+      -- a call that violates the rules of constant functions is an error
+      -- (13.4.3); other errors (also statements that the evaluator does not
+      -- support, such as `disable`) are reported if the parameter is used
+      -- in a constant expression
+      let has (x : String) := (msg.splitOn x).length > 1
+      if has "(13.4.3)" && !has "deeper than" && !has "takes more than" && !has "not supported" then
+        throw msg
       let sid := (← get).scopeIds.headD 0
       modify fun e => { e with paramErrors := e.paramErrors.insert (sid, d.name) msg }
       pure none
     declare d.name (.param t v)
+    noteParam d.ann d.name t v
     return { name := d.name, udims := uda, init := some xa, ann := .same t }
 
 def importDecl (p : String) (item : Option String) : TC Unit := do
@@ -338,6 +356,143 @@ def timing (t : Timing Pos) : TC (Timing Ann) := do
 def forkReturn : String :=
   "a return statement in a fork (9.3.2): it cannot return from the enclosing subroutine"
 
+/-- `return` is only allowed in a subroutine (12.8) and in the code
+blocks of a `randsequence` (18.17.6), and not in a fork (9.3.2). -/
+def checkReturn : TC Unit := do
+  let env ← get
+  unless env.stmtCtx.inSubr || env.stmtCtx.inRandseq do
+    error "a return statement outside of a subroutine (12.8)"
+  if env.inFork then error forkReturn
+
+/-! ### Restrictions of procedures and jump statements -/
+
+/-- The statements of the code blocks of a production item (18.17). -/
+def rsProdStmts : Nat → RsProd α → List (Stmt α)
+  | 0, _ => []
+  | fuel + 1, p =>
+    match p with
+    | .item .. => []
+    | .code s => [s]
+    | .ifElse _ t e => rsProdStmts fuel t ++ (e.map (rsProdStmts fuel)).getD []
+    | .rep _ p => rsProdStmts fuel p
+    | .case _ is => is.flatMap fun (_, p) => rsProdStmts fuel p
+
+/-- The statements immediately contained in the statement `s`. -/
+def Stmt.kids : Stmt α → List (Stmt α)
+  | .ifStmt _ _ t e => t :: e.toList
+  | .caseStmt _ _ _ _ items | .randcase items => items.map fun | .mk _ b => b
+  | .block _ _ _ body => body
+  | .forLoop _ _ _ b | .whileLoop _ b | .doWhile b _ | .repeatLoop _ b | .forever b
+  | .timed _ b | .wait _ b | .foreach _ _ b => [b]
+  | .assertion _ _ _ _ p f | .concurrent (.mk _ _ _ _ _ _ p f) => p.toList ++ f.toList
+  | .randsequence _ ps => ps.flatMap fun
+    | .mk _ _ _ _ rules => rules.flatMap fun
+      | .mk xs _ c => xs.flatMap (rsProdStmts elabDepthLimit) ++ c.toList
+      | .randJoin _ xs => xs.flatMap (rsProdStmts elabDepthLimit)
+  | _ => []
+
+/-- The number of event controls of the statement `s` (9.2.2.4). -/
+def eventControls : Nat → Stmt α → Nat
+  | 0, _ => 0
+  | fuel + 1, s =>
+    let own := match s with
+      | .timed (.delay _) _ => 0
+      | .timed .. => 1
+      | _ => 0
+    own + (s.kids.map (eventControls fuel)).sum
+
+/-- Can the statement `s` of the body of a task block (9.2.2.2.2): does it
+contain, other than in a `fork-join_none`, a timing control, a wait
+statement, `wait fork`, `expect` or a call of a task that can block?
+`seen` are the tasks being checked; the called tasks are looked up in the
+current scope, and tasks that are not found (also methods) are taken not
+to block. -/
+def mayBlock (seen : List String) : Nat → Stmt Pos → TC Bool
+  | 0, _ => pure false
+  | fuel + 1, s => do
+    match s with
+    | .timed .. | .wait .. | .waitFork | .blocking _ _ (some _) _
+    | .concurrent (.mk _ .expect ..) => return true
+    | .block _ (some .join_none) _ _ => return false
+    | .expr (.call _ sc n _) _ =>
+      let key := s!"{sc}::{n}"
+      if seen.contains key then return false
+      let some (.subr true ..) ← lookupSubr sc n | return false
+      let some (.funBody k) ← lookup sc (funBodyName n) | return false
+      let some fd := (← get).funDecls.get? k | return false
+      fd.f.body.anyM (mayBlock (key :: seen) fuel)
+    | _ => s.kids.anyM (mayBlock seen fuel)
+
+/-- The position of a timing control, if it has an expression. -/
+def timingPos : Timing Pos → Pos
+  | .delay e => e.ann
+  | .event (ev :: _) => ev.e.ann
+  | .repeat_ n _ => n.ann
+  | _ => default
+
+/-- The `always_comb` or `always_latch` procedure (`""` if none) that
+encloses the statement being checked, and the clause of its
+restrictions (9.2.2.2.2, 9.2.2.3). -/
+def combProc : TC (Option (String × String)) := do
+  match (← get).stmtCtx.proc with
+  | "always_comb" => return some ("always_comb", "9.2.2.2.2")
+  | "always_latch" => return some ("always_latch", "9.2.2.2.2, 9.2.2.3")
+  | _ => return none
+
+/-- `what` blocks: an error in a function, a final procedure, an
+`always_comb` or an `always_latch` procedure (13.4.4, 9.2.3, 9.2.2.2.2). -/
+def noBlock (what : String) (clause : String := "") : TC Unit := do
+  if (← get).inFunc then
+    let (w, c, pl) ← funcCtx
+    error s!"{what} in {w} ({c}{clause}): {pl} cannot block"
+  if let some (p, c) ← combProc then
+    error s!"{what} in an {p} procedure ({c}{clause}): {p} procedures cannot block"
+
+/-- A blocking timing control (a delay, or the timing control of a
+blocking assignment) in an `always_ff` procedure (9.2.2.4). -/
+def noBlockingTiming (what : String) : TC Unit := do
+  if (← get).stmtCtx.proc == "always_ff" then
+    error s!"{what} in an always_ff procedure (9.2.2.4): always_ff procedures cannot have blocking timing controls"
+
+/-- A call of the task `n` (with scope `sc`) from an `always_comb`,
+`always_latch` or `always_ff` procedure: the task shall not block
+(9.2.2.2.2, 9.2.2.4). -/
+def checkTaskCall (sc : Option String) (n : String) : TC Unit := do
+  let p := (← get).stmtCtx.proc
+  let c := match p with
+    | "always_comb" => "9.2.2.2.2" | "always_latch" => "9.2.2.2.2, 9.2.2.3"
+    | _ => "9.2.2.4"
+  unless p == "always_comb" || p == "always_latch" || p == "always_ff" do return
+  if ← mayBlock [] elabDepthLimit (.expr (.call default sc n []) false) then
+    error s!"task '{n}' called from an {p} procedure can block ({c}): it contains a timing control or a wait statement"
+
+/-- The keyword of a restricted `always` procedure (9.2.2.2 to
+9.2.2.4); `""` for a general purpose `always`. -/
+def alwaysName : AlwaysKind → String
+  | .always => "" | .always_comb => "always_comb"
+  | .always_latch => "always_latch" | .always_ff => "always_ff"
+
+/-- Run `m` with the statement context changed by `f`, restoring it after. -/
+def withStmtCtx (f : StmtCtx → StmtCtx) (m : TC α) : TC α := do
+  let saved := (← get).stmtCtx
+  modify fun e => { e with stmtCtx := f saved }
+  let r ← m
+  modify fun e => { e with stmtCtx := saved }
+  return r
+
+/-- The body of a loop, where `break` and `continue` are allowed (12.8). -/
+def loopBody (m : TC α) : TC α := withStmtCtx (fun c => { c with inLoop := true }) m
+
+/-- A `break` or `continue` statement (`kw`) is only allowed in a loop, and
+not across a fork to control a loop outside of it (12.8); `break` also
+ends a `randsequence` (18.17.6). -/
+def checkJump (kw : String) : TC Unit := do
+  let env ← get
+  if env.stmtCtx.inLoop || (kw == "break" && env.stmtCtx.inRandseq) then return
+  if env.inFork then
+    error s!"a {kw} statement in a fork, outside of a loop of the fork (12.8): it cannot control a loop outside of the fork"
+  error s!"a {kw} statement outside of a loop (12.8)"
+
 /-- The operand of an event trigger `->`/`->>` (15.5.1): an event. -/
 def triggered (e : Expr Pos) : TC (Expr Ann) := do
   let ea ← annSelf e
@@ -364,13 +519,20 @@ def caseExprs (e : Expr Pos) (labels : List (List (Expr Pos))) :
   let fm ← formals
   let c := lts.foldl (fun c ls => insideCtx c ls) et.ann
   let ann (x : Expr Ty) : Expr Ann := propagate fm (ctxOperand c x.ann) x
-  return (ann et, lts.map fun ls => propInside fm c ls)
+  let ea := ann et
+  let lsa := lts.map fun ls => propInside fm c ls
+  noteTypes e ea
+  for (ls, las) in labels.zip lsa do
+    for (l, la) in ls.zip las do noteTypes l la
+  return (ea, lsa)
 
 def assignment (lhs rhs : Expr Pos) (lv : Expr Pos → TC (Expr Ty)) :
     TC (Expr Ann × Expr Ann) := do
   let lt ← lv lhs
   let fm ← formals
-  return (propagateSelf fm lt, ← annAssign lt.ann rhs)
+  let la := propagateSelf fm lt
+  noteTypes lhs la
+  return (la, ← annAssign lt.ann rhs)
 
 /-- The left-hand side of a procedural continuous assignment (10.6): a
 variable or net, a member or a concatenation of these; with `force`
@@ -407,7 +569,9 @@ def exprStmtF (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
     match ← lookupSubr s n with
     | some (.subr isTask ret fs nreq nms) =>
       if isTask && (← get).inFunc then
-        error s!"task '{n}' called from a function (13.4.4)"
+        let (w, c, _) ← funcCtx
+        error s!"task '{n}' called from {w} ({c})"
+      if isTask then checkTaskCall s n
       let ats ← callArgs s!"'{n}'" fs nreq true as nms
       return propagateSelf (← formals) (.call ret s n ats)
     | _ =>
@@ -487,6 +651,10 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
   match s with
   | .null => return .null
   | .blocking l op ctl r =>
+    if let some c := ctl then
+      withPos (timingPos c) do
+        noBlock "a timing control of a blocking assignment"
+        noBlockingTiming "a timing control of a blocking assignment"
     let lt ← inferLvalue l
     recordDriver .proc l
     let ctla ← optTiming ctl
@@ -500,7 +668,11 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
         if (binaryTy b lt.ann rt.ann).isNone then error "invalid operand types for an operator assignment"
         if lt.ann.isEnumTy then
           error s!"operator assignment to a variable of enum type {describe lt.ann}: the int result needs a cast (6.19.4)"
-    return .blocking (propagateSelf fm lt) op ctla (propagate fm (opAssignCtx op lt.ann rt.ann) rt)
+    let la := propagateSelf fm lt
+    let ra := propagate fm (opAssignCtx op lt.ann rt.ann) rt
+    noteTypes l la
+    noteTypes r ra
+    return .blocking la op ctla ra
   | .nonblocking l ctl r =>
     let (la, ra) ← assignment l r inferLvalue
     recordDriver .proc l
@@ -511,6 +683,7 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
     -- true branch (12.6.2)
     let (ca, ta) ← scopedIf c.hasMatch do
       let ca := propagateSelf (← formals) (← predicate c)
+      noteTypes c ca
       unless ca.ann.self.isNumeric || ca.ann.self matches .cls _ do
         withPos c.ann (error s!"if condition has type {describe ca.ann.self}")
       return (ca, ← stmtF fuel t)
@@ -543,12 +716,19 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
   | .block n par ds body =>
     let inFunc := (← get).inFunc
     if inFunc && (par == some .join || par == some .join_any) then
-      error "fork-join and fork-join_any in a function (13.4.4): only fork-join_none is allowed"
+      let (w, c, _) ← funcCtx
+      error s!"fork-join and fork-join_any in {w} ({c}): only fork-join_none is allowed"
+    if par.isSome then
+      if let some (p, c) ← combProc then
+        error s!"a fork-join statement in an {p} procedure ({c}): {p} procedures cannot contain fork-join statements"
     -- the processes spawned by fork-join_none may block (13.4.4)
     if par == some .join_none then modify fun e => { e with inFunc := false }
     let inFork := (← get).inFork
     if par.isSome then modify fun e => { e with inFork := true }
-    let (r, sc) ← withScope do
+    -- a jump statement cannot control a loop outside of a fork (12.8)
+    let jumps (c : StmtCtx) : StmtCtx :=
+      if par.isSome then { c with inLoop := false, inRandseq := false } else c
+    let (r, sc) ← withStmtCtx jumps <| withScope do
       let dsa ← ds.mapM decl
       let ba ← body.mapM (stmtF fuel)
       return (Stmt.block n par dsa ba, ← currentScope)
@@ -569,7 +749,7 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
         | some c => pure (some (← annSelf c))
         | none => pure none
       let sa ← step.mapM annSelf
-      return .forLoop ia ca sa (← stmtF fuel body)
+      return .forLoop ia ca sa (← loopBody (stmtF fuel body))
   | .foreach arr vars body =>
     let aa ← annSelf arr
     let dims := foreachDims aa.ann.self
@@ -578,30 +758,31 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
     withScope do
       for (v, t) in vars.zip (dims.take vars.length) do
         if let some n := v then declare n (.var t false)
-      return .foreach aa vars (← stmtF fuel body)
-  | .whileLoop c b => return .whileLoop (← annSelf c) (← stmtF fuel b)
-  | .doWhile b c => return .doWhile (← stmtF fuel b) (← annSelf c)
-  | .repeatLoop n b => return .repeatLoop (← annSelf n) (← stmtF fuel b)
-  | .forever b => return .forever (← stmtF fuel b)
+      return .foreach aa vars (← loopBody (stmtF fuel body))
+  | .whileLoop c b => return .whileLoop (← annSelf c) (← loopBody (stmtF fuel b))
+  | .doWhile b c => return .doWhile (← loopBody (stmtF fuel b)) (← annSelf c)
+  | .repeatLoop n b => return .repeatLoop (← annSelf n) (← loopBody (stmtF fuel b))
+  | .forever b => return .forever (← loopBody (stmtF fuel b))
   | .timed ctl b =>
-    if (← get).inFunc then
-      error "a timing control in a function (13.4.4): functions cannot block"
+    withPos (timingPos ctl) do
+      noBlock "a timing control"
+      if ctl matches .delay _ then noBlockingTiming "a delay control"
     return .timed (← timing ctl) (← stmtF fuel b)
   | .wait c b =>
-    if (← get).inFunc then error "a wait statement in a function (13.4.4): functions cannot block"
+    withPos c.ann (noBlock "a wait statement")
     return .wait (← annSelf c) (← stmtF fuel b)
   | .ret none =>
-    if (← get).inFork then error forkReturn
+    checkReturn
     match (← get).retTy with
     | some .void | none => return .ret none
     | some t => error s!"return without a value in a function returning {describe t} (13.4.1)"
   | .ret (some e) =>
-    if (← get).inFork then error forkReturn
+    withPos e.ann checkReturn
     match (← get).retTy with
     | some t => return .ret (some (← annAssign t e))
     | none => withPos e.ann (error "return with a value outside of a function")
-  | .brk => return .brk
-  | .cont => return .cont
+  | .brk => checkJump "break"; return .brk
+  | .cont => checkJump "continue"; return .cont
   | .randcase items =>
     -- the weights are integral expressions (18.16)
     let itemsA ← items.mapM fun
@@ -648,7 +829,10 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
         let isa ← is.mapM fun (ls, p) => do pure (← ls.mapM annSelf, ← item kf p)
         return .case ea isa
     let saved := (← get).retTy
-    let psa ← withScope do
+    let savedInFork := (← get).inFork
+    -- `return` ends the production and `break` the randsequence (18.17.6)
+    modify fun e => { e with inFork := false }
+    let psa ← withStmtCtx (fun c => { c with inRandseq := true }) <| withScope do
       -- the values of productions are referred to by their names in the
       -- code blocks (18.17.7)
       for (nm, rt, _) in sigs do
@@ -675,21 +859,27 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
             | .randJoin b xs => do
               return RsRule.randJoin (← b.mapM annSelf) (← xs.mapM (item fuel))
           return RsProduction.mk pos ra nm ptsA rulesA
-    modify fun e => { e with retTy := saved }
+    modify fun e => { e with retTy := saved, inFork := savedInFork }
     return .randsequence top psa
   | .disable n => return .disable n
-  | .waitFork => return .waitFork
+  | .waitFork => noBlock "a wait fork statement"; return .waitFork
   | .disableFork => return .disableFork
   | .trigger e => return .trigger (← triggered e)
   | .ntrigger c e => return .ntrigger (← optTiming c) (← triggered e)
   | .assertion p k d c pa fa => withPos p do
+    -- 16.4: the pass and fail statements of a deferred assertion are
+    -- each a single subroutine call
+    if d.isDeferred then
+      for x in [pa, fa] do
+        if let some x := x then
+          unless x matches .null | .expr (.call ..) _ | .expr (.sysCall ..) _ | .expr (.methodCall ..) _ do
+            error "an action of a deferred assertion that is not a subroutine call (16.4)"
     let ca ← annSelf c
     unless ca.ann.self.isNumeric do error s!"assertion expression has type {describe ca.ann.self}"
     return .assertion p k d ca (← optStmt (stmtF fuel) pa) (← optStmt (stmtF fuel) fa)
   | .concurrent c =>
     if let .mk p .expect .. := c then
-      if (← get).inFunc then
-        withPos p (error "an expect statement in a function (13.4.4, 16.17): functions cannot block")
+      withPos p (noBlock "an expect statement" ", 16.17")
     return .concurrent (← concAssert (stmtF fuel) c)
   | .procAssign k l r =>
     -- `assign`/`deassign` apply to variables, `force`/`release` also to
@@ -730,9 +920,11 @@ def subroutine (f : Subroutine Pos) : TC (Subroutine Ann) := withPos f.ann <|
   let saved := (← get).retTy
   let savedInFunc := (← get).inFunc
   let savedInFork := (← get).inFork
-  let r ← withScope do
+  let r ← withStmtCtx (fun _ => { inSubr := true }) <| withScope do
     let ports ← f.ports.mapM fun p => do
-      let (dta, t) ← elabType p.dt
+      -- an old-style port gets the type of its declaration in the body
+      -- (`input x; real x;`), as in the signature
+      let (dta, t) ← elabType ((redeclaredType f.decls p.d.name).getD p.dt)
       -- a `const ref` formal may not be written (13.5.2)
       let d ← declarator t p.d (fun t => if p.isConst then .constVar t else .var t false)
       if (redeclaredType f.decls p.d.name).isSome then allowRedeclaration p.d.name

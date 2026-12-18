@@ -154,6 +154,10 @@ def directiveNames : List String :=
    "begin_keywords", "end_keywords", "unconnected_drive",
    "nounconnected_drive"]
 
+/-- The values of `` `default_nettype `` (22.8, Syntax 22-7). -/
+def defaultNettypeValues : List String :=
+  ["wire", "tri", "tri0", "tri1", "wand", "triand", "wor", "trior", "trireg", "uwire", "none"]
+
 /-- Directives passed through to the lexer unchanged. -/
 def passThroughNames : List String :=
   ["timescale", "default_nettype", "resetall", "celldefine", "endcelldefine"]
@@ -1154,6 +1158,8 @@ def passThrough (name : String) (p : Pos) (fuel : Nat := ppFuel) : M Unit :=
     let rest ← expandText rest p fuel
     let rest := trim (stripMarks rest)
     if name == "timescale" then checkTimescale p rest
+    if name == "default_nettype" && !defaultNettypeValues.contains rest then
+      errorAt p s!"`default_nettype: expected wire, tri, tri0, tri1, wand, triand, wor, trior, trireg, uwire or none, not '{rest}' (22.8)"
     emitStrRaw (" " ++ rest)
   emitRaw '\n'
   if (← peekL) == some '\n' then adv
@@ -1169,6 +1175,7 @@ def lineDirective (p : Pos) (fuel : Nat := ppFuel) : M Unit :=
   match parts with
   | [n, f, lvl] =>
     match n.toNat? with
+    | some 0 => errorAt p "`line: the line number shall be a positive integer (22.12)"
     | some n =>
       unless lvl == "0" || lvl == "1" || lvl == "2" do
         errorAt p "`line: the level shall be 0, 1 or 2 (22.12)"

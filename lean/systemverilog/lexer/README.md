@@ -28,9 +28,20 @@ The lexer expects preprocessed text. It honors `` `line N "file" level ``
 position in the original file, including inside `` `include `` files and
 macro expansions. `` `timescale ``, `` `default_nettype ``, `` `resetall ``,
 `` `celldefine `` and `` `endcelldefine `` are skipped; any other directive
-is an error.  The position of a skipped `` `resetall `` is recorded in the
-next token (`Token.resetall`), so that the parser can reject it inside a
-design element (22.3).
+is an error.  The first `` `resetall ``, `` `default_nettype ``,
+`` `begin_keywords `` or `` `end_keywords `` before a token is recorded
+in it with its position (`Token.directive`), so that the parser can
+reject these directives inside a design element (22.3, 22.8, 22.14).
+Every token carries the `` `default_nettype `` in effect
+(`Token.nettype`: a net type or `none`, `wire` at the start and after
+`` `resetall ``, 22.8); an invalid value is an error.  The time unit and
+precision of the last `` `timescale `` (22.7), until a `` `resetall ``,
+are recorded in every token that follows it (`Token.timescale`); the
+parser stores the one in effect at a module, interface, program or
+package declaration (`Module.timescale`, `Package.timescale`, 3.14.2.3).
+
+In string literals, `\x` needs one or two hexadecimal digits (Table
+5-1).
 
 `` `begin_keywords "spec" `` and `` `end_keywords `` (22.14) change the
 standard, and with it the reserved keywords, for a region of the text; for

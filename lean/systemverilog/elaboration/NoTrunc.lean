@@ -29,7 +29,7 @@ def SelfRule : Expr Ty → Prop
   | .lit a l => a = l.ty
   | .unary a op x => unaryTy op x.ann = some a
   | .binary a op l r => binaryTy op l.ann r.ann = some a
-  | .cond a c t e => c.ann.isNumeric = true ∧ condTy t.ann e.ann = some a
+  | .cond a c t e => c.ann.isNumeric = true ∧ condTyC c.ann t.ann e.ann = some a
   | .concat a es => concatTy (es.map Expr.ann) = some a
   | .castSign a s x => x.ann.isIntegral = true ∧ a = .bv x.ann.width (s == .signed) x.ann.fs
   | .inside a _ _ => a = .bit1 true ∨ a = .bit1 false
@@ -334,6 +334,26 @@ theorem condTy_dom {t e a : Ty} (h : condTy t e = some a) : Dom a t ∧ Dom a e 
             | contradiction
             | (cases h; exact ⟨Dom.of_nonint rfl, Dom.of_nonint rfl⟩))
 
+theorem condTyC_dom {c t e a : Ty} (h : condTyC c t e = some a) : Dom a t ∧ Dom a e := by
+  unfold condTyC at h
+  cases hb : condTy t e with
+  | none => simp [hb] at h
+  | some b =>
+    simp only [hb, Option.map_some] at h
+    cases h
+    have hd := condTy_dom hb
+    split
+    · rename_i hc
+      have hi : b.isIntegral = true := by
+        revert hc; cases c.fs <;> cases b.isIntegral <;> simp
+      have hw := Ty.bv_width_ge b.width b.signed true
+      have hbi := Ty.bv_isIntegral b.width b.signed true
+      have dom : ∀ x, Dom b x → Dom (Ty.bv b.width b.signed true) x := fun x hx =>
+        ⟨fun hx' _ => Nat.le_trans (hx.1 hx' hi) hw,
+         fun hx' => by have := hx.2 hx'; simp [hi] at this⟩
+      exact ⟨dom t hd.1, dom e hd.2⟩
+    · exact hd
+
 theorem insideCtx_dom : ∀ (es : List (Expr Ty)) (x : Ty),
     Dom (insideCtx x es) x ∧ ∀ e ∈ es, Dom (insideCtx x es) e.ann
   | [], x => ⟨Dom.refl x, fun _ h => nomatch h⟩
@@ -470,7 +490,7 @@ theorem no_truncation (fm : Formals) : ∀ (f : Ty) (e : Expr Ty),
   | f, .cond a c t e, hs, hf => by
     simp only [Expr.Forall, SelfRule] at hs
     obtain ⟨⟨_, hr⟩, hc, ht, he⟩ := hs
-    have hd := condTy_dom hr
+    have hd := condTyC_dom hr
     exact ⟨hf, no_truncation fm _ c hc (NoTrunc.refl _),
       no_truncation fm _ t ht (ctxOperand_noTrunc hf hd.1),
       no_truncation fm _ e he (ctxOperand_noTrunc hf hd.2)⟩

@@ -109,7 +109,7 @@ def simpleType : SimpleType → String
   | .string => "string"
 
 def scopedName (s : Option String) (n : String) : String :=
-  atom ((s.map (· ++ "::")).getD "" ++ n)
+  atom ((s.map fun s => if s.endsWith "." then s else s ++ "::").getD "" ++ n)
 
 /-! ## Expressions -/
 
@@ -457,7 +457,7 @@ def stmt (n : Nat) : Stmt α → String
   | .trigger e => ind n ++ sexp "->" [expr e]
   | .ntrigger c e => ind n ++ sexp "->>" ((c.map fun t => [timing t]).getD [] ++ [expr e])
   | .assertion _ k d c p f =>
-    block n (assertKind k) [if d then "deferred" else "immediate", expr c]
+    block n (assertKind k) [if d.isDeferred then "deferred" else "immediate", expr c]
       [optStmt (n + 1) p, optStmt (n + 1) f]
   | .concurrent c => conc n c
   | .foreach a vs b =>

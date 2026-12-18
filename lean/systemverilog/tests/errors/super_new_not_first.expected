@@ -1,0 +1,1 @@
+tests/errors/super_new_not_first.sv:9:12: type error in compilation unit, class 'D': 'super.new' is not the first statement of the constructor of 'D' (8.15)

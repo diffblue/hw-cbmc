@@ -34,8 +34,18 @@ orderings, state variables in `solve ... before`, `dist` weights and
 `scope_randomize_null.sv` that `std::randomize(null)` is illegal (18.12).  `rand_*.sv` and
 `randc_*.sv` check the types of random variables (18.4),
 `nested_class_outer_prop.sv` the access of a nested class to the members
-of its containing class (8.23), and `resetall_in_module.sv` that
-`` `resetall `` is not allowed in a design element (22.3).
+of its containing class (8.23), and `resetall_in_module.sv`,
+`default_nettype_in_module.sv`, `begin_keywords_in_module.sv` and
+`end_keywords_in_module.sv` that `` `resetall ``, `` `default_nettype ``,
+`` `begin_keywords `` and `` `end_keywords `` are not allowed in a design
+element (22.3, 22.8, 22.14).  `default_nettype_none_*.sv` check that
+with `` `default_nettype none `` there are no implicit nets (gate
+terminals, continuous assignments, port connections, generate blocks;
+6.10, 22.8), `default_nettype_invalid.sv` an invalid value,
+`string_hex_escape.sv` a `\x` without hexadecimal digits (Table 5-1),
+`line_zero.sv` a `` `line `` with line number 0 (22.12), and
+`nonansi_output_net.sv` that a non-ANSI output port without a data type
+is a net (23.2.2.3).
 
 `elab_*.sv` check the elaboration of the design from its top-level
 modules (23.3.1, 27.3–27.5): errors in the selected generate blocks
@@ -48,3 +58,37 @@ replication (11.4.12.1): zero outside a concatenation or alone in one,
 negative, x/z.  `unit_*.sv` and `package_*.sv` check that only
 `package_item`s are allowed in the compilation unit and in packages
 (A.1.2, A.1.11).
+
+`proc_comb_*.sv`, `proc_latch_*.sv` and `proc_ff_*.sv` check the
+restrictions of `always_comb`/`always_latch` (9.2.2.2.2, 9.2.2.3: no
+timing controls, also of blocking assignments, no `wait`, no `fork` with
+any join, no calls of tasks that block, also through another task) and of
+`always_ff` (9.2.2.4: one and only one event control, no delay controls,
+no timing controls of blocking assignments, no calls of tasks that
+block). `final_*.sv` check that a `final` procedure allows only the
+statements of a function (9.2.3): no delays, `wait`, task calls,
+`fork`-`join`, and no `return`. `jump_*.sv` check that `break` and
+`continue` are only used in a loop, not in a `fork` to control a loop
+outside of it, nor (`continue`) in a `randsequence` without a loop, and
+that `return` is only used in a subroutine (12.8, 18.17.6).
+`function_wait_fork.sv` and `function_intra_delay.sv` check that `wait
+fork` and the timing control of a blocking assignment are not allowed in
+a function (13.4.4). All are also rejected by slang.
+
+`case_default_twice.sv` and `casez_inside.sv` check that a case statement
+has at most one default item (12.5) and that `inside` follows `case` only
+(12.5.4); `default_clocking_twice.sv` and `default_disable_twice.sv` one
+default clocking and one default disable iff per unit (14.12, 16.15; those
+of a generate block apply in the block); `enum_dup_value.sv` unique enum
+values (6.19); `class_method_static_lifetime.sv`, `class_static_virtual.sv`
+and `super_new_not_first.sv` the rules for methods of 8.6, 8.10 and 8.15;
+`automatic_module_var.sv` no `automatic` outside of procedural contexts
+(A.10, footnote 14); `modport_subroutine.sv` that a subroutine of an
+interface is only accessible through a modport that imports it (25.5,
+25.7); `const_function_output_unused.sv` that a parameter value that
+violates the rules of constant functions is an error even if the
+parameter is not used (13.4.3); `intf_typedef_not_port.sv` the prefix of an
+interface-based typedef (6.18).
+
+`deferred_action.sv` checks that the actions of deferred assertions are
+subroutine calls (16.4).

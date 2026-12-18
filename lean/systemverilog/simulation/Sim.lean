@@ -52,9 +52,11 @@ def runProc (pid tok : Nat) : SimM Unit := do
   let s ← get
   let p := s.procs[pid]!
   if p.status == .done || p.token != tok then return
+  if p.flush then flushDeferred pid
+  let s ← get
   set { s with cur := pid, stack := p.stack, scope := p.scope, locals := p.locals,
                suspended := false, funDepth := 0,
-               procs := s.procs.modify pid fun p => { p with status := .ready, stack := [] } }
+               procs := s.procs.modify pid fun p => { p with status := .ready, stack := [], flush := false } }
   -- the error after `maxProcSteps + 1` continuations
   runConts p.scope (maxProcSteps + 1)
   let s ← get
@@ -106,7 +108,7 @@ def assertTick (aid : Nat) : SimM Unit := do
   let ca := (← get).asserts[aid]!
   let mut keep := #[]
   for i in ca.pending do
-    match propEval ca.hist ca.prop i with
+    match propEval false (ca.kind == .cover || ca.kind == .coverSeq) ca.hist ca.prop i with
     | .pend => keep := keep.push i
     | .pass =>
       if let some id := ca.trigger then
@@ -129,6 +131,36 @@ def assertTick (aid : Nat) : SimM Unit := do
         emit s!"{ca.pos}: {lbl} failed at time {(← get).time}\n"
   modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with pending := keep } }
 
+/-- The end of simulation (`$finish`, no more events, or the time
+limit): the pending attempts of concurrent assertions are decided on the
+complete trace; those of strong properties fail, those of weak ones do
+not (16.12.15).  The failure actions run to completion, as `final`
+procedures do; an `expect` statement does not resume its process. -/
+def finishAsserts : SimM Unit := do
+  modify fun s => { s with finished := false }
+  for aid in [0:(← get).asserts.size] do
+    let ca := (← get).asserts[aid]!
+    if ca.pending.isEmpty || ca.kind == .cover || ca.kind == .coverSeq then continue
+    modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with pending := #[] } }
+    for i in ca.pending do
+      if propEval true false ca.hist ca.prop i != .fail then continue
+      modify fun s => { s with failures := s.failures + 1 }
+      match ca.fail with
+      | some st =>
+        let procs := (← get).procs
+        let (sid, locals) := match ca.waiter with
+          | some pid => (procs[pid]!.scope, procs[pid]!.locals)
+          | none => (ca.scope, [])
+        let pid ← newProc [.stmt st] sid
+        modify fun s => { s with finished := false,
+                                 procs := s.procs.modify pid fun p => { p with locals } }
+        runProc pid 0
+      | none =>
+        let lbl := match ca.label with
+          | some l => s!"assertion {l}"
+          | none => "assertion"
+        emit s!"{ca.pos}: {lbl} failed at time {(← get).time}\n"
+
 def runEv (ev : Ev) : SimM Unit := do
   match ev with
   | .run pid tok => runProc pid tok
@@ -138,9 +170,43 @@ def runEv (ev : Ev) : SimM Unit := do
   | .atick aid => assertTick aid
   | .drive did v => driveSlot did v
   | .decay nid e => decayNet nid e
+  | .delayed aid gen evs =>
+    -- a propagation of a delayed continuous assignment (10.3.3), unless
+    -- it was descheduled
+    let some ca := (← get).assigns[aid]? | return
+    if ca.gen != gen then return
+    modify fun s => { s with assigns := s.assigns.modify aid fun c =>
+      { c with sched := none, out := c.sched } }
+    for ev in evs do
+      match ev with
+      | .update r v => writeRef r v
+      | .updateSig id v => writeSig id v
+      | .drive did v => driveSlot did v
+      | _ => pure ()
 
-/-- `$strobe` and `$monitor` (21.2.2, 21.2.3), in the Postponed region. -/
+/-- Execute a matured report of a deferred assertion (16.4.1): its action
+as a new process (`now`: run it to completion), or the default failure
+message. -/
+def runReport (r : DReport) (now : Bool) : SimM Unit := do
+  if r.fail then modify fun s => { s with failures := s.failures + 1 }
+  match r.action with
+  | some st =>
+    let pid ← newProc [.stmt st, .popLocals true] r.scope
+    modify fun s => { s with procs := s.procs.modify pid fun p => { p with locals := r.frame :: r.locals } }
+    if now then runProc pid 0 else pushActive (.run pid 0)
+  | none =>
+    if r.fail then emit s!"{r.pos}: assertion failed at time {(← get).time}\n"
+
+/-- The Postponed region: the reports of final deferred assertions
+(16.4.1), `$strobe` and `$monitor` (21.2.2, 21.2.3). -/
 def postponed : SimM Unit := do
+  let s ← get
+  if !s.deferred.isEmpty then
+    let (fin, rest) := s.deferred.partition (·.final)
+    set { s with deferred := rest }
+    for r in fin do
+      runReport r true
+      if (← get).finished then return
   let s ← get
   let strobes := s.strobes
   modify fun s => { s with strobes := #[] }
@@ -153,6 +219,7 @@ def postponed : SimM Unit := do
     -- changes of `$time` do not trigger the monitor
     let vals ← withCtx m.scope m.locals (m.args.mapM fun a => match a with
       | .sysCall _ n _ => if n == "$time" || n == "$stime" || n == "$realtime" then pure Val.null else eval a
+      | .empty _ => pure Val.null
       | a => eval a)
     if m.last.all (fun l => !(l == vals)) then
       let txt ← withCtx m.scope m.locals (formatArgs m.args m.radix)
@@ -181,6 +248,14 @@ def timeStep : Nat → SimM Unit
       set { s with nba := #[] }
       for ev in s.nba do runEv ev
       timeStep fuel
+    else if s.deferred.any (!·.final) then
+      -- Observed region: the pending reports of observed deferred
+      -- assertions mature; their actions run in the Reactive region
+      -- (16.4.1), which may lead to more events in the Active region
+      let (obs, rest) := s.deferred.partition (!·.final)
+      set { s with deferred := rest }
+      for r in obs do runReport r false
+      timeStep fuel
     else return
 
 /-- The time steps, until no events remain, `$finish`, or the time limit;
@@ -201,6 +276,7 @@ def timeSteps : Nat → SimM Unit
       set { s with wheel := s.wheel.erase t, time := t, prevVal := {} }
       for ev in evs do
         match ev with
+        -- the propagation of a continuous assignment is an active event
         | .update .. | .updateSig .. | .drive .. => pushNBA ev
         | ev => pushActive ev
       timeSteps fuel
@@ -224,7 +300,19 @@ compilation-unit items of `src`, and run it.  Returns the warnings. -/
 def runDesign (src : SourceText Ann) (tops : List InstNode) : SimM (Array String) := do
   let unitSid ← newScope "$unit" none
   let rootSid ← newScope "$root" none
-  modify fun s => { s with unitScope := unitSid, rootScope := rootSid }
+  -- time units (3.14.2.3): the declarations of the compilation unit, and
+  -- the global time precision (3.14.3), the smallest precision of the
+  -- design elements
+  let cuItems := src.filterMap fun | .item i => some i | _ => none
+  let cu := cuTimeOf cuItems
+  let unitTS := timeScaleOf cuItems none cu
+  let pg := src.foldl (fun pg d => match d with
+    | .module m => min pg (timeScaleOf m.items m.timescale cu).2
+    | .package p => min pg (timeScaleOf p.items p.timescale cu).2
+    | .item _ => pg) unitTS.2
+  modify fun s => { s with unitScope := unitSid, rootScope := rootSid, cuTime := cu, prec := pg }
+  setTimeScale unitSid unitTS
+  setTimeScale rootSid (pg, pg)
   let build : BM Unit := do
     -- the compilation unit and the packages (3.12.1, 26)
     for d in src do
@@ -233,6 +321,7 @@ def runDesign (src : SourceText Ann) (tops : List InstNode) : SimM (Array String
         declItems default unitSid unitSid "" [i]
       | .package p =>
         let sid ← newScope p.name (some unitSid)
+        setTimeScale sid (timeScaleOf p.items p.timescale cu)
         modifyThe State fun s => { s with packages := s.packages.insert p.name sid }
         declItems default sid sid "" p.items (p.lifetime == some .automatic)
       | .module _ => pure ()
@@ -253,8 +342,38 @@ def runDesign (src : SourceText Ann) (tops : List InstNode) : SimM (Array String
   for (id, init, sid) in b.inits do
     let v ← withCtx sid [] (eval init)
     writeSig id (convert v init.ann.final (← get).sigs[id]!.ty)
+  -- net delays (6.6, 10.3.3): added to the delays of the drivers of the
+  -- net; the drivers with a delay of nets are x until their first
+  -- propagation
+  let bit1 : Ty := Ty.logic true false []
+  let mut xInit : Array (Nat × Ty) := #[]
+  for aid in [0:(← get).assigns.size] do
+    let ca := (← get).assigns[aid]!
+    if ca.bidir then continue
+    match ca.lhs with
+    | .pca .. | .none => continue
+    | _ => pure ()
+    let ps ← if b.netDelays.isEmpty && ca.delay.isEmpty then pure #[]
+      else try lhsParts ca catch _ => pure #[]
+    let nd := ps.findSome? fun p => p.tgt.bind fun (sg, _) => b.netDelays.get? sg
+    if let some (ds, sid) := nd then
+      modify fun s => { s with assigns := s.assigns.modify aid fun c =>
+        { c with netDelay := ds, netDelayScope := sid } }
+    if ca.delay.isEmpty && nd.isNone then continue
+    let vty : Ty := match ca.rhs with
+      | .expr e _ => e.ann.final
+      | .sig _ ty => ty
+      | .udp .. | .gate .. | .sw .. => bit1
+      | _ => .void
+    let st ← get
+    if vty.isIntegral && !ps.isEmpty &&
+        ps.all (fun p => p.tgt.any fun (sg, _) => (st.sigs[sg]?.map (·.isNet)).getD false) then
+      xInit := xInit.push (aid, vty)
   -- the drivers of nets (6.6, 28.12)
   setupNets b
+  for (aid, vty) in xInit do
+    let ca := (← get).assigns[aid]!
+    assignNow ca (.bv (BV.allX vty.width)) vty none
   -- sensitivity of continuous assignments and assertion clocks
   let st ← get
   for aid in [0:st.assigns.size] do
@@ -294,6 +413,7 @@ def runDesign (src : SourceText Ann) (tops : List InstNode) : SimM (Array String
     pushActive (.assign aid)
   for pid in [0:(← get).procs.size] do pushActive (.run pid 0)
   simulate
+  finishAsserts
   runFinals
   return b.warnings
 

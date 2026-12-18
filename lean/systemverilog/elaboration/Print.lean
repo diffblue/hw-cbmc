@@ -280,7 +280,7 @@ def stmt (n : Nat) (s : Stmt Ann) : List String :=
     line n s!"foreach [{String.intercalate ", " (vs.map (·.getD ""))}]" ++ expr (n + 1) a ++ stmt (n + 1) b
   | .concurrent c => conc n c
   | .assertion _ k d c p f =>
-    line n s!"{if d then "deferred" else "immediate"} {k.text}" ++ expr (n + 1) c ++
+    line n s!"{if d.isDeferred then "deferred" else "immediate"} {k.text}" ++ expr (n + 1) c ++
       (match p with | some p => line (n + 1) "pass" ++ stmt (n + 2) p | none => []) ++
       (match f with | some f => line (n + 1) "fail" ++ stmt (n + 2) f | none => [])
 termination_by sizeOf s

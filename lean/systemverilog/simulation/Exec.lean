@@ -162,24 +162,6 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
     | none => defaultVal ty
   | _, _ => defaultVal ty
 
-/-- Exponent notation as with `%e`. -/
-def fmtExp (f : Float) : String := Id.run do
-  if f == 0 then return "0.000000e+00"
-  let neg := f < 0
-  let a := if neg then -f else f
-  let mut e : Int := 0
-  let mut m := a
-  -- the decimal exponent of a finite double is within ±324
-  for _ in [0:400] do
-    if !(m ≥ 10) then break
-    m := m / 10; e := e + 1
-  for _ in [0:400] do
-    if !(m < 1) then break
-    m := m * 10; e := e - 1
-  let es := toString e.natAbs
-  let es := if es.length < 2 then "0" ++ es else es
-  return (if neg then "-" else "") ++ m.toString ++ "e" ++ (if e < 0 then "-" else "+") ++ es
-
 /-- Fixed-point notation with `p` decimals (`%.pf`). -/
 def fmtFixed (f : Float) (p : Nat) : String :=
   let neg := f < 0
@@ -191,11 +173,80 @@ def fmtFixed (f : Float) (p : Nat) : String :=
   let fs := "".pushn '0' (p - fs.length) ++ fs
   (if neg && scaled != 0 then "-" else "") ++ toString ip ++ (if p == 0 then "" else "." ++ fs)
 
-/-- The delay of a continuous assignment for the new value `v` (10.3.3,
-28.16): the fall delay for a transition to 0, the turn-off delay (by
-default the smaller of rise and fall) for a transition to z, and the rise
-delay otherwise.  Only the new value is considered. -/
-def pickDelay (ds : List Nat) (v : Val) : Nat :=
+/-- Infinite and NaN values as C's `printf` prints them. -/
+def fmtSpecial? (f : Float) : Option String :=
+  if f.isNaN then some "nan"
+  else if f.isInf then some (if f < 0 then "-inf" else "inf")
+  else none
+
+/-- The decimal digits of `a > 0` rounded to `p + 1` significant digits,
+and the decimal exponent of the first digit (as `%.pe`). -/
+def sigDigits (a : Float) (p : Nat) : Nat × Int := Id.run do
+  let mut e : Int := 0
+  let mut m := a
+  -- the decimal exponent of a finite double is within ±324
+  for _ in [0:400] do
+    if !(m ≥ 10) then break
+    m := m / 10; e := e + 1
+  for _ in [0:400] do
+    if !(m < 1) then break
+    m := m * 10; e := e - 1
+  let n := (floatToInt (m * Float.ofNat (10 ^ p))).toNat
+  if n ≥ 10 ^ (p + 1) then return (n / 10, e + 1)
+  return (n, e)
+
+/-- `%.pe` (21.2.1.1, as in C). -/
+def fmtExpP (f : Float) (p : Nat) : String := Id.run do
+  if let some s := fmtSpecial? f then return s
+  let neg := f < 0 || (f == 0 && (1 / f) < 0)
+  let a := if f < 0 then -f else f
+  let (n, e) := if a == 0 then (0, (0 : Int)) else sigDigits a p
+  let ds := toString n
+  let ds := "".pushn '0' (p + 1 - ds.length) ++ ds
+  let mant := if p == 0 then ds else (ds.take 1).toString ++ "." ++ (ds.drop 1).toString
+  let es := toString e.natAbs
+  let es := if es.length < 2 then "0" ++ es else es
+  return (if neg then "-" else "") ++ mant ++ "e" ++ (if e < 0 then "-" else "+") ++ es
+
+/-- Drop the trailing zeros of the fraction of a decimal number (and
+its point), as `%g` does. -/
+def stripFrac (s : String) : String :=
+  if !s.contains '.' then s else
+  let cs := s.toList.reverse.dropWhile (· == '0')
+  let cs := if cs.headD ' ' == '.' then cs.drop 1 else cs
+  String.ofList cs.reverse
+
+/-- `%.pf` (21.2.1.1, as in C). -/
+def fmtFixedP (f : Float) (p : Nat) : String :=
+  match fmtSpecial? f with
+  | some s => s
+  | none => if f == 0 && (1 / f) < 0 then "-" ++ fmtFixed 0 p else fmtFixed f p
+
+/-- `%.pg` (21.2.1.1, as in C): `%e` or `%f` with `p` significant
+digits, whichever is shorter for the exponent, without trailing zeros. -/
+def fmtGenP (f : Float) (p : Nat) : String :=
+  match fmtSpecial? f with
+  | some s => s
+  | none =>
+    let P := if p == 0 then 1 else p
+    let a := if f < 0 then -f else f
+    let x : Int := if a == 0 then 0 else (sigDigits a (P - 1)).2
+    if x < P && x ≥ -4 then stripFrac (fmtFixedP f (P - 1 - x).toNat)
+    else
+      let s := fmtExpP f (P - 1)
+      match s.splitOn "e" with
+      | [m, ex] => stripFrac m ++ "e" ++ ex
+      | _ => s
+
+/-- The delay of a continuous assignment or gate for the new value `v`
+(10.3.3, 28.16).  With two or three delays (rise, fall, turn-off; the
+turn-off delay is by default the smaller of rise and fall): for a scalar
+target (Table 28-9) the fall delay for 0, the turn-off delay for z, the
+smallest delay for x, and the rise delay for 1; for a vector (10.3.3) the
+fall delay for 0, the turn-off delay for z, and the rise delay otherwise.
+Only the new value is considered (the delay matters only if it differs
+from the current one). -/
+def pickDelay (ds : List Nat) (v : Val) (scalar : Bool) : Nat :=
   match ds with
   | [] => 0
   | [d] => d
@@ -205,8 +256,45 @@ def pickDelay (ds : List Nat) (v : Val) : Nat :=
     | .bv x =>
       if x.known && x.a == 0 then f
       else if x.a == 0 && x.b == mask x.w then off
+      else if scalar && !x.known then min (min r f) off
       else r
     | _ => r
+
+/-! ## Time units and precisions (3.14, 5.8, 20.3, 20.4) -/
+
+/-- The simulation time `t` (in steps of the global precision `pg`) in
+the time unit `u`, rounded to an integer (`$time`, 20.3.1). -/
+def timeInUnit (t : Nat) (u pg : Int) : Nat :=
+  let h := 10 ^ (u - pg).toNat
+  if h == 1 then t else (2 * t + h) / (2 * h)
+
+/-- A time unit or precision as in `$printtimescale` (20.4.2): `100ps`. -/
+def fmtTimeUnit (e : Int) : String :=
+  let k := (e + 15).toNat
+  let units := #["fs", "ps", "ns", "us", "ms", "s"]
+  s!"{10 ^ (k % 3)}{units[k / 3]?.getD "s"}"
+
+/-- `%t` (20.4.3, 21.2.1): the time value `v` (in the time unit `u` of the
+caller) in the unit of `$timeformat`, with its number of decimals and its
+suffix; `none` for an unknown value. -/
+def fmtTime (v : Val) (signed : Bool) (u pg : Int) (tf : TimeFormat) : Option String :=
+  let k : Int := u - tf.unit.getD pg + tf.prec
+  let n? : Option Int := match v with
+    | .real r => some (floatToInt (r * pow10F k))
+    | v => (valInt? v signed).map fun i =>
+        if k ≥ 0 then i * ((10 ^ k.toNat : Nat) : Int)
+        else
+          -- rounded, away from zero on ties
+          let d : Nat := 10 ^ k.natAbs
+          let q : Nat := (i.natAbs * 2 + d) / (2 * d)
+          if i < 0 then -(q : Int) else q
+  n?.map fun n =>
+    let ds := toString n.natAbs
+    let body := if tf.prec == 0 then ds else
+      let ds := "".pushn '0' (tf.prec + 1 - ds.length) ++ ds
+      let l := ds.length - tf.prec
+      String.ofList (ds.toList.take l) ++ "." ++ String.ofList (ds.toList.drop l)
+    (if n < 0 then "-" else "") ++ body ++ tf.suffix
 
 /-- The scope of the expressions of a side of a continuous assignment. -/
 def ASide.scope? : ASide → Option Nat
@@ -222,18 +310,41 @@ def pushNBA (e : Ev) : SimM Unit := modify fun s => { s with nba := s.nba.push e
 def schedAt (t : Nat) (e : Ev) : SimM Unit := modify fun s =>
   { s with wheel := s.wheel.insert t ((s.wheel.getD t #[]).push e) }
 
+/-- The time unit and precision of the current scope, and the global
+time precision (3.14). -/
+def curTimeScale : SimM (Int × Int × Int) := do
+  let s ← get
+  match s.scopes[s.scope]? with
+  | some sc => return (sc.tu, sc.tp, s.prec)
+  | none => return (s.prec, s.prec, s.prec)
+
 def emit (line : String) : SimM Unit := do
   IO.print line
   (← IO.getStdout).flush
 
-def readSig (id : Nat) : SimM Val := do
-  let s ← get
+def readSigBase (s : State) (id : Nat) : Val :=
   match s.readMode with
-  | 0 => return s.vals[id]!
-  | 1 => return (s.prevVal.get? id).getD s.vals[id]!
+  | 0 => s.vals[id]!
+  | 1 => (s.prevVal.get? id).getD s.vals[id]!
   | _ =>
     let si := s.sigs[id]!
-    return defaultVal si.ty si.isNet
+    defaultVal si.ty si.isNet
+
+/-- The value of a signal; for the formal of a `ref` argument, that of
+the actual (13.5.2). -/
+def readSig (id : Nat) : SimM Val := do
+  let s ← get
+  if !s.refs.isEmpty then
+    if let some r := s.refs.get? id then
+      return readPath (readSigBase s r.sig) r.path r.ty
+  return readSigBase s id
+
+/-- The signal that holds the value of signal `id`: the actual of a `ref`
+formal (13.5.2), `id` otherwise. -/
+def baseSig (id : Nat) : SimM Nat := do
+  let s ← get
+  if s.refs.isEmpty then return id
+  return ((s.refs.get? id).map (·.sig)).getD id
 
 def allocSig (name : String) (ty : Ty) (isNet : Bool) (v : Val) : SimM Nat := do
   let s ← get
@@ -250,7 +361,8 @@ def allocSig (name : String) (ty : Ty) (isNet : Bool) (v : Val) : SimM Nat := do
 
 def freeSig (id : Nat) : SimM Unit := modify fun s =>
   if s.sigs[id]!.persistent then s else
-  { s with freeSigs := id :: s.freeSigs, watchers := s.watchers.set! id [], vals := s.vals.set! id .null }
+  { s with freeSigs := id :: s.freeSigs, watchers := s.watchers.set! id [], vals := s.vals.set! id .null,
+           refs := if s.refs.isEmpty then s.refs else s.refs.erase id }
 
 /-- Allocate the storage of a static variable of a subroutine or block
 (6.21); it lives for the whole simulation. -/
@@ -443,7 +555,7 @@ def isScopeTy (t : Ty) : Bool :=
 unsized literals fill the final width (5.7.1). -/
 def evalLit (l : Literal) (a : Ann) : Val :=
   match l with
-  | .int il => toFinal (.bv (litValue il)) a.self a.final
+  | .int il => toFinal (.bv (litValueIn il a.final)) a.self a.final
   | .real t => toFinal (.real (parseReal t)) a.self a.final
   | .time t => toFinal (.real (parseReal t)) a.self a.final
   | .unbased c =>
@@ -495,10 +607,24 @@ def udpInput (aid uid idx : Nat) : SimM Unit := do
     modify fun s => { s with assigns := s.assigns.modify aid fun c => { c with pending := true } }
     pushActive (.assign aid)
 
-def wake (pid : Nat) : SimM Unit := do
+/-- Wake up a waiting process; `flush`: it resumes after an event control
+or `wait`, a deferred assertion flush point (16.4.2). -/
+def wake (pid : Nat) (flush : Bool := false) : SimM Unit := do
   let p := (← get).procs[pid]!
-  modify fun s => { s with procs := s.procs.modify pid fun p => { p with status := .ready, waitEvs := #[] } }
+  modify fun s => { s with procs := s.procs.modify pid fun p =>
+    { p with status := .ready, waitEvs := #[], flush := flush } }
   pushActive (.run pid p.token)
+
+/-- Clear the deferred assertion report queue of process `pid` (16.4.2):
+its pending reports are not executed. -/
+def flushDeferred (pid : Nat) : SimM Unit := do
+  let s ← get
+  if s.deferred.isEmpty then return
+  let (drop, keep) := s.deferred.partition (·.pid == pid)
+  if drop.isEmpty then return
+  set { s with deferred := keep }
+  for r in drop do
+    for (_, id) in r.frame.toList do freeSig id
 
 mutual
 def fmtDefault (v : Val) (t : Ty) (radix : Char) : String :=
@@ -627,7 +753,12 @@ def unwind (stop : K → Bool) (drop : Bool) (what : String) : SimM Unit := do
       match k with
       | .popLocals free => popLocalsM free
       | .funRet => simError s!"{what} outside of its context"
-      | .taskRet .. => simError s!"{what} outside of its context"
+      | .taskRet _ scope locals frame =>
+        -- `disable` of a block or task enclosing a task call leaves the
+        -- task (9.6.2)
+        if what != "disable" then simError s!"{what} outside of its context"
+        modify fun s => { s with scope, locals }
+        for (_, id) in frame.toList do freeSig id
       | _ => pure ()
   simError s!"{what} outside of its context"
 
@@ -635,11 +766,31 @@ def isLoopK : K → Bool
   | .whileK .. | .forK .. | .repeatK .. | .foreverK .. | .doWhileK .. | .foreachK .. => true
   | _ => false
 
+/-- The name of the outermost block of a procedure (`always @e begin : n`)
+or `none`. -/
+def outerBlockS : Stmt Ann → Option String
+  | .block (some n) .. => some n
+  | .timed _ b => outerBlockS b
+  | _ => none
+
+/-- The name of the outermost block of the procedure of a process, from
+the bottom of its stack. -/
+def outerBlock (ks : List K) : Option String :=
+  match ks.getLast? with
+  | some (.foreverK b) | some (.combK _ b) | some (.stmt b) => outerBlockS b
+  | some (.blockEnd m) => some m
+  | _ => none
+
 /-- `disable` of a named block (9.6.2), in the running process or in
 others. -/
 def disableBlock (n : String) : SimM Unit := do
   let st ← get
   let isEnd : K → Bool := fun | .blockEnd m => m == n | _ => false
+  -- disabling the outermost scope of a procedure flushes its deferred
+  -- assertion report queue (16.4.4), also when the process is not in it
+  for r in st.deferred do
+    let ks := if r.pid == st.cur then st.stack else (st.procs[r.pid]!).stack
+    if outerBlock ks == some n then flushDeferred r.pid
   if st.stack.any isEnd then
     unwind isEnd true "disable"
     return
@@ -651,16 +802,20 @@ def disableBlock (n : String) : SimM Unit := do
       -- drop the frames of the block; leave its local scopes
       let mut stack := p.stack
       let mut locals := p.locals
+      let mut scope := p.scope
       for _ in [0:p.stack.length] do
         match stack with
         | [] => break
         | k :: rest =>
           stack := rest
           if isEnd k then break
-          if let .popLocals _ := k then locals := locals.drop 1
+          match k with
+          | .popLocals _ => locals := locals.drop 1
+          | .taskRet _ sc ls _ => scope := sc; locals := ls
+          | _ => pure ()
       let tok := p.token + 1
       modify fun s => { s with procs := s.procs.modify pid fun q =>
-        { q with stack, locals, token := tok, status := .ready, waitEvs := #[] } }
+        { q with stack, locals, scope, token := tok, status := .ready, waitEvs := #[] } }
       pushActive (.run pid tok)
 
 
@@ -799,6 +954,9 @@ for deep recursion). -/
 def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
   let a := e.ann
   match e with
+  | .lit _ (.time t) =>
+    let (u, p, pg) ← curTimeScale
+    return toFinal (.real (timeLitValue t u p pg)) a.self a.final
   | .lit _ l => return evalLit l a
   | .ident _ s n =>
     match ← resolve s n with
@@ -848,9 +1006,9 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         match valInt? (← (eval fuel) i) i.ann.final.signed with
         | some k =>
           match selLayout bt k with
-          | some (off, ew) => pure (.bv (x.extract off ew))
-          | none => pure (.bv (BV.allX w))
-        | none => pure (.bv (BV.allX w))
+          | some (off, ew) => pure (.bv ((x.extract off ew).selIn a.self))
+          | none => pure (.bv ((BV.allX w).selIn a.self))
+        | none => pure (.bv ((BV.allX w).selIn a.self))
     return toFinal r a.self a.final
   | .range _ b m l =>
     let bv ← (eval fuel) b
@@ -862,8 +1020,8 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       let hi := min hi ((es.size : Int) - 1)
       if lo > hi then return .arr #[]
       return .arr (es.extract lo.toNat (hi.toNat + 1))
-    let some mi := valInt? (← (eval fuel) m) m.ann.final.signed | return toFinal (.bv (BV.allX a.self.width)) a.self a.final
-    let some li := valInt? (← (eval fuel) l) l.ann.final.signed | return toFinal (.bv (BV.allX a.self.width)) a.self a.final
+    let some mi := valInt? (← (eval fuel) m) m.ann.final.signed | return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
+    let some li := valInt? (← (eval fuel) l) l.ann.final.signed | return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     match b.ann.self, bv with
     | .unpacked _ d, .arr es =>
       let p1 := arrPos d mi
@@ -875,13 +1033,13 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         if p ≥ 0 && p.toNat < es.size then es[p.toNat]! else .null)
     | bt, _ =>
       let (off, w) := rangeLayout bt mi li
-      return toFinal (.bv ((bv.toBV bt.width).extract off w)) a.self a.final
+      return toFinal (.bv (((bv.toBV bt.width).extract off w).selIn a.self)) a.self a.final
   | .indexed _ b st up wd =>
     let bv ← (eval fuel) b
     let some w := valInt? (← (eval fuel) wd) wd.ann.final.signed | simError "indexed part-select width"
     let bt := b.ann.self
     match valInt? (← (eval fuel) st) st.ann.final.signed with
-    | none => return toFinal (.bv (BV.allX a.self.width)) a.self a.final
+    | none => return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     | some s =>
       let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
       match bt, bv with
@@ -897,7 +1055,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         -- the bounds in the order of the declared range
         let (m, l) := if r.msb ≥ r.lsb then (m, l) else (l, m)
         let (off, ww) := rangeLayout bt m l
-        return toFinal (.bv ((bv.toBV bt.width).extract off ww)) a.self a.final
+        return toFinal (.bv (((bv.toBV bt.width).extract off ww).selIn a.self)) a.self a.final
   | .member _ b f =>
     if isScopeTy b.ann.self then
       return toFinal (← (hierValue fuel) e) a.self a.final
@@ -923,7 +1081,8 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       let r := match op with
         | .minus => bv.neg
         | .bnot => bv.bnot
-        | _ => bv
+        -- unary plus is an arithmetic operator: x if any bit is x or z (11.4.3)
+        | _ => if bv.b != 0 then BV.allX bv.w else bv
       return .bv r
     else
       let v ← (eval fuel) x
@@ -940,12 +1099,11 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
   | .binary _ op l r => (evalBinary fuel) op l r a
   | .cond _ c t f =>
     match truthOf (← (eval fuel) c) with
-    | .t => (eval fuel) t
-    | .f => (eval fuel) f
+    | .t => return condBranch (← (eval fuel) t) t.ann.final a.final
+    | .f => return condBranch (← (eval fuel) f) f.ann.final a.final
     | .x =>
-      match ← (eval fuel) t, ← (eval fuel) f with
-      | .bv x, .bv y => return .bv (x.merge y)
-      | _, y => return y
+      return condMerge (condBranch (← (eval fuel) t) t.ann.final a.final)
+        (condBranch (← (eval fuel) f) f.ann.final a.final)
   | .inside _ x set =>
     let v ← (eval fuel) x
     let mut res : B3 := .f
@@ -1342,7 +1500,11 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
   match e with
   | .ident a s n =>
     match ← resolve s n with
-    | some (.sig id) => return { sig := id, path := [], ty := (← get).sigs[id]!.ty }
+    | some (.sig id) =>
+      let st ← get
+      -- the formal of a `ref` argument: the actual (13.5.2)
+      if let some r := st.refs.get? id then return r
+      return { sig := id, path := [], ty := st.sigs[id]!.ty }
     | some _ => simError s!"cannot assign to '{n}'"
     | none =>
       match ← (resolveHier fuel) e with
@@ -1541,6 +1703,13 @@ active `force` keeps its forced bits, and a variable with an active
 procedural `assign` keeps its value (10.6). -/
 def writeSig (fuel : Nat) (id : Nat) (v : Val) : SimM Unit := do
   let s ← get
+  if !s.refs.isEmpty then
+    if let some r := s.refs.get? id then
+      -- the formal of a `ref` argument: write the actual (13.5.2)
+      match fuel with
+      | 0 => outOfFuel
+      | fuel + 1 => (writeRef fuel) r v
+      return
   if !s.ns.forced.isEmpty || !s.ns.assigned.isEmpty then
     match s.ns.forced.get? id with
     | some (_, none) => return
@@ -1578,7 +1747,7 @@ def notify (fuel : Nat) (id : Nat) : SimM Unit := do
       let p := (← get).procs[pid]!
       if p.token != tok || p.status != .waiting then continue
       if p.waitEvs.isEmpty then
-        wake pid
+        wake pid true
       else
         let mut fired := false
         let mut evs := p.waitEvs
@@ -1591,7 +1760,7 @@ def notify (fuel : Nat) (id : Nat) : SimM Unit := do
               | none => pure true
             if ok then fired := true
           evs := evs.set! k (ev, nv)
-        if fired then wake pid
+        if fired then wake pid true
         else
           modify fun s => { s with procs := s.procs.modify pid fun p => { p with waitEvs := evs } }
           keep := w :: keep
@@ -1638,7 +1807,7 @@ def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
   match e with
   | .ident _ s n =>
     match ← resolve s n with
-    | some (.sig id) => return [id]
+    | some (.sig id) => return [← baseSig id]
     | _ => return []
   | .member _ b _ | .select _ b _ =>
     if isScopeTy b.ann.self then
@@ -1657,7 +1826,21 @@ def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
     return (← (exprSigs fuel) l) ++ (← (exprSigs fuel) r)
   | .cond _ c t f => return (← (exprSigs fuel) c) ++ (← (exprSigs fuel) t) ++ (← (exprSigs fuel) f)
   | .inside _ x s => return (← (exprSigs fuel) x) ++ (← flatMapM (exprSigs fuel) s)
-  | .concat _ es | .pattern _ es | .call _ _ _ es | .sysCall _ _ es | .newObj _ _ es =>
+  | .call _ s n es =>
+    let as ← flatMapM (exprSigs fuel) es
+    -- `always_comb` is also sensitive to the signals that the functions
+    -- it calls read, other than their own variables (9.2.2.2.1)
+    let some seen := (← get).combFuns | return as
+    if seen.contains n then return as
+    modify fun st => { st with combFuns := some (n :: seen) }
+    match ← resolveSubr s n with
+    | some (.subr f sc) =>
+      if f.isTask then return as
+      let rws ← withCtx sc [] (f.body.mapM (stmtReads fuel))
+      let ws := (rws.map (·.2)).flatten
+      return as ++ ((rws.map (·.1)).flatten.filter (!ws.contains ·))
+    | _ => return as
+  | .concat _ es | .pattern _ es | .sysCall _ _ es | .newObj _ _ es =>
     flatMapM (exprSigs fuel) es
   | .repl _ n es => return (← (exprSigs fuel) n) ++ (← flatMapM (exprSigs fuel) es)
   | .methodCall _ o _ es =>
@@ -1696,6 +1879,19 @@ def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics
     let arg? : Option (Expr Ann) := match args[i]? with
       | some (Expr.empty _) => none
       | a => a
+    -- `ref` and `const ref` (13.5.2): the formal is an alias of the actual
+    -- (a variable, a member of an unpacked structure, an element of an
+    -- unpacked array), whose selects are evaluated now
+    if p.dir == .ref then
+      if let some x := arg? then
+        let r? ← try some <$> (lref fuel) x catch _ => pure none
+        if let some r := r? then
+          if !r.void then
+            let id ← allocSig p.d.name ty false (← readRef r)
+            modify fun s => { s with refs := s.refs.insert id r }
+            frame := frame.insert p.d.name id
+            i := i + 1
+            continue
     let v ← match arg?, p.dir with
       | some _, .output => pure (defaultVal ty)
       | some x, _ => do pure (convert (← (eval fuel) x) x.ann.final ty)
@@ -1758,7 +1954,7 @@ def callFunction (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List
   let s ← get
   let saved := (s.stack, s.scope, s.locals, s.retVal, s.suspended)
   set { s with stack := [], scope := defScope, locals := [frame], retVal := none,
-               funDepth := s.funDepth + 1 }
+               suspended := false, funDepth := s.funDepth + 1 }
   try
     (declLocals fuel) f.decls
     let retTy := f.ann.self
@@ -1827,7 +2023,8 @@ def callTask (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (Ex
   (declLocals fuel) f.decls
   let fr := (← get).locals.headD {}
   modify fun s => { s with
-    stack := f.body.map K.stmt ++ [K.taskRet outs callerScope callerLocals fr] ++ s.stack }
+    -- `disable` of the task (9.6.2) ends it like a block of its name
+    stack := f.body.map K.stmt ++ [K.blockEnd f.name, K.taskRet outs callerScope callerLocals fr] ++ s.stack }
 termination_by (fuel, 5)
 
 /-- Built-in methods of strings, enums and arrays (6.16, 6.19.5, 7.5,
@@ -2087,6 +2284,7 @@ def fmtString (fuel : Nat) (cs : List Char) (args : List (Expr Ann)) (acc : Stri
     match rest with
     | [] => return (acc ++ "%", args)
     | c :: rest =>
+      let upper := c == 'E' || c == 'G'
       let c := c.toLower
       if c == '%' then return ← (fmtString fuel) rest args (acc ++ "%")
       if c == 'm' then return ← (fmtString fuel) rest args (acc ++ (← scopeName))
@@ -2107,6 +2305,8 @@ def fmtString (fuel : Nat) (cs : List Char) (args : List (Expr Ann)) (acc : Stri
           | some n => if n == 0 then s else padLeft s n
           | none => s
         let bvOf := v.toBV t.width
+        let (tu, _, pg) ← curTimeScale
+        let tf := (← get).timeFormat
         let txt := match c with
           | 'd' =>
             match v with
@@ -2127,19 +2327,18 @@ def fmtString (fuel : Nat) (cs : List Char) (args : List (Expr Ann)) (acc : Stri
             | .str s => pad s
             | _ => pad bvOf.toStr
           | 't' =>
-            let s := match v with
-              | .real r => toString (floatToInt r)
-              | _ => fmtDec bvOf false false
+            -- in the format of `$timeformat` (20.4.3)
+            let s := match fmtTime v t.signed tu pg tf with
+              | some s => s
+              | none => fmtDec bvOf false false
             match wspec with
             | some 0 => s
             | some n => padLeft s n
-            | none => padLeft s 20
+            | none => padLeft s tf.width
           | 'c' => String.singleton (Char.ofNat (bvOf.a % 256))
-          | 'f' => pad (match prec with
-            | some p => fmtFixed (v.toReal t.signed) p
-            | none => fmtReal (v.toReal t.signed))
-          | 'e' => pad (fmtExp (v.toReal t.signed))
-          | 'g' => pad (fmtRealG (v.toReal t.signed))
+          | 'f' => pad (fmtFixedP (v.toReal t.signed) (prec.getD 6))
+          | 'e' => pad ((fmtExpP (v.toReal t.signed) (prec.getD 6)).map fun ch => if upper then ch.toUpper else ch)
+          | 'g' => pad ((fmtGenP (v.toReal t.signed) (prec.getD 6)).map fun ch => if upper then ch.toUpper else ch)
           | 'p' => fmtDefault v t 'd'
           | _ => fmtDefault v t 'd'
         (fmtString fuel) rest args' (acc ++ txt)
@@ -2178,10 +2377,24 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
       | _ => true
     if ok then (assignTo fuel) d v dt
     return .bv (BV.ofNat 32 (if ok then 1 else 0))
-  | "$time" => return .bv (BV.ofNat 64 st.time)
-  | "$stime" => return .bv (BV.ofNat 32 st.time)
-  | "$realtime" => return .real (Float.ofNat st.time)
-  | "$random" | "$urandom" =>
+  | "$time" | "$stime" | "$realtime" =>
+    -- in the time unit of the caller (20.3)
+    let (u, _, pg) ← curTimeScale
+    if n == "$realtime" then return .real (Float.ofNat st.time / pow10F (u - pg))
+    return .bv (BV.ofNat (if n == "$time" then 64 else 32) (timeInUnit st.time u pg))
+  | "$random" =>
+    match args[0]? with
+    | some x =>
+      -- the seed argument is an inout variable (20.14.1)
+      let sd := (← (eval fuel) x).toBV 32
+      let (r, ns) := rtlRandom (if sd.b != 0 then 0 else sd.a)
+      try (assignTo fuel) x (.bv (BV.ofNat 32 ns)) (Ty.bv 32 true true) catch _ => pure ()
+      return .bv (BV.ofInt 32 r)
+    | none =>
+      let (r, ns) := rtlRandom st.rseed
+      modify fun s => { s with rseed := ns }
+      return .bv (BV.ofInt 32 r)
+  | "$urandom" =>
     if let some x := args[0]? then
       if let some sd := valInt? (← (eval fuel) x) x.ann.final.signed then
         if st.time == 0 && st.seed == 0 then modify fun s => { s with seed := sd.toNat }
@@ -2351,7 +2564,51 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
         let s ← (formatArgs fuel) rest 'd'
         emit (if n == "$fdisplay" then s ++ "\n" else s)
     | [] => pure ()
-  | "$timeformat" | "$printtimescale" | "$dumpfile" | "$dumpvars" | "$dumpon" | "$dumpoff"
+  | "$timeformat" =>
+    -- (20.4.3); without arguments, the defaults
+    let int (k : Nat) : SimM (Option Int) := do
+      match args[k]? with
+      | some x => pure (valInt? (← (eval fuel) x) x.ann.final.signed)
+      | none => pure none
+    let u ← int 0
+    let p ← int 1
+    let sfx ← match args[2]? with
+      | some x => do
+        match ← (eval fuel) x with
+        | .str s => pure (some s)
+        | .bv b => pure (some b.toStr)
+        | _ => pure none
+      | none => pure none
+    let w ← int 3
+    let d : TimeFormat := {}
+    modify fun s => { s with timeFormat :=
+      { unit := (u.map fun u => max (-15) (min 2 u)) <|> d.unit,
+        prec := (p.map Int.toNat).getD d.prec, suffix := sfx.getD d.suffix,
+        width := (w.map Int.toNat).getD d.width } }
+  | "$printtimescale" =>
+    -- (20.4.2): of the current design element, or the given one
+    let s ← get
+    let sid ← match args[0]? with
+      | none => pure (some s.scope)
+      | some x =>
+        match ← (resolveHier fuel) x with
+        | .ent (.scope sid) => pure (some sid)
+        | _ => pure none
+    let some sid := sid | simError "$printtimescale: the argument is not a design element"
+    -- the enclosing instance or package
+    let rec up (k : Nat) (sid : Nat) : Nat :=
+      match k with
+      | 0 => sid
+      | k + 1 =>
+        match s.scopes[sid]? with
+        | some sc => if sc.unit.isSome || sc.parent == some s.unitScope || sc.parent.isNone then sid
+          else up k (sc.parent.getD sid)
+        | none => sid
+    let sid := up s.scopes.size sid
+    let sc := s.scopes[sid]!
+    let (u, p) := if sid == s.rootScope then (s.prec, s.prec) else (sc.tu, sc.tp)
+    emit s!"Time scale of ({sc.name}) is {fmtTimeUnit u} / {fmtTimeUnit p}\n"
+  | "$dumpfile" | "$dumpvars" | "$dumpon" | "$dumpoff"
   | "$dumpall" | "$fclose" | "$assertoff" | "$asserton" | "$assertkill" => pure ()
   | _ => unsupported s!"system task '{n}'"
 termination_by (fuel, 2)
@@ -2387,10 +2644,55 @@ def execExprStmt (fuel : Nat) (e : Expr Ann) : SimM Unit := do
 -- The statement machine
 termination_by (fuel, 7)
 
+/-- The action of a deferred assertion (16.4): the arguments of a
+subroutine call that are passed by value are evaluated now, into new
+variables (`frame`) that replace them; `ref` arguments are read when the
+call is executed. -/
+def captureArgs (fuel : Nat) (s : Stmt Ann) : SimM (Stmt Ann × Std.HashMap String Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  let capture (byVal : List Bool) (args : List (Expr Ann)) :
+      SimM (List (Expr Ann) × Std.HashMap String Nat) := do
+    let mut frame : Std.HashMap String Nat := {}
+    let mut out := #[]
+    for (x, k) in args.zipIdx do
+      if !(byVal[k]?.getD true) || x matches .lit .. || x matches .empty _ then
+        out := out.push x
+        continue
+      let t := x.ann.final
+      let n := s!"$arg{k}"
+      let id ← allocSig n t false (← (eval fuel) x)
+      frame := frame.insert n id
+      out := out.push (.ident (Ann.same t) none n)
+    return (out.toList, frame)
+  match s with
+  | .expr (.sysCall a n args) vc =>
+    let (args, frame) ← capture [] args
+    return (.expr (.sysCall a n args) vc, frame)
+  | .expr (.call a sc n args) vc =>
+    let byVal := match ← resolveSubr sc n with
+      | some (.subr f _) => f.ports.map (·.dir != .ref)
+      | _ => []
+    let (args, frame) ← capture byVal args
+    return (.expr (.call a sc n args) vc, frame)
+  | s => return (s, {})
+termination_by (fuel, 0)
+
+/-- The value of a delay in steps of the global time precision (3.14.1,
+3.14.3): scaled by the time unit of the current scope; a real delay is
+rounded to the precision of the scope; negative and unknown delays are
+0. -/
 def delayValue (fuel : Nat) (e : Expr Ann) : SimM Nat := do
-  match ← (eval fuel) e with
-  | .real r => return (floatToInt r).toNat
-  | v => return ((valInt? v e.ann.final.signed).getD 0).toNat
+  let v ← (eval fuel) e
+  let s ← get
+  let sc := s.scopes[s.scope]!
+  match v with
+  | .real r =>
+    let n := floatToInt (r * sc.uPrec)
+    return if n ≤ 0 then 0 else n.toNat * sc.pSteps
+  | v =>
+    match valInt? v e.ann.final.signed with
+    | some i => return if i ≤ 0 then 0 else i.toNat * sc.uSteps
+    | none => return 0
 termination_by (fuel, 1)
 
 /-- Suspend at an event control (9.4.2). -/
@@ -2751,8 +3053,24 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     let r ← (lref fuel) e
     let v ← readRef r
     (writeRef fuel) r (.bv ((v.toBV 32).add (BV.ofNat 32 1)))
-  | .assertion p k _ c pa fa =>
+  | .assertion p k d c pa fa =>
     let ok := isTrue (← (eval fuel) c)
+    let isCover := k == .cover || k == .coverSeq
+    if d.isDeferred then
+      -- a deferred assertion (16.4.1): the report goes to the deferred
+      -- assertion report queue of the process
+      let act := if ok then pa else if isCover then none else fa
+      if act.isSome || (!ok && !isCover) then
+        let (act, frame) ← match act with
+          | some x => do
+            let (x, fr) ← (captureArgs fuel) x
+            pure (some x, fr)
+          | none => pure (none, {})
+        let s ← get
+        let r : DReport := { pid := s.cur, final := d == .final, pos := p, fail := !ok,
+                             action := act, scope := s.scope, locals := s.locals, frame }
+        set { s with deferred := s.deferred.push r }
+      return
     match k with
     | .cover | .coverSeq => if ok then if let some x := pa then pushK [.stmt x]
     | _ =>
@@ -2979,14 +3297,40 @@ def evalRhs (fuel : Nat) (ca : CAssign) : SimM (Val × Ty × Option (Array Nat))
   | _ => return (.null, .void, none)
 termination_by (fuel, 4)
 
+/-- Update the target of a continuous assignment with the value `v` of
+its right-hand side (of type `vty`, with the strength codes `cs`). -/
+def assignNow (fuel : Nat) (ca : CAssign) (v : Val) (vty : Ty) (cs : Option (Array Nat)) :
+    SimM Unit := do
+  let bit1 : Ty := Ty.logic true false []
+  match ca.lhs with
+  | .expr e sid => withCtx sid [] ((assignTo fuel) e v vty)
+  | .sig id ty => (writeSig fuel) id (convert v vty ty)
+  | .bitOf e bit sid => withCtx sid [] do
+    let r ← (lref fuel) e
+    (writeRef fuel) (addBits r bit 1 bit1) (convert v vty bit1)
+  | .drv parts sid =>
+    for (p, x, dv) in drvValues ca parts v vty cs do
+      match p.slot, p.e with
+      | some did, _ => (driveSlot fuel) did dv
+      | none, some e => withCtx sid [] do
+        match p.bit with
+        | some b =>
+          let r ← (lref fuel) e
+          (writeRef fuel) (addBits r b 1 bit1) (.bv x)
+        | none => (assignTo fuel) e (.bv x) (Ty.bv p.w false true)
+      | none, none => pure ()
+  | _ => pure ()
+termination_by (fuel, 5)
+
 /-- Evaluate a continuous assignment (10.3), port connection, gate,
 switch or UDP instance, and update its target. -/
 def runAssign (fuel : Nat) (aid : Nat) : SimM Unit := do
+  let fuel + 1 := fuel | outOfFuel
   modify fun s => { s with assigns := s.assigns.modify aid fun c => { c with pending := false } }
   let ca := (← get).assigns[aid]!
   if ca.dead then return
   -- the common case: an expression or signal, without delay or strength
-  if ca.delay.isEmpty && ca.strength.isDefault then
+  if ca.delay.isEmpty && ca.netDelay.isEmpty && ca.strength.isDefault then
     match ca.lhs, ca.rhs with
     | .expr e sid, .expr r rsid =>
       let v ← withCtx rsid [] ((eval fuel) r)
@@ -3027,53 +3371,54 @@ def runAssign (fuel : Nat) (aid : Nat) : SimM Unit := do
     return
   let ctxSid := (ca.lhs.scope? <|> ca.rhs.scope?).getD 0
   let bit1 : Ty := Ty.logic true false []
+  let key := (v, cs)
   -- the initial value of a sequential UDP is not delayed (29.7)
-  match (if fresh then [] else ca.delay) with
-  | [] =>
-    match ca.lhs with
-    | .expr e sid => withCtx sid [] ((assignTo fuel) e v vty)
-    | .sig id ty => (writeSig fuel) id (convert v vty ty)
-    | .bitOf e bit sid => withCtx sid [] do
-      let r ← (lref fuel) e
-      (writeRef fuel) (addBits r bit 1 bit1) (convert v vty bit1)
-    | .drv parts sid =>
-      for (p, x, dv) in drvValues ca parts v vty cs do
-        match p.slot, p.e with
-        | some did, _ => (driveSlot fuel) did dv
-        | none, some e => withCtx sid [] do
-          match p.bit with
-          | some b =>
-            let r ← (lref fuel) e
-            (writeRef fuel) (addBits r b 1 bit1) (.bv x)
-          | none => (assignTo fuel) e (.bv x) (Ty.bv p.w false true)
-        | none, none => pure ()
-    | _ => pure ()
-  | ds =>
-    let dv := pickDelay (← withCtx ctxSid [] (ds.mapM (delayValue fuel))) v
-    let t := (← get).time + dv
-    let sched (ev : Ev) : SimM Unit := if dv == 0 then pushInactive ev else schedAt t ev
-    match ca.lhs with
-    | .expr e sid =>
-      let evs ← withCtx sid [] ((nbaEvents fuel) e v vty)
-      for ev in evs do sched ev
-    | .sig id ty => sched (.updateSig id (convert v vty ty))
-    | .bitOf e bit sid =>
-      let r ← withCtx sid [] ((lref fuel) e)
-      sched (.update (addBits r bit 1 bit1) (convert v vty bit1))
-    | .drv parts sid =>
-      for (p, x, d) in drvValues ca parts v vty cs do
-        match p.slot, p.e with
-        | some did, _ => sched (.drive did d)
-        | none, some e =>
-          match p.bit with
-          | some b =>
-            let r ← withCtx sid [] ((lref fuel) e)
-            sched (.update (addBits r b 1 bit1) (.bv x))
-          | none =>
-            let evs ← withCtx sid [] ((nbaEvents fuel) e (.bv x) (Ty.bv p.w false true))
-            for ev in evs do sched ev
-        | none, none => pure ()
-    | _ => pure ()
+  if fresh || (ca.delay.isEmpty && ca.netDelay.isEmpty) then
+    if fresh then
+      modify fun s => { s with assigns := s.assigns.modify aid fun c =>
+        { c with gen := c.gen + 1, sched := none, out := some key } }
+    (assignNow fuel) ca v vty cs
+    return
+  -- inertial delay (10.3.3, 28.16): a propagation of the value that is
+  -- already scheduled stays; another one is descheduled, and none is
+  -- scheduled for the value last propagated
+  if ca.sched == some key then return
+  if ca.out == some key then
+    modify fun s => { s with assigns := s.assigns.modify aid fun c =>
+      { c with gen := c.gen + 1, sched := none } }
+    return
+  let scalar := vty.width == 1
+  let dv := pickDelay (← withCtx ctxSid [] (ca.delay.mapM (delayValue fuel))) v scalar
+  -- a net delay is added to the delay of each driver of the net (10.3.3)
+  let nd ← if ca.netDelay.isEmpty then pure [] else
+    withCtx ca.netDelayScope [] (ca.netDelay.mapM (delayValue fuel))
+  let dv := dv + pickDelay nd v scalar
+  let mut evs : Array Ev := #[]
+  match ca.lhs with
+  | .expr e sid =>
+    evs := evs ++ (← withCtx sid [] ((nbaEvents fuel) e v vty))
+  | .sig id ty => evs := evs.push (.updateSig id (convert v vty ty))
+  | .bitOf e bit sid =>
+    let r ← withCtx sid [] ((lref fuel) e)
+    evs := evs.push (.update (addBits r bit 1 bit1) (convert v vty bit1))
+  | .drv parts sid =>
+    for (p, x, d) in drvValues ca parts v vty cs do
+      match p.slot, p.e with
+      | some did, _ => evs := evs.push (.drive did d)
+      | none, some e =>
+        match p.bit with
+        | some b =>
+          let r ← withCtx sid [] ((lref fuel) e)
+          evs := evs.push (.update (addBits r b 1 bit1) (.bv x))
+        | none =>
+          evs := evs ++ (← withCtx sid [] ((nbaEvents fuel) e (.bv x) (Ty.bv p.w false true)))
+      | none, none => pure ()
+  | _ => pure ()
+  let gen := ca.gen + 1
+  modify fun s => { s with assigns := s.assigns.modify aid fun c =>
+    { c with gen, sched := some key } }
+  let ev := Ev.delayed aid gen evs
+  if dv == 0 then pushInactive ev else schedAt ((← get).time + dv) ev
 
 -- Procedural continuous assignments (10.6)
 termination_by (fuel, 5)
@@ -3257,6 +3602,7 @@ set_option maxHeartbeats 200000
 @[inline] def driveSlot := Fuel.driveSlot topFuel
 @[inline] def evalRhs := Fuel.evalRhs topFuel
 @[inline] def runAssign := Fuel.runAssign topFuel
+@[inline] def assignNow := Fuel.assignNow topFuel
 @[inline] def pcaTargets := Fuel.pcaTargets topFuel
 @[inline] def applyPCA := Fuel.applyPCA topFuel
 @[inline] def reestablish := Fuel.reestablish topFuel

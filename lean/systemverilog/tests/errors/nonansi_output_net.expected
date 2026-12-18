@@ -1,0 +1,1 @@
+tests/errors/nonansi_output_net.sv:4:11: type error in module 'm', initial: procedural assignment to net 'q' (10.4)

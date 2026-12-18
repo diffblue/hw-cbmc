@@ -96,10 +96,10 @@ introduced them, with an error such as
 | 22.5.3 | `` `undefineall `` | yes (also removes command-line macros, but not the predefined ones) |
 | 40.3.1 | predefined macros | the coverage constants `` `SV_COV_START `` ... `` `SV_COV_PARTIAL `` |
 | 22.6 | `` `ifdef ``, `` `ifndef ``, `` `elsif ``, `` `else ``, `` `endif `` | yes, nested, with the 1800-2023 macro expressions `( ... )` using `!`, `&&`, `\|\|`, `->`, `<->` (`->`/`<->` have the lowest precedence and are right-associative) |
-| 22.7, 22.8, 22.10 | `` `timescale ``, `` `default_nettype ``, `` `celldefine ``, `` `endcelldefine `` | passed through on a line of their own, with macros in their arguments expanded; the `` `timescale `` arguments are checked (1, 10 or 100 and a unit; the precision no longer than the unit, 22.7) |
+| 22.7, 22.8, 22.10 | `` `timescale ``, `` `default_nettype ``, `` `celldefine ``, `` `endcelldefine `` | passed through on a line of their own, with macros in their arguments expanded; the `` `timescale `` arguments are checked (1, 10 or 100 and a unit; the precision no longer than the unit, 22.7); the `` `default_nettype `` value is a net type other than `supply0`/`supply1`, or `none` (22.8) |
 | 22.9 | `` `unconnected_drive ``, `` `nounconnected_drive `` | consumed (dropped); `` `unconnected_drive `` takes `pull0` or `pull1` |
 | 22.11 | `` `pragma `` | consumed (dropped) up to the end of the line; a pragma name is required |
-| 22.12 | `` `line `` | the level is 0, 1 or 2; user-written ones update the current file and line; the output gets its own `` `line `` directives |
+| 22.12 | `` `line `` | the line number is positive, the level is 0, 1 or 2; user-written ones update the current file and line; the output gets its own `` `line `` directives |
 | 22.13 | `` `__FILE__ ``, `` `__LINE__ `` | yes; within a macro they give the position of the outermost macro usage |
 | 22.14 | `` `begin_keywords ``, `` `end_keywords `` | change the standard up to the matching `` `end_keywords `` and are passed on to the lexer, which changes the keyword set |
 

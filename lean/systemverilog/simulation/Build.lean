@@ -43,6 +43,9 @@ structure BuildSt where
   /-- the user-defined primitives (29), and their compiled tables -/
   udpDecls : Std.HashMap String Udp := {}
   udpTblIdx : Std.HashMap String Nat := {}
+  /-- the nets declared with a net delay (6.6, 10.3.3): the delays and
+  the scope of the declaration -/
+  netDelays : Std.HashMap Nat (List (Expr Ann) × Nat) := {}
   deriving Inhabited
 
 abbrev BM := StateT BuildSt SimM
@@ -51,8 +54,21 @@ def newScope (name : String) (parent : Option Nat) (instParent : Option Nat := n
     (unit : Option String := none) : SimM Nat := do
   let s ← get
   let id := s.scopes.size
-  set { s with scopes := s.scopes.push { name, parent, instParent, unit } }
+  -- the time unit and precision of the enclosing scope (3.14.2.3)
+  let sc : ScopeR := { name, parent, instParent, unit }
+  let sc := match parent.bind (s.scopes[·]?) with
+    | some p => { sc with tu := p.tu, tp := p.tp, uSteps := p.uSteps, pSteps := p.pSteps,
+                          uPrec := p.uPrec }
+    | none => sc
+  set { s with scopes := s.scopes.push sc }
   return id
+
+/-- Set the time unit and precision of a scope. -/
+def setTimeScale (sid : Nat) (up : Int × Int) : SimM Unit := modify fun s =>
+  let (u, p) := up
+  { s with scopes := s.scopes.modify sid fun sc =>
+    { sc with tu := u, tp := p, uSteps := 10 ^ (u - s.prec).toNat,
+              pSteps := 10 ^ (p - s.prec).toNat, uPrec := pow10F (u - p) } }
 
 def declareIn (sid : Nat) (n : String) (e : Ent) : SimM Unit := modify fun s =>
   { s with scopes := s.scopes.modify sid fun sc => { sc with names := sc.names.insert n e } }
@@ -118,9 +134,7 @@ def netKindOf (sid : Nat) (nt : NetType) (st : Strength) (delay : List (Expr Ann
   | .supply1 => return some .supply1
   | .trireg =>
     let decay ← match delay[2]? with
-      | some e => do
-        let v ← withCtx sid [] (eval e)
-        pure (some ((valInt? v e.ann.final.signed).getD 0).toNat)
+      | some e => do pure (some (← withCtx sid [] (delayValue e)))
       | none => pure none
     return some (.trireg (chargeLvl st.charge) decay)
   | _ => return none
@@ -178,6 +192,11 @@ def declDecl (sid : Nat) (d : Decl Ann) : BM Unit := do
           declareIn sid x.name (.sig id)
           pure id
       if let some k := kind? then modify fun b => { b with netKinds := b.netKinds.push (id, k) }
+      -- a net delay (10.3.3); the third delay of a `trireg` is its charge
+      -- decay time (28.16.2)
+      if x.init.isNone && !delay.isEmpty then
+        let ds := if nt matches .trireg then delay.take 2 else delay
+        modify fun b => { b with netDelays := b.netDelays.insert id (ds, sid) }
       if let some init := x.init then
         -- a net declaration assignment is a continuous assignment (10.3.1)
         -- with the drive strength of the declaration (10.3.4)
@@ -326,15 +345,27 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
   for it in is do
     match it with
     | .decl d => declDecl sid d
-    | .portDecl _ nt _ _ ds =>
+    | .portDecl dir nt isVar dt ds =>
       let kind? ← match nt with
         | some nt => netKindOf sid nt {} []
         | none => pure none
+      -- without a net type, a port is a net if it has no data type or is
+      -- an input or inout port (23.2.2.3)
+      let isNet := nt.isSome || (!isVar && dir != .ref &&
+        (dt matches .implicit .. || dir == .input || dir == .inout))
       for x in ds do
         unless ← hasName sid x.name do
           let ty := x.ann.self
-          let id ← allocSig x.name ty nt.isSome (defaultVal ty nt.isSome)
+          -- a variable declaration of the port in the body (23.2.2.1)
+          let isNet := isNet && !is.any fun
+            | .decl (.var _ _ _ vs) => vs.any (·.name == x.name)
+            | _ => false
+          let id ← allocSig x.name ty isNet (defaultVal ty isNet)
           declareIn sid x.name (.sig id)
+        -- `output reg b = 1;` initializes the variable (23.2.2.1)
+        if let some init := x.init then
+          if let some (.sig id) := ((← getThe State).scopes[sid]!).names.get? x.name then
+            modify fun b => { b with inits := b.inits.push (id, init, sid) }
         if let some k := kind? then
           if let some (.sig id) := ((← getThe State).scopes[sid]!).names.get? x.name then
             modify fun b => { b with netKinds := b.netKinds.push (id, k) }
@@ -380,11 +411,17 @@ def buildDeferred (fuel : Nat) (d : Deferred) : BM Unit := do
     let s ← (staticStmt fuel) sid auto s
     match k with
     | .always_comb | .always_latch =>
+      -- also the signals read by called functions (9.2.2.2.1)
+      modifyThe State fun st => { st with combFuns := some [] }
       let sens ← withCtx sid [] (combSens s)
+      modifyThe State fun st => { st with combFuns := none }
       discard (newProc [.stmt s, .combK sens s] sid)
     | _ => discard (newProc [.foreverK s] sid)
   | .assertion _ s =>
+    -- like `always_comb` (16.4.3)
+    modifyThe State fun st => { st with combFuns := some [] }
     let sens ← withCtx sid [] (combSens s)
+    modifyThe State fun st => { st with combFuns := none }
     discard (newProc [.stmt s, .combK sens s] sid)
   | .concurrent c => (registerAssert fuel) sid c
   | .gate _ k st delay is =>
@@ -518,6 +555,7 @@ def registerAssert (fuel : Nat) (sid : Nat) (c : ConcAssert Ann) : BM Unit := do
 def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParent : Option Nat) : BM Nat := do
   let fuel + 1 := fuel | outOfFuel
   let sid ← newScope node.path (some (← getThe State).unitScope) instParent (some node.unit)
+  setTimeScale sid (timeScaleOf node.module.items node.module.timescale (← getThe State).cuTime)
   -- the parameter port list (23.2.3)
   for d in node.module.params do declDecl sid d
   -- ports (23.3.3)
@@ -568,7 +606,12 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
           else none
         | none => none
       match aliasId with
-      | some id => declareIn sid ps.name (.sig id)
+      | some id =>
+        declareIn sid ps.name (.sig id)
+        -- a variable output port collapsed with a net of the parent keeps
+        -- the initial value of a variable (6.8): the net is driven by it
+        if ps.isVar && ps.dir == .output && sigs[id]!.isNet then
+          modifyThe State fun s => { s with vals := s.vals.set! id (defaultVal ps.ty) }
       | none =>
         let isNet := ps.dir != .output
         let id ← allocSig ps.name ps.ty isNet (defaultVal ps.ty isNet)
@@ -587,6 +630,12 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
       declareIn sid ps.name (.sig id)
   -- the net types of ANSI ports (6.6)
   for p in node.module.ports do
+    -- `output reg o = 1` initializes the variable (23.2.2.2); for an
+    -- input port it is a default value (23.2.2.4)
+    let out := node.ports.any fun ps => ps.name == p.d.name && ps.dir == .output
+    if let (some init, true) := (p.d.init, out) then
+      if let some (.sig id) := ((← getThe State).scopes[sid]!).names.get? p.d.name then
+        modify fun b => { b with inits := b.inits.push (id, init, sid) }
     if let some nt := p.nt then
       if let some k ← netKindOf sid nt {} [] then
         if let some (.sig id) := ((← getThe State).scopes[sid]!).names.get? p.d.name then

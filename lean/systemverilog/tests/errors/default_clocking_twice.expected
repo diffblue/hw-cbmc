@@ -1,0 +1,1 @@
+tests/errors/default_clocking_twice.sv:8:30: type error in module 'm': a second default clocking in the same unit (14.12)

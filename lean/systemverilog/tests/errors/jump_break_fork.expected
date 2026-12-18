@@ -1,0 +1,1 @@
+tests/errors/jump_break_fork.sv:2:1: type error in module 'm', initial: a break statement in a fork, outside of a loop of the fork (12.8): it cannot control a loop outside of the fork

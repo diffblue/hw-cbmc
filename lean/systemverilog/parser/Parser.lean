@@ -39,6 +39,11 @@ def curPos : P Pos := do
   let s ← get
   return (s.toks[s.pos]?.map (·.pos)).getD default
 
+/-- The `` `timescale `` in effect at the current token (22.7). -/
+def curTimescale : P (Option (Int × Int)) := do
+  let s ← get
+  return s.toks[s.pos]?.bind (·.timescale)
+
 def fail (msg : String) : P α := do
   let s ← get
   let t := s.toks[s.pos]?.getD default
@@ -1636,6 +1641,19 @@ def typedefDecl : P (Decl Pos) := do
     expectOp ";"
     addTypeName n
     return .forwardType n p
+  -- an interface-based typedef `typedef port.type_identifier name ;`
+  -- (6.18); the scope of the named type is `port.`
+  if let .ident ip ← peek then
+    if (← peekN 1) == .op "." then
+      if let .ident tn ← peekN 2 then
+        if let .ident _ ← peekN 3 then
+          advance; advance; advance
+          let p ← curPos
+          let n ← ident
+          let ud ← top% unpackedDims
+          expectOp ";"
+          addTypeName n
+          return .typedef (.named (some (ip ++ ".")) tn [] []) n ud p
   let dt ← top% dataType
   let p ← curPos
   let n ← ident
@@ -2413,13 +2431,13 @@ decreasing_by all_goals (simp_wf; omega)
 keyword. -/
 def immediateAssertion (rem lvl : Nat) (p : Pos) (k : AssertKind) : P (Stmt Pos) := do
   let deferred ← do
-    if ← acceptKw "final" then pure true
+    if ← acceptKw "final" then pure Deferral.final
     else if (← peek) == .op "#" then
       advance
       match ← peek with
-      | .int l => if l.digits == "0" then advance; pure true else fail "expected #0"
+      | .int l => if l.digits == "0" then advance; pure .observed else fail "expected #0"
       | _ => fail "expected #0"
-    else pure false
+    else pure .immediate
   expectOp "("
   let c ← rc% expr
   expectOp ")"
@@ -2564,7 +2582,9 @@ def caseStmt (rem lvl : Nat) (q : Option Qualifier) : P (Stmt Pos) := do
     -- pattern-matching case statement (12.6.1)
     let mut items := []
     while !(← isKw "endcase") do
-      if ← acceptKw "default" then
+      if ← isKw "default" then
+        if items.any (· matches .mk [] _) then fail "multiple default items in a case statement (12.5)"
+        advance
         let _ ← acceptOp ":"
         items := items ++ [CaseItem.mk [] (← rc% stmt)]
       else
@@ -2577,9 +2597,13 @@ def caseStmt (rem lvl : Nat) (q : Option Qualifier) : P (Stmt Pos) := do
     expectKw "endcase"
     return .caseStmt q k false e items
   let ins ← acceptKw "inside"
+  -- `inside` only after `case` (12.5.4, A.6.7)
+  if ins && k != CaseKind.case then fail "'inside' is only allowed with 'case', not with 'casez' or 'casex' (12.5.4)"
   let mut items := []
   while !(← isKw "endcase") do
-    if ← acceptKw "default" then
+    if ← isKw "default" then
+      if items.any (· matches .mk [] _) then fail "multiple default items in a case statement (12.5)"
+      advance
       let _ ← acceptOp ":"
       items := items ++ [CaseItem.mk [] (← rc% stmt)]
     else
@@ -3588,7 +3612,9 @@ def assertionItem (label : Option String) : P (Item Pos) := do
   if k == .cover && (← acceptKw "sequence") then
     return .concurrent (← top% concurrentBody p .coverSeq label)
   match ← top% immediateAssertion p k with
-  | s@(.assertion _ _ true _ _ _) => return .assertion label s
+  | s@(.assertion _ _ d _ _ _) =>
+    if d.isDeferred then return .assertion label s
+    fail "an immediate assertion as a module item must be deferred (final or #0)"
   | _ => fail "an immediate assertion as a module item must be deferred (final or #0)"
 
 def itemsUntil (rem lvl : Nat) (stop : Tok → Bool) : P (List (Item Pos)) := do
@@ -3729,6 +3755,10 @@ def ansiPort : P (Port Pos) := do
 /-- `module_declaration`, `interface_declaration`, `program_declaration`. -/
 def moduleDecl : P (Module Pos) := do
   let p ← curPos
+  -- the `default_nettype in effect (22.8); it does not change inside
+  -- the design element
+  let implicitNet := netTypeOf (.kw (((← get).toks[(← get).pos]?.map (·.nettype)).getD "wire"))
+  let timescale ← curTimescale
   let (kind, endKw) ← match ← peek with
     | .kw "interface" => pure (UnitKind.interface, "endinterface")
     | .kw "program" => pure (UnitKind.program, "endprogram")
@@ -3764,7 +3794,8 @@ def moduleDecl : P (Module Pos) := do
   if let .error e := checkTimeunits items then throw e
   expectKw endKw
   optEndLabel
-  return { pos := p, kind, name, imports, params, ansi, ports, items, lifetime }
+  return { pos := p, kind, name, imports, params, ansi, ports, items, lifetime, implicitNet,
+           timescale }
 
 /-- The kind of a module item that is not a `package_item` (A.1.11), and
 so is allowed neither in a package nor in the compilation unit (A.1.2):
@@ -3817,6 +3848,7 @@ decreasing_by all_goals (simp_wf; omega)
 
 def packageDecl : P (Package Pos) := do
   let p ← curPos
+  let timescale ← curTimescale
   expectKw "package"
   let lifetime ← if ← acceptKw "static" then pure (some Lifetime.static) else
     if ← acceptKw "automatic" then pure (some Lifetime.automatic) else pure none
@@ -3826,17 +3858,20 @@ def packageDecl : P (Package Pos) := do
   if let .error e := checkTimeunits items then throw e
   expectKw "endpackage"
   optEndLabel
-  return { pos := p, name, items, lifetime }
+  return { pos := p, name, items, lifetime, timescale }
 
-/-- Run the parser `m` of a design element (3.2): `` `resetall `` is not
-allowed between its first and its last token (22.3). -/
+/-- Run the parser `m` of a design element (3.2): `` `resetall ``,
+`` `default_nettype ``, `` `begin_keywords `` and `` `end_keywords `` are
+not allowed between its first and its last token (22.3, 22.8, 22.14). -/
 def designElement (m : P α) : P α := do
   let i ← (·.pos) <$> get
   let r ← m
   let s ← get
   for k in [i + 1:s.pos] do
-    if let some p := s.toks[k]?.bind (·.resetall) then
-      failAt p "`resetall inside a design element (22.3)"
+    if let some (d, p) := s.toks[k]?.bind (·.directive) then
+      let clause := match d with
+        | "resetall" => "22.3" | "default_nettype" => "22.8" | _ => "22.14"
+      failAt p s!"`{d} inside a design element ({clause})"
   return r
 
 def descriptions (rem lvl : Nat) : P (SourceText Pos) := do

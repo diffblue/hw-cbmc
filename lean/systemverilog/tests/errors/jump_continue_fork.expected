@@ -1,0 +1,1 @@
+tests/errors/jump_continue_fork.sv:3:8: type error in module 'm', task 't': a continue statement in a fork, outside of a loop of the fork (12.8): it cannot control a loop outside of the fork

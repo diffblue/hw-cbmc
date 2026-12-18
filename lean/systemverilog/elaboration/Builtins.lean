@@ -101,7 +101,9 @@ def isSysTask (n : String) : Bool :=
    "$async$and$array", "$async$nand$array", "$async$or$array", "$async$nor$array",
    "$sync$and$array", "$sync$nand$array", "$sync$or$array", "$sync$nor$array",
    "$async$and$plane", "$async$nand$plane", "$async$or$plane", "$async$nor$plane",
-   "$sync$and$plane", "$sync$nand$plane", "$sync$or$plane", "$sync$nor$plane"].contains n
+   "$sync$and$plane", "$sync$nand$plane", "$sync$or$plane", "$sync$nor$plane",
+   -- SDF back-annotation (32.3)
+   "$sdf_annotate"].contains n
 
 /-- Built-in methods (6.16, 6.19.5, 7.5.1, 7.9, 7.10.2, 7.12.3): result
 type and formal argument types, given the object type. -/

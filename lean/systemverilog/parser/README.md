@@ -91,7 +91,8 @@ Coverage:
   types, integral vector types with signing and ranges, type names with
   ranges, virtual interfaces), or `$typeof(e)`;
 - declarations: nets, variables, parameters and type parameters, typedefs
-  (including forward typedefs), enums, packed/unpacked structs and unions,
+  (including forward typedefs and interface-based typedefs `typedef p.T
+  name;`, 6.18, whose type is printed `(named p.T (params))`), enums, packed/unpacked structs and unions,
   packed/unpacked/dynamic/associative arrays and queues, `virtual`
   interface handles, class types with parameters `C#(...)`;
 - classes (Clause 8): `extends` with constructor arguments, parameters,
@@ -214,9 +215,12 @@ introduced by later standards are identifiers in earlier ones, so, e.g.,
 `parseArgument` parses a constant expression or simple type from text (for
 `-P` parameter overrides).
 
-A `` `resetall `` between the first and the last token of a module,
-interface, program or package is an error (22.3); checkers and
-configurations are not supported.
+A `` `resetall ``, `` `default_nettype ``, `` `begin_keywords `` or
+`` `end_keywords `` between the first and the last token of a module,
+interface, program, package or primitive is an error (22.3, 22.8, 22.14);
+checkers and configurations are not supported.  A module, interface or
+program records the `` `default_nettype `` in effect at its first token
+(`Module.implicitNet`, 22.8).
 
 Errors: `file:line:col: syntax error: message`.
 

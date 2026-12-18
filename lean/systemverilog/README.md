@@ -7,7 +7,7 @@ with type annotations. Parts of the typing rules are proven correct, and
 
 ```
 lake build
-.lake/build/bin/svtype [options] [-E] [--parse-only] [--show-parse] [--stats] FILE...
+.lake/build/bin/svtype [options] [-E] [--parse-only] [--show-parse] [--stats] [--show-types] FILE...
 .lake/build/bin/svsim  [options] [--top NAME] [--max-time T] FILE...
 ```
 
@@ -66,7 +66,9 @@ Exit codes:
 
 `-E` prints the preprocessed text.  `--show-parse` prints the parse tree
 before elaboration in a canonical S-expression form (see
-`parser/README.md`).
+`parser/README.md`).  `--show-types` prints, instead of the annotated
+tree, the types of the expressions and the values of the parameters with
+their source positions, one line each (see `elaboration/README.md`).
 
 Every error carries the position in the original file, also through
 `` `include `` and macros:

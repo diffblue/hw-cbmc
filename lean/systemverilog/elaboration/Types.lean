@@ -417,6 +417,15 @@ def condTy (t e : Ty) : Option Ty :=
     | .intf i m, .null | .null, .intf i m => some (.intf i m)
     | _, _ => none
 
+/-- The conditional operator with a condition of type `c` (11.4.11): a
+condition with x or z bits combines the branches bit by bit, with x where
+they differ, so a 4-state condition makes a 2-state integral result
+4-state (of the same width and signedness; an enum result keeps its
+type). -/
+def condTyC (c t e : Ty) : Option Ty :=
+  (condTy t e).map fun a =>
+    if c.fs && a.isIntegral && !a.fs && !a.isEnumTy then .bv a.width a.signed true else a
+
 /-- Concatenation (11.4.12): width is the sum of the operand widths,
 unsigned; a concatenation with a `string` operand is a string (11.4.12.2). -/
 def concatTy (ts : List Ty) : Option Ty :=

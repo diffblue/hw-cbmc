@@ -282,6 +282,22 @@ structure DefparamState where
   cache  : Std.HashMap String (Array DefparamRec × Array DefparamPath) := {}
   deriving Inhabited
 
+/-- The context of a statement for the restrictions of the procedures
+(9.2.2.2.2, 9.2.2.4, 9.2.3) and of the jump statements (12.8). -/
+structure StmtCtx where
+  /-- the enclosing `always_comb`, `always_latch`, `always_ff` or `final`
+  procedure, `""` elsewhere -/
+  proc : String := ""
+  /-- in the body of a loop, not across a `fork` (12.8): `break` and
+  `continue` are allowed -/
+  inLoop : Bool := false
+  /-- in a code block of a `randsequence`, where `break` ends the
+  `randsequence` (18.17.6) -/
+  inRandseq : Bool := false
+  /-- in the body of a task or function, where `return` is allowed (12.8) -/
+  inSubr : Bool := false
+  deriving Inhabited
+
 /-- The fields of the elaboration environment `Env` (see there), in the
 same order, apart from the specializer of interfaces (`Env.intfSpec`),
 whose type mentions them.  `Env` repeats them instead of extending
@@ -292,6 +308,8 @@ structure EnvCore where
   scopes   : List Scope := [{}]
   unresolvedNets : Std.HashSet (Nat × String) := {}
   inConn : Bool := false
+  implicitNet : Option NetType := some .wire
+  implicitNets : List (String × Ty) := []
   scopeIds : List Nat := [0]
   uid      : Nat := 1
   drivers  : Array Driver := #[]
@@ -322,6 +340,7 @@ structure EnvCore where
   retTy    : Option Ty := none
   inFunc : Bool := false
   inFork : Bool := false
+  stmtCtx : StmtCtx := {}
   ctorConsts : List String := []
   redeclarable : Std.HashSet String := {}
   defaultClock : Option (Timing Ann) := none
@@ -346,6 +365,9 @@ structure EnvCore where
   constMemo : Std.HashMap String Sim.Val := {}
   paramErrors : Std.HashMap (Nat × String) String := {}
   dp : DefparamState := {}
+  typeLog : Option (Array String) := none
+  timeScale : Int × Int := (0, 0)
+  cuTime : Option Int × Option Int := (none, none)
 
 /-- An elaborator of the specialization of an interface `md` with the
 parameter values `vals` (23.10) for a virtual interface type (25.9), in
@@ -364,6 +386,12 @@ structure Env where
   /-- elaborating a port connection, where `interconnect` nets may be
   used (6.6.8) -/
   inConn : Bool := false
+  /-- the net type of implicit nets of the unit being checked
+  (`` `default_nettype ``, 22.8); `none` for `` `default_nettype none `` -/
+  implicitNet : Option NetType := some .wire
+  /-- the implicit nets of the current scope that get a net declaration
+  in the annotated tree, because their net type is not `wire` (6.10) -/
+  implicitNets : List (String × Ty) := []
   /-- unique ids of the scopes of `scopes` (the same length) -/
   scopeIds : List Nat := [0]
   /-- source of unique ids for `scopeIds` and generate alternatives -/
@@ -441,6 +469,8 @@ structure Env where
   inFunc : Bool := false
   /-- in the statements of a `fork` (9.3.2), where `return` is illegal -/
   inFork : Bool := false
+  /-- the context of the statement being checked -/
+  stmtCtx : StmtCtx := {}
   /-- the instance constants (`const` properties without an initializer)
   of the class whose constructor is being checked; `new` may assign
   them (8.19) -/
@@ -506,6 +536,15 @@ structure Env where
   paramErrors : Std.HashMap (Nat × String) String := {}
   /-- `defparam` statements with hierarchical targets (23.10.1) -/
   dp : DefparamState := {}
+  /-- `svtype --show-types`: if enabled (`some`), the lines that record
+  the types of the annotated expressions and the parameter values, with
+  their source positions (`TC.noteTypes`, `TC.noteParam`) -/
+  typeLog : Option (Array String) := none
+  /-- the time unit and precision of the design element being elaborated,
+  for time literals (3.14.2.3, 5.8), and the `timeunit` and
+  `timeprecision` of the compilation unit -/
+  timeScale : Int × Int := (0, 0)
+  cuTime : Option Int × Option Int := (none, none)
   /-- the elaborator of interface specializations for virtual interface
   types: `intfSpecializeImpl` (`Items.lean`), which calls `checkUnit`,
   set by `checkSourceEnv`.  It is a field because the type elaboration
@@ -515,35 +554,37 @@ structure Env where
 
 /-- The fields of `env` without the specializer. -/
 def Env.toCore (env : Env) : EnvCore :=
-  ⟨env.scopes, env.unresolvedNets, env.inConn, env.scopeIds, env.uid,
+  ⟨env.scopes, env.unresolvedNets, env.inConn, env.implicitNet,
+   env.implicitNets, env.scopeIds, env.uid,
    env.drivers, env.genAlt, env.packages, env.units, env.unitDecls,
    env.instances, env.instUnits, env.blockScopes, env.curUnit,
    env.specDepth, env.topParams, env.classDecls, env.adornedScope,
    env.genericTypes, env.curPackage, env.importedAt, env.pkgExports,
    env.exportOrigin, env.udps, env.pendingSpecs, env.classAlias,
    env.classSame, env.classes, env.curClass, env.localScope, env.retTy,
-   env.inFunc, env.inFork, env.ctorConsts, env.redeclarable,
+   env.inFunc, env.inFork, env.stmtCtx, env.ctorConsts, env.redeclarable,
    env.defaultClock, env.clockings, env.defaultDisable, env.procClock,
    env.lets, env.svaLocals, env.overrides, env.unroll, env.select,
    env.deferred, env.elaborated, env.fallback, env.unsure, env.counter,
    env.path, env.where_, env.pos, env.funDecls, env.constSteps,
-   env.constMemo, env.paramErrors, env.dp⟩
+   env.constMemo, env.paramErrors, env.dp, env.typeLog, env.timeScale, env.cuTime⟩
 
 /-- The environment with the fields of `core` and the specializer `spec`. -/
 def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
-  ⟨core.scopes, core.unresolvedNets, core.inConn, core.scopeIds, core.uid,
+  ⟨core.scopes, core.unresolvedNets, core.inConn, core.implicitNet,
+   core.implicitNets, core.scopeIds, core.uid,
    core.drivers, core.genAlt, core.packages, core.units, core.unitDecls,
    core.instances, core.instUnits, core.blockScopes, core.curUnit,
    core.specDepth, core.topParams, core.classDecls, core.adornedScope,
    core.genericTypes, core.curPackage, core.importedAt, core.pkgExports,
    core.exportOrigin, core.udps, core.pendingSpecs, core.classAlias,
    core.classSame, core.classes, core.curClass, core.localScope, core.retTy,
-   core.inFunc, core.inFork, core.ctorConsts, core.redeclarable,
+   core.inFunc, core.inFork, core.stmtCtx, core.ctorConsts, core.redeclarable,
    core.defaultClock, core.clockings, core.defaultDisable, core.procClock,
    core.lets, core.svaLocals, core.overrides, core.unroll, core.select,
    core.deferred, core.elaborated, core.fallback, core.unsure, core.counter,
    core.path, core.where_, core.pos, core.funDecls, core.constSteps,
-   core.constMemo, core.paramErrors, core.dp, spec⟩
+   core.constMemo, core.paramErrors, core.dp, core.typeLog, core.timeScale, core.cuTime, spec⟩
 
 /-- `EnvCore` has the fields of `Env` in the same order. -/
 theorem Env.ofCore_toCore (env : Env) : Env.ofCore env.toCore env.intfSpec = env := rfl
@@ -560,6 +601,14 @@ def error (msg : String) : TC α := do
   let loc := String.intercalate ", " env.where_.reverse
   let at_ := toString env.pos
   throw (if loc.isEmpty then s!"{at_}: type error: {msg}" else s!"{at_}: type error in {loc}: {msg}")
+
+/-- Where no statement may block (`inFunc`): in a function (13.4.4) or in
+a final procedure, which allows only the statements of a function
+(9.2.3); the place, its clause and the subject of "cannot block". -/
+def funcCtx : TC (String × String × String) := do
+  if (← get).stmtCtx.proc == "final" then
+    return ("a final procedure", "9.2.3", "final procedures")
+  return ("a function", "13.4.4", "functions")
 
 /-- Are generate constructs expanded (`unroll` or `select`)? -/
 def expanding : TC Bool := do
@@ -934,6 +983,82 @@ def formalsOf (env : Env) : Formals := fun s n =>
   | _ => []
 
 def formals : TC Formals := return formalsOf (← get)
+
+/-! ### The type log of `svtype --show-types` -/
+
+/-- The kind of an expression node in the type log. -/
+def logKind : Expr α → String
+  | .lit .. => "lit" | .ident .. => "name" | .select .. => "select"
+  | .range .. | .indexed .. => "range" | .member .. => "member"
+  | .unary .. => "unary" | .binary .. => "binary" | .cond .. => "cond"
+  | .inside .. => "inside" | .concat .. => "concat" | .repl .. => "repl"
+  | .call .. | .sysCall .. | .methodCall .. | .withCall .. => "call"
+  | .castSimple .. | .castPrimary .. | .castSign .. | .castConst .. => "cast"
+  | .pattern .. => "pattern" | .stream .. => "stream" | .incDec .. => "incdec"
+  | .assign .. => "assign" | .tagged .. => "tagged" | .uconcat .. => "concat"
+  | _ => "other"
+
+/-- A type in the type log: `width signedness states` for an integral
+type (`u`/`s`, `2`/`4`), then the type. -/
+def logTy (t : Ty) : String :=
+  let i := if t.isIntegral then s!"{t.width} {if t.signed then "s" else "u"} {if t.fs then 4 else 2}"
+    else "- - -"
+  s!"{i} {t}"
+
+/-- The position where the source text of `e` starts: that of its first
+operand for the infix and postfix forms. -/
+def logAnchor : Nat → Expr Pos → Pos
+  | 0, e => e.ann
+  | fuel + 1, e =>
+    match e with
+    | .binary _ _ l _ | .select _ l _ | .range _ l _ _ | .indexed _ l _ _ _ | .member _ l _
+    | .cond _ l _ _ | .inside _ l _ | .methodCall _ l _ _ | .withCall _ l _ _ _
+    | .matchPat _ l _ => logAnchor fuel l
+    | .incDec p _ x => let q := logAnchor fuel x; if q.line < p.line || (q.line == p.line && q.col < p.col) then q else p
+    | e => e.ann
+
+/-- The log lines of the annotated expression `r` elaborated from `src`:
+one per node, as far as the two trees have the same shape.  `outer`: the
+kinds and anchors of the enclosing nodes, for the nesting depth of nodes
+with the same kind and anchor. -/
+def logLines (mode : String) : Nat → List (String × Pos) → Expr Pos → Expr Ann → List String
+  | 0, _, _, _ => []
+  | fuel + 1, outer, src, r =>
+    let k := logKind r
+    let p := logAnchor 64 src
+    let depth := (outer.filter (· == (k, p))).length
+    let line := s!"T\t{p.file}:{p.line}:{p.col}\t{k}\t{depth}\t{mode}\t{logTy r.ann.self}\t{logTy r.ann.final}"
+    let cs := src.children
+    let rs := r.children
+    let kids :=
+      if logKind src == k && cs.length == rs.length then
+        (cs.zip rs).flatMap fun (c, x) => logLines mode fuel ((k, p) :: outer) c x
+      else []
+    line :: kids
+
+/-- Record the types of `r`, elaborated from `src`, in the type log. -/
+def noteTypes (src : Expr Pos) (r : Expr Ann) : TC Unit := do
+  let env ← get
+  if let some log := env.typeLog then
+    let mode := if env.select || env.unroll then "E" else "D"
+    set { env with typeLog := some (log ++ (logLines mode 10000 [] src r).toArray) }
+
+/-- Record the value of the parameter `name` declared at `p`. -/
+def noteParam (p : Pos) (name : String) (t : Ty) (v : Option Sim.Val) : TC Unit := do
+  let env ← get
+  if let some log := env.typeLog then
+    let mode := if env.select || env.unroll then "E" else "D"
+    let vs := match v with
+      | some (.bv b) =>
+        let bits := String.ofList ((List.range b.w).reverse.map fun i =>
+          match (b.a >>> i) % 2, (b.b >>> i) % 2 with
+          | 0, 0 => '0' | _, 0 => '1' | 0, _ => 'z' | _, _ => 'x')
+        s!"{b.w}'b{bits}"
+      | some (.real f) => s!"real {f}"
+      | some (.str s) => s!"str {s.quote}"
+      | some _ => "other"
+      | none => "none"
+    set { env with typeLog := some (log.push s!"P\t{p.file}:{p.line}:{p.col}\t{name}\t{mode}\t{logTy t}\t{vs}") }
 
 end TC
 

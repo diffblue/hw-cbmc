@@ -433,6 +433,17 @@ inductive AssertKind where
   | expect
   deriving DecidableEq, Repr, Inhabited
 
+/-- When an immediate assertion reports (16.3, 16.4): a simple immediate
+assertion at once, `#0` in the Observed region, `final` in the
+Postponed region. -/
+inductive Deferral where
+  | immediate | observed | final
+  deriving DecidableEq, Repr, Inhabited
+
+def Deferral.isDeferred : Deferral → Bool
+  | .immediate => false
+  | _ => true
+
 /-! ## Sequences and properties (16.6–16.13, A.2.10) -/
 
 /-- A cycle delay or repetition range (A.2.10): `lo` alone
@@ -578,9 +589,9 @@ inductive Stmt (α : Type) where
   /-- nonblocking event trigger `->> [delay_or_event_control] event`
   (15.5.1) -/
   | ntrigger (ctl : Option (Timing α)) (e : Expr α)
-  /-- immediate assertion (`deferred` for `assert final`/`assert #0`,
-  16.4) with optional action block -/
-  | assertion (pos : Pos) (k : AssertKind) (deferred : Bool) (c : Expr α)
+  /-- immediate assertion (simple, or deferred: `assert #0`/`assert
+  final`, 16.4) with optional action block -/
+  | assertion (pos : Pos) (k : AssertKind) (deferred : Deferral) (c : Expr α)
       (pass : Option (Stmt α)) (fail : Option (Stmt α))
   /-- concurrent assertion in procedural code (16.14.6) -/
   | concurrent (c : ConcAssert α)
@@ -1042,6 +1053,13 @@ structure Module (α : Type) where
   /-- the default lifetime of the subroutines and blocks of the unit
   (`module automatic m`, 6.21, 23.2.1); `none` is static -/
   lifetime : Option Lifetime := none
+  /-- the net type of implicit nets and of ports without a net type
+  (`` `default_nettype ``, 22.8, 6.10, 23.2.2); `none` for
+  `` `default_nettype none `` -/
+  implicitNet : Option NetType := some .wire
+  /-- the time unit and precision of the `` `timescale `` in effect at
+  the declaration (22.7, 3.14.2.3), as powers of ten in seconds -/
+  timescale : Option (Int × Int) := none
   deriving Inhabited
 
 /-- `package_declaration` (A.1.2). -/
@@ -1051,6 +1069,8 @@ structure Package (α : Type) where
   items : List (Item α)
   /-- the default lifetime (`package automatic p`, 6.21) -/
   lifetime : Option Lifetime := none
+  /-- the `` `timescale `` in effect at the declaration (22.7) -/
+  timescale : Option (Int × Int) := none
   deriving Inhabited
 
 /-- `description` (A.1.2). -/

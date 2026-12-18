@@ -338,13 +338,23 @@ def B3.or : B3 → B3 → B3
 def floatToInt (f : Float) : Int :=
   let r := f.round
   if r.isNaN || r.isInf then 0
-  else if r < 0 then -((-r).toUInt64.toNat : Int) else (r.toUInt64.toNat : Int)
+  else
+    let a := r.abs
+    -- `toUInt64` saturates: a magnitude of 2^64 or more is converted
+    -- exactly from its mantissa and exponent (a = m * 2^e, 1/2 ≤ m < 1)
+    let n : Nat :=
+      if a < 18446744073709551616.0 then a.toUInt64.toNat
+      else
+        let (m, e) := a.frExp
+        (m.scaleB 53).toUInt64.toNat * 2 ^ (e - 53).toNat
+    if r < 0 then -(n : Int) else (n : Int)
 
 def intToFloat (i : Int) : Float :=
   if i < 0 then -(Float.ofNat i.natAbs) else Float.ofNat i.toNat
 
-/-- Parse a real literal (5.7.2); a time literal's unit is ignored. -/
-def parseReal (s : String) : Float := Id.run do
+/-- The digits and the decimal exponent of a real literal (5.7.2):
+`2.75e1` is `(275, -1)`; the unit of a time literal (5.8) is not read. -/
+def parseRealParts (s : String) : Nat × Int := Id.run do
   let s := s.toList.filter (· != '_')
   let mut mant : Nat := 0
   let mut scale : Int := 0
@@ -370,8 +380,39 @@ def parseReal (s : String) : Float := Id.run do
       if !(i < n && arr[i]!.isDigit) then break
       e := e * 10 + (arr[i]!.toNat - '0'.toNat); i := i + 1
     scale := scale + (if neg then -(e : Int) else e)
-  if scale ≥ 0 then return Float.ofNat (mant * 10 ^ scale.toNat)
-  else return Float.ofScientific mant true scale.natAbs
+  return (mant, scale)
+
+/-- `mant * 10^scale` as a real. -/
+def sciToFloat (mant : Nat) (scale : Int) : Float :=
+  if scale ≥ 0 then Float.ofNat (mant * 10 ^ scale.toNat)
+  else Float.ofScientific mant true scale.natAbs
+
+/-- `$random` (20.14.1): `rtl_dist_uniform(seed, LONG_MIN, LONG_MAX)` of
+Annex N with 32-bit `long`; the result and the new seed, both as 32-bit
+two's complement values. -/
+def rtlRandom (seed : Nat) : Int × Nat :=
+  let s := seed % 2 ^ 32
+  let s := if s == 0 then 259341593 else s
+  let s := (69069 * s + 1) % 2 ^ 32
+  -- the IEEE single with the high 23 bits of the seed as its fraction:
+  -- 1 <= c < 2
+  let c := 1.0 + Float.ofNat ((s >>> 9) % 2 ^ 23) / 8388608.0
+  let c := c + c * 0.00000011920928955078125
+  let a := -2147483648.0
+  let b := 2147483647.0
+  let c := (b - a) * (c - 1.0) + a
+  let r := (c + 2147483648.0) / 4294967295.0
+  let r := r * 4294967296.0 - 2147483648.0
+  -- C's conversion to long truncates toward zero
+  let trunc (x : Float) : Int :=
+    if x < 0 then -(((-x).floor.toUInt64.toNat : Nat) : Int) else (x.floor.toUInt64.toNat : Int)
+  let i := if r ≥ 0 then trunc r else trunc (r - 1.0)
+  (i, s)
+
+/-- Parse a real literal (5.7.2); a time literal's unit is ignored. -/
+def parseReal (s : String) : Float :=
+  let (mant, scale) := parseRealParts s
+  sciToFloat mant scale
 
 /-! ## Defaults and conversions -/
 
@@ -400,6 +441,16 @@ def litValue (l : IntLit) : BV := Id.run do
   if first == 'x' then return ⟨w, a ||| ext, b ||| ext⟩
   if first == 'z' then return ⟨w, a, b ||| ext⟩
   return ⟨w, a, b⟩
+
+/-- The value of an integer literal in a context of type `t`: an
+unsized literal whose high-order bit is x or z is extended with x or z to
+the width of the expression containing it (5.7.1). -/
+def litValueIn (l : IntLit) (t : Ty) : BV :=
+  let v := litValue l
+  match l.size, t.intInfo? with
+  | none, some fi =>
+    if fi.width > v.w && v.w > 0 && v.bitB (v.w - 1) then v.resize fi.width true else v
+  | _, _ => v
 
 mutual
 /-- Default (uninitialized) value of a type (6.8, Table 6-7): x for
@@ -436,11 +487,38 @@ def Val.toBV (v : Val) (w : Nat) : BV :=
 def Val.toReal (v : Val) (signed : Bool) : Float :=
   match v with
   | .real r => r
-  | .bv x => if x.b != 0 then 0 else intToFloat (x.toIntS signed)
+  -- x and z bits are treated as 0 (6.12.1)
+  | .bv x => intToFloat (BV.toIntS ⟨x.w, x.a &&& (mask x.w ^^^ x.b), 0⟩ signed)
   | _ => 0
+
+/-- The value of the branch `v` (of type `branch`) of a conditional
+operator of type `res`: an integral branch of a real conditional is
+converted to real with its own signedness (11.8.2). -/
+def condBranch (v : Val) (branch res : Ty) : Val :=
+  match v with
+  | .bv _ => if res.isReal then .real (v.toReal branch.signed) else v
+  | v => v
+
+/-- The result of a conditional operator with an ambiguous condition
+(11.4.11): integral values are combined bit by bit (Table 11-20); for
+other types, the value if both are equal, else the default value of
+the type (Table 7-1), `0.0` for a real. -/
+def condMerge (x y : Val) : Val :=
+  match x, y with
+  | .bv x, .bv y => .bv (x.merge y)
+  | .real p, .real q => if p == q then .real p else .real 0
+  | _, y => y
 
 /-- 2-state conversion: x and z become 0 (6.22.3). -/
 def BV.to2 (v : BV) : BV := ⟨v.w, v.a &&& (mask v.w ^^^ v.b), 0⟩
+
+/-- The value of a bit- or part-select of type `t`: an invalid index or
+bits out of range read as x for a 4-state type and 0 for a 2-state one
+(11.5.1). -/
+def BV.selIn (v : BV) (t : Ty) : BV :=
+  match t.intInfo? with
+  | some ti => if ti.fs then v else v.to2
+  | none => v
 
 /-- Convert a value of type `src` as in an assignment to type `dst`
 (10.7, 6.22.3, 6.24.1): integral values are truncated or extended
@@ -618,9 +696,6 @@ def fmtRadix (v : BV) (k : Nat) (pad : Bool) : String := Id.run do
   let rest := cs.dropWhile (· == '0')
   return if rest.isEmpty then "0" else String.ofList rest
 
-/-- A real as with `%f` (6 decimals) -/
-def fmtReal (f : Float) : String := f.toString
-
 /-- A real as with `%g`: without trailing zeros. -/
 def fmtRealG (f : Float) : String :=
   let s := f.toString
@@ -629,5 +704,44 @@ def fmtRealG (f : Float) : String :=
     let cs := if cs.headD ' ' == '.' then cs.drop 1 else cs
     String.ofList cs.reverse
   else s
+
+/-! ## Time units and precisions (3.14, 5.8) -/
+
+/-- `10^k` as a real. -/
+def pow10F (k : Int) : Float :=
+  if k ≥ 0 then Float.ofNat (10 ^ k.toNat) else 1 / Float.ofNat (10 ^ k.natAbs)
+
+/-- The value of the time literal `t` (5.8) in a scope with the time
+unit `u` and the time precision `p`: scaled to the unit and rounded to
+the precision.  `1step` is the global precision `pg` (3.14.3). -/
+def timeLitValue (t : String) (u p pg : Int) : Float :=
+  let (mant, scale) := parseRealParts t
+  let unit := String.ofList (t.toList.reverse.takeWhile Char.isAlpha).reverse
+  match timeUnitExp? unit with
+  | some e =>
+    -- `mant * 10^(scale + e - p)` steps of the precision
+    let n := floatToInt (sciToFloat mant (scale + e - p))
+    intToFloat n / pow10F (u - p)
+  | none => pow10F (pg - u)
+
+/-- The time unit and precision of a design element (3.14.2.3), as powers
+of ten in seconds: those of its `timeunit` and `timeprecision`
+declarations, else those of the `` `timescale `` in effect at its
+declaration, else those of the compilation unit `cu`, else 1 s.  A
+precision longer than the unit (of the default) is the unit. -/
+def timeScaleOf (items : List (Item α)) (ts : Option (Int × Int))
+    (cu : Option Int × Option Int) : Int × Int :=
+  let decl := items.filterMap fun | .timeunits _ u p => some (u, p) | _ => none
+  let du := decl.findSome? fun (u, _) => u.bind timeValueExp?
+  let dp := decl.findSome? fun (_, p) => p.bind timeValueExp?
+  let u := (du <|> ts.map (·.1) <|> cu.1).getD 0
+  let p := (dp <|> ts.map (·.2) <|> cu.2).getD 0
+  (u, min u p)
+
+/-- The `timeunit` and `timeprecision` declared in the compilation unit
+(3.14.2.3), given its items. -/
+def cuTimeOf (items : List (Item α)) : Option Int × Option Int :=
+  let decl := items.filterMap fun | .timeunits _ u p => some (u, p) | _ => none
+  (decl.findSome? (·.1.bind timeValueExp?), decl.findSome? (·.2.bind timeValueExp?))
 
 end SV.Sim

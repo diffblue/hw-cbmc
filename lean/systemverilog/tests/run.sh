@@ -57,6 +57,17 @@ expect -I tests/options/inc --show-parse -- \
   "  (params (param _ (implicit _) (dcl N (udims) (num 4))) (type_param _ T (vec logic _)))" \
   "  (var _ _ (packed (vec logic _) (r (- (id N) (num 1)) (num 0))) (dcl v (udims) _))" \
   "  (var _ _ (named T (params)) (dcl t (udims) _))"
+# --show-types: types and parameter values with source positions
+$B --show-types tests/param_implicit.sv >$out 2>&1
+for l in "P	tests/param_implicit.sv:11:13	P1	E	3 u 4 logic [2:0]	3'b000" \
+         "P	tests/param_implicit.sv:15:13	P5	E	32 u 4 logic [31:0]	32'b00000000000000000000000000000000"; do
+  grep -qxF -- "$l" $out || { echo "FAIL: svtype --show-types tests/param_implicit.sv: missing '$l'"; fail=1; }
+done
+$B --show-types tests/cond_states.sv >$out 2>&1
+for l in "T	tests/cond_states.sv:17:15	cond	0	E	2 u 2 enum e_t	2 u 2 enum e_t" \
+         "T	tests/cond_states.sv:17:11	name	0	E	2 u 2 enum e_t	2 u 2 enum e_t"; do
+  grep -qxF -- "$l" $out || { echo "FAIL: svtype --show-types tests/cond_states.sv: missing '$l'"; fail=1; }
+done
 # tree: FILE -- LINES...: svtype --show-parse FILE prints each of LINES
 tree() {
   f=$1; shift; shift

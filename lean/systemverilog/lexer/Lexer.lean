@@ -11,9 +11,12 @@
   `(*` and `*)`; `(*)` (as in `@(*)`, 9.4.2.2) is a single token.  The input is
   expected to be the output of the preprocessor (preprocessor/): the
   directives `line (22.12), which set the reported positions,
-  `begin_keywords/`end_keywords (22.14), which change the standard, and
-  `timescale, `default_nettype, `resetall, `celldefine and `endcelldefine,
-  which are skipped up to the end of the line, are the only ones accepted.
+  `begin_keywords/`end_keywords (22.14), which change the standard,
+  `default_nettype (22.8), whose value each token records, and
+  `timescale, `resetall, `celldefine and `endcelldefine, which are skipped
+  up to the end of the line, are the only ones accepted.
+  The time unit and precision of the last `timescale (reset by
+  `resetall) are recorded in the tokens that follow it (22.7).
 -/
 import lexer.Token
 import Std.Data.HashSet
@@ -74,7 +77,11 @@ def operators : List String := [
 
 /-- Directives that are skipped to the end of the line. -/
 def skippedDirectives : List String :=
-  ["timescale", "default_nettype", "resetall", "celldefine", "endcelldefine"]
+  ["timescale", "resetall", "celldefine", "endcelldefine"]
+
+/-- The values of `` `default_nettype `` (22.8). -/
+def defaultNettypes : List String :=
+  ["wire", "tri", "tri0", "tri1", "wand", "triand", "wor", "trior", "trireg", "uwire", "none"]
 
 private structure LexState where
   input : Array Char
@@ -87,8 +94,15 @@ private structure LexState where
   std   : Standard := .sv2023
   stds  : List Standard := []
   kws   : Std.HashSet String := {}
-  /-- the position of a `` `resetall `` since the last token (22.3) -/
-  resetall : Option Pos := none
+  /-- the first `` `resetall ``, `` `default_nettype ``,
+  `` `begin_keywords `` or `` `end_keywords `` since the last token, with
+  its position (22.3, 22.8, 22.14) -/
+  directive : Option (String × Pos) := none
+  /-- the `` `default_nettype `` in effect (22.8) -/
+  nettype : String := "wire"
+  /-- the time unit and precision of the last `` `timescale `` (22.7),
+  until a `` `resetall `` -/
+  timescale : Option (Int × Int) := none
   /-- in a macro expansion: the column of the macro usage, which the
   tokens get (see `PP.colMark`) -/
   frozen : Option Nat := none
@@ -197,10 +211,27 @@ private def skipTrivia : LexM Unit := loop (β := Unit) (fun () => do
       let save ← get
       advance
       let name ← takeWhile isIdChar
-      if skippedDirectives.contains name then
-        if name == "resetall" then
-          modify fun st => { st with resetall := some ⟨save.file, save.line, save.frozen.getD save.col⟩ }
+      if ["resetall", "default_nettype", "begin_keywords", "end_keywords"].contains name then
+        let p : Pos := ⟨save.file, save.line, save.frozen.getD save.col⟩
+        modify fun st => { st with directive := st.directive <|> some (name, p) }
+      if name == "default_nettype" then
+        -- `default_nettype value (22.8)
+        let _ ← takeWhile (fun c => c == ' ' || c == '\t')
+        let v ← takeWhile isIdChar
+        unless defaultNettypes.contains v do
+          lexError s!"`default_nettype: expected wire, tri, tri0, tri1, wand, triand, wor, trior, trireg, uwire or none, not '{v}' (22.8)"
+        modify fun st => { st with nettype := v }
         let _ ← takeWhile (· != '\n'); return .inl ()
+      else if skippedDirectives.contains name then
+        -- `resetall sets the default net type to wire and removes the
+        -- time scale (22.3, 22.7, 22.8)
+        if name == "resetall" then
+          modify fun st => { st with nettype := "wire", timescale := none }
+        let rest ← takeWhile (· != '\n')
+        if name == "timescale" then
+          -- the preprocessor has checked the arguments
+          modify fun st => { st with timescale := timescaleArgs? rest }
+        return .inl ()
       else if name == "begin_keywords" then
         -- `begin_keywords "spec" (22.14)
         let _ ← takeWhile (fun c => c == ' ' || c == '\t')
@@ -373,13 +404,18 @@ private def lexString (triple : Bool) (acc : String := "") : LexM String := loop
       | 'a' => return .inl (acc.push '\x07')
       | '\n' => return .inl acc  -- line continuation
       | 'x' =>
+        -- `\xdd`: one or two hexadecimal digits (Table 5-1)
         let mut v := 0
+        let mut k := 0
         for _ in [0:2] do
           if let some d ← peek then
             if d.isDigit || ('a' ≤ d.toLower && d.toLower ≤ 'f') then
               advance
+              k := k + 1
               v := v * 16 + (if d.isDigit then d.toNat - '0'.toNat
                              else d.toLower.toNat - 'a'.toNat + 10)
+        if k == 0 then
+          lexError "'\\x' in a string literal must be followed by one or two hexadecimal digits (Table 5-1)"
         return .inl (acc.push (Char.ofNat v))
       | c =>
         if '0' ≤ c && c ≤ '7' then
@@ -458,8 +494,9 @@ private def lexAll (acc : Array Token) : LexM (Array Token) := loop (fun acc => 
   let s ← get
   let t ← lexToken
   let tok := { tok := t, pos := ⟨s.file, s.line, s.frozen.getD s.col⟩, std := (← get).std,
-               resetall := s.resetall : Token }
-  modify fun st => { st with resetall := none }
+               directive := s.directive, nettype := s.nettype,
+               timescale := s.timescale : Token }
+  modify fun st => { st with directive := none }
   if t == .eof then
     -- the end of the text may lie in the driver text after the last file
     -- (`<command line>`): the end of file is reported at the last token

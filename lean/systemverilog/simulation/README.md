@@ -15,7 +15,8 @@ The files form one compilation unit, as with `svtype`. The options for
 include directories, macros, the standard and top-level parameters
 (`-P [TOP.]NAME=VALUE`) are those of `svtype`; see the top-level README.  Without `--top`, the
 top-level units are the modules and programs that are not instantiated
-anywhere.  `--max-time T` stops before the first time step after `T`.
+anywhere.  `--max-time T` stops before the first time step after `T`
+(in steps of the global time precision, see "Time units" below).
 
 Exit codes: 0 normal completion (no more events, `$finish`, `$stop`, or the
 time limit); 1 error in the input (preprocessing, parsing, type checking,
@@ -59,24 +60,42 @@ precedence over its parameter value assignments (23.10.3).
 
 Each time step runs the Active region, then the Inactive region (`#0`), then
 the NBA region (nonblocking updates), repeating while events remain; then the
-Postponed region (`$strobe`, `$monitor`); then time advances to the next
+Observed region, in which the reports of `#0` deferred assertions mature,
+and their actions, which may lead to more events in the Active region (the
+Reactive region, 16.4.1); then the
+Postponed region (reports of `final` deferred assertions, `$strobe`,
+`$monitor`); then time advances to the next
 entry of the time wheel.  Processes are run one at a time until they
 suspend; a process woken by an event is appended to the Active region (waiters
 are woken in the order in which they started waiting).
 
 * Processes: `initial`, `always`, `always_ff` (a `forever` loop),
   `always_comb`/`always_latch` (run once at time 0, then on a change of any
-  signal read and not written), `final`, forked processes.
+  signal read and not written, including the signals read by the functions
+  they call, 9.2.2.2.1), `final`, forked processes.
 * Continuous assignments, net declaration assignments and port connections are
-  re-evaluated when an operand changes; `assign #d` and nets with delays
-  schedule the update `d` units later (transport delay).  With two or three
-  delays (rise, fall, turn-off, 10.3.3), the delay is chosen by the new
-  value: fall for 0, turn-off (by default the smaller of rise and fall) for
-  z, rise otherwise.
+  re-evaluated when an operand changes.  Delays of continuous assignments,
+  gates, switches and UDPs are inertial (10.3.3, 28.16): the new value
+  is scheduled `d` later (an Active event of that time step); if the
+  right-hand side changes before it propagates, a pending propagation of
+  another value is descheduled, and none is scheduled if the new value is
+  the one last propagated, so pulses shorter than the delay are filtered.
+  With two or three delays (rise, fall, turn-off; the turn-off delay is by
+  default the smaller of rise and fall), the delay is chosen by the new
+  value: fall for 0, turn-off for z, and for x the smallest delay if the
+  target is a scalar (Table 28-9) and the rise delay if it is a vector
+  (10.3.3); rise otherwise.  A driver with a delay of a net is x until
+  its first propagation.  A net delay (`wire #d w;`, 10.3.3) is added to
+  the delay of each continuous assignment, gate and port connection that
+  drives the net; the delay of a net declaration assignment is that of
+  the assignment.
 * Ports: a port connected to a whole net or variable of the same width is
   collapsed with it; otherwise the connection is a continuous assignment from
   the parent expression to the port (`input`, `inout`) or from the port to the
-  parent lvalue (`output`).  Interface ports bind to interface instances.
+  parent lvalue (`output`).  A variable output port collapsed with a net of
+  the parent starts at the default value of the variable, and an output
+  port with an initializer (`output reg o = 1`, 23.2.2) is initialized
+  like a variable declaration.  Interface ports bind to interface instances.
   Non-ANSI ports with port expressions (`.x(e)`, `{a, b}`, `a[i:j]`) are a
   port signal with continuous assignments to and from the expression inside
   the instance; empty ports connect nothing.
@@ -85,9 +104,25 @@ are woken in the order in which they started waiting).
   intra-assignment delays, event controls and `repeat (n) @(e)` (also of
   nonblocking assignments, whose update is scheduled when the event control
   completes), `fork`/`join`/`join_any`/
-  `join_none`, `disable` of named blocks.
-* Time is a natural number of time units; `` `timescale `` and the units of
-  time literals are ignored.
+  `join_none`, `disable` of named blocks and tasks (9.6.2).
+* Time units (3.14, 22.7): each module, interface, program and package has
+  the time unit and precision of its `timeunit`/`timeprecision`
+  declarations, else of the `` `timescale `` in effect at its declaration
+  (until `` `resetall ``), else of the declarations of the compilation
+  unit, else 1 s (3.14.2.3; the default is implementation-specific, 1 s as
+  in Icarus Verilog; a precision is never longer than the unit); generate
+  blocks, subroutines and named blocks have those of their scope.  The
+  simulation time is a natural number of steps of the global precision,
+  the smallest precision of all design elements (3.14.3).  Delays are
+  scaled by the time unit of the scope where they are evaluated and real
+  delays are rounded to its precision (`#2.75` with `timeunit 1ns/100ps`
+  is 2.8 ns); time literals (5.8) are reals in the time unit of their
+  scope, rounded to its precision (`1step` is the global precision), also
+  in constant expressions of the elaborator (parameter values).  `$time`,
+  `$stime` (rounded) and `$realtime` return the time in the unit of the
+  scope of the call (20.3).  The times in the diagnostics of the
+  simulator (assertion failures, `$error`) are in steps of the global
+  precision.
 
 ## Statements, expressions and data
 
@@ -95,7 +130,13 @@ are woken in the order in which they started waiting).
   `if`, `case`/`casez`/`casex`/`case inside`, `for`, `while`, `do`-`while`,
   `repeat`, `forever`, `foreach`, `break`, `continue`, `return`.
 * Functions and tasks with input/output/inout arguments (copy-in/copy-out),
-  default arguments (also for omitted arguments `f(a, , c)`), recursion.
+  `ref` and `const ref` arguments (13.5.2): the formal is an alias of the
+  actual (a variable, an element of an unpacked array, a member of an
+  unpacked structure, also selected through another `ref` formal; the
+  selects are evaluated at the call), so writes are visible at once in
+  both directions, also while a task is suspended, and an event control
+  on the formal waits for the actual (`State.refs`); default arguments
+  (also for omitted arguments `f(a, , c)`), recursion.
   Tasks may contain timing controls.
 * Lifetimes (6.21, 13.3.1, 13.4.2): subroutines and blocks are static
   unless declared `automatic` or in a `module automatic` (`interface`,
@@ -112,7 +153,14 @@ are woken in the order in which they started waiting).
   (`t.k`, `top.blk.k`, 23.6).
 * Operators of Clause 11 with x/z semantics (computed as if all values
   were 4-state, 11.3.4: division by zero is x also for 2-state operands;
-  x is coerced to 0 only when stored in a 2-state variable or cast):
+  x is coerced to 0 only when stored in a 2-state variable or cast, and
+  an invalid bit- or part-select of a 2-state vector reads 0, 11.5.1;
+  unary plus of an operand with x or z bits is x, 11.4.3; x and z bits
+  are 0 when converted to real, 6.12.1; an integral operand of a real
+  conditional is converted with its own signedness, and an x condition
+  with real operands yields the value if both are equal, else 0.0,
+  11.4.11; an unsized literal whose high-order bit is x or z is
+  extended with x or z to the width of its context, 5.7.1):
   arithmetic, bitwise, reduction,
   logical (short-circuit), relational, equality, case and wildcard equality,
   shifts, power, conditional (with merging of x conditions), concatenation,
@@ -126,10 +174,16 @@ are woken in the order in which they started waiting).
 * System tasks: `$display`/`$write`/`$strobe`/`$monitor` (and their `b`/`h`/`o`
   variants), `$finish`, `$stop`, `$exit`, `$error`, `$warning`, `$info`,
   `$fatal`, `$sformat`, `$swrite`, `$srandom`; `$fdisplay`/`$fwrite` to
-  stdout.  Format specifiers `%d %b %o %h %x %s %c %t %m %e %f %g %p %%` with
-  widths (`%0d`, `%5d`, `%-5d`, `%.2f`); `%t` uses a minimum width of 20 as
-  without `$timeformat`.
-* System functions: `$time`, `$stime`, `$realtime`, `$random`, `$urandom`,
+  stdout; `$timeformat` (20.4.3) and `$printtimescale` (20.4.2, of the
+  current design element, of one given by a hierarchical name, or of
+  `$root`).  Format specifiers `%d %b %o %h %x %s %c %t %m %e %f %g %p %%` with
+  widths (`%0d`, `%5d`, `%-5d`, `%.2f`); `%t` converts its argument from
+  the time unit of the caller to the unit of `$timeformat` (by default the
+  global precision) with its decimals and suffix, padded to its minimum
+  width (20 by default) unless a width is given.  `%e`, `%f` and `%g` (also
+  `%E`, `%G`) follow C, with a default precision of 6 (21.2.1.1).
+* System functions: `$time`, `$stime`, `$realtime`, `$random` (the
+  algorithm of Annex N, writing back its seed argument), `$urandom`,
   `$urandom_range` (a deterministic linear congruential generator),
   `$signed`, `$unsigned`, `$bits`, `$clog2`, `$size` and the other array
   queries (first dimension), `$countones`, `$countbits`, `$onehot`,
@@ -138,10 +192,19 @@ are woken in the order in which they started waiting).
 
 ## Assertions
 
-Immediate assertions (`assert`, `assume`, `cover`, also deferred ones, which
-are treated as immediate): a false or unknown condition executes the `else`
-statement, or prints `file:line:col: assertion failed at time T`.  Deferred
-assertions as module items are evaluated like `always_comb`.
+Immediate assertions (`assert`, `assume`, `cover`): a false or unknown
+condition executes the `else` statement, or prints `file:line:col:
+assertion failed at time T`.  Deferred assertions (16.4) put their report
+(the action, a subroutine call whose arguments passed by value are
+evaluated at once, or the default message) on the deferred assertion
+report queue of the process (`State.deferred`); the reports of `#0`
+assertions mature in the Observed region and their actions run after it
+(Reactive region), those of `final` assertions mature and run in the
+Postponed region.  A process that resumes after an event control or
+`wait` (also `always_comb` and `always_latch` woken by a change), or whose
+outermost block is disabled, flushes its queue first (16.4.2, 16.4.4), so
+a report of a glitch is not executed.  Deferred assertions as module items
+are evaluated like `always_comb` (16.4.3).
 
 Concurrent assertions (module items and procedural ones): at every clocking
 event of the assertion, the operands are sampled with the values they had
@@ -158,7 +221,16 @@ expressions, `##n`, `##[m:n]`, `##[m:$]`, `[*n]`, `[*m:n]`, `[*m:$]`,
 `$stable`, `$changed`, `disable iff` (evaluated at each tick and whenever its
 operands change; it cancels the pending attempts), named sequences and
 properties (expanded by the elaborator), default clocking and default
-disable.  Unsupported constructs (multiple clocks, `accept_on`/`reject_on`,
+disable.  At the end of simulation (`$finish`, no more events, or the time
+limit), before the `final` procedures, the attempts that are still pending
+are decided on the complete trace (16.12.15): an obligation that needs
+clock ticks after the end fails if its operator is strong (`s_nexttime`,
+`s_always`, `s_eventually`, `s_until`, `s_until_with`, `strong`) and holds
+if it is weak; a sequence used as a property without `strong`/`weak` is
+weak in `assert` and `assume` (16.12.2).  A failure prints the message or
+runs the `else` statement; the pass statement of an attempt that holds
+only because it is unfinished is not run, and pending `cover` attempts are
+not covered.  Unsupported constructs (multiple clocks, `accept_on`/`reject_on`,
 `$past` with gating, sampled value functions outside of assertions, local
 variables of sequences and properties and sequence match items, 16.10,
 16.11) are reported as `unsupported` and the assertion is ignored (exit
@@ -232,7 +304,8 @@ evident:
 * The interpreter (`Exec.lean`, namespace `Fuel`) passes a nesting
   budget (`topFuel`, 10^9).  `eval`, `callFunction` and the functions
   that call themselves (on subexpressions, sub-lvalues, the rest of a
-  format string, ...) pass one less; the other functions pass it
+  format string, ...) and `runAssign` (to `assignNow`) pass one less;
+  the other functions pass it
   unchanged and only call functions of a lower rank (well-founded
   recursion on the budget and the rank).  The model builder
   (`Build.lean`, namespace `BFuel`) decrements the same budget in every
@@ -247,10 +320,9 @@ evident:
   connections are propagated in at most `signals + 2` rounds.
 * Sequence and property evaluation (`Assert.lean`) recurses on the
   property, and its loops over ticks end at the end of the trace.
-* The exponent of `%e` is searched in at most 400 steps (the decimal
-  exponent of a finite double is within ±324); for an infinite value,
-on which the search did not end before, `%e` prints `inf` with the
-exponent `e+400`.
+* The exponent of `%e` and `%g` is searched in at most 400 steps (the
+  decimal exponent of a finite double is within ±324); infinite and NaN
+  values print as `inf`, `-inf` and `nan`, as in C.
 
 ## Limitations
 
@@ -277,11 +349,21 @@ exponent `e+400`.
   Forced values are strong (`St`).  An `L`/`H` input of a UDP on a net is
   x.  `defparam` takes effect, since it is
   merged into the parameter values during elaboration.
-* `ref` arguments are copied in and out.
-* Delays are transport delays; there is no inertial cancellation.
+* References to elements of dynamic arrays, queues and associative arrays
+  do not become outdated (13.5.2) when the array is resized or the
+  element deleted: they denote the element at the same position or key.
+* The labels of procedural immediate assertions are not kept: `disable`
+  of a deferred assertion by its label (16.4.4) is not supported.  The
+  actions of `#0` deferred assertions run as processes of the Active
+  region after the Observed region; there is no separate Reactive region.
+* A net delay is added to the delays of the drivers of the net rather
+  than applied once to the resolved value; for a net with one driver this
+  differs only in how pulses between the two delays are filtered.
+  Delays of module paths (specify blocks, 30) and pulse limits are
+  ignored.  `$printtimescale($unit)` is rejected by the type checker.
+  Design elements with and without a time unit may be mixed (an error in
+  3.14.2.3; Icarus Verilog warns).
 * `unique`/`priority` violations are not reported.
-* Attempts of concurrent assertions that are still pending at the end of
-  simulation are dropped (weak semantics also for strong operators).
 * Hierarchical references are typed with the elaborated scope of the target;
   references into generate blocks of differently parameterized instances of
   the same unit may be typed with the wrong instance's types.

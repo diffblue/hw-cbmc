@@ -51,7 +51,15 @@ The printer shows `node : self ⇒ final` where the two differ.
 
 - assignment compatibility (6.22.3), type equivalence (6.22.2), strict
   enums; nets must have 4-state types (6.7.1); no procedural assignment to
-  nets; `const`; unsized constants in concatenations; implicit nets (6.10);
+  nets; `const`; unsized constants in concatenations; implicit nets (6.10)
+  of the net type of `` `default_nettype `` (22.8): with `none`, an
+  identifier that would be an implicit net is an error; with a net type
+  other than `wire`, the annotated tree gets a net declaration of that
+  type for each implicit net (at the start of its scope), and net ports
+  without a net type get it (23.2.2.3; a non-ANSI port only if the body
+  does not declare it again).  With `none`, ports without a net type are
+  accepted as `wire` ports (as slang, Icarus and Verilator do; the
+  standard says they have the default net type);
   procedural continuous assignments (10.6): `assign`/`deassign` of
   variables, `force`/`release` also of nets and of bit- or part-selects of
   vector nets, no bit- or part-selects of variables;
@@ -59,6 +67,12 @@ The printer shows `node : self ⇒ final` where the two differ.
   instance `M #(...)` refers to a specialization of `M` that is elaborated
   with the overridden values (23.10), so port and hierarchical reference
   types reflect the instance;
+- the type of a value parameter without a type and range (6.20.2): that
+  of its final value, as a logic vector `[size-1:0]` of its size and
+  signedness for an integral value (also for a value of an enum, structure, string literal
+  or 2-state type, so `parameter P = A` is not of the enum type), at least
+  32 bits for an unsized value (`'0`); a real value gives `real`.  With
+  only `signed`, a signed logic vector of the size of the value;
 - writes of variables (6.5): a variable may be written by one continuous
   assignment, by one output port of an instance, or by procedural
   statements, but not by a mixture; a variable input port (`input var`)
@@ -95,7 +109,8 @@ The printer shows `node : self ⇒ final` where the two differ.
 - gates and UDP instances (28, 29): terminals are 1-bit (or, for an
   instance array of n instances, 1 or n bits wide); output terminals are
   net lvalues (as for continuous assignments), inputs are expressions;
-  an undeclared identifier in a terminal is an implicit net (6.10);
+  an undeclared identifier in a terminal is an implicit net (6.10, see
+  below for `` `default_nettype ``);
   instance array ranges are constant; a UDP instance has one terminal
   per port; `timeunit`/`timeprecision` values are accepted (see the
   parser for the checks);
@@ -118,8 +133,17 @@ The printer shows `node : self ⇒ final` where the two differ.
   size zero and is only allowed within a concatenation (or the
   concatenation of a replication) with an operand of positive size;
 - interfaces (25): interface instances and ports, modport selection
-  (`bus.mp`), access restricted to the members of the modport, no
+  (`bus.mp`), access restricted to the members of the modport (also the
+  subroutines: only those that the modport imports, 25.7), no
   assignment to modport inputs, interface type matching on connection;
+  an instance whose interface ports are connected to a specialization of
+  the interface with other parameter values, or whose generic interface
+  ports (`interface p`) are connected, refers to a specialization of its
+  unit in which these ports have the type of the connected interface
+  (key `M#(...,.p=interface I#(...))`), so their members have the types of
+  that parameterization (`intfArgs`);
+- interface-based typedefs (6.18): `typedef p.T name;` for an interface
+  port (or instance) `p` and a type `T` of its interface;
 - classes (8): properties, methods, constructors and `new` (argument
   checks), inheritance and `super`, `this`, static members `C::m`,
   parameterized classes (specialized on demand), virtual classes cannot be
@@ -129,7 +153,16 @@ The printer shows `node : self ⇒ final` where the two differ.
   `blk.sig`, `blk[i].sig`, variables of subroutines (`t.k`, `top.f.blk.k`),
   `$root.top.sig`, upward references to unit
   names, references to subroutines in other instances; generate blocks are
-  named per 27.6 (`genblkN`);
+  named per 27.6 (`genblkN`); an item that names a later instance or
+  generate block of its scope (a hierarchical reference in a process,
+  continuous assignment, assertion or net declaration) is checked at the
+  end of the scope;
+- forward references to subroutines: a subroutine whose signature
+  depends on a later item (a parameter or type in its return or port
+  types) is declared again before each following item until it can be;
+- old-style subroutine ports: `input x; real x;` gives the port the
+  type of the later declaration (13.3, 13.4), in the signature and in
+  the body;
 - unpacked arrays: unpacked array concatenation `{a, b}` and `{}` with an
   unpacked array target (10.10; not for associative arrays, sizes of
   fixed-size targets), `$` in queue selects and slices (7.10.1); the
@@ -191,8 +224,30 @@ The printer shows `node : self ⇒ final` where the two differ.
   define a package `std`; its names are found after those of the user;
 - subroutine calls: named argument binding `.a(e)` and per-formal
   defaults (13.5.4), `const ref` formals are read-only; functions may not
-  contain timing controls, `wait`, `fork`-`join`/`join_any` or task calls
+  contain timing controls (also of blocking assignments), `wait`,
+  `wait fork`, `expect`, `fork`-`join`/`join_any` or task calls
   (13.4.4); `return` is not allowed in a `fork` (9.3.2);
+- procedures (9.2.2.2–9.2.3): `always_comb` and `always_latch` may not
+  contain timing controls (also of blocking assignments; the delay of a
+  nonblocking assignment is allowed), `wait`, `wait fork`, `expect`,
+  `fork` (any join) or calls of tasks that can block; `always_ff` has
+  exactly one event control (counted in its text, also in loops and
+  branches), no delay controls, no timing controls of blocking
+  assignments and no calls of tasks that can block; a `final` procedure
+  allows only the statements of a function. A task can block if its body
+  contains, other than in a `fork`-`join_none`, a timing control, `wait`,
+  `wait fork`, `expect` or a call of such a task; the called tasks are
+  looked up in the scope of the procedure, and method calls of tasks
+  (`obj.t()`, `intf.t()`) are not checked. A nonblocking event trigger
+  with a delay (`->> #d e`) is allowed in these procedures and in
+  functions (13.4.4: it does not block);
+- jump statements (12.8): `break` and `continue` only in a loop, not in a
+  `fork` to control a loop outside of it; `break` also in the code blocks
+  of a `randsequence`, `return` only in a subroutine or in the code blocks
+  of a `randsequence` (18.17.6). Statements without an expression carry no
+  position, so the errors of `break`, `continue`, `return;`, `fork` and of
+  the event controls of `always_ff` give the position of an enclosing
+  construct;
 - DPI (35): imported subroutines (`pure`/`context`, C names), with the
   argument and result type restrictions of 35.5.4–35.5.6 (no `ref`
   formals, small result types); exports of subroutines of the same scope;
@@ -273,6 +328,38 @@ The printer shows `node : self ⇒ final` where the two differ.
   each instance is replaced by its expanded, typed body; instances in
   constant expressions are evaluated (without the casts of typed formals);
   hierarchical references to a `let` are not supported.
+
+## `svtype --show-types`
+
+For comparisons with other tools, `--show-types` prints the elaborated
+types and parameter values with source positions instead of the
+annotated tree, as tab-separated lines (each distinct line once):
+
+```
+T  file:line:col  kind  depth  mode  self  final
+P  file:line:col  name  mode  type  value
+```
+
+- `T`: an expression node.  The position is where its source text
+  starts (for infix and postfix forms, the start of the first operand);
+  `kind` is one of `lit`, `name`, `select`, `range` (part-selects),
+  `member`, `unary`, `binary`, `cond`, `inside`, `concat`, `repl`,
+  `call` (also system and method calls), `cast`, `pattern`, `stream`,
+  `incdec`, `assign`, `tagged`, `other`; `depth` is the number of
+  enclosing nodes of the same kind at the same position (`a + b + c`
+  has the `binary` nodes 0 and 1 at `a`).  A type is `width s|u 2|4
+  type` (width, signedness, 2- or 4-state) for integral types and
+  `- - - type` otherwise.  The nodes are those of the top-level
+  expressions of the annotated tree (assignments, parameter values,
+  conditions, case expressions and labels, ...) whose parse tree has the
+  same shape, so nodes that the elaborator rewrites are not listed.
+- `P`: a value parameter at the position of its name, with its type and
+  its value (`W'b...` with x/z bits, `real r`, `str "..."`, `other` for
+  unpacked values, `none` if it cannot be evaluated).
+- `mode`: `D` for the elaboration in the default mode (step 1 below),
+  `E` for the elaboration from the top-level units (step 2), so a unit
+  with several specializations has one `E` line per distinct type or
+  value.
 
 Errors are reported as `file:line:col: type error in <context>: <message>`,
 where the context is the chain of units, instances, blocks and subroutines
@@ -461,6 +548,16 @@ into it are those of the array; targets below generate constructs or
 instances that are checked in the default mode (`Env.fallback`) are not
 checked; defparams in such regions are ignored.
 
+## Directly nested conditional generate constructs
+
+A branch of a generate `if` that is only a conditional generate construct
+(an `if` or `case` without `begin`-`end`, as in `else if`) is not a
+generate block of its own (27.5): the nested construct is elaborated in
+the enclosing scope, so the names of its blocks are visible there, and
+its unnamed blocks have the number of the outer construct (`genblkN`,
+27.6).  A branch `begin if ... end` without a label is taken the same way
+(the parse tree does not tell it from `if ...`).
+
 ## Elaboration modes
 
 With `Env.unroll`, generate constructs are expanded as with `Env.select`,
@@ -481,7 +578,13 @@ to its result variable (13.4.1).
 
 ## Limitations
 
-- Interface ports refer to the default parameterization of the interface.
+- Interface ports refer to the parameterization of the connected
+  interface only if all instances of the instantiation item connect the
+  same interfaces; otherwise to the default parameterization.  A modport
+  of an interface port is not checked against the modport of the
+  connection (25.5).  An interface-based typedef cannot select an
+  element of an array of interfaces, and arrays of interface instances
+  are not supported.
 - In the default mode (step 1 above), hierarchical references into
   generate-loop blocks see the first iteration.
 - An actual argument of a sequence or property instance that uses the
@@ -527,7 +630,13 @@ to its result variable (13.4.1).
   values is the class `C` itself.
 - In a delay `#obj.member`, the member select is accepted as a delay value.
 - A conditional expression whose branches are of the same enum type has
-  that enum type (11.4.11 leaves it to the operand types).
+  that enum type (11.4.11 leaves it to the operand types).  Otherwise, a
+  4-state condition makes the result of 2-state integral branches 4-state
+  (an ambiguous condition gives x bits, 11.4.11, Table 11-20).
+- The index of an associative array with an integral index type is
+  self-determined, not evaluated as a cast to the index type (7.8.4); this
+  differs only for an index with context-determined operators (`a[4'hF +
+  4'h1]` with an `int` index).
 - Attributes are dropped.
 - A replication with a zero multiplier is checked, but it is not kept in
   the annotated tree (there is no type of width zero), so `svsim` does not

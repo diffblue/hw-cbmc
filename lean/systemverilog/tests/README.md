@@ -7,11 +7,22 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   - `rtl.sv`: packages, structs, enums, functions, generate, instances;
   - `sva.sv`: sequences, properties, concurrent assertions (16);
   - `intf.sv`: interfaces, modports, interface ports (25);
+  - `intf_typedef.sv`: interface-based typedefs (6.18), interface ports
+    with the parameterization of the connected interface, generic
+    interface ports (25.3), modport imports (25.7);
+  - `param_array_override.sv`: overrides of parameters with unpacked
+    dimensions and assignment patterns as parameter values (23.10);
   - `classes.sv`: classes, inheritance, parameterized classes (8);
   - `hier.sv`: hierarchical references, generate block names,
     parameterized instances (23.6, 23.10, 27.6);
   - `keywords_1364.v`: SystemVerilog keywords are identifiers in 1364-2005;
   - `begin_keywords.sv`: `` `begin_keywords `` regions (22.14);
+  - `nonansi_net_ports.sv`: non-ANSI ports without a net type and a data
+    type are nets (23.2.2.3) unless the body declares them as variables;
+  - `default_nettype.sv`: `` `default_nettype `` (22.8): `none` with
+    explicitly declared nets and ports without a net type, all other
+    values for implicit nets (6.10) and ports (23.2.2.3), in generate
+    blocks, `` `resetall ``;
   - `annexA.sv`: constructs of the formal syntax found by differential
     fuzzing against EBMC: delays with several and mintypmax values,
     `1step`, attribute instances where Annex A allows them, timing controls
@@ -27,10 +38,21 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   - `out_of_block.sv`: `extern` methods and constraints (8.24, 18.5.1);
   - `clocking.sv`: clocking blocks (14);
   - `randseq.sv`: `randcase` and `randsequence` (18.16, 18.17);
+  - `procedure_restrictions.sv`: statements allowed in `always_comb`,
+    `always_latch`, `always_ff` and `final` procedures (9.2.2.2.2, 9.2.2.4,
+    9.2.3), and placements of `break`, `continue` and `return` (12.8,
+    18.17.6); checked with slang, which also rejects the two cases marked
+    `(*)` (a task that blocks only in a `fork`-`join_none`, and `->> #1 e`
+    in a function), which the standard allows;
   - `sysfuns.sv`: system function signatures (20);
   - `class_consts.sv`: `const` properties assigned in `new` (8.19),
     lists of type parameters;
   - `tagged.sv`: tagged unions and pattern matching (11.9, 12.6);
+  - `ivtest_fixes.v`: constructs of the Icarus Verilog test suite that
+    were rejected: a function called before its declaration whose return
+    type uses a parameter, a hierarchical reference to a later instance, a
+    subroutine port redeclared with a type, a non-ANSI output net with two
+    gate drivers, `$sdf_annotate`;
   - `misc_decls.sv`: enum name ranges and x/z values (6.19), `specparam`,
     string literals to byte arrays (5.9), replication in structure
     patterns, shallow copies, `->>`;
@@ -82,6 +104,12 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
     structure parameters, real constants (6.12.2) and enum parameters
     passed through instances (23.10); each check is a `$bits` or an
     unpacked dimension that is negative if the check fails.
+- `param_implicit.sv`: the types of parameters without a type (6.20.2),
+  `cond_states.sv`: the 2- or 4-state type of the conditional operator
+  (11.4.11); each check is a type comparison (6.23) in an unpacked
+  dimension that is negative if it fails.
+- `forward_subroutine.sv`: calls of functions before their declaration
+  whose signature uses a type of the scope (23.8).
 - `parse/trees.sv` and `parse/sva_let.sv` must be accepted, and `svtype
   --show-parse` must print the parse trees listed in `run.sh` (timing
   controls without parentheses, a generate `if` with one item, unary

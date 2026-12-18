@@ -36,6 +36,14 @@ structure ScopeR where
   /-- the unit of an instance scope -/
   unit    : Option String := none
   names   : Std.HashMap String Ent := {}
+  /-- the time unit and precision (3.14.2), as powers of ten in seconds,
+  and for delays: the steps of the global precision of the unit and of
+  the precision, and the precisions of the unit, as a real -/
+  tu      : Int := 0
+  tp      : Int := 0
+  uSteps  : Nat := 1
+  pSteps  : Nat := 1
+  uPrec   : Float := 1
   deriving Inhabited
 
 structure SigInfo where
@@ -121,6 +129,9 @@ structure Proc where
   /-- the event control the process waits for, with the old values -/
   waitEvs : Array (EventExpr Ann × Val) := #[]
   status : PStatus := .ready
+  /-- woken by an event control or `wait`: a deferred assertion flush
+  point (16.4.2) when it runs -/
+  flush : Bool := false
   deriving Inhabited
 
 /-- Something that reacts to the change of a signal. -/
@@ -195,7 +206,17 @@ structure CAssign where
   rhs     : ASide
   /-- the delay values (rise, fall, turn-off; 10.3.3, 28.16), `[]` if none -/
   delay   : List (Expr Ann) := []
+  /-- the net delay of the net it drives (6.6, 10.3.3) and the scope of
+  the net declaration -/
+  netDelay : List (Expr Ann) := []
+  netDelayScope : Nat := 0
   pending : Bool := false
+  /-- with a delay (10.3.3): the generation of the scheduled propagation
+  (a propagation of an older generation is descheduled), the value and
+  strengths scheduled to propagate, and those last propagated -/
+  gen     : Nat := 0
+  sched   : Option (Val × Option (Array Nat)) := none
+  out     : Option (Val × Option (Array Nat)) := none
   /-- the drive strength (10.3.4, 28.3.2) -/
   strength : Strength := {}
   /-- a connection of an `inout` port (23.3.3): both directions -/
@@ -351,6 +372,9 @@ inductive Ev where
   /-- the charge decay of a `trireg` net (28.16.2) in the given epoch of
   its capacitive state -/
   | decay (nid epoch : Nat)
+  /-- the propagation of a delayed continuous assignment `aid` (10.3.3):
+  its updates, unless it was descheduled (generation `gen`) -/
+  | delayed (aid gen : Nat) (evs : Array Ev)
   deriving Inhabited
 
 /-- `$monitor` (21.2.3) and `$strobe` (21.2.2) requests. -/
@@ -362,6 +386,23 @@ structure Monitor where
   last  : Option (List Val) := none
   deriving Inhabited
 
+/-- A pending report of a deferred assertion (16.4.1): the action (a
+subroutine call whose input arguments were evaluated when the assertion
+was, in the variables of `frame`), or the default failure message. -/
+structure DReport where
+  /-- the process whose deferred assertion report queue holds it -/
+  pid    : Nat
+  /-- `assert final`: matures in the Postponed region; `assert #0`: in
+  the Observed region -/
+  final  : Bool
+  pos    : Pos
+  fail   : Bool
+  action : Option (Stmt Ann)
+  scope  : Nat
+  locals : List (Std.HashMap String Nat)
+  frame  : Std.HashMap String Nat := {}
+  deriving Inhabited
+
 structure Fork where
   parent : Nat
   total : Nat
@@ -371,6 +412,16 @@ structure Fork where
 
 structure Opts where
   maxTime : Option Nat := none
+  deriving Inhabited
+
+/-- The arguments of `$timeformat` (20.4.3): the unit of `%t` (`none`:
+the global time precision), the number of decimals, the suffix and the
+minimum field width. -/
+structure TimeFormat where
+  unit   : Option Int := none
+  prec   : Nat := 0
+  suffix : String := ""
+  width  : Nat := 20
   deriving Inhabited
 
 /-- The state of resolved nets (6.6, 28.12), bidirectional switches
@@ -402,6 +453,11 @@ structure NetSt where
 structure State where
   vals     : Array Val := #[]
   sigs     : Array SigInfo := #[]
+  /-- the formals of `ref` and `const ref` arguments (13.5.2): aliases of
+  the actual arguments (a variable, an element of an unpacked array, a
+  member of an unpacked structure); reads and writes of the formal go to
+  the actual -/
+  refs     : Std.HashMap Nat LRef := {}
   watchers : Array (List Watch) := #[]
   freeSigs : List Nat := []
   scopes   : Array ScopeR := #[]
@@ -424,7 +480,13 @@ structure State where
   /-- set by a statement that suspends the running process -/
   suspended : Bool := false
   -- time and event regions
+  /-- the current time, in steps of the global time precision (3.14.3) -/
   time     : Nat := 0
+  /-- the global time precision (3.14.3), a power of ten in seconds -/
+  prec     : Int := 0
+  /-- the time unit and precision of the compilation unit (3.14.2.3) -/
+  cuTime   : Option Int × Option Int := (none, none)
+  timeFormat : TimeFormat := {}
   active   : Array Ev := #[]
   activeHead : Nat := 0
   inactive : Array Ev := #[]
@@ -436,6 +498,9 @@ structure State where
   readMode : Nat := 0
   /-- the assertion whose leaves are evaluated, and the tick -/
   svaCtx   : Option (Nat × Nat) := none
+  /-- the pending reports of deferred assertions of all processes
+  (16.4.1), in the order of their execution -/
+  deferred : Array DReport := #[]
   strobes  : Array Monitor := #[]
   monitors : Array Monitor := #[]
   monitorOn : Bool := true
@@ -447,6 +512,11 @@ structure State where
   failures : Nat := 0
   fatal    : Bool := false
   seed     : Nat := 0
+  /-- the seed of `$random` without a seed argument (20.14.1) -/
+  rseed    : Nat := 0
+  /-- while the sensitivity of `always_comb` is computed: the functions
+  whose bodies were already visited (9.2.2.2.1) -/
+  combFuns : Option (List String) := none
   opts     : Opts := {}
   /-- resolved nets, switches, UDPs, procedural continuous assignments -/
   ns       : NetSt := {}
