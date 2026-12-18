@@ -15,10 +15,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <verilog/verilog_expr.h>
 #include <vlsim/vl_simulator_state.h>
 
-#include <condition_variable>
-#include <exception>
+#include <deque>
 #include <map>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -69,34 +67,82 @@ private:
   void declare(const verilog_declt &);
   mp_integer call_function(const verilog_function_callt &);
 
-  // Each 'initial' block is a process, run on its own thread.  Exactly one
-  // thread runs at any time (the scheduler hands over a baton), so the
-  // simulation is deterministic.  A process gives up the baton when it
-  // executes a delay, and the scheduler resumes the process with the
-  // earliest wake-up time.  The simulation ends at $finish, or when no
-  // process is left, i.e., when there are no further events.
+  // Event scheduling follows 1800-2017 section 4.4.  Each 'initial' block
+  // is a process.  A process runs until it executes a delay, and is then
+  // suspended; the delay schedules an event that resumes it.  Since a
+  // process cannot be suspended in the middle of a C++ call, the position
+  // of a process in its statements is kept in an explicit stack of frames.
+  struct framet
+  {
+    enum class kindt
+    {
+      BLOCK,    // statements of a begin-end block
+      FUNCTION, // statements of the body of a function or task
+      FOR,
+      WHILE,
+      DO_WHILE,
+      REPEAT,
+      FOREVER
+    };
+
+    explicit framet(kindt _kind) : kind(_kind)
+    {
+    }
+
+    kindt kind;
+    const verilog_statementt *statement = nullptr;
+    const verilog_function_or_task_declt *function = nullptr;
+    const exprt::operandst *children = nullptr;
+    std::size_t index = 0;   // next child of a block, next initializer of for
+    bool after_body = false; // loops: the body has just been executed
+    mp_integer count = 0;    // repeat: remaining iterations
+  };
+
   struct processt
   {
-    const verilog_statementt *statement;
-    mp_integer wake_time = 0;
-    std::size_t sequence = 0; // tie-breaker for equal wake-up times
-    bool done = false;
+    std::size_t index = 0;
+    std::vector<framet> stack;
+    // the statement to execute when the process is resumed
+    const verilog_statementt *resume = nullptr;
+    bool suspended = false;
   };
   std::vector<processt> processes;
-  std::mutex mutex;
-  std::condition_variable condition;
-  static constexpr std::size_t scheduler_turn = static_cast<std::size_t>(-1);
-  std::size_t turn = scheduler_turn;
+
+  /// The regions of the time slot that is currently executed (1800-2017
+  /// 4.4.2.2 and 4.4.2.3).  The values are indices into 'processes'.
+  /// Events for later time slots are in 'future_time_slots'.
+  std::deque<std::size_t> active_region;
+  std::deque<std::size_t> inactive_region;
+  std::map<mp_integer, std::deque<std::size_t>> future_time_slots;
+
+  /// Schedules the resumption of the process after the given delay.  A zero
+  /// delay creates an event in the Inactive region of the current time slot.
+  void schedule(std::size_t process, const mp_integer &delay);
+
+  /// The reference algorithm of 1800-2017 section 4.5.
+  void execute_simulation();
+  void execute_time_slot();
+
+  /// Runs the process until it is suspended or terminates.
+  void execute(processt &);
+
+  /// Starts the execution of a statement: simple statements are executed
+  /// right away, compound statements push a frame.
+  void start(processt &, const verilog_statementt &);
+
+  /// Continues with the frame on top of the stack.
+  void step(processt &);
+
+  /// Binds the arguments of a call to a user-defined function or task, and
+  /// returns its declaration, or nullptr if there is none.
+  const verilog_function_or_task_declt *
+  enter_function(const verilog_function_callt &);
+
+  // Functions are evaluated within an expression, and cannot be suspended.
+  std::size_t synchronous = 0;
   mp_integer steps_in_time_step = 0;
-  bool aborting = false;
-  std::exception_ptr exception;
-  std::size_t next_sequence = 0;
-  void run_process(std::size_t index);
-  void wait_for_turn(std::size_t index);
-  void delay(const mp_integer &);
 
   void run_module(const verilog_module_exprt &);
-  void run_statement(const verilog_statementt &);
   void run_system_task(const std::string &name, const exprt::operandst &args);
   std::string format_display(
     const std::string &fmt,

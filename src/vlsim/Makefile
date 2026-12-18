@@ -19,12 +19,6 @@ OBJ+= $(CPROVER_DIR)/util/util$(LIBEXT) \
 include ../config.inc
 include ../common
 
-# the simulator runs each process on its own thread
-ifneq ($(BUILD_ENV_),MSVC)
-  CXXFLAGS += -pthread
-  LINKFLAGS += -pthread
-endif
-
 # get version from git
 GIT_INFO = $(shell git describe --tags --always --dirty || echo "n/a")
 RELEASE_INFO = const char *VLSIM_VERSION="$(VLSIM_VERSION) ($(GIT_INFO))";
