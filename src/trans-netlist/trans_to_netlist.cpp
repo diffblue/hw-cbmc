@@ -1115,6 +1115,38 @@ void convert_trans_to_netlistt::add_equality_rec(
     add_equality_rec(
       src, to_extractbits_expr(lhs).src(), new_lhs_from, new_lhs_to, rhs_entry);
   }
+  else if(
+    lhs.id() == ID_index && to_index_expr(lhs).array().type().id() == ID_array)
+  {
+    // An element of an array with a constant index, e.g., w[1] == f.
+    // The bits of the element are those of the array, element 0 first.
+    const auto &index_expr = to_index_expr(lhs);
+    const auto index = numeric_cast<mp_integer>(index_expr.index());
+    const auto size =
+      numeric_cast<mp_integer>(to_array_type(index_expr.array().type()).size());
+
+    boolbv_widtht boolbv_width{ns};
+    const auto element_width = boolbv_width(lhs.type());
+
+    if(
+      !index.has_value() || !size.has_value() || *index < 0 ||
+      *index >= *size || element_width == 0)
+    {
+      // a variable or out-of-range index
+      constraint_list.push_back(src);
+      return;
+    }
+
+    DATA_INVARIANT(
+      lhs_to - lhs_from < element_width,
+      "add_equality_rec range within element");
+
+    const std::size_t offset =
+      numeric_cast_v<std::size_t>(*index) * element_width;
+
+    add_equality_rec(
+      src, index_expr.array(), lhs_from + offset, lhs_to + offset, rhs_entry);
+  }
   else
     constraint_list.push_back(src);
 }

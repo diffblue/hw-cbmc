@@ -67,6 +67,11 @@
   operator, e.g., i += 2, or a postfix increment or decrement
 * SystemVerilog: do-while statements
 * build: added missing build dependency for the new and old IC3 solvers
+* Verilog: a select of an element of an unpacked array with a constant index
+  is lowered with a constant internal index
+* netlist conversion: an equality on an element of an array with a constant
+  index defines the bits of the element, e.g., for an output port connected
+  to an element of an array of wires
 
 # EBMC 6.3
 
