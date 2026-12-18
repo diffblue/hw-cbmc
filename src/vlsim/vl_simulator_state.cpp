@@ -15,6 +15,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <verilog/verilog_expr.h>
 
+#include <algorithm>
 #include <cctype>
 
 static std::size_t type_width(const typet &type)
@@ -48,6 +49,24 @@ static mp_integer normalize(const mp_integer &value, const typet &type)
   if(is_signed && result * 2 >= modulus)
     result -= modulus;
   return result;
+}
+
+/// A bitwise operation on the two's complement representations of
+/// integers of any sign, e.g., -2 & 7 is 6. The mp_arith functions only
+/// accept non-negative operands.
+static mp_integer bitwise_twos_complement(
+  const mp_integer &a,
+  const mp_integer &b,
+  mp_integer (*f)(const mp_integer &, const mp_integer &))
+{
+  // a width at which both operands are representable
+  const mp_integer magnitude = std::max(a < 0 ? -a : a, b < 0 ? -b : b);
+  const std::size_t width = address_bits(magnitude + 1) + 1;
+  const mp_integer modulus = power(2, width);
+  auto bits = [&modulus](const mp_integer &x)
+  { return x < 0 ? x + modulus : x; };
+  const mp_integer result = f(bits(a), bits(b));
+  return result * 2 >= modulus ? result - modulus : result;
 }
 
 irep_idt
@@ -232,29 +251,30 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
   {
     mp_integer result = eval_expr(expr.operands()[0]);
     for(std::size_t i = 1; i < expr.operands().size(); ++i)
-      result = bitwise_and(result, eval_expr(expr.operands()[i]));
-    return result;
+      result = bitwise_twos_complement(
+        result, eval_expr(expr.operands()[i]), bitwise_and);
+    return normalize(result, expr.type());
   }
   else if(id == ID_bitor)
   {
     mp_integer result = eval_expr(expr.operands()[0]);
     for(std::size_t i = 1; i < expr.operands().size(); ++i)
-      result = bitwise_or(result, eval_expr(expr.operands()[i]));
-    return result;
+      result = bitwise_twos_complement(
+        result, eval_expr(expr.operands()[i]), bitwise_or);
+    return normalize(result, expr.type());
   }
   else if(id == ID_bitxor)
   {
     mp_integer result = eval_expr(expr.operands()[0]);
     for(std::size_t i = 1; i < expr.operands().size(); ++i)
-      result = bitwise_xor(result, eval_expr(expr.operands()[i]));
-    return result;
+      result = bitwise_twos_complement(
+        result, eval_expr(expr.operands()[i]), bitwise_xor);
+    return normalize(result, expr.type());
   }
   else if(id == ID_bitnot)
   {
-    mp_integer v = eval_expr(expr.operands()[0]);
-    std::size_t width = type_width(expr.type());
-    mp_integer mask = power(2, mp_integer{width}) - 1;
-    return bitwise_xor(v, mask);
+    // ~v is -v-1 in two's complement
+    return normalize(-eval_expr(expr.operands()[0]) - 1, expr.type());
   }
   else if(id == ID_lshr)
   {
