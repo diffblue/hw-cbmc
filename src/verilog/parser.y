@@ -427,6 +427,7 @@ int yyverilogerror(const char *error)
 %token TOK_ENDINTERFACE     "endinterface"
 %token TOK_ENDPACKAGE       "endpackage"
 %token TOK_ENDPROGRAM       "endprogram"
+%token TOK_RESETALL         "`resetall"
 %token TOK_ENDPROPERTY      "endproperty"
 %token TOK_ENDSEQUENCE      "endsequence"
 %token TOK_ENUM             "enum"
@@ -634,6 +635,9 @@ description:
                 { add_attributes($2, $1);
                   PARSER.parse_tree.add_item(stack_expr($2)); }
         | config_declaration
+        | TOK_RESETALL
+                /* 1800-2017 22.3: `resetall is not permitted
+                   within a design element */
         ;
 
 // This deviates from the IEEE 1800-2017 grammar

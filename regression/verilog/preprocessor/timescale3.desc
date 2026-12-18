@@ -1,0 +1,7 @@
+CORE
+timescale3.v
+--preprocess
+^file timescale3\.v line 1: the time precision of `timescale must not exceed the time unit$
+^EXIT=1$
+^SIGNAL=0$
+--

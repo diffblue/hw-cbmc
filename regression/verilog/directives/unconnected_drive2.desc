@@ -1,0 +1,8 @@
+CORE
+unconnected_drive2.sv
+--preprocess
+^file unconnected_drive2\.sv line 1: `unconnected_drive expects pull0 or pull1$
+^EXIT=1$
+^SIGNAL=0$
+--
+--
