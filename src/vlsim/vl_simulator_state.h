@@ -17,6 +17,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <optional>
 
 class exprt;
+class typet;
 class verilog_declaratort;
 
 class vl_simulator_statet
@@ -48,7 +49,31 @@ public:
   /// The state key of a variable reference.
   irep_idt lookup_key(const exprt &) const;
 
-  /// Assign to a variable.
+  /// A variable, or a range of its bits, as the target of an assignment.
+  struct lvaluet
+  {
+    irep_idt identifier;
+    /// set for a bit-select or a part-select
+    bool is_select = false;
+    /// The internal bit position of the least significant selected bit,
+    /// which may be outside of the variable, and the number of bits.
+    mp_integer bottom = 0;
+    mp_integer width = 0;
+    /// the type of the variable
+    const typet *type = nullptr;
+  };
+
+  /// The target of an assignment to \p lhs.  The indices of selects are
+  /// evaluated now.  Returns an empty optional when the target is not
+  /// supported.
+  std::optional<lvaluet> lvalue(const exprt &lhs);
+
+  /// The bits selected by a bit-select or part-select of a vector.
+  bool select_bits(const exprt &select, mp_integer &bottom, mp_integer &width);
+
+  /// Assign to a variable, or to a range of its bits.  Bits outside of
+  /// the variable are not written (1800-2017 11.5.1).
+  void assign(const lvaluet &, const mp_integer &value);
   void assign(const exprt &lhs, const mp_integer &value);
 
   /// Evaluate an expression to an integer value.
