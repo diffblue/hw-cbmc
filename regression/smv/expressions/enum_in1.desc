@@ -1,0 +1,10 @@
+KNOWNBUG
+enum_in1.smv
+--bound 1
+^\[spec1\] .*: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The model type checks, but converting v in {a, b} fails with
+"Unexpected type: `no conversion for enumeration'" and exit code 2.

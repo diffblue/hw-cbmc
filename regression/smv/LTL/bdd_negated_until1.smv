@@ -1,0 +1,10 @@
+MODULE main
+
+VAR x : boolean;
+
+ASSIGN
+  init(x) := TRUE;
+  next(x) := x;
+
+-- x holds in the initial state, hence !x U x holds
+LTLSPEC !x U x
