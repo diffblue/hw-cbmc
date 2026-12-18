@@ -8,6 +8,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>
+#include <util/expr_util.h>
 #include <util/mathematical_types.h>
 #include <util/prefix.h>
 
@@ -16,6 +17,9 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_bits.h"
 #include "verilog_typecheck.h"
 #include "verilog_types.h"
+
+#include <algorithm>
+#include <functional>
 
 /// The type and value of a parameter symbol, given the type of the
 /// parameter (the declared type, or the type of the value when there is
@@ -120,6 +124,21 @@ void verilog_typecheckt::check_enum_name_value(
       }
     }
   }
+}
+
+/// Does \p expr contain a constant of a four-valued type with an x or z
+/// bit? Such a constant is a string of 0/1/x/z digits before lowering.
+static bool has_xz_constant(const exprt &expr)
+{
+  return has_subexpr(
+    expr,
+    [](const exprt &e)
+    {
+      if(!e.is_constant() || !is_four_valued(e.type()))
+        return false;
+      const auto &value = id2string(to_constant_expr(e).get_value());
+      return value.find_first_of("xXzZ?") != std::string::npos;
+    });
 }
 
 /// Record the net/variable declaration kind (reg or wire) on the
@@ -1778,6 +1797,8 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
       // Now elaborate the value, possibly recursively, if any.
       if(symbol.value.is_not_nil())
       {
+        // The value as written, before type checking: for the check of the
+        // enum value and for the check for x/z below.
         const exprt unconverted_value = symbol.value;
 
         convert_expr(symbol.value);
@@ -1809,8 +1830,62 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
             !is_let && elaborated_type.id() == ID_array &&
             elaborated_type.get(ID_C_verilog_type) == ID_verilog_packed_array)
           {
-            auto folded = elaborate_constant_expression(symbol.value);
-            if(folded.is_constant() && is_four_valued(folded.type()))
+            // The elements of an assignment pattern are converted to the
+            // two-valued vector together with the pattern, so each element
+            // is folded and checked on its own.
+            std::function<bool(const exprt &)> has_xz =
+              [this, &has_xz](const exprt &e)
+            {
+              if(
+                e.id() == ID_verilog_assignment_pattern ||
+                e.id() == ID_verilog_assignment_pattern_with_type ||
+                e.id() == ID_verilog_assignment_pattern_index ||
+                e.id() == ID_verilog_assignment_pattern_default ||
+                e.id() == ID_member_initializer || e.id() == ID_array ||
+                e.id() == ID_struct)
+              {
+                return std::any_of(
+                  e.operands().begin(), e.operands().end(), has_xz);
+              }
+              else
+                return has_xz_constant(elaborate_constant_expression(e));
+            };
+
+            // A typed assignment pattern, e.g., T'{4'hx, 4'h1}, is converted
+            // to the two-valued vector when it is type checked. Check a copy
+            // of the value as written in which these patterns are untyped.
+            auto typed_pattern_has_xz = [this, &unconverted_value, &has_xz]()
+            {
+              exprt copy = unconverted_value;
+              bool typed = false;
+              copy.visit_pre(
+                [&typed](exprt &e)
+                {
+                  if(e.id() == ID_verilog_assignment_pattern_with_type)
+                  {
+                    e.id(ID_verilog_assignment_pattern);
+                    e.remove(ID_prefix);
+                    typed = true;
+                  }
+                });
+
+              if(!typed)
+                return false;
+
+              try
+              {
+                convert_expr(copy);
+              }
+              catch(const errort &)
+              {
+                // e.g., an untyped pattern where a type is needed
+                return false;
+              }
+
+              return has_xz(copy);
+            };
+
+            if(has_xz(symbol.value) || typed_pattern_has_xz())
             {
               throw errort().with_location(symbol.location)
                 << "no support for x/z in a parameter of packed array type";
