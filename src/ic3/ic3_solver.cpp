@@ -53,6 +53,19 @@ struct ic3_solvert::frame_clauset
   // shift and a cheap early-reject in subsumes().
   uint64_t sig;
 
+  // Push witness, for a clause in the delta of F_i: the latch values of
+  // the state of a counterexample to pushing the clause to F_{i+1},
+  // from the model of a SAT call or from the pool; null if there is
+  // none. Values can be unknown; a completion of the witness gives the
+  // unknown latches arbitrary values. Every completion has a successor
+  // that violates the clause, and at least one completion was a state of
+  // F_i when lemma_log had log_pos entries. propagate skips the push
+  // query as long as the known values satisfy the later entries that
+  // belong to F_i: that completion is then still a state of F_i.
+  // Shared, since propagate works on a copy of the frame.
+  std::shared_ptr<const witnesst> witness;
+  std::size_t log_pos = 0;
+
   explicit frame_clauset(clauset c) : clause(std::move(c))
   {
     std::sort(
@@ -788,6 +801,23 @@ cubet ic3_solvert::extract_state(const IctMinisat::Solver &S)
   return cube;
 }
 
+std::shared_ptr<const ic3_solvert::witnesst>
+ic3_solvert::witness_values(const IctMinisat::Solver &S)
+{
+  // The value of the latch variable, not of the literal latch.current:
+  // propagate evaluates clause literals over these variables.
+  auto result = std::make_shared<witnesst>(latches.size(), tvt::unknown());
+  for(std::size_t i = 0; i < latches.size(); i++)
+  {
+    auto val = S.modelValue((IctMinisat::Var)latches[i].current.var_no());
+    if(val == IctMinisat::l_True)
+      (*result)[i] = tvt(true);
+    else if(val == IctMinisat::l_False)
+      (*result)[i] = tvt(false);
+  }
+  return result;
+}
+
 void ic3_solvert::new_frame()
 {
   frame_clauses.emplace_back();
@@ -868,7 +898,7 @@ IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
   return *fs;
 }
 
-void ic3_solvert::add_clause(std::size_t level, const clauset &clause)
+bool ic3_solvert::add_clause(std::size_t level, const clauset &clause)
 {
   PRECONDITION(level < frame_clauses.size());
 
@@ -878,11 +908,13 @@ void ic3_solvert::add_clause(std::size_t level, const clauset &clause)
   for(std::size_t j = level; j < frame_clauses.size(); j++)
     for(const auto &existing : frame_clauses[j])
       if(subsumes(existing, new_clause))
-        return;
+        return false;
 
   // Remove clauses the new one subsumes; they are at levels <= level,
   // where the new clause is active as well. The subsumed clauses stay
-  // in already-built solvers, which is harmless.
+  // in already-built solvers, which is harmless. Their push witnesses
+  // go with them; removing a clause does not strengthen any frame, so
+  // the witnesses of the other clauses are unaffected.
   for(std::size_t j = 0; j <= level; j++)
   {
     auto &cls = frame_clauses[j];
@@ -898,9 +930,12 @@ void ic3_solvert::add_clause(std::size_t level, const clauset &clause)
     if(frame_solvers[i])
       add_lemma_to_solver(i, new_clause.clause);
 
+  // F_0, ..., F_level get stronger: record that for the pool and for the
+  // push witnesses.
   lemma_log.emplace_back(level, new_clause.clause);
   frame_clauses[level].push_back(std::move(new_clause));
   num_clauses_added++;
+  return true;
 }
 
 bool ic3_solvert::is_blocked(const cubet &cube, std::size_t level)
@@ -1066,7 +1101,8 @@ bool ic3_solvert::relative_induction(
   std::size_t level,
   const cubet &cube,
   cubet *predecessor,
-  bool lift_predecessor)
+  bool lift_predecessor,
+  std::shared_ptr<const witnesst> *witness)
 {
   // A literal with constant-false next-state function makes the cube
   // trivially unreachable; the solver's conflict would be stale.
@@ -1126,6 +1162,22 @@ bool ic3_solvert::relative_induction(
       else
         *predecessor = std::move(state);
     }
+
+    if(witness != nullptr)
+    {
+      // s takes the place of the model of the SAT call. Every completion
+      // of its known values is a state of F_level with a successor in
+      // the cube, and at least one completion is not in the cube; see
+      // ctit and pool_lookup.
+      auto w = std::make_shared<witnesst>(latches.size(), tvt::unknown());
+      for(std::size_t i = 0; i < latches.size(); i++)
+      {
+        const uint64_t bit = uint64_t(1) << (i & 63);
+        if(e->s_known[i >> 6] & bit)
+          (*w)[i] = tvt((e->s_val[i >> 6] & bit) != 0);
+      }
+      *witness = std::move(w);
+    }
     return false;
   }
 
@@ -1158,6 +1210,9 @@ bool ic3_solvert::relative_induction(
 
   if(!unsat)
     pool_insert(S, level);
+
+  if(!unsat && witness != nullptr)
+    *witness = witness_values(S);
 
   if(unsat)
   {
@@ -1202,7 +1257,7 @@ std::optional<cubet>
 ic3_solvert::solve_relative(std::size_t level, const cubet &cube)
 {
   cubet predecessor;
-  if(relative_induction(level, cube, &predecessor, true))
+  if(relative_induction(level, cube, &predecessor, true, nullptr))
     return std::nullopt;
   return predecessor;
 }
@@ -1240,7 +1295,7 @@ bool ic3_solvert::ctg_down(
       return false;
 
     cubet predecessor;
-    if(relative_induction(level, cand, &predecessor, false))
+    if(relative_induction(level, cand, &predecessor, false, nullptr))
     {
       cand = core;
       return true;
@@ -1251,7 +1306,7 @@ bool ic3_solvert::ctg_down(
     // unbounded CTG blocking floods the frames with weak clauses.
     if(
       ctg_budget > 0 && level > 0 && !init_intersects(predecessor) &&
-      relative_induction(level, predecessor, nullptr, false))
+      relative_induction(level, predecessor, nullptr, false, nullptr))
     {
       add_clause(
         std::min(level + 1, frame_clauses.size() - 1), negate_cube(core));
@@ -1365,6 +1420,65 @@ bool ic3_solvert::propagate()
     {
       // The clause itself is in the level-i solver already, so the
       // query F_i ∧ T ∧ cube' needs no activation literal.
+      if(fc.witness)
+      {
+        // The query was satisfiable when the witness was taken: some
+        // completion c of the witness was a state of F_i whose
+        // successor is in the cube (see frame_clauset). The clause, the
+        // transition relation and the constraints have not changed
+        // since; F_i has changed only by the clauses that lemma_log
+        // records from log_pos onwards with a level >= i (an entry with
+        // a lower level is not a clause of F_i). If the known values of
+        // the witness satisfy all of those, so does c, which is then
+        // still a state of F_i with a successor in the cube. So today's
+        // query is satisfiable, the SAT call would again fail to push
+        // the clause, and is skipped. This is triggered clause pushing
+        // (Suda, "Triggered Clause Pushing for IC3", arXiv:1307.4966),
+        // with a clause log in place of triggers.
+        //
+        // A witness can have latches without a value: the models of the
+        // frame solvers are partial, see prepare_query, and so are the
+        // entries of the pool. The check does not know the values of c
+        // for these latches. A logged clause counts as satisfied only if
+        // a known value makes one of its literals true, which c then
+        // does as well; when a latch without a value is met first, the
+        // clause counts as not satisfied, and the SAT call is done.
+        const auto &w = *fc.witness;
+        bool valid = true;
+        std::size_t pos = fc.log_pos;
+        for(; valid && pos < lemma_log.size(); pos++)
+        {
+          if(lemma_log[pos].first < i)
+            continue;
+          bool satisfied = false;
+          for(auto l : lemma_log[pos].second)
+          {
+            tvt v = w[var_latch[l.var_no()]];
+            if(v.is_unknown())
+              break;
+            if(v.is_true() != l.sign())
+            {
+              satisfied = true;
+              break;
+            }
+          }
+          if(!satisfied)
+            valid = false;
+        }
+        if(valid)
+        {
+          // The clause stays in the delta of F_i, as it would after a
+          // satisfiable query; the fixpoint test below sees the same
+          // frame. Remember how far the log has been checked, in the
+          // stored clause: fc is a copy.
+          auto &cls = frame_clauses[i];
+          auto it = std::find(cls.begin(), cls.end(), fc);
+          if(it != cls.end())
+            it->log_pos = lemma_log.size();
+          continue;
+        }
+      }
+
       cubet cube = negate_cube(fc.clause);
 
       // A transition in the pool from a state of F_i into the cube is a
@@ -1401,10 +1515,28 @@ bool ic3_solvert::propagate()
         if(i + 1 < frame_solvers.size() && frame_solvers[i + 1])
           add_lemma_to_solver(i + 1, fc.clause);
         frame_clauses[i + 1].push_back(fc);
+        // A witness of fc is a state of F_i; it says nothing about
+        // pushing the clause from F_{i+1}.
+        frame_clauses[i + 1].back().witness.reset();
+        // F_{i+1} gets stronger: record that for the pool and for the
+        // push witnesses.
         lemma_log.emplace_back(i + 1, fc.clause);
       }
       else
+      {
         pool_insert(S, i);
+
+        // The model is a state of F_i with a successor that violates
+        // the clause: remember it, in the stored clause (fc is a copy),
+        // to skip this query for as long as the state remains in F_i.
+        auto &cls = frame_clauses[i];
+        auto it = std::find(cls.begin(), cls.end(), fc);
+        if(it != cls.end())
+        {
+          it->witness = witness_values(S);
+          it->log_pos = lemma_log.size();
+        }
+      }
     }
 
     if(frame_clauses[i].empty())
@@ -1488,13 +1620,38 @@ std::optional<ic3_resultt> ic3_solvert::block_frame(std::size_t k)
         // it is still relatively inductive: one query per level, instead
         // of a full re-generalization when the obligation is re-queued.
         std::size_t push_to = level;
-        while(push_to < k &&
-              relative_induction(push_to, generalized, nullptr, false))
+        std::shared_ptr<const witnesst> witness;
+        while(push_to < k && relative_induction(
+                               push_to, generalized, nullptr, false, &witness))
         {
           push_to++;
         }
 
-        add_clause(push_to, negate_cube(generalized));
+        bool added = add_clause(push_to, negate_cube(generalized));
+        if(added && WITH_NEGATED_CUBE && push_to < k)
+        {
+          // The loop ended with a satisfiable query at level push_to,
+          // F_push_to ∧ ¬generalized ∧ T ∧ generalized' (the query
+          // asserts the new clause ¬generalized when WITH_NEGATED_CUBE
+          // is set). Every completion of the witness is a state of
+          // F_push_to, as it was before add_clause, with a successor
+          // that violates the new clause, and at least one completion
+          // satisfies the new clause:
+          //  - a witness from a SAT call gives values to the latches of
+          //    the cube (prepare_query, (b)), and these values satisfy
+          //    the new clause, so every completion does;
+          //  - a witness from the pool may lack values for latches of
+          //    the cube, and then some completions violate the new
+          //    clause. pool_lookup guarantees that at least one
+          //    completion is outside the cube.
+          // A completion that satisfies the new clause is a state of
+          // F_push_to after add_clause; it is why propagate cannot push
+          // the new clause from F_push_to to F_{push_to+1}. The log
+          // position is therefore the one after the entry of the new
+          // clause.
+          frame_clauses[push_to].back().witness = std::move(witness);
+          frame_clauses[push_to].back().log_pos = lemma_log.size();
+        }
 
         if(push_to + 1 <= k)
           obligations.push({std::move(cube), push_to + 1, depth});
