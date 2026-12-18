@@ -16,6 +16,26 @@ appears.
 
 import elaboration.Spec
 import elaboration.NoTrunc
+import elaboration.Check
+
+-- the self-determined types of the implementation follow the independent
+-- specification `SelfRule` (Table 11-21, 11.8.1, ...), `elaboration/SelfSpec.lean`
+#print axioms SV.lit_spec
+#print axioms SV.simpleType_spec
+#print axioms SV.unaryTy_spec
+#print axioms SV.unaryTy_complete
+#print axioms SV.binaryTy_spec
+#print axioms SV.binaryTy_complete
+#print axioms SV.condTyC_spec
+#print axioms SV.condTyC_complete
+#print axioms SV.cmpCtx_spec
+#print axioms SV.cmpCtx_complete
+#print axioms SV.concatTy_spec
+#print axioms SV.concatTy_complete
+#print axioms SV.replTy_spec
+#print axioms SV.selectTy_spec
+#print axioms SV.sliceTy_spec
+#print axioms SV.IsInt.unique
 
 -- propagation of context-determined types (11.8.2), `elaboration/Spec.lean`
 #print axioms SV.propagate_self
@@ -25,3 +45,7 @@ import elaboration.NoTrunc
 #print axioms SV.no_truncation
 #print axioms SV.no_truncation_self_determined
 #print axioms SV.no_truncation_assignment
+-- the run-time check, `elaboration/Check.lean`
+#print axioms SV.exprCheck_sound
+#print axioms SV.propagate_checked
+#print axioms SV.propRule_local

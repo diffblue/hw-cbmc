@@ -6,6 +6,8 @@ import elaboration.Types
 import simulation.Value
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Std.Data.TreeMap
+import Std.Data.TreeSet
 
 namespace SV
 
@@ -100,6 +102,16 @@ inductive Sym where
 in its scope (not an identifier). -/
 def funBodyName (n : String) : String := n ++ " body"
 
+/-- Keys `(scope id, name)` of the persistent maps of `Env`. -/
+instance : Ord (Nat × String) := lexOrd
+
+/-- The names declared in a scope.  A persistent map (a balanced tree):
+the elaborator keeps earlier states of scopes (`try` restores the state
+on an error; class declarations and blocks record their scopes), and an
+insertion into a scope that is also kept elsewhere copies only a path of
+the tree, not the whole scope as with a hash map. -/
+abbrev Scope := Std.TreeMap String Sym compare
+
 /-- A function declaration, for constant function calls (13.4.3): the
 id of the scope that declares it and the package, if any.  For a static
 method of a class (8.10, 13.8), the class specialization that declares it
@@ -109,7 +121,7 @@ structure FunDecl where
   scopeId : Nat
   pkg     : Option String
   cls     : Option String := none
-  clsScopes : List (Std.HashMap String Sym) := []
+  clsScopes : List Scope := []
   deriving Inhabited
 
 structure PortSig where
@@ -127,8 +139,6 @@ structure PortSig where
   /-- a variable port (23.3.3.2) -/
   isVar : Bool := false
   deriving Inhabited
-
-abbrev Scope := Std.HashMap String Sym
 
 /-- A `let` declaration (11.12): the formals (name, type if typed,
 default) and the body, with the scopes visible at the declaration, in
@@ -306,20 +316,21 @@ theorems `Env.ofCore_toCore` and `Env.toCore_ofCore` check that the
 fields match. -/
 structure EnvCore where
   scopes   : List Scope := [{}]
-  unresolvedNets : Std.HashSet (Nat × String) := {}
+  unresolvedNets : Std.TreeSet (Nat × String) compare := {}
   inConn : Bool := false
   implicitNet : Option NetType := some .wire
   implicitNets : List (String × Ty) := []
   scopeIds : List Nat := [0]
   uid      : Nat := 1
-  drivers  : Array Driver := #[]
+  drivers  : List Driver := []
   genAlt   : List (Nat × Nat) := []
   packages : List (String × Scope) := []
   units    : Std.HashMap String UnitInfo := {}
   unitDecls : Std.HashMap String (Module Pos) := {}
   instances : Array (String × String × List (String × ParamVal)) := #[]
   instUnits : Std.HashMap String String := {}
-  blockScopes : Std.HashMap String Scope := {}
+  blockScopes : Std.TreeMap String Scope compare := {}
+  newBlocks : List (String × Scope) := []
   curUnit : Option (String × Nat) := none
   specDepth : Nat := 0
   topParams : Std.HashMap String (List (String × ParamVal)) := {}
@@ -327,7 +338,7 @@ structure EnvCore where
   adornedScope : Bool := false
   genericTypes : Bool := false
   curPackage : Option (String × Nat) := none
-  importedAt : Std.HashMap (Nat × String) (String × String × Bool) := {}
+  importedAt : Std.TreeMap (Nat × String) (String × String × Bool) compare := {}
   pkgExports : List (Pos × Option String × Option String) := []
   exportOrigin : Std.HashMap String String := {}
   udps : Std.HashMap String Udp := {}
@@ -342,7 +353,7 @@ structure EnvCore where
   inFork : Bool := false
   stmtCtx : StmtCtx := {}
   ctorConsts : List String := []
-  redeclarable : Std.HashSet String := {}
+  redeclarable : Std.TreeSet String compare := {}
   defaultClock : Option (Timing Ann) := none
   clockings : Std.HashMap String (Timing Ann) := {}
   defaultDisable : Option (Expr Ann) := none
@@ -353,21 +364,23 @@ structure EnvCore where
   unroll   : Bool := false
   select   : Bool := false
   deferred : Nat := 0
-  elaborated : Array (String × Module Ann) := #[]
+  elaborated : List (String × Module Ann) := []
+  elaboratedKeys : Std.TreeSet String compare := {}
   fallback : Bool := false
   unsure : Std.HashSet String := {}
   counter  : Nat := 0
   path     : List String := []
   where_   : List String := []
   pos      : Pos := {}
-  funDecls : Std.HashMap Nat FunDecl := {}
+  funDecls : Std.TreeMap Nat FunDecl compare := {}
   constSteps : Nat := 0
-  constMemo : Std.HashMap String Sim.Val := {}
+  constMemo : Std.TreeMap String Sim.Val compare := {}
   paramErrors : Std.HashMap (Nat × String) String := {}
   dp : DefparamState := {}
-  typeLog : Option (Array String) := none
+  typeLog : Option (List String) := none
   timeScale : Int × Int := (0, 0)
   cuTime : Option Int × Option Int := (none, none)
+  invalid : Option String := none
 
 /-- An elaborator of the specialization of an interface `md` with the
 parameter values `vals` (23.10) for a virtual interface type (25.9), in
@@ -382,7 +395,7 @@ structure Env where
   scopes   : List Scope := [{}]
   /-- nets of unresolved user-defined nettypes (6.6.7), by scope id and
   name: their drivers are checked like those of variables (6.5) -/
-  unresolvedNets : Std.HashSet (Nat × String) := {}
+  unresolvedNets : Std.TreeSet (Nat × String) compare := {}
   /-- elaborating a port connection, where `interconnect` nets may be
   used (6.6.8) -/
   inConn : Bool := false
@@ -397,8 +410,9 @@ structure Env where
   /-- source of unique ids for `scopeIds` and generate alternatives -/
   uid      : Nat := 1
   /-- writes of variables in the unit being checked, for the checks of
-  6.5 at the end of the unit -/
-  drivers  : Array Driver := #[]
+  6.5 at the end of the unit, the latest first (a list, so that a state
+  kept by `try` does not make adding one copy the others) -/
+  drivers  : List Driver := []
   /-- enclosing branches of generate `if`/`case` constructs -/
   genAlt   : List (Nat × Nat) := []
   packages : List (String × Scope) := []
@@ -415,7 +429,11 @@ structure Env where
   (for port connections and hierarchical references) -/
   instUnits : Std.HashMap String String := {}
   /-- scopes of named and generate blocks, by id -/
-  blockScopes : Std.HashMap String Scope := {}
+  blockScopes : Std.TreeMap String Scope compare := {}
+  /-- the entries added to `blockScopes`, the latest first (for the
+  elaboration of the design hierarchy by `svsim`, which collects those of
+  each instance) -/
+  newBlocks : List (String × Scope) := []
   /-- The unit being elaborated and the depth of the scope stack below its
   body scope (for references to the unit's own members by full name). -/
   curUnit : Option (String × Nat) := none
@@ -437,7 +455,7 @@ structure Env where
   /-- names imported into scopes (26.3), by scope id and name: the package
   imported from, the original declaration `p::x` (26.6), and whether the
   import is explicit (`import p::x`) -/
-  importedAt : Std.HashMap (Nat × String) (String × String × Bool) := {}
+  importedAt : Std.TreeMap (Nat × String) (String × String × Bool) compare := {}
   /-- the package exports of the package being checked (26.6) -/
   pkgExports : List (Pos × Option String × Option String) := []
   /-- the original declaration `p::x` of each imported name that a package
@@ -478,7 +496,7 @@ structure Env where
   /-- names that may be declared again in the current scope: non-ANSI
   port declarations and their net/variable declarations (23.2.2.1),
   old-style subroutine ports, and predeclared module items -/
-  redeclarable : Std.HashSet String := {}
+  redeclarable : Std.TreeSet String compare := {}
   /-- default clocking event and default disable condition (14.12, 16.15) -/
   defaultClock : Option (Timing Ann) := none
   /-- the clocking events of the clocking blocks, by name (14.3) -/
@@ -504,8 +522,10 @@ structure Env where
   /-- generate constructs whose check failed in the default mode, where
   their parameters may not have the values of any instance (27.5) -/
   deferred : Nat := 0
-  /-- the specializations elaborated with `select`, by unit key -/
-  elaborated : Array (String × Module Ann) := #[]
+  /-- the specializations elaborated with `select`, by unit key, the
+  latest first, and their keys -/
+  elaborated : List (String × Module Ann) := []
+  elaboratedKeys : Std.TreeSet String compare := {}
   /-- with `select`, checking a generate construct or a specialization in
   the default mode, because the constant evaluator cannot compute a value
   it depends on -/
@@ -522,14 +542,14 @@ structure Env where
   /-- current source position, for error messages -/
   pos      : Pos := {}
   /-- function declarations, for constant function calls (13.4.3) -/
-  funDecls : Std.HashMap Nat FunDecl := {}
+  funDecls : Std.TreeMap Nat FunDecl compare := {}
   /-- loop iterations and calls of the constant function call being
   evaluated (13.4.3), against `constStepLimit` -/
   constSteps : Nat := 0
   /-- the results of constant function calls, by the key of the function
   declaration and the argument values (constant functions have no side
   effects, 13.4.3) -/
-  constMemo : Std.HashMap String Sim.Val := {}
+  constMemo : Std.TreeMap String Sim.Val compare := {}
   /-- the errors of the evaluation of parameter values that failed, by
   the id of the scope of the parameter and its name: reported when the
   parameter is used in a constant expression -/
@@ -538,13 +558,17 @@ structure Env where
   dp : DefparamState := {}
   /-- `svtype --show-types`: if enabled (`some`), the lines that record
   the types of the annotated expressions and the parameter values, with
-  their source positions (`TC.noteTypes`, `TC.noteParam`) -/
-  typeLog : Option (Array String) := none
+  their source positions (`TC.noteTypes`, `TC.noteParam`), the latest
+  first -/
+  typeLog : Option (List String) := none
   /-- the time unit and precision of the design element being elaborated,
   for time literals (3.14.2.3, 5.8), and the `timeunit` and
   `timeprecision` of the compilation unit -/
   timeScale : Int × Int := (0, 0)
   cuTime : Option Int × Option Int := (none, none)
+  /-- the first annotated expression of a constant function that the
+  run-time check (`exprCheck`) rejects, as a message (an internal error) -/
+  invalid : Option String := none
   /-- the elaborator of interface specializations for virtual interface
   types: `intfSpecializeImpl` (`Items.lean`), which calls `checkUnit`,
   set by `checkSourceEnv`.  It is a field because the type elaboration
@@ -557,7 +581,7 @@ def Env.toCore (env : Env) : EnvCore :=
   ⟨env.scopes, env.unresolvedNets, env.inConn, env.implicitNet,
    env.implicitNets, env.scopeIds, env.uid,
    env.drivers, env.genAlt, env.packages, env.units, env.unitDecls,
-   env.instances, env.instUnits, env.blockScopes, env.curUnit,
+   env.instances, env.instUnits, env.blockScopes, env.newBlocks, env.curUnit,
    env.specDepth, env.topParams, env.classDecls, env.adornedScope,
    env.genericTypes, env.curPackage, env.importedAt, env.pkgExports,
    env.exportOrigin, env.udps, env.pendingSpecs, env.classAlias,
@@ -565,16 +589,17 @@ def Env.toCore (env : Env) : EnvCore :=
    env.inFunc, env.inFork, env.stmtCtx, env.ctorConsts, env.redeclarable,
    env.defaultClock, env.clockings, env.defaultDisable, env.procClock,
    env.lets, env.svaLocals, env.overrides, env.unroll, env.select,
-   env.deferred, env.elaborated, env.fallback, env.unsure, env.counter,
+   env.deferred, env.elaborated, env.elaboratedKeys, env.fallback, env.unsure, env.counter,
    env.path, env.where_, env.pos, env.funDecls, env.constSteps,
-   env.constMemo, env.paramErrors, env.dp, env.typeLog, env.timeScale, env.cuTime⟩
+   env.constMemo, env.paramErrors, env.dp, env.typeLog, env.timeScale, env.cuTime,
+   env.invalid⟩
 
 /-- The environment with the fields of `core` and the specializer `spec`. -/
 def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
   ⟨core.scopes, core.unresolvedNets, core.inConn, core.implicitNet,
    core.implicitNets, core.scopeIds, core.uid,
    core.drivers, core.genAlt, core.packages, core.units, core.unitDecls,
-   core.instances, core.instUnits, core.blockScopes, core.curUnit,
+   core.instances, core.instUnits, core.blockScopes, core.newBlocks, core.curUnit,
    core.specDepth, core.topParams, core.classDecls, core.adornedScope,
    core.genericTypes, core.curPackage, core.importedAt, core.pkgExports,
    core.exportOrigin, core.udps, core.pendingSpecs, core.classAlias,
@@ -582,9 +607,10 @@ def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
    core.inFunc, core.inFork, core.stmtCtx, core.ctorConsts, core.redeclarable,
    core.defaultClock, core.clockings, core.defaultDisable, core.procClock,
    core.lets, core.svaLocals, core.overrides, core.unroll, core.select,
-   core.deferred, core.elaborated, core.fallback, core.unsure, core.counter,
+   core.deferred, core.elaborated, core.elaboratedKeys, core.fallback, core.unsure, core.counter,
    core.path, core.where_, core.pos, core.funDecls, core.constSteps,
-   core.constMemo, core.paramErrors, core.dp, core.typeLog, core.timeScale, core.cuTime, spec⟩
+   core.constMemo, core.paramErrors, core.dp, core.typeLog, core.timeScale, core.cuTime,
+   core.invalid, spec⟩
 
 /-- `EnvCore` has the fields of `Env` in the same order. -/
 theorem Env.ofCore_toCore (env : Env) : Env.ofCore env.toCore env.intfSpec = env := rfl
@@ -655,6 +681,11 @@ def withAlt (c k : Nat) (m : TC α) : TC α := do
   modify fun e => { e with genAlt := e.genAlt.drop 1 }
   return r
 
+/-- Record the scope `sc` of the block `id`. -/
+def addBlockScope (id : String) (sc : Scope) : TC Unit :=
+  modify fun e => { e with blockScopes := e.blockScopes.insert id sc,
+                           newBlocks := (id, sc) :: e.newBlocks }
+
 def freshUid : TC Nat := do
   let n := (← get).uid
   modify fun e => { e with uid := n + 1 }
@@ -700,8 +731,9 @@ def checkDrivers (ds : Array Driver) : TC Unit := do
             s!"{d.kind.name} to net '{target}' of a nettype without a resolution function, which is also driven by the {o.kind.name} at {o.pos} (6.6.7)"
         withPos d.pos <| error
           s!"{d.kind.name} to variable '{target}', which is also {verb} by the {o.kind.name} at {o.pos} (6.5)"
-    all := all.insert key ((all.getD key #[]).push j)
-    if d.kind.isCont then conts := conts.insert key ((conts.getD key #[]).push j)
+    -- `alter` updates the array in place
+    all := all.alter key fun o => some ((o.getD #[]).push j)
+    if d.kind.isCont then conts := conts.alter key fun o => some ((o.getD #[]).push j)
 
 def fresh : TC Nat := do
   let n := (← get).counter
@@ -743,16 +775,16 @@ where
         | some b =>
           let sc := go fuel b
           match env.classes.get? b with
-          | some bi => bi.members.fold (fun acc k _ =>
+          | some bi => bi.members.foldl (fun acc k _ =>
               if (bi.quals.get? k).any (·.isLocal) then acc.erase k else acc) sc
           | none => sc
         | none => {}
       -- an interface class inherits the types and parameters of the
       -- interface classes it extends (8.26.3)
       let base := if ci.isInterface then
-          ci.ifaces.foldl (fun acc i => (go fuel i).fold (fun acc k v => acc.insert k v) acc) base
+          ci.ifaces.foldl (fun acc i => (go fuel i).foldl (fun acc k v => acc.insert k v) acc) base
         else base
-      ci.members.fold (fun acc k v => acc.insert k v) base
+      ci.members.foldl (fun acc k v => acc.insert k v) base
     | none => {}
 
 /-- The class (specialization) among `c` and its base classes that
@@ -906,17 +938,18 @@ def declare (n : String) (s : Sym) : TC Unit := do
     if let some (p, _, false) := e.importedAt.get? (e.scopeIds.headD 0, n) then
       error s!"'{n}' is already declared in this scope: a reference made the wildcard import of '{p}::{n}' locally visible (26.3)"
     error s!"'{n}' is already declared in this scope"
-  modify fun e => { e with
-    scopes := match e.scopes with
-      | sc :: rest => sc.insert n s :: rest
-      | [] => [({} : Scope).insert n s]
-    scopeIds := if e.scopes.isEmpty then [0] else e.scopeIds
-    redeclarable := e.redeclarable.erase n
+  -- each updated field is used once, so that it is updated in place (a
+  -- field that is still referenced, also by the old `e`, is copied)
+  modify fun e =>
     -- a declaration that hides a wildcard candidate: the name is no
     -- longer imported (26.3)
-    importedAt := match e.importedAt.get? (e.scopeIds.headD 0, n) with
-      | some (_, _, false) => e.importedAt.erase (e.scopeIds.headD 0, n)
-      | _ => e.importedAt }
+    let key := (e.scopeIds.headD 0, n)
+    let hides := e.importedAt.get? key matches some (_, _, false)
+    let e := if hides then { e with importedAt := e.importedAt.erase key } else e
+    let e := { e with redeclarable := e.redeclarable.erase n }
+    match e.scopes with
+    | sc :: rest => { e with scopes := sc.insert n s :: rest }
+    | [] => { e with scopes := [({} : Scope).insert n s], scopeIds := [0] }
 
 def allowRedeclaration (n : String) : TC Unit :=
   modify fun e => { e with redeclarable := e.redeclarable.insert n }
@@ -1018,35 +1051,38 @@ def logAnchor : Nat → Expr Pos → Pos
     | e => e.ann
 
 /-- The log lines of the annotated expression `r` elaborated from `src`:
-one per node, as far as the two trees have the same shape.  `outer`: the
-kinds and anchors of the enclosing nodes, for the nesting depth of nodes
-with the same kind and anchor. -/
-def logLines (mode : String) : Nat → List (String × Pos) → Expr Pos → Expr Ann → List String
-  | 0, _, _, _ => []
-  | fuel + 1, outer, src, r =>
+one per node, as far as the two trees have the same shape, appended to
+`acc`.  `outer`: the number of enclosing nodes of each kind and anchor,
+for the nesting depth of nodes with the same kind and anchor (a
+persistent map, as siblings share it). -/
+def logLines (mode : String) : Nat → Std.TreeMap String Nat compare → Expr Pos → Expr Ann →
+    Array String → Array String
+  | 0, _, _, _, acc => acc
+  | fuel + 1, outer, src, r, acc =>
     let k := logKind r
     let p := logAnchor 64 src
-    let depth := (outer.filter (· == (k, p))).length
-    let line := s!"T\t{p.file}:{p.line}:{p.col}\t{k}\t{depth}\t{mode}\t{logTy r.ann.self}\t{logTy r.ann.final}"
+    let key := s!"{k} {p.file}:{p.line}:{p.col}"
+    let depth := outer.getD key 0
+    let acc := acc.push s!"T\t{p.file}:{p.line}:{p.col}\t{k}\t{depth}\t{mode}\t{logTy r.ann.self}\t{logTy r.ann.final}"
     let cs := src.children
     let rs := r.children
-    let kids :=
-      if logKind src == k && cs.length == rs.length then
-        (cs.zip rs).flatMap fun (c, x) => logLines mode fuel ((k, p) :: outer) c x
-      else []
-    line :: kids
+    if logKind src == k && cs.length == rs.length then
+      let outer := outer.insert key (depth + 1)
+      (cs.zip rs).foldl (fun acc (c, x) => logLines mode fuel outer c x acc) acc
+    else acc
 
 /-- Record the types of `r`, elaborated from `src`, in the type log. -/
 def noteTypes (src : Expr Pos) (r : Expr Ann) : TC Unit := do
   let env ← get
-  if let some log := env.typeLog then
+  if env.typeLog.isSome then
     let mode := if env.select || env.unroll then "E" else "D"
-    set { env with typeLog := some (log ++ (logLines mode 10000 [] src r).toArray) }
+    let ls := logLines mode 10000 {} src r #[]
+    modify fun e => { e with typeLog := e.typeLog.map fun log => ls.foldl (fun l x => x :: l) log }
 
 /-- Record the value of the parameter `name` declared at `p`. -/
 def noteParam (p : Pos) (name : String) (t : Ty) (v : Option Sim.Val) : TC Unit := do
   let env ← get
-  if let some log := env.typeLog then
+  if env.typeLog.isSome then
     let mode := if env.select || env.unroll then "E" else "D"
     let vs := match v with
       | some (.bv b) =>
@@ -1058,7 +1094,8 @@ def noteParam (p : Pos) (name : String) (t : Ty) (v : Option Sim.Val) : TC Unit 
       | some (.str s) => s!"str {s.quote}"
       | some _ => "other"
       | none => "none"
-    set { env with typeLog := some (log.push s!"P\t{p.file}:{p.line}:{p.col}\t{name}\t{mode}\t{logTy t}\t{vs}") }
+    let l := s!"P\t{p.file}:{p.line}:{p.col}\t{name}\t{mode}\t{logTy t}\t{vs}"
+    modify fun e => { e with typeLog := e.typeLog.map (l :: ·) }
 
 end TC
 

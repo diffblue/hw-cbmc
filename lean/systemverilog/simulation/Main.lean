@@ -1,4 +1,6 @@
 import elaboration.Options
+import elaboration.Validate
+import elaboration.Print
 import simulation.Sim
 
 /-! `svsim`: an event-driven simulator for IEEE 1800-2023 SystemVerilog.
@@ -57,6 +59,18 @@ def main (args : List String) : IO UInt32 := do
   let (typed, env) ← match checkSourceEnv tree fe.params with
     | .ok r => pure r
     | .error e => IO.eprintln e; return 1
+  if o.common.validate then
+    if let some msg := env.invalid then
+      IO.eprintln s!"internal error: {msg}"
+      return 3
+    -- the annotated tree and the specializations elaborated for the design
+    let elaborated := env.elaborated.reverse.map (Description.module ·.2)
+    if let .error (rule, e, c) := Validate.check (typed ++ elaborated) env.classes then
+      IO.eprintln s!"internal error: an annotated expression violates {rule}:"
+      IO.eprint (Print.expr 1 e).render
+      IO.eprintln "the violating subexpression:"
+      IO.eprint (Print.expr 1 c).render
+      return 3
   let tops ← match elaborate tree env o.top with
     | .ok t => pure t
     | .error e => IO.eprintln e; return 1

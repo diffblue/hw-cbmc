@@ -1,0 +1,1 @@
+tests/errors/subr_redeclared_generate.sv:5:10: type error in module 'top': 't' is already declared in this scope

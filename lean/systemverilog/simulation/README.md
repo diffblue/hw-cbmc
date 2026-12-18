@@ -324,6 +324,12 @@ evident:
   decimal exponent of a finite double is within ±324); infinite and NaN
   values print as `inf`, `-inf` and `nan`, as in C.
 
+Building the model is close to linear in the size of the design (see
+"Running time and memory" in `elaboration/README.md`): the children of an
+instance and its port connections are looked up by name in hash maps
+(`Build.ConnIndex`, `Deferred.kids`), and the events of a time slot are
+appended in place (`schedAt`).
+
 ## Limitations
 
 * Classes, constraints, randomization, clocking blocks, program semantics

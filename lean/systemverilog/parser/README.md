@@ -14,6 +14,10 @@ parse tree annotated with source positions.
 - `Show.lean` (`parser.Show`): `SV.Show.source`, the canonical
   structure-only form of a parse tree, printed by `svtype --show-parse`
   (see below).
+- `Doc.lean` (`parser.Doc`): `SV.Doc`, printed output as a tree of text
+  pieces and indentations, written piece by piece (`Doc.write`); the
+  printers of `Show.lean` and `elaboration/Print.lean` produce one, so
+  that the text of a large tree is never held in memory as a whole.
 
 ## `svtype --show-parse`
 

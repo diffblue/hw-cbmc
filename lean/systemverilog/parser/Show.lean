@@ -26,6 +26,7 @@
   * statements and items: see the definitions below.
 -/
 import parser.Syntax
+import parser.Doc
 
 namespace SV
 namespace Show
@@ -49,7 +50,8 @@ def opt (o : Option String) : String := o.getD "_"
 def sexp (head : String) (args : List String) : String :=
   "(" ++ String.intercalate " " (head :: args) ++ ")"
 
-def ind (n : Nat) : String := String.ofList (List.replicate (2 * n) ' ')
+/-- The indentation of nesting depth `n`. -/
+def ind (n : Nat) : Doc := .indent n
 
 /-! ## Literals and operators -/
 
@@ -408,13 +410,13 @@ def sva : Sva α → String
   | .locals ds s => sexp "sva_locals" (ds.map decl ++ [sva s])
 
 /-- A node whose last arguments are nested lines (statements or items). -/
-def block (n : Nat) (head : String) (args : List String) (kids : List String) : String :=
-  ind n ++ "(" ++ String.intercalate " " (head :: args) ++
-    String.join (kids.map ("\n" ++ ·)) ++ ")"
+def block (n : Nat) (head : String) (args : List String) (kids : List Doc) : Doc :=
+  .cat (ind n :: .text ("(" ++ String.intercalate " " (head :: args)) ::
+    kids.flatMap (fun k => [.text "\n", k]) ++ [.text ")"])
 
 mutual
 /-- A statement at indentation `n`. -/
-def stmt (n : Nat) : Stmt α → String
+def stmt (n : Nat) : Stmt α → Doc
   | .null => ind n ++ "(null)"
   | .blocking l op c r =>
     ind n ++ sexp (assignOp op) ([expr l, expr r] ++ match c with | some t => [timing t] | none => [])
@@ -474,30 +476,30 @@ def stmt (n : Nat) : Stmt α → String
 termination_by s => sizeOf s
 
 /-- An item of a `case` statement at indentation `n + 1`. -/
-def caseItem (n : Nat) : CaseItem α → String
+def caseItem (n : Nat) : CaseItem α → Doc
   | .mk [] b => block (n + 1) "default" [] [stmt (n + 2) b]
   | .mk ls b => block (n + 1) "item" [sexp "labels" (ls.map expr)] [stmt (n + 2) b]
 termination_by i => sizeOf i
 
 /-- An item of a `randcase` statement at indentation `n + 1`. -/
-def randcaseItem (n : Nat) : CaseItem α → String
+def randcaseItem (n : Nat) : CaseItem α → Doc
   | .mk ls b => block (n + 1) "item" [sexp "weight" (ls.map expr)] [stmt (n + 2) b]
 termination_by i => sizeOf i
 
 /-- A production of a `randsequence` statement at indentation `n + 1`. -/
-def rsProduction (n : Nat) : RsProduction α → String
+def rsProduction (n : Nat) : RsProduction α → Doc
   | .mk _ r nm _ rules =>
     block (n + 1) "production" [dataType r, atom nm] (rules.attach.map fun ⟨x, _⟩ => rsRule (n + 2) x)
 termination_by p => sizeOf p
 
-def rsRule (n : Nat) : RsRule α → String
+def rsRule (n : Nat) : RsRule α → Doc
   | .mk ps w c =>
     block n "rule" [optExpr w] (ps.attach.map (fun ⟨x, _⟩ => rsProd (n + 1) x) ++
       match c with | some s => [stmt (n + 1) s] | none => [])
   | .randJoin b is => block n "rand_join" [optExpr b] (is.attach.map fun ⟨x, _⟩ => rsProd (n + 1) x)
 termination_by r => sizeOf r
 
-def rsProd (n : Nat) : RsProd α → String
+def rsProd (n : Nat) : RsProd α → Doc
   | .item _ nm as => ind n ++ sexp "prod" (atom nm :: as.map expr)
   | .code s => stmt n s
   | .ifElse c t e =>
@@ -507,16 +509,16 @@ def rsProd (n : Nat) : RsProd α → String
 termination_by p => sizeOf p
 
 /-- An item of a `case` production at indentation `n + 1`. -/
-def rsCaseItem (n : Nat) : List (Expr α) × RsProd α → String
+def rsCaseItem (n : Nat) : List (Expr α) × RsProd α → Doc
   | (ls, p) => block (n + 1) "item" [sexp "labels" (ls.map expr)] [rsProd (n + 2) p]
 termination_by x => sizeOf x
 
-def optStmt (n : Nat) : Option (Stmt α) → String
+def optStmt (n : Nat) : Option (Stmt α) → Doc
   | some s => stmt n s
   | none => ind n ++ "_"
 termination_by o => sizeOf o
 
-def conc (n : Nat) : ConcAssert α → String
+def conc (n : Nat) : ConcAssert α → Doc
   | .mk _ k l clk dis p pa fa =>
     block n "concurrent" [assertKind k, opt (l.map atom), optTiming clk, optExpr dis, sva p]
       [optStmt (n + 1) pa, optStmt (n + 1) fa]
@@ -525,7 +527,7 @@ end
 
 /-! ## Items -/
 
-def subroutine (n : Nat) (f : Subroutine α) : String :=
+def subroutine (n : Nat) (f : Subroutine α) : Doc :=
   block n (if f.isTask then "task" else "function")
     [lifetime f.lifetime, if f.isTask then "_" else dataType f.ret, atom f.name,
      sexp "ports" (f.ports.map fun p => sexp "tfport" [dir p.dir, dataType p.dt, declarator p.d])]
@@ -553,7 +555,7 @@ def quals (q : Quals) : String :=
 
 mutual
 /-- A class declaration at indentation `n`. -/
-def cls (n : Nat) (c : ClassDecl α) : String :=
+def cls (n : Nat) (c : ClassDecl α) : Doc :=
   block n "class" [if c.isVirtual then "virtual" else "_", atom c.name,
       match c.base with
       | some (b, ps) => sexp "extends" (atom b :: sexp "params" (ps.map paramConn) :: c.baseArgs.map expr)
@@ -570,7 +572,7 @@ decreasing_by
   omega
 
 /-- An item of a class declaration at indentation `n + 1`. -/
-def classItem (n : Nat) : ClassItem α → String
+def classItem (n : Nat) : ClassItem α → Doc
   | .prop q d => ind (n + 1) ++ sexp "property" [quals q, decl d]
   | .method q f => block (n + 1) "method" [quals q] [subroutine (n + 2) f]
   | .proto q f => block (n + 1) "prototype" [quals q] [subroutine (n + 2) f]
@@ -581,7 +583,7 @@ termination_by i => sizeOf i
 end
 
 mutual
-def item (n : Nat) : Item α → String
+def item (n : Nat) : Item α → Doc
   | .decl d => ind n ++ decl d
   | .portDecl d nt v t ds =>
     ind n ++ sexp "port_decl" (dir d :: opt (nt.map netType) :: (if v then "var" else "_") ::
@@ -649,12 +651,12 @@ def item (n : Nat) : Item α → String
   | .classDecl c => cls n c
 termination_by i => sizeOf i
 
-def genBlock (n : Nat) : GenBlock α → String
+def genBlock (n : Nat) : GenBlock α → Doc
   | .mk nm is => block n "gblock" [opt (nm.map atom)] (is.attach.map fun ⟨i, _⟩ => item (n + 1) i)
 termination_by b => sizeOf b
 
 /-- An item of a generate `case` at indentation `n + 1`. -/
-def genCaseItem (n : Nat) : GenCaseItem α → String
+def genCaseItem (n : Nat) : GenCaseItem α → Doc
   | .mk [] b => block (n + 1) "default" [] [genBlock (n + 2) b]
   | .mk ls b => block (n + 1) "item" [sexp "labels" (ls.map expr)] [genBlock (n + 2) b]
 termination_by i => sizeOf i
@@ -673,7 +675,7 @@ def port (p : Port α) : String :=
 def unitKind : UnitKind → String
   | .module => "module" | .interface => "interface" | .program => "program"
 
-def module (m : Module α) : String :=
+def module (m : Module α) : Doc :=
   block 0 (unitKind m.kind) [atom m.name]
     ([ind 1 ++ sexp "imports" (m.imports.map decl),
       ind 1 ++ sexp "params" (m.params.map decl),
@@ -681,8 +683,8 @@ def module (m : Module α) : String :=
      m.items.map (item 1))
 
 /-- The canonical form of a parse tree: one S-expression per description. -/
-def source (src : SourceText α) : String :=
-  String.join (src.map fun d => (match d with
+def source (src : SourceText α) : Doc :=
+  Doc.cat (src.map fun d => (match d with
     | .module m => module m
     | .package p => block 0 "package" [atom p.name] (p.items.map (item 1))
     | .item i => block 0 "unit_item" [] [item 1 i]) ++ "\n")

@@ -1,0 +1,1 @@
+tests/errors/port_implicit_inequivalent.sv:6:3: type error in module 'top', instance of 'child': implicit connection '.d': port 'd' of type 'logic [7:0]' and 'd' of type 'logic [3:0]' are not equivalent (23.3.2.3, 6.22.2)

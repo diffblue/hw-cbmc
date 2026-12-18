@@ -27,6 +27,8 @@ structure CommonOpts where
   /-- `-P` overrides, unparsed: unit, name, value text. -/
   params : List (Option String × String × String) := []
   files : Array String := #[]
+  /-- check the annotated expressions (`Validate.check`) -/
+  validate : Bool := true
 
 def commonUsage : String :=
   "  -I DIR, --incdir DIR, +incdir+DIR[+DIR...]   add an include directory\n" ++
@@ -38,7 +40,9 @@ def commonUsage : String :=
   "                                               file extension, .sv 1800-2017, else 1364-2005)\n" ++
   "  --systemverilog                              use 1800-2017\n" ++
   "  -P [TOP.]NAME=VALUE, --parameter [TOP.]NAME=VALUE\n" ++
-  "                                               override a parameter of the top-level module(s)\n"
+  "                                               override a parameter of the top-level module(s)\n" ++
+  "  --no-validate                                do not check the annotated expressions against\n" ++
+  "                                               the typing rules (elaboration/Check.lean)\n"
 
 /-- Split `NAME=VALUE`; `NAME` alone has the empty value. -/
 def splitDefine (d : String) : String × String :=
@@ -80,6 +84,7 @@ def parseCommonOpt (o : CommonOpts) : List String →
   | "-D" :: d :: r | "--define" :: d :: r => return some (addDefine o d, r)
   | "-P" :: d :: r | "--parameter" :: d :: r => return some (← addParam o d, r)
   | "--systemverilog" :: r => return some (← setStandard o .sv2017, r)
+  | "--no-validate" :: r => return some ({ o with validate := false }, r)
   | a :: r =>
     if a.startsWith "--" then
       match Standard.ofSpec? (a.drop 2).toString with

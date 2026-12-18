@@ -91,6 +91,33 @@ tree tests/parse/sva_let.sv -- \
   "  (sequence s (ports) _ (sva_locals (var _ _ (atom int _) (dcl v (udims) (num 0))) (## (match_items (id a) (assign_expr += (id v) (id d)) (sys \$display (id v))) (sr (num 1)) (first_match (match_items (id b) (post++ (id v)))))))" \
   "      (concurrent expect _ (@ (ev posedge (id clk))) _ (id s)"
 $B --stats tests/parse/sva_let.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/sva_let.sv"; cat $err; fail=1; }
+# --quiet: no tree, only the errors
+$B --quiet tests/options/nodefault.sv -P N=6 >$out 2>&1 && [ ! -s $out ] ||
+  { echo "FAIL: svtype --quiet prints output"; cat $out; fail=1; }
+$B --quiet --show-types tests/param_implicit.sv >$out 2>&1 && [ ! -s $out ] ||
+  { echo "FAIL: svtype --quiet --show-types prints output"; cat $out; fail=1; }
+$B --quiet tests/errors/$(ls tests/errors | grep '\.sv$' | head -1) >/dev/null 2>$out
+[ $? -eq 1 ] && [ -s $out ] || { echo "FAIL: svtype --quiet does not report an error"; fail=1; }
+# scaling: 20,000 declarations, enum names, case items and instances,
+# and a 2,000-arm else-if chain, are elaborated and printed in a few
+# seconds; quadratic elaboration or printing would take minutes
+big=/tmp/svtype_big.$$.sv
+awk 'BEGIN {
+  n = 20000
+  print "module leaf(input logic a, output logic b); assign b = a; endmodule"
+  print "module big;"
+  for (i = 0; i < n; i++) printf "  logic [3:0] v%d;\n", i
+  printf "  typedef enum {"; for (i = 0; i < n; i++) printf "%sE%d", (i ? ", " : ""), i; print "} e_t;"
+  for (i = 0; i < n; i++) printf "  wire w%d; leaf u%d(v0[0], w%d);\n", i, i, i
+  print "  int x, y;"
+  print "  initial begin"
+  print "    case (x)"; for (i = 0; i < n; i++) printf "      %d: y = %d;\n", i, i; print "    endcase"
+  print "    if (x == 0) y = 0;"; for (i = 1; i < 2000; i++) printf "    else if (x == %d) y = %d;\n", i, i
+  print "  end"
+  print "endmodule"
+}' >$big
+timeout 60 $B $big >/dev/null 2>$err || { echo "FAIL: svtype on a large design (timeout or error)"; cat $err; fail=1; }
+rm -f $big
 rm -f $err $out
 [ $fail -eq 0 ] && echo "all tests passed"
 exit $fail

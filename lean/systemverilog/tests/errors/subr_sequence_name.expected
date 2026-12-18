@@ -1,0 +1,1 @@
+tests/errors/subr_sequence_name.sv:4:3: type error in module 'top': 's' is already declared in this scope

@@ -14,30 +14,11 @@
   aggregates) is evaluated at its own type.
 -/
 import elaboration.Spec
+import elaboration.SelfSpec
 
 set_option linter.unusedSimpArgs false
 
 namespace SV
-
-/-! ## The self-determined typing rule (Table 11-21, 11.8.1) -/
-
-/-- The self-determined type at the root of an expression follows from
-the self-determined types of its operands.  Nodes whose type depends on
-the environment (identifiers, selects, calls, casts to named types) are
-unconstrained here. -/
-def SelfRule : Expr Ty → Prop
-  | .lit a l => a = l.ty
-  | .unary a op x => unaryTy op x.ann = some a
-  | .binary a op l r => binaryTy op l.ann r.ann = some a
-  | .cond a c t e => c.ann.isNumeric = true ∧ condTyC c.ann t.ann e.ann = some a
-  | .concat a es => concatTy (es.map Expr.ann) = some a
-  | .castSign a s x => x.ann.isIntegral = true ∧ a = .bv x.ann.width (s == .signed) x.ann.fs
-  | .inside a _ _ => a = .bit1 true ∨ a = .bit1 false
-  | .rangeItem a lo hi => a = cmpCtx lo.ann hi.ann
-  | _ => True
-
-instance (e : Expr Ty) : Decidable (SelfRule e) := by
-  cases e <;> unfold SelfRule <;> infer_instance
 
 -- Decidability of `Forall` (used to validate the checker's output).
 mutual
@@ -367,6 +348,66 @@ theorem insideCtx_dom : ∀ (es : List (Expr Ty)) (x : Ty),
     | head => exact Dom.trans ih.1 hc.2
     | tail _ hy => exact ih.2 y hy
 
+/-! ## Domination lemmas for the specification -/
+
+theorem RealResult.not_isIntegral {l r a : Ty} (h : RealResult l r a) : a.isIntegral = false := by
+  unfold RealResult at h; split at h <;> subst h <;> rfl
+
+theorem dom_of_isInt {a c : Ty} {w : Nat} {s f : Bool} (h : IsInt a w s f)
+    (hc : c.isIntegral = true) (hw : c.width ≤ w) : Dom a c :=
+  ⟨fun _ _ => by rw [h.width]; exact hw, fun hn => by simp [hc] at hn⟩
+
+theorem commonSpec_dom {l r a : Ty} (h : CommonSpec l r a) : Dom a l ∧ Dom a r := by
+  unfold CommonSpec at h
+  split at h
+  · rename_i hi
+    exact ⟨dom_of_isInt h hi.1 (Nat.le_max_left _ _), dom_of_isInt h hi.2 (Nat.le_max_right _ _)⟩
+  · split at h
+    · exact ⟨Dom.of_nonint h.not_isIntegral, Dom.of_nonint h.not_isIntegral⟩
+    · exact ⟨Dom.of_nonint h.1, Dom.of_nonint h.1⟩
+
+theorem unarySpec_dom {op : UnOp} {x a : Ty} (hop : op.isArith = true)
+    (h : UnarySpec op x a) : Dom a x := by
+  cases op <;> simp [UnOp.isArith] at hop <;> simp only [UnarySpec] at h
+  all_goals first
+    | (split at h
+       · rename_i hi; exact dom_of_isInt h hi (Nat.le_refl _)
+       · obtain ⟨_, rfl⟩ := h; exact Dom.refl _)
+    | exact dom_of_isInt h.2 h.1 (Nat.le_refl _)
+
+theorem binarySpec_arith_dom {op : BinOp} {l r a : Ty} (hop : op.isArith = true)
+    (h : BinarySpec op l r a) : Dom a l ∧ Dom a r := by
+  cases op <;> simp [BinOp.isArith] at hop <;> simp only [BinarySpec] at h
+  all_goals first
+    | (split at h
+       · rename_i hi
+         exact ⟨dom_of_isInt h hi.1 (Nat.le_max_left _ _),
+           dom_of_isInt h hi.2 (Nat.le_max_right _ _)⟩
+       · exact ⟨Dom.of_nonint h.2.not_isIntegral, Dom.of_nonint h.2.not_isIntegral⟩)
+    | exact ⟨dom_of_isInt h.2 h.1.1 (Nat.le_max_left _ _),
+        dom_of_isInt h.2 h.1.2 (Nat.le_max_right _ _)⟩
+
+theorem binarySpec_shift_dom {op : BinOp} {l r a : Ty} (h3 : op.isShiftPow = true)
+    (h : BinarySpec op l r a) : Dom a l := by
+  cases op <;> simp [BinOp.isShiftPow] at h3 <;> simp only [BinarySpec] at h
+  all_goals first
+    | (split at h
+       · rename_i hi; exact dom_of_isInt h hi.1 (Nat.le_refl _)
+       · exact Dom.of_nonint h.2.not_isIntegral)
+    | exact dom_of_isInt h.2 h.1.1 (Nat.le_refl _)
+
+theorem condSpec_dom {c t e a : Ty} (h : CondSpec c t e a) : Dom a t ∧ Dom a e := by
+  unfold CondSpec at h
+  obtain ⟨_, h⟩ := h
+  split at h
+  · rename_i hc; obtain ⟨rfl, _⟩ := hc; subst h; exact ⟨Dom.refl _, Dom.refl _⟩
+  · split at h
+    · rename_i _ hi
+      exact ⟨dom_of_isInt h hi.1 (Nat.le_max_left _ _), dom_of_isInt h hi.2 (Nat.le_max_right _ _)⟩
+    · split at h
+      · exact ⟨Dom.of_nonint h.not_isIntegral, Dom.of_nonint h.not_isIntegral⟩
+      · exact ⟨Dom.of_nonint h.1, Dom.of_nonint h.1⟩
+
 /-! ## Admissible contexts -/
 
 theorem ctxOperand_noTrunc {f p c : Ty} (hf : NoTrunc f p) (hd : Dom p c) :
@@ -465,7 +506,7 @@ theorem no_truncation (fm : Formals) : ∀ (f : Ty) (e : Expr Ty),
     unfold propagate
     split
     · rename_i hop
-      exact ⟨hf, no_truncation fm _ x hx (ctxOperand_noTrunc hf (unaryTy_dom hop hr))⟩
+      exact ⟨hf, no_truncation fm _ x hx (ctxOperand_noTrunc hf (unarySpec_dom hop hr))⟩
     · exact ⟨hf, no_truncation fm _ x hx (NoTrunc.refl _)⟩
   | f, .binary a op l r, hs, hf => by
     simp only [Expr.Forall, SelfRule] at hs
@@ -473,7 +514,7 @@ theorem no_truncation (fm : Formals) : ∀ (f : Ty) (e : Expr Ty),
     unfold propagate
     split
     · rename_i hop
-      have hd := binaryTy_arith_dom hop hr
+      have hd := binarySpec_arith_dom hop hr
       exact ⟨hf, no_truncation fm _ l hl' (ctxOperand_noTrunc hf hd.1),
         no_truncation fm _ r hr' (ctxOperand_noTrunc hf hd.2)⟩
     · split
@@ -482,15 +523,15 @@ theorem no_truncation (fm : Formals) : ∀ (f : Ty) (e : Expr Ty),
           no_truncation fm _ r hr' (ctxOperand_noTrunc (NoTrunc.refl _) hd.2)⟩
       · split
         · rename_i h1 h2 h3
-          have hd := binaryTy_shift_dom h1 h2 h3 hr
+          have hd := binarySpec_shift_dom h3 hr
           exact ⟨hf, no_truncation fm _ l hl' (ctxOperand_noTrunc hf hd),
             no_truncation fm _ r hr' (NoTrunc.refl _)⟩
         · exact ⟨hf, no_truncation fm _ l hl' (NoTrunc.refl _),
             no_truncation fm _ r hr' (NoTrunc.refl _)⟩
   | f, .cond a c t e, hs, hf => by
     simp only [Expr.Forall, SelfRule] at hs
-    obtain ⟨⟨_, hr⟩, hc, ht, he⟩ := hs
-    have hd := condTyC_dom hr
+    obtain ⟨hr, hc, ht, he⟩ := hs
+    have hd := condSpec_dom hr
     exact ⟨hf, no_truncation fm _ c hc (NoTrunc.refl _),
       no_truncation fm _ t ht (ctxOperand_noTrunc hf hd.1),
       no_truncation fm _ e he (ctxOperand_noTrunc hf hd.2)⟩
@@ -559,8 +600,7 @@ theorem no_truncation (fm : Formals) : ∀ (f : Ty) (e : Expr Ty),
   | f, .rangeItem a lo hi, hs, hf => by
     simp only [Expr.Forall, SelfRule] at hs
     obtain ⟨hr, hlo, hhi⟩ := hs
-    subst hr
-    have hd := cmpCtx_dom lo.ann hi.ann
+    have hd := commonSpec_dom hr
     exact ⟨hf, no_truncation fm _ lo hlo (ctxOperand_noTrunc hf hd.1),
       no_truncation fm _ hi hhi (ctxOperand_noTrunc hf hd.2)⟩
   | f, .uconcat a es, hs, hf => by

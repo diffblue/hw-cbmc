@@ -22,6 +22,8 @@ structure Deferred where
   sid    : Nat
   instSid : Nat
   node   : InstNode
+  /-- the children of `node`, by `relPath` -/
+  kids   : Std.HashMap String InstNode := {}
   pre    : String
   item   : Item Ann
   deriving Inhabited
@@ -215,19 +217,30 @@ def declDecl (sid : Nat) (d : Decl Ann) : BM Unit := do
       declareIn sid x.name (.const v ty)
   | _ => pure ()
 
+/-- The port connections of an instance, indexed by port: the named
+connections (`.p(e)`, or `.p` with `true`; the first one of each name),
+the ordered ones, and whether there is a `.*`. -/
+structure ConnIndex where
+  named : Std.HashMap String (Bool × Option (Expr Ann)) := {}
+  ordered : Array (Option (Expr Ann)) := #[]
+  wildcard : Bool := false
+
+def ConnIndex.of (conns : List (PortConn Ann)) : ConnIndex :=
+  conns.foldl (fun ix c => match c with
+    | .named n e => { ix with named := ix.named.insertIfNew n (false, e) }
+    | .namedImplicit n => { ix with named := ix.named.insertIfNew n (true, none) }
+    | .ordered e => { ix with ordered := ix.ordered.push e }
+    | .wildcard => { ix with wildcard := true }) {}
+
 /-- The connection of the `idx`-th port `name` of an instance. -/
-def findConn (conns : List (PortConn Ann)) (idx : Nat) (name : String) (portTy : Ty) :
+def findConn (ix : ConnIndex) (idx : Nat) (name : String) (portTy : Ty) :
     Option (Expr Ann) :=
-  let named := conns.findSome? fun
-    | .named n e => if n == name then some e else none
-    | .namedImplicit n => if n == name then some (some (.ident ⟨portTy, portTy⟩ none n)) else none
-    | _ => none
-  match named with
-  | some e => e
+  match ix.named.get? name with
+  | some (false, e) => e
+  | some (true, _) => some (.ident ⟨portTy, portTy⟩ none name)
   | none =>
-    let ordered := conns.filterMap fun | .ordered e => some e | _ => none
-    if !ordered.isEmpty then (ordered[idx]?).bind id
-    else if conns.any (· matches .wildcard) then some (.ident ⟨portTy, portTy⟩ none name)
+    if !ix.ordered.isEmpty then (ix.ordered[idx]?).bind id
+    else if ix.wildcard then some (.ident ⟨portTy, portTy⟩ none name)
     else none
 
 /-- The signal denoted by a whole-signal expression, if any. -/
@@ -339,9 +352,14 @@ termination_by structural fuel
 
 /-- Phase 1: declarations, generate blocks, subroutines. -/
 def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) (is : List (Item Ann))
-    (dflt : Bool := node.module.lifetime == some .automatic) : BM Unit := do
+    (dflt : Bool := node.module.lifetime == some .automatic)
+    (kids : Std.HashMap String InstNode := {}) : BM Unit := do
   let fuel + 1 := fuel | outOfFuel
   (predeclare fuel) sid dflt is
+  -- the variables declared in `is`, for port declarations
+  let vars : Std.HashSet String := is.foldl (fun acc it => match it with
+    | .decl (.var _ _ _ vs) => vs.foldl (fun acc v => acc.insert v.name) acc
+    | _ => acc) {}
   for it in is do
     match it with
     | .decl d => declDecl sid d
@@ -357,9 +375,7 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
         unless ← hasName sid x.name do
           let ty := x.ann.self
           -- a variable declaration of the port in the body (23.2.2.1)
-          let isNet := isNet && !is.any fun
-            | .decl (.var _ _ _ vs) => vs.any (·.name == x.name)
-            | _ => false
+          let isNet := isNet && !vars.contains x.name
           let id ← allocSig x.name ty isNet (defaultVal ty isNet)
           declareIn sid x.name (.sig id)
         -- `output reg b = 1;` initializes the variable (23.2.2.1)
@@ -370,7 +386,7 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
           if let some (.sig id) := ((← getThe State).scopes[sid]!).names.get? x.name then
             modify fun b => { b with netKinds := b.netKinds.push (id, k) }
     | .subroutine _ => pure ()
-    | .genRegion is => declItems fuel node instSid sid pre is dflt
+    | .genRegion is => declItems fuel node instSid sid pre is dflt kids
     | .genBlock (.mk name is) =>
       let n := name.getD "genblk"
       let sc := (← getThe State).scopes[sid]!
@@ -378,7 +394,7 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
       declareIn sid n (.scope child)
       let base := (n.splitOn "[").headD n
       if base != n then declareIn sid (base ++ "[]") (.scope sid)
-      declItems fuel node instSid child (pre ++ n ++ ".") is dflt
+      declItems fuel node instSid child (pre ++ n ++ ".") is dflt kids
     | .clocking _ _ _ _ _ sigs =>
       -- clockvars (clocking drives and samples, 14) are not simulated
       unless sigs.isEmpty do unsupported "clocking blocks with clockvars (14.3)"
@@ -387,7 +403,7 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
         modify fun b => { b with seqDecls := ((sid, d.name), d) :: b.seqDecls }
     | .defaultClocking _ | .defaultDisable _ | .modport .. | .classDecl _
     | .elabTask .. | .dpiImport .. | .dpiExport .. => pure ()
-    | it => modify fun b => { b with deferred := b.deferred.push { sid, instSid, node, pre, item := it } }
+    | it => modify fun b => { b with deferred := b.deferred.push { sid, instSid, node, kids, pre, item := it } }
 
 /-- Phase 2: instances, processes, assignments, assertions. -/
 def buildDeferred (fuel : Nat) (d : Deferred) : BM Unit := do
@@ -482,7 +498,7 @@ def buildDeferred (fuel : Nat) (d : Deferred) : BM Unit := do
         pushAssign { lhs := out, rhs := .udp uid ((i.terms.drop 1).map term) sid, delay, strength := st }
   | .inst _ _ _ insts =>
     for i in insts do
-      match d.node.children.find? (·.relPath == d.pre ++ i.name) with
+      match d.kids.get? (d.pre ++ i.name) with
       | some child =>
         let csid ← (buildInst fuel) child (some sid) (some d.instSid)
         declareIn sid i.name (.scope csid)
@@ -563,8 +579,9 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
   -- port expressions of non-ANSI ports (23.2.2.1): connected to their
   -- port signal after the body is declared
   let mut inner : Array (Nat × Dir × Expr Ann) := #[]
+  let connIx := ConnIndex.of node.conns
   for ps in node.ports do
-    let conn := findConn node.conns idx ps.name ps.ty
+    let conn := findConn connIx idx ps.name ps.ty
     idx := idx + 1
     if ps.interconnect then unsupported "interconnect ports (6.6.8)"
     -- an empty port connects nothing inside the instance
@@ -629,10 +646,12 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
       let id ← allocSig ps.name ps.ty isNet (defaultVal ps.ty isNet)
       declareIn sid ps.name (.sig id)
   -- the net types of ANSI ports (6.6)
+  let outPorts : Std.HashSet String :=
+    node.ports.foldl (fun acc ps => if ps.dir == .output then acc.insert ps.name else acc) {}
   for p in node.module.ports do
     -- `output reg o = 1` initializes the variable (23.2.2.2); for an
     -- input port it is a default value (23.2.2.4)
-    let out := node.ports.any fun ps => ps.name == p.d.name && ps.dir == .output
+    let out := outPorts.contains p.d.name
     if let (some init, true) := (p.d.init, out) then
       if let some (.sig id) := ((← getThe State).scopes[sid]!).names.get? p.d.name then
         modify fun b => { b with inits := b.inits.push (id, init, sid) }
@@ -643,7 +662,9 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
   -- the body
   let saved := (← getThe BuildSt).deferred
   modify fun b => { b with deferred := #[] }
-  declItems fuel node sid sid "" node.module.items
+  -- the first child of each name, as `find?` would
+  let kids := node.children.foldl (fun m k => m.insertIfNew k.relPath k) {}
+  declItems fuel node sid sid "" node.module.items (kids := kids)
   for (id, dir, ie) in inner do
     let ty := ((← getThe State).sigs[id]?.map (·.ty)).getD .void
     if dir == .output then

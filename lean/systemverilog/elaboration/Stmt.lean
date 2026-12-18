@@ -630,7 +630,7 @@ def concAssert (f : Stmt Pos → TC (Stmt Ann)) (c : ConcAssert Pos) : TC (ConcA
 /-- Register a named block's scope for hierarchical references (23.6). -/
 def registerBlock (name : String) (sc : Scope) (isArray : Bool := false) : TC Unit := do
   let id := String.intercalate "." ((← get).path.reverse ++ [name])
-  modify fun e => { e with blockScopes := e.blockScopes.insert id sc }
+  addBlockScope id sc
   if !(← currentScope).contains name then declare name (.block id isArray)
 
 /-- The source of an assignment to a streaming concatenation (11.4.14.3):
@@ -696,7 +696,7 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
       -- pattern-matching case statement (12.6.1): each item has a scope
       -- for its pattern identifiers
       let ea ← annSelf e
-      let mut itemsA := []
+      let mut itemsA : Array (CaseItem Ann) := #[]
       for it in items do
         match it with
         | .mk ls b =>
@@ -704,15 +704,15 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
             let lsa ← ls.mapM fun l => do
               return propagateSelf (← formals) (← casePattern ea.ann.self l)
             return CaseItem.mk lsa (← stmtF fuel b)
-          itemsA := itemsA ++ [r]
-      return .caseStmt q k ins ea itemsA
+          itemsA := itemsA.push r
+      return .caseStmt q k ins ea itemsA.toList
     let (e, labels) ← typeCase e (items.map fun | .mk ls _ => ls)
     let (ea, lsa) ← caseExprs e labels
-    let mut itemsA := []
+    let mut itemsA : Array (CaseItem Ann) := #[]
     for (it, ls) in items.zip lsa do
       match it with
-      | .mk _ b => itemsA := itemsA ++ [CaseItem.mk ls (← stmtF fuel b)]
-    return .caseStmt q k ins ea itemsA
+      | .mk _ b => itemsA := itemsA.push (CaseItem.mk ls (← stmtF fuel b))
+    return .caseStmt q k ins ea itemsA.toList
   | .block n par ds body =>
     let inFunc := (← get).inFunc
     if inFunc && (par == some .join || par == some .join_any) then
@@ -825,8 +825,10 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
         checkIntegral "repeat count" kt
         return .rep (propagateSelf (← formals) kt) (← item kf p)
       | .case e is => do
-        let ea ← annSelf e
-        let isa ← is.mapM fun (ls, p) => do pure (← ls.mapM annSelf, ← item kf p)
+        -- analogous to the case statement (18.17.3): the expression and the
+        -- labels at their common type (12.5)
+        let (ea, lsa) ← caseExprs e (is.map (·.1))
+        let isa ← (is.zip lsa).mapM fun ((_, p), ls) => do pure (ls, ← item kf p)
         return .case ea isa
     let saved := (← get).retTy
     let savedInFork := (← get).inFork
@@ -942,7 +944,7 @@ def subroutine (f : Subroutine Pos) : TC (Subroutine Ann) := withPos f.ann <|
   -- the scope of the subroutine, for hierarchical references to its
   -- variables (23.6, 23.9); the name itself remains the subroutine
   let id := String.intercalate "." ((← get).path.reverse ++ [f.name])
-  modify fun e => { e with blockScopes := e.blockScopes.insert id r.2 }
+  addBlockScope id r.2
   return r.1
 
 end SV

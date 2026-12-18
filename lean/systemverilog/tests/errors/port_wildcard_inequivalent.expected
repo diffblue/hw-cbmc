@@ -1,0 +1,1 @@
+tests/errors/port_wildcard_inequivalent.sv:7:3: type error in module 'top', instance of 'child': implicit connection '.*': port 'q' of type 'bit [7:0]' and 'q' of type 'logic [7:0]' are not equivalent (23.3.2.3, 6.22.2)

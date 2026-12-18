@@ -14,8 +14,10 @@ The printer shows `node : self ⇒ final` where the two differ.
 | File | Contents | Spec |
 |---|---|---|
 | `Types.lean` | `Ty`, operator typing rules, `propagate` | 6.11, 6.22, 11.4–11.8 |
-| `Spec.lean` | specification of propagation; proofs | 11.8.2 |
-| `NoTrunc.lean` | `SelfRule`; no-truncation theorem | 11.6, 11.8.3 |
+| `SelfSpec.lean` | `SelfRule`: independent specification of self-determined types; agreement of the operator typing functions | Table 11-21, 11.3.1, 11.3.4, 11.4, 11.5.1, 11.7, 11.8.1, 6.24.1, 20.6, 20.7 |
+| `Spec.lean` | specification of propagation (`PropRule`); proofs | 11.8.2 |
+| `NoTrunc.lean` | no-truncation theorem | 11.6, 11.8.3 |
+| `Check.lean` | the run-time check of annotated expressions (`exprCheck`) | |
 | `Env.lean` | symbols, scopes, unit/class info, the `TC` monad, positioned errors | |
 | `Builtins.lean` | system functions, built-in methods (string, enum, array, queue) | 20, 6.16, 6.19.5, 7.5–7.12 |
 | `Expr.lean` | constant evaluation (front end), constant function calls, data types, class specialization, expressions, lvalues | 6–8, 10, 11, 13, 23.6 |
@@ -23,29 +25,172 @@ The printer shows `node : self ⇒ final` where the two differ.
 | `Sva.lean` | sequence and property instances (expansion by substitution), SVA checks, local variables and their flow | 16, F.4.1, F.5.4 |
 | `Stmt.lean` | declarations, statements, assertions, subroutines | 6, 10, 12, 13, 16 |
 | `Items.lean` | module items, generate, instances, classes, design units, `checkSource` | 8, 23, 25, 27 |
-| `Validate.lean` | translation validation of the elaborator against `SelfRule` | |
-| `Print.lean` | printer for the annotated tree | |
+| `Validate.lean` | translation validation: the walk over the annotated design, the declarations | |
+| `Print.lean` | printer for the annotated tree, as a document (`parser/Doc.lean`) that `svtype` writes piece by piece | |
 | `Options.lean` | command-line options shared by `svtype` and `svsim`; the front end (preprocess and parse) | 22.4, 22.5.1, 22.14, 23.10 |
 | `StdPkg.lean` | the built-in package `std` (`semaphore`, `mailbox`, `process`) as SystemVerilog source | 15.3, 15.4, 9.7 |
 | `Main.lean` | the `svtype` executable | |
 
-## Proofs (no `sorry`)
+## Proofs (no `sorry`) and run-time checks
 
-- `propagate_self`: propagation does not change self types.
-- `erase_propagate`: propagation does not change the shape of the tree.
+The elaborator (`infer` in `Expr.lean`, the statements and items) is not
+verified.  What is proved is that the pure functions that type operators
+and propagate context types follow the standard, and that the run-time
+check (translation validation) of the elaborator's output checks the
+rules of the standard.  `Axioms.lean` lists the theorems; they use only
+`propext`, `Classical.choice` and `Quot.sound`.
+
+### The specification (`SelfSpec.lean`)
+
+`SelfRule e` states the self-determined type at the root of `e` in terms
+of the integral view (6.11.1: width, signedness, 2- or 4-state) of the
+types of its operands, written from the standard without the typing
+functions of the implementation (`unaryTy`, `binaryTy`, `condTy`,
+`condTyC`, `concatTy`, `replTy`, `arithTy`, `cmpCtx`, `Literal.ty`,
+`SimpleType.ty`, `Ty.selectTy?`, `Ty.sliceTy?`, `sysFunTy`):
+
+- literals (`LitSpec`): sized numbers have the given size, unsized ones at
+  least 32 bits and enough for the value (Table 11-21, 5.7.1); decimal
+  numbers are signed, based numbers unsigned unless `s` is given (11.8.1);
+  integer literals are 4-state; `'0`..`'z` are 1 bit; a string literal has
+  8 bits per character (5.9, 11.10); real and time literals are `real` and
+  `realtime`;
+- unary and binary operators (`UnarySpec`, `BinarySpec`): Table 11-21 for
+  the width (`max(L(i),L(j))`, `L(i)`, 1 bit), 11.8.1 for the sign (signed
+  iff all context-determined operands are; comparison, reduction and
+  logical results unsigned; shifts and `**` take the sign of the left
+  operand), 11.3.4 for the value set (4-state iff an operand is), 11.3.1
+  for real operands (`real` if an operand is `real`/`realtime`, else
+  `shortreal`), and the operand types of Table 11-1 (no real operands of
+  `%`, bitwise operators, shifts, `===`, wildcard equality);
+- the conditional operator (`CondSpec`, 11.4.11): `max(L(t),L(e))`, signed
+  iff both branches are, 4-state if a branch or the condition is (a
+  condition with x combines the branches); real by 11.3.1; other branch
+  types give the type of a branch.  Deviation (as common tools do): two
+  branches of the same enum type give that type;
+- concatenation (`ConcatSpec`, 11.4.12): the sum of the widths, unsigned;
+  a string if an operand is a string; replication (`ReplSpec`,
+  11.4.12.1): a positive multiple of the widths of the operands, `n`
+  times for a literal multiplier `n`;
+- `inside` (11.4.13): 1 bit unsigned; a value range: the common type of
+  its bounds (`CommonSpec`, as for the operands of a comparison);
+- bit-selects and part-selects of integral values (`SelectSpec`,
+  `SliceSpec`, 11.5.1, 11.8.1): unsigned (except the elements of packed
+  arrays of signed structures or enums), the value set of the vector, the
+  width of an element of the outermost packed dimension, times `|m-l|+1`
+  or `w` for literal bounds and widths; an element of an unpacked array has
+  the element type, a character of a string is a `byte` (6.16);
+- members of structures and unions: the member type (7.2);
+- casts (6.24.1, 11.7): `signed'(x)` and `unsigned'(x)` keep the width;
+  a cast to a `simple_type` keyword has that type (Table 6-8); a size cast
+  `n'(x)` has the size `n` (for a literal `n`) and the sign of `x`, a cast
+  to a named type the type of the type expression; `const'(x)`, `++`/`--`,
+  and assignment operators have the type of the operand;
+- system functions (`SysSpec`): `$signed`/`$unsigned` (11.7), `$bits`
+  (20.6.2), the array query functions (20.7: `integer`), `$typename`,
+  `$realtime`, the conversion functions (20.5), the real math functions
+  (20.8.2), `$sampled` and `$past` (16.9.3).
+
+Not specified by `SelfRule` (unconstrained, or only checked at run time,
+see below): identifiers and function calls (`DeclRule`), members of
+classes, interfaces and instances, method calls (built-in and user
+defined), assignment patterns, `new`, streaming concatenations, tagged
+union expressions, the other system functions, and the replications of
+assignment patterns (10.9.1, which have the type of the pattern).
+
+### Theorems
+
+Agreement of the implementation with the specification (`SelfSpec.lean`);
+`*_spec`: for all inputs, the result of the implementation satisfies the
+specification; `*_complete`: on the integral domain (integral operands)
+the implementation is defined, so its result has the integral view the
+standard prescribes (`IsInt.unique`).  The operand types are assumed to
+have positive widths (`PosWidth`), as all integral types of the
+elaborator have (a packed structure has a member, A.2.2.1):
+
+- `lit_spec` (literals, for sizes other than 0), `simpleType_spec`;
+- `unaryTy_spec`, `unaryTy_complete`; `binaryTy_spec`,
+  `binaryTy_complete`; `condTyC_spec`, `condTyC_complete`; `cmpCtx_spec`,
+  `cmpCtx_complete`; `concatTy_spec`, `concatTy_complete`; `replTy_spec`;
+  `selectTy_spec`, `sliceTy_spec`.
+
+`sysFunTy` is not covered by a theorem (its matching on the names of the
+system functions makes the proof too expensive); it is checked at run
+time.
+
+Propagation (`Spec.lean`):
+
+- `propagate_self`: propagation does not change self types;
+- `erase_propagate`: propagation does not change the shape of the tree;
 - `propagate_sound`: every node of the result satisfies `PropRule` (11.8.2):
   context-determined operands get the context type, self-determined
   operands (shift counts, concatenation members, conditions, indices,
   subroutine arguments, ...) keep their own.
-- `no_truncation`: if every node follows Table 11-21 (`SelfRule`) and the
-  context is at least as wide as the root, then no operand is evaluated at
-  a width smaller than its self width (11.6.2).
-- `Validate.lean`: `SelfRule` is decidable, and `svtype` checks it on every
-  expression the (unverified) elaborator produces. A failure is reported as
-  an internal error (exit code 3).
 
-`propagate_sound` and `propagate_self` use only `propext` and `Quot.sound`;
-`no_truncation` also uses `Classical.choice`.
+No truncation (`NoTrunc.lean`):
+
+- `no_truncation`: if every node follows the specification `SelfRule` and
+  the context is at least as wide as the root, then no integral operand is
+  evaluated at a width smaller than its self width (11.6.2), and no other
+  operand at another type; `no_truncation_self_determined` and
+  `no_truncation_assignment` for self-determined expressions and
+  right-hand sides of assignments.
+
+The run-time check (`Check.lean`):
+
+- `exprCheck_sound`: an expression that `exprCheck` accepts satisfies
+  `SelfRule`, `ReplRule`, `DeclRule`, `NT` and `PropRule` (with the
+  formal types read back from the arguments) at every node;
+- `propagate_checked`: the check does not reject the output of
+  `propagate` for an input that follows `SelfRule`, evaluated at an
+  admissible type (`NoTrunc`);
+- `propRule_local`: `PropRule` with the formals read back from the
+  arguments (`localFormals`) follows from `PropRule` with any formals.
+
+### What is checked at run time
+
+`svtype` and `svsim` check every annotated expression of the design
+(`Validate.check`): the expressions of the annotated tree and of the
+specializations elaborated for the design (`Env.elaborated`); with
+`--no-validate`, they do not.  `exprCheck` decides at every node:
+
+- `SelfRule`, the specification above, on the self types;
+- `ReplRule`: a replication that is not an item of an assignment pattern
+  follows `ReplSpec`;
+- `DeclRule`: an identifier without a scope has the type of a
+  declaration of its name in the design (a variable, net, parameter or
+  port: the declared type; a typedef or type parameter used as a type
+  argument: the type; an enum name: its enum type, or its base type in the
+  values of the names of the same enum; a genvar: `int`; the name of a
+  function in its body: the return type, 13.4.1), and a function call
+  without a scope the return type of a function of its name.  The
+  declarations are those of the annotated tree and the members of the
+  elaborated class specializations (`Env.classes`), whose types a method
+  of a class sees for the members of the specialization that its class
+  extends (8.25).  The check
+  is not scope-sensitive (the type must be that of some declaration of
+  the name), and names without declarations in the tree (instances,
+  blocks, loop variables of `foreach`, iterators of `with` clauses,
+  pattern identifiers, implicit nets) and names with a package or class
+  scope are not checked;
+- `NT`: no truncation at the node (`NoTrunc final self`);
+- `PropRule`: the final types of the operands follow from the final type
+  of the node (11.8.2), with the formal argument types of calls read back
+  from the arguments.
+
+The expression and the labels of a case statement, of a generate `case`
+and of a `case` production of a `randsequence` (18.17.3), whose final
+types are computed outside of `propagate`, are checked as the operands of
+an `inside` node, so that `PropRule` checks that they are evaluated at
+their common type (12.5); the patterns of a pattern-matching case
+statement are self-determined.  The statements of constant functions,
+which are typed during elaboration and are not part of the annotated
+tree, are checked when they are typed (without `DeclRule`), including
+their case statements; the first failure is recorded in `Env.invalid`
+(a failure in a construct whose error is caught by the elaborator, as in
+a tentative constant evaluation, is lost).  A failure is reported as an
+internal error with the expression and its smallest violating
+subexpression (exit code 3).
 
 ## What is checked
 
@@ -128,6 +273,23 @@ The printer shows `node : self ⇒ final` where the two differ.
   conditional;
 - design units: duplicate definitions (3.13), unknown units, too many
   parameter or port connections, ports connected twice;
+- name spaces (3.13): a subroutine (also a DPI import) cannot have the name
+  of another subroutine, a named block, a generate block, an instance, a
+  class, a sequence or property, a clocking block or a modport of the same
+  scope (module, interface, program, package, compilation unit, generate
+  block; in a generate region, the enclosing scope), checked on the items
+  of the scope before the predeclaration of its subroutines; the other
+  names of a scope are checked when they are declared;
+- port connection types (23.3.3): the connection of an input port is
+  assignment compatible with the port type, the port type with the
+  connection of an output port, and both ways for an inout port (6.22.3:
+  integral and real types are converted, unpacked arrays have the same
+  number of elements and equivalent element types, unpacked structures
+  are of the same type); a `ref` port and its connection have equivalent
+  types (23.3.3.2, 6.22.2), as do a port and its implicit `.name` or `.*`
+  connection (23.3.2.3, 23.3.2.4); an inout port connects to nets only
+  (23.3.3.2, 23.3.3.3).  Not checked for the connections of arrays of
+  instances (23.3.3.5);
 - replications (11.4.12.1): the multiplier is a constant without x or z
   bits that is not negative; a replication with a zero multiplier has
   size zero and is only allowed within a concatenation (or the
@@ -470,8 +632,8 @@ top-level module remains because of this, that is an error.
    missing modules or primitives, zero replications, driver conflicts or
    elaboration tasks (`$error`, `$fatal`, 20.11) in blocks that are not
    selected are not errors, while those in selected blocks are.  The
-   specializations are collected in `Env.elaborated`; `svtype` validates
-   them against `SelfRule` and prints the first one of a unit whose check
+   specializations are collected in `Env.elaborated`; `svtype` and `svsim`
+   validate them (`Validate.check`), and `svtype` prints the first one of a unit whose check
    in step 1 failed or deferred a block.
 
 A unit that is only instantiated in generate blocks that are not selected
@@ -645,9 +807,8 @@ to its result variable (13.4.1).
   to package variables, or by output arguments of subroutine calls; a
   member select and a bit select at the same position of a longest static
   prefix (a packed structure written by members and by bits) are taken as
-  independent; variables connected to `inout` ports are not rejected.  The
-  position of a `.name` or `.*` connection
-  is that of the instantiation.
+  independent.  The position of a `.name` or `.*` connection is that of
+  the instantiation.
 - A static variable with an initializer in a procedural block does not
   require the `static` keyword (6.21), and hierarchical references to
   automatic variables are not rejected.
@@ -688,6 +849,59 @@ passed as fuel.
   bounded by the number of class specializations, which bounds the depth
   of an acyclic hierarchy.
 
+### Running time and memory
+
+The elaborator is close to linear in the size of the design: elaborating
+N declarations, statements, ports, instances, parameters, enum names,
+case items, generate iterations or design units takes time about
+proportional to N (tested up to N = 40,000, see `tests/run.sh`).  This
+relies on Lean updating a value in place only if it is not shared:
+
+- `Scope` is a persistent map (`Std.TreeMap`): the elaborator keeps
+  earlier states of the environment (`try` restores the state on an
+  error; class declarations, `let` declarations and blocks record their
+  scopes), and an insertion into a scope that is also kept elsewhere
+  copies a path of the tree instead of the whole scope.
+- Other tables that a kept state may share are lists (`Env.drivers`,
+  `Env.typeLog`, newest first) or are updated outside of `try`: the
+  predeclarations (`predeclareData` etc.) evaluate the types in the `try`
+  and declare the names after it.  `checkUnitF` and constant function
+  calls save only the fields they restore, not the whole state.
+- An update of a field uses the field once (`TC.declare`), and an array
+  in a map is updated with `alter`, not with `insert` of `getD` (which
+  copies it).
+- Lists that grow at the end are built as arrays, and lookups by name in
+  long lists (ports, connections, units, instances) use hash maps.
+
+The printed trees are documents written piece by piece (see
+`parser/Doc.lean`): their memory is linear in the size of the tree.
+
+The run-time validation (`Validate.check`) is linear in the size of the
+annotated design too (a few percent of the run time on the scaling test
+of `tests/run.sh`):
+
+- The walk pushes the expressions and the declarations (`Mark`) into
+  arrays (`Acc`), without intermediate lists.
+- The common type of an `inside` (and of the labels of a case statement)
+  is computed once per node, not once per operand (`PropRule`).
+- The declarations of a description are looked up first (`table`): its
+  identifiers have the type objects of its own declarations, which the
+  comparison of types (`tyDecEqFast`) finds by pointer.  Types that are
+  equal but not shared (the specializations of a module elaborate their
+  types anew) are not compared across descriptions; the declarations of
+  the whole design are computed only if a name is not found in its
+  description (a `Thunk`).
+- An enum type declares its names once: the declarators of a list
+  usually share their type, whose enum types are recorded once
+  (`declMarks`), and an enum type equal to an earlier one adds nothing
+  (`Decls.add`).
+- The integral view of the common types (`intInfoFast`) and the check of
+  unsized literals (`litUnsized`) avoid intermediate arrays and big
+  powers of two.
+
+A comparison of two types that are equal but not shared still costs the
+size of the types (for example, of an enum type with many names).
+
 ### The expression elaborator and the constant evaluator
 
 The expression elaborator (`Expr.lean`), the constant evaluator
@@ -714,5 +928,6 @@ The expression elaborator (`Expr.lean`), the constant evaluator
   (as before).
 
 `Axioms.lean` (at the root) prints the axioms that the theorems of
-`Spec.lean` and `NoTrunc.lean` depend on (`lake env lean Axioms.lean`):
+`SelfSpec.lean`, `Spec.lean`, `NoTrunc.lean` and `Check.lean` depend on
+(`lake env lean Axioms.lean`):
 only `propext`, `Classical.choice` and `Quot.sound`.

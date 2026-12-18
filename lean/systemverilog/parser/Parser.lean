@@ -446,20 +446,20 @@ def pattern (rem lvl : Nat) : P (Expr Pos) := do
     let x ← if startsPattern (← peek) then rc% pattern else pure (.empty p)
     return .tagged p m x
   if ← acceptOp "'{" then
-    let mut items := []
+    let mut items : Array (Expr Pos) := #[]
     repeat
       let q ← curPos
       if (← peek) matches .ident _ then
         if (← peekN 1) == .op ":" then
           let n ← ident
           advance
-          items := items ++ [.keyMember q n (← rc% pattern)]
+          items := items.push (.keyMember q n (← rc% pattern))
           unless ← acceptOp "," do break
           continue
-      items := items ++ [← rc% pattern]
+      items := items.push (← rc% pattern)
       unless ← acceptOp "," do break
     expectOp "}"
-    return .pattern p items
+    return .pattern p items.toList
   if (← peek) == .op "(" then
     -- a parenthesized constant expression or `( pattern )`
     let save ← get
@@ -658,7 +658,7 @@ has no arguments. -/
 def args (rem lvl : Nat) : P (List (Expr Pos)) := do
   expectOp "("
   if ← acceptOp ")" then return []
-  let mut as := []
+  let mut as : Array (Expr Pos) := #[]
   let mut named := false
   repeat
     let p ← curPos
@@ -667,15 +667,15 @@ def args (rem lvl : Nat) : P (List (Expr Pos)) := do
       expectOp "("
       let e ← if (← isOp ")") then pure (Expr.empty (← curPos)) else rc% expr
       expectOp ")"
-      as := as ++ [Expr.keyMember p n e]
+      as := as.push (Expr.keyMember p n e)
       named := true
     else if named then
       fail "a positional argument after a named argument (13.5.4)"
-    else if (← isOp ",") || (← isOp ")") then as := as ++ [Expr.empty p]
-    else as := as ++ [← rc% argument]
+    else if (← isOp ",") || (← isOp ")") then as := as.push (Expr.empty p)
+    else as := as.push (← rc% argument)
     unless ← acceptOp "," do break
   expectOp ")"
-  return as
+  return as.toList
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
 
@@ -686,17 +686,17 @@ as the last argument, encoded as `$clocking_event(ev, ...)` (see
 def sampledArgs (rem lvl : Nat) : P (List (Expr Pos)) := do
   expectOp "("
   if ← acceptOp ")" then return []
-  let mut as := []
+  let mut as : Array (Expr Pos) := #[]
   repeat
     let p ← curPos
     if ← isOp "@" then
-      as := as ++ [← rc% clockingEventArg]
+      as := as.push (← rc% clockingEventArg)
       unless (← isOp ")") do fail "expected ')': a clocking event is the last argument (16.9.3)"
-    else if (← isOp ",") || (← isOp ")") then as := as ++ [Expr.empty p]
-    else as := as ++ [← rc% argument]
+    else if (← isOp ",") || (← isOp ")") then as := as.push (Expr.empty p)
+    else as := as.push (← rc% argument)
     unless ← acceptOp "," do break
   expectOp ")"
-  return as
+  return as.toList
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
 
@@ -716,10 +716,10 @@ def clockingEventArg (rem lvl : Nat) : P (Expr Pos) := do
     let iff ← if ← acceptKw "iff" then pure [← rc% expr] else pure []
     return Expr.sysCall q f (e :: iff)
   if ← acceptOp "(" then
-    let mut evs := [← one]
-    while (← acceptKw "or") || (← acceptOp ",") do evs := evs ++ [← one]
+    let mut evs : Array (Expr Pos) := #[← one]
+    while (← acceptKw "or") || (← acceptOp ",") do evs := evs.push (← one)
     expectOp ")"
-    return .sysCall p "$clocking_event" evs
+    return .sysCall p "$clocking_event" evs.toList
   -- `@ hierarchical_identifier` (A.6.11)
   let q ← curPos
   let e ← rc% postfixE false
@@ -977,10 +977,10 @@ def primary (rem lvl : Nat) : P (Expr Pos) := do
       let es ← rc% sepBy1 (rc% expr) ","
       expectOp "}"; expectOp "}"
       return .repl p first es
-    let mut es := [first]
-    while ← acceptOp "," do es := es ++ [← rc% expr]
+    let mut es : Array (Expr Pos) := #[first]
+    while ← acceptOp "," do es := es.push (← rc% expr)
     expectOp "}"
-    return .concat p es
+    return .concat p es.toList
   | .op "'{" =>
     advance
     return .pattern p (← rc% patternItems)
@@ -1075,7 +1075,7 @@ decreasing_by all_goals (simp_wf; omega)
 /-- The items of an assignment pattern after `'{`, up to and including
 the `}` (A.6.7.1): all positional, all keyed, or one replication. -/
 def patternItems (rem lvl : Nat) : P (List (Expr Pos)) := do
-  let mut items := []
+  let mut items : Array (Expr Pos) := #[]
   let mut form : Option Nat := none
   repeat
     let q ← curPos
@@ -1087,10 +1087,10 @@ def patternItems (rem lvl : Nat) : P (List (Expr Pos)) := do
         failAt q "a replication in an assignment pattern must be its only item (10.9.1)"
       if f != g then
         failAt q "assignment pattern items must be all positional or all keyed (10.9)"
-    items := items ++ [e]
+    items := items.push (e)
     unless ← acceptOp "," do break
   expectOp "}"
-  return items
+  return items.toList
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
 
@@ -1234,11 +1234,11 @@ def dataType (rem lvl : Nat) : P (DataType Pos) := do
     let packed ← acceptKw "packed"
     let s ← if packed then signing? else pure none
     expectOp "{"
-    let mut members := []
+    let mut members : Array (StructMember Pos) := #[]
     while !(← isOp "}") do
       members := members ++ (← rc% structMembers packed)
     expectOp "}"
-    return .struct kind packed s members (← rc% packedDims)
+    return .struct kind packed s members.toList (← rc% packedDims)
   | .ident n =>
     advance
     let ps ← if (← isOp "#") && (← peekN 1) == .op "(" then rc% paramConns else pure []
@@ -1410,10 +1410,10 @@ def constraintSet (rem lvl : Nat) : P (List (ConstraintItem Pos)) := do
     let save ← get
     try
       advance
-      let mut out := []
-      while !(← isOp "}") do out := out ++ [← rc% constraintExpression]
+      let mut out : Array (ConstraintItem Pos) := #[]
+      while !(← isOp "}") do out := out.push (← rc% constraintExpression)
       advance
-      return out
+      return out.toList
     catch e =>
       let after ← get
       set save
@@ -1485,17 +1485,17 @@ decreasing_by all_goals (simp_wf; omega)
 /-- `constraint_block` (A.1.10): `{ { constraint_block_item } }`. -/
 def constraintBlock (rem lvl : Nat) : P (List (ConstraintItem Pos)) := do
   expectOp "{"
-  let mut out := []
+  let mut out : Array (ConstraintItem Pos) := #[]
   while !(← isOp "}") do
     if ← acceptKw "solve" then
       let b ← rc% sepBy1 (rc% constraintPrimary) ","
       expectKw "before"
       let a ← rc% sepBy1 (rc% constraintPrimary) ","
       expectOp ";"
-      out := out ++ [.solve b a]
-    else out := out ++ [← rc% constraintExpression]
+      out := out.push (.solve b a)
+    else out := out.push (← rc% constraintExpression)
   advance
-  return out
+  return out.toList
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
 
@@ -2235,14 +2235,14 @@ def stmt (rem lvl : Nat) : P (Stmt Pos) := do
   | .kw "randcase" =>
     -- `randcase` (18.16): weight : statement
     advance
-    let mut items := []
+    let mut items : Array (CaseItem Pos) := #[]
     while !(← isKw "endcase") do
       let w ← rc% expr
       expectOp ":"
-      items := items ++ [CaseItem.mk [w] (← rc% stmt)]
+      items := items.push (CaseItem.mk [w] (← rc% stmt))
     expectKw "endcase"
     if items.isEmpty then fail "randcase without items (A.6.7)"
-    return .randcase items
+    return .randcase items.toList
   | .kw "randsequence" =>
     advance
     expectOp "("
@@ -2552,21 +2552,21 @@ def rsProd (rem lvl : Nat) : P (RsProd Pos) := do
     advance; expectOp "("
     let e ← rc% expr
     expectOp ")"
-    let mut items := []
+    let mut items : Array (List (Expr Pos) × RsProd Pos) := #[]
     while !(← isKw "endcase") do
       if ← acceptKw "default" then
         let _ ← acceptOp ":"
         let x ← rsItem
         expectOp ";"
-        items := items ++ [([], x)]
+        items := items.push (([], x))
       else
         let ls ← rc% sepBy1 (rc% expr) ","
         expectOp ":"
         let x ← rsItem
         expectOp ";"
-        items := items ++ [(ls, x)]
+        items := items.push ((ls, x))
     expectKw "endcase"
-    return .case e items
+    return .case e items.toList
   | _ => rsItem
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
@@ -2580,38 +2580,42 @@ def caseStmt (rem lvl : Nat) (q : Option Qualifier) : P (Stmt Pos) := do
   expectOp ")"
   if ← acceptKw "matches" then
     -- pattern-matching case statement (12.6.1)
-    let mut items := []
+    let mut items : Array (CaseItem Pos) := #[]
+    let mut hasDefault := false
     while !(← isKw "endcase") do
       if ← isKw "default" then
-        if items.any (· matches .mk [] _) then fail "multiple default items in a case statement (12.5)"
+        if hasDefault then fail "multiple default items in a case statement (12.5)"
+        hasDefault := true
         advance
         let _ ← acceptOp ":"
-        items := items ++ [CaseItem.mk [] (← rc% stmt)]
+        items := items.push (CaseItem.mk [] (← rc% stmt))
       else
         let p ← curPos
         let mut l := Expr.matchPat p (.empty p) (← rc% pattern)
         let g ← curPos
         if ← acceptOp "&&&" then l := .guarded g l (← rc% expr)
         expectOp ":"
-        items := items ++ [CaseItem.mk [l] (← rc% stmt)]
+        items := items.push (CaseItem.mk [l] (← rc% stmt))
     expectKw "endcase"
-    return .caseStmt q k false e items
+    return .caseStmt q k false e items.toList
   let ins ← acceptKw "inside"
   -- `inside` only after `case` (12.5.4, A.6.7)
   if ins && k != CaseKind.case then fail "'inside' is only allowed with 'case', not with 'casez' or 'casex' (12.5.4)"
-  let mut items := []
+  let mut items : Array (CaseItem Pos) := #[]
+  let mut hasDefault := false
   while !(← isKw "endcase") do
     if ← isKw "default" then
-      if items.any (· matches .mk [] _) then fail "multiple default items in a case statement (12.5)"
+      if hasDefault then fail "multiple default items in a case statement (12.5)"
+      hasDefault := true
       advance
       let _ ← acceptOp ":"
-      items := items ++ [CaseItem.mk [] (← rc% stmt)]
+      items := items.push (CaseItem.mk [] (← rc% stmt))
     else
       let labels ← rc% sepBy1 (if ins then rc% valueRange else rc% expr) ","
       expectOp ":"
-      items := items ++ [CaseItem.mk labels (← rc% stmt)]
+      items := items.push (CaseItem.mk labels (← rc% stmt))
   expectKw "endcase"
-  return .caseStmt q k ins e items
+  return .caseStmt q k ins e items.toList
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
 
@@ -3344,7 +3348,7 @@ def udpDecl : P Udp := do
     init := some (← udpInitVal name)
     expectOp ";"
   expectKw "table"
-  let mut rows := []
+  let mut rows : Array (Pos × List String × Option String × String) := #[]
   while !(← isKw "endtable") do
     let q ← curPos
     let mut parts : List String := [""]
@@ -3382,13 +3386,13 @@ def udpDecl : P Udp := do
       unless level c do failAt q s!"invalid current state '{c}' (29.3.5)"
     unless ["0", "1", "x", "X"].contains out || (sequential && out == "-") do
       failAt q s!"invalid output symbol '{out}' (29.3.5)"
-    rows := rows ++ [(q, syms, cur, out)]
+    rows := rows.push (q, syms, cur, out)
   expectKw "endtable"
   expectKw "endprimitive"
   optEndLabel
   if rows.isEmpty then failAt p s!"UDP '{name}' has an empty table (29.3.5)"
   modify fun s => { s with udpNames := name :: s.udpNames }
-  return { pos := p, name, ports := outs ++ ins, sequential, init, rows }
+  return { pos := p, name, ports := outs ++ ins, sequential, init, rows := rows.toList }
 
 mutual
 
@@ -3494,17 +3498,17 @@ def item (rem lvl : Nat) : P (List (Item Pos)) := do
     advance; expectOp "("
     let e ← rc% expr
     expectOp ")"
-    let mut items := []
+    let mut items : Array (GenCaseItem Pos) := #[]
     while !(← isKw "endcase") do
       if ← acceptKw "default" then
         let _ ← acceptOp ":"
-        items := items ++ [GenCaseItem.mk [] (← rc% genBlock)]
+        items := items.push (GenCaseItem.mk [] (← rc% genBlock))
       else
         let labels ← rc% sepBy1 (rc% expr) ","
         expectOp ":"
-        items := items ++ [GenCaseItem.mk labels (← rc% genBlock)]
+        items := items.push (GenCaseItem.mk labels (← rc% genBlock))
     expectKw "endcase"
-    return [.genCase e items]
+    return [.genCase e items.toList]
   | .kw "begin" => return [.genBlock (← rc% genBlock)]
   | .kw "assert" | .kw "assume" | .kw "cover" | .kw "restrict" => return [← assertionItem none]
   | .kw "sequence" | .kw "property" => return [.svaDecl (← svaDecl)]
@@ -3657,7 +3661,7 @@ end
 def paramPortList : P (List (Decl Pos)) := do
   expectOp "#"; expectOp "("
   if ← acceptOp ")" then return []
-  let mut out : List (Decl Pos) := []
+  let mut out : Array (Decl Pos) := #[]
   let mut isLocal := false
   let mut prev : Option (Decl Pos) := none
   repeat
@@ -3665,10 +3669,10 @@ def paramPortList : P (List (Decl Pos)) := do
     else if ← acceptKw "localparam" then isLocal := true; prev := none
     let d ← paramBodyAfter isLocal prev
     prev := some d
-    out := out ++ [d]
+    out := out.push d
     unless ← acceptOp "," do break
   expectOp ")"
-  return out
+  return out.toList
 
 /-- A `port_reference` (A.1.3): a port identifier with an optional
 constant select. -/
@@ -4032,21 +4036,21 @@ def sourceText (src : SourceText Pos) : Except String (SourceText Pos) := do
   -- the compilation-unit items keep their places among the design units;
   -- the out-of-block declarations disappear
   let mut rest := merged
-  let mut out := []
+  let mut out : Array (Description Pos) := #[]
   for d in src do
     match d with
     | .item (.subroutine f) =>
       if (f.name.splitOn "::").length == 2 then continue  -- also `constraint C::c`
       match rest with
-      | x :: xs => out := out ++ [Description.item x]; rest := xs
+      | x :: xs => out := out.push (Description.item x); rest := xs
       | [] => pure ()
     | .item _ =>
       match rest with
-      | x :: xs => out := out ++ [Description.item x]; rest := xs
+      | x :: xs => out := out.push (Description.item x); rest := xs
       | [] => pure ()
-    | .module m => out := out ++ [.module { m with items := ← items m.items }]
-    | .package p => out := out ++ [.package { p with items := ← items p.items }]
-  return out
+    | .module m => out := out.push (.module { m with items := ← items m.items })
+    | .package p => out := out.push (.package { p with items := ← items p.items })
+  return out.toList
 
 end OutOfBlock
 

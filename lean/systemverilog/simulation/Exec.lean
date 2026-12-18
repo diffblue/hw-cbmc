@@ -308,7 +308,8 @@ def pushActive (e : Ev) : SimM Unit := modify fun s => { s with active := s.acti
 def pushInactive (e : Ev) : SimM Unit := modify fun s => { s with inactive := s.inactive.push e }
 def pushNBA (e : Ev) : SimM Unit := modify fun s => { s with nba := s.nba.push e }
 def schedAt (t : Nat) (e : Ev) : SimM Unit := modify fun s =>
-  { s with wheel := s.wheel.insert t ((s.wheel.getD t #[]).push e) }
+  -- `alter` updates the array of the time in place
+  { s with wheel := s.wheel.alter t fun o => some ((o.getD #[]).push e) }
 
 /-- The time unit and precision of the current scope, and the global
 time precision (3.14). -/
@@ -362,7 +363,7 @@ def allocSig (name : String) (ty : Ty) (isNet : Bool) (v : Val) : SimM Nat := do
 def freeSig (id : Nat) : SimM Unit := modify fun s =>
   if s.sigs[id]!.persistent then s else
   { s with freeSigs := id :: s.freeSigs, watchers := s.watchers.set! id [], vals := s.vals.set! id .null,
-           refs := if s.refs.isEmpty then s.refs else s.refs.erase id }
+           refs := s.refs.erase id }
 
 /-- Allocate the storage of a static variable of a subroutine or block
 (6.21); it lives for the whole simulation. -/

@@ -1,0 +1,1 @@
+tests/errors/subr_redeclared_interface.sv:4:17: type error in interface 'i': 't' is already declared in this scope

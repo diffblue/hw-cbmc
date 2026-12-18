@@ -37,12 +37,58 @@ def isInterconnectLv (e : Expr Pos) : TC Bool := do
     error "a port connection that mixes interconnect nets with other nets (6.6.8)"
   return true
 
-def portConn (sig : Option (List PortSig)) (idx : Nat) (c : PortConn Pos) :
+/-- The type `t` of the connection of the port `p` is compatible with the
+port type (23.3.3): an input port is assigned from its connection (checked
+by `annAssign`), an output port to it, an inout port both ways (6.22.3);
+a ref port and its connection have equivalent types (23.3.3.2, 6.22.2).
+Integral types are converted; unpacked types need the same number of
+elements and equivalent element types. -/
+def checkPortType (p : PortSig) (t : Ty) : TC Unit := do
+  if p.ty matches .void || t matches .void then return
+  let env ← get
+  match p.dir with
+  | .input => pure ()
+  | .ref =>
+    unless p.ty.equiv t do
+      error s!"ref port '{p.name}' of type '{p.ty}' connected to an expression of type '{t}', which is not equivalent (23.3.3.2, 6.22.2)"
+  | d =>
+    let dir := if d == .output then "output" else "inout"
+    unless assignCompatibleIn env t p.ty do
+      error s!"{dir} port '{p.name}': a value of type '{p.ty}' cannot be assigned to type '{t}' (6.22.3, 23.3.3)"
+    unless d == .output || assignCompatibleIn env p.ty t do
+      error s!"{dir} port '{p.name}': a value of type '{t}' cannot be assigned to type '{p.ty}' (6.22.3, 23.3.3)"
+
+/-- The connection of the inout port `p` is a net (or a concatenation of
+nets), not a variable (23.3.3.2, 23.3.3.3). -/
+def inoutNets (p : PortSig) (e : Expr Pos) : TC Unit := do
+  for (s, n) in lvRoots e do
+    if let some (.var _ false) ← lookup s n then
+      error s!"inout port '{p.name}' connected to variable '{n}': an inout port connects to nets only (23.3.3.2)"
+
+/-- The type of an implicit connection `.n` or `.*` to the port `p`
+(23.3.2.3, 23.3.2.4). -/
+def implicitConnType (p : PortSig) (n : String) (conn : Bool) : TC Unit := do
+  if p.empty || p.interconnect || p.ty matches .intf .. then return
+  let s ← get
+  let r ← try some <$> annSelf (.ident s.pos none n) catch _ => pure none
+  set s
+  let some ea := r | return
+  if ea.ann.self matches .intf .. || p.ty matches .void then return
+  unless p.ty.equiv ea.ann.self do
+    let k := if conn then s!"'.{n}'" else "'.*'"
+    error s!"implicit connection {k}: port '{n}' of type '{p.ty}' and '{n}' of type '{ea.ann.self}' are not equivalent (23.3.2.3, 6.22.2)"
+  if p.dir == .inout then inoutNets p (.ident s.pos none n)
+
+/-- The annotated connection `c` (the `idx`th of `conns`) of an instance
+of a unit with the port signatures `sig`; `arrayed` for an array of
+instances. -/
+def portConn (sig : Option (Array PortSig × Std.HashMap String PortSig)) (idx : Nat)
+    (c : PortConn Pos) (conns : List (PortConn Pos) := []) (arrayed : Bool := false) :
     TC (PortConn Ann) := do
-  let portTy : Option PortSig := sig.bind fun ps =>
+  let portTy : Option PortSig := sig.bind fun (ps, byName) =>
     match c with
     | .ordered _ => ps[idx]?
-    | .named n _ | .namedImplicit n => ps.find? (·.name == n)
+    | .named n _ | .namedImplicit n => byName.get? n
     | .wildcard => none
   let connect (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
     -- an interconnect net connects to ports only, as a net lvalue of
@@ -77,7 +123,12 @@ def portConn (sig : Option (List PortSig)) (idx : Nat) (c : PortConn Pos) :
       declareImplicit e
       if p.dir == .input then annAssign p.ty e
       else
-        let ea := propagateSelf (← formals) (← inferNetLvalue e)
+        let et ← inferNetLvalue e
+        -- the connection of an array of instances may be an array of
+        -- the port connections (23.3.3.5)
+        unless arrayed do checkPortType p et.ann
+        if p.dir == .inout then inoutNets p e
+        let ea := propagateSelf (← formals) et
         -- the connection to an output port is a continuous assignment (6.5)
         if p.dir == .output then recordDriver .port e
         return ea
@@ -91,9 +142,22 @@ def portConn (sig : Option (List PortSig)) (idx : Nat) (c : PortConn Pos) :
   | .named n (some e) => return .named n (some (← connect e))
   | .namedImplicit n =>
     if (← lookup none n).isNone then error s!"implicit connection '.{n}': '{n}' is not declared"
+    if let some p := portTy then unless arrayed do implicitConnType p n true
     if let some { dir := .output, .. } := portTy then recordDriver .port (.ident (← get).pos none n)
     return .namedImplicit n
-  | .wildcard => return .wildcard
+  | .wildcard =>
+    -- `.*` connects the ports with the names declared in the scope
+    -- that are not connected by name (23.3.2.4)
+    unless arrayed do
+      let byName : Std.HashSet String := conns.foldl (init := {}) fun m c =>
+        match c with
+        | .named n _ | .namedImplicit n => m.insert n
+        | _ => m
+      for p in (sig.map (·.1)).getD #[] do
+        if p.name.isEmpty || byName.contains p.name then
+          continue
+        if (← lookup none p.name).isSome then implicitConnType p p.name false
+    return .wildcard
 
 /-- Checks of the qualifiers of a class method: methods have automatic
 lifetime (8.6), and a static method cannot be virtual (8.10). -/
@@ -133,13 +197,18 @@ types of the interfaces they are connected to (23.10, 25.3). -/
 def intfArgs (sig : Option (List PortSig)) (cs : List (PortConn Pos)) :
     TC (List (String × ParamVal)) := do
   let some ps := sig | return []
-  let named := cs.filterMap fun | .named n _ | .namedImplicit n => some n | _ => none
+  -- only interface ports matter
+  unless ps.any (·.ty matches .intf ..) do return []
+  let named : Std.HashSet String := Std.HashSet.ofList (cs.filterMap fun
+    | .named n _ | .namedImplicit n => some n | _ => none)
+  let byName : Std.HashMap String PortSig := ps.foldl (fun m p => m.insertIfNew p.name p) {}
+  let psA := ps.toArray
   let pos := (← get).pos
   let pairs : List (PortSig × Expr Pos) := (cs.zipIdx.flatMap fun (c, k) =>
     match c with
-    | .ordered (some e) => (ps[k]?.map (·, e)).toList
-    | .named n (some e) => ((ps.find? (·.name == n)).map (·, e)).toList
-    | .namedImplicit n => ((ps.find? (·.name == n)).map (·, .ident pos none n)).toList
+    | .ordered (some e) => (psA[k]?.map (·, e)).toList
+    | .named n (some e) => ((byName.get? n).map (·, e)).toList
+    | .namedImplicit n => ((byName.get? n).map (·, .ident pos none n)).toList
     | .wildcard => (ps.filter (fun p => !named.contains p.name && !p.name.isEmpty)).map
         fun p => (p, .ident pos none p.name)
     | _ => [])
@@ -192,12 +261,12 @@ declaration, which declares it again; `false` if its signature cannot be
 elaborated yet. -/
 def predeclareImport (f : Subroutine Pos) : TC Bool := do
   if (← currentScope).contains f.name then return true
-  try
-    let (ret, fs, nreq, nms) ← subroutineSig f
-    declare f.name (.subr f.isTask ret fs nreq nms)
-    allowRedeclaration f.name
-    return true
-  catch _ => return false
+  -- declared after the `try` (see `predeclareData`)
+  let some (ret, fs, nreq, nms) ← try some <$> subroutineSig f catch _ => pure none
+    | return false
+  declare f.name (.subr f.isTask ret fs nreq nms)
+  allowRedeclaration f.name
+  return true
 
 /-- Declare the signature of the subroutines of a scope before checking
 its items, so that they can be called before their declaration. -/
@@ -205,11 +274,10 @@ def predeclareSubroutines (items : List (Item Pos)) : TC Unit := do
   for it in items do
     if let .subroutine f := it then
       if !(← currentScope).contains f.name then
-        try
-          let (ret, fs, nreq, nms) ← subroutineSig f
+        -- declared after the `try` (see `predeclareData`)
+        if let some (ret, fs, nreq, nms) ← try some <$> subroutineSig f catch _ => pure none then
           declare f.name (.subr f.isTask ret fs nreq nms)
           registerFunBody f
-        catch _ => pure ()
     if let .dpiImport _ _ _ _ f := it then discard (predeclareImport f)
 
 def hasEnum : DataType Pos → Bool
@@ -234,15 +302,21 @@ def predeclareData (items : List (Item Pos)) : TC Unit := do
         | .net _ _ dt _ ds => (dt, ds, true)
         | _ => (DataType.void, [], false)
       unless hasEnum dt do
-        -- on an error, the state is restored and the item is skipped
-        try
-          let (_, t) ← elabType dt
-          for x in ds do
-            if !(← currentScope).contains x.name then
+        -- on an error, the state is restored and the item is skipped; the
+        -- names are declared after the `try`, which keeps the state
+        -- before it (a scope updated in it would be copied)
+        let syms ← try
+            let (_, t) ← elabType dt
+            let sc ← currentScope
+            ds.filterMapM fun x => do
+              if sc.contains x.name then return none
               let (_, us) ← unpackedDims x.udims
-              declare x.name (.var (withUdims t us) isNet)
-              allowRedeclaration x.name
-        catch _ => pure ()
+              return some (x.name, withUdims t us)
+          catch _ => pure []
+        for (x, t) in syms do
+          if !(← currentScope).contains x then
+            declare x (.var t isNet)
+            allowRedeclaration x
 
 /-- Declare named sequences and properties and class names before
 checking the items of a scope (16.8, 8.27). -/
@@ -326,8 +400,8 @@ def unresolvedPort (nt : Option NetType) (n : String) : TC Bool := do
 direction, kind and type from the previous port (23.2.2.3), and
 interface ports (25.3). -/
 def ansiPorts (ps : List (Port Pos)) : TC (List (Port Ann) × List PortSig) := do
-  let mut out := []
-  let mut sigs := []
+  let mut out : Array (Port Ann) := #[]
+  let mut sigs : Array (PortSig) := #[]
   let mut prev : Option (Dir × Option (DataType Pos) × Option NetType × Bool) := none
   for p in ps do
     setPos p.d.ann
@@ -349,10 +423,10 @@ def ansiPorts (ps : List (Port Pos)) : TC (List (Port Ann) × List PortSig) := d
         | none => error s!"unknown interface '{i}'"
       declare p.d.name (.intfInst iname mp')
       let t := Ty.intf iname mp'
-      out := out ++ [{ dir := none, nt := none, isVar := false, dt := none,
-                       d := { name := p.d.name, udims := [], init := none, ann := .same t },
-                       intf := p.intf : Port Ann }]
-      sigs := sigs ++ [{ name := p.d.name, dir := .inout, ty := t : PortSig }]
+      out := out.push { dir := none, nt := none, isVar := false, dt := none,
+                        d := { name := p.d.name, udims := [], init := none, ann := .same t },
+                        intf := p.intf : Port Ann }
+      sigs := sigs.push { name := p.d.name, dir := .inout, ty := t : PortSig }
       prev := none
       continue
     let inherit := p.dir.isNone && p.dt.isNone && p.nt.isNone && !p.isVar
@@ -374,10 +448,10 @@ def ansiPorts (ps : List (Port Pos)) : TC (List (Port Ann) × List PortSig) := d
         | none => (i, mp)
       let t := Ty.intf i' mp'
       declare p.d.name (.intfInst i' mp')
-      out := out ++ [{ dir := none, nt := none, isVar := false, dt := dta,
-                       d := { name := p.d.name, udims := [], init := none, ann := .same t },
-                       intf := some (some i, mp) : Port Ann }]
-      sigs := sigs ++ [{ name := p.d.name, dir := .inout, ty := t : PortSig }]
+      out := out.push { dir := none, nt := none, isVar := false, dt := dta,
+                        d := { name := p.d.name, udims := [], init := none, ann := .same t },
+                        intf := some (some i, mp) : Port Ann }
+      sigs := sigs.push { name := p.d.name, dir := .inout, ty := t : PortSig }
       prev := none
       continue
     let isNet := nt.isSome || (!isVar && dir != Dir.ref && match dt with
@@ -395,10 +469,10 @@ def ansiPorts (ps : List (Port Pos)) : TC (List (Port Ann) × List PortSig) := d
     let pnt : Option NetType := match p.nt, nt, dflt with
       | none, none, some dn => if isNet && !ic && dn != NetType.wire then some dn else none
       | _, _, _ => p.nt
-    out := out ++ [{ dir := p.dir, nt := pnt, isVar := p.isVar, dt := dta, d : Port Ann }]
-    sigs := sigs ++ [{ name := p.d.name, dir, ty := d.ann.self, interconnect := ic,
-                       isVar := !isNet : PortSig }]
-  return (out, sigs)
+    out := out.push { dir := p.dir, nt := pnt, isVar := p.isVar, dt := dta, d : Port Ann }
+    sigs := sigs.push { name := p.d.name, dir, ty := d.ann.self, interconnect := ic,
+                        isVar := !isNet : PortSig }
+  return (out.toList, sigs.toList)
 
 /-- The port identifiers of a non-ANSI port expression (23.2.2.1). -/
 def portRefNames : Expr α → List String
@@ -474,7 +548,7 @@ def deferGen (name : String) (b : GenBlock Pos) (m : TC (GenBlock Ann)) (isArray
     let .mk n _ := b
     let base := (name.splitOn "[").headD name
     let id := String.intercalate "." ((← get).path.reverse ++ [name])
-    modify fun e => { e with blockScopes := e.blockScopes.insert id {} }
+    addBlockScope id {}
     if !(← currentScope).contains base then declare base (.block id (isArray || base != name))
     return .mk n []
 
@@ -875,6 +949,51 @@ def scopeItemNames : Nat → List (Item Pos) → List String
     | .genCase _ cs => (cs.filterMap fun | .mk _ (.mk n _) => n) ++ acc
     | _ => acc) []
 
+/-- The name of the named block of a procedural statement that is
+declared in the enclosing scope (9.3.4, 3.13). -/
+def procBlockName : Stmt Pos → Option String
+  | .block n .. => n
+  | .timed _ (.block n ..) => n
+  | _ => none
+
+/-- The names that the items `is` of a scope declare (in a generate
+region, too) with the positions of their declarations, if known, and
+whether they are subroutines; the other names that these items declare
+are checked by `declare`. -/
+def scopeDeclNames : Nat → List (Item Pos) → List (String × Pos × Bool)
+  | 0, _ => []
+  | fuel + 1, is => is.flatMap fun it =>
+    match it with
+    | .subroutine f => [(f.name, f.ann, true)]
+    | .dpiImport p _ _ _ f => [(f.name, p, true)]
+    | .genRegion xs => scopeDeclNames fuel xs
+    | .classDecl cd => [(cd.name, cd.pos, false)]
+    | .svaDecl d => [(d.name, d.pos, false)]
+    | .clocking p (some n) .. => [(n, p, false)]
+    | .modport n .. => [(n, {}, false)]
+    | .initial s | .final s | .always _ s => ((procBlockName s).map (·, {}, false)).toList
+    | _ => (scopeItemNames 16 [it]).map (·, {}, false)
+
+/-- No subroutine of the scope with the items `is` has the name of
+another subroutine or of a block, class, sequence, property, clocking
+block or modport of the scope: they share its name space (3.13).
+Subroutines are declared ahead of the items (`predeclareSubroutines`),
+so a second declaration of the name would otherwise go unnoticed. -/
+def checkSubroutineNames (is : List (Item Pos)) : TC Unit := do
+  -- each name with the position of its first declaration and of its
+  -- first declaration as a subroutine
+  let mut seen : Std.HashMap String (Pos × Option Pos) := {}
+  for (n, p, isSubr) in scopeDeclNames 16 is do
+    match seen.get? n with
+    | some (first, firstSubr) =>
+      let other := if isSubr then some first else firstSubr
+      if let some q := other then
+        -- at the later declaration, if its position is known
+        withPos (if p.line != 0 then p else q) <|
+          error s!"'{n}' is already declared in this scope"
+      if isSubr && firstSubr.isNone then seen := seen.insert n (first, some p)
+    | none => seen := seen.insert n (p, if isSubr then some p else none)
+
 /-- Can the check of an item be deferred to the end of its scope? -/
 def deferrableItem : Item Pos → Bool
   | .initial _ | .final _ | .always .. | .contAssign .. | .assertion .. | .concurrent _ => true
@@ -1080,16 +1199,19 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
           | none => (unitKey, u)
         else (unitKey, u)
       let ports := u.ports
-      let mut cs := []
+      -- the ports by position and by name (the first of each name)
+      let portIx := ports.map fun ps =>
+        (ps.toArray, ps.foldl (fun m p => m.insertIfNew p.name p) ({} : Std.HashMap String PortSig))
+      let mut cs : Array (PortConn Ann) := #[]
       let mut idx := 0
-      let mut seen : List String := []
+      let mut seen : Std.HashSet String := {}
       for c in i.conns do
         match c with
         | .named n _ | .namedImplicit n =>
           if seen.contains n then error s!"port '{n}' is connected twice (23.3.2)"
-          seen := n :: seen
+          seen := seen.insert n
         | _ => pure ()
-        cs := cs ++ [← portConn ports idx c]
+        cs := cs.push (← portConn portIx idx c i.conns (!i.udims.isEmpty))
         idx := idx + 1
       -- `.*` connects the output ports not connected by name (23.3.2.4)
       if i.conns.any (· matches .wildcard) then
@@ -1100,7 +1222,7 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
       if (← get).unroll then
         unless i.udims.isEmpty do error "arrays of instances are not supported in elaboration"
         modify fun e => { e with instances := e.instances.push (path, m, vals) }
-      pure { name := i.name, udims := uda, conns := cs : Instance Ann }
+      pure { name := i.name, udims := uda, conns := cs.toList : Instance Ann }
     return .inst p m psa isa
   | .genRegion is => return .genRegion (← itemsF fuel is)
   | .genFor declGv v init c step body => withWhere s!"generate loop over '{v}'" do
@@ -1138,13 +1260,13 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         let r ← withoutSelect (itemF fuel it)
         modify fun e => { e with where_ := s!"generate loop over '{v}'" :: e.where_ }
         return r
-      let mut out : List (Item Ann) := []
+      let mut out : Array (Item Ann) := #[]
       for cur in vs do
         let .mk _ is := body
         let blk ← genBlockNamedF fuel s!"{name}[{cur}]" (.mk (some s!"{name}[{cur}]")
           (genvarParam init.ann v cur :: is))
-        out := out ++ [.genBlock blk]
-      return .genRegion out
+        out := out.push (.genBlock blk)
+      return .genRegion out.toList
     let r ← withScope do
       let ia ← annSelf init
       let iv ← evalConst init
@@ -1438,7 +1560,7 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
         -- elaborated again
         let env1 ← get
         let cached := (env1.units.get? key).filter fun _ =>
-          !sel || env1.elaborated.any (·.1 == key)
+          !sel || env1.elaboratedKeys.contains key
         match cached with
         | some u =>
           -- the defparams and scopes of the specialization, for this
@@ -1488,7 +1610,8 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
           | some (ma, sigs, sc) =>
             let info := { u0 with ports := sigs, scope := sc }
             modify fun e => { e with units := e.units.insert key info,
-                                     elaborated := if sel then e.elaborated.push (key, ma) else e.elaborated }
+                                     elaborated := if sel then (key, ma) :: e.elaborated else e.elaborated,
+                                     elaboratedKeys := if sel then e.elaboratedKeys.insert key else e.elaboratedKeys }
             pure (key, info)
 
 /-- A class declaration (Clause 8): the default specialization is
@@ -1625,7 +1748,7 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       -- of the class
       let e ← get
       let outer := e.scopes.headD {}
-      let visible := outer.fold (fun acc k v =>
+      let visible := outer.foldl (fun acc k v =>
         match v with
         | .var .. | .constVar _ | .subr .. =>
           if ((memberDecl? e cd.name k).map (·.2.isStatic)).getD true then acc.insert k v else acc
@@ -1650,6 +1773,7 @@ def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false
   match fuel with
   | 0 => error depthLimitMsg
   | fuel + 1 =>
+  checkSubroutineNames is
   predeclareNames is
   predeclareSubroutines is
   predeclareData is
@@ -1750,7 +1874,7 @@ def genBlockNamedF (fuel : Nat) (name : String) (b : GenBlock Pos) (isArray : Bo
     -- the scope of a loop block `name[i]` is reachable as `name[...]`
     let base := (name.splitOn "[").headD name
     let id := String.intercalate "." ((← get).path.reverse ++ [name])
-    modify fun e => { e with blockScopes := e.blockScopes.insert id sc }
+    addBlockScope id sc
     if !(← currentScope).contains base then
       declare base (.block id (isArray || base != name))
     return r
@@ -1762,9 +1886,13 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
   | 0 => error depthLimitMsg
   | fuel + 1 => withPos m.pos <|
   withWhere s!"{m.kind.name} '{m.name}'" do
-  let saved ← get
+  -- the fields restored afterwards; not the whole state, which would
+  -- share (and so copy on update) every table updated in the unit
+  let e0 ← get
+  let saved := (e0.path, e0.counter, e0.defaultClock, e0.defaultDisable, e0.curUnit,
+    e0.drivers, e0.genAlt, e0.implicitNet, e0.implicitNets, e0.timeScale)
   modify fun e => { e with redeclarable := {}, defaultClock := none, defaultDisable := none,
-                           drivers := #[], genAlt := [],
+                           drivers := [], genAlt := [],
                            path := [m.name], counter := 0,
                            curUnit := some (m.name, e.scopes.length),
                            implicitNet := m.implicitNet, implicitNets := [],
@@ -1791,38 +1919,41 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
         | none => [p.d.name]
         | some (some e) => portRefNames e
         | some none => []).flatten
-      let mut seen : List String := []
+      let refs : Std.HashSet String := Std.HashSet.ofList refs
+      let mut seen : Std.HashSet String := {}
       for (n, _) in dirs do
         if seen.contains n then error s!"port '{n}' has more than one direction declaration"
         unless refs.contains n do error s!"'{n}' is declared as a port but is not in the port list"
-        seen := n :: seen
-      let mut ports := []
-      let mut sigs := []
+        seen := seen.insert n
+      -- the directions by name (the first of each name, as `lookup`)
+      let dirs : Std.HashMap String Dir := dirs.foldl (fun m (n, d) => m.insertIfNew n d) {}
+      let mut ports : Array (Port Ann) := #[]
+      let mut sigs : Array (PortSig) := #[]
       for p in m.ports do
         let n := p.d.name
         match p.pexpr with
         | none =>
-          match ← lookup none n, dirs.lookup n with
+          match ← lookup none n, dirs.get? n with
           | some (.var t isNet), some dir =>
-            ports := ports ++ [{ dir := none, nt := none, isVar := false, dt := none,
-                                 d := { name := n, udims := [], init := none, ann := .same t } : Port Ann }]
-            sigs := sigs ++ [{ name := n, dir, ty := t, isVar := !isNet : PortSig }]
+            ports := ports.push { dir := none, nt := none, isVar := false, dt := none,
+                                  d := { name := n, udims := [], init := none, ann := .same t } : Port Ann }
+            sigs := sigs.push { name := n, dir, ty := t, isVar := !isNet : PortSig }
           | some (.interconnect t), some dir =>
-            ports := ports ++ [{ dir := none, nt := none, isVar := false, dt := none,
-                                 d := { name := n, udims := [], init := none, ann := .same t } : Port Ann }]
-            sigs := sigs ++ [{ name := n, dir, ty := t, interconnect := true : PortSig }]
+            ports := ports.push { dir := none, nt := none, isVar := false, dt := none,
+                                  d := { name := n, udims := [], init := none, ann := .same t } : Port Ann }
+            sigs := sigs.push { name := n, dir, ty := t, interconnect := true : PortSig }
           | _, _ => withPos p.d.ann (error s!"port '{n}' has no port declaration")
         | some none =>
-          ports := ports ++ [{ dir := none, nt := none, isVar := false, dt := none, pexpr := some none,
-                               d := { name := n, udims := [], init := none, ann := .same .void } : Port Ann }]
-          sigs := sigs ++ [{ name := n, dir := .inout, ty := .void, empty := true : PortSig }]
+          ports := ports.push { dir := none, nt := none, isVar := false, dt := none, pexpr := some none,
+                                d := { name := n, udims := [], init := none, ann := .same .void } : Port Ann }
+          sigs := sigs.push { name := n, dir := .inout, ty := .void, empty := true : PortSig }
         | some (some e) =>
           let (portA, sg) ← withPos p.d.ann do
             -- `.x(e)`, `{a, b}`, `a[i]`: all port identifiers of the
             -- expression have the same direction (23.2.2.1)
             let mut dir? : Option Dir := none
             for r in portRefNames e do
-              match dirs.lookup r with
+              match dirs.get? r with
               | some d =>
                 if let some d' := dir? then
                   unless d == d' do error s!"port expression with ports of different directions ('{r}')"
@@ -1836,18 +1967,17 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
             pure (({ dir := none, nt := none, isVar := false, dt := none, pexpr := some (some ea),
                      d := { name := n, udims := [], init := none, ann := .same t } : Port Ann }),
                   ({ name := n, dir, ty := t, inner := some ea : PortSig }))
-          ports := ports ++ [portA]
-          sigs := sigs ++ [sg]
+          ports := ports.push (portA)
+          sigs := sigs.push (sg)
       return ({ pos := m.pos, kind := m.kind, name := m.name, imports := ia, params := pa,
-                ansi := false, ports, items := is, lifetime := m.lifetime,
-                timescale := m.timescale : Module Ann }, sigs, ← currentScope)
+                ansi := false, ports := ports.toList, items := is, lifetime := m.lifetime,
+                timescale := m.timescale : Module Ann }, sigs.toList, ← currentScope)
   -- multiple drivers of variables (6.5)
-  unless (← get).dp.probe do checkDrivers (← get).drivers
-  modify fun e => { e with path := saved.path, counter := saved.counter,
-                           defaultClock := saved.defaultClock, defaultDisable := saved.defaultDisable,
-                           curUnit := saved.curUnit, drivers := saved.drivers, genAlt := saved.genAlt,
-                           implicitNet := saved.implicitNet, implicitNets := saved.implicitNets,
-                           timeScale := saved.timeScale }
+  unless (← get).dp.probe do checkDrivers (← get).drivers.reverse.toArray
+  let (path, counter, defaultClock, defaultDisable, curUnit, drivers, genAlt, implicitNet,
+    implicitNets, timeScale) := saved
+  modify fun e => { e with path, counter, defaultClock, defaultDisable, curUnit, drivers, genAlt,
+                           implicitNet, implicitNets, timeScale }
   return r
 
 end
@@ -2003,23 +2133,25 @@ decreasing_by all_goals item_decr
 units precede the units that instantiate them (for port signatures and
 hierarchical references). -/
 def unitOrder (ms : List (Module Pos)) : List (Module Pos) := Id.run do
-  let mut done : List String := []
-  let mut out : List (Module Pos) := []
-  let rec visit (fuel : Nat) (m : Module Pos) (done : List String) (out : List (Module Pos)) :
-      List String × List (Module Pos) :=
+  -- the first unit of each name, as `find?` would
+  let byName : Std.HashMap String (Module Pos) := ms.foldl (fun m u => m.insertIfNew u.name u) {}
+  let mut done : Std.HashSet String := {}
+  let mut out : Array (Module Pos) := #[]
+  let rec visit (fuel : Nat) (m : Module Pos) (done : Std.HashSet String) (out : Array (Module Pos)) :
+      Std.HashSet String × Array (Module Pos) :=
     match fuel with
     | 0 => (done, out)
     | fuel + 1 =>
     if done.contains m.name then (done, out) else
-    let done := m.name :: done
+    let done := done.insert m.name
     let (done, out) := (instantiated m.items).foldl (fun (d, o) n =>
-      match ms.find? (·.name == n) with
+      match byName.get? n with
       | some c => visit fuel c d o
       | none => (d, o)) (done, out)
-    (done, out ++ [m])
+    (done, out.push m)
   for m in ms.filter (·.kind == .interface) ++ ms.filter (·.kind != .interface) do
     (done, out) := visit 1000 m done out
-  return out
+  return out.toList
 
 /-- Register the design units of a source text. -/
 def registerUnits (src : SourceText Pos) (env : Env) : Env :=
@@ -2166,19 +2298,19 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
     (logTypes : Bool := false) : Except String (SourceText Ann × Env) := do
   -- modules, interfaces and programs share the definitions name space;
   -- packages have a name space of their own (3.13)
-  let mut defs : List String := []
+  let mut defs : Std.HashSet String := {}
   for d in src do
     let some (n, p) := (match d with
       | .module m => some (m.name, m.pos)
       | .package p => some ("package " ++ p.name, p.pos)
       | .item _ => none) | continue
     if defs.contains n then throw s!"{p}: type error: duplicate definition of '{(n.dropPrefix "package ").toString}' (3.13)"
-    defs := n :: defs
+    defs := defs.insert n
   let hier := Rewrite.needsHier src
   let src ← Rewrite.source src
   let mut env : Env := { registerUnits src {} with dp := { active := hier },
                                                    intfSpec := intfSpecializeImpl intfSpecLimit,
-                                                   typeLog := if logTypes then some #[] else none }
+                                                   typeLog := if logTypes then some [] else none }
   -- the time unit and precision of the compilation unit (3.14.2.3)
   let cuItems := src.filterMap fun | .item i => some i | _ => none
   let cu := Sim.cuTimeOf cuItems
@@ -2188,7 +2320,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
     if let .item (.udp u) := d then
       if defs.contains u.name then
         throw s!"{u.pos}: type error: duplicate definition of '{u.name}' (3.13)"
-      defs := u.name :: defs
+      defs := defs.insert u.name
       env := { env with udps := env.udps.insert u.name u }
   -- a preliminary scope of each interface, for virtual interfaces in
   -- classes of the compilation unit and packages (25.9); computed again
@@ -2199,15 +2331,18 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
     -- the ANSI ports (23.2.2.2); a port without a data type is a logic
     for p in m.ports do
       if p.intf.isSome then continue
-      try
-        let t ← match p.dt with
-          | some dt => pure (← elabType dt).2
-          | none => pure (Ty.logic true false [])
-        let (_, us) ← unpackedDims p.d.udims
+      -- declared after the `try` (see `predeclareData`)
+      let t? ← try
+          let t ← match p.dt with
+            | some dt => pure (← elabType dt).2
+            | none => pure (Ty.logic true false [])
+          let (_, us) ← unpackedDims p.d.udims
+          pure (some (withUdims t us))
+        catch _ => pure none
+      if let some t := t? then
         if !(← currentScope).contains p.d.name then
-          declare p.d.name (.var (withUdims t us) (p.nt.isSome || !p.isVar))
+          declare p.d.name (.var t (p.nt.isSome || !p.isVar))
           allowRedeclaration p.d.name
-      catch _ => pure ()
     predeclareNames m.items
     predeclareSubroutines m.items
     predeclareData m.items
@@ -2219,6 +2354,8 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
         if let .ok (sc, _) := (pre m).run env then
           env := { env with units := env.units.modify m.name fun u => { u with scope := some sc } }
           early := m.name :: early
+  let ((), env') ← (withWhere "compilation unit" (checkSubroutineNames cuItems)).run env
+  env := env'
   let mut done : Array (Option (Description Ann)) := #[]
   for d in src do
     match d with
@@ -2234,7 +2371,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   env := env'
   let ms := src.filterMap fun | .module m => some m | _ => none
   -- parameter overrides of the top-level units (23.3.1, 23.10)
-  let used := ms.flatMap fun m => instantiated m.items
+  let used : Std.HashSet String := Std.HashSet.ofList (ms.flatMap fun m => instantiated m.items)
   let tops := ms.filter fun m => m.kind != .interface && !used.contains m.name
   for tp in params do
     if let some u := tp.unit then
@@ -2303,7 +2440,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   -- unit with its parameter values, and each instance, recursively, with
   -- the values of the instance; only the selected generate blocks are
   -- elaborated
-  env := { env with select := true, elaborated := #[], deferred := 0 }
+  env := { env with select := true, elaborated := [], elaboratedKeys := {}, deferred := 0 }
   -- a unit with a parameter without a default is not implicitly
   -- instantiated (6.20.2), unless -P gives the values
   let missing (m : Module Pos) := missingParams m ((env.topParams.get? m.name).getD [])
@@ -2337,7 +2474,8 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
         match (checkUnit m).run env0 with
         | .ok ((ma, sigs, sc), env') =>
           env := { env' with units := env'.units.modify m.name fun u => { u with ports := sigs, scope := sc },
-                             elaborated := env'.elaborated.push (m.name, ma) }
+                             elaborated := (m.name, ma) :: env'.elaborated,
+                             elaboratedKeys := env'.elaboratedKeys.insert m.name }
           progress := true
         | .error e => topFailed := topFailed ++ [(m, e)]
       topRuns := topFailed.map (·.1)
@@ -2395,7 +2533,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   -- instantiated (6.20.2); the errors of the other units that are not
   -- elaborated (interfaces that are not instantiated, units instantiated
   -- with `fallback`) are those of the default mode
-  let reached := env.elaborated.toList.map (unitBase ·.1)
+  let reached : Std.HashSet String := Std.HashSet.ofList (env.elaborated.map (unitBase ·.1))
   -- and those of the units they instantiate
   let mut unsure := env.unsure
   let mut todo := unsure.toList
@@ -2415,22 +2553,27 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
     if reached.contains m.name || !(missingParams m []).isEmpty then continue
     if !used.contains m.name || unsure.contains m.name then throw e
   env := { env with select := false, overrides := [] }
-  let mut out := []
+  -- the first elaborated specialization of each unit
+  let firstSpec : Std.HashMap String (Module Ann) :=
+    -- (the list is latest first: an older one replaces a later one)
+    env.elaborated.foldl (fun m (k, ma) => m.insert (unitBase k) ma) {}
+  let deferredSet : Std.HashSet String := Std.HashSet.ofList deferredUnits
+  let mut out : Array (Description Ann) := #[]
   for (d, a) in src.zip done.toList do
     match d, a with
-    | _, some a => out := out ++ [a]
+    | _, some a => out := out.push a
     | .module m, none =>
       -- the annotated unit of the default mode, or else (an error or a
       -- deferred generate block there) the first elaborated one
-      let spec := env.elaborated.find? (unitBase ·.1 == m.name) |>.map (·.2)
+      let spec := firstSpec.get? m.name
       match results.get? m.name, spec with
-      | some ma, none => out := out ++ [.module ma]
+      | some ma, none => out := out.push (.module ma)
       | some ma, some ea =>
-        out := out ++ [.module (if deferredUnits.contains m.name then ea else ma)]
-      | none, some ea => out := out ++ [.module ea]
+        out := out.push (.module (if deferredSet.contains m.name then ea else ma))
+      | none, some ea => out := out.push (.module ea)
       | none, none => pure ()
     | _, none => pure ()
-  return (out, env)
+  return (out.toList, env)
 
 def checkSource (src : SourceText Pos) : Except String (SourceText Ann) :=
   (·.1) <$> checkSourceEnv src

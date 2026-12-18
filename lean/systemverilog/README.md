@@ -7,7 +7,7 @@ with type annotations. Parts of the typing rules are proven correct, and
 
 ```
 lake build
-.lake/build/bin/svtype [options] [-E] [--parse-only] [--show-parse] [--stats] [--show-types] FILE...
+.lake/build/bin/svtype [options] [-E] [--parse-only] [--show-parse] [--stats] [--show-types] [--quiet] FILE...
 .lake/build/bin/svsim  [options] [--top NAME] [--max-time T] FILE...
 ```
 
@@ -69,6 +69,12 @@ before elaboration in a canonical S-expression form (see
 `parser/README.md`).  `--show-types` prints, instead of the annotated
 tree, the types of the expressions and the values of the parameters with
 their source positions, one line each (see `elaboration/README.md`).
+`--quiet` prints no tree (nor the lines of `--show-types`): only the
+errors are reported, and the exit code tells whether the input is
+accepted.  The trees are written to the output as they are printed, not
+built as one string first: the memory needed is linear in the size of
+the tree, while the text itself is quadratic in the nesting depth (the
+indentation), e.g. for a long `else if` chain.
 
 Every error carries the position in the original file, also through
 `` `include `` and macros:
@@ -79,17 +85,23 @@ tests/errors/modport_input.sv:6:11: type error in module 'user': assignment to '
 
 ## Proofs
 
-`elaboration/Spec.lean` and `elaboration/NoTrunc.lean` contain no `sorry`.
-They prove:
+`elaboration/SelfSpec.lean`, `Spec.lean`, `NoTrunc.lean` and `Check.lean`
+contain no `sorry`.  They prove:
 
+- that the operator typing functions of the elaborator agree with
+  `SelfRule`, a specification of the self-determined types written from
+  Table 11-21 and 11.8.1 (and 11.3.1, 11.4, 11.5.1, 11.7, 6.24.1, 5.7);
 - `propagate_sound`: context propagation follows 11.8.2;
 - `propagate_self` and `erase_propagate`: propagation preserves the self
   types and the shape of the tree;
-- `no_truncation` (11.6.2): no operand is ever evaluated narrower than its
-  self-determined width.
+- `no_truncation` (11.6.2): if the self types follow `SelfRule`, no
+  operand is ever evaluated narrower than its self-determined width.
 
-`svtype` decides `SelfRule` (Table 11-21) on every expression the elaborator
-produces. See `elaboration/README.md` for details.
+`svtype` and `svsim` check `SelfRule`, `PropRule`, no truncation and the
+declared types of identifiers and calls on every expression the
+elaborator produces, including the labels of case statements (exit code 3
+on a failure; `--no-validate` skips the check).  See
+`elaboration/README.md` for what exactly is proved and checked.
 
 ## Testing
 

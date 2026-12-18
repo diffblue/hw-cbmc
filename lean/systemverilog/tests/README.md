@@ -23,6 +23,13 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
     explicitly declared nets and ports without a net type, all other
     values for implicit nets (6.10) and ports (23.2.2.3), in generate
     blocks, `` `resetall ``;
+  - `validate_case.sv`: the run-time check of the labels of case
+    statements, generate `case`, `case` productions of a `randsequence`
+    (18.17.3) and case statements of constant functions (12.5), and of
+    enum names in the values of later names of the same enum (6.19);
+  - `validate_class_spec.sv`: the run-time check of identifiers that
+    are members of the specialization of a parameterized base class
+    (8.25), with the types of that specialization;
   - `annexA.sv`: constructs of the formal syntax found by differential
     fuzzing against EBMC: delays with several and mintypmax values,
     `1step`, attribute instances where Annex A allows them, timing controls
@@ -108,6 +115,15 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   `cond_states.sv`: the 2- or 4-state type of the conditional operator
   (11.4.11); each check is a type comparison (6.23) in an unpacked
   dimension that is negative if it fails.
+- `port_types.sv`: port connections of compatible types (23.3.3, 6.22):
+  converted integral and real types, unpacked arrays with other ranges and
+  the number of elements of the specialization, `ref` and inout ports,
+  `.name` and `.*` connections, non-ANSI port expressions, class handles;
+  checked with slang.
+- `subroutine_names.sv`: subroutines and the name spaces of their scopes
+  (3.13): out-of-block and pure virtual methods, DPI imports and exports,
+  modport imports, subroutines of the same name in other scopes, calls
+  before the declaration; checked with slang.
 - `forward_subroutine.sv`: calls of functions before their declaration
   whose signature uses a type of the scope (23.8).
 - `parse/trees.sv` and `parse/sva_let.sv` must be accepted, and `svtype

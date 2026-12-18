@@ -1250,10 +1250,11 @@ def expandText (text : String) (p : Pos) (fuel : Nat := ppFuel) : M String :=
   let oldLine := st.outLine
   let oldAt := st.atLineStart
   let nConds := st.conds.size
+  let floor := st.saved.size + 1
   set { st with saved := st.saved.push st.cur,
                 cur := { text, file := p.file,
                          line := p.line, col := p.col, isFile := false },
-                floor := st.saved.size + 1, out := "", nest := st.nest + 1 }
+                floor, out := "", nest := st.nest + 1 }
   run fuel
   let st ← get
   if st.conds.size != nConds then

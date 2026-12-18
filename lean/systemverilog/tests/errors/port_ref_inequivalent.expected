@@ -1,0 +1,1 @@
+tests/errors/port_ref_inequivalent.sv:6:14: type error in module 'top', instance of 'child': ref port 'r' of type 'logic [31:0]' connected to an expression of type 'bit [31:0]', which is not equivalent (23.3.3.2, 6.22.2)

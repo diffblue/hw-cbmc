@@ -17,6 +17,7 @@
 import elaboration.Env
 import elaboration.ConstEval
 import elaboration.Builtins
+import elaboration.Check
 import parser.Show
 
 namespace SV
@@ -711,6 +712,48 @@ def elabFuel : Nat := 1 <<< 40
 def elabOutOfFuel : TC α :=
   error s!"the elaboration nests deeper than {elabFuel} calls (an implementation limit)"
 
+/-- The annotated expressions of a typed statement of a constant function,
+for the run-time check (`exprCheck`): the expression and the labels of a
+`case` are checked together (`caseRoot`, 12.5). -/
+def cstmtExprs (s : CEval.CStmt) : List (Expr Ann) :=
+  match s with
+  | .skip | .fail _ | .brk | .cont | .ret none => []
+  | .at _ s => cstmtExprs s
+  | .assign l _ r => [l, r]
+  | .incDec _ x => [x]
+  | .eval x => [x]
+  | .ret (some x) => [x]
+  | .ifs c t e => c :: cstmtExprs t ++ cstmtExprs e
+  | .case _ _ e items d =>
+    caseRoot e (items.flatMap (·.1)) ++
+      (items.attach.flatMap fun ⟨p, _⟩ => cstmtExprs p.2) ++ cstmtExprs d
+  | .block ds b => ds.filterMap (·.init) ++ b.attach.flatMap fun ⟨x, _⟩ => cstmtExprs x
+  | .forLoop ds i c st b =>
+    ds.filterMap (·.init) ++ (i.attach.flatMap fun ⟨x, _⟩ => cstmtExprs x) ++ c.toList ++
+      (st.attach.flatMap fun ⟨x, _⟩ => cstmtExprs x) ++ cstmtExprs b
+  | .whileLoop c b => c :: cstmtExprs b
+  | .doWhile b c => c :: cstmtExprs b
+  | .repeatLoop c b => c :: cstmtExprs b
+  | .foreach c _ b => c :: cstmtExprs b
+  | .forever b => cstmtExprs b
+termination_by sizeOf s
+decreasing_by
+  all_goals simp_wf
+  all_goals first
+    | omega
+    | (rename_i h; have := List.sizeOf_lt_of_mem h; omega)
+    | (rename_i p h; have := List.sizeOf_lt_of_mem h; cases p; simp_all; omega)
+
+/-- Record the first violation of the run-time check among the
+expressions `es` of the constant function `f` (`Env.invalid`). -/
+def checkConstExprs (f : String) (es : List (Expr Ann)) : TC Unit := do
+  if (← get).invalid.isSome then return
+  for x in es do
+    if let some r := exprCheck .none x then
+      modify fun env => { env with
+        invalid := some s!"in constant function '{f}', an annotated expression violates {r}" }
+      return
+
 namespace F
 
 mutual
@@ -800,7 +843,12 @@ def constCall (fuel : Nat) (depth : Nat) (s : Option String) (n : String)
       | none => error s!"the function '{n}' cannot be called in a constant expression here (13.4.3)"
     | none, none, none => error s!"the function '{n}' cannot be called in a constant expression here (13.4.3)"
   let w := s!"constant function '{n}'"
+  -- the state restored after the call, without the memo, which the call
+  -- updates in place (a memo also kept here would be copied)
+  let memo := env.constMemo
+  let env := { env with constMemo := {} }
   set { env with scopes := scs, scopeIds := ids, curPackage := cp, curClass := fd.cls,
+                 constMemo := memo,
                  localScope := none, redeclarable := {}, retTy := some ret,
                  where_ := if env.where_.contains w then env.where_ else w :: env.where_,
                  constSteps := if depth == 0 then 0 else env.constSteps }
@@ -866,8 +914,11 @@ def constRun (fuel : Nat) (c : FCtx) (f : Subroutine Pos) (args : List (Option (
     fr := fr.decl f.name (Sim.defaultVal c.ret)
   let ports := f.ports.map (·.d.name)
   for d in f.decls do
-    fr ← CEval.declLocals (constCtx fuel c) fr (← constDecl fuel d ports)
+    let lds ← constDecl fuel d ports
+    checkConstExprs f.name (lds.filterMap (·.init))
+    fr ← CEval.declLocals (constCtx fuel c) fr lds
   let body ← f.body.mapM (constType fuel)
+  checkConstExprs f.name (body.flatMap cstmtExprs)
   let (flow, fr1) ← CEval.execList (constCtx fuel c) fr body
   match flow with
   | .ret (some v) => return v
@@ -1237,11 +1288,12 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
     unless baseTy.isIntegral do error s!"enum base type {describe baseTy} is not integral"
     -- values: explicit, or the previous value plus one (6.19)
     let mut v : Int := 0
-    let mut vals := []
-    let mut itemsA := []
+    let mut vals : Array (String × Int) := #[]
+    let mut itemsA : Array (EnumItem Ann) := #[]
     let mut afterXZ := false
     let mut nXZ := 0
-    let mut xzFlags : List Bool := []
+    -- the names of the values without x or z bits so far
+    let mut named : Std.HashMap Int String := {}
     for it in items do
       match it with
       | .mk n val =>
@@ -1253,7 +1305,7 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
               if w != baseTy.width then
                 withPos x.ann (error s!"the value of enum name '{n}' is a {w}-bit literal, the base type {describe baseTy} has {baseTy.width} bits (6.19)")
           let xa ← annAssign fuel baseTy x
-          itemsA := itemsA ++ [EnumItem.mk n (some xa)]
+          itemsA := itemsA.push (EnumItem.mk n (some xa))
           if hasXZ x then
             unless baseTy.fs do
               withPos x.ann (error s!"enum name '{n}' has a value with x or z bits, but the base type {describe baseTy} is 2-state (6.19)")
@@ -1267,32 +1319,32 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
         | none =>
           if afterXZ then
             error s!"enum name '{n}' follows a name with an x or z value and needs an explicit value (6.19)"
-          itemsA := itemsA ++ [EnumItem.mk n none]
+          itemsA := itemsA.push (EnumItem.mk n none)
         -- the values are unique (6.19)
         let isXZ := match val with
           | some x => hasXZ x
           | none => false
         if !isXZ then
-          if let some (m, _) := (vals.zip xzFlags).find? (fun ((_, w), f) => !f && w == v) |>.map (·.1) then
+          if let some m := named.get? v then
             let p0 := (← get).pos
             let p := match val with
               | some x => x.ann
               | none => p0
             withPos p (error s!"enum name '{n}' has the same value {v} as '{m}' (6.19)")
-        xzFlags := xzFlags ++ [isXZ]
-        vals := vals ++ [(n, v)]
+          named := named.insert v n
+        vals := vals.push (n, v)
         -- usable in later initializers of the same enum, as a constant of
         -- the base type, since the enum type is not yet complete (6.19)
         declare n (.param baseTy (some (.bv (Sim.BV.ofInt baseTy.width v))))
         allowRedeclaration n
         v := v + 1
-    let ety := Ty.enum name baseTy vals
+    let ety := Ty.enum name baseTy vals.toList
     for (n, val) in vals do declare n (.enumConst ety val)
     let (da, rs) ← packedDims fuel ds
-    return (.enum baseA itemsA da, if rs.isEmpty then ety else .packedArr ety rs)
+    return (.enum baseA itemsA.toList da, if rs.isEmpty then ety else .packedArr ety rs)
   | .struct kind packed s members ds =>
-    let mut ms := []
-    let mut msA := []
+    let mut ms : Array (String × Ty) := #[]
+    let mut msA : Array (StructMember Ann) := #[]
     for m in members do
       match m with
       | .mk mdt n ud =>
@@ -1301,12 +1353,12 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
         let full := us.foldr (fun d t => Ty.unpacked t d) mty
         if packed && !full.isIntegral then
           error s!"member '{n}' of a packed structure has non-integral type {describe full}"
-        ms := ms ++ [(n, full)]
-        msA := msA ++ [StructMember.mk mda n uda]
-    let sty := Ty.struct name kind packed (s == some .signed) (Members.ofList ms)
+        ms := ms.push (n, full)
+        msA := msA.push (StructMember.mk mda n uda)
+    let sty := Ty.struct name kind packed (s == some .signed) (Members.ofList ms.toList)
     let (da, rs) ← packedDims fuel ds
     unless rs.isEmpty || packed do error "packed dimensions on an unpacked structure"
-    return (.struct kind packed s msA da, if rs.isEmpty then sty else .packedArr sty rs)
+    return (.struct kind packed s msA.toList da, if rs.isEmpty then sty else .packedArr sty rs)
   | .named scope n ps ds =>
     let psA ← ps.mapM (paramConnAnn fuel)
     -- a type of a class specialization `C #(...)::T` or `P::C #(...)::T`
@@ -1953,18 +2005,18 @@ def concatOperands (fuel : Nat) (es : List (Expr Pos)) : TC (List (Expr Ty)) :=
   for x in es do
     if let .lit p l := x then
       if l.isUnsized then withPos p (error "unsized constant in a concatenation (11.4.12)")
-  let mut ts := []
+  let mut ts : Array (Expr Ty) := #[]
   let mut zero : Option Pos := none
   for x in es do
     let (t, z) ← inferRepl fuel x
     if z then
       if zero.isNone then zero := some x.ann
-    else ts := ts ++ [t]
+    else ts := ts.push t
   -- every other operand has a positive size
   if let some p := zero then
     if ts.isEmpty then
       withPos p (error "a replication with a zero multiplier is only allowed within a concatenation that has an operand of positive size (11.4.12.1)")
-  return ts
+  return ts.toList
 termination_by structural fuel
 
 /-- Arguments of a subroutine call: each is typed as in an assignment to
@@ -3131,7 +3183,7 @@ def recordDriver (fuel : Nat) (k : DriverKind) (e : Expr Pos) : TC Unit :=
     if isNet && !net then return
     let d : Driver := { scope := env.scopeIds[j]!, name := n, path := path.toList, kind := k,
                         pos, alt := env.genAlt, net }
-    modify fun env => { env with drivers := env.drivers.push d }
+    modify fun env => { env with drivers := d :: env.drivers }
 termination_by structural fuel
 
 -- Constraint blocks and inline constraints (18.5, 18.7)

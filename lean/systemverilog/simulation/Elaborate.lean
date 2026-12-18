@@ -66,12 +66,13 @@ def topUnits (src : SourceText Pos) (env : Env) : List String :=
 def elabUnit (env : Env) (md : Module Pos) (vals : List (String × ParamVal))
     (instUnits : Std.HashMap String String) (path : List String) :
     Except String (Module Ann × List PortSig × Scope ×
-      Array (String × String × List (String × ParamVal)) × Std.HashMap String Scope) := do
+      Array (String × String × List (String × ParamVal)) × List (String × Scope)) := do
   let env0 := { env with unroll := true, overrides := vals, instances := #[], instUnits,
+                         newBlocks := [],
                          where_ := [], specDepth := 0, curClass := none, retTy := none,
                          procClock := none, dp := { env.dp with inst := path } }
   match (checkUnit md).run env0 with
-  | .ok ((ma, sigs, sc), env') => return (ma, sigs, sc, env'.instances, env'.blockScopes)
+  | .ok ((ma, sigs, sc), env') => return (ma, sigs, sc, env'.instances, env'.newBlocks)
   | .error e => throw e
 
 /-- Drop the first component (the unit name) of a path recorded by the
@@ -85,7 +86,7 @@ def dropFirst (p : String) : String :=
 and the scope of the unit's body. -/
 def elabInstF (fuel : Nat) (env : Env) (depth : Nat) (path relPath unit : String)
     (vals : List (String × ParamVal)) :
-    Except String (InstNode × Scope × Std.HashMap String Scope × Std.HashMap String UnitInfo) := do
+    Except String (InstNode × Scope × List (String × Scope) × Std.HashMap String UnitInfo) := do
   if depth > 64 then throw s!"{path}: instantiation is nested too deeply (recursive instantiation?)"
   -- `fuel = 65 - depth`
   let fuel + 1 := fuel | throw s!"{path}: instantiation is nested too deeply (recursive instantiation?)"
@@ -103,14 +104,18 @@ def elabInstF (fuel : Nat) (env : Env) (depth : Nat) (path relPath unit : String
   let mut env' := env
   let mut iu : Std.HashMap String String := {}
   let mut newUnits : Std.HashMap String UnitInfo := {}
+  -- the block scopes added by the children, the latest first
+  let mut kidBlocks : List (String × Scope) := []
   for (p, u, vs) in insts do
     let rel := dropFirst p
     let (k, ksc, kbs, kus) ← elabInstF fuel env (depth + 1) (path ++ "." ++ rel) rel u vs
     kids := kids.push k
     -- the generate blocks and instances of the child, for hierarchical
-    -- references
-    env' := { env' with blockScopes := kbs.fold (fun m k v => m.insert k v) env'.blockScopes,
+    -- references: only the blocks added by the child (`kbs`, the latest
+    -- first, so the latest is inserted last)
+    env' := { env' with blockScopes := kbs.foldr (fun (k, v) m => m.insert k v) env'.blockScopes,
                         units := kus.fold (fun m k v => m.insert k v) env'.units }
+    kidBlocks := kbs ++ kidBlocks
     newUnits := kus.fold (fun m k v => m.insert k v) newUnits
     -- the child's own parameterization, for the second pass
     let key := s!"{u}@{path}.{rel}"
@@ -121,10 +126,13 @@ def elabInstF (fuel : Nat) (env : Env) (depth : Nat) (path relPath unit : String
     newUnits := newUnits.insert key info
     iu := iu.insert p key
   let (ma, sigs, sc, _, bs) ← elabUnit env' md vals iu pathL
-  let found := collectInsts "" ma.items
+  let bs := bs ++ kidBlocks
+  -- the first instance of each name, as `find?` would
+  let found : Std.HashMap String (List (PortConn Ann)) :=
+    (collectInsts "" ma.items).foldl (fun m (n, _, cs) => m.insertIfNew n cs) {}
   let children := kids.toList.map fun k =>
-    match found.find? (·.1 == k.relPath) with
-    | some (_, _, cs) => { k with conns := cs }
+    match found.get? k.relPath with
+    | some cs => { k with conns := cs }
     | none => k
   return ({ path, relPath, unit, params := vals, module := ma, ports := sigs, conns := [],
             children }, sc, bs, newUnits)
@@ -133,7 +141,7 @@ def elabInstF (fuel : Nat) (env : Env) (depth : Nat) (path relPath unit : String
 deep.  Returns the node and the scope of the unit's body. -/
 def elabInst (env : Env) (depth : Nat) (path relPath unit : String)
     (vals : List (String × ParamVal)) :
-    Except String (InstNode × Scope × Std.HashMap String Scope × Std.HashMap String UnitInfo) :=
+    Except String (InstNode × Scope × List (String × Scope) × Std.HashMap String UnitInfo) :=
   elabInstF (65 - depth) env depth path relPath unit vals
 
 /-- Build the design hierarchy: one tree per top unit (or the given
