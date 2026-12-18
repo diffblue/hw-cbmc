@@ -1,6 +1,6 @@
 module main;
 
-  task some_task;
+  task automatic some_task;
     ref [31:0] some_ref;
     assert(some_ref == 123);
     some_ref = 456; // overwrite x
