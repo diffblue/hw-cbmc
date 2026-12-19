@@ -1,0 +1,7 @@
+CORE
+display_unknown_identifier1.sv
+--module main
+^file .* line 3: unknown identifier no_such_variable$
+^EXIT=2$
+^SIGNAL=0$
+--
