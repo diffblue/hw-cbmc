@@ -10,6 +10,7 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 
 #include <util/expr_util.h>
 #include <util/format_expr.h>
+#include <util/std_expr.h>
 
 #include <ebmc/liveness_to_safety.h>
 #include <ebmc/transition_system.h>
@@ -930,10 +931,11 @@ Function: bdd_enginet::CTL
 \*******************************************************************/
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Engine.lean: eval, andN, orN
+//   Impl/Engine.lean: eval, andN, orN, xorN, xnorN, nandN, norN, iteF, condN
 // Lean theorems:
 //   Proof/Engine.lean: eval_iff_sat_on, eval_eq_sat_of_needsRec, eval_andN,
-//     eval_orN
+//     eval_orN, eval_xorN, eval_xnorN, eval_nandN, eval_norN, eval_iteF,
+//     eval_condN
 bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
 {
   if(expr == true)
@@ -969,6 +971,60 @@ bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
     return (
       !(CTL(to_binary_expr(expr).lhs(), mc)) ^
       CTL(to_binary_expr(expr).rhs(), mc));
+  }
+  else if(expr.id() == ID_xor)
+  {
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result ^ CTL(op, mc);
+    return result;
+  }
+  else if(expr.id() == ID_xnor)
+  {
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result ^ CTL(op, mc);
+    return !result;
+  }
+  else if(expr.id() == ID_nand)
+  {
+    BDD result = mgr.True();
+    for(const auto &op : expr.operands())
+      result = result & CTL(op, mc);
+    return !result;
+  }
+  else if(expr.id() == ID_nor)
+  {
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
+      result = result | CTL(op, mc);
+    return !result;
+  }
+  else if(expr.id() == ID_if)
+  {
+    auto &if_expr = to_if_expr(expr);
+    BDD cond = CTL(if_expr.cond(), mc);
+    BDD then_bdd = CTL(if_expr.true_case(), mc);
+    BDD else_bdd = CTL(if_expr.false_case(), mc);
+    return (cond & then_bdd) | ((!cond) & else_bdd);
+  }
+  else if(expr.id() == ID_cond)
+  {
+    // A cond expression is a cascade of if-then-else, with the last
+    // value as the default.
+    auto &cond_expr = to_cond_expr(expr);
+    auto &operands = cond_expr.operands();
+    DATA_INVARIANT(
+      !operands.empty() && operands.size() % 2 == 0,
+      "cond must have pairs of conditions and values");
+    BDD result = CTL(operands.back(), mc);
+    for(std::size_t i = operands.size() - 2; i > 0; i -= 2)
+    {
+      BDD cond = CTL(operands[i - 2], mc);
+      BDD value = CTL(operands[i - 1], mc);
+      result = (cond & value) | ((!cond) & result);
+    }
+    return result;
   }
   else if(expr.id() == ID_EX)
   {
@@ -1101,7 +1157,9 @@ void bdd_enginet::get_atomic_propositions(const exprt &expr)
 {
   if(
     expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_not ||
-    expr.id() == ID_implies ||
+    expr.id() == ID_xor || expr.id() == ID_xnor || expr.id() == ID_nand ||
+    expr.id() == ID_nor || expr.id() == ID_implies || expr.id() == ID_if ||
+    expr.id() == ID_cond ||
     (expr.id() == ID_equal &&
      to_equal_expr(expr).lhs().type().id() == ID_bool) ||
     is_temporal_operator(expr))
@@ -1112,17 +1170,33 @@ void bdd_enginet::get_atomic_propositions(const exprt &expr)
   }
   else
   {
-    // do we have it already?  
+    // do we have it already?
     if(atomic_propositions.find(expr)!=
        atomic_propositions.end())
       return; // yes
-  
+
     assert(expr.type().id()==ID_bool);
 
-    aig_prop_constraintt aig_prop(netlist, message.get_message_handler());
+    // The netlist is built with knowledge of all the properties, and
+    // therefore has already converted this predicate -- unless
+    // property_supported() has rewritten the property into a form that
+    // was not already reachable from the raw property expression, in
+    // which case we convert it here, as a fallback.
+    auto netlist_it = netlist.atomic_propositions.find(expr);
 
-    literalt l = instantiate_convert(
-      aig_prop, netlist.var_map, expr, ns, message.get_message_handler());
+    literalt l;
+
+    if(netlist_it != netlist.atomic_propositions.end())
+    {
+      l = netlist_it->second;
+    }
+    else
+    {
+      aig_prop_constraintt aig_prop(netlist, message.get_message_handler());
+
+      l = instantiate_convert(
+        aig_prop, netlist.var_map, expr, ns, message.get_message_handler());
+    }
 
     atomic_propositiont &a=atomic_propositions[expr];
     

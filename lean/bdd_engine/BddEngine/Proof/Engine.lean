@@ -126,6 +126,64 @@ theorem eval_orN (fs : List (Formula A)) :
     eval R L (orN fs) = disjunction (fs.map (eval R L)) :=
   eval_foldl_or R L fs Formula.fls
 
+theorem eval_foldl_xor (fs : List (Formula A)) :
+    ∀ acc : Formula A,
+      eval R L (fs.foldl (fun a b => Formula.not (Formula.iff a b)) acc) =
+        (fs.map (eval R L)).foldl (fun a b => a.xor b) (eval R L acc) := by
+  induction fs with
+  | nil => intro acc; rfl
+  | cons f fs ih => intro acc; exact ih (Formula.not (Formula.iff acc f))
+
+/-- `bdd_enginet::CTL` on an `ID_xor` with any number of operands. -/
+theorem eval_xorN (fs : List (Formula A)) :
+    eval R L (xorN fs) =
+      (fs.map (eval R L)).foldl (fun a b => a.xor b) StateSet.empty :=
+  eval_foldl_xor R L fs Formula.fls
+
+/-- `bdd_enginet::CTL` on an `ID_xnor` with any number of operands. -/
+theorem eval_xnorN (fs : List (Formula A)) :
+    eval R L (xnorN fs) =
+      ((fs.map (eval R L)).foldl (fun a b => a.xor b) StateSet.empty).compl := by
+  rw [xnorN, eval, eval_xorN]
+
+/-- `bdd_enginet::CTL` on an `ID_nand` with any number of operands. -/
+theorem eval_nandN (fs : List (Formula A)) :
+    eval R L (nandN fs) = (conjunction (fs.map (eval R L))).compl := by
+  rw [nandN, eval, eval_andN]
+
+/-- `bdd_enginet::CTL` on an `ID_nor` with any number of operands. -/
+theorem eval_norN (fs : List (Formula A)) :
+    eval R L (norN fs) = (disjunction (fs.map (eval R L))).compl := by
+  rw [norN, eval, eval_orN]
+
+/-- `bdd_enginet::CTL` on an `ID_if`: the usual if-then-else semantics. -/
+theorem eval_iteF (c t e : Formula A) :
+    eval R L (iteF c t e) =
+      fun s => if eval R L c s then eval R L t s else eval R L e s := by
+  funext s
+  simp only [iteF, eval, StateSet.union_apply, StateSet.inter_apply,
+    StateSet.compl_apply]
+  by_cases hc : eval R L c s <;> simp [hc]
+
+/-- `bdd_enginet::CTL` on an `ID_cond`: the chain of condition/value pairs,
+read from the first to the last, falling through to `default` if none of
+the conditions holds. -/
+theorem eval_condN (pairs : List (Formula A × Formula A)) (default : Formula A) :
+    eval R L (condN pairs default) =
+      pairs.foldr
+        (fun p acc s => if eval R L p.1 s then eval R L p.2 s else acc s)
+        (eval R L default) := by
+  induction pairs with
+  | nil => rfl
+  | cons p ps ih =>
+    show eval R L (iteF p.1 p.2 (condN ps default)) = _
+    rw [eval_iteF, List.foldr_cons]
+    funext s
+    by_cases hc : eval R L p.1 s
+    · simp [hc]
+    · simp only [hc, ite_false]
+      exact congrFun ih s
+
 /-- **Correctness of `bdd_enginet::CTL`**, relative to a part `Z` of the
 state space: on a forward-closed set without dead ends, the BDD the engine
 computes agrees with the CTL semantics.  For the engine, `Z` is the set of

@@ -38,6 +38,12 @@ import BddEngine
 #print axioms BddEngine.eval_iff_sat_on
 #print axioms BddEngine.eval_andN
 #print axioms BddEngine.eval_orN
+#print axioms BddEngine.eval_xorN
+#print axioms BddEngine.eval_xnorN
+#print axioms BddEngine.eval_nandN
+#print axioms BddEngine.eval_norN
+#print axioms BddEngine.eval_iteF
+#print axioms BddEngine.eval_condN
 #print axioms BddEngine.eval_eq_sat
 #print axioms BddEngine.eval_eq_sat_of_needsRec
 -- check_CTL and check_AGp
