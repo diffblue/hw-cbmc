@@ -1,0 +1,32 @@
+CORE
+part_select_four_valued_parameter3.sv
+--bound 1
+^\[main\.c0\] .*: PROVED up to bound 1$
+^\[main\.c1\] .*: PROVED up to bound 1$
+^\[main\.c2\] .*: PROVED up to bound 1$
+^\[main\.c3\] .*: PROVED up to bound 1$
+^\[main\.c4\] .*: PROVED up to bound 1$
+^\[main\.c5\] .*: PROVED up to bound 1$
+^\[main\.d0\] .*: PROVED up to bound 1$
+^\[main\.d1\] .*: PROVED up to bound 1$
+^\[main\.d2\] .*: PROVED up to bound 1$
+^\[main\.d3\] .*: PROVED up to bound 1$
+^\[main\.d4\] .*: PROVED up to bound 1$
+^\[main\.d5\] .*: PROVED up to bound 1$
+^\[main\.v0\] .*: PROVED up to bound 1$
+^\[main\.v1\] .*: PROVED up to bound 1$
+^\[main\.v2\] .*: PROVED up to bound 1$
+^\[main\.v3\] .*: PROVED up to bound 1$
+^\[main\.v4\] .*: PROVED up to bound 1$
+^\[main\.v5\] .*: PROVED up to bound 1$
+^\[main\.n0\] .*: REFUTED$
+^\[main\.n1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Invariant check failed
+--
+The result of a part-select of a value with x and z bits has the x and z
+bits of the selected bits, for constant and indexed part-selects, and for
+descending and ascending ranges.

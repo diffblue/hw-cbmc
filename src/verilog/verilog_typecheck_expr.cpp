@@ -4513,19 +4513,66 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
   }
   else if(expr.id() == ID_verilog_inside)
   {
-    convert_expr(expr.op0());
+    // The first operand is compared with the values of the set and with
+    // the bounds of the value ranges (1800-2017 11.4.13). All of these
+    // comparisons are done in one type, which is determined from the
+    // first operand, the values and the bounds as for the operands of a
+    // binary operator (1800-2017 11.8.2). The type must not depend on
+    // the order of the values: e.g., a value that is four-valued makes
+    // the comparisons with the values before it four-valued as well.
+    auto &op0 = expr.op0();
+    convert_expr(op0);
+    decay_to_vector(op0);
+
+    auto common_type = op0.type();
+
+    auto add_to_common_type = [this, &expr, &common_type](exprt &value)
+    {
+      decay_to_vector(value);
+
+      auto new_type = max_type(common_type, value.type());
+
+      if(new_type.is_nil())
+      {
+        throw errort().with_location(expr.source_location())
+          << "expected operands of compatible type but got:\n"
+          << "  " << to_string(common_type) << '\n'
+          << "  " << to_string(value.type());
+      }
+
+      common_type = std::move(new_type);
+    };
+
     for(auto &op : expr.op1().operands())
     {
       convert_expr(op);
+
       if(op.id() == ID_verilog_value_range)
       {
         auto &value_range = to_verilog_value_range_expr(op);
-        tc_binary_expr(expr, value_range.lhs(), op);
-        tc_binary_expr(expr, value_range.rhs(), op);
+        add_to_common_type(value_range.lhs());
+        add_to_common_type(value_range.rhs());
       }
       else
-        tc_binary_expr(expr, expr.op0(), op);
+        add_to_common_type(op);
     }
+
+    // Now do downwards propagation
+    downwards_type_propagation(op0, common_type);
+
+    for(auto &op : expr.op1().operands())
+    {
+      if(op.id() == ID_verilog_value_range)
+      {
+        auto &value_range = to_verilog_value_range_expr(op);
+        downwards_type_propagation(value_range.lhs(), common_type);
+        downwards_type_propagation(value_range.rhs(), common_type);
+        value_range.type() = common_type;
+      }
+      else
+        downwards_type_propagation(op, common_type);
+    }
+
     expr.type() = bool_typet{};
     return std::move(expr);
   }
@@ -4700,10 +4747,13 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // op0 is signed and the entire expression is selected!
-    auto expr_type =
-      unsignedbv_typet{numeric_cast_v<std::size_t>(msb - lsb + 1)};
+    // They are four-valued if op0 is (1800-2017 11.5.1).
+    auto width = numeric_cast_v<std::size_t>(msb - lsb + 1);
 
-    expr.type() = expr_type;
+    if(is_four_valued(src.type()))
+      expr.type() = verilog_unsignedbv_typet{width};
+    else
+      expr.type() = unsignedbv_typet{width};
 
     return std::move(expr);
   }
@@ -4806,7 +4856,13 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // entire expression is selected!
-    expr.type() = unsignedbv_typet{numeric_cast_v<std::size_t>(width)};
+    // They are four-valued if the source is (1800-2017 11.5.1).
+    auto width_int = numeric_cast_v<std::size_t>(width);
+
+    if(is_four_valued(src.type()))
+      expr.type() = verilog_unsignedbv_typet{width_int};
+    else
+      expr.type() = unsignedbv_typet{width_int};
 
     return std::move(expr);
   }

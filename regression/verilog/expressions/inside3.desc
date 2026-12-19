@@ -1,0 +1,33 @@
+CORE
+inside3.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: PROVED up to bound 1$
+^\[main\.p5\] .*: PROVED up to bound 1$
+^\[main\.p6\] .*: PROVED up to bound 1$
+^\[main\.p7\] .*: PROVED up to bound 1$
+^\[main\.p8\] .*: PROVED up to bound 1$
+^\[main\.p9\] .*: PROVED up to bound 1$
+^\[main\.p10\] .*: PROVED up to bound 1$
+^\[main\.p11\] .*: PROVED up to bound 1$
+^\[main\.p12\] .*: PROVED up to bound 1$
+^\[main\.p13\] .*: PROVED up to bound 1$
+^\[main\.n0\] .*: REFUTED$
+^\[main\.n1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Invariant check failed
+--
+The first operand of the set membership operator, the values and the
+bounds of the value ranges are converted to one type, whatever the order
+of two-valued and four-valued operands.  The values were converted one
+after the other, so that a four-valued value or a wider value changed the
+type of the first operand after the values before it had been converted,
+which failed an invariant.  p13 was refuted: a value range whose upper
+bound is four-valued and whose lower bound is not was compared as if it
+were a single value.
