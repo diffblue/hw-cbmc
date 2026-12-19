@@ -1,0 +1,15 @@
+KNOWNBUG
+failing1.sv
+--bound 0 --boolector
+^\[main\.p0\] always main\.i: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^SMT2 solver returned non-Boolean value
+--
+The property is false, and the SAT backend reports REFUTED. With
+Boolector, ebmc reports FAILURE with "SMT2 solver returned non-Boolean
+value for variable B0". For Boolector, ebmc writes no get-value commands
+and reads the model that boolector -m prints instead. That model lists
+only the symbols that are declared with declare-fun. B0 is a define-fun,
+so the model has no value for it.
