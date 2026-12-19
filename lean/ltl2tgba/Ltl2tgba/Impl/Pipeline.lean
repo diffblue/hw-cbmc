@@ -25,6 +25,9 @@ separately, up to `splitDepth` levels deep, and multiplied.  For
 `G F a` the automaton built from that of `F a` (Spot's `gf-guarantee`)
 replaces the tableau's when it has fewer states, compared on split parts
 before the Büchi stage and on the whole formula after the last stage.
+With `-G` (`genericWith`) the result may instead be the dual of the
+complete automaton of the negation, when that is deterministic and
+smaller (`Proof/Generic.lean`).
 `Proof/Pipeline.lean` proves
 that every result fulfils the Spot contract of `SpotContract/Options.lean`.
 -/
@@ -45,6 +48,7 @@ import Ltl2tgba.Impl.Wdba
 import Ltl2tgba.Impl.Merge
 import Ltl2tgba.Impl.Redirect
 import Ltl2tgba.Impl.Det
+import Ltl2tgba.Impl.Generic
 import Ltl2tgba.SpotContract.Options
 
 namespace Ltl2tgba
@@ -457,14 +461,15 @@ def detStage (o : Options) (aps : List String) (φ : LTL) (A1 : GAut) (n : Nat)
       | some C => completeStage o (detReduce o A1 An C)
       | none => R
 
-/-- The automaton for formula `φ` under options `o` and tuning `t`.  With
+/-- The explicit automaton for formula `φ` under options `o` and tuning
+`t`, over the propositions `aps` (which must contain those of the
+formula).  With
 `-B` or `-S` the states of the generalized Büchi automaton are merged
 before the Büchi and state-based stages, and in every mode those of the
 result; both use one translation of the negation, and so does the removal
 of an accepting sink at the end when `t` enables it. -/
-def translateWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut := do
+def tgbaAps (aps : List String) (t : Tuning) (o : Options) (φ : LTL) : Except String GAut := do
   let φ' := o.input φ
-  let aps := collectAps [] φ'
   let ψ := xpush (simplify (xpush (toNnf aps true φ')))
   let (A1, n) ← front o ψ
   let pre := (o.buchi || o.stateBased) && mergeOk A1
@@ -477,7 +482,209 @@ def translateWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut := d
   let An1 := if mergeOk R && !pre then negFor aps φ' n true else An0
   let G1 := keepDet o R (greedyOpt o An1 R)
   let G := keepDet o G1 (redirectIf t o An1 G1)
-  return toAut aps (detStage o aps φ' A1 n [A1, A1m, R3, R] An1 G)
+  return detStage o aps φ' A1 n [A1, A1m, R3, R] An1 G
+
+/-- `tgbaAps` over the propositions of the formula. -/
+def tgbaWith (t : Tuning) (o : Options) (φ : LTL) : Except String GAut :=
+  tgbaAps (collectAps [] (o.input φ)) t o φ
+
+/-! ## Generic acceptance (`-G`) -/
+
+/-- The options for a part of a formula translated with `-G`: the part
+itself, generalized Büchi, complete when `c`. -/
+def partOpts (o : Options) (c : Bool) : Options :=
+  { o with negate := false, complete := c, generic := false, buchi := false }
+
+/-- The largest automaton of a formula for which the negation is
+translated for its dual (on the random corpora every dual that was
+smaller replaced an automaton of at most 6 states). -/
+def dualMax : Nat := 16
+
+/-- The largest tableau of the negation for which it is translated for
+its dual, for an automaton of `n` states (the dual must be smaller). -/
+def dualTableauMax (n : Nat) : Nat := 4 * n + 16
+
+/-- The automaton of `φ` as a whole (complete when `c`): the generalized
+Büchi automaton `G`, or the dual of the deterministic complete automaton
+of `¬φ` when that has fewer states (or as many and fewer edges). -/
+def wholeAut (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL) :
+    Except String EAut := do
+  let G ← tgbaAps aps t (partOpts o c) φ
+  let E : EAut := ⟨G, .genBuchi G.numSets⟩
+  if G.numStates ≤ 1 || dualMax < G.numStates then return E
+  match tableauAut aps φ false (dualTableauMax G.numStates) with
+  | .error _ => return E
+  | .ok _ =>
+    match tgbaAps aps t (partOpts o true) (.not φ) with
+    | .ok D => return if betterAut D G && Wdba.isDet D then ⟨D, .genCoBuchi D.numSets⟩ else E
+    | .error _ => return E
+
+/-- The connective at the top of a formula and its operands. -/
+def boolOp : LTL → Option (Generic.Op × LTL × LTL)
+  | .and a b => some (.and, a, b)
+  | .or a b => some (.or, a, b)
+  | .xor a b => some (.xor, a, b)
+  | .equiv a b => some (.equiv, a, b)
+  | .implies a b => some (.implies, a, b)
+  | _ => none
+
+/-- `B` instead of `A` when it has fewer states, or as many and fewer
+edges. -/
+def betterE (A B : EAut) : EAut := if betterAut B.aut A.aut then B else A
+
+/-- How deep Boolean combinations are split with `-G`. -/
+def genDepth : Nat := 64
+
+/-- Whether splitting the Boolean combination `φ` may pay (a heuristic):
+`φ` is not a syntactic obligation (its minimal WDBA is small already),
+and an operand, after merging nested uses of the same connective, is
+suspendable (`G F a`, `F G a`, …) or such a combination itself. -/
+def splitWorthy (aps : List String) : Nat → LTL → Bool
+  | 0, _ => false
+  | fuel + 1, φ =>
+    let susp (f : LTL) : Bool := Nnf.isSusp (toNnf aps true f)
+    let ops : List LTL := match φ with
+      | .not a => [a]
+      | _ => match boolOp φ with
+        | some (op, a, b) => flat op fuel a ++ flat op fuel b
+        | none => []
+    !ops.isEmpty && !Wdba.isObligation (toNnf aps true φ) &&
+      ops.any fun f => susp f || splitWorthy aps fuel f
+where
+  /-- The operands of nested uses of `op`. -/
+  flat (op : Generic.Op) : Nat → LTL → List LTL
+    | 0, f => [f]
+    | n + 1, f => match boolOp f with
+      | some (op', a, b) => if op' == op then flat op n a ++ flat op n b else [f]
+      | none => [f]
+
+/-- The largest product built for `-G`, counted as the product of the
+numbers of states (products that paid on the corpora were much smaller). -/
+def genProductMax : Nat := 256
+
+/-- The most edges whose labels `isDetB` compares pairwise. -/
+def genDetEdgeMax : Nat := 4096
+
+/-- `Wdba.isDet` on automata with at most `genDetEdgeMax` edges, `false`
+on larger ones (the test is quadratic in the edges of a state). -/
+def isDetB (A : GAut) : Bool := decide (A.numEdges ≤ genDetEdgeMax) && Wdba.isDet A
+
+/-- Every state has an enabled edge for every letter (a check). -/
+def isComplete (A : GAut) : Bool := A.edges.all fun es => missing es = .ff
+
+/-- The product of `A` and `B` for the connective `op`, when they are
+deterministic as `op` needs, not too large, and the product is complete
+when `c`. -/
+def prodCand (op : Generic.Op) (c : Bool) (A B : EAut) : Option EAut :=
+  let (_, da, db) := Generic.needs op
+  if (!da || isDetB A.aut) && (!db || isDetB B.aut) &&
+      A.aut.numStates * B.aut.numStates ≤ genProductMax then
+    match Generic.product A.aut B.aut genProductMax with
+    | .ok P => if !c || isComplete P then some ⟨P, Generic.combine op A.aut.numSets A.acc B.acc⟩
+      else none
+    | .error _ => none
+  else none
+
+/-- The complement of a complete automaton `A`, when it is deterministic:
+the negated condition. -/
+def notCand (A : EAut) : Option EAut :=
+  if isDetB A.aut then some ⟨A.aut, A.acc.neg⟩ else none
+
+/-- The largest tableau of an operand that is translated as a whole for
+a product. -/
+def leafTableauMax : Nat := 64
+
+/-- An operand translated as a whole for a product, when its tableau is
+not too large. -/
+def leafAut (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL) :
+    Except String EAut :=
+  match tableauAut aps φ true leafTableauMax with
+  | .ok _ => wholeAut aps t o c φ
+  | .error e => .error e
+
+/-- The product candidate for `op` applied to `a` and `b`, whose automata
+`rec` gives (complete when `c` or `op` needs it); the right operand is
+translated only when the left one will do. -/
+def binCand (rec : Bool → LTL → Except String EAut) (op : Generic.Op) (c : Bool) (a b : LTL) :
+    Option EAut :=
+  let (cc, da, _) := Generic.needs op
+  match rec (cc || c) a with
+  | .ok A =>
+      if da && !isDetB A.aut then none
+      else match rec (cc || c) b with
+        | .ok B => prodCand op c A B
+        | .error _ => none
+  | .error _ => none
+
+/-- The negation of a Boolean combination, pushed one level down. -/
+def pushNot : LTL → Option LTL
+  | .not a => some a
+  | .and a b => some (.or (.not a) (.not b))
+  | .or a b => some (.and (.not a) (.not b))
+  | .implies a b => some (.and a (.not b))
+  | .xor a b => some (.equiv a b)
+  | .equiv a b => some (.xor a b)
+  | _ => none
+
+/-- The candidate from the operands of a Boolean combination, whose
+automata `rec` gives. -/
+def splitCand (rec : Bool → LTL → Except String EAut) (c : Bool) : LTL → Option EAut
+  | .not a =>
+      match pushNot a with
+      | some b => (rec c b).toOption
+      | none =>
+        match rec true a with
+        | .ok A => notCand A
+        | .error _ => none
+  | .and a b => binCand rec .and c a b
+  | .or a b => binCand rec .or c a b
+  | .xor a b => binCand rec .xor c a b
+  | .equiv a b => binCand rec .equiv c a b
+  | .implies a b => binCand rec .implies c a b
+  | _ => none
+
+/-- The automaton of `φ` with any acceptance condition (complete when
+`c`).  At the `top`: the automaton of the whole formula, or, for a
+Boolean combination worth splitting, the product of the automata of its
+operands when that is smaller (or has one state, when the whole formula
+is not translated).  Below the top, as in Spot, a formula that is split
+is not translated as a whole: a Boolean combination worth splitting gives
+the product or nothing, other operands their whole automaton when their
+tableau is small.  The operands are translated the same way, `fuel`
+levels deep. -/
+def genAut (aps : List String) (t : Tuning) (o : Options) (top : Bool) :
+    Nat → Bool → LTL → Except String EAut
+  | 0, c, φ => if top then wholeAut aps t o c φ else leafAut aps t o c φ
+  | fuel + 1, c, φ =>
+    if !splitWorthy aps genDepth φ then
+      if top then wholeAut aps t o c φ else leafAut aps t o c φ
+    else
+    match splitCand (genAut aps t o false fuel) c φ with
+    | some P =>
+        if !top || P.aut.numStates ≤ 1 then .ok P
+        else match wholeAut aps t o c φ with
+          | .ok W => .ok (betterE W P)
+          | .error _ => .ok P
+    | none => if top then wholeAut aps t o c φ else .error "no product"
+
+/-- The HOA automaton of an automaton with a condition. -/
+def eToAut (aps : List String) (E : EAut) : Aut :=
+  { toAut aps E.aut with acc := E.acc }
+
+/-- The automaton with any acceptance condition, for `-G`. -/
+def genericWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut := do
+  let aps := collectAps [] (o.input φ)
+  let E ← genAut aps t o true genDepth o.complete (o.input φ)
+  return eToAut aps E
+
+/-- The automaton for formula `φ` under options `o` and tuning `t`: the
+generalized Büchi automaton, or with `generic` (and not `buchi`) any
+acceptance condition. -/
+def translateWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut :=
+  if o.generic && !o.buchi then genericWith t o φ
+  else do
+    let G ← tgbaWith t o φ
+    return toAut (collectAps [] (o.input φ)) G
 
 /-- The automaton for formula `φ` under options `o`, with the default
 tuning (no sink redirection). -/

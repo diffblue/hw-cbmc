@@ -135,3 +135,16 @@ import Ltl2tgba
 #print axioms Ltl2tgba.Aut.isDetB_spec
 #print axioms Ltl2tgba.keepDet_spec
 #print axioms Ltl2tgba.detStage_spec
+-- Emerson-Lei acceptance, duals and products of automata with conditions (`-G`).
+#print axioms Ltl2tgba.Aut.acceptingRun_genBuchi
+#print axioms Ltl2tgba.toAut_acc_accepts
+#print axioms Ltl2tgba.GAut.isDet_run_unique
+#print axioms Ltl2tgba.GAut.complete_run_exists
+#print axioms Ltl2tgba.dual_accepts
+#print axioms Ltl2tgba.neg_accepts
+#print axioms Ltl2tgba.explore_runs
+#print axioms Ltl2tgba.Generic.prod_runs
+#print axioms Ltl2tgba.Generic.product_lang
+#print axioms Ltl2tgba.tgbaAps_spec
+#print axioms Ltl2tgba.wholeAut_spec
+#print axioms Ltl2tgba.genAut_spec

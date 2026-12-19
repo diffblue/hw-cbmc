@@ -9,7 +9,9 @@ separate, long options can be abbreviated to any unique prefix, and
 arguments, or from standard input when there is none of these.
 
 Options of `ltl2tgba` that this implementation does not support are
-recognised and rejected with an error naming them, exit status 2.
+recognised and rejected with an error naming them, exit status 2.  So is
+`-G` with `-D` (deterministic generic automata, which Spot obtains by
+determinization).
 -/
 
 import Ltl2tgba.SpotContract.Options
@@ -25,7 +27,7 @@ inductive ArgKind where
 /-- What an option does here. -/
 inductive Action where
   | formula | file | negate
-  | buchi | sba | tgba | stateBased | complete | deterministic
+  | buchi | sba | tgba | stateBased | complete | generic | deterministic
   | small            -- `-a`, `--small`: no longer prefer deterministic
   | hoa | quiet
   | ignore           -- accepted, without effect on the result
@@ -52,7 +54,7 @@ def longOptions : List (String × Option Char × ArgKind × Action) :=
     ("cobuchi", none, .none, .unsupported),
     ("coBuchi", none, .none, .unsupported),
     ("complete", some 'C', .none, .complete),
-    ("generic", some 'G', .none, .unsupported),
+    ("generic", some 'G', .none, .generic),
     ("monitor", some 'M', .none, .unsupported),
     ("colored-parity", some 'p', .optional, .unsupported),
     ("parity", some 'P', .optional, .unsupported),
@@ -119,9 +121,10 @@ def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
   | .formula => .ok { c with sources := c.sources ++ [.arg (arg.getD "")] }
   | .file => .ok { c with sources := c.sources ++ [.file (arg.getD "")] }
   | .negate => .ok { c with opts := { c.opts with negate := true } }
-  | .buchi => .ok { c with opts := { c.opts with buchi := true } }
-  | .sba => .ok { c with opts := { c.opts with buchi := true, stateBased := true } }
-  | .tgba => .ok { c with opts := { c.opts with buchi := false } }
+  | .buchi => .ok { c with opts := { c.opts with buchi := true, generic := false } }
+  | .sba => .ok { c with opts := { c.opts with buchi := true, stateBased := true, generic := false } }
+  | .tgba => .ok { c with opts := { c.opts with buchi := false, generic := false } }
+  | .generic => .ok { c with opts := { c.opts with buchi := false, generic := true } }
   | .stateBased => .ok { c with opts := { c.opts with stateBased := true } }
   | .complete => .ok { c with opts := { c.opts with complete := true } }
   | .deterministic => .ok { c with opts := { c.opts with deterministic := true } }
@@ -226,6 +229,14 @@ def parseArgs (args : List String) (c : Config := {}) (onlyPos : Bool := false) 
           | .ok c'' => parseArgs rest' c'' onlyPos
           | .error e => .error e
         | [] => .error s!"option '{display}' requires an argument"
+
+/-- Parse the command line and reject combinations that are not
+supported. -/
+def parse (args : List String) : Except String Config := do
+  let c ← parseArgs args
+  if c.opts.generic && c.opts.deterministic then
+    .error "options '-G' and '-D' together (deterministic generic automata) are not supported by this implementation"
+  else .ok c
 
 end Cli
 end Ltl2tgba
