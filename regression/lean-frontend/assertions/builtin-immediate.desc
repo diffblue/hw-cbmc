@@ -1,0 +1,17 @@
+CORE
+immediate.sv
+--bound 10
+^\[main\.s\.chk\.q0\] always main\.s\.v != 9: REFUTED$
+^\[main\.p0\] always main\.x < 2: PROVED up to bound 10$
+^\[main\.p1\] always main\.x < 2: PROVED up to bound 10$
+^\[main\.blk\.p2\] always main\.x != 7: REFUTED$
+^\[main\.blk\.assert\.1\] always main\.x != 8: REFUTED$
+^\[main\.p3\] always main\.x == 3: PROVED up to bound 10$
+^\[main\.p4\] always main\.x != 3: PROVED up to bound 10$
+^\[main\.p5\] main\.x == 0: PROVED up to bound 10$
+^\[main\.g\.p6\] always main\.x != 12: PROVED up to bound 10$
+^\[main\.assume\.2\] always main\.x != 14: ASSUMED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring

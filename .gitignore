@@ -16,6 +16,7 @@ src/vhdl/vhdl_y.output
 src/vhdl/vhdl_y.tab.cpp
 src/vhdl/vhdl_y.tab.h
 src/vlsim/vlsim_version.cpp
+src/lean-frontend/lean_bridge.mode
 
 # compiler outputs
 src/**/*.a

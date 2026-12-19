@@ -1,0 +1,8 @@
+CORE
+syntax.sv
+--lean-frontend --bound 1 -p "1"
+^syntax\.sv:2:15: syntax error: expected expression \(found ';'\)$
+^error: the Lean front end rejected the input$
+^EXIT=1$
+^SIGNAL=0$
+--
