@@ -463,6 +463,11 @@ def defaultVal (t : Ty) (isNet : Bool := false) : Val :=
   | .unpacked e (.range r) => .arr (Array.replicate r.width (defaultVal e isNet))
   | .unpacked _ (.assoc _) => .assoc #[]
   | .unpacked _ _ => .arr #[]
+  | .struct _ .taggedUnion false _ ms =>
+    -- tag (the index of the member; `count` while uninitialized) and the
+    -- value of the member (7.3.2)
+    .strct #[.bv (BV.ofNat 32 ms.count),
+      match ms with | .cons _ mt _ => defaultVal mt isNet | .nil => .null]
   | .struct _ _ false _ ms => .strct (defaultVals ms isNet).toArray
   | .cls _ | .chandle | .null | .intf .. => .null
   | t =>
