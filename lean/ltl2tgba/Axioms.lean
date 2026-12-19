@@ -148,3 +148,21 @@ import Ltl2tgba
 #print axioms Ltl2tgba.tgbaAps_spec
 #print axioms Ltl2tgba.wholeAut_spec
 #print axioms Ltl2tgba.genAut_spec
+-- Parity acceptance (`-P`, `-p`): the meaning of parity conditions, the
+-- renamings of colours, the validation of determinized automata, and the
+-- stage.
+#print axioms Ltl2tgba.AccCond.holds_parity_min
+#print axioms Ltl2tgba.AccCond.holds_parity_max
+#print axioms Ltl2tgba.AccCond.holds_parity_min_flip
+#print axioms Ltl2tgba.Parity.recolor_lang
+#print axioms Ltl2tgba.Parity.color_min
+#print axioms Ltl2tgba.Parity.shift_max
+#print axioms Ltl2tgba.Parity.sameOn_sound
+#print axioms Ltl2tgba.Parity.toKind_keeps
+#print axioms Ltl2tgba.Parity.colorize_keeps
+#print axioms Ltl2tgba.Parity.dropAll_keeps
+#print axioms Ltl2tgba.Parity.chain_complete
+#print axioms Ltl2tgba.Parity.valid_sound
+#print axioms Ltl2tgba.Aut.coloredB_spec
+#print axioms Ltl2tgba.parityAut_spec
+#print axioms Ltl2tgba.parityWith_correct

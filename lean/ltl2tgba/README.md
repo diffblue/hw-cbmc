@@ -3,7 +3,8 @@
 A drop-in replacement for the subset of Spot's `ltl2tgba` (Spot 2.16.3)
 that EBMC uses: it reads LTL and PSL formulas (SEREs included) in Spot's
 syntax and prints generalized Büchi automata in the HOA format (with `-G`,
-automata with any Emerson-Lei acceptance condition).  Unlike the other
+automata with any Emerson-Lei acceptance condition, with `-P` and `-p`
+parity automata).  Unlike the other
 directories under `lean/`, the Lean code here *is* the implementation:
 the executable is compiled from the definitions the theorems are about.
 
@@ -29,11 +30,18 @@ returns an automaton `A`, then `Fulfils o φ A` (`SpotContract/Options.lean`):
 * with `-b`/`-B` it has exactly one acceptance set; with `-S`/`-B` the
   acceptance is on states; with `-C` it is complete;
 * its acceptance condition is `Inf(0) & … & Inf(k-1)` (generalized
-  Büchi), unless `-G` is given (and no later `-b`/`-B`/`--tgba`).
+  Büchi), unless `-G`, `-P` or `-p` is given (and no later
+  `-b`/`-B`/`--tgba`);
+* with `-P` or `-p` it is `AccCond.parity max odd k` (`Spec/Omega.lean`,
+  HOA's `parity min|max odd|even k` as Spot writes it) for the kind and
+  style the argument asks for (either when it does not say); with `-p`
+  the automaton is colored (`Aut.Colored`: every edge, or every state,
+  in exactly one set); with `-P -D` or `-p -D` it is deterministic
+  (`Aut.Deterministic`), as Spot guarantees.
 
-`-D` adds no promise to the contract: Spot's `-D` is a preference for
-generalized Büchi and Büchi output, deterministic output is only
-guaranteed with `--generic` or `--parity`.
+Otherwise `-D` adds no promise to the contract: Spot's `-D` is a
+preference for generalized Büchi and Büchi output, deterministic output
+is only guaranteed with `--generic` or `--parity`.
 
 Like Spot's, the HOA header lists the property `deterministic` whenever
 the printed automaton is deterministic, with or without `-D`
@@ -41,7 +49,7 @@ the printed automaton is deterministic, with or without `-D`
 `Aut.Deterministic` of `Spec/Omega.lean`), in Spot's order and with
 Spot's breaking of the `properties:` line (`Front/Print.lean`).  We
 print fewer properties than Spot: `complete` only with `-C`, `state-acc`
-only with `-S`/`-B`, and never `colored`, `stutter-invariant`,
+only with `-S`/`-B`, `colored` only with `-p`, and never `stutter-invariant`,
 `terminal`, `weak`, `very-weak`, `inherently-weak`, `unambiguous`,
 `semi-deterministic`, nor the negated properties of HOA v1.1
 (`!complete`, `!deterministic`, `exist-branch`, ...).
@@ -90,12 +98,13 @@ The trusted part, which the theorem does not cover:
 | `--negate` | translate the negation |
 | `--tgba` (default), `-b`, `-B`/`--sba`, `-S` | acceptance type |
 | `-C`/`--complete` | complete automaton |
-| `-G`/`--generic` | any acceptance condition (below); the last of `-G`, `-b`, `-B`, `--tgba` wins, as in Spot |
+| `-G`/`--generic` | any acceptance condition (below); the last of `-G`, `-b`, `-B`, `--tgba`, `-P`, `-p` wins, as in Spot |
+| `-P`/`--parity[=ARG]`, `-p`/`--colored-parity[=ARG]` | parity acceptance, colored with `-p` (below); ARG is `any`, `min`, `max`, `odd`, `even`, `min odd`, `odd min`, ... as in Spot (a unique prefix will do); without ARG the kind of an earlier `-P`/`-p` is kept; `-P` after `-p` keeps colored, `-b`, `-B`, `-G`, `--tgba` drop it; with `-D` deterministic |
 | `-H`/`--hoaf[=1\|1.1\|s\|l]` | HOA output (the default) |
 | `-q` | no output |
 | `--name=FORMAT` | the automaton's `name:` line (default `%f`), below |
 | `-o`/`--output=FORMAT` | write each automaton to the file FORMAT expands to, below |
-| `-D`/`--deterministic` | prefer a deterministic automaton (below); like Spot, no guarantee for these acceptance types; `-a` and `--small` undo it; rejected with `-G` (below) |
+| `-D`/`--deterministic` | prefer a deterministic automaton (below); like Spot, no guarantee for the Büchi acceptance types, guaranteed with `-P`/`-p`; `-a` and `--small` undo it; rejected with `-G` (below) |
 | `-8`, `--low`, `--medium`, `--high` | accepted, no effect |
 | `--redirect-sinks` | our extension (not in Spot): also remove accepting sinks by redirection, below; off by default |
 
@@ -374,9 +383,10 @@ printer gives the condition Spot reads from that line (generalized
 `Front/SpotAcc.lean` ports Spot's representation of conditions, which
 merges `Inf` and `Fin` terms, and its tests).  With `-G` the printer lists
 `deterministic` as without it.  `-S` and `-C` apply to every part.  As in
-Spot, the last of `-G`, `-b`, `-B`, `--tgba` wins.  `-G -D` (deterministic
-automata with any acceptance, which Spot obtains by determinization to
-parity automata) is rejected with an error.  On 1000 random LTL formulas
+Spot, the last of `-G`, `-b`, `-B`, `--tgba`, `-P`, `-p` wins.  `-G -D`
+(deterministic automata with any acceptance, which Spot obtains by
+determinization to parity automata) is rejected with an error; `-P -D`
+gives deterministic parity automata (below).  On 1000 random LTL formulas
 `-G` gives 3962 states instead of 4026 (Spot's `-G`: 4209), on 932
 random PSL formulas 2832 instead of 2868 (Spot: 2933), for 5% to 10% more
 translation time; on `genltl` the families `gf-equiv`, `gf-implies`,
@@ -384,6 +394,77 @@ translation time; on `genltl` the families `gf-equiv`, `gf-implies`,
 `fxg-or` get Spot's `-G` sizes (mostly one state), four more formulas
 are translated within 30 s and none is larger (`doc/optimisation.md`,
 "Generic acceptance").
+
+## Parity acceptance (`-P`, `-p`)
+
+With `-P` the automaton has a parity condition (`parityWith` in
+`Impl/Pipeline.lean`, `Impl/Parity.lean`; proofs in
+`Proof/ParityCond.lean`, `Proof/Parity.lean` and `parityWith_correct` in
+`Proof/Pipeline.lean`):
+
+* **The automaton.** The `-G` stage runs with Büchi parts (`partOpts`),
+  so that the product of two parts (a Büchi or co-Büchi condition each)
+  has a condition such as `Fin(0) | Inf(1)`; when the condition of the
+  result is equivalent to a parity condition over its sets (decided by
+  truth table, `Parity.sameOn_sound`), it is used, and otherwise the
+  automaton of the whole formula: the Büchi automaton (`Inf(0)`, which is
+  `parity min even 1`) or the dual of the deterministic automaton of the
+  negation (`Fin(0)`, `parity min odd 1`).  A Büchi set that marks every
+  edge, or a co-Büchi set that marks none, is dropped (`t`).
+  `GFa -> GFb` gets one state, as with Spot.
+* **Kind, style, colours.** Renamings of colours give the kind and style
+  asked for, as Spot's `change_parity` (`Parity.reverse`: colour `i`
+  becomes `k-1-i`, `min` and `max` swap, and the style changes when `k`
+  is even; `Parity.shift`: colour `i` becomes `i+1`, which changes the
+  style, and with `max` an edge without colour gets colour `0`), and
+  with `-p` a colored automaton (`Parity.colorize`: with `min` an edge
+  keeps its least colour and an edge without colour gets colour `k`).
+  Each renaming is proved to keep the language (`Parity.recolor_lang`
+  and the sequence lemmas `rev_min_max`, `shift_min`, `shift_max`,
+  `color_min`, from the meaning of parity conditions,
+  `AccCond.holds_parity_min`, `AccCond.holds_parity_max`).
+* **Deterministic automata (`-D`).** The smallest deterministic one is
+  taken among the automaton above, the automaton of the whole formula,
+  the dual of the negation's, and, when there is none or it has more than
+  twice the states of the whole formula's automaton, the
+  determinizations of the Büchi automata of the formula and of its
+  negation, the latter complemented by the other style
+  (`Impl/Safra.lean`: a port of the core of Spot's `tgba_determinize`,
+  Safra trees in Piterman's form with Spot's use of strongly connected
+  components, then Moore minimization, and with `-S` state-based
+  acceptance).  The determinization is not proved.  Its result is used
+  only when `Parity.valid` accepts it (`Parity.valid_sound`): it is
+  deterministic and complete, its condition is a `parity min` condition,
+  the product of `chain P` with the Büchi automaton of the negation is
+  empty, and so is the product of the Büchi automaton of the formula with
+  `chain` of the complement (`P` with the other style, which accepts
+  exactly the words `P` rejects because `P` has one run per word).
+  `chain P` is a Büchi automaton that accepts every word `P` accepts
+  (`Parity.chain_complete`): copy 0 follows `P` without marks and may
+  jump into the copy of an accepting colour `c`, which follows only the
+  edges whose colours are at least `c` and marks those with colour `c`.
+  For a deterministic `P` the check is complete.  When no candidate is
+  valid, `ltl2tgba` stops with an error (`-D with parity acceptance: ...`,
+  exit status 2).
+* The final automaton is checked for the shape the options ask for (the
+  parity condition of the requested kind written as `AccCond.parity`,
+  well-formedness, completeness with `-C`, state-based acceptance with
+  `-S`, colours with `-p`, determinism with `-D`); this check cannot
+  fail on the constructions above, and makes the shape part of the
+  theorem trivial.
+
+The HOA header lists `colored` with `-p`.  Spot's `reduce_parity`
+(fewest colours) and its simulation-based reductions of deterministic
+parity automata are not ported, so our conditions can have more colours
+than Spot's.  On 1000 random LTL formulas `-P` gives 3997 states
+(Spot's `-P`: 4280) and `-P -D` 4835 (Spot: 5075), every automaton
+deterministic and none failing; on 932 random PSL formulas 2837 and 3064
+(Spot: 2957 and 3093).  On `genltl` (624 formulas, 30 s each) `-P -D`
+fails on 57 formulas that Spot translates (timeouts, and
+determinizations beyond 20000 states, for example for `gf-equiv`, whose
+products have conditions that are not parity conditions and which Spot
+converts by its ACD) and on none that Spot fails (`doc/optimisation.md`,
+"Parity acceptance").
 
 `doc/proof-patterns.md` explains how these reductions were found, by
 proving our automata equivalent to Spot's smaller ones in Lean and

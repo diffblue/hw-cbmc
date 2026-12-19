@@ -284,6 +284,8 @@ structure Input where
   complete : Bool
   /-- the automaton's name; `none` while the name is being computed -/
   name : Option String
+  /-- `-p` was given (the HOA `colored` property) -/
+  colored : Bool := false
 
 /-- CSV (RFC 4180) escaping: double every `"`. -/
 def escapeCsv (s : String) : String :=
@@ -404,6 +406,7 @@ def hoa (inp : Input) (c : Char) (arg : Option (List Char)) : Except String Stri
         else .error s!"unknown option for print_hoa(): {ch}"
   let v11 ← parse (opts.length + 1) opts false
   let lines := inp.aut.hoaLines (inp.name.getD "") v11 inp.complete (oneLine := true)
+    (colored := inp.colored)
   let lines := if inp.name.isNone then lines.filter (!·.startsWith "name: ") else lines
   return " ".intercalate lines
 

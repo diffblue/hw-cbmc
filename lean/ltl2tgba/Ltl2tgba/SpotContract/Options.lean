@@ -11,13 +11,21 @@ requires of the output:
 * `-B`/`--sba`: both of the above;
 * `-C`/`--complete`: a complete automaton;
 * `--negate`: translate the negation of the formula;
-* `-D`/`--deterministic`: prefer a deterministic automaton.  For these
-  acceptance types this is a preference only (Spot's man page: "combine
-  with --generic to be sure to obtain a deterministic automaton"), so it
-  adds no requirement.  (`-D` with `-G` is rejected on the command line.)
+* `-D`/`--deterministic`: prefer a deterministic automaton.  For the
+  acceptance types above this is a preference only (Spot's man page:
+  "combine with --generic to be sure to obtain a deterministic
+  automaton"), so it adds no requirement; with parity acceptance (below)
+  Spot determinizes, and the automaton must be deterministic.  (`-D` with
+  `-G` is rejected on the command line.)
 * `-G`/`--generic`: any acceptance condition (`AccCond`); without it, or
   with `buchi`, the acceptance is generalized Büchi.  (On Spot's command
-  line the last of `-G`, `-b`, `-B`, `--tgba` wins.)
+  line the last of `-G`, `-b`, `-B`, `--tgba`, `-P`, `-p` wins.)
+* `-P`/`--parity[=…]`: parity acceptance (`AccCond.parity`), of the kind
+  (min or max) and style (odd or even) the argument asks for, any when it
+  does not say; `-p`/`--colored-parity[=…]` also asks for a colored
+  automaton (`Aut.Colored`).  With `-D` the automaton is deterministic, as
+  Spot guarantees for parity output.  `buchi` and `generic` take
+  precedence over `parity` (`Options.parityOut`).
 
 In every case the automaton accepts exactly the models of the (possibly
 negated) formula.  Options that only change optimisation effort (`--low`,
@@ -37,7 +45,21 @@ structure Options where
   negate : Bool := false
   deterministic : Bool := false
   generic : Bool := false
+  /-- `-P`, `-p`: parity acceptance. -/
+  parity : Bool := false
+  /-- With `parity`: `some true` for `max`, `some false` for `min`,
+  `none` for either. -/
+  parityMax : Option Bool := none
+  /-- With `parity`: `some true` for `odd`, `some false` for `even`,
+  `none` for either. -/
+  parityOdd : Option Bool := none
+  /-- `-p`: a colored parity automaton. -/
+  colored : Bool := false
   deriving Repr, Inhabited
+
+/-- Parity acceptance is asked for, and not overridden by `buchi` or
+`generic`. -/
+def Options.parityOut (o : Options) : Bool := o.parity && !o.buchi && !o.generic
 
 /-- The formula that is translated. -/
 def Options.input (o : Options) (φ : LTL) : LTL :=
@@ -50,6 +72,13 @@ def Fulfils (o : Options) (φ : LTL) (A : Aut) : Prop :=
   (o.buchi = true → A.numSets = 1) ∧
   (o.stateBased = true → A.stateBased = true) ∧
   (o.complete = true → A.Complete) ∧
-  (o.generic = false ∨ o.buchi = true → A.acc = AccCond.genBuchi A.numSets)
+  ((o.generic = false ∧ o.parity = false) ∨ o.buchi = true →
+    A.acc = AccCond.genBuchi A.numSets) ∧
+  (o.parityOut = true →
+    ∃ max odd, (o.parityMax = none ∨ o.parityMax = some max) ∧
+      (o.parityOdd = none ∨ o.parityOdd = some odd) ∧
+      A.acc = AccCond.parity max odd A.numSets) ∧
+  (o.parityOut = true → o.colored = true → A.Colored) ∧
+  (o.parityOut = true → o.deterministic = true → A.Deterministic)
 
 end Ltl2tgba
