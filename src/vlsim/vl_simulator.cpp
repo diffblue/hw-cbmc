@@ -10,11 +10,9 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/arith_tools.h>
 #include <util/exit_codes.h>
-#include <util/expr_iterator.h>
 #include <util/std_expr.h>
 
 #include <verilog/verilog_expr.h>
-#include <verilog/verilog_typecheck_expr.h>
 
 #include <iostream>
 
@@ -749,65 +747,6 @@ void vl_simulatort::step(processt &process)
   }
 }
 
-/// The self-determined type of an argument of a display task, or nil when
-/// it is not known.  The arguments of system tasks are not type checked,
-/// and hence, the variables are resolved here, and the type checker is run
-/// on a copy of the argument.
-static typet argument_type(
-  exprt expr,
-  const symbol_tablet &symbol_table,
-  const vl_simulator_statet &sim_state)
-{
-  if(expr.type().id() == ID_bool || can_cast_type<bitvector_typet>(expr.type()))
-  {
-    return expr.type();
-  }
-
-  for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
-  {
-    if(
-      it->id() == ID_function_call &&
-      it->operands()[0].id() == ID_verilog_identifier)
-    {
-      // A call of a user-defined function has its return type.  The scope
-      // of an unresolved call is that of the function itself, i.e., 'm.f.'.
-      std::string scope =
-        id2string(to_verilog_identifier_expr(it->operands()[0]).scope());
-      if(!scope.empty() && scope.back() == '.')
-        scope.pop_back();
-      const irep_idt key{"Verilog::$root." + scope};
-      const symbolt *symbol = symbol_table.lookup(key);
-      if(symbol != nullptr && symbol->type.id() == ID_code)
-      {
-        it.mutate() =
-          symbol_exprt{key, to_code_type(symbol->type).return_type()};
-      }
-    }
-    else if(it->id() == ID_verilog_identifier)
-    {
-      const irep_idt key = sim_state.lookup_key(*it);
-      const symbolt *symbol = symbol_table.lookup(key);
-      if(symbol != nullptr && symbol->type.id() != ID_code)
-        it.mutate() = symbol_exprt{key, symbol->type};
-    }
-  }
-
-  null_message_handlert null_message_handler;
-  const namespacet ns{symbol_table};
-  if(verilog_typecheck(
-       expr,
-       irep_idt{},
-       irep_idt{},
-       verilog_standardt::SV2017,
-       null_message_handler,
-       ns))
-  {
-    return typet{ID_nil};
-  }
-
-  return expr.type();
-}
-
 /*******************************************************************\
 
 Function: vl_simulatort::run_system_task
@@ -1027,9 +966,7 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          result += format_decimal(
-            sim_state.eval_expr(arg),
-            argument_type(arg, symbol_table, sim_state));
+          result += format_decimal(sim_state.eval_expr(arg), arg.type());
         }
       }
       else if(spec == 'b' || spec == 'B')
@@ -1037,10 +974,7 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          result += format_radix(
-            sim_state.eval_expr(arg),
-            argument_type(arg, symbol_table, sim_state),
-            1);
+          result += format_radix(sim_state.eval_expr(arg), arg.type(), 1);
         }
       }
       else if(spec == 'h' || spec == 'H' || spec == 'x' || spec == 'X')
@@ -1048,10 +982,7 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          result += format_radix(
-            sim_state.eval_expr(arg),
-            argument_type(arg, symbol_table, sim_state),
-            4);
+          result += format_radix(sim_state.eval_expr(arg), arg.type(), 4);
         }
       }
       else if(spec == 'o' || spec == 'O')
@@ -1059,10 +990,7 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          result += format_radix(
-            sim_state.eval_expr(arg),
-            argument_type(arg, symbol_table, sim_state),
-            3);
+          result += format_radix(sim_state.eval_expr(arg), arg.type(), 3);
         }
       }
       else if(spec == 's' || spec == 'S')
