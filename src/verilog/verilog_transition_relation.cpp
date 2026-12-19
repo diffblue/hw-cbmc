@@ -1087,6 +1087,33 @@ void verilog_transition_relationt::convert_constraints(
       // passed through as is
       trans.invar().add_to_operands(constraint);
     }
+    else if(constraint.id() == ID_equal)
+    {
+      // An equality with a net (port connections, gate outputs). The nets
+      // are modelled two-valued; a value that may hold x/z is converted
+      // as it is for a continuous assignment to the net (lower_to).
+      // Comparing the encodings instead would never hold once the value
+      // has an x/z bit.
+      auto &equal = to_equal_expr(constraint);
+      auto lhs = lower(equal.lhs());
+      auto rhs = lower(equal.rhs());
+      const auto &lhs_type = lhs.type();
+      if(
+        is_aval_bval(rhs) && !is_aval_bval(lhs) &&
+        (lhs_type.id() == ID_bool || lhs_type.id() == ID_unsignedbv ||
+         lhs_type.id() == ID_signedbv))
+      {
+        rhs = aval_bval(typecast_exprt{std::move(rhs), lhs_type});
+        trans.invar().add_to_operands(
+          equal_exprt{std::move(lhs), std::move(rhs)});
+      }
+      else
+      {
+        auto lowered = lower(constraint);
+        trans.invar().add_to_operands(
+          typecast_exprt::conditional_cast(std::move(lowered), bool_typet{}));
+      }
+    }
     else
     {
       auto lowered = lower(constraint);
