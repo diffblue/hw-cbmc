@@ -1,0 +1,1 @@
+tests/errors/defparam_cycle.sv:9:15: type error: the values of the defparams do not converge: a defparam changes a parameter that its own value or target depends on (23.10.4.1)

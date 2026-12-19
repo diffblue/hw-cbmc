@@ -1,0 +1,1 @@
+tests/errors/iface_not_implemented.sv:4:1: type error in compilation unit, class 'C': class 'C' does not implement the pure virtual method 'f' of 'I' (8.21, 8.26.2); a class with unimplemented methods must be virtual

@@ -1,0 +1,1 @@
+tests/errors/iface_type_conflict.sv:5:1: type error in compilation unit, class 'K': interface class 'K' inherits 'T' from both 'I' and 'J'; it must declare 'T' to resolve the conflict (8.26.6.2)

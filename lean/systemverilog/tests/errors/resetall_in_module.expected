@@ -1,0 +1,1 @@
+tests/errors/resetall_in_module.sv:3:1: syntax error: `resetall inside a design element (22.3)

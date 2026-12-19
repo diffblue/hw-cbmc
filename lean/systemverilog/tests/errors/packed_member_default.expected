@@ -1,0 +1,1 @@
+tests/errors/packed_member_default.sv:3:18: syntax error: members of a packed structure cannot have default values (7.2.2)

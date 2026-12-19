@@ -1,0 +1,1 @@
+tests/errors/enum_xz_implicit_next.sv:2:43: type error in module 'm': enum name 'C' follows a name with an x or z value and needs an explicit value (6.19)

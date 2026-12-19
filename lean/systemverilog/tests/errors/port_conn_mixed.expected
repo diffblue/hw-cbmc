@@ -1,0 +1,1 @@
+tests/errors/port_conn_mixed.sv:2:35: syntax error: port connections must be all ordered or all named (A.4.1.1)

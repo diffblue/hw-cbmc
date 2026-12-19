@@ -1,0 +1,1 @@
+tests/errors/timeunit_mismatch.sv:3:3: syntax error: the time unit 1ps differs from the earlier time unit 1ns of this time scope (3.14.2.2)

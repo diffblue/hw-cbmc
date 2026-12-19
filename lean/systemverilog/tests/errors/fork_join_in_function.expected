@@ -1,0 +1,1 @@
+tests/errors/fork_join_in_function.sv:2:17: type error in module 'm', function 'f': fork-join and fork-join_any in a function (13.4.4): only fork-join_none is allowed

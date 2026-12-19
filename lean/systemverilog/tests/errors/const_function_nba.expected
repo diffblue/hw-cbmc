@@ -1,0 +1,1 @@
+tests/errors/const_function_nba.sv:8:10: type error in module 'const_function_nba', constant function 'f': a nonblocking assignment in a constant function (13.4.3)

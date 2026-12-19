@@ -1,0 +1,1 @@
+tests/errors/let_cast.sv:6:18: type error in module 'm', initial: the actual argument of type 'string' is not cast compatible with the type 'int' of the formal (11.12, 6.22.4)

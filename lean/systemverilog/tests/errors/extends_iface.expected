@@ -1,0 +1,1 @@
+tests/errors/extends_iface.sv:3:1: type error in compilation unit, class 'C': class 'C' extends the interface class 'I': a class implements interface classes (8.26)

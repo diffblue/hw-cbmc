@@ -1,0 +1,5 @@
+op=1 eq=1 eq2=1 tmp=1
+mult=180 width=8
+ones=1000 P=42 f=26
+addk=22 unit_or=1101
+inc=8

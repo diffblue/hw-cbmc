@@ -1,0 +1,1 @@
+tests/errors/task_from_function.sv:4:5: type error in module 'm', function 'f': task 't' called from a function (13.4.4)

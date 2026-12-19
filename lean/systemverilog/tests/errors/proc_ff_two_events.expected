@@ -1,0 +1,1 @@
+tests/errors/proc_ff_two_events.sv:2:40: type error in module 'm', always: an always_ff procedure with 2 event controls (9.2.2.4): it shall contain one and only one event control

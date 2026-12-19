@@ -1,0 +1,1 @@
+tests/errors/interconnect_expr.sv:5:9: type error in module 'm', instance of 'sub': interconnect net 'w' used in an expression: it can only be connected to ports (6.6.8)

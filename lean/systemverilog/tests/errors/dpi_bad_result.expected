@@ -1,0 +1,1 @@
+tests/errors/dpi_bad_result.sv:3:3: type error in module 'm', DPI import 'f': the result type 'struct S' of an imported function is not a small value: void, byte, shortint, int, longint, real, shortreal, chandle, string, or a scalar bit or logic (35.5.5)

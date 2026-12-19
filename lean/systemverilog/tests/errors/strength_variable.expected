@@ -1,0 +1,1 @@
+tests/errors/strength_variable.sv:3:25: type error in module 'top': drive strength in a continuous assignment to the variable 'v': only nets take a drive strength (10.3.4, A.6.1)

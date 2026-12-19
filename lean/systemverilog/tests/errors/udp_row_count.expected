@@ -1,0 +1,1 @@
+tests/errors/udp_row_count.sv:3:5: syntax error: a row of the table of UDP 'p' has 1 input symbols, not 2 (29.3.5)

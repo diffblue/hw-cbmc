@@ -1,0 +1,1 @@
+tests/errors/drivers_member_cont.sv:7:10: type error in module 'top': continuous assignment to variable 'abc.C', which is also driven by the continuous assignment at tests/errors/drivers_member_cont.sv:5:10 (6.5)

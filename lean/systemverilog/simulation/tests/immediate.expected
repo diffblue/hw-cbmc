@@ -1,0 +1,5 @@
+pass at 0
+simulation/tests/immediate.sv:9:5: assertion failed at time 10
+Error at time 10: v is 6
+simulation/tests/immediate.sv:13:5: assertion failed at time 10
+done

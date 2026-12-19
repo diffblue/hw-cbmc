@@ -1,0 +1,1 @@
+tests/errors/force_var_select.sv:1:41: type error in module 'm', initial: the left-hand side of 'force' shall not be a bit-select or part-select of a variable (10.6)

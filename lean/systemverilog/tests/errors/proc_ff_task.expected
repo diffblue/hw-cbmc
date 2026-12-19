@@ -1,0 +1,1 @@
+tests/errors/proc_ff_task.sv:6:28: type error in module 'm', always: task 't' called from an always_ff procedure can block (9.2.2.4): it contains a timing control or a wait statement

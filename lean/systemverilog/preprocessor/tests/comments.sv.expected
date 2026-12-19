@@ -1,0 +1,26 @@
+`line 1 "comments.sv" 0
+
+
+
+
+module comments;
+                     wire a;
+                                            
+                    
+     wire b;
+                   wire c;
+        wire d;
+        wire e;
+                          wire f;
+  
+  wire g; 
+  initial $display("/* not a comment */ // nor this");
+  wire h;         
+          wire i;
+
+  wire j ;
+  wire l ;
+
+
+
+endmodule

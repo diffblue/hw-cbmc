@@ -1,0 +1,1 @@
+tests/errors/interconnect_data_type.sv:2:28: type error in module 'm': an interconnect net has no data type, only optional dimensions (6.7.1)

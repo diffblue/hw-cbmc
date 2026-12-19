@@ -1,0 +1,1 @@
+tests/errors/subr_block_name.sv:6:8: type error in module 'top': 't' is already declared in this scope

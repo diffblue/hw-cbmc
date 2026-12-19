@@ -1,0 +1,1 @@
+tests/errors/enum_range_zero.sv:2:12: syntax error: an enum name range [N] needs N > 0 (6.19.2) (found ']')

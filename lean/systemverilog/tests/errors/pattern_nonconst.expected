@@ -1,0 +1,1 @@
+tests/errors/pattern_nonconst.sv:6:18: type error in module 'm', initial: a constant expression pattern refers to 'k', which is not a constant (12.6)

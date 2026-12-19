@@ -1,0 +1,1 @@
+tests/errors/delay_control_two.sv:1:31: syntax error: expected ')' (found ',')

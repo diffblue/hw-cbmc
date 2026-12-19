@@ -1,0 +1,1 @@
+tests/errors/class_static_virtual.sv:2:32: type error in compilation unit, class 'C': method 'f' is static and virtual: a static method cannot be virtual (8.10)

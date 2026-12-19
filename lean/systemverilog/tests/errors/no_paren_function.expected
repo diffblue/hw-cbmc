@@ -1,0 +1,1 @@
+tests/errors/no_paren_function.sv:4:18: type error in module 'top', initial: function 'f' called without parentheses: only class methods and void functions may omit them (13.5.5)

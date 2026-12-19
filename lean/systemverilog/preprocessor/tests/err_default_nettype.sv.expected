@@ -1,0 +1,1 @@
+err_default_nettype.sv:2:1: preprocessor error: `default_nettype: expected wire, tri, tri0, tri1, wand, triand, wor, trior, trireg, uwire or none, not 'foo' (22.8)

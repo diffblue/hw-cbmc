@@ -1,0 +1,1 @@
+tests/errors/enum_sized_literal.sv:2:25: type error in module 'm': the value of enum name 'A' is a 4-bit literal, the base type 'logic [2:0]' has 3 bits (6.19)

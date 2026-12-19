@@ -1,0 +1,1 @@
+tests/errors/sva_match_item_empty.sv:5:21: type error in module 'm', declaration of 's': a sequence with match items must not admit an empty match (16.10, 16.11, 16.12.22)

@@ -1,0 +1,1 @@
+tests/errors/omitted_no_default.sv:2:20: type error in module 'm', initial: argument 1 of function 'f' is omitted but has no default value (13.5.3)

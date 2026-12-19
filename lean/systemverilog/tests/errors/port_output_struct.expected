@@ -1,0 +1,1 @@
+tests/errors/port_output_struct.sv:8:14: type error in module 'top', instance of 'child': output port 'o': a value of type 'struct s_t' cannot be assigned to type 'struct t_t' (6.22.3, 23.3.3)

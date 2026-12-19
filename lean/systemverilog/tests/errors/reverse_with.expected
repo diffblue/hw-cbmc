@@ -1,0 +1,1 @@
+tests/errors/reverse_with.sv:3:12: type error in module 'top', initial: 'reverse' does not take a 'with' clause (7.12.2)

@@ -1,0 +1,1 @@
+tests/errors/sva_local_clock.sv:5:15: type error in module 'm', declaration of 's': local variable 'k' in a clocking event (16.10)

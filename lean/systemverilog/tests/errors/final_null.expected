@@ -1,0 +1,1 @@
+tests/errors/final_null.sv:1:17: syntax error: expected a statement (a null statement is not allowed here) (found ';')

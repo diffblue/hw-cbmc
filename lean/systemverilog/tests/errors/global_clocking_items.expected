@@ -1,0 +1,1 @@
+tests/errors/global_clocking_items.sv:3:5: syntax error: a global clocking declaration has no clocking items (14.14) (found keyword 'input')

@@ -1,0 +1,1 @@
+tests/errors/for_step_var.sv:1:48: type error in module 'm', initial: 'k' is not a function

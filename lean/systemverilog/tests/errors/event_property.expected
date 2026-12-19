@@ -1,0 +1,1 @@
+tests/errors/event_property.sv:6:12: type error in module 'm', initial: 'p' is a property: an event control takes a sequence (9.4.2.4)

@@ -1,0 +1,1 @@
+tests/errors/drivers_port.sv:9:11: type error in module 'top': procedural assignment to variable 'x', which is also driven by the output port connection at tests/errors/drivers_port.sv:7:13 (6.5)

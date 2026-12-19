@@ -1,0 +1,1 @@
+tests/errors/wildcard_referenced_redeclared.sv:7:17: type error in module 'm': 'A' is already declared in this scope: a reference made the wildcard import of 'p::A' locally visible (26.3)

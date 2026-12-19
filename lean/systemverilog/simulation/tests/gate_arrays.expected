@@ -1,0 +1,6 @@
+0 in=1010 en=0 out=1010 q=xxxx y=xxxxxxxx
+2 in=1010 en=0 out=1010 q=xxxx y=01011111
+5 in=1010 en=1 out=zzzz q=1010 y=01011111
+10 in=0110 en=0 out=0110 q=1010 y=01011111
+12 in=0110 en=0 out=0110 q=1010 y=10011111
+15 in=0110 en=0 out=0110 q=0110 y=10011111

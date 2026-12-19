@@ -1,0 +1,1 @@
+tests/errors/const_ref_write.sv:3:5: type error in module 'm', function 'f': assignment to const variable 'x' (6.20.6)

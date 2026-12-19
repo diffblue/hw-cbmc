@@ -1,0 +1,1 @@
+tests/errors/proc_comb_join_none.sv:3:38: type error in module 'm', always: a fork-join statement in an always_comb procedure (9.2.2.2.2): always_comb procedures cannot contain fork-join statements

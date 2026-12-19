@@ -1,0 +1,1 @@
+tests/errors/constraint_dist_real_range.sv:3:26: type error in compilation unit, class 'C', constraint 'c': a range of real values in a distribution needs a ':/' weight (18.5.3)

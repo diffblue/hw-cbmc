@@ -1,0 +1,1 @@
+tests/errors/let_undeclared.sv:4:18: type error in module 'm', let 'f': undeclared identifier 'nosuch' in the body of let 'f' (11.12)

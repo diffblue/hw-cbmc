@@ -1,0 +1,1 @@
+tests/errors/final_wait.sv:4:15: type error in module 'm', final: a wait statement in a final procedure (9.2.3): final procedures cannot block

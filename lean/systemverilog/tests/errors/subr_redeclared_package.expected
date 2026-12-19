@@ -1,0 +1,1 @@
+tests/errors/subr_redeclared_package.sv:4:16: type error in package 'p': 'f' is already declared in this scope

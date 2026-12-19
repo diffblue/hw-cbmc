@@ -1,0 +1,1 @@
+tests/errors/specparam_in_parameter.sv:3:13: type error in module 'm': parameter 'p': 'delay' is not a constant (11.2.1)

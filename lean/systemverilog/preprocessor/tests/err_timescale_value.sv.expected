@@ -1,0 +1,1 @@
+err_timescale_value.sv:1:1: preprocessor error: `timescale: expected 1, 10 or 100 and a unit s, ms, us, ns, ps or fs (22.7)

@@ -1,0 +1,1 @@
+tests/errors/real_edge.sv:3:20: type error in module 'm', always: edge event control on an expression of type 'real' (9.4.2)

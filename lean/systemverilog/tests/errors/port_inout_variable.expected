@@ -1,0 +1,1 @@
+tests/errors/port_inout_variable.sv:6:14: type error in module 'top', instance of 'child': inout port 'w' connected to variable 'x': an inout port connects to nets only (23.3.3.2)

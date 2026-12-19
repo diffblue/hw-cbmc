@@ -1,0 +1,1 @@
+tests/errors/constraint_solve_state.sv:4:33: type error in compilation unit, class 'C', constraint 'c': 'y' in 'solve ... before' is not a random variable (18.5.9)

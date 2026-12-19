@@ -1,0 +1,26 @@
+`line 1 "stringify.sv" 0
+
+
+
+
+
+
+
+
+module stringify;
+  initial $display(""s `x" x");
+  initial $display("XX x");
+  initial $display(""""s `x" XX""");
+  initial $display(""s `x" x");
+  initial $display([""a, b" x"|B]);
+
+
+
+  initial $display(["a,b"|B]);
+
+  initial $display("/home/mydir/myXX");
+
+
+
+  initial $display("XX "q" XX");
+endmodule

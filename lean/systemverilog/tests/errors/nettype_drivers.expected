@@ -1,0 +1,1 @@
+tests/errors/nettype_drivers.sv:5:10: type error in module 'm': continuous assignment to net 'x' of a nettype without a resolution function, which is also driven by the continuous assignment at tests/errors/nettype_drivers.sv:4:10 (6.6.7)

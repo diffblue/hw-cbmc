@@ -1,0 +1,1 @@
+tests/errors/enum_xz_two_state.sv:2:30: type error in module 'm': enum name 'B' has a value with x or z bits, but the base type 'bit [1:0]' is 2-state (6.19)

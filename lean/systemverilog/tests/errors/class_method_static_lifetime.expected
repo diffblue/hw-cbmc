@@ -1,0 +1,1 @@
+tests/errors/class_method_static_lifetime.sv:2:23: type error in compilation unit, class 'C': method 'f' declared with static lifetime: class methods have automatic lifetime (8.6)

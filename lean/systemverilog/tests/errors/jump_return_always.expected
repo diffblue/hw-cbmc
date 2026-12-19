@@ -1,0 +1,1 @@
+tests/errors/jump_return_always.sv:2:22: type error in module 'm', always: a return statement outside of a subroutine (12.8)

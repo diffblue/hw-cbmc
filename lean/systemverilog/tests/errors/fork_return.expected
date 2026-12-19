@@ -1,0 +1,1 @@
+tests/errors/fork_return.sv:2:8: type error in module 'm', task 't': a return statement in a fork (9.3.2): it cannot return from the enclosing subroutine

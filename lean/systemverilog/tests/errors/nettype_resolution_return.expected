@@ -1,0 +1,1 @@
+tests/errors/nettype_resolution_return.sv:5:16: type error in module 'm': the resolution function 'f' returns 'int', not the data type 'real' of the nettype (6.6.7)

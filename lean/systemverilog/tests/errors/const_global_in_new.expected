@@ -1,0 +1,1 @@
+tests/errors/const_global_in_new.sv:3:19: type error in compilation unit, class 'C', function 'new': assignment to const variable 'c' (6.20.6)

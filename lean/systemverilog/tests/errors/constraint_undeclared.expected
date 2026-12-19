@@ -1,0 +1,1 @@
+tests/errors/constraint_undeclared.sv:3:29: type error in compilation unit, class 'C', constraint 'c': undeclared identifier 'y'

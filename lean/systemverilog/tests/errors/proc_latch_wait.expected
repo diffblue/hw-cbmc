@@ -1,0 +1,1 @@
+tests/errors/proc_latch_wait.sv:4:11: type error in module 'm', always: a wait statement in an always_latch procedure (9.2.2.2.2, 9.2.2.3): always_latch procedures cannot block

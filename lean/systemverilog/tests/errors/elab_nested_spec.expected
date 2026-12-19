@@ -1,0 +1,1 @@
+tests/errors/elab_nested_spec.sv:10:13: type error in module 'mid': 'scope unit:leaf#(N=3)' has no member 'g_two'

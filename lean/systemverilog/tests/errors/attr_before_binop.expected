@@ -1,0 +1,1 @@
+tests/errors/attr_before_binop.sv:1:37: type error in module 'm': 'b' is not a function

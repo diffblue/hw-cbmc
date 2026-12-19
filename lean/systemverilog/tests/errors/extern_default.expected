@@ -1,0 +1,1 @@
+tests/errors/extern_default.sv:4:15: syntax error: the default value of argument 'a' of 'C::f' differs from its prototype (8.24)

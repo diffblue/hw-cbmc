@@ -1,0 +1,72 @@
+d c : nmos pmos rnmos rpmos
+0 0 : HiZ St0 HiZ Pu0
+0 1 : St0 HiZ Pu0 HiZ
+0 x : StL StL PuL PuL
+0 z : StL StL PuL PuL
+1 0 : HiZ St1 HiZ Pu1
+1 1 : St1 HiZ Pu1 HiZ
+1 x : StH StH PuH PuH
+1 z : StH StH PuH PuH
+x 0 : HiZ StX HiZ PuX
+x 1 : StX HiZ PuX HiZ
+x x : StX StX PuX PuX
+x z : StX StX PuX PuX
+z 0 : HiZ HiZ HiZ HiZ
+z 1 : HiZ HiZ HiZ HiZ
+z x : HiZ HiZ HiZ HiZ
+z z : HiZ HiZ HiZ HiZ
+d n p : cmos rcmos
+0 0 0 : St0 Pu0
+0 0 1 : HiZ HiZ
+0 0 x : StL PuL
+0 0 z : StL PuL
+0 1 0 : St0 Pu0
+0 1 1 : St0 Pu0
+0 1 x : St0 Pu0
+0 1 z : St0 Pu0
+0 x 0 : St0 Pu0
+0 x 1 : StL PuL
+0 x x : StL PuL
+0 x z : StL PuL
+0 z 0 : St0 Pu0
+0 z 1 : StL PuL
+0 z x : StL PuL
+0 z z : StL PuL
+1 0 0 : St1 Pu1
+1 0 1 : HiZ HiZ
+1 0 x : StH PuH
+1 0 z : StH PuH
+1 1 0 : St1 Pu1
+1 1 1 : St1 Pu1
+1 1 x : St1 Pu1
+1 1 z : St1 Pu1
+1 x 0 : St1 Pu1
+1 x 1 : StH PuH
+1 x x : StH PuH
+1 x z : StH PuH
+1 z 0 : St1 Pu1
+1 z 1 : StH PuH
+1 z x : StH PuH
+1 z z : StH PuH
+x 0 0 : StX PuX
+x 0 1 : HiZ HiZ
+x 0 x : StX PuX
+x 0 z : StX PuX
+x 1 0 : StX PuX
+x 1 1 : StX PuX
+x 1 x : StX PuX
+x 1 z : StX PuX
+x x 0 : StX PuX
+x x 1 : StX PuX
+x x x : StX PuX
+x x z : StX PuX
+x z 0 : StX PuX
+x z 1 : StX PuX
+x z x : StX PuX
+x z z : StX PuX
+nmos: St1 St1 Pu1 We1  rnmos: Pu1 Pu1 We1 Me1
+tran: La1 Me1 Sm1  rtran: Me1 Sm1 Sm1
+en=1: St0 St0 HiZ Pu0
+en=1: StX StX HiZ PuX
+en=0: St0 St1 St1 HiZ
+en=x: St0 StL StL PuL

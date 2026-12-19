@@ -1,0 +1,1 @@
+tests/errors/randomize_override.sv:3:16: type error in compilation unit, class 'C': the built-in method 'randomize' cannot be overridden (18.6.1, 18.8, 18.9)

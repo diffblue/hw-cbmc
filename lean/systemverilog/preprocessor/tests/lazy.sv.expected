@@ -1,0 +1,25 @@
+`line 1 "lazy.sv" 0
+
+
+
+
+
+
+module lazy;
+  wire x;
+  wire y;
+  wire k;
+
+
+
+
+
+  wire foo_x;
+
+
+  wire t = b + 1 + 42 + a;
+
+
+
+  wire 23 23;
+endmodule

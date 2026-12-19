@@ -1,0 +1,1 @@
+tests/errors/pure_constraint_nonvirtual.sv:1:1: type error in compilation unit, class 'A': pure constraint 'c' in a non-virtual class (18.5.2)

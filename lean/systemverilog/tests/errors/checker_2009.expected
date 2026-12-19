@@ -1,0 +1,1 @@
+tests/errors/checker_2009.sv:3:8: syntax error: expected identifier (found keyword 'checker')

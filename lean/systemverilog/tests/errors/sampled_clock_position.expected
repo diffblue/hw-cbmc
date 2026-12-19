@@ -1,0 +1,1 @@
+tests/errors/sampled_clock_position.sv:3:39: syntax error: expected ')': a clocking event is the last argument (16.9.3) (found ',')

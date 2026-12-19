@@ -1,0 +1,1 @@
+tests/errors/local_outside.sv:9:10: type error in module 'm', initial: 'x' is a local member of class 'A': it is not visible here (8.18)

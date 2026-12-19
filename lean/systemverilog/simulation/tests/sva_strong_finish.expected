@@ -1,0 +1,3 @@
+p1 failed at 92
+simulation/tests/sva_strong_finish.sv:11:7: assertion p4 failed at time 92
+final at 92

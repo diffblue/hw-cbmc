@@ -1,0 +1,1 @@
+tests/errors/unit_generate.sv:4:1: syntax error: a generate construct is not allowed in the compilation unit, only in a design element (A.1.2, A.1.11)

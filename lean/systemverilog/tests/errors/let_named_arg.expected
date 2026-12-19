@@ -1,0 +1,1 @@
+tests/errors/let_named_arg.sv:5:25: type error in module 'm', initial: let 'eq' has no formal argument 'z' (11.12)

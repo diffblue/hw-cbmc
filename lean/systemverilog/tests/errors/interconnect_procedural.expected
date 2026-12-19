@@ -1,0 +1,1 @@
+tests/errors/interconnect_procedural.sv:3:20: type error in module 'm', initial: interconnect net 'w1' used in an expression: it can only be connected to ports (6.6.8)

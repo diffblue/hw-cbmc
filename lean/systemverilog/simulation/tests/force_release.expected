@@ -1,0 +1,12 @@
+         0 d=0,e=0
+        10 d=1,e=1
+        20 d=0,e=0
+32 q=0
+34 q=0 (cleared)
+37 q=0 (clock ignored)
+39 q=1 (preset)
+41 q=1 (deassigned, keeps its value)
+44 q=0
+45 w=0110 v=1111
+46 w=1111 v=1111
+47 w=1001 v=1111 (v keeps the forced value)

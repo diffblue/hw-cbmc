@@ -1,0 +1,1 @@
+tests/errors/const_function_static_prop.sv:6:14: type error in module 'top', constant function 'f': 'count' is not a parameter, a function or a local variable of the constant function (13.4.3)

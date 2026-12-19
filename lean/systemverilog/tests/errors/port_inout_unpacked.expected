@@ -1,0 +1,1 @@
+tests/errors/port_inout_unpacked.sv:6:14: type error in module 'top', instance of 'child': inout port 'w': a value of type 'logic [7:0] unpacked[0:1]' cannot be assigned to type 'logic [7:0] unpacked[0:2]' (6.22.3, 23.3.3)

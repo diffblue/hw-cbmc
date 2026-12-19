@@ -1,0 +1,1 @@
+tests/errors/clockvar_undeclared.sv:3:11: type error in module 'top': clockvar 'a' of a clocking block: 'a' is not declared (14.3)
