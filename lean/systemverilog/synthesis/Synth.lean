@@ -409,8 +409,8 @@ def extractPad (n : Nat) (off : Int) (w : Nat) : SM Nat := do
   let parts ← buildSegs ((padRuns off w wn (w + 1) 0).map fun (src, len) => (src.map (n, ·), len))
   concatN parts.reverse
 
-/-- The slices of `k` bits of a vector of width `total`, from bit
-`total - pos` down (the last slice may be shorter), as `(lo, len)`: bits
+/-- The slices of `k` bits of a vector of width `total`, from bit `pos`
+up (the last, most significant slice may be shorter), as `(lo, len)`: bits
 `[lo, lo + len)`.  Each slice has at least one bit for `k > 0`, so
 `fuel = total + 1` suffices; the slices have `total` bits in all and stay
 inside the vector (`sliceRuns_sum`, `sliceRuns_inside`). -/
@@ -419,12 +419,14 @@ def sliceRuns (total k : Nat) : Nat → Nat → List (Nat × Nat)
   | fuel + 1, pos =>
     if pos < total then
       let len := min k (total - pos)
-      (total - pos - len, len) :: sliceRuns total k fuel (pos + len)
+      (pos, len) :: sliceRuns total k fuel (pos + len)
     else []
 
 /-- The value of a streaming concatenation (11.4.14) of the vector `bits`
 with slices of `k` bits, at the width `tw` of its type: right-to-left
-streaming (`left`) reverses the order of the slices (11.4.14.2); a value
+streaming (`left`) takes the slices from the right, so that the rightmost
+slice comes first and the last one may be shorter (11.4.14.2:
+`{<< 4 {6'b11_0101}}` is `6'b0101_11`); a value
 narrower than `tw` is extended with zeros at the right, a wider one keeps
 its leftmost bits (as `svsim`).  The width checks of `mk` pass
 (`streamValue_builds`). -/
@@ -435,7 +437,7 @@ where
   reorder (total : Nat) : SM Nat :=
     if left && k > 0 then do
       let parts ← buildSegs ((sliceRuns total k (total + 1) 0).map fun (lo, len) => (some (bits, lo), len))
-      concatN parts.reverse
+      concatN parts
     else pure bits
   fitWidth (bits total : Nat) : SM Nat :=
     if total < tw then do concatN [bits, ← zero (tw - total)]

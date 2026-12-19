@@ -324,14 +324,14 @@ theorem streamValue_builds (bits : Nat) (left : Bool) (k tw : Nat) (s : SynSt) (
         obtain ⟨rfl, rfl⟩ := h
         exact sliceRuns_inside total k _ _ _ _ hr
       obtain ⟨is, s1, e1, x1, w1⟩ := buildSegs_ok segs s hok
-      have hsum : (is.reverse.map s1.net.width).sum = total := by
-        rw [List.map_reverse, List.sum_reverse, w1]
+      have hsum : (is.map s1.net.width).sum = total := by
+        rw [w1]
         simp only [segs, List.map_map]
         have := sliceRuns_sum total k hc.2 (total + 1) 0 (by omega)
         simpa [Function.comp_def] using this
-      obtain ⟨i, s2, e2, x2, w2⟩ := concatN_builds is.reverse s1
+      obtain ⟨i, s2, e2, x2, w2⟩ := concatN_builds is s1
       refine ⟨i, s2, ?_, x1.trans x2, by rw [w2, hsum]; simp [total]; omega⟩
-      show (do let parts ← buildSegs segs; concatN parts.reverse) s = _
+      show (do let parts ← buildSegs segs; concatN parts) s = _
       sm_simp; rw [e1]; exact e2
     · exact ⟨bits, s, rfl, Net.Ext.refl _, rfl⟩
   obtain ⟨b, s1, e1, x1, w1⟩ := hsl
