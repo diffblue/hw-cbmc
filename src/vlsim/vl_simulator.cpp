@@ -190,7 +190,7 @@ void vl_simulatort::execute_time_slot()
         std::deque<nba_updatet> updates = std::move(nba_region);
         nba_region.clear();
         for(const auto &update : updates)
-          sim_state.state[update.identifier] = update.value;
+          sim_state.assign(update.lvalue, update.value);
         continue;
       }
       else
@@ -563,9 +563,8 @@ void vl_simulatort::start(
     // variable in the NBA region of the current time slot (10.4.2).
     const auto &assign = to_verilog_non_blocking_assign(statement);
     mp_integer value = sim_state.eval_expr(assign.rhs());
-    const auto &lhs = assign.lhs();
-    if(lhs.id() == ID_symbol || lhs.id() == ID_verilog_identifier)
-      nba_region.push_back({sim_state.lookup_key(lhs), std::move(value)});
+    if(auto lvalue = sim_state.lvalue(assign.lhs()))
+      nba_region.push_back({*lvalue, std::move(value)});
   }
   else if(
     id == ID_procedural_continuous_assign ||

@@ -117,11 +117,12 @@ private:
   std::map<mp_integer, std::deque<std::size_t>> future_time_slots;
 
   /// An update of a variable scheduled by a nonblocking assignment
-  /// (1800-2017 10.4.2).  The right-hand side and the variable are
-  /// determined when the assignment is executed.
+  /// (1800-2017 10.4.2).  The right-hand side and the target, including
+  /// the indices of selects, are determined when the assignment is
+  /// executed.
   struct nba_updatet
   {
-    irep_idt identifier;
+    vl_simulator_statet::lvaluet lvalue;
     mp_integer value;
   };
   std::deque<nba_updatet> nba_region;

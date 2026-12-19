@@ -9,6 +9,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "vl_simulator_state.h"
 
 #include <util/arith_tools.h>
+#include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
 #include <util/mp_arith.h>
 #include <util/std_expr.h>
@@ -106,10 +107,158 @@ irep_idt vl_simulator_statet::lookup_key(const exprt &expr) const
   return irep_idt{"Verilog::$root." + id2string(vid.scope()) + base};
 }
 
-void vl_simulator_statet::assign(const exprt &lhs, const mp_integer &value)
+/// Computes the bits selected by a bit-select or a part-select of a
+/// vector, as the internal bit position \p bottom of the least significant
+/// bit and the number of bits \p width.  The internal bit position follows
+/// the declared offset and direction of the range (1800-2017 7.4.1 and
+/// 11.5.1), as in verilog_lowering.  Returns false when \p select is not
+/// a select of a vector.
+bool vl_simulator_statet::select_bits(
+  const exprt &select,
+  mp_integer &bottom,
+  mp_integer &width)
+{
+  const irep_idt &id = select.id();
+  if(
+    id != ID_verilog_bit_select && id != ID_verilog_non_indexed_part_select &&
+    id != ID_verilog_indexed_part_select_plus &&
+    id != ID_verilog_indexed_part_select_minus)
+  {
+    return false;
+  }
+
+  const typet &src_type = to_multi_ary_expr(select).op0().type();
+  if(src_type.id() != ID_bool && !can_cast_type<bitvector_typet>(src_type))
+    return false;
+
+  const mp_integer src_width = type_width(src_type);
+  const std::string &offset_string = src_type.get_string(ID_C_offset);
+  const mp_integer offset =
+    offset_string.empty() ? mp_integer{0} : string2integer(offset_string);
+  const bool increasing = src_type.get_bool(ID_C_increasing);
+
+  // the internal bit position of declared index i
+  auto internal = [&](const mp_integer &i)
+  { return increasing ? (src_width - 1) - (i - offset) : i - offset; };
+
+  if(id == ID_verilog_bit_select)
+  {
+    bottom = internal(eval_expr(to_verilog_bit_select_expr(select).index()));
+    width = 1;
+  }
+  else if(id == ID_verilog_non_indexed_part_select)
+  {
+    // the declared indices, normalised such that msb >= lsb
+    const auto &part_select = to_verilog_non_indexed_part_select_expr(select);
+    const mp_integer msb = eval_expr(part_select.msb());
+    const mp_integer lsb = eval_expr(part_select.lsb());
+    bottom = increasing ? internal(msb) : internal(lsb);
+    width = msb - lsb + 1;
+  }
+  else
+  {
+    // index +: width covers index..index+width-1,
+    // index -: width covers index-width+1..index
+    const auto &part_select =
+      to_verilog_indexed_part_select_plus_or_minus_expr(select);
+    const mp_integer index = eval_expr(part_select.index());
+    width = eval_expr(part_select.width());
+    const mp_integer lsb =
+      id == ID_verilog_indexed_part_select_plus ? index : index - width + 1;
+    const mp_integer msb = lsb + width - 1;
+    bottom = increasing ? internal(msb) : internal(lsb);
+  }
+
+  return width >= 1;
+}
+
+/// The bits \p bottom to \p bottom + \p width - 1 of the two's complement
+/// representation of \p value, which has \p value_width bits.  Bits outside
+/// of the value are zero.
+static mp_integer extract_bits(
+  const mp_integer &value,
+  std::size_t value_width,
+  const mp_integer &bottom,
+  const mp_integer &width)
+{
+  mp_integer bits = value % power(2, value_width);
+  if(bits < 0)
+    bits += power(2, value_width);
+
+  if(bottom >= 0)
+    bits /= power(2, bottom);
+  else
+    bits *= power(2, -bottom);
+
+  return bits % power(2, width);
+}
+
+std::optional<vl_simulator_statet::lvaluet>
+vl_simulator_statet::lvalue(const exprt &lhs)
 {
   if(lhs.id() == ID_symbol || lhs.id() == ID_verilog_identifier)
-    state[lookup_key(lhs)] = value;
+  {
+    lvaluet result;
+    result.identifier = lookup_key(lhs);
+    return result;
+  }
+
+  lvaluet result;
+  if(!select_bits(lhs, result.bottom, result.width))
+    return {};
+
+  // the source must be a variable
+  const exprt &src = to_multi_ary_expr(lhs).op0();
+  if(src.id() != ID_symbol && src.id() != ID_verilog_identifier)
+    return {};
+
+  result.identifier = lookup_key(src);
+  result.is_select = true;
+  result.type = &src.type();
+  return result;
+}
+
+void vl_simulator_statet::assign(const lvaluet &lvalue, const mp_integer &value)
+{
+  if(!lvalue.is_select)
+  {
+    state[lvalue.identifier] = value;
+    return;
+  }
+
+  const std::size_t variable_width = type_width(*lvalue.type);
+
+  // the selected bits that are within the variable
+  const mp_integer lo = std::max(lvalue.bottom, mp_integer{0});
+  const mp_integer hi =
+    std::min(lvalue.bottom + lvalue.width, mp_integer{variable_width});
+  if(lo >= hi)
+    return;
+
+  mp_integer old_value = 0;
+  auto it = state.find(lvalue.identifier);
+  if(it != state.end())
+    old_value = it->second;
+
+  mp_integer bits = old_value % power(2, variable_width);
+  if(bits < 0)
+    bits += power(2, variable_width);
+
+  const mp_integer old_field = extract_bits(bits, variable_width, lo, hi - lo);
+  const mp_integer new_field = extract_bits(
+    value,
+    numeric_cast_v<std::size_t>(lvalue.width),
+    lo - lvalue.bottom,
+    hi - lo);
+
+  bits += (new_field - old_field) * power(2, lo);
+  state[lvalue.identifier] = normalize(bits, *lvalue.type);
+}
+
+void vl_simulator_statet::assign(const exprt &lhs, const mp_integer &value)
+{
+  if(auto target = lvalue(lhs))
+    assign(*target, value);
 }
 
 mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
@@ -304,15 +453,24 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     return eval_expr(expr.operands()[0]);
   else if(id == ID_extractbits)
   {
-    mp_integer val = eval_expr(expr.operands()[0]);
-    mp_integer upper = eval_expr(expr.operands()[1]);
-    mp_integer lower = eval_expr(expr.operands()[2]);
-    mp_integer slice_width = upper - lower + 1;
-    std::size_t sw = numeric_cast_v<std::size_t>(slice_width);
-    mp_integer mask = power(2, mp_integer{sw}) - 1;
-    mp_integer shifted =
-      logic_right_shift(val, lower, type_width(expr.operands()[0].type()));
-    return bitwise_and(shifted, mask);
+    // the type checker uses these to narrow values
+    const auto &extractbits = to_extractbits_expr(expr);
+    return normalize(
+      extract_bits(
+        eval_expr(extractbits.src()),
+        type_width(extractbits.src().type()),
+        eval_expr(extractbits.index()),
+        type_width(expr.type())),
+      expr.type());
+  }
+  else if(id == ID_extractbit)
+  {
+    const auto &extractbit = to_extractbit_expr(expr);
+    return extract_bits(
+      eval_expr(extractbit.src()),
+      type_width(extractbit.src().type()),
+      eval_expr(extractbit.index()),
+      1);
   }
   else if(id == ID_index)
   {
@@ -321,6 +479,19 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     mp_integer shifted =
       logic_right_shift(val, idx, type_width(expr.operands()[0].type()));
     return bitwise_and(shifted, mp_integer{1});
+  }
+  else if(
+    id == ID_verilog_bit_select || id == ID_verilog_non_indexed_part_select ||
+    id == ID_verilog_indexed_part_select_plus ||
+    id == ID_verilog_indexed_part_select_minus)
+  {
+    mp_integer bottom, width;
+    if(!select_bits(expr, bottom, width))
+      return 0;
+    const exprt &src = to_multi_ary_expr(expr).op0();
+    return normalize(
+      extract_bits(eval_expr(src), type_width(src.type()), bottom, width),
+      expr.type());
   }
   else if(id == ID_concatenation)
   {
