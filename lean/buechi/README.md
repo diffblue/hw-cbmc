@@ -41,10 +41,17 @@ LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
    audited revision, not against a formal semantics of C++ or `exprt`.  HOA
    parsing and the renaming of the state symbol are not modelled.
 3. **Successive products are complete and initialized.** Spot is invoked with
-   `--complete`, and the HOA `Start:` header supplies an initial state.
-   `valid_lift_complete_product_iff` proves that under those two conditions,
-   adding one property's automaton cannot remove model paths needed when the
-   next property is instrumented.
+   `--complete`, and the HOA `Start:` header supplies an initial state.  The
+   assumption is `Hoa.Complete` for the printed automaton (start states and
+   edge destinations are states, and every state has an enabled edge for
+   every model state) and a non-empty `Start:` list.
+   `valid_lift_hoa_product_iff` proves that then adding one property's
+   automaton cannot remove model paths needed when the next property is
+   instrumented.  `Complete` asks for successors only of the states a
+   witness names (`CompleteOn`), not of every number: the HOA automaton has
+   no transitions from numbers that are not states, so completeness over all
+   of `Nat` could never hold for it
+   (`Sanity.loopHoa_not_complete_on_all_numbers`).
 4. **Paths are infinite.** `Path S` is `Nat → S`.  The theorem therefore
    concerns the infinite-path semantics targeted by Büchi acceptance.  It does
    not assign accepting semantics to finite dead ends.  If a system has no
@@ -98,6 +105,7 @@ faithfulness of the models can each be checked without reading the proofs.
 |---|---|
 | `isPath_product_iff` | product paths are exactly model paths paired with automaton runs |
 | `valid_lift_complete_product_iff` | a complete initialized automaton product preserves properties over the original path, justifying successive property instrumentation |
+| `Hoa.toAutomaton_complete`, `Hoa.valid_lift_hoa_product_iff` | under `Hoa.Complete` and a start state, the cleaned-up HOA automaton is complete and initialized, so the previous row applies to it |
 | `hasAcceptingProductPath_iff` | an accepting product path exists exactly when the automaton accepts a model path |
 | `product_emptiness_correct` | under `Spot.RecognizesNegation`, source validity is equivalent to product emptiness |
 | `canEnterError_yields_acceptingProductPath` | an enabled transition into an error state can be chosen and extended to an accepting run |
@@ -108,6 +116,7 @@ faithfulness of the models can each be checked without reading the proofs.
 | `Hoa.cleanup_accepts_iff` | `buechi_acceptance_cleanup` does not change the language of the automaton |
 | `Hoa.instrumentation_correct_hoa` | under the Spot contract for the printed automaton and distinct state numbers, the property is valid iff the condition `instrument_buechi` emits holds on every path of the product with the cleaned-up automaton |
 | `path_FG_does_not_imply_branching_AFAG` | anti-vacuity: the proved path condition does not justify replacing it with branching-time `AF AG` |
+| `Sanity.loopHoa_toAutomaton_complete`, `Sanity.loopHoa_not_complete_on_all_numbers` | anti-vacuity: a concrete HOA automaton satisfies the completeness assumption, and would not satisfy completeness over every number |
 
 The error signal is intentionally modelled as “an error transition is
 enabled,” not “this run chose the error successor.”  The C++ expression uses

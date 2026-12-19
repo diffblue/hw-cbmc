@@ -4,10 +4,11 @@ Module: Proofs — anti-vacuity checks for the Büchi encoding
 This module is kept separate from the general definitions, specification, and
 implementation proof.  Nothing in the correctness theorem depends on it.
 
-The central check records the exact boundary found by the code audit:
-`instrument_buechi.cpp` emits `AF AG !live`.  Path-based BMC treats those
-operators as `F G !live`, which is the condition proved correct in
-`Proof.Encoding`; a branching-time CTL engine does not.  The paths below
+The central check records the boundary found by the code audit:
+`instrument_buechi.cpp` used to emit `AF AG !live` (it emits `F G !live`
+since #2547).  Path-based BMC treats those operators as `F G !live`, which
+is the condition proved correct in `Proof.Encoding`; a branching-time CTL
+engine does not.  The paths below
 all contain at most one accepting visit.  Every individual path therefore
 satisfies `F G !live`, but along the all-false path every prefix still has an
 alternative continuation with one later accepting visit, so CTL-style
@@ -15,6 +16,7 @@ alternative continuation with one later accepting visit, so CTL-style
 -/
 
 import Buechi.Proof.Encoding
+import Buechi.Proof.Hoa
 
 namespace Buechi
 namespace Sanity
@@ -130,10 +132,49 @@ theorem branchingAFAGNotLive_fails : ¬ BranchingAFAGNotLive := by
   simp [liveAfter] at hAfter
 
 /-- **Anti-vacuity boundary.** The path condition proved correct for the Büchi
-product does not imply the CTL formula emitted to branching-time engines. -/
+product does not imply the CTL formula that `instrument_buechi` emitted
+before #2547. -/
 theorem path_FG_does_not_imply_branching_AFAG :
     PathFGNotLive ∧ ¬ BranchingAFAGNotLive :=
   ⟨pathFGNotLive_holds, branchingAFAGNotLive_fails⟩
+
+/-! ## Completeness of the HOA automaton -/
+
+/-- A one-state HOA automaton: an accepting state with a `t` self-loop, as
+`ltl2tgba --sba --complete` prints for a formula equivalent to `true`. -/
+def loopHoa : Hoa.Automaton where
+  start := [0]
+  body := [{ number := 0, accepting := true, edges := [{ label := .t, dest := 0 }] }]
+
+/-- No proposition is read. -/
+def noAtoms (_ : Nat) (_ : Unit) : Prop := True
+
+/-- `Hoa.Complete` is inhabited. -/
+theorem loopHoa_complete : Hoa.Complete loopHoa noAtoms := by
+  refine ⟨?_, ?_⟩
+  · intro q hq
+    exact ⟨_, List.mem_singleton.2 rfl, (List.mem_singleton.1 hq).symm⟩
+  · intro st hm
+    rw [List.mem_singleton.1 hm]
+    exact ⟨fun e he => ⟨_, List.mem_singleton.2 rfl,
+        by rw [List.mem_singleton.1 he]⟩,
+      fun _ => ⟨_, List.mem_singleton.2 rfl, True.intro⟩⟩
+
+/-- Completeness over every number cannot hold for a HOA automaton: the
+number 1 is not a state of `loopHoa` and has no successor.  This is why
+`Buechi.Complete` only asks for successors of the states that a
+completeness witness names. -/
+theorem loopHoa_not_complete_on_all_numbers :
+    ¬ ∀ q letter, ∃ next, (Hoa.toAutomaton loopHoa noAtoms).step q letter next := by
+  intro hall
+  obtain ⟨_, st, hm, hn, _⟩ := hall 1 ()
+  rw [List.mem_singleton.1 hm] at hn
+  exact absurd hn (by decide)
+
+/-- With the restricted definition, `loopHoa` is complete. -/
+theorem loopHoa_toAutomaton_complete :
+    Complete (Hoa.toAutomaton loopHoa noAtoms) :=
+  Hoa.toAutomaton_complete loopHoa noAtoms loopHoa_complete
 
 end Sanity
 end Buechi

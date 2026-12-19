@@ -8,13 +8,24 @@ import Buechi.Spec.Definitions
 
 namespace Buechi
 
-/-- Choose one run of a complete automaton over a word. -/
+/-- Choose one run of a complete automaton over a word, together with the
+fact that it stays in the states of the completeness witness. -/
+noncomputable def completeRunIn (automaton : Automaton Letter State)
+    (hInitial : HasInitial automaton) (hComplete : Complete automaton)
+    (word : Path Letter) : Nat → {state // Classical.choose hComplete state}
+  | 0 =>
+    ⟨Classical.choose hInitial,
+      (Classical.choose_spec hComplete).1 _ (Classical.choose_spec hInitial)⟩
+  | n + 1 =>
+    let current := completeRunIn automaton hInitial hComplete word n
+    let hNext := (Classical.choose_spec hComplete).2 current.1 current.2 (word n)
+    ⟨Classical.choose hNext, (Classical.choose_spec hNext).1⟩
+
+/-- One run of a complete automaton over a word. -/
 noncomputable def completeRun (automaton : Automaton Letter State)
     (hInitial : HasInitial automaton) (hComplete : Complete automaton)
-    (word : Path Letter) : Path State
-  | 0 => Classical.choose hInitial
-  | n + 1 => Classical.choose
-      (hComplete (completeRun automaton hInitial hComplete word n) (word n))
+    (word : Path Letter) : Path State :=
+  fun n => (completeRunIn automaton hInitial hComplete word n).1
 
 /-- The chosen run starts in an initial state. -/
 theorem completeRun_initial (automaton : Automaton Letter State)
@@ -31,8 +42,9 @@ theorem completeRun_step (automaton : Automaton Letter State)
       (completeRun automaton hInitial hComplete word n)
       (word n)
       (completeRun automaton hInitial hComplete word (n + 1)) := by
-  exact Classical.choose_spec
-    (hComplete (completeRun automaton hInitial hComplete word n) (word n))
+  let current := completeRunIn automaton hInitial hComplete word n
+  exact (Classical.choose_spec
+    ((Classical.choose_spec hComplete).2 current.1 current.2 (word n))).2
 
 /-- Completeness and an initial state let every infinite word lift to a run. -/
 theorem complete_has_run (automaton : Automaton Letter State)

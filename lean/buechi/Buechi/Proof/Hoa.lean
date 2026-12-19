@@ -191,6 +191,51 @@ theorem wellFormed_cleanup (hwf : WellFormed h) : WellFormed (cleanup h) := by
 
 /-! ### The whole instrumentation -/
 
+/-! ### Completeness -/
+
+/-- The HOA automaton is complete in the sense of `Buechi.Complete` when
+`Hoa.Complete` holds: its states are the numbers of the body. -/
+theorem toAutomaton_complete (hc : Complete h atom) :
+    Buechi.Complete (toAutomaton h atom) := by
+  refine ⟨IsState h, fun q hq => hc.1 q hq, ?_⟩
+  rintro q ⟨st, hm, rfl⟩ s
+  obtain ⟨hdest, hen⟩ := hc.2 st hm
+  obtain ⟨e, he, hlab⟩ := hen s
+  exact ⟨e.dest, hdest e he, st, hm, rfl, e, he, hlab, rfl⟩
+
+/-- A `Start:` header gives the HOA automaton an initial state. -/
+theorem toAutomaton_hasInitial (hs : h.start ≠ []) :
+    HasInitial (toAutomaton h atom) := by
+  cases hh : h.start with
+  | nil => exact absurd hh hs
+  | cons q _ => exact ⟨q, by simp [toAutomaton, hh]⟩
+
+/-- `buechi_acceptance_cleanup` changes only acceptance, so it keeps
+`Hoa.Complete`. -/
+theorem complete_cleanup (hc : Complete h atom) : Complete (cleanup h) atom := by
+  have hstate : ∀ n, IsState h n → IsState (cleanup h) n := by
+    rintro n ⟨st, hm, hn⟩
+    exact ⟨_, List.mem_map.2 ⟨st, hm, rfl⟩, hn⟩
+  refine ⟨fun q hq => hstate q (hc.1 q hq), ?_⟩
+  intro st' hm'
+  obtain ⟨st, hm, rfl⟩ := List.mem_map.1 hm'
+  obtain ⟨hdest, hen⟩ := hc.2 st hm
+  exact ⟨fun e he => hstate _ (hdest e he), hen⟩
+
+/-- **Successive instrumentation (assumption 3)**: for the cleaned-up HOA
+automaton of a property, with a start state and `Hoa.Complete`, the product
+keeps the validity of every property of the original model path, so the
+next property can be instrumented on the product. -/
+theorem valid_lift_hoa_product_iff (system : TransitionSystem S)
+    (hs : h.start ≠ []) (hc : Complete h atom) (property : Path S → Prop) :
+    Valid (product system (toAutomaton (cleanup h) atom))
+        (fun path => property (systemPath path)) ↔
+      Valid system property :=
+  valid_lift_complete_product_iff system _
+    (toAutomaton_hasInitial (cleanup h) atom hs)
+    (toAutomaton_complete (cleanup h) atom (complete_cleanup h atom hc))
+    property
+
 /-- **`ltl_to_buechi` and `instrument_buechi` are correct**, given the Spot
 contract for the automaton that `ltl2tgba` prints and distinct HOA state
 numbers: the property is valid iff the emitted path condition holds on every
