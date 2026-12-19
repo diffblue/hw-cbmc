@@ -884,6 +884,12 @@ set_option maxHeartbeats 2000000
 
 namespace Fuel
 
+/-- A type key `T: x` of an assignment pattern (10.9.1, 10.9.2): the
+annotation of the type and `x` (see `typePattern`). -/
+def typeKey? : Expr Ann → Option (Ann × Expr Ann)
+  | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x => some (kt, x)
+  | _ => none
+
 mutual
 
 /-- Resolve a hierarchical name. -/
@@ -1409,11 +1415,11 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
       | _ => pure ()
     -- type keys (10.9.1): after `default`, before index keys
     for it in items do
-      if let .keyIndex _ (.typeArg kt _) x := it then
+      if let some (kt, x) := typeKey? it then
         if decide (kt.self = et) then es := Array.replicate r.width (← itemVal x et)
     for it in items do
       match it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← (eval fuel) k) k.ann.final.signed | pure ()
         let p := arrPos (.range r) ki
@@ -1449,7 +1455,7 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
           j := j + 1
     -- type keys (10.9.2): the members of that type, before member keys
     for it in items do
-      if let .keyIndex _ (.typeArg kt _) x := it then
+      if let some (kt, x) := typeKey? it then
         let mut j := 0
         for (_, mt) in l do
           if decide (mt = kt.self) then vals := vals.set! j (← itemVal x mt)
@@ -1457,7 +1463,7 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
     let mut i := 0
     for it in items do
       match it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
       | .keyMember _ n x =>
         match l.findIdx? (·.1 == n) with
         | some j => vals := vals.set! j (← itemVal x (l[j]!).2)
@@ -1479,12 +1485,12 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
       if let .keyDefault _ x := it then
         es := Array.replicate n ((← itemVal x et).toBV ew)
     for it in items do
-      if let .keyIndex _ (.typeArg kt _) x := it then
+      if let some (kt, x) := typeKey? it then
         if decide (kt.self = et) then es := Array.replicate n ((← itemVal x et).toBV ew)
     let mut i := 0
     for it in items do
       match it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← (eval fuel) k) k.ann.final.signed | pure ()
         let p := if r.msb ≥ r.lsb then r.msb - ki else ki - r.msb

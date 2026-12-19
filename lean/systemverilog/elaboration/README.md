@@ -815,9 +815,12 @@ to its result variable (13.4.1).
 - Non-ANSI port expressions (`.x(e)`, `{a, b}`, `a[i:j]`, 23.2.2.1) must be
   integral, and all their port identifiers must have the same direction;
   empty ports and `.x()` connect nothing.
-- Type keys in assignment patterns (`'{int: 0}`, 10.9) apply to the members
-  or elements of exactly that type, not to the members of nested
-  structures.
+- Type keys in assignment patterns (`'{int: 0}`, `'{n_t: 0}` for a type
+  name `n_t`, 10.9) apply to the members or elements of exactly that type,
+  not to the members of nested structures.  A key that is a member of the
+  structure or union is a member key, even if a type has the same name;
+  another identifier is a type key if it names a type, and otherwise an
+  index key of an array pattern.
 - An omitted argument `f(a, , c)` (13.5.3) is accepted for every formal
   after the leading formals without default.
 

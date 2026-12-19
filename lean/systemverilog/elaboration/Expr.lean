@@ -1952,6 +1952,10 @@ def inferArg (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
   | fuel + 1 => do
   match e with
   | .typeArg _ st => return .typeArg st.ty st
+  -- a data type (20.6.2, 20.7) or a type reference (6.23): `$type()`
+  -- annotated with the type, the elaborated form of a type operand
+  | .sysCall _ "$type" [_] | .sysCall _ "$typeof" [_] =>
+    return .sysCall (← typeRef fuel e) "$type" []
   | .ident _ s n =>
     match ← typeName? fuel e with
     | some t => return .ident t s n
@@ -2906,30 +2910,43 @@ def typePattern (fuel : Nat) (t : Ty) (items : List (Expr Pos)) : TC (Expr Ty) :
     let k ← withPos n.ann (evalConst fuel n)
     if k ≤ 0 then withPos n.ann (error s!"replication count {k} in a structure pattern (10.9.2)")
     return ← typePattern fuel t (List.replicate k.toNat xs).flatten
+  -- a type key sets the members or elements of that type (10.9.1,
+  -- 10.9.2); the key is annotated with the type
+  let typeKey (kt : Ty) (k : Expr Ty) (x : Expr Pos) : TC (Expr Ty) := do
+    unless t.patternElemTy?.isSome || t matches .struct .. do
+      error s!"type key in a pattern of type {describe t}"
+    let xt ← inferWith fuel kt x
+    pure (Expr.keyIndex kt k xt)
   let mut out := []
   let mut i := 0
   for it in items do
     let it' ← withPos it.ann <| match it with
-      | .keyMember _ n x =>
-        match t.memberTy? n with
-        | some mt => do
+      | .keyMember p n x => do
+        if let some mt := t.memberTy? n then
           let xt ← inferWith fuel mt x
-          pure (Expr.keyMember mt n xt)
+          return Expr.keyMember mt n xt
+        -- a key that is not a member: a type name is a type key (a
+        -- `simple_type` may be a `ps_type_identifier`, A.2.2.1, A.6.7.1,
+        -- 10.9.1, 10.9.2); otherwise it is an index key in an array pattern
+        if let some kt ← typeName? fuel (.ident p none n) then
+          return ← typeKey kt (.sysCall kt "$type" []) x
+        match t.patternElemTy? with
+        | some et => do
+          let kt ← infer fuel (.ident p none n)
+          let xt ← inferWith fuel et x
+          pure (Expr.keyIndex et kt xt)
         | none => error s!"type {describe t} has no member '{n}'"
       | .keyDefault _ x => do
         let xt ← match t.patternElemTy? with
           | some et => inferWith fuel et x
           | none => infer fuel x
         pure (Expr.keyDefault xt.ann xt)
-      | .keyIndex _ (.typeArg _ st) x => do
-        -- a type key sets the members or elements of that type (10.9.1,
-        -- 10.9.2); the key is annotated with the type
-        let kt := st.ty
-        unless t.patternElemTy?.isSome || t matches .struct .. do
-          error s!"type key in a pattern of type {describe t}"
-        let xt ← inferWith fuel kt x
-        pure (Expr.keyIndex kt (.typeArg kt st) xt)
-      | .keyIndex _ k x =>
+      | .keyIndex _ (.typeArg _ st) x => typeKey st.ty (.typeArg st.ty st) x
+      | .keyIndex _ k x => do
+        -- a package-scoped type name `p::t` (`ps_type_identifier`)
+        if k matches .ident _ (some _) _ then
+          if let some kt ← typeName? fuel k then
+            return ← typeKey kt (.sysCall kt "$type" []) x
         match t.patternElemTy? with
         | some et => do
           let kt ← infer fuel k
