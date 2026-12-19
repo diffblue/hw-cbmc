@@ -22,6 +22,9 @@ struct word_level_unwind_optionst
   bool add_initial_state = true;
   /// assert the in-state constraints (transt::invar())
   bool add_constraints = true;
+  /// the constraints are already in definitional order
+  /// (see definitional_order), and are not reordered
+  bool definitional_order = false;
 };
 
 void unwind(
@@ -49,5 +52,13 @@ void unwind(
   const mp_integer &no_timeframes,
   const class namespacet &,
   word_level_unwind_optionst options = {});
+
+/// The conjuncts of the given constraint, ordered such that a
+/// definition x = e or next(x) = e precedes the constraints that read x
+exprt::operandst definitional_order(const exprt &);
+
+/// The given transition system, with the conjuncts of each of
+/// its constraints in definitional order
+transt definitional_order(const transt &);
 
 #endif
