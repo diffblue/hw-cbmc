@@ -1,0 +1,4 @@
+synthesis/tests/err_timing.sv:3:1: synthesis error: err_timing: an always procedure without an event control at the start is not synthesized
+synthesis/tests/err_timing.sv:3:1: synthesis warning: err_timing: initial procedures with timing controls are ignored by synthesis (testbench code)
+synthesis/tests/err_timing.sv:3:1: synthesis warning: err_timing: 'q' is not driven: tied to 0
+synthesis/tests/err_timing.sv:3:1: synthesis warning: err_timing: 'r' is not driven: tied to 0

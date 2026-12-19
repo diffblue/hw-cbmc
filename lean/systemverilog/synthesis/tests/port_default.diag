@@ -1,0 +1,2 @@
+synthesis/tests/port_default.sv:5:1: synthesis warning: port_default.u3: 'u3.b' is not driven: tied to 0
+synthesis/tests/port_default.sv:5:1: synthesis warning: port_default.u4: 'u4.a' is not driven: tied to 0

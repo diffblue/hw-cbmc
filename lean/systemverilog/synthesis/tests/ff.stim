@@ -1,0 +1,27 @@
+# registers start at 0 (q1 is reset first)
+set rst_n 1
+set clk 0
+set d 0101
+set en 1
+set srst 0
+init
+print q1 q2 q3 q4
+set rst_n 0
+settle
+print q1 q2 q3 q4
+set rst_n 1
+settle
+set clk 1
+settle
+print q1 q2 q3 q4
+set clk 0
+settle
+print q1 q2 q3 q4
+set en 0
+set d 1111
+set clk 1
+settle
+print q1 q2 q3 q4
+set srst 1
+settle
+print q1 q2 q3 q4

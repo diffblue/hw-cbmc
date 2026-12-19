@@ -1495,6 +1495,13 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
     return .bv (es.foldl (fun acc v => acc.concat v) (BV.zero 0))
 termination_by (fuel, 1)
 
+/-- The type of an lvalue that names signal `id` of type `t` as an
+identifier of type `self`: a port collapsed with a connected signal of
+another integral type of the same width (23.3.3) is written with the type
+of the port, so that its members and ranges are laid out by it. -/
+def identTy (t self : Ty) : Ty :=
+  if t != self && t.isIntegral && self.isIntegral && t.width == self.width then self else t
+
 /-- Resolve an lvalue. -/
 def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
   let fuel + 1 := fuel | outOfFuel
@@ -1505,11 +1512,11 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
       let st ← get
       -- the formal of a `ref` argument: the actual (13.5.2)
       if let some r := st.refs.get? id then return r
-      return { sig := id, path := [], ty := st.sigs[id]!.ty }
+      return { sig := id, path := [], ty := identTy st.sigs[id]!.ty a.self }
     | some _ => simError s!"cannot assign to '{n}'"
     | none =>
       match ← (resolveHier fuel) e with
-      | .ent (.sig id) => return { sig := id, path := [], ty := (← get).sigs[id]!.ty }
+      | .ent (.sig id) => return { sig := id, path := [], ty := identTy (← get).sigs[id]!.ty a.self }
       | _ =>
         -- an implicit net (6.10)
         let id ← allocSig n a.self true (defaultVal a.self true)
@@ -1519,7 +1526,7 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
   | .member a b f =>
     if isScopeTy b.ann.self then
       match ← (resolveHier fuel) e with
-      | .ent (.sig id) => return { sig := id, path := [], ty := (← get).sigs[id]!.ty }
+      | .ent (.sig id) => return { sig := id, path := [], ty := identTy (← get).sigs[id]!.ty a.self }
       | _ => simError s!"cannot resolve hierarchical lvalue '.{f}'"
     let r ← (lref fuel) b
     match r.ty with

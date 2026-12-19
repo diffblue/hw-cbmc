@@ -56,7 +56,7 @@ def main (args : List String) : IO UInt32 := do
     | .ok fe => pure fe
     | .error e => IO.eprintln e; return 1
   let tree := fe.tree
-  let (typed, env) ← match checkSourceEnv tree fe.params with
+  let (typed, env) ← match checkSourceEnv tree fe.params (top := o.top) with
     | .ok r => pure r
     | .error e => IO.eprintln e; return 1
   if o.common.validate then

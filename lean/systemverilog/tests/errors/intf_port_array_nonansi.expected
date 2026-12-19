@@ -1,0 +1,1 @@
+tests/errors/intf_port_array_nonansi.sv:6:12: type error in module 'sub': interface port 'i': arrays of interface ports of a non-ANSI header are not supported (25.5)

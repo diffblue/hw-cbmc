@@ -588,6 +588,8 @@ def item (n : Nat) : Item α → Doc
   | .portDecl d nt v t ds =>
     ind n ++ sexp "port_decl" (dir d :: opt (nt.map netType) :: (if v then "var" else "_") ::
       dataType t :: ds.map declarator)
+  | .intfPortDecl _ i mp ds =>
+    ind n ++ sexp "intf_port_decl" (atom (i ++ "." ++ mp) :: ds.map declarator)
   | .contAssign st d as =>
     ind n ++ sexp "assign" ((if st.isDefault then [] else [st.text]) ++
       delays d :: as.map fun a => sexp "=" [expr a.lhs, expr a.rhs])
