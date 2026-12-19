@@ -10,14 +10,21 @@ states) nothing is claimed; `ltl2tgba` then reports the error.
 import Ltl2tgba.Impl.Pipeline
 import Ltl2tgba.Proof.TableauComplete
 import Ltl2tgba.Proof.Complete
+import Ltl2tgba.Proof.Prune
+import Ltl2tgba.Proof.Bisim
+import Ltl2tgba.Proof.Sim
+import Ltl2tgba.Proof.SimPrune
+import Ltl2tgba.Proof.Acc
+import Ltl2tgba.Proof.ValRed
+import Ltl2tgba.Proof.RevSim
+import Ltl2tgba.Proof.XPush
+import Ltl2tgba.Proof.Simplify
+import Ltl2tgba.Proof.Split
+import Ltl2tgba.Proof.RevPrune
+import Ltl2tgba.Proof.Wdba
+import Ltl2tgba.Proof.Merge
 
 namespace Ltl2tgba
-
-theorem except_bind_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β}
-    (h : (x >>= f) = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
-  cases x with
-  | error e => simp [bind, Except.bind] at h
-  | ok a => exact ⟨a, rfl, h⟩
 
 /-- What holds of the automaton after each stage of the pipeline. -/
 structure Stage (A : GAut) (L : IWord → Prop) : Prop where
@@ -42,20 +49,6 @@ theorem liveExec_eq (q : NSere) (h : q.isLive.isSome = true) : liveExec q = live
     exact (Bool.eq_false_iff.mpr fun h => this ((liveIdeal_iff q).mp h)).symm
   · exact ((liveIdeal_iff q).mpr (hi.mp rfl)).symm
 
-theorem flatMap_congr' {α β : Type} (f g : α → List β) :
-    ∀ l : List α, (∀ x, x ∈ l → f x = g x) → l.flatMap f = l.flatMap g
-  | [], _ => rfl
-  | x :: l, h => by
-      simp only [List.flatMap_cons, h x (List.mem_cons_self ..),
-        flatMap_congr' f g l (fun y hy => h y (List.mem_cons_of_mem _ hy))]
-
-theorem filterMap_congr' {α β : Type} (f g : α → Option β) :
-    ∀ l : List α, (∀ x, x ∈ l → f x = g x) → l.filterMap f = l.filterMap g
-  | [], _ => rfl
-  | x :: l, h => by
-      simp only [List.filterMap_cons, h x (List.mem_cons_self ..),
-        filterMap_congr' f g l (fun y hy => h y (List.mem_cons_of_mem _ hy))]
-
 /-- `expand` reads the liveness test only on the formula's queries. -/
 theorem expand_congr (L1 L2 : NSere → Bool) (ma : Bool) :
     ∀ g : Nnf, (∀ q, q ∈ queries g → L1 q = L2 q) → expand L1 ma g = expand L2 ma g
@@ -69,7 +62,7 @@ theorem expand_congr (L1 L2 : NSere → Bool) (ma : Bool) :
       have hr : ∀ x, x ∈ r.pd → L1 x.2 = L2 x.2 :=
         fun x hx => h x.2 (List.mem_append_left _ (List.mem_map_of_mem hx))
       simp only [expand, hf]
-      exact flatMap_congr' _ _ _ fun x hx => by rw [hr x hx]
+      rw [List.filter_congr (fun x hx => by rw [hr x hx])]
   | .uconcat r f, h => by
       have hf := expand_congr L1 L2 ma f (fun q hq => h q (List.mem_append_right _ hq))
       have hr : ∀ x, x ∈ r.pd → L1 x.2 = L2 x.2 :=
@@ -95,7 +88,7 @@ theorem expand_congr (L1 L2 : NSere → Bool) (ma : Bool) :
       have hr : ∀ x, x ∈ r.pd → L1 x.2 = L2 x.2 :=
         fun x hx => h x.2 (List.mem_map_of_mem hx)
       simp only [expand]
-      exact filterMap_congr' _ _ _ fun x hx => by rw [hr x hx]
+      rw [List.filter_congr (fun x hx => by rw [hr x hx])]
   | .nclosure m r, h => by
       have hr : ∀ x, x ∈ r.pd → L1 x.2 = L2 x.2 :=
         fun x hx => h x.2 (List.mem_map_of_mem hx)
@@ -117,19 +110,36 @@ theorem expand_congr (L1 L2 : NSere → Bool) (ma : Bool) :
             exact ih _ (fun x hx => hxs x (List.mem_cons_of_mem _ hx))
       exact key r.pd _ hr
 
+/-- `fexpand` reads the liveness test only on the formula's queries. -/
+theorem fexpand_congr (tbl : List Nnf) (L1 L2 : NSere → Bool) (ma : Bool) (ctx : Bdd) :
+    ∀ g : Nnf, (∀ q, q ∈ queries g → L1 q = L2 q) →
+      fexpand tbl L1 ma ctx g = fexpand tbl L2 ma ctx g
+  | .tt, _ | .ff, _ | .lit _ _, _ | .next _, _ => rfl
+  | .and a b, h | .or a b, h | .U a b, h | .R a b, h => by
+      have ha := fexpand_congr tbl L1 L2 ma ctx a (fun q hq => h q (List.mem_append_left _ hq))
+      have hb := fexpand_congr tbl L1 L2 ma ctx b (fun q hq => h q (List.mem_append_right _ hq))
+      simp only [fexpand, ha, hb]
+  | .econcat m r f, h | .uconcat r f, h | .closure r, h | .nclosure m r, h => by
+      simp only [fexpand, expand_congr L1 L2 ma _ h]
+
 theorem succs_congr (L1 L2 : NSere → Bool) (Y : List Nnf)
     (h : ∀ g, g ∈ Y → ∀ q, q ∈ queries g → L1 q = L2 q) : succs L1 Y = succs L2 Y := by
-  have key : ∀ (l : List Nnf) (acc : List Choice) (ma : Bool), (∀ g, g ∈ l → ∀ q, q ∈ queries g →
-      L1 q = L2 q) → l.foldl (prodStep L1 ma) acc = l.foldl (prodStep L2 ma) acc := by
+  have key : ∀ (l : List Nnf) (acc : List IChoice) (tbl : List Nnf) (ma : Bool),
+      (∀ g, g ∈ l → ∀ q, q ∈ queries g → L1 q = L2 q) →
+      l.foldl (succStep tbl L1 ma) acc = l.foldl (succStep tbl L2 ma) acc := by
     intro l
     induction l with
-    | nil => intro _ _ _; rfl
+    | nil => intro _ _ _ _; rw [List.foldl_nil, List.foldl_nil]
     | cons g gs ih =>
-        intro acc ma hl
-        simp only [List.foldl_cons, prodStep]
-        rw [expand_congr L1 L2 ma g (hl g (List.mem_cons_self ..))]
-        exact ih _ ma (fun g' hg' => hl g' (List.mem_cons_of_mem _ hg'))
-  rw [succs_eq, succs_eq, key Y _ _ h]
+        intro acc tbl ma hl
+        rw [List.foldl_cons, List.foldl_cons]
+        have hs : succStep tbl L1 ma acc g = succStep tbl L2 ma acc g := by
+          unfold succStep
+          rw [fexpand_congr tbl L1 L2 ma _ g (hl g (List.mem_cons_self ..))]
+        rw [hs]
+        exact ih _ tbl ma (fun g' hg' => hl g' (List.mem_cons_of_mem _ hg'))
+  have hraw : succsRaw L1 Y = succsRaw L2 Y := key Y _ _ _ h
+  rw [succs_eq, succs_eq, hraw]
 
 /-! ## No marks in the translated formula -/
 
@@ -232,10 +242,159 @@ theorem noMark_toNnf (aps : List String) : ∀ (φ : LTL) (pos : Bool), NoMark (
          · rfl
          · exact ih _ g hg)
 
+/-! ## No marks after moving `X` outwards -/
+
+theorem noMark_and {a b : Nnf} (h : NoMark (.and a b)) : NoMark a ∧ NoMark b :=
+  ⟨fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_left _ hg)),
+   fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_right _ hg))⟩
+
+theorem noMark_or {a b : Nnf} (h : NoMark (.or a b)) : NoMark a ∧ NoMark b :=
+  ⟨fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_left _ hg)),
+   fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_right _ hg))⟩
+
+theorem noMark_U {a b : Nnf} (h : NoMark (.U a b)) : NoMark a ∧ NoMark b :=
+  ⟨fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_left _ hg)),
+   fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_right _ hg))⟩
+
+theorem noMark_R {a b : Nnf} (h : NoMark (.R a b)) : NoMark a ∧ NoMark b :=
+  ⟨fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_left _ hg)),
+   fun g hg => h g (List.mem_cons_of_mem _ (List.mem_append_right _ hg))⟩
+
+theorem noMark_next {a : Nnf} (h : NoMark (.next a)) : NoMark a :=
+  fun g hg => h g (List.mem_cons_of_mem _ hg)
+
+theorem noMark_ff : NoMark .ff := by intro g hg; simp [Nnf.subs] at hg; subst hg; rfl
+
+theorem noMark_unX {f g : Nnf} (h : Nnf.unX f = some g) (hf : NoMark f) : NoMark g := by
+  cases f <;> simp only [Nnf.unX, Option.some.injEq, reduceCtorEq] at h <;> subst h
+  · exact noMark_tt
+  · exact noMark_ff
+  · exact noMark_next hf
+
+theorem noMark_xAnd {a b : Nnf} (ha : NoMark a) (hb : NoMark b) : NoMark (Nnf.xAnd a b) := by
+  unfold Nnf.xAnd
+  split
+  · exact noMark_mkNext (noMark_mkAnd (noMark_next ha) (noMark_next hb))
+  · exact noMark_mkAnd ha hb
+
+theorem noMark_xOr {a b : Nnf} (ha : NoMark a) (hb : NoMark b) : NoMark (Nnf.xOr a b) := by
+  unfold Nnf.xOr
+  split
+  · exact noMark_mkNext (noMark_mkOr (noMark_next ha) (noMark_next hb))
+  · exact noMark_mkOr ha hb
+
+theorem noMark_xNext {a : Nnf} (ha : NoMark a) : NoMark (Nnf.xNext a) := by
+  unfold Nnf.xNext
+  split
+  · exact ha
+  · exact noMark_mkNext ha
+
+theorem noMark_untilX {a b : Nnf} (ha : NoMark a) (hb : NoMark b) :
+    NoMark (Nnf.untilX a b) := by
+  unfold Nnf.untilX
+  split
+  · split
+    · rename_i hxa hxb
+      exact noMark_mkNext (noMark_mkUntil (noMark_unX hxa ha) (noMark_unX hxb hb))
+    · split
+      · split
+        · exact noMark_mkNext (noMark_mkUntil ha (noMark_next hb))
+        · exact noMark_mkUntil ha hb
+      · exact noMark_mkUntil ha hb
+  · exact noMark_mkUntil ha hb
+
+theorem noMark_releaseX {a b : Nnf} (ha : NoMark a) (hb : NoMark b) :
+    NoMark (Nnf.releaseX a b) := by
+  unfold Nnf.releaseX
+  split
+  · split
+    · rename_i hxa hxb
+      exact noMark_mkNext (noMark_mkRelease (noMark_unX hxa ha) (noMark_unX hxb hb))
+    · split
+      · split
+        · exact noMark_mkNext (noMark_mkRelease ha (noMark_next hb))
+        · exact noMark_mkRelease ha hb
+      · exact noMark_mkRelease ha hb
+  · exact noMark_mkRelease ha hb
+
+theorem noMark_xUntil {a b : Nnf} (ha : NoMark a) (hb : NoMark b) :
+    NoMark (Nnf.xUntil a b) := by
+  unfold Nnf.xUntil
+  split
+  · exact hb
+  · split
+    · exact noMark_mkUntil noMark_tt (noMark_U hb).2
+    · split
+      · exact noMark_mkAnd (noMark_and hb).1 (noMark_and hb).2
+      · exact noMark_untilX ha hb
+    · exact noMark_untilX ha hb
+
+theorem noMark_xRelease {a b : Nnf} (ha : NoMark a) (hb : NoMark b) :
+    NoMark (Nnf.xRelease a b) := by
+  unfold Nnf.xRelease
+  split
+  · exact hb
+  · split
+    · exact noMark_mkRelease noMark_ff (noMark_R hb).2
+    · split
+      · exact noMark_mkOr (noMark_or hb).1 (noMark_or hb).2
+      · exact noMark_releaseX ha hb
+    · exact noMark_releaseX ha hb
+
+theorem noMark_pass : ∀ f : Nnf, NoMark f → NoMark (Nnf.pass f) := by
+  intro f
+  induction f with
+  | tt | ff | lit _ _ | closure _ | nclosure _ _ => intro h; exact h
+  | and a b iha ihb =>
+      intro h; exact noMark_xAnd (iha (noMark_and h).1) (ihb (noMark_and h).2)
+  | or a b iha ihb =>
+      intro h; exact noMark_xOr (iha (noMark_or h).1) (ihb (noMark_or h).2)
+  | next a ih => intro h; exact noMark_xNext (ih (noMark_next h))
+  | U a b iha ihb =>
+      intro h; exact noMark_xUntil (iha (noMark_U h).1) (ihb (noMark_U h).2)
+  | R a b iha ihb =>
+      intro h; exact noMark_xRelease (iha (noMark_R h).1) (ihb (noMark_R h).2)
+  | econcat m r f ih =>
+      intro h g hg
+      simp only [Nnf.pass, Nnf.subs, List.mem_cons] at hg
+      rcases hg with rfl | hg
+      · cases m
+        · rfl
+        · exact absurd (h _ (List.mem_cons_self ..)) (by simp [Nnf.isMarked])
+      · exact ih (fun g hg => h g (List.mem_cons_of_mem _ hg)) g hg
+  | uconcat r f ih =>
+      intro h g hg
+      simp only [Nnf.pass, Nnf.subs, List.mem_cons] at hg
+      rcases hg with rfl | hg
+      · rfl
+      · exact ih (fun g hg => h g (List.mem_cons_of_mem _ hg)) g hg
+
+theorem noMark_passIter : ∀ (n : Nat) (f : Nnf), NoMark f → NoMark (Nnf.passIter n f)
+  | 0, _, h => h
+  | n + 1, f, h => by
+      simp only [Nnf.passIter]
+      split
+      · exact h
+      · exact noMark_passIter n _ (noMark_pass f h)
+
+theorem noMark_xpush {f : Nnf} (h : NoMark f) : NoMark (xpush f) :=
+  noMark_passIter xpushFuel f h
+
+theorem noMark_simplify {f : Nnf} (h : NoMark f) : NoMark (simplify f) := by
+  unfold simplify
+  simp only
+  split
+  · exact h
+  · rename_i hm
+    intro g hg
+    cases hg' : g.isMarked
+    · rfl
+    · exact absurd (List.any_eq_true.mpr ⟨g, hg, hg'⟩) hm
+
 /-! ## The tableau stage -/
 
-theorem tableau_stage (ψ : Nnf) (hψ : NoMark ψ) (sts : Array (List Nnf)) (A : GAut)
-    (h : explore (tableauSAut liveExec ψ (untilsOf ψ) (hasSereEv ψ)) stateLimit false =
+theorem tableau_stage (ψ : Nnf) (hψ : NoMark ψ) (sts : Array (List Nnf)) (A : GAut) (limit : Nat)
+    (h : explore (tableauSAut liveExec ψ (untilsOf ψ) (hasSereEv ψ)) limit false =
       .ok (sts, A))
     (hlive : livenessDecided sts = true) :
     Stage A (fun w => Nnf.Sat w 0 ψ) ∧ A.stateBased = false := by
@@ -254,7 +413,7 @@ theorem tableau_stage (ψ : Nnf) (hψ : NoMark ψ) (sts : Array (List Nnf)) (A :
   have hf' : ExploreFacts (tableauSAut liveIdeal ψ (untilsOf ψ) (hasSereEv ψ)) sts A :=
     ⟨hf.start, hf.init, hf.size, hf.marksSize, hf.numSets, hf.marks, fun q Y hY => by
       have := hf.edges q Y hY
-      simp only [tableauSAut] at this ⊢
+      simp only [tableauSAut, succsFast_eq] at this ⊢
       rw [← hagree q Y hY]; exact this⟩
   refine ⟨⟨fun w => (facts_accepts _ sts A hf' w).trans
     (tableau_correct liveIdeal liveIdeal_iff ψ hψ w), ?_⟩, hsb⟩
@@ -267,15 +426,334 @@ theorem tableau_stage (ψ : Nnf) (hψ : NoMark ψ) (sts : Array (List Nnf)) (A :
   · have := marksOf_lt _ _ _ hm; omega
   · simp [hb]
 
-/-- The Spot contract holds for every result of `translate`. -/
-theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ = .ok A) :
-    Fulfils o φ A := by
-  unfold translate at h
+/-! ## The reductions -/
+
+/-- The reductions keep the language, well-formedness, having exactly one
+acceptance set, and the kind of acceptance. -/
+theorem reduce_spec (keep : Bool) (A B : GAut) (hwf : A.WF) (h : reduce keep A = .ok B) :
+    (∀ w, B.Accepts w ↔ A.Accepts w) ∧ B.WF ∧ (A.numSets = 1 → B.numSets = 1) ∧
+      B.stateBased = A.stateBased := by
+  unfold reduce at h
+  obtain ⟨A1, h1, h⟩ := except_bind_ok h
+  obtain ⟨pl, pw, pn, pb⟩ := prune_spec _ stateLimit A1 hwf h1
+  obtain ⟨A2, h2, h⟩ := except_bind_ok h
+  obtain ⟨bl, bw, bn, bb⟩ := bisim_spec _ stateLimit A2 pw h2
+  obtain ⟨A3, h3, h⟩ := except_bind_ok h
+  obtain ⟨cl, cw, cn, cb⟩ := simReduce_spec _ stateLimit A3 bw h3
+  obtain ⟨al, aw, an, ab⟩ := cleanAcc_spec A3 cw
+  obtain ⟨A4, h4, h⟩ := except_bind_ok h
+  obtain ⟨dl, dw, dn, db⟩ := bisim_spec _ stateLimit A4 aw h4
+  obtain ⟨el, ew, en, eb⟩ := simPrune_spec A4 dw
+  obtain ⟨A5, h5, h⟩ := except_bind_ok h
+  obtain ⟨fl, fw, fn, fb⟩ := prune_spec _ stateLimit A5 ew h5
+  obtain ⟨A6, h6, h⟩ := except_bind_ok h
+  obtain ⟨gl, gw, gn, gb⟩ := simReduce_spec _ stateLimit A6 fw h6
+  obtain ⟨vl, vw, vn, vb⟩ := valRed_spec A6 gw
+  obtain ⟨sl, sw, sn, sb⟩ := simIter_spec stateLimit keep simIterFuel _ vw
+  simp only [pure, Except.pure] at h
+  cases h
+  exact ⟨fun w => (sl w).trans ((vl w).trans ((gl w).trans ((fl w).trans ((el w).trans
+      ((dl w).trans ((al w).trans ((cl w).trans ((bl w).trans (pl w))))))))), sw,
+    fun hn => sn.trans (vn.trans (gn.trans (fn.trans (en.trans (dn.trans (an (cn.trans
+      (bn.trans (pn.trans hn))))))))),
+    sb.trans (vb.trans (gb.trans (fb.trans (eb.trans (db.trans (ab.trans (cb.trans
+      (bb.trans pb))))))))⟩
+
+/-! ## The generalized Büchi automaton -/
+
+theorem coreN_spec (keep : Bool) (ψ : Nnf) (A : GAut) (n : Nat) (h : coreN keep ψ = .ok (A, n)) :
+    Stage A (fun w => Nnf.Sat w 0 ψ) ∧ A.stateBased = false := by
+  unfold coreN at h
+  split at h
+  · rename_i hm
+    have hψm : NoMark ψ := noMark_mk fun g hg => by
+      have := List.all_eq_true.mp hm g hg
+      simpa using this
+    obtain ⟨⟨sts, A0⟩, h0, hr1⟩ := except_bind_ok h
+    simp only at hr1
+    obtain ⟨A0', hcl, h⟩ := except_bind_ok hr1
+    have hlive : livenessDecided sts = true := by
+      unfold checkLive at hcl; split at hcl
+      · assumption
+      · cases hcl
+    have hA0 : A0 = A0' := by
+      unfold checkLive at hcl; simp only [hlive, ite_true, Except.ok.injEq] at hcl; exact hcl
+    rw [hA0] at h0
+    obtain ⟨s0, sb0⟩ := tableau_stage ψ hψm sts A0' stateLimit h0 hlive
+    have s1m : Stage (mergeParallel A0') (fun w => Nnf.Sat w 0 ψ) :=
+      ⟨fun w => (mergeParallel_accepts A0' w).trans (s0.lang w), mergeParallel_wf A0' s0.wf⟩
+    obtain ⟨A1, h1, h⟩ := except_bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    obtain ⟨r1l, r1w, _, r1b⟩ := reduce_spec _ _ A1 s1m.wf h1
+    exact ⟨⟨fun w => (r1l w).trans (s1m.lang w), r1w⟩, r1b.trans sb0⟩
+  · cases h
+
+theorem core_spec (keep : Bool) (ψ : Nnf) (A : GAut) (h : core keep ψ = .ok A) :
+    Stage A (fun w => Nnf.Sat w 0 ψ) ∧ A.stateBased = false := by
+  unfold core at h
+  obtain ⟨⟨A', n⟩, h1, h⟩ := except_bind_ok h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
+  exact coreN_spec keep ψ A' n h1
+
+theorem gfCand_spec (keep : Bool) (ψ : Nnf) (B : GAut) (h : gfCand keep ψ = .ok (some B)) :
+    Stage B (fun w => Nnf.Sat w 0 ψ) ∧ B.stateBased = false := by
+  unfold gfCand at h
+  split at h
+  · rename_i b
+    split at h
+    · rename_i f hf
+      obtain ⟨A, hA, h⟩ := except_bind_ok h
+      obtain ⟨sA, sbA⟩ := core_spec keep f A hA
+      split at h
+      · rename_i t ht
+        obtain ⟨m, hok⟩ := Split.gfCheck_spec A t ht
+        obtain ⟨B', hB', h⟩ := except_bind_ok h
+        simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
+        subst h
+        have hwf := Split.gfAut_wf A t sA.wf
+        obtain ⟨rl, rw, _, rb⟩ := reduce_spec _ _ _ hwf hB'
+        obtain ⟨⟨h', rfl⟩, hnest⟩ := Split.nestF_spec _ _ hf
+        have hsh : ∀ w p, A.Accepts (shift w p) ↔ Nnf.Sat w p (.U .tt h') := fun w p => by
+          rw [sA.lang, sat_shift, Nat.add_zero]
+        refine ⟨⟨fun w => (rl w).trans ?_, rw⟩, rb⟩
+        rw [Split.sat_G]
+        have hb : (∀ j, 0 ≤ j → Nnf.Sat w j b) ↔ ∀ p, Nnf.Sat w p (.U .tt h') := by
+          rw [← hnest w]
+          constructor
+          · intro hall p c hc; exact (Nnf.sat_andLeaves w p b).mpr (hall p (Nat.zero_le _)) c hc
+          · intro hall j _; exact (Nnf.sat_andLeaves w j b).mp (hall j)
+        rw [hb]
+        constructor
+        · intro hacc p
+          obtain ⟨p', hp', hA'⟩ := Split.gf_sound A t m _ hok w hacc p
+          obtain ⟨j, hj, hh⟩ := (Split.sat_F w p' h').mp ((hsh w p').mp hA')
+          exact (Split.sat_F w p h').mpr ⟨j, by omega, hh⟩
+        · intro hall
+          exact Split.gf_complete A t m _ hok sA.wf w fun p => (hsh w p).mpr (hall p)
+      · simp [pure, Except.pure] at h
+    · simp at h
+  · simp at h
+
+theorem fewerStates_cases (A B : GAut) : fewerStates A B = A ∨ fewerStates A B = B := by
+  unfold fewerStates; split
+  · exact Or.inr rfl
+  · exact Or.inl rfl
+
+/-- What every part of a split satisfies. -/
+def PartOk (f : Nnf) (A : GAut) : Prop := Stage A (fun w => Nnf.Sat w 0 f) ∧ A.stateBased = false
+
+theorem susp_shift {l : List Nnf} (hs : ∀ f ∈ l, Nnf.isSusp f = true) (w : IWord) (p : Nat) :
+    (∀ f ∈ l, Nnf.Sat (shift w p) 0 f) ↔ ∀ f ∈ l, Nnf.Sat w 0 f := by
+  constructor
+  · intro h f hf
+    have := (sat_shift w p f 0).mp (h f hf)
+    exact (Nnf.isSusp_sat (hs f hf) w 0 (p + 0)).mpr this
+  · intro h f hf
+    exact (sat_shift w p f 0).mpr ((Nnf.isSusp_sat (hs f hf) w 0 (p + 0)).mp (h f hf))
+
+theorem prodList_spec (keep : Bool) (tr : Nnf → Except String GAut) (susp : Bool) :
+    ∀ (l : List Nnf) (r : Option GAut), (∀ f ∈ l, ∀ A, tr f = .ok A → PartOk f A) →
+      (susp = true → ∀ f ∈ l, Nnf.isSusp f = true) → prodList keep tr susp l = .ok r →
+      (r = none → l = []) ∧ ∀ P, r = some P →
+        Stage P (fun w => ∀ f ∈ l, Nnf.Sat w 0 f) ∧ P.stateBased = false
+  | [], r, _, _, h => by
+      simp only [prodList, Except.ok.injEq] at h; subst h
+      exact ⟨fun _ => rfl, fun P hP => by cases hP⟩
+  | f :: fs, r, htr, hs, h => by
+      simp only [prodList] at h
+      obtain ⟨A, hA, h⟩ := except_bind_ok h
+      obtain ⟨sA, sbA⟩ := htr f (List.mem_cons_self ..) A hA
+      obtain ⟨r', hr', h⟩ := except_bind_ok h
+      obtain ⟨hnil, ih⟩ := prodList_spec keep tr susp fs r' (fun g hg => htr g (List.mem_cons_of_mem _ hg))
+        (fun h g hg => hs h g (List.mem_cons_of_mem _ hg)) hr'
+      refine ⟨fun hn => ?_, fun P hP => ?_⟩
+      · split at h
+        · simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; cases hn
+        · obtain ⟨_, _, h⟩ := except_bind_ok h
+          obtain ⟨_, _, h⟩ := except_bind_ok h
+          simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; cases hn
+      · split at h
+        · simp only [pure, Except.pure, Except.ok.injEq] at h
+          subst h
+          cases hP
+          have := hnil rfl
+          subst this
+          exact ⟨⟨fun w => by simp [sA.lang w], sA.wf⟩, sbA⟩
+        · rename_i _ B
+          obtain ⟨sB, sbB⟩ := ih B rfl
+          obtain ⟨Q, hQ, h⟩ := except_bind_ok h
+          obtain ⟨R, hR, h⟩ := except_bind_ok h
+          simp only [pure, Except.pure, Except.ok.injEq] at h
+          subst h
+          have hRP : R = P := Option.some.inj hP
+          subst hRP
+          have hsusp : susp = true → ∀ w p, B.Accepts (shift w p) ↔ B.Accepts w := by
+            intro hsu w p
+            rw [sB.lang, sB.lang]
+            exact susp_shift (fun g hg => hs hsu g (List.mem_cons_of_mem _ hg)) w p
+          obtain ⟨pl, pw, pb⟩ := Split.product_spec susp A B stateLimit Q sA.wf sbA sB.wf sbB hsusp hQ
+          obtain ⟨rl, rw, _, rb⟩ := reduce_spec _ Q R pw hR
+          refine ⟨⟨fun w => ?_, rw⟩, rb.trans pb⟩
+          rw [rl, pl, sA.lang, sB.lang]
+          simp
+
+theorem tgbaOf_spec (o : Options) : ∀ (n : Nat) (gf : Bool) (ψ : Nnf) (A : GAut),
+    tgbaOf o gf n ψ = .ok A → PartOk ψ A
+  | 0, gf, ψ, A, h => core_spec _ ψ A h
+  | n + 1, gf, ψ, A, h => by
+      simp only [tgbaOf] at h
+      split at h
+      · rename_i ps su hplan
+        obtain ⟨hsem, hsusp⟩ := Split.plan_spec _ _ _ _ hplan
+        obtain ⟨S, hS, h⟩ := except_bind_ok h
+        obtain ⟨P, hP, h⟩ := except_bind_ok h
+        have ih := fun f (_ : f ∈ su) B hB => tgbaOf_spec o n true f B hB
+        have ih' := fun f (_ : f ∈ ps) B hB => tgbaOf_spec o n true f B hB
+        obtain ⟨_, sS⟩ := prodList_spec _ _ true su S ih (fun _ => hsusp) hS
+        obtain ⟨pnil, sP⟩ := prodList_spec _ _ false ps P ih' (fun h => by cases h) hP
+        cases S with
+        | none => exact core_spec _ ψ A h
+        | some S' =>
+          obtain ⟨sS', sbS⟩ := sS S' rfl
+          cases P with
+          | some P' =>
+            simp only at h
+            obtain ⟨sP', sbP⟩ := sP P' rfl
+            obtain ⟨Q, hQ, h⟩ := except_bind_ok h
+            have hsh : true = true → ∀ w p, S'.Accepts (shift w p) ↔ S'.Accepts w := by
+              intro _ w p; rw [sS'.lang, sS'.lang]; exact susp_shift hsusp w p
+            obtain ⟨pl, pw, pb⟩ := Split.product_spec true P' S' stateLimit Q sP'.wf sbP sS'.wf sbS
+              hsh hQ
+            obtain ⟨rl, rw, _, rb⟩ := reduce_spec _ Q A pw h
+            refine ⟨⟨fun w => ?_, rw⟩, rb.trans pb⟩
+            rw [rl, pl, sP'.lang, sS'.lang, hsem]
+          | none =>
+            simp only [pure, Except.pure, Except.ok.injEq] at h
+            subst h
+            have := pnil rfl
+            subst this
+            refine ⟨⟨fun w => ?_, sS'.wf⟩, sbS⟩
+            rw [sS'.lang, hsem]
+            simp
+      · obtain ⟨A0, hA0, h⟩ := except_bind_ok h
+        have s0 := core_spec _ ψ A0 hA0
+        split at h
+        · obtain ⟨r, hr, h⟩ := except_bind_ok h
+          split at h
+          · rename_i _ B
+            simp only [pure, Except.pure, Except.ok.injEq] at h
+            subst h
+            rcases fewerStates_cases A0 B with h | h <;> rw [h]
+            · exact s0
+            · exact gfCand_spec _ ψ B hr
+          · simp only [pure, Except.pure, Except.ok.injEq] at h
+            subst h; exact s0
+        · simp only [pure, Except.pure, Except.ok.injEq] at h
+          subst h; exact s0
+
+/-! ## The stages after the generalized Büchi automaton -/
+
+/-- What the Spot contract asks of the explicit automaton. -/
+def Final (o : Options) (A : GAut) (L : IWord → Prop) : Prop :=
+  Stage A L ∧ (o.stateBased = true → A.stateBased = true) ∧
+    (o.buchi = true → A.numSets = 1) ∧ (o.complete = true → A.Complete)
+
+theorem finish_spec (o : Options) (A1 A : GAut) (L : IWord → Prop) (s1 : Stage A1 L)
+    (sb1 : A1.stateBased = false) (h : finish o A1 = .ok A) : Final o A L := by
+  unfold finish at h
+  -- stage 2: Büchi
+  obtain ⟨A2', h2, h⟩ := except_bind_ok h
+  have st2' : Stage A2' L ∧ A2'.stateBased = false ∧ (o.buchi = true → A2'.numSets = 1) := by
+    unfold buchiStage at h2
+    split at h2
+    · obtain ⟨l, n, wf, sb⟩ := toBuchi_spec _ stateLimit A2' s1.wf sb1 h2
+      exact ⟨⟨fun w => (l w).trans (s1.lang w), wf⟩, sb, fun _ => n⟩
+    · rename_i hb
+      cases h2
+      exact ⟨s1, sb1, fun h => absurd h hb⟩
+  -- the reductions again, unless the Büchi stage changed nothing
+  obtain ⟨A2, h2r, h⟩ := except_bind_ok h
+  have st2 : Stage A2 L ∧ A2.stateBased = false ∧ (o.buchi = true → A2.numSets = 1) := by
+    unfold reduceAgain at h2r
+    split at h2r
+    · obtain ⟨l, wf, n, sb⟩ := reduce_spec _ _ A2 st2'.1.wf h2r
+      exact ⟨⟨fun w => (l w).trans (st2'.1.lang w), wf⟩, sb.trans st2'.2.1,
+        fun hb => n (st2'.2.2 hb)⟩
+    · cases h2r
+      exact st2'
+  -- stage 3: state-based acceptance
+  obtain ⟨A3, h3, h⟩ := except_bind_ok h
+  have st3' : Stage A3 L ∧ (o.stateBased = true → A3.stateBased = true) ∧
+      (o.buchi = true → A3.numSets = 1) := by
+    unfold stateBasedStage at h3
+    split at h3
+    · obtain ⟨l, n, wf, sb⟩ := toStateBased_spec _ stateLimit A3 st2.1.wf st2.2.1 h3
+      exact ⟨⟨fun w => (l w).trans (st2.1.lang w), wf⟩, fun _ => sb,
+        fun hb => n.trans (st2.2.2 hb)⟩
+    · rename_i hsb
+      cases h3
+      exact ⟨st2.1, fun h => absurd h hsb, st2.2.2⟩
+  -- the reductions again on the state-based automaton
+  obtain ⟨A3r, h3r, h⟩ := except_bind_ok h
+  have st3 : Stage A3r L ∧
+      (o.stateBased = true → A3r.stateBased = true) ∧
+      (o.buchi = true → A3r.numSets = 1) := by
+    unfold sbReduceStage at h3r
+    split at h3r
+    · split at h3r
+      · obtain ⟨l, wf, n, sb⟩ := reduce_spec _ _ A3r st3'.1.wf h3r
+        exact ⟨⟨fun w => (l w).trans (st3'.1.lang w), wf⟩,
+          fun hs => sb.trans (st3'.2.1 hs), fun hb => n (st3'.2.2 hb)⟩
+      · cases h3r
+        obtain ⟨l, wf, n, sb⟩ := valRed_spec A3 st3'.1.wf
+        obtain ⟨l', wf', n', sb'⟩ := revIter_spec stateLimit revIterFuel (valRed A3) wf
+        exact ⟨⟨fun w => (l' w).trans ((l w).trans (st3'.1.lang w)), wf'⟩,
+          fun h => sb'.trans (sb.trans (st3'.2.1 h)), fun hb => n'.trans (n.trans (st3'.2.2 hb))⟩
+    · cases h3r
+      exact st3'
+  -- stage 4: completion
+  simp only [pure, Except.pure] at h
+  cases h
+  by_cases hc : o.complete = true
+  · obtain ⟨l, wf, c, sb, n⟩ := complete_spec A3r st3.1.wf
+    simp only [completeStage, hc, ite_true]
+    exact ⟨⟨fun w => (l w).trans (st3.1.lang w), wf⟩, fun h => sb.trans (st3.2.1 h),
+      fun hb => (n (by rw [st3.2.2 hb]; omega)).trans (st3.2.2 hb), fun _ => c⟩
+  · simp only [completeStage, hc, Bool.false_eq_true, ite_false]
+    exact ⟨st3.1, st3.2.1, st3.2.2, fun h => absurd h hc⟩
+
+theorem fewerStates_final (o : Options) (A B : GAut) (L : IWord → Prop) (hA : Final o A L)
+    (hB : Final o B L) : Final o (fewerStates A B) L := by
+  rcases fewerStates_cases A B with h | h <;> rw [h]
+  · exact hA
+  · exact hB
+
+theorem withGF_spec (o : Options) (ψ : Nnf) (A A' : GAut)
+    (hA : Final o A (fun w => Nnf.Sat w 0 ψ)) (h : withGF o ψ A = .ok A') :
+    Final o A' (fun w => Nnf.Sat w 0 ψ) := by
+  unfold withGF at h
+  obtain ⟨r, hr, h⟩ := except_bind_ok h
+  split at h
+  · rename_i _ B
+    obtain ⟨C, hC, h⟩ := except_bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    obtain ⟨sB, sbB⟩ := gfCand_spec _ ψ B hr
+    exact fewerStates_final o A C _ hA (finish_spec o B C _ sB sbB hC)
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h; exact hA
+
+/-- The tableau automaton accepts the models of its formula. -/
+theorem tableauAut_spec (aps : List String) (φ : LTL) (pos : Bool) (limit : Nat) (A : GAut)
+    (n : Nat × Bool) (h : tableauAut aps φ pos limit = .ok (A, n)) :
+    Stage A (fun w => Nnf.Sat w 0 (xpush (simplify (xpush (toNnf aps pos φ))))) ∧
+      A.stateBased = false := by
+  unfold tableauAut at h
   simp only at h
-  generalize hφ' : o.input φ = φ' at h
-  generalize haps : collectAps [] φ' = aps at h
-  have hψm := noMark_toNnf aps φ' true
-  generalize hψ : toNnf aps true φ' = ψ at h hψm
+  have hψm := noMark_xpush (noMark_simplify (noMark_xpush (noMark_toNnf aps φ pos)))
+  generalize xpush (simplify (xpush (toNnf aps pos φ))) = ψ at h hψm ⊢
   obtain ⟨⟨sts, A0⟩, h0, hr1⟩ := except_bind_ok h
   simp only at hr1
   obtain ⟨A0', hcl, h⟩ := except_bind_ok hr1
@@ -286,53 +764,253 @@ theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ
   have hA0 : A0 = A0' := by
     unfold checkLive at hcl; simp only [hlive, ite_true, Except.ok.injEq] at hcl; exact hcl
   rw [hA0] at h0
-  obtain ⟨s0, sb0⟩ := tableau_stage ψ hψm sts A0' h0 hlive
-  -- stage 1: merged edges
-  have s1 : Stage (mergeParallel A0') (fun w => Nnf.Sat w 0 ψ) :=
-    ⟨fun w => (mergeParallel_accepts A0' w).trans (s0.lang w), mergeParallel_wf A0' s0.wf⟩
-  have sb1 : (mergeParallel A0').stateBased = false := sb0
-  -- stage 2: Büchi
-  obtain ⟨A2, h2, h⟩ := except_bind_ok h
-  have st2 : Stage A2 (fun w => Nnf.Sat w 0 ψ) ∧ A2.stateBased = false ∧
-      (o.buchi = true → A2.numSets = 1) := by
-    unfold buchiStage at h2
-    split at h2
-    · rename_i hb
-      obtain ⟨l, n, wf, sb⟩ := toBuchi_spec _ stateLimit A2 s1.wf sb1 h2
-      exact ⟨⟨fun w => (l w).trans (s1.lang w), wf⟩, sb, fun _ => n⟩
-    · rename_i hb
-      cases h2
-      exact ⟨s1, sb1, fun h => absurd h hb⟩
-  -- stage 3: state-based acceptance
+  obtain ⟨s0, sb0⟩ := tableau_stage ψ hψm sts A0' limit h0 hlive
+  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, -⟩ := h
+  exact ⟨⟨fun w => (mergeParallel_accepts A0' w).trans (s0.lang w), mergeParallel_wf A0' s0.wf⟩, sb0⟩
+
+/-- The language of the reduced tableau automaton, on the words of `aps`. -/
+theorem front_lang (aps : List String) (φ : LTL) (pos : Bool)
+    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (w : Word) :
+    Nnf.Sat (indexWord aps w) 0 (xpush (simplify (xpush (toNnf aps pos φ)))) ↔
+      polSat w 0 φ pos := by
+  rw [xpush_sat, simplify_sat, xpush_sat, toNnf_correct aps w φ hocc]
+
+/-- What the output of each option must satisfy, before conversion to HOA. -/
+structure Good (o : Options) (A : GAut) : Prop where
+  wf : A.WF
+  sb : o.stateBased = true → A.stateBased = true
+  buchi : o.buchi = true → A.numSets = 1
+  complete : o.complete = true → A.Complete
+
+/-- The generalized Büchi automaton of `front` accepts the models of `ψ`. -/
+theorem front_spec (o : Options) (ψ : Nnf) (A : GAut) (n : Nat) (h : front o ψ = .ok (A, n)) :
+    Stage A (fun w => Nnf.Sat w 0 ψ) ∧ A.stateBased = false := by
+  unfold front at h
+  split at h
+  · obtain ⟨A', h1, h⟩ := except_bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    exact tgbaOf_spec o splitDepth false ψ A' h1
+  · exact coreN_spec _ ψ A n h
+
+/-- What `Final` asks, in the form of the WDBA stage. -/
+theorem final_good (o : Options) (A : GAut) (L : IWord → Prop) (h : Final o A L) : Good o A :=
+  ⟨h.1.wf, h.2.1, h.2.2.1, h.2.2.2⟩
+
+/-- The WDBA stage keeps the language on the words of `aps` and the
+options: either it returns `R`, or a candidate that was validated against
+the automata of `φ` and of `¬φ`. -/
+theorem wdbaStage_spec (o : Options) (aps : List String) (φ : LTL) (A1 : GAut) (n : Nat)
+    (ob : Bool) (R : GAut)
+    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps)
+    (hA1 : ∀ w : Word, A1.Accepts (indexWord aps w) ↔ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R) :
+    (∀ w : Word, (wdbaStage o aps φ A1 n ob R).Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (wdbaStage o aps φ A1 n ob R) := by
+  unfold wdbaStage
+  generalize wdbaEffort _ n _ = eff
+  obtain ⟨ml, pl, sb, nl⟩ := eff
+  dsimp only
+  split
+  · exact ⟨hR, gR⟩
+  · rename_i M _
+    split
+    · rename_i hc
+      simp only [Bool.and_eq_true] at hc
+      obtain ⟨⟨⟨⟨_, hsb⟩, _⟩, _⟩, hin⟩ := hc
+      obtain ⟨mw, mn, mincl⟩ := inclIn_sound A1 M hin
+      split
+      · rename_i An _ _ hAn
+        split
+        · rename_i hd
+          obtain ⟨sAn, _⟩ := tableauAut_spec aps φ false _ An _ hAn
+          have hlang : ∀ w : Word, M.Accepts (indexWord aps w) ↔ Models φ w := by
+            intro w
+            constructor
+            · intro hM
+              apply Classical.byContradiction
+              intro hn
+              have : An.Accepts (indexWord aps w) := by
+                rw [sAn.lang, front_lang aps φ false hocc w]
+                simpa [polSat, Models] using hn
+              exact disjoint_sound M An hd _ hM this
+            · intro hm
+              exact mincl _ ((hA1 w).mpr hm)
+          have hsbM : o.stateBased = true → M.stateBased = true := by
+            intro hs; simpa [hs] using hsb
+          by_cases hc : o.complete = true
+          · obtain ⟨l, wf, c, sb, n⟩ := complete_spec M mw
+            simp only [completeStage, hc, ite_true]
+            exact ⟨fun w => (l _).trans (hlang w), ⟨wf, fun h => sb.trans (hsbM h),
+              fun _ => (n (by omega)).trans mn, fun _ => c⟩⟩
+          · simp only [completeStage, hc, Bool.false_eq_true, ite_false]
+            exact ⟨hlang, ⟨mw, hsbM, fun _ => mn, fun h => absurd h hc⟩⟩
+        · exact ⟨hR, gR⟩
+      · exact ⟨hR, gR⟩
+    · exact ⟨hR, gR⟩
+
+/-- The automaton of the negation accepts the words of `aps` that are not
+models of `φ`. -/
+theorem negAut_spec (aps : List String) (φ : LTL) (n : Nat) (An : GAut)
+    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : negAut aps φ n = .ok An) (w : Word) :
+    An.Accepts (indexWord aps w) ↔ ¬ Models φ w := by
+  unfold negAut at h
+  obtain ⟨⟨T, _, _⟩, hT, h⟩ := except_bind_ok h
+  obtain ⟨sT, _⟩ := tableauAut_spec aps φ false _ T _ hT
+  have hTl : T.Accepts (indexWord aps w) ↔ ¬ Models φ w := by
+    rw [sT.lang, front_lang aps φ false hocc w]
+    simp [polSat, Models]
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h; exact hTl
+
+/-- The merging stage keeps the language on the words of `aps` and the
+options, for any classes: the quotient accepts every word of `R`, and the
+words of `aps` it accepts are models of `φ` when its product with the
+automaton `An` of `¬φ` is empty. -/
+theorem mergeWith_spec (o : Options) (aps : List String) (φ : LTL) (R An : GAut)
+    (σ : Array Nat) (mem : Array (List Nat))
+    (hAn : ∀ w : Word, An.Accepts (indexWord aps w) ↔ ¬ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R) :
+    (∀ w : Word, (mergeWith o R An σ mem).Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (mergeWith o R An σ mem) ∧ (mergeWith o R An σ mem).stateBased = R.stateBased := by
+  unfold mergeWith
+  split
+  · rename_i hm
+    split
+    · rename_i Q hQ
+      obtain ⟨qincl, qw, qn, qsb⟩ := Merge.quotient_spec R σ mem Q gR.wf hm hQ
+      dsimp only
+      split
+      · rename_i hc
+        simp only [Bool.and_eq_true] at hc
+        have hlang : ∀ w : Word, Q.Accepts (indexWord aps w) ↔ Models φ w := by
+          intro w
+          constructor
+          · intro hQw
+            apply Classical.byContradiction
+            intro hn
+            exact disjoint_sound Q An hc.2 _ hQw ((hAn w).mpr hn)
+          · intro hm
+            exact qincl _ ((hR w).mpr hm)
+        by_cases hco : o.complete = true
+        · obtain ⟨l, wf, c, sb, n⟩ := complete_spec Q qw
+          simp only [completeStage, hco, ite_true]
+          exact ⟨fun w => (l _).trans (hlang w), ⟨wf, fun h => sb.trans (qsb.trans (gR.sb h)),
+            fun hb => (n (by rw [qn, gR.buchi hb]; omega)).trans (qn.trans (gR.buchi hb)),
+            fun _ => c⟩, sb.trans qsb⟩
+        · simp only [completeStage, hco, Bool.false_eq_true, ite_false]
+          exact ⟨hlang, ⟨qw, fun h => qsb.trans (gR.sb h), fun hb => qn.trans (gR.buchi hb),
+            fun h => absurd h hco⟩, qsb⟩
+      · exact ⟨hR, gR, rfl⟩
+    · exact ⟨hR, gR, rfl⟩
+  · exact ⟨hR, gR, rfl⟩
+
+/-- The greedy merging keeps the language on the words of `aps`, the
+options and the kind of acceptance. -/
+theorem greedyWith_spec (o : Options) (aps : List String) (φ : LTL)
+    (An R : GAut) (hAn : ∀ w : Word, An.Accepts (indexWord aps w) ↔ ¬ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R) :
+    (∀ w : Word, (greedyWith o An R).Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (greedyWith o An R) ∧ (greedyWith o An R).stateBased = R.stateBased := by
+  unfold greedyWith
+  split
+  · exact mergeWith_spec o aps φ R An _ _ hAn hR gR
+  · exact ⟨hR, gR, rfl⟩
+
+theorem negFor_spec (aps : List String) (φ : LTL) (n : Nat) (go : Bool) (An : GAut)
+    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : negFor aps φ n go = some An) (w : Word) :
+    An.Accepts (indexWord aps w) ↔ ¬ Models φ w := by
+  unfold negFor at h
+  split at h
+  · cases hn : negAut aps φ n with
+    | error e => rw [hn] at h; cases h
+    | ok B =>
+        rw [hn] at h
+        have hB : B = An := Option.some.inj h
+        subst hB
+        exact negAut_spec aps φ n B hocc hn w
+  · cases h
+
+/-- Greedy merging when the automaton of the negation is available. -/
+theorem greedyOpt_spec (o : Options) (aps : List String) (φ : LTL)
+    (An : Option GAut) (R : GAut)
+    (hAn : ∀ B, An = some B → ∀ w : Word, B.Accepts (indexWord aps w) ↔ ¬ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R) :
+    (∀ w : Word, (greedyOpt o An R).Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (greedyOpt o An R) ∧ (greedyOpt o An R).stateBased = R.stateBased := by
+  cases An with
+  | none => exact ⟨hR, gR, rfl⟩
+  | some B => exact greedyWith_spec o aps φ B R (hAn B rfl) hR gR
+
+/-- `withGF`, stated on the words of `aps`: the `G F` automaton accepts
+the models of `ψ`, which are those of `φ` there. -/
+theorem withGF_index (o : Options) (ψ : Nnf) (aps : List String) (φ : LTL) (A A' : GAut)
+    (hψ : ∀ w : Word, Nnf.Sat (indexWord aps w) 0 ψ ↔ Models φ w)
+    (hl : ∀ w : Word, A.Accepts (indexWord aps w) ↔ Models φ w) (gA : Good o A)
+    (h : withGF o ψ A = .ok A') :
+    (∀ w : Word, A'.Accepts (indexWord aps w) ↔ Models φ w) ∧ Good o A' := by
+  unfold withGF at h
+  obtain ⟨r, hr, h⟩ := except_bind_ok h
+  split at h
+  · rename_i _ B
+    obtain ⟨C, hC, h⟩ := except_bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    obtain ⟨sB, sbB⟩ := gfCand_spec _ ψ B hr
+    have fC := finish_spec o B C _ sB sbB hC
+    rcases fewerStates_cases A C with he | he <;> rw [he]
+    · exact ⟨hl, gA⟩
+    · exact ⟨fun w => (fC.1.lang _).trans (hψ w), final_good o C _ fC⟩
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h; exact ⟨hl, gA⟩
+
+/-- The Spot contract holds for every result of `translate`. -/
+theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ = .ok A) :
+    Fulfils o φ A := by
+  unfold translate at h
+  simp only at h
+  generalize hφ' : o.input φ = φ' at h
+  generalize haps : collectAps [] φ' = aps at h
+  have hocc : ∀ p, LTL.Occurs p φ' → p ∈ aps := fun p hp => haps ▸ collectAps_complete [] φ' p hp
+  generalize hψ : xpush (simplify (xpush (toNnf aps true φ'))) = ψ at h
+  have hψs : ∀ w : Word, Nnf.Sat (indexWord aps w) 0 ψ ↔ Models φ' w := by
+    intro w
+    rw [← hψ, front_lang aps φ' true hocc w]
+    simp [polSat, Models]
+  obtain ⟨⟨A1, n⟩, h1, h⟩ := except_bind_ok h
+  obtain ⟨s1, sb1⟩ := front_spec o ψ A1 n h1
+  have hlang1 : ∀ w : Word, A1.Accepts (indexWord aps w) ↔ Models φ' w :=
+    fun w => (s1.lang _).trans (hψs w)
+  have hneg : ∀ go B, negFor aps φ' n go = some B →
+      ∀ w : Word, B.Accepts (indexWord aps w) ↔ ¬ Models φ' w :=
+    fun go B hB => negFor_spec aps φ' n go B hocc hB
+  generalize hAn0 : negFor aps φ' n _ = An0 at h
+  -- merging before the Büchi and state-based stages
+  obtain ⟨lm, gm, sbm⟩ := greedyOpt_spec {} aps φ' An0 A1
+    (fun B hB => hneg _ B (hAn0.trans hB)) hlang1
+    ⟨s1.wf, fun h => absurd h (by decide), fun h => absurd h (by decide),
+      fun h => absurd h (by decide)⟩
+  generalize greedyOpt {} An0 A1 = A1m at lm gm sbm h
   obtain ⟨A3, h3, h⟩ := except_bind_ok h
-  have st3 : Stage A3 (fun w => Nnf.Sat w 0 ψ) ∧ (o.stateBased = true → A3.stateBased = true) ∧
-      (o.buchi = true → A3.numSets = 1) := by
-    unfold stateBasedStage at h3
-    split at h3
-    · obtain ⟨l, n, wf, sb⟩ := toStateBased_spec _ stateLimit A3 st2.1.wf st2.2.1 h3
-      exact ⟨⟨fun w => (l w).trans (st2.1.lang w), wf⟩, fun _ => sb,
-        fun hb => n.trans (st2.2.2 hb)⟩
-    · rename_i hsb
-      cases h3
-      exact ⟨st2.1, fun h => absurd h hsb, st2.2.2⟩
-  -- stage 4: completion
+  have f3 := finish_spec o A1m A3 _ ⟨fun _ => Iff.rfl, gm.wf⟩ (sbm.trans sb1) h3
+  obtain ⟨R, hR, h⟩ := except_bind_ok h
+  obtain ⟨lR, gR⟩ := withGF_index o ψ aps φ' A3 R hψs
+    (fun w => (f3.1.lang _).trans (lm w)) (final_good o A3 _ f3) hR
   simp only [pure, Except.pure] at h
   cases h
-  let A4 := completeStage o A3
-  have st4 : Stage A4 (fun w => Nnf.Sat w 0 ψ) ∧ (o.stateBased = true → A4.stateBased = true) ∧
-      (o.buchi = true → A4.numSets = 1) ∧ (o.complete = true → A4.Complete) := by
-    by_cases hc : o.complete = true
-    · obtain ⟨l, wf, c, sb, n⟩ := complete_spec A3 st3.1.wf
-      simp only [A4, completeStage, hc, ite_true]
-      exact ⟨⟨fun w => (l w).trans (st3.1.lang w), wf⟩, fun h => sb.trans (st3.2.1 h),
-        fun hb => (n (by rw [st3.2.2 hb]; omega)).trans (st3.2.2 hb), fun _ => c⟩
-    · simp only [A4, completeStage, hc, Bool.false_eq_true, ite_false]
-      exact ⟨st3.1, st3.2.1, st3.2.2, fun h => h.elim⟩
-  -- the HOA automaton
-  have hocc : ∀ p, LTL.Occurs p φ' → p ∈ aps := fun p hp => haps ▸ collectAps_complete [] φ' p hp
-  refine ⟨toAut_wf aps A4 st4.1.wf, fun w => ?_, fun hb => st4.2.2.1 hb,
-    fun hs => st4.2.1 hs, fun hc => toAut_complete aps A4 (st4.2.2.2 hc)⟩
-  rw [toAut_accepts, st4.1.lang, ← hψ, toNnf_correct aps w φ' hocc, ← hφ']
-  simp [polSat, Models]
+  obtain ⟨l0, g0⟩ := wdbaStage_spec o aps φ' A1 n _ R hocc hlang1 lR gR
+  generalize wdbaStage o aps φ' A1 n _ R = G0 at l0 g0 ⊢
+  have hAn1 : ∀ (c : Bool) B, (if c then negFor aps φ' n true else An0) = some B →
+      ∀ w : Word, B.Accepts (indexWord aps w) ↔ ¬ Models φ' w := by
+    intro c B hB
+    cases c with
+    | false => exact hneg _ _ (hAn0.trans hB)
+    | true => exact hneg _ _ hB
+  obtain ⟨l, g, -⟩ := greedyOpt_spec o aps φ' _ G0 (hAn1 _) l0 g0
+  generalize greedyOpt o _ G0 = G at l g ⊢
+  refine ⟨toAut_wf aps _ g.wf, fun w => ?_, g.buchi, g.sb,
+    fun hc => toAut_complete aps _ (g.complete hc)⟩
+  rw [toAut_accepts, l, ← hφ']
 
 end Ltl2tgba

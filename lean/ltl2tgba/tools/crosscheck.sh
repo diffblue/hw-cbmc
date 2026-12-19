@@ -5,6 +5,10 @@
 # ltlcross on Spot's and our translator with the given options.  Shards run
 # in parallel (JOBS, default 16).  Failing formulas are collected in
 # OUTDIR/bad.ltl; per-formula statistics in OUTDIR/shard-*.csv.
+# Expected non-bugs: "Comp(N0)*Comp(P0) is nonempty" with -B (Spot's own
+# automata disagree, Spot issue #673; check ours with autfilt
+# --equivalent-to against Spot's TGBA) and timeouts.  Every PSL formula
+# randltl draws, fusion-stars included, is supported.
 here=$(cd "$(dirname "$0")/.." && pwd)
 SPOT_BIN=${SPOT_BIN:-/local/home/dkr/spot-build/install/bin}
 OURS=${OURS:-$here/.lake/build/bin/ltl2tgba}

@@ -133,6 +133,20 @@ def GoodChoice (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (ch : Choice) :
   (ma = false → ∀ h, h ∈ ch.next → h.isMarked = true →
     ∃ g, g ∈ Y0 ∧ g.isMarked = true ∧ Nnf.Sat w i g ∧ dl w (i + 1) h ≤ dl w i g)
 
+/-- `GoodChoice` depends only on the next state and postponed untils. -/
+theorem goodChoice_same (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (c d : Choice)
+    (hn : d.next = c.next) (hp : d.pending = c.pending) (h : GoodChoice w i ma Y0 c) :
+    GoodChoice w i ma Y0 d := by
+  unfold GoodChoice
+  rw [hn, hp]
+  exact h
+
+/-- `GoodChoice` holds of a choice that needs fewer obligations. -/
+theorem goodChoice_mono (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (c d : Choice)
+    (hl : Le c d) (h : GoodChoice w i ma Y0 d) : GoodChoice w i ma Y0 c :=
+  ⟨fun x hx => h.1 x (hl.1 x hx), fun u hu => h.2.1 u (hl.2 u hu),
+    fun x hx => h.2.2.1 x (hl.1 x hx), fun hma x hx hm => h.2.2.2 hma x (hl.1 x hx) hm⟩
+
 theorem goodChoice_conj (w : IWord) (i : Nat) (ma : Bool) (Y0 : List Nnf) (c1 c2 : Choice)
     (h1 : GoodChoice w i ma Y0 c1) (h2 : GoodChoice w i ma Y0 c2) :
     GoodChoice w i ma Y0 (c1.conj c2) := by
@@ -241,10 +255,12 @@ theorem expand_complete (hL : ∀ r, L r = true ↔ Live r) (Y0 : List Nnf) (ma 
       rcases h with h | h
       · obtain ⟨c, hc', hv, hg⟩ := iha i (clean_of_noMark na)
           (fun h => by rw [not_marked_of_noMark na] at h; cases h) h
-        exact ⟨c, List.mem_append_left _ hc', hv, hg⟩
+        obtain ⟨d, hd, hn, hp, hdv⟩ := mem_expand_or_complete L ma a b (w i) c (Or.inl hc') hv
+        exact ⟨d, hd, hdv, goodChoice_same w i ma Y0 c d hn hp hg⟩
       · obtain ⟨c, hc', hv, hg⟩ := ihb i (clean_of_noMark nb)
           (fun h => by rw [not_marked_of_noMark nb] at h; cases h) h
-        exact ⟨c, List.mem_append_right _ hc', hv, hg⟩
+        obtain ⟨d, hd, hn, hp, hdv⟩ := mem_expand_or_complete L ma a b (w i) c (Or.inr hc') hv
+        exact ⟨d, hd, hdv, goodChoice_same w i ma Y0 c d hn hp hg⟩
   | next a _ =>
       intro i hc _ h
       have na := noMark_of_child hc (a := a) (by simp [Nnf.subs, Nnf.self_mem_subs])
@@ -330,23 +346,26 @@ theorem expand_complete (hL : ∀ r, L r = true ↔ Live r) (Y0 : List Nnf) (ma 
         refine ⟨(⟨x.1, [], []⟩ : Choice).conj c, ?_, by rw [conj_eval, hcv]; simpa using hv,
           goodChoice_conj w i ma Y0 _ _ (goodChoice_unit ..) hcg⟩
         simp only [expand, List.mem_flatMap, List.mem_append]
-        refine ⟨x, hx, Or.inl ?_⟩
+        refine Or.inl ⟨x, hx, ?_⟩
         simp only [hn, ite_true]
         exact conj_mem_product (List.mem_singleton.mpr rfl) hc' hv hcv
       · obtain ⟨x, hx, hv, hrest⟩ := pd_complete w r i (ks + 1) hks2 (by omega)
         have hl : L x.2 = true := (hL x.2).mpr ⟨w, _, _, hrest⟩
-        let h' : Nnf := .econcat (m || ma) x.2 g
-        have hs' : Nnf.Sat w (i + 1) h' := ⟨ks, by omega, hrest, hks3⟩
+        obtain ⟨y, hy, hyl, hyx⟩ :=
+          byLabel_complete (ys := r.pd.filter fun x => L x.2) (List.mem_filter.mpr ⟨hx, hl⟩)
+        let h' : Nnf := .econcat (m || ma) y.2 g
+        have hrest' : NSSat w (i + 1) (ks + 1) y.2 := hyx w _ _ hrest
+        have hs' : Nnf.Sat w (i + 1) h' := ⟨ks, by omega, hrest', hks3⟩
         have hcl : Clean h' := by
           intro g' hg' hm'
           simp only [h', Nnf.subs, List.mem_cons] at hg'
           rcases hg' with rfl | hg'
           · rfl
           · rw [ng g' hg'] at hm'; cases hm'
-        refine ⟨⟨x.1, [h'], []⟩, ?_, hv, fun h'' hh => ?_, fun _ h => absurd h List.not_mem_nil,
-          fun h'' hh => ?_, fun hma h'' hh hm'' => ?_⟩
-        · simp only [expand, List.mem_flatMap, List.mem_append]
-          exact ⟨x, hx, Or.inr (by simp [hl, h'])⟩
+        refine ⟨⟨y.1, [h'], []⟩, ?_, by rw [hyl]; exact hv, fun h'' hh => ?_,
+          fun _ h => absurd h List.not_mem_nil, fun h'' hh => ?_, fun hma h'' hh hm'' => ?_⟩
+        · simp only [expand, List.mem_append, List.mem_map]
+          exact Or.inr ⟨y, hy, rfl⟩
         · simp only [List.mem_singleton] at hh; subst hh; exact hs'
         · simp only [List.mem_singleton] at hh; subst hh; exact hcl
         · simp only [List.mem_singleton] at hh
@@ -357,8 +376,8 @@ theorem expand_complete (hL : ∀ r, L r = true ↔ Live r) (Y0 : List Nnf) (ma 
           subst hmt
           refine ⟨.econcat true r g, hY0 rfl, rfl, ⟨k', hk', hm, hgk⟩, ?_⟩
           show leastAbove _ (i + 1) ≤ leastAbove P i
-          exact (leastAbove_spec _ (i + 1) ⟨ks, by omega, hrest, hks3⟩).2.2 ks (by omega)
-            ⟨hrest, hks3⟩
+          exact (leastAbove_spec _ (i + 1) ⟨ks, by omega, hrest', hks3⟩).2.2 ks (by omega)
+            ⟨hrest', hks3⟩
   | uconcat r g ih =>
       intro i hc _ h
       have ng := noMark_of_child hc (a := g) (by simp [Nnf.subs, Nnf.self_mem_subs])
@@ -398,18 +417,26 @@ theorem expand_complete (hL : ∀ r, L r = true ↔ Live r) (Y0 : List Nnf) (ma 
       intro i _ _ h
       obtain ⟨x, hx, hv, hn | ⟨hl, hc⟩⟩ := closure_choice i r h
       · refine ⟨⟨x.1, [], []⟩, ?_, hv, goodChoice_unit ..⟩
-        simp only [expand, List.mem_filterMap]
-        exact ⟨x, hx, by simp [hn]⟩
+        simp only [expand, List.mem_append, List.mem_filterMap]
+        exact Or.inl ⟨x, hx, by simp [hn]⟩
       · by_cases hn : x.2.nullable = true
         · refine ⟨⟨x.1, [], []⟩, ?_, hv, goodChoice_unit ..⟩
-          simp only [expand, List.mem_filterMap]
-          exact ⟨x, hx, by simp [hn]⟩
+          simp only [expand, List.mem_append, List.mem_filterMap]
+          exact Or.inl ⟨x, hx, by simp [hn]⟩
         · have hl' : L x.2 = true := (hL x.2).mpr hl
-          refine ⟨⟨x.1, [.closure x.2], []⟩, ?_, hv,
-            goodChoice_one w i ma Y0 _ _ hc (fun g hg hm => by
+          obtain ⟨y, hy, hyl, hyx⟩ := byLabel_complete (ys := r.pd.filter
+            fun x => !x.2.nullable && L x.2) (List.mem_filter.mpr ⟨hx, by simp [hn, hl']⟩)
+          have hc' : NClosureSat w (i + 1) y.2 := by
+            rcases hc with ⟨k, hk, hm⟩ | he
+            · exact Or.inl ⟨k, hk, hyx w _ _ hm⟩
+            · refine Or.inr fun K hK => ?_
+              obtain ⟨w', j, hag, hKj, hm⟩ := he K hK
+              exact ⟨w', j, hag, hKj, hyx w' _ _ hm⟩
+          refine ⟨⟨y.1, [.closure y.2], []⟩, ?_, by rw [hyl]; exact hv,
+            goodChoice_one w i ma Y0 _ _ hc' (fun g hg hm => by
               simp only [Nnf.subs, List.mem_singleton] at hg; exact hg) rfl⟩
-          simp only [expand, List.mem_filterMap]
-          exact ⟨x, hx, by simp [hn, hl']⟩
+          simp only [expand, List.mem_append, List.mem_map]
+          exact Or.inr ⟨y, hy, rfl⟩
   | nclosure m r =>
       intro i hc hY0 h
       simp only [expand]
@@ -492,12 +519,15 @@ theorem succs_complete (L : NSere → Bool) (hL : ∀ r, L r = true ↔ Live r) 
     (Y : List Nnf) (hY : ∀ ψ, ψ ∈ Y → Nnf.Sat w i ψ) (hc : ∀ ψ, ψ ∈ Y → Clean ψ) :
     ∃ c, c ∈ succs L Y ∧ c.label.eval (w i) = true ∧ SuccGood w i Y c := by
   let ma := !hasMarked Y
-  obtain ⟨r, hr, hv, hg⟩ := prod_complete L ma (w i) (GoodChoice w i ma Y)
-    (goodChoice_conj w i ma Y) Y [⟨.tt, [], []⟩]
-    ⟨_, List.mem_singleton.mpr rfl, rfl, goodChoice_unit ..⟩
+  let tbl := Y.flatMap cands
+  obtain ⟨r0, hr0, hv, hg⟩ := succFold_complete tbl L ma (w i) (GoodChoice w i ma Y)
+    (goodChoice_conj w i ma Y) (goodChoice_mono w i ma Y) Y _
+    ⟨_, List.mem_singleton.mpr rfl, rfl, goodChoice_mono w i ma Y _ ⟨.tt, [], []⟩
+      (single_le tbl .tt _) (goodChoice_unit ..)⟩
     (fun ψ hψ => expand_complete hL Y ma ψ i (hc ψ hψ) (fun _ => hψ) (hY ψ hψ))
-  have hr' : normChoice r ∈ (Y.foldl (prodStep L ma) [⟨.tt, [], []⟩]).map normChoice :=
-    List.mem_map_of_mem hr
+  let r := r0.toChoice tbl
+  have hr' : normChoice r ∈ ((succsRaw L Y).map (IChoice.toChoice tbl)).map normChoice :=
+    List.mem_map_of_mem (List.mem_map_of_mem hr0)
   obtain ⟨c, hc', hn, hp, hcv⟩ := merge_complete (w i) _ [] _ (Or.inr hr') hv
   refine ⟨c, by rw [succs_eq, mergeChoices_eq]; exact hc', hcv, fun h hh => ?_, fun u hu => ?_,
     fun hm h hh hmh => ?_⟩
@@ -584,7 +614,7 @@ theorem tableau_complete (L : NSere → Bool) (hL : ∀ r, L r = true ↔ Live r
     exact hspec
   let e : Nat → List Nnf × Bdd × List Nat := fun i =>
     ((nxt i (s i)).next, (nxt i (s i)).label, choiceMarks (untilsOf ψ) (hasSereEv ψ) (nxt i (s i)))
-  refine ⟨s, e, ⟨hs0, fun i => ⟨List.mem_map.mpr ⟨_, (hgood i).1, rfl⟩, (hsS i).symm,
+  refine ⟨s, e, ⟨hs0, fun i => ⟨List.mem_map.mpr ⟨_, succsFast_eq ▸ (hgood i).1, rfl⟩, (hsS i).symm,
     (hgood i).2.1⟩⟩, ?_⟩
   intro j hj n
   simp only [tableauSAut] at hj

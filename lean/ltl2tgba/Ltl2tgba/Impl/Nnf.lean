@@ -169,7 +169,7 @@ def collectApsS (acc : List String) : Sere → List String
   | .bool b => collectApsB acc b
   | .or r s | .andLM r s | .andNLM r s | .concat r s | .fusion r s =>
       collectApsS (collectApsS acc r) s
-  | .star r _ _ | .firstMatch r => collectApsS acc r
+  | .star r _ _ | .firstMatch r | .fplus r => collectApsS acc r
 
 /-- Append the propositions of a formula to `acc`, in order of first
 occurrence, without duplicates. -/
@@ -215,6 +215,7 @@ def toNSere (aps : List String) : Sere → NSere
   | .fusion r s => .fusion (toNSere aps r) (toNSere aps s)
   | .star r lo hi => .star (toNSere aps r) lo hi
   | .firstMatch r => .fm (toNSere aps r)
+  | .fplus r => .fplus (toNSere aps r)
 
 open Nnf in
 /-- Negation normal form of `φ` (when `pos`) or of `¬φ` (when `!pos`), with

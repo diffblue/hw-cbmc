@@ -13,13 +13,16 @@ formulas, a formula with a valid choice holds:
   `a U b` is visited infinitely often;
 * `a R b`, `{r}[]-> f`, `{r}`: induction on the distance to the position
   in question;
+* a group of residuals (`byLabel`) matches only where one of its members
+  does, so `{r}<>-> f` and `{r}` reduce to a derivative of `r`;
 * `{r}<>-> f`, `!{r}`: breakpoints.  Take a state `t1` without marked
   formulas at or after the current position and a later one `t2`.  An
   obligation postponed past `t1` is marked from then on, and a marked
   obligation is still present at `t2`, which has none.
 -/
 
-import Ltl2tgba.Proof.Tableau
+import Ltl2tgba.Proof.Succs
+import Ltl2tgba.Proof.SuccsFast
 import Ltl2tgba.Proof.Sere
 
 namespace Ltl2tgba
@@ -169,6 +172,33 @@ theorem nclosure_combine (k : Nat) (r : NSere)
 
 end PExt
 
+/-! ## Derivatives grouped by label -/
+
+theorem byLabel_mem {ys : List (Bdd × NSere)} {y : Bdd × NSere} (hy : y ∈ byLabel ys) :
+    ∃ x, x ∈ ys ∧ x.1 = y.1 := by
+  simp only [byLabel, List.mem_map] at hy
+  obtain ⟨l, hl, rfl⟩ := hy
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp (List.mem_eraseDups.mp hl)
+  exact ⟨x, hx, rfl⟩
+
+/-- A match of a group is a match of one of its residuals. -/
+theorem byLabel_sound {ys : List (Bdd × NSere)} {y : Bdd × NSere} (hy : y ∈ byLabel ys)
+    {w : IWord} {i j : Nat} (hm : NSSat w i j y.2) :
+    ∃ x, x ∈ ys ∧ x.1 = y.1 ∧ NSSat w i j x.2 := by
+  simp only [byLabel, List.mem_map] at hy
+  obtain ⟨l, _, rfl⟩ := hy
+  obtain ⟨z, hz, hmz⟩ := (NSSat_orList _ _ _ _).mp hm
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp ((mem_dedup _ _).mp hz)
+  simp only [List.mem_filter, decide_eq_true_eq] at hx
+  exact ⟨x, hx.1, hx.2, hmz⟩
+
+/-- Every residual belongs to the group of its label. -/
+theorem byLabel_complete {ys : List (Bdd × NSere)} {x : Bdd × NSere} (hx : x ∈ ys) :
+    ∃ y, y ∈ byLabel ys ∧ y.1 = x.1 ∧ ∀ (w : IWord) i j, NSSat w i j x.2 → NSSat w i j y.2 := by
+  refine ⟨_, List.mem_map.mpr ⟨x.1, List.mem_eraseDups.mpr (List.mem_map_of_mem hx), rfl⟩,
+    rfl, fun w i j hm => (NSSat_orList _ _ _ _).mpr ⟨x.2, (mem_dedup _ _).mpr ?_, hm⟩⟩
+  exact List.mem_map.mpr ⟨x, List.mem_filter.mpr ⟨hx, by simp⟩, rfl⟩
+
 /-! ## Soundness -/
 
 section Soundness
@@ -183,11 +213,10 @@ theorem econcat_step (g : Nnf)
     (hg : ∀ i ch, ch ∈ expand L (!hasMarked (Y i)) g → Valid w Y P i ch → Nnf.Sat w i g)
     {k : Nat} {mm : Bool} {r : NSere} {ch : Choice}
     (hch : ch ∈ expand L (!hasMarked (Y k)) (.econcat mm r g)) (hv : Valid w Y P k ch) :
-    ESem w g k r ∨ ∃ x, x ∈ r.pd ∧ Cov (Y (k + 1)) (.econcat (mm || !hasMarked (Y k)) x.2 g) ∧
-      (ESem w g (k + 1) x.2 → ESem w g k r) := by
-  simp only [expand, List.mem_flatMap, List.mem_append] at hch
-  obtain ⟨x, hx, hch⟩ := hch
-  rcases hch with hch | hch
+    ESem w g k r ∨ ∃ r', Cov (Y (k + 1)) (.econcat (mm || !hasMarked (Y k)) r' g) ∧
+      (ESem w g (k + 1) r' → ESem w g k r) := by
+  simp only [expand, List.mem_append, List.mem_flatMap, List.mem_map] at hch
+  rcases hch with ⟨x, hx, hch⟩ | ⟨y, hy, rfl⟩
   · split at hch
     · rename_i hn
       obtain ⟨c1, h1, c2, h2, rfl, _⟩ := (mem_product _ _ _).mp hch
@@ -198,13 +227,11 @@ theorem econcat_step (g : Nnf)
       refine Or.inl ⟨k, Nat.le_refl _, pd_sound w r x k (k + 1) hx hv'.1.1 ?_, hgk⟩
       exact (nullable_iff w (k + 1) x.2).mp hn
     · exact absurd hch List.not_mem_nil
-  · split at hch
-    · simp only [List.mem_singleton] at hch
-      subst hch
-      refine Or.inr ⟨x, hx, hv.2.1 _ (List.mem_singleton.mpr rfl), ?_⟩
-      rintro ⟨k', hk', hm, hgk⟩
-      exact ⟨k', by omega, pd_sound w r x k (k' + 1) hx hv.1 hm, hgk⟩
-    · exact absurd hch List.not_mem_nil
+  · refine Or.inr ⟨_, hv.2.1 _ (List.mem_singleton.mpr rfl), ?_⟩
+    rintro ⟨k', hk', hmt, hgk⟩
+    obtain ⟨x, hx, hxl, hmx⟩ := byLabel_sound hy hmt
+    have hev : x.1.eval (w k) = true := by rw [hxl]; exact hv.1
+    exact ⟨k', by omega, pd_sound w r x k (k' + 1) (List.mem_filter.mp hx).1 hev hmx, hgk⟩
 
 theorem econcat_sound (HV : RunValid w Y P L)
     (hBP : InfinitelyOften (fun i => hasMarked (Y i) = false)) (g : Nnf)
@@ -224,10 +251,10 @@ theorem econcat_sound (HV : RunValid w Y P L)
     | succ d ih =>
         intro k r' hk hc
         obtain ⟨c, hc', hvc⟩ := cov_valid HV hc
-        rcases econcat_step g hg hc' hvc with h | ⟨x, _, hcov, himp⟩
+        rcases econcat_step g hg hc' hvc with h | ⟨r'', hcov, himp⟩
         · exact h
         · simp only [Bool.true_or] at hcov
-          exact himp (ih (k + 1) x.2 (by omega) hcov)
+          exact himp (ih (k + 1) r'' (by omega) hcov)
   have unmarked : ∀ d k r', k + d = t1 → Cov (Y k) (.econcat false r' g) → ESem w g k r' := by
     intro d
     induction d with
@@ -235,21 +262,21 @@ theorem econcat_sound (HV : RunValid w Y P L)
         intro k r' hk hc
         rw [Nat.add_zero] at hk; subst hk
         obtain ⟨c, hc', hvc⟩ := cov_valid HV hc
-        rcases econcat_step g hg hc' hvc with h | ⟨x, _, hcov, himp⟩
+        rcases econcat_step g hg hc' hvc with h | ⟨r'', hcov, himp⟩
         · exact h
         · rw [hb1] at hcov
-          exact himp (marked (t2 - (k + 1)) (k + 1) x.2 (by omega) hcov)
+          exact himp (marked (t2 - (k + 1)) (k + 1) r'' (by omega) hcov)
     | succ d ih =>
         intro k r' hk hc
         obtain ⟨c, hc', hvc⟩ := cov_valid HV hc
-        rcases econcat_step g hg hc' hvc with h | ⟨x, _, hcov, himp⟩
+        rcases econcat_step g hg hc' hvc with h | ⟨r'', hcov, himp⟩
         · exact h
         · cases hm : hasMarked (Y k)
           · rw [hm] at hcov
-            exact himp (marked (t2 - (k + 1)) (k + 1) x.2 (by omega) hcov)
+            exact himp (marked (t2 - (k + 1)) (k + 1) r'' (by omega) hcov)
           · rw [hm] at hcov
-            exact himp (ih (k + 1) x.2 (by omega) hcov)
-  rcases econcat_step g hg hch hv with h | ⟨x, _, hcov, himp⟩
+            exact himp (ih (k + 1) r'' (by omega) hcov)
+  rcases econcat_step g hg hch hv with h | ⟨r'', hcov, himp⟩
   · exact h
   · cases hflag : (mm || !hasMarked (Y i))
     · rw [hflag] at hcov
@@ -258,9 +285,9 @@ theorem econcat_sound (HV : RunValid w Y P L)
         · rw [h'] at hflag; simp at hflag
         · rfl
       have : i ≠ t1 := fun he => by rw [← he, hm] at hb1; cases hb1
-      exact himp (unmarked (t1 - (i + 1)) (i + 1) x.2 (by omega) hcov)
+      exact himp (unmarked (t1 - (i + 1)) (i + 1) r'' (by omega) hcov)
     · rw [hflag] at hcov
-      exact himp (marked (t2 - (i + 1)) (i + 1) x.2 (by omega) hcov)
+      exact himp (marked (t2 - (i + 1)) (i + 1) r'' (by omega) hcov)
 
 theorem nclosure_step (hL : ∀ r, L r = true ↔ Live r) {k : Nat} {mm : Bool} {r : NSere}
     {ch : Choice} (hch : ch ∈ expand L (!hasMarked (Y k)) (.nclosure mm r))
@@ -410,17 +437,22 @@ theorem closure_sound (HV : RunValid w Y P L) (hL : ∀ r, L r = true ↔ Live r
   classical
   have step : ∀ k r' (c : Choice), c ∈ expand L (!hasMarked (Y k)) (.closure r') →
       Valid w Y P k c → ∃ x, x ∈ r'.pd ∧ x.1.eval (w k) = true ∧
-        (x.2.nullable = true ∨ (Live x.2 ∧ Cov (Y (k + 1)) (.closure x.2))) := by
+        (x.2.nullable = true ∨ (Live x.2 ∧ ∃ r'', Cov (Y (k + 1)) (.closure r'') ∧
+          ∀ (w' : IWord) i j, NSSat w' i j r'' →
+            ∃ x', x' ∈ r'.pd ∧ x'.1 = x.1 ∧ NSSat w' i j x'.2)) := by
     intro k r' c hc hvc
-    simp only [expand, List.mem_filterMap] at hc
-    obtain ⟨x, hx, he⟩ := hc
-    split at he
-    · rename_i hn; cases he; exact ⟨x, hx, hvc.1, Or.inl hn⟩
+    simp only [expand, List.mem_append, List.mem_filterMap, List.mem_map] at hc
+    rcases hc with ⟨x, hx, he⟩ | ⟨y, hy, rfl⟩
     · split at he
-      · rename_i _ hl
-        cases he
-        exact ⟨x, hx, hvc.1, Or.inr ⟨(hL x.2).mp hl, hvc.2.1 _ (List.mem_singleton.mpr rfl)⟩⟩
+      · rename_i hn; cases he; exact ⟨x, hx, hvc.1, Or.inl hn⟩
       · cases he
+    · obtain ⟨x, hx, hxl⟩ := byLabel_mem hy
+      have hx' := List.mem_filter.mp hx
+      simp only [Bool.and_eq_true] at hx'
+      refine ⟨x, hx'.1, by rw [hxl]; exact hvc.1, Or.inr ⟨(hL x.2).mp hx'.2.2, _,
+        hvc.2.1 _ (List.mem_singleton.mpr rfl), fun w' i j hm => ?_⟩⟩
+      obtain ⟨x', hx'', hl', hm'⟩ := byLabel_sound hy hm
+      exact ⟨x', (List.mem_filter.mp hx'').1, by rw [hl', hxl], hm'⟩
   have key : ∀ d k r' (c : Choice), c ∈ expand L (!hasMarked (Y k)) (.closure r') →
       Valid w Y P k c → (∃ k'', k ≤ k'' ∧ k'' ≤ k + d ∧ NSSat w k (k'' + 1) r') ∨
         PExt w k (k + d) r' := by
@@ -434,14 +466,17 @@ theorem closure_sound (HV : RunValid w Y P L) (hL : ∀ r, L r = true ↔ Live r
         · exact Or.inr (ext_of_live hx hev hl)
     | succ d ih =>
         intro k r' c hc hvc
-        obtain ⟨x, hx, hev, hn | ⟨_, hcov⟩⟩ := step k r' c hc hvc
+        obtain ⟨x, hx, hev, hn | ⟨_, r'', hcov, hback⟩⟩ := step k r' c hc hvc
         · exact Or.inl ⟨k, Nat.le_refl _, by omega,
             pd_sound w r' x k (k + 1) hx hev ((nullable_iff w (k + 1) x.2).mp hn)⟩
         · obtain ⟨c', hc', hvc'⟩ := cov_valid HV hcov
-          rcases ih (k + 1) x.2 c' hc' hvc' with ⟨k'', h1, h2, hm⟩ | he
-          · exact Or.inl ⟨k'', by omega, by omega, pd_sound w r' x k (k'' + 1) hx hev hm⟩
-          · exact Or.inr (by
-              have := ext_step hx hev he
+          rcases ih (k + 1) r'' c' hc' hvc' with ⟨k'', h1, h2, hm⟩ | ⟨w', j, hag, hKj, hm⟩
+          · obtain ⟨x', hx', hl', hm'⟩ := hback w _ _ hm
+            exact Or.inl ⟨k'', by omega, by omega,
+              pd_sound w r' x' k (k'' + 1) hx' (by rw [hl']; exact hev) hm'⟩
+          · obtain ⟨x', hx', hl', hm'⟩ := hback w' _ _ hm
+            exact Or.inr (by
+              have := ext_step hx' (by rw [hl']; exact hev) ⟨w', j, hag, hKj, hm'⟩
               rwa [show k + 1 + d = k + (d + 1) by omega] at this)
   by_cases hm : ∃ k, i ≤ k ∧ NSSat w i (k + 1) r
   · exact Or.inl hm
@@ -477,9 +512,12 @@ theorem valid_sat (HV : RunValid w Y P L) (hL : ∀ r, L r = true ↔ Live r) (�
   | or a b iha ihb =>
       intro hs i ch hch hv
       have hab := Nnf.mem_subs_left (Or.inr (Or.inl hs))
-      rcases List.mem_append.mp hch with h | h
-      · exact Or.inl (iha hab.1 i ch h hv)
-      · exact Or.inr (ihb hab.2 i ch h hv)
+      obtain ⟨r, hr, hn, hp, hrv⟩ := mem_expand_or_sound L _ a b (w i) ch hch hv.1
+      have hvr : Valid w Y P i r :=
+        ⟨hrv, fun h hh => hv.2.1 h (hn ▸ hh), fun u hu => hv.2.2 u (hp ▸ hu)⟩
+      rcases hr with h | h
+      · exact Or.inl (iha hab.1 i r h hvr)
+      · exact Or.inr (ihb hab.2 i r h hvr)
   | next a ih =>
       intro hs i ch hch hv
       have ha : a ∈ Nnf.subs ψ := Nnf.subs_trans ψ _ a hs (by simp [Nnf.subs, Nnf.self_mem_subs])
@@ -587,6 +625,7 @@ theorem tableau_sound (L : NSere → Bool) (hL : ∀ r, L r = true ↔ Live r) (
       e i = (c.next, c.label, choiceMarks (untilsOf ψ) (hasSereEv ψ) c) := by
     intro i
     obtain ⟨hm, _, _⟩ := hrun i
+    simp only [tableauSAut, succsFast_eq] at hm
     obtain ⟨c, hc, he⟩ := List.mem_map.mp hm
     exact ⟨c, hc, he.symm⟩
   let C : Nat → Choice := fun i => Classical.choose (hc i)
