@@ -51,6 +51,8 @@ synthesis interpretation (1364.1), or ignored as synthesis tools do
 |---|---|
 | `Rtl.lean` | the netlist data structure; operator semantics (`evalOp`); well-formedness `WF`, the checker `checkNodes` and its soundness proof, the driver check; statistics |
 | `Netlist.lean` | netlist construction with hash-consing, constant folding and peephole simplification (`Net.node`) |
+| `NodeWidth.lean` | `Net.node` returns a node of the requested width and only appends nodes (`Net.node_width`, `Net.node_ext`) |
+| `WidthProofs.lean` | the width checks of `mk` pass for the nodes of `concatN`, `buildSegs`, `resize`, `extractPad`, `streamValue` and the assignment patterns of packed structures and unions (`packPieces`), which always succeed with the stated width |
 | `Synth.lean` | synthesis state: scopes, variables (flattened aggregates), the symbolic state of a procedure, reads and writes |
 | `Lower.lean` | expressions, lvalues, statements, subroutine inlining, loop unrolling (symbolic execution) |
 | `Design.lean` | items: continuous assignments, procedures (`always*`, `initial`), gates, instances, ports; driver merging |
@@ -113,6 +115,24 @@ decides it (`checkNodes_sound`: `checkNodes ns ss = true → WF ns ss`).
 `checkDrivers` checks that the drivers reference existing nodes of the
 right widths and partition the bits of every signal that is not an input.
 `svsynth` runs `checkDesign` on every netlist (exit code 3 on a failure).
+
+Nodes are built with `mk` (`Synth.lean`), which checks at run time that a
+node has at least one bit and that a concatenation or an extraction fits
+its operands (`Net.checkOp`; a failure is an internal error, exit code 3).
+These checks are discharged by proofs where the widths are known by
+construction (`WidthProofs.lean`): `concatN` concatenates at the sum of the
+widths of its operands, `buildSegs` extracts segments inside their nodes,
+and `resize`, `extractPad`, the streaming concatenations (`streamValue`)
+and the lowering of assignment patterns of packed structures and unions (`packPieces`, with the layout of
+`elaboration/Layout.lean`) always succeed with a node of the requested
+width.  `Net.node` returns a node of the requested width by construction
+(`Net.ensure`: a simplification that does not preserve the width, which
+does not happen for operands of the widths required by `OpWF`, falls back
+to the node itself) and only appends nodes, so that the widths of the
+nodes built before are unchanged (`NodeWidth.lean`).  The other
+extractions and concatenations (writes of parts of variables, drivers of
+parts of signals) depend on the widths of the values of variables in the
+symbolic state and are still checked at run time.
 
 ### Design decisions
 

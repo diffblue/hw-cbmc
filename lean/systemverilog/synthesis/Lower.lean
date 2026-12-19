@@ -35,6 +35,25 @@ def toFinalN (n : Nat) (a : Ann) : SM Nat := do
   | some fi => if fi.width == 0 then return n else resize n fi.width a.final.signed
   | none => return n
 
+/-- The value of an assignment pattern of a packed structure
+(`isStruct`) or union from the nodes `vals` of its members, where `ord`
+lists the members in the order in which the pattern sets them: the
+concatenation of the pieces `patternPieces` (`elaboration/Layout.lean`) of
+the members at their widths.  The width checks of `mk` pass for all nodes
+built, and the value has the width `packedTotal` of the members
+(`packConcat_builds`). -/
+def packConcat (isStruct : Bool) (vals : Array Nat) (ord : List Nat) : SM Nat := do
+  let ws ← vals.toList.mapM wOf
+  let seg (p : Piece) : Seg := match p.src with
+    | some j => (some (vals.getD j 0, p.lo), p.width)
+    | none => (none, p.width)
+  let parts ← buildSegs ((patternPieces isStruct ws ord).map seg)
+  concatN parts
+
+/-- `packConcat` at the width `w` of the type (`packPieces_builds`). -/
+def packPieces (isStruct : Bool) (vals : Array Nat) (ord : List Nat) (w : Nat) : SM Nat := do
+  resize (← packConcat isStruct vals ord) w false
+
 def bitLen (n : Nat) : Nat := if n = 0 then 1 else Nat.log2 n + 1
 
 /-- The relative position `t = i - base` (or `base - i` if `neg`) of an
@@ -646,16 +665,14 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
       if x.ann.self.width > 0 || x.ann.final.width > 0 then
         parts := parts.push (← cE fuel x)
     if parts.isEmpty then return ← zero fw
-    let total ← parts.foldlM (fun s p => do return s + (← wOf p)) 0
-    toFinalN (← mk (.concat parts.toList) total) a
+    toFinalN (← concatN parts.toList) a
   | .repl _ n es =>
     let some k ← constIntOf fuel n | serr "non-constant replication count"; zero fw
     let mut parts := #[]
     for x in es do parts := parts.push (← cE fuel x)
     if parts.isEmpty || k ≤ 0 then return ← zero fw
-    let total ← parts.foldlM (fun s p => do return s + (← wOf p)) 0
-    let one ← mk (.concat parts.toList) total
-    toFinalN (← mk (.repl k.toNat one) (k.toNat * total)) a
+    let one ← concatN parts.toList
+    toFinalN (← mk (.repl k.toNat one) (k.toNat * (← wOf one))) a
   | .call _ s n args =>
     if n == "$signed" || n == "$unsigned" then return ← sysFun fuel n args a
     match ← lookupFunc s n with
@@ -706,23 +723,7 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
         serr "streaming of unpacked values is not synthesized"; return ← zero fw
       parts := parts.push (← cE fuel x)
     if parts.isEmpty then return ← zero fw
-    let total ← parts.foldlM (fun s p => do return s + (← wOf p)) 0
-    let bits ← mk (.concat parts.toList) total
-    -- right-to-left streaming reverses the order of the slices (11.4.14.2)
-    let bits ← if left && k > 0 then do
-        let mut sl : Array Nat := #[]
-        let mut pos := 0
-        for _ in [0:total / k + 1] do
-          if pos < total then
-            let len := min k (total - pos)
-            sl := sl.push (← mk (.extract bits (total - pos - len)) len)
-            pos := pos + len
-        mk (.concat sl.reverse.toList) total
-      else pure bits
-    let tw := max a.self.width 1
-    let v ← if total < tw then mk (.concat [bits, ← zero (tw - total)]) tw
-      else if total > tw then mk (.extract bits (total - tw)) tw else pure bits
-    toFinalN v a
+    toFinalN (← streamValue (← concatN parts.toList) left k (max a.self.width 1)) a
   | .methodCall _ o n args =>
     if Sim.isScopeTy o.ann.self then
       -- a subroutine of an interface instance, through a port or a
@@ -868,17 +869,11 @@ def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
           vals := vals.set! i (← itemVal x (l[i]).2)
           ord := ord.push i
         i := i + 1
-    if k == .struct then return ← mk (.concat vals.toList) (max t.width 1)
-    -- the members of a union share the bits from the LSB (7.3.1): a
-    -- member set later overrides the ones set before it
-    let w := max t.width 1
-    let mut acc ← zero w
-    for j in ord do
-      let mw := max (l.getD j ("", t)).2.width 1
-      let v := vals.getD j acc
-      acc ← if mw ≥ w then resize v w false
-        else mk (.concat [← mk (.extract acc mw) (w - mw), v]) w
-    return acc
+    -- the layout of `patternPieces` (`elaboration/Layout.lean`): the
+    -- members of a structure in order (7.2.1); the members of a union
+    -- share the bits from the LSB (7.3.1), so that a member set later
+    -- overrides the ones set before it
+    packPieces (k == .struct) vals ord.toList (max t.width 1)
   | t =>
     let (r, ew) := leadDim t
     let n := r.width
@@ -902,7 +897,7 @@ def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
         if i < n then es := es.set! i (← itemVal x et)
         i := i + 1
     if es.isEmpty then return ← zero (max t.width 1)
-    mk (.concat es.toList) (n * max ew 1)
+    concatN es.toList
 termination_by structural fuel
 
 /-- System functions (Clause 20) that synthesize to logic or constants. -/
