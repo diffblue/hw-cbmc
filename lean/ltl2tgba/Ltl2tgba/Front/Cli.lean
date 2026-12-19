@@ -14,6 +14,8 @@ recognised and rejected with an error naming them, exit status 2.  So is
 determinization).  The arguments of `-P`/`--parity` and
 `-p`/`--colored-parity` are matched as Spot's `argmatch` does (a unique
 prefix, or a prefix shared only by synonyms), with Spot's messages.
+Like Spot, the last of `-b`, `-B`, `--tgba`, `-G`, `-P`, `-p`, `-M` sets
+the acceptance type.
 -/
 
 import Ltl2tgba.SpotContract.Options
@@ -31,6 +33,7 @@ inductive Action where
   | formula | file | negate
   | buchi | sba | tgba | stateBased | complete | generic | deterministic
   | parity | coloredParity  -- `-P`, `-p`
+  | monitor          -- `-M`
   | small            -- `-a`, `--small`: no longer prefer deterministic
   | hoa | quiet
   | ignore           -- accepted, without effect on the result
@@ -58,7 +61,7 @@ def longOptions : List (String × Option Char × ArgKind × Action) :=
     ("coBuchi", none, .none, .unsupported),
     ("complete", some 'C', .none, .complete),
     ("generic", some 'G', .none, .generic),
-    ("monitor", some 'M', .none, .unsupported),
+    ("monitor", some 'M', .none, .monitor),
     ("colored-parity", some 'p', .optional, .coloredParity),
     ("parity", some 'P', .optional, .parity),
     ("state-based-acceptance", some 'S', .none, .stateBased),
@@ -160,10 +163,12 @@ def applyParity (c : Config) (colored : Bool) (arg : Option String) : Except Str
     | some a => matchParity (if colored then "--colored-parity" else "--parity") a
     | none => .ok (if o.parity then (o.parityMax, o.parityOdd) else (none, none))
   let o := { o with parity := true, parityMax := mx, parityOdd := od }
-  return { c with opts := { o with buchi := false, generic := false, colored := o.colored || colored } }
+  return { c with opts := { o with buchi := false, generic := false, monitor := false,
+                                   colored := o.colored || colored } }
 
-/-- Another acceptance type than parity: `-P`, `-p` no longer apply. -/
-def noParity (o : Options) : Options := { o with parity := false, colored := false }
+/-- Another acceptance type than parity: `-P`, `-p` and `-M` no longer
+apply (`-M` sets `monitor` again). -/
+def noParity (o : Options) : Options := { o with parity := false, colored := false, monitor := false }
 
 /-- Apply one option. -/
 def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
@@ -178,6 +183,7 @@ def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
   | .sba => .ok { c with opts := { noParity c.opts with buchi := true, stateBased := true, generic := false } }
   | .tgba => .ok { c with opts := { noParity c.opts with buchi := false, generic := false } }
   | .generic => .ok { c with opts := { noParity c.opts with buchi := false, generic := true } }
+  | .monitor => .ok { c with opts := { noParity c.opts with buchi := false, generic := false, monitor := true } }
   | .stateBased => .ok { c with opts := { c.opts with stateBased := true } }
   | .complete => .ok { c with opts := { c.opts with complete := true } }
   | .deterministic => .ok { c with opts := { c.opts with deterministic := true } }

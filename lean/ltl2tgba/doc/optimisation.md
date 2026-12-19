@@ -1985,6 +1985,106 @@ in geometric mean (larger mostly on `ms-example`, `gh-q`, `gf-implies`).  The
 ACD (or a latest-appearance-record conversion of the deterministic
 Emerson-Lei products, validated by the same check) is the next step.
 
+### Monitors, `-M` (implemented)
+
+*Spot.* `-M` sets the postprocessor type to `Monitor` (the last of `-b`,
+`-B`, `--tgba`, `-G`, `-P`, `-p`, `-M` wins).  `postprocessor::run` removes the
+useless SCCs (`scc_filter_states`), and then with `-D` calls
+`minimize_monitor` (`tgba_powerset`, then `minimize_dfa` with every state
+in one class), and otherwise strips the acceptance and runs simulation;
+at the default `--high` it keeps `minimize_monitor`'s result when it has
+at most as many states.  `-C` completes the monitor with a rejecting
+sink, which needs Büchi acceptance (`Inf(0)`, all other states marked);
+Spot keeps acceptance `t` when the monitor is complete.  Spot 2.16.3 has
+two bugs here (Spot issue #681, ours; fixed by adl in `next`, which we
+follow): ltl-split built the monitor of a conjunction as the product of
+the monitors of its conjuncts (`Fc & (b U G!c)` accepts `(!b & !c)^ω`),
+and `-M -D` returned the deterministic Büchi automaton of syntactic
+obligations (`-MD Fb` has `acc-name: Buchi` and rejects `(!b)^ω`; 2,816
+of 10,000 random formulas).  We never build monitors of parts: the
+generalized Büchi automaton of the whole formula (split conjuncts are
+multiplied as generalized Büchi automata, which is exact) is turned into
+a monitor, and `-D` does not change how it is built.
+
+*Specification.* `Spec/Safety.lean` defines `SafetyClosure L w`: for
+every `n`, some word of `L` agrees with `w` on its first `n` letters.
+`Fulfils` gets a conjunct for `o.monitor = true`: the language is the
+safety closure of the models, without `-C` there are no acceptance sets
+and the condition is `t`, and with `-D` the automaton is deterministic.
+The language conjunct of the other options now starts with
+`o.monitor = false →`; nothing else changed.
+
+*Construction and proofs.*  See README.md, "Monitors".  Two choices
+avoid larger proofs.  The useful states are those of `Prune.useful`
+(proved to contain every state of every accepting run), and that each
+starts an accepting run is checked with ranks per acceptance set; the
+runs of the check must read letters of the formula's propositions, so
+the label of every edge they take is checked against a valuation built
+from its first cube.  Determinism of the powerset is checked
+(`Aut.isDetB`) rather than proved.  König's lemma is proved once for
+symbolic automata (`Monitor.run_of_paths`, by the classical argument on
+the finitely many edges of a state, without needing finitely many
+states) and used for both the closure and the powerset.  Minimisation of
+the deterministic monitor is the existing bisimulation pass
+(`Impl/Bisim.lean`), which on a deterministic automaton without marks
+is Moore's algorithm; it gave the minimal monitor on every formula of
+the corpora (same state counts as Spot's `minimize_monitor`).
+
+*Result* (bench.py, 30 s per formula, 4 jobs, against Spot `next` with
+the #681 fix (2.17.2.dev, 2fe5dc2e) and against Spot 2.16.3; states over
+the formulas both translate, "larger"/"smaller" count formulas where ours
+has more/fewer states; times are totals over the corpus):
+
+| corpus | mode | ours | Spot fixed | larger | smaller | Spot 2.16.3 | time ours / fixed |
+|---|---|---:|---:|---:|---:|---:|---|
+| rand-ltl (1000) | `-M` | 2360 | 2361 | 8 | 9 | 2367 | 11.5 s / 15.4 s |
+| rand-psl (932) | `-M` | 2021 | 2019 | 6 | 6 | 2025 | 10.3 s / 14.5 s |
+| rand-psl-fstar (68) | `-M` | 159 | 165 | 0 | 1 | 165 | 0.8 s / 1.1 s |
+| genltl (329 both) | `-M` | 18345 | 18345 | 0 | 0 | | 1020 s / 1134 s |
+| named (5 both) | `-M` | 193 | 193 | 0 | 0 | | 76 s / 91 s |
+| rand-ltl (1000) | `-M -D` | 2575 | 2575 | 0 | 0 | 3015 | 11.1 s / 16.5 s |
+| rand-psl (932) | `-M -D` | 2102 | 2102 | 0 | 0 | 2501 | 9.7 s / 14.9 s |
+| rand-psl-fstar (68) | `-M -D` | 165 | 165 | 0 | 0 | 171 | 0.7 s / 1.1 s |
+| genltl (328 both) | `-M -D` | 43904 | 43904 | 0 | 0 | | 1292 s / 1201 s |
+| named (4 both) | `-M -D` | 125 | 125 | 0 | 0 | | 102 s / 44 s |
+
+The formulas where `-M` differs from Spot are random, in both
+directions (simulation finds different quotients); ours is never
+larger with `-M -D`.  On `genltl` (368 formulas that parse; the others
+are rejected by both) `-M` translates 341 within 30 s and fixed Spot 330;
+Spot translates 1 that we do not (`(GFp1 | FGp2) & … & (GFp7 | FGp8)`,
+23 s for Spot), we 12 that Spot does not (`(FGa7 & GFb7) | …` and
+similar families, one state).  With `-M -D` both translate 332, each 4
+that the other does not; ours are formulas whose generalized Büchi
+automaton already takes more than 30 s (`kr-n`, `sejk-f`), and one of
+Spot's has 1,040,814 states.  On the named corpus Spot translates 6
+with `-M -D`, we 4.  Against Spot 2.16.3, `-M -D` is smaller on 217
+rand-ltl formulas and 187 rand-psl formulas (its Büchi automata of
+obligations, the second bug), and 2.16.3's `-M` is smaller than ours on
+5 `genltl` formulas, its products of split conjuncts.
+
+Measured alternatives (same harness and Spot, final binary first):
+without the deterministic candidate for `-M` (simulation only, which is
+what Spot does below `--high`) 2385 states on rand-ltl (10 formulas
+larger), 2032 on rand-psl (3 larger), and 1.003 times Spot on genltl;
+without the reductions before the powerset (and for `-M`) 2471 on
+rand-ltl (38 larger), 2052 on rand-psl and 1.155 times Spot on genltl,
+and `-M -D` gives the same sizes 2 to 5% slower.
+
+*Verification.* `autfilt --equivalent-to` against fixed Spot (`ltlcross`
+cannot compare monitors: it checks products with the automaton of the
+negation, and the closures of `φ` and `¬φ` overlap; with `--no-checks`
+it checks nothing): 1000 random LTL formulas (`randltl a b c d
+--tree-size=5..25`, seeds 7100 to 7103) with `-M`, `-M -D`, `-M -C`
+and `-M -D -C`, and 1000 random PSL formulas (seeds 7400 to 7403) with
+`-M` and `-M -D`: all equivalent, every `-M -D` automaton deterministic
+by `autfilt --is-deterministic`, and acceptance `t` without `-C`,
+except one PSL formula, `GX({{c | d[*0..3]}[:*1..3][*2..3]}<>-> Gb)`,
+which the translator without `-M` does not translate within 60 s
+either.  Without `-M` the output is byte-identical to the base on
+rand-ltl, rand-psl, rand-psl-fstar and named, with no option, `-B -C`,
+`-D` and `-G`.
+
 ### Remaining options
 
 * **Cheaper WDBA minimisation.** The candidate construction (powerset and

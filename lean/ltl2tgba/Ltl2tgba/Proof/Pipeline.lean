@@ -30,6 +30,7 @@ import Ltl2tgba.Proof.RamseyCert
 import Ltl2tgba.Proof.Det
 import Ltl2tgba.Proof.Generic
 import Ltl2tgba.Proof.Parity
+import Ltl2tgba.Proof.Monitor
 
 namespace Ltl2tgba
 
@@ -1626,7 +1627,7 @@ theorem parityWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
   have hpo := hp
   unfold Options.parityOut at hpo
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hpo
-  obtain ⟨⟨hpar, hb⟩, hg⟩ := hpo
+  obtain ⟨⟨⟨hpar, hb⟩, hg⟩, hmo⟩ := hpo
   unfold parityWith at h
   simp only at h
   obtain ⟨E0, h0, h⟩ := except_bind_ok h
@@ -1653,8 +1654,8 @@ theorem parityWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
     simp only [Bool.and_eq_true, beq_iff_eq] at hkd
     obtain ⟨⟨hm, ho⟩, hacc⟩ := hkd
     refine ⟨eAut_hoa_wf _ E hwf (fun i hi => by rw [hacc] at hi; exact AccCond.sets_parity _ _ _ i hi),
-      fun w => ?_, fun hb' => ?_, fun hs => ?_, fun hc' => ?_, fun hg' => ?_, fun _ => ?_,
-      fun _ hc' => ?_, fun _ hd' => ?_⟩
+      fun _ w => ?_, fun hb' => ?_, fun hs => ?_, fun hc' => ?_, fun hg' => ?_, fun _ => ?_,
+      fun _ hc' => ?_, fun _ hd' => ?_, fun hm' => ?_⟩
     · unfold eToAut; rw [eAut_hoa_accepts, lE, ok0.1]
     · rw [hb] at hb'; cases hb'
     · rcases hsb with h1 | h1
@@ -1664,7 +1665,7 @@ theorem parityWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
       · rw [hc'] at h1; cases h1
       · exact eAut_hoa_complete _ E (Generic.complete_of_check _ (by simpa [isComplete] using h1))
     · rcases hg' with ⟨_, h1⟩ | h1
-      · rw [hpar] at h1; cases h1
+      · rw [hp] at h1; cases h1
       · rw [hb] at h1; cases h1
     · refine ⟨mx, od, ?_, ?_, hacc⟩
       · cases hw : o.parityMax with
@@ -1679,13 +1680,120 @@ theorem parityWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
     · rcases hdet with h1 | h1
       · rw [hd'] at h1; cases h1
       · exact Aut.isDetB_spec _ h1
+    · rw [hmo] at hm'; cases hm'
   · cases h
+/-! ## Monitors (`-M`) -/
+
+theorem monOpts_input (o : Options) (φ : LTL) : (monOpts o).input φ = o.input φ := rfl
+
+/-- The monitor before completion accepts the safety closure of the
+models of the formula, on the words of propositions `aps`. -/
+theorem monitorG_spec (aps : List String) (t : Tuning) (o : Options) (φ : LTL) (R : GAut)
+    (hocc : ∀ p, LTL.Occurs p (o.input φ) → p ∈ aps) (h : monitorG aps t o φ = .ok R) :
+    (∀ w : Word, R.Accepts (indexWord aps w) ↔ SafetyClosure (Models (o.input φ)) w) ∧
+      R.WF ∧ R.numSets = 0 ∧ R.stateBased = true := by
+  unfold monitorG at h
+  obtain ⟨G, hG, h⟩ := except_bind_ok h
+  obtain ⟨lG, gG⟩ := tgbaAps_spec aps t (monOpts o) φ G (by rw [monOpts_input]; exact hocc) hG
+  rw [monOpts_input] at lG
+  obtain ⟨M, hM, h⟩ := except_bind_ok h
+  obtain ⟨lM, wM, nM, sM⟩ := Monitor.monitorOf_spec aps G M gG.wf stateLimit hM
+  obtain ⟨R1, hR1, h⟩ := except_bind_ok h
+  obtain ⟨l1, w1, -, s1⟩ := reduce_spec false M R1 wM hR1
+  dsimp only at h
+  -- the monitor before the deterministic stage, as a word-level statement
+  have hok : ∀ B : GAut, (∀ w, B.Accepts w ↔ M.Accepts w) → B.WF → B.numSets = 0 →
+      B.stateBased = true →
+      (∀ w : Word, B.Accepts (indexWord aps w) ↔ SafetyClosure (Models (o.input φ)) w) ∧
+        B.WF ∧ B.numSets = 0 ∧ B.stateBased = true := by
+    intro B lB wB nB sB
+    refine ⟨fun w => ?_, wB, nB, sB⟩
+    rw [lB, lM]
+    unfold SafetyClosure
+    simp only [lG]
+  have h2 : ∀ w, (if R1.numSets = 0 then R1 else M).Accepts w ↔ M.Accepts w := by
+    intro w; split
+    · exact l1 w
+    · exact Iff.rfl
+  have w2 : (if R1.numSets = 0 then R1 else M).WF := by split; exact w1; exact wM
+  have n2 : (if R1.numSets = 0 then R1 else M).numSets = 0 := by split; assumption; exact nM
+  have s2 : (if R1.numSets = 0 then R1 else M).stateBased = true := by
+    split; exact s1.trans sM; exact sM
+  generalize (if R1.numSets = 0 then R1 else M) = R2 at h h2 w2 n2 s2
+  split at h
+  · obtain ⟨l, w, n, sb⟩ := Monitor.detMonitor_spec R2 stateLimit R n2 h
+    exact hok R (fun x => (l x).trans (h2 x)) w n sb
+  · split at h
+    · rename_i D hD
+      obtain ⟨l, w, n, sb⟩ := Monitor.detMonitor_spec R2 _ D n2 hD
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      split
+      · exact hok D (fun x => (l x).trans (h2 x)) w n sb
+      · exact hok R2 h2 w2 n2 s2
+    · simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      exact hok _ h2 w2 n2 s2
+
+/-- Every monitor that `monitorWith` returns fulfils the contract. -/
+theorem monitorWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut) (hm : o.monitor = true)
+    (h : monitorWith t o φ = .ok A) : Fulfils o φ A := by
+  unfold monitorWith at h
+  split at h
+  · cases h
+  · rename_i hbg
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hbg
+    obtain ⟨R, hR, h⟩ := except_bind_ok h
+    obtain ⟨l, wf, n, sb⟩ := monitorG_spec _ t o φ R (fun p hp => collectAps_complete [] _ p hp) hR
+    dsimp only at h
+    split at h
+    · cases h
+    · rename_i hdet
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h
+      have hC : (∀ w, (completeStage o R).Accepts w ↔ R.Accepts w) ∧ (completeStage o R).WF ∧
+          (o.complete = true → (completeStage o R).Complete) ∧
+          (completeStage o R).stateBased = R.stateBased ∧
+          (o.complete = false → completeStage o R = R) := by
+        by_cases hc : o.complete = true
+        · obtain ⟨cl, cw, cc, cs, -⟩ := complete_spec R wf
+          have he : completeStage o R = complete R := by simp [completeStage, hc]
+          rw [he]
+          exact ⟨cl, cw, fun _ => cc, cs, fun h => by rw [hc] at h; cases h⟩
+        · have he : completeStage o R = R := by simp [completeStage, hc]
+          rw [he]
+          exact ⟨fun _ => Iff.rfl, wf, fun h => absurd h hc, rfl, fun _ => rfl⟩
+      obtain ⟨cl, cw, cc, cs, cid⟩ := hC
+      unfold Fulfils
+      have hpo : o.parityOut = false := by simp [Options.parityOut, hm]
+      refine ⟨toAut_wf _ _ cw, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · intro hf; rw [hm] at hf; cases hf
+      · intro hb; rw [hbg.1] at hb; cases hb
+      · intro _; exact cs.trans sb
+      · intro hc; exact toAut_complete _ _ (cc hc)
+      · intro _; rfl
+      · intro h'; rw [hpo] at h'; cases h'
+      · intro h'; rw [hpo] at h'; cases h'
+      · intro h'; rw [hpo] at h'; cases h'
+      refine fun _ => ⟨fun w => ?_, fun hc => ?_, fun hd => ?_⟩
+      · rw [toAut_accepts, cl, l]
+      · have hc' : o.complete = false := by simpa using hc
+        rw [cid hc']
+        exact ⟨n, by simp [toAut, n, AccCond.genBuchi, AccCond.conj]⟩
+      · simp only [Bool.and_eq_true, Bool.not_eq_true', not_and, Bool.not_eq_false] at hdet
+        exact Aut.isDetB_spec _ (hdet hd)
 
 /-- The Spot contract holds for every result of `translateWith`, whatever
 the tuning. -/
 theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
     (h : translateWith t o φ = .ok A) : Fulfils o φ A := by
   unfold translateWith at h
+  split at h
+  · rename_i hm
+    exact monitorWith_correct t o φ A hm h
+  rename_i hm
+  have hm' : o.monitor = false := by simpa using hm
+  have hmon : o.monitor = true → False := fun h' => by rw [hm'] at h'; cases h'
   split at h
   · rename_i hp
     exact parityWith_correct t o φ A hp h
@@ -1701,9 +1809,9 @@ theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
     subst h
     obtain ⟨l, ok⟩ := genAut_spec _ t o genDepth true o.complete (o.input φ) E
       (fun p hp => collectAps_complete [] _ p hp) hE
-    refine ⟨eAut_hoa_wf _ E ok.wf ok.sets, fun w => ?_, fun hb => ?_, ok.sb,
+    refine ⟨eAut_hoa_wf _ E ok.wf ok.sets, fun _ w => ?_, fun hb => ?_, ok.sb,
       fun hc => eAut_hoa_complete _ E (ok.complete hc), fun hg => ?_, fun h' => ?_,
-      fun h' => ?_, fun h' => ?_⟩
+      fun h' => ?_, fun h' => ?_, fun h' => (hmon h').elim⟩
     · unfold eToAut; rw [eAut_hoa_accepts, l]
     · rw [hgen.2] at hb; cases hb
     · rw [hgen.1, hgen.2] at hg; simp at hg
@@ -1712,10 +1820,10 @@ theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     obtain ⟨l, g⟩ := tgbaWith_spec t o φ G hG
-    exact ⟨toAut_wf _ _ g.wf, fun w => by rw [toAut_accepts, l], g.buchi, g.sb,
+    exact ⟨toAut_wf _ _ g.wf, fun _ w => by rw [toAut_accepts, l], g.buchi, g.sb,
       fun hc => toAut_complete _ _ (g.complete hc), fun _ => rfl,
       (fun h' => by rw [hnp'] at h'; cases h'), (fun h' => by rw [hnp'] at h'; cases h'),
-      (fun h' => by rw [hnp'] at h'; cases h')⟩
+      (fun h' => by rw [hnp'] at h'; cases h'), fun h' => (hmon h').elim⟩
 
 /-- The Spot contract holds for every result of `translate`. -/
 theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ = .ok A) :
