@@ -572,6 +572,10 @@ property_checker_resultt bmc_incremental(
 
   prop_conv_solver->set_all_frozen();
 
+  // The constraints are put into definitional order once, as opposed
+  // to for every bound.
+  const transt trans_ordered = definitional_order(trans_expr);
+
   message.status() << "Solving with " << solver.decision_procedure_text()
                    << " incrementally up to bound " << max_bound
                    << messaget::eom;
@@ -604,8 +608,9 @@ property_checker_resultt bmc_incremental(
     // timeframes do not depend on the bound, and are reused.
     word_level_unwind_optionst unwind_options;
     unwind_options.add_initial_state = true;
+    unwind_options.definitional_order = true;
     ::unwind(
-      trans_expr,
+      trans_ordered,
       message_handler,
       solver,
       unwound_timeframes,
