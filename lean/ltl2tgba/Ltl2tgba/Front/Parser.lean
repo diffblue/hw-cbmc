@@ -23,7 +23,7 @@ operand is the following prefix-operator chain and atom.  `F[n:m] f`,
 Inside braces, SEREs are parsed with Spot's SERE precedences, from loosest
 to tightest: `;`, `:`, the SVA delays `##`, `->` `<->`, `|`, `xor`,
 `&&` `&`, the postfix repetitions (`[*..]`, `[+]`, `[=..]`, `[->..]`,
-`[:*..]`), and `!`.  The repetition and delay sugar is expanded as in
+`[:*..]`, `[:*]`, `[:+]`), and `!`.  The repetition and delay sugar is expanded as in
 Spot's `formula::sugar_goto`, `sugar_equal` and `sugar_delay`; Boolean
 operators between Boolean operands give Boolean formulas.
 
@@ -135,6 +135,7 @@ def sereNullable : Sere → Bool
   | .fusion _ _ => false
   | .star r lo hi => hi.all (lo ≤ ·) && (lo == 0 || sereNullable r)
   | .firstMatch r => sereNullable r
+  | .fplus _ => false
 
 /-- `1`, one arbitrary letter. -/
 def sereOne : Sere := .bool .tt
@@ -170,6 +171,18 @@ def fusePow (r : Sere) : Nat → Sere
 /-- Bounded `r[:*lo..hi]` as a union of fused powers. -/
 def sugarFStar (r : Sere) (lo hi : Nat) : Sere :=
   (List.range (hi - lo)).foldl (fun acc k => .or acc (fusePow r (lo + k + 1))) (fusePow r lo)
+
+/-- Unbounded `r[:*lo..]`: `r[:*0..] = 1 | r[:+]`, `r[:*1..] = r[:+]` and
+`r[:*(n+1)..] = r : r[:*n..]`. -/
+def sugarFStarFrom (r : Sere) : Nat → Sere
+  | 0 => .or sereOne (.fplus r)
+  | 1 => .fplus r
+  | n + 2 => .fusion r (sugarFStarFrom r (n + 1))
+
+/-- `r[:*lo..hi]`, bounded or not. -/
+def sugarFStarRange (r : Sere) (lo : Nat) : Option Nat → Sere
+  | some h => sugarFStar r lo h
+  | none => sugarFStarFrom r lo
 
 /-- Union, Boolean when both sides are. -/
 def mkSOr (r s : Sere) : Sere :=
@@ -387,11 +400,11 @@ def parsePostfix (fuel : Nat) (a : Sere) (ts : List PTok) : SResult :=
     | .starOpen => do
         let ((lo, hi), r) ← sqArgs t.pos rest
         parsePostfix fuel (.star a lo hi) r
+    | .bfstar => parsePostfix fuel (sugarFStarFrom a 0) rest
+    | .fplus => parsePostfix fuel (sugarFStarFrom a 1) rest
     | .fstarOpen => do
         let ((lo, hi), r) ← sqArgs t.pos rest
-        match hi with
-        | some h => parsePostfix fuel (sugarFStar a lo h) r
-        | none => throw ⟨t.pos, "unsupported: unbounded fusion-star (only bounded [:*i..j] is supported)"⟩
+        parsePostfix fuel (sugarFStarRange a lo hi) r
     | .equalOpen => do
         let ((lo, hi), r) ← sqArgs t.pos rest
         match a with

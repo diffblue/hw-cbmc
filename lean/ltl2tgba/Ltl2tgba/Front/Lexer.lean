@@ -8,9 +8,8 @@ first.  The start conditions are `INITIAL`, `not_prop` (after an atomic
 proposition or `)`, where propositions may not start with an operator
 letter) and `sqbracket` (inside `X[`, `F[`, `G[`).
 
-Quantifiers (`∃`, `∀`) and the unbounded fusion-stars `[:*]`, `[:+]` are
-recognised so that they produce an "unsupported" error rather than a
-misleading syntax error.
+Quantifiers (`∃`, `∀`) are recognised so that they produce an
+"unsupported" error rather than a misleading syntax error.
 
 The scanner is not verified; it is tested against Spot's `ltlfilt`.
 -/
@@ -223,8 +222,8 @@ def literalRules : List (List String × Tok × Mode) :=
     (["[*]"], .bstar, .initial),
     (["[+]"], .plus, .initial),
     (["[*"], .starOpen, .sqbracket),
-    (["[:*]"], .unsupported "unbounded fusion-star [:*]", .initial),
-    (["[:+]"], .unsupported "unbounded fusion-star [:+]", .initial),
+    (["[:*]"], .bfstar, .initial),
+    (["[:+]"], .fplus, .initial),
     (["[:*"], .fstarOpen, .sqbracket),
     (["[="], .equalOpen, .sqbracket),
     (arrowsL.map ("[" ++ ·), .gotoOpen, .sqbracket),

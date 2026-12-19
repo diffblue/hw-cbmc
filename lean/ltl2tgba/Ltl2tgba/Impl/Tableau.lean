@@ -16,10 +16,14 @@ The acceptance set of an until contains the transitions that do not
 postpone it.  An accepting run therefore cannot postpone an until forever.
 
 SERE obligations are unrolled with partial derivatives (`Impl/Sere.lean`):
-`{r}<>-> f` continues with `{r'}<>-> f` for a derivative `r'`, or ends
-where a derivative accepts the empty word and `f` holds; `{r}[]-> f`
-continues with *every* derivative; the closures follow the derivatives
-that some finite word can still complete (`live`).  The two
+`{r}<>-> f` continues with `{r'}<>-> f`, or ends where a derivative
+accepts the empty word and `f` holds; `{r}[]-> f` continues with *every*
+derivative; the closures follow the derivatives that some finite word can
+still complete (`live`).  For `{r}<>-> f` and `{r}`, `r'` is the
+disjunction of the live residuals that share a label (`byLabel`): one
+choice per label instead of one per residual, which keeps the number of
+choices from multiplying when several such obligations over fused SEREs
+(`a[*]:a[*]:…`, with one residual per copy) are active at once.  The two
 eventualities, `{r}<>-> f` and `!{r}`, change formula as they are
 postponed, so per-formula acceptance sets do not work for them; instead
 they use a breakpoint construction, as Spot's `ltl2tgba_fm.cc` does with
@@ -32,7 +36,12 @@ Next-state lists are put in a canonical order, conjunctions are split, and
 an obligation that another obligation of the same state imposes anyway
 is dropped (e.g. `F a` next to `G F a`, see `Nnf.nowParts`).  Choices with
 the same next state and the same postponed untils are merged by `or`-ing
-their labels.
+their labels when the two sides of a disjunction are expanded (which
+avoids enumerating the disjunctive normal form of Boolean subformulas).
+
+`expand` is the specification of the step.  The successors of a state are
+computed by `succs` in `Impl/Succs.lean`, which avoids multiplying out the
+choice lists.
 -/
 
 import Ltl2tgba.Impl.Nnf
@@ -132,6 +141,28 @@ def Choice.conj (c d : Choice) : Choice :=
 def product (l1 l2 : List Choice) : List Choice :=
   l1.flatMap fun c => (l2.map c.conj).filter fun d => d.label ≠ .ff
 
+/-- Add a choice, merging it with one that has the same next state and
+postponed untils. -/
+def insertChoice (c : Choice) : List Choice → List Choice
+  | [] => [c]
+  | d :: ds =>
+      if d.next = c.next ∧ d.pending = c.pending then
+        ⟨d.label.or c.label, d.next, d.pending⟩ :: ds
+      else d :: insertChoice c ds
+
+/-- Merge choices with equal next state and postponed untils. -/
+def mergeChoices (l : List Choice) : List Choice :=
+  l.foldl (fun acc c => insertChoice c acc) []
+
+/-- Derivatives grouped by label: for each label (in order of first
+occurrence), the disjunction of the residuals that carry it.  A word
+continues one of the residuals iff it continues the group, so an
+obligation over a SERE needs one choice per label instead of one per
+residual. -/
+def byLabel (ys : List (Bdd × NSere)) : List (Bdd × NSere) :=
+  (ys.map Prod.fst).eraseDups.map fun l =>
+    (l, NSere.orList (NSere.dedup ((ys.filter fun x => x.1 = l).map Prod.snd)))
+
 /-- The choices for one obligation.  `live` tells which SEREs some finite
 word matches; `markAll` is set at states without marked formulas. -/
 def expand (live : NSere → Bool) (markAll : Bool) : Nnf → List Choice
@@ -139,7 +170,7 @@ def expand (live : NSere → Bool) (markAll : Bool) : Nnf → List Choice
   | .ff => []
   | .lit p b => [⟨Bdd.lit p b, [], []⟩]
   | .and a b => product (expand live markAll a) (expand live markAll b)
-  | .or a b => expand live markAll a ++ expand live markAll b
+  | .or a b => mergeChoices (expand live markAll a ++ expand live markAll b)
   | .next a => [⟨.tt, [a], []⟩]
   | .U a b =>
       expand live markAll b ++ (expand live markAll a).map fun c =>
@@ -147,9 +178,10 @@ def expand (live : NSere → Bool) (markAll : Bool) : Nnf → List Choice
   | .R a b =>
       product (expand live markAll b) (expand live markAll a ++ [⟨.tt, [.R a b], []⟩])
   | .econcat m r f =>
-      r.pd.flatMap fun x =>
-        (if x.2.nullable then product [⟨x.1, [], []⟩] (expand live markAll f) else []) ++
-        (if live x.2 then [⟨x.1, [.econcat (m || markAll) x.2 f], []⟩] else [])
+      (r.pd.flatMap fun x =>
+        if x.2.nullable then product [⟨x.1, [], []⟩] (expand live markAll f) else []) ++
+      (byLabel (r.pd.filter fun x => live x.2)).map fun y =>
+        ⟨y.1, [.econcat (m || markAll) y.2 f], []⟩
   | .uconcat r f =>
       r.pd.foldl (fun acc x => product acc
         (⟨x.1.not, [], []⟩ ::
@@ -157,10 +189,9 @@ def expand (live : NSere → Bool) (markAll : Bool) : Nnf → List Choice
             (if x.2.nullable then expand live markAll f else [⟨.tt, [], []⟩])))
         [⟨.tt, [], []⟩]
   | .closure r =>
-      r.pd.filterMap fun x =>
-        if x.2.nullable then some ⟨x.1, [], []⟩
-        else if live x.2 then some ⟨x.1, [.closure x.2], []⟩
-        else none
+      (r.pd.filterMap fun x => if x.2.nullable then some ⟨x.1, [], []⟩ else none) ++
+      (byLabel (r.pd.filter fun x => !x.2.nullable && live x.2)).map fun y =>
+        ⟨y.1, [.closure y.2], []⟩
   | .nclosure m r =>
       r.pd.foldl (fun acc x => product acc
         (⟨x.1.not, [], []⟩ ::
@@ -182,25 +213,6 @@ def hasSereEv (ψ : Nnf) : Bool := (Nnf.subs ψ).any Nnf.isSereEv
 /-- Whether a state has a marked formula. -/
 def hasMarked (Y : List Nnf) : Bool :=
   Y.any fun g => (Nnf.subs g).any Nnf.isMarked
-
-/-- Add a choice, merging it with one that has the same next state and
-postponed untils. -/
-def insertChoice (c : Choice) : List Choice → List Choice
-  | [] => [c]
-  | d :: ds =>
-      if d.next = c.next ∧ d.pending = c.pending then
-        ⟨d.label.or c.label, d.next, d.pending⟩ :: ds
-      else d :: insertChoice c ds
-
-/-- Merge choices with equal next state and postponed untils. -/
-def mergeChoices (l : List Choice) : List Choice :=
-  l.foldl (fun acc c => insertChoice c acc) []
-
-/-- The successors of a state. -/
-def succs (live : NSere → Bool) (Y : List Nnf) : List Choice :=
-  let ma := !(hasMarked Y)
-  let raw := Y.foldl (fun acc ψ => product acc (expand live ma ψ)) [⟨.tt, [], []⟩]
-  mergeChoices (raw.map fun c => ⟨c.label, reduceState c.next, canon c.pending⟩)
 
 /-- The untils among the subformulas of `φ`: one acceptance set each. -/
 def untilsOf (φ : Nnf) : List Nnf :=

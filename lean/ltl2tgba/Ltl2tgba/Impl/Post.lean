@@ -8,16 +8,19 @@ Module: Implementation — the automaton constructions
 * `toBuchi`: one acceptance set.  With no set every edge is marked; with
   two or more sets the automaton is degeneralized, with a level counter
   that skips every level whose set the edge carries (as Spot's `degen.cc`
-  does, without its further heuristics);
+  does, without its further heuristics).  The result depends on the order
+  in which the levels wait for the sets; the order of the sets and its
+  reversal are tried, and the smaller result is kept;
 * `toStateBased`: acceptance on states, by remembering the marks of the
   incoming edge;
 * `complete`: a non-accepting sink state takes every letter that a state
-  has no edge for;
+  has no edge for (an automaton whose start state has no edge becomes a
+  single rejecting state);
 * `toAut`: HOA labels from the `Bdd`s, as a disjunction of the paths to
   `tt`.
 -/
 
-import Ltl2tgba.Impl.Tableau
+import Ltl2tgba.Impl.SuccsFast
 import Ltl2tgba.Impl.Explore
 import Ltl2tgba.Spec.Omega
 
@@ -34,7 +37,7 @@ and, with `bp`, a breakpoint set. -/
 def tableauSAut (live : NSere → Bool) (ψ : Nnf) (accs : List Nnf) (bp : Bool) :
     SAut (List Nnf) where
   init := reduceState [ψ]
-  succ Y := (succs live Y).map fun c => (c.next, c.label, choiceMarks accs bp c)
+  succ Y := (succsFast live Y).map fun c => (c.next, c.label, choiceMarks accs bp c)
   smarks _ := []
   numSets := accs.length + (if bp then 1 else 0)
 
@@ -51,21 +54,58 @@ def insertEdge (e : IEdge) : List IEdge → List IEdge
 def mergeParallel (A : GAut) : GAut :=
   { A with edges := A.edges.map fun es => es.foldl (fun acc e => insertEdge e acc) [] }
 
-/-- Advance a degeneralization level past every set the edge carries. -/
-def advance (k : Nat) (marks : List Nat) (l : Nat) : Nat :=
-  if l < k ∧ l ∈ marks then advance k marks (l + 1) else l
-termination_by k - l
+/-- Advance a degeneralization level past every set the edge carries: level
+`l` waits for set `ord[l]`. -/
+def advance (ord : List Nat) (marks : List Nat) (l : Nat) : Nat :=
+  if l < ord.length ∧ ord.getD l 0 ∈ marks then advance ord marks (l + 1) else l
+termination_by ord.length - l
 
-/-- Degeneralization of an automaton with `k ≥ 2` sets: states are pairs of
-a state and a level; an edge is accepting when the level wraps around. -/
-def degenSAut (A : GAut) : SAut (Nat × Nat) where
+/-- Degeneralization of an automaton with `k ≥ 2` sets along the order
+`ord` of the sets: states are pairs of a state and a level; an edge is
+accepting when the level wraps around. -/
+def degenSAut (A : GAut) (ord : List Nat) : SAut (Nat × Nat) where
   init := (A.start, 0)
   succ s := (A.out s.1).map fun e =>
-    let l := advance A.numSets (e.marks ++ A.marksOf s.1) s.2
-    if l = A.numSets then ((e.dst, 0), e.label, [0])
+    let l := advance ord (e.marks ++ A.marksOf s.1) s.2
+    if l = ord.length then ((e.dst, 0), e.label, [0])
     else ((e.dst, l), e.label, [])
   smarks _ := []
   numSets := 1
+
+/-- `ord` lists every set below `k`, and only those. -/
+def validOrder (k : Nat) (ord : List Nat) : Bool :=
+  ord.all (· < k) && (List.range k).all (ord.contains ·)
+
+/-- The orders tried after `0, …, k-1`: its reversal, which Spot uses. -/
+def degenOrders (k : Nat) : List (List Nat) := [(List.range k).reverse]
+
+/-- Other orders are tried only when the first degeneralization has at most
+this many states. -/
+def degenTryMax : Nat := 1000
+
+/-- The size by which degeneralizations are compared: states, then edges. -/
+def autSize (G : GAut) : Nat × Nat :=
+  (G.edges.size, G.edges.foldl (fun n es => n + es.length) 0)
+
+/-- The smaller of two automata, the first on a tie. -/
+def degenSmaller (G H : GAut) : GAut :=
+  let (a, b) := autSize G
+  let (c, d) := autSize H
+  if c < a ∨ (c = a ∧ d < b) then H else G
+
+/-- Degeneralize along each valid order of `ords`, keeping the smallest
+result (`best` so far). -/
+def degenBest (A : GAut) (limit : Nat) (best : GAut) : List (List Nat) → Except String GAut
+  | [] => .ok best
+  | ord :: ords =>
+      if validOrder A.numSets ord then do
+        let (_, B) ← explore (degenSAut A ord) limit false
+        degenBest A limit (degenSmaller best B) ords
+      else degenBest A limit best ords
+
+/-- The other orders, when the first degeneralization `B` is small. -/
+def degenTry (A : GAut) (limit : Nat) (B : GAut) : Except String GAut :=
+  if B.numStates ≤ degenTryMax then degenBest A limit B (degenOrders A.numSets) else .ok B
 
 /-- An automaton with exactly one acceptance set. -/
 def toBuchi (A : GAut) (limit : Nat) : Except String GAut :=
@@ -74,7 +114,9 @@ def toBuchi (A : GAut) (limit : Nat) : Except String GAut :=
                  numSets := 1 }
   else if A.numSets = 1 then .ok A
   else do
-    let (_, B) ← explore (degenSAut A) limit false
+    let ord := List.range A.numSets
+    let (_, B) ← explore (degenSAut A ord) limit false
+    let B ← degenTry A limit B
     return mergeParallel B
 
 /-- Acceptance on states: a state remembers the marks of the edge that
@@ -115,10 +157,22 @@ def addSink (B : GAut) : GAut :=
     if m = .ff then es else es ++ [⟨sink, m, []⟩]
   { B with edges := edges.push [⟨sink, .tt, []⟩], stateMarks := B.stateMarks.push [] }
 
+/-- The complete automaton of the empty language: one state with a loop on
+every letter and no marks, and at least one acceptance set. -/
+def rejecting (A : GAut) : GAut where
+  start := 0
+  edges := #[[⟨0, .tt, []⟩]]
+  stateMarks := #[[]]
+  numSets := if A.numSets = 0 then 1 else A.numSets
+  stateBased := A.stateBased
+
 /-- Complete the automaton with a non-accepting sink, when some state lacks
-an edge. -/
+an edge.  When the start state has no edge the language is empty, and the
+start state itself becomes the sink, as in Spot. -/
 def complete (A : GAut) : GAut :=
-  if A.edges.all (fun es => missing es = .ff) then A else addSink (bump A)
+  if A.edges.all (fun es => missing es = .ff) then A
+  else if A.out A.start = [] then rejecting A
+  else addSink (bump A)
 
 /-- A HOA label for a cube. -/
 def cubeLabel : List (Nat × Bool) → Label

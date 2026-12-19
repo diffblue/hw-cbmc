@@ -8,7 +8,11 @@ For each generated or mutated input string:
   * when both accept, the formula we print in the HOA `name:` line must be
     equivalent, according to Spot, to Spot's parse of the input.
 
-Usage: parsefuzz.py [-n COUNT] [--seed S] [--jobs J] [--out DIR]
+With --sere, formulas also contain SEREs (`{r}`, `{r}<>-> f`,
+`{r}[]-> f`, `!{r}`) built from Spot's SERE operators, including every
+spelling of the bounded and unbounded star and fusion-star.
+
+Usage: parsefuzz.py [-n COUNT] [--seed S] [--jobs J] [--out DIR] [--sere]
 """
 
 import argparse
@@ -39,7 +43,62 @@ def ws(r):
     return r.choice(["", " ", "", " ", "\t", "  "])
 
 
-def gen(r, depth):
+SERE_APS = ["a", "b", "c", "!a", "1", "0", "a & b", "a | !c"]
+SERE_BIN = [";", ":", "|", "&&", "&", " ; ", " : ", "##1", "##0", "##[1:2]", "##[*]"]
+SERE_SEP = ["..", ":", ",", " to "]
+SERE_HI = ["", "$", "inf"]
+
+
+def rep(r):
+    """A star, plus, fusion-star or fusion-plus suffix."""
+    n = r.randint(0, 3)
+    m = n + r.randint(0, 2)
+    sep = r.choice(SERE_SEP)
+    k = r.random()
+    if k < 0.15:
+        return r.choice(["[*]", "[+]", "[*" + str(n) + "]"])
+    if k < 0.25:
+        return f"[*{n}{sep}{r.choice([str(m)] + SERE_HI)}]"
+    if k < 0.45:
+        return r.choice(["[:*]", "[:+]"])
+    if k < 0.65:
+        return f"[:*{n}{sep}{r.choice(SERE_HI)}]"
+    if k < 0.75:
+        return r.choice([f"[:*{sep}]", f"[:*{sep}{m}]", f"[:*{n}]"])
+    return f"[:*{n}{sep}{m}]"
+
+
+def gen_sere(r, depth):
+    if depth == 0 or r.random() < 0.25:
+        b = r.choice(SERE_APS)
+        return b if len(b) <= 2 else "(" + b + ")"
+    k = r.random()
+    if k < 0.35:
+        sub = gen_sere(r, depth - 1)
+        if r.random() < 0.6:
+            sub = "{" + sub + "}"
+        return sub + rep(r)
+    if k < 0.42:
+        return "first_match(" + gen_sere(r, depth - 1) + ")"
+    a = gen_sere(r, depth - 1)
+    b = gen_sere(r, depth - 1)
+    if r.random() < 0.5:
+        a = "{" + a + "}"
+    if r.random() < 0.5:
+        b = "{" + b + "}"
+    return a + r.choice(SERE_BIN) + b
+
+
+def gen(r, depth, sere=False):
+    if sere and r.random() < 0.3:
+        s = "{" + gen_sere(r, r.randint(1, 4)) + "}"
+        k = r.random()
+        if k < 0.35:
+            return s
+        if k < 0.5:
+            return "!" + s
+        op = r.choice(["<>->", "[]->", "<>=>", "[]=>"])
+        return s + op + "(" + gen(r, max(depth - 1, 0)) + ")"
     if depth == 0 or r.random() < 0.25:
         if r.random() < 0.15:
             return r.choice(CONST)
@@ -50,12 +109,12 @@ def gen(r, depth):
     k = r.random()
     if k < 0.3:
         op = r.choice(list(UN))
-        sub = gen(r, depth - 1)
+        sub = gen(r, depth - 1, sere)
         if r.random() < 0.5:
             sub = "(" + sub + ")"
         return r.choice(UN[op]) + ws(r) + sub
     if k < 0.4:
-        sub = "(" + gen(r, depth - 1) + ")"
+        sub = "(" + gen(r, depth - 1, sere) + ")"
         kind = r.choice(["X", "F", "G"])
         n = r.randint(0, 4)
         m = r.randint(0, 4)
@@ -68,8 +127,8 @@ def gen(r, depth):
             br = r.choice([f"[{n}{sep}{hi}{strong}]", f"[{n}]", "[]"])
         return kind + ws(r) + br + ws(r) + sub
     op = r.choice(list(BIN))
-    a = gen(r, depth - 1)
-    b = gen(r, depth - 1)
+    a = gen(r, depth - 1, sere)
+    b = gen(r, depth - 1, sere)
     if r.random() < 0.6:
         a = "(" + a + ")"
     if r.random() < 0.6:
@@ -133,11 +192,12 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=16)
     ap.add_argument("--out", default="parsefuzz-out")
+    ap.add_argument("--sere", action="store_true")
     args = ap.parse_args()
     r = random.Random(args.seed)
     inputs = []
     for _ in range(args.n):
-        s = gen(r, r.randint(1, 5))
+        s = gen(r, r.randint(1, 5), args.sere)
         if r.random() < 0.4:
             s = mutate(r, s)
         inputs.append(s)

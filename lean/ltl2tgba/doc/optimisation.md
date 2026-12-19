@@ -1,0 +1,1428 @@
+# Optimisation investigation
+
+This note records a follow-up investigation after the reductions,
+`X` rewrites and successor construction improvements in this translator.
+It distinguishes measured opportunities from ideas that looked plausible
+but did not pay off. It is not part of the correctness claim.
+
+## Plan
+
+1. Establish the current size and speed baseline.
+2. Profile the remaining slow benchmark families.
+3. Test whether formula simplification and reverse simulation can close a
+   measurable remaining gap.
+4. Prototype only changes with a measurable opportunity, while keeping the
+   proof/checker discipline.
+
+## Baseline
+
+At commit `75b54748`, versus Spot 2.16.3 with a 30-second per-formula
+limit:
+
+| corpus | mode | states / Spot | edges / Spot | failures |
+|---|---|---:|---:|---:|
+| random LTL, 1000 | TGBA | 1.07 | 1.08 | 0 |
+| random LTL, 1000 | `-B -C` | 1.10 | 1.12 | 0 |
+| random PSL, 974 | TGBA | 1.03 | 1.04 | 0 |
+| random PSL, 974 | `-B -C` | 1.07 | 1.09 | 0 |
+| Spot `genltl`, 420 | TGBA | 1.45 | 1.36 | 8 |
+| Spot `genltl`, 420 | `-B -C` | 1.35 | 1.34 | 12 |
+
+The `genltl` failures are concentrated in `kr-n`, `sejk-f`,
+`tv-nim-mealy`, `chomp-mealy` and related families.
+
+## Profiling
+
+Stack sampling used `eu-stack` while translating the named `genltl`
+instances.
+
+| instance | result | dominant work |
+|---|---|---|
+| `kr-n=4` | 131 states in 9.5 s, Spot 130 states in 0.47 s | construction and reductions; state count is already near Spot |
+| `sejk-f=4` | 19 states in 8.0 s, Spot 16 in 0.17 s | repeated successor construction and post-processing despite the small final graph |
+| `tv-nim-mealy=3` | not complete after 90 s; Spot also timed out at 120 s | successor construction before output: first `Bdd.and` from `IChoice.conj`/`cproduct`, later `Nnf.nowParts`/`keepUnimplied`/`reduceState` |
+
+For `tv-nim-mealy=3`, RSS grew from 66 MiB at 10 seconds to 189 MiB at
+90 seconds. This rules out printing and the global reductions as the
+first bottleneck.
+
+## Formula simplification
+
+Applying Spot's `ltlfilt -r3` before our translator to a fixed random
+300-formula corpus produced only a small additional improvement:
+
+| mode | normal input | after `ltlfilt -r3` |
+|---|---:|---:|
+| TGBA states / Spot | 1.07 | 1.05 |
+| `-B -C` states / Spot | 1.10 | 1.09 |
+
+The existing `X`-pushing rules already capture most of this easy gain on
+random formulas.
+
+### Ceiling and attribution on the fixed corpora
+
+A later measurement used the fixed corpora of the optimisation round
+(1000 random LTL, 932 random PSL without `[:*]`, 624 lines of `genltl`
+families at parameters 1 to 8, of which 256 multi-parameter lines are not
+valid formulas and fail for every translator). Each formula was rewritten
+by `ltlfilt --simplify=OPTS` (keeping the original when `ltlfilt` failed or
+took more than 20 s), translated by the baseline binary (`4f1b5433`), and
+compared with Spot's automaton for the original formula. The table gives
+the geometric mean of states / Spot (`genltl -B -C` was not measured).
+
+| simplification | LTL TGBA | LTL `-B -C` | PSL TGBA | PSL `-B -C` | `genltl` TGBA |
+|---|---:|---:|---:|---:|---:|
+| none | 1.059 | 1.089 | 1.025 | 1.066 | 1.473 |
+| `basics` | 1.050 | 1.083 | 1.019 | 1.061 | 1.191 |
+| `event-univ` | 1.057 | 1.089 | 1.025 | 1.066 | |
+| `-r1` (basics, event-univ) | 1.047 | 1.082 | 1.018 | 1.060 | 1.144 |
+| `basics,synt-impl` | 1.038 | 1.071 | 1.017 | 1.058 | 1.190 |
+| `basics,containment-checks` | 1.037 | 1.070 | 1.015 | 1.056 | |
+| `-r2` (adds synt-impl) | 1.035 | 1.070 | 1.015 | 1.057 | 1.144 |
+| `-r3` (adds containment) | 1.034 | 1.068 | 1.014 | 1.055 | 1.125 |
+
+`unit-propagation` and `boolean-to-isop` added nothing to `basics` and
+`-r1`. On the random formulas the gain splits about evenly between Spot's
+`basics` rules (51 of 132 TGBA states on LTL) and syntactic implication
+(57 more); language-containment checks add 7. On `genltl` almost all of it
+comes from `basics`, in particular from grouping `F`, `G` and `G F`
+operands (`or-fg`, `or-gf`, `gh-r`, `sejk-k`, `ms-phi-*`, `gf-implies`,
+`pps-arbiter-*`, `tv-*-counter*-mealy`), stripping `X` and `F` under
+`G F` (`gf-implies-xn`) and the `G (F (a & e))` rules (`gxf-and`).
+
+### Implemented: grouping, `F`/`G` rules and syntactic implication
+
+`Impl/Simplify.lean` ports these families as rewrites between two `xpush`
+passes (`Formula → NNF → xpush → simplify → xpush → tableau`):
+grouping of `F`, `G`, `F G`, `G F`, `X`, `U` and `R` operands of a
+conjunction or disjunction, suspendable operands joining a `G` or an `F`,
+Spot's rules for `F` and `G` of conjunctions and disjunctions, and the
+syntactic-implication rules for `&`, `|`, `U` and `R` with an implication
+test `impl` that follows Spot's table. `simplify_sat` proves that the
+rewrite keeps the meaning at every position; `impl_sound` proves the
+implication test sound. `impl` threads a budget of 256 calls through its
+recursion and is not called on pairs of more than 96 nodes or on lists of
+more than 32 operands. Language-containment checks are not ported.
+
+Spot's `G (a | q) = G a | q` for a suspendable `q` was left out: without
+it the random state totals are the same or smaller (LTL `-B -C`: 5657
+instead of 5661) and 8 instead of 16 random automata are larger than the
+baseline's. Conjunctions and disjunctions
+are rebuilt nested to the left, as the parser nests them: nesting them to
+the right made `chomp-mealy=3` 28% slower (4.6 s against 3.6 s) with the
+same automaton.
+
+Measured against the PR head `61019c22` in one run, 30 s per formula
+(states / Spot, then the total over formulas both translate):
+
+| corpus | mode | head | simplified | smaller | larger | time / head |
+|---|---|---:|---:|---:|---:|---:|
+| random LTL | TGBA | 1.060 | 1.038 | 32 | 4 | 1.03 |
+| random LTL | `-B -C` | 1.090 | 1.070 | 32 | 3 | 1.01 |
+| random PSL | TGBA | 1.025 | 1.018 | 11 | 2 | 1.01 |
+| random PSL | `-B -C` | 1.066 | 1.059 | 12 | 1 | 1.02 |
+| `genltl` | TGBA | 1.491 | 1.141 | 109 | 0 | 0.92 |
+| `genltl` | `-B -C` | 1.396 | 1.131 | 100 | 0 | 0.83 |
+
+The random ratios are within 0.004 of `ltlfilt -r3`. On `genltl` 340
+formulas translate instead of 338 (TGBA) and 335 instead of 329
+(`-B -C`); `gxf-and`, `kr-nlogn`, `tv-double-counters-mealy` and
+`ms-phi-*` gain, and `kr-n=4` takes 3.7 s instead of 8.5 s.
+
+Two costs remain. First, `F a | q = F (a | q)` makes the tableau of
+`F (G F p1 | G p2) & F (G F p2 | G p3) & …` larger before the reductions:
+`gh-r=7` and `sejk-k=7` time out (head: 9.6 s and 22 s) and `gh-r=6` takes
+3.6 s instead of 0.6 s, while `gh-r=5` has 16 states instead of 30
+(Spot 14). Without this rule `genltl` gives
+1.183 and 1.154, both formulas translate, and 45 TGBA automata are larger
+than with it. Second, a smaller automaton can fall below the 400-state
+limit of simulation, whose cost then dominates: `pps-arbiter-strict=4`
+has 175 states (Spot 175, head 403) and takes 2.6 s instead of 0.23 s
+(`-B -C`: 264 states, 7.2 s instead of 0.29 s), and
+`pps-arbiter-strict=5` (372 states without the time limit, as Spot)
+times out. Stack samples of these runs show the time in the tableau
+(`gh-r=7`) and in `Sim` (`gh-r=5`, `pps-arbiter-strict`), not in the
+rewrite.
+
+## Reverse simulation
+
+A fixed 600-formula corpus was generated with:
+
+```bash
+randltl -n 600 --seed 20250308 a b c d --tree-size=5..25
+```
+
+Its SHA-256 is
+`3d829f8ed62376e3f0796b6a6fa771441e011782828a36c5a96b7c69e7ab8d2e`.
+Spot's simulation options gave the following total state counts:
+
+| mode | direct | reverse only | iterated direct/reverse |
+|---|---:|---:|---:|
+| TGBA | 2,578 | 2,615 | 2,521 |
+| `-B -C` | 3,187 | 3,214 | 3,127 |
+
+Reverse-only simulation is counterproductive. Iterating direct and reverse
+simulation is a real opportunity in principle: it makes 35 TGBA formulas
+smaller (57 total states) and 38 `-B -C` formulas smaller (60 states).
+
+An untrusted bounded reverse-direct-simulation quotient was prototyped and
+accepted only after the existing fair-simulation certificate checker proved
+input and output equivalent. The certificate gate accepted too few:
+
+| mode | baseline Lean states | prototype states | reduction |
+|---|---:|---:|---:|
+| TGBA | 2,712 | 2,711 | 1 |
+| `-B -C` | 3,374 | 3,372 | 2 |
+
+The prototype was discarded. The current fair/delayed certificate solver
+cannot validate most of the quotients that Spot's iterated simulation finds.
+A more complete inclusion certificate is the next state-count opportunity,
+not a new unchecked reverse-simulation pass.
+
+### Reverse-simulation certificates (implemented)
+
+`Impl/RevSim.lean` merges states that reverse-simulate each other (Spot's
+cosimulation: the start state only by itself, at least the state marks,
+every incoming edge matched letter-wise by incoming edges with at least
+the marks from a reverse-simulating source), and alternates this with the
+direct-simulation quotient up to four times while states are removed, as
+Spot's iterated simulation does. It runs after `valRed` in `reduce` and
+after state-based acceptance, up to 150 states.
+
+A quotient is kept only when `checkBwd` accepts a reverse-simulation
+certificate in each direction: for each state of one automaton, a list
+of states of the other that reverse-simulate it. The certificates are
+the greatest such relations, computed by unverified refinement.
+`checkBwd_sound` (`Proof/RevSim.lean`) shows that a passing check gives
+language inclusion: every finite prefix of an accepting run is dominated
+by a path of the other automaton, and König's lemma, proved for the tree
+of dominating paths, gives an infinite dominating run. The checker uses
+lists and structural recursion only and evaluates under `decide +kernel`.
+
+Measured with the quotients first accepted unconditionally: on the fixed
+600-formula corpus the checker accepted every candidate, so the checked
+and unchecked results were identical. Against `61019c22`, total states on
+that corpus:
+
+| mode | `61019c22` | with reverse simulation | formulas smaller | Spot iterated improves | of these, ours smaller |
+|---|---:|---:|---:|---:|---:|
+| TGBA | 2,714 | 2,640 | 50 | 35 | 27 |
+| `-B -C` | 3,375 | 3,298 | 50 | 38 | 28 |
+
+No automaton became larger. On the shared corpora (30 s limit, states
+over formulas Spot and both binaries translate; time as geometric mean
+relative to `4f1b5433`):
+
+| corpus | mode | states `61019c22` | states new | st/Spot | time `61019c22` | time new |
+|---|---|---:|---:|---:|---:|---:|
+| random LTL, 1000 | TGBA | 4,638 | 4,501 | 1.060 → 1.045 | 1.044 | 1.026 |
+| random LTL, 1000 | `-B -C` | 5,767 | 5,623 | 1.090 → 1.077 | 1.060 | 1.089 |
+| random PSL, 932 | TGBA | 3,114 | 3,066 | 1.025 → 1.018 | 0.983 | 0.985 |
+| random PSL, 932 | `-B -C` | 3,972 | 3,920 | 1.066 → 1.059 | 0.993 | 1.010 |
+| `genltl` | TGBA | 45,314 | 44,801 | 1.490 → 1.360 | 0.726 | 0.714 |
+| `genltl` | `-B -C` | 42,668 | 42,152 | 1.396 → 1.304 | 0.834 | 0.833 |
+| named, 7 | TGBA | 576 | 568 | 1.351 → 1.232 | 0.735 | 0.731 |
+| named, 7 | `-B -C` | 1,001 | 993 | 1.985 → 1.895 | 0.922 | 0.920 |
+
+Timing differences are within the noise of the shared host; `kr-n=4`
+takes 9.0 to 9.6 s with both versions.
+
+### Iterated simulation: reverse pruning, transient merging, larger limits (implemented)
+
+The round-2 attribution (`/tmp/opt5-gap-*`) put 42 excess TGBA states on
+random LTL (28 formulas) and 3,028 on `genltl2` on Spot's `simul`, and 28
+more on `simul-trans-pruning`. Running `autfilt --small --high -x
+wdba-minimize=0` with only some simulation options on *our* output for
+the 28 random formulas (279 states, Spot 237) located the difference in
+the reduction, not upstream: direct simulation alone (`simul=1`, with or
+without pruning) gave 279 and 276, iterated simulation without pruning
+(`simul=3,simul-trans-pruning=0`) 273, and with pruning 244, reaching
+Spot's size on 21 formulas. Calling Spot's `simulation` and
+`cosimulation` one at a time on our automata showed two things the
+reverse simulation of `Impl/RevSim.lean` did not do. Spot's cosimulation
+removes incoming edges dominated by an edge into the same state from a
+state that reverse-simulates the source (after which whole SCCs become
+useless), and it merges a state that lies on no cycle into a state on a
+cycle when their incoming signatures agree once the marks are dropped
+(typically the tableau's two copies of a successor, with and without the
+acceptance mark). On `genltl2` the gap was the 150-state limit: `kv-psi`
+(288 to 3,072 states) reduces to Spot's size by one cosimulation.
+
+Implemented, in `reduce` in place of `revIter` (which still runs after
+state-based acceptance):
+
+* `Impl/RevPrune.lean`: reverse pruning (the label fixpoint of
+  `Impl/SimPrune.lean`, on incoming edges), and `simIter`, up to 8 rounds
+  of: merge by reverse simulation, then by direct simulation when that
+  merged states (`revMergeStep`), reverse pruning, `revWeak`, then direct
+  merging and pruning when the round changed anything. Merging comes
+  before pruning, as in Spot; pruning first hid a merge (8 against 9
+  states on `X(((X(0) R b) <-> GFc) & F((d W Xc) W Ga))`). Under `-C`,
+  pruning gives back the letters a complete state would lose entirely,
+  since the sink state would cost more (without this, 5 random `-B -C`
+  automata grew). The pruned automaton is kept when its edges are edges
+  of the input with fewer letters (`shapeOk`), `idCert` shows inclusion
+  in the input and a reverse-simulation certificate the converse.
+* `Impl/RevWeak.lean`: merging of a transient state (alone in its SCC,
+  no self-loop) into a state on a cycle when both reverse-simulate each
+  other with all marks removed. The usual certificates cannot show this,
+  since the marks on the way into the transient state differ. The new
+  checker `checkBwdW` lists *weak* states (matched whatever the marks)
+  besides the strong ones, and a rank per state that no edge increases;
+  a strong state may be entered from a weak one only on an edge that
+  decreases the rank. `checkBwdW_sound` (`Proof/RevWeak.lean`): ranks
+  settle on an accepting run (`eventually_const`), after which the
+  dominating paths of `checkBwd_sound` exist for the marks from that
+  position on, and König's lemma of `Proof/RevSim.lean` applies.
+* Speed, needed for the larger limits: `Cert.outL`/`marksL` by array
+  access in compiled code (`@[csimp]` lemmas, the kernel keeps the list
+  form; `outL` converted the whole edge array to a list per call); the
+  relations by a worklist (`Sim.gfp`) from an initial relation filtered
+  by the union of the letters of each state's edges and by masks of the
+  words of up to 3 letters (at most 6 propositions), with the old
+  round-based refinement below 48 states; certificates for quotients and
+  pruning read off the relation before new ones are solved; and
+  `checkBwdF`, the conditions of `checkBwd` with incoming-edge lists and
+  membership arrays (`checkBwdF_sound`), since `checkBwd` iterates over
+  every listed source for each listed target. On `ms-example=8,7` the
+  pruning check took 7.5 s with `checkBwd` and 0.47 s with `checkBwdF`.
+* Limits: reverse passes up to 400 states, up to 1,024 when an estimate
+  of the first refinement round (initial pairs weighted by in-degrees,
+  `RevSim.cost`) is at most 60M, and up to 4,096 with at most two edges
+  per state; direct simulation up to 400 states or 1,024 with at most 8
+  edges per state. Without the estimate, `sejk-f=8,*` (769 states, 34,000
+  edges, relation 42 s) and `pps-arbiter-strict=6` timed out.
+
+Measured against `2f00c298` (one run of `bench.py`, 8 jobs, 30 s per
+formula; "excess" is the total of states minus Spot's over the formulas
+all three translate, so a smaller automaton than Spot's counts negative):
+
+| corpus | mode | states / Spot | excess | smaller | larger | failures |
+|---|---|---|---:|---:|---:|---|
+| random LTL | TGBA | 1.024 → 1.017 | 126 → 69 | 31 | 0 | 0 → 0 |
+| random LTL | `-B -C` | 1.058 → 1.050 | 200 → 149 | 30 | 2 | 0 → 0 |
+| random PSL | TGBA | 1.012 → 1.009 | 58 → 37 | 14 | 0 | 0 → 0 |
+| random PSL | `-B -C` | 1.053 → 1.052 | 140 → 125 | 11 | 1 | 0 → 0 |
+| PSL fusion-star | TGBA | 1.000 → 0.997 | −3 → −4 | 1 | 0 | 0 → 0 |
+| PSL fusion-star | `-B -C` | 1.102 → 1.100 | 8 → 7 | 1 | 0 | 0 → 0 |
+| `genltl2` | TGBA | 1.318 → 1.256 | 23,211 → 14,901 | 41 | 0 | 7 → 4 |
+| `genltl2` | `-B -C` | 1.281 → 1.221 | 21,688 → 13,498 | 41 | 0 | 5 → 4 |
+| named | both | 1.000 → 1.000 | 0 → 0 | 1 | 0 | 1 → 1 |
+
+Total states on random LTL: 4,406 → 4,349 (TGBA) and 5,527 → 5,476
+(`-B -C`); on the 600-formula corpus of "Reverse simulation" 2,601 →
+2,576 and 3,263 → 3,237 (Spot 2,521 and 3,127). The `genltl2` failures
+are timeouts near 30 s on both sides (`sejk-f=7,*`, `tv-nim-mealy=2,5`,
+`pps-arbiter-*`); which ones fail changes between runs on the shared
+host. On `genltl2` the gains are `kv-psi` (Spot's size), `ms-example`
+(896 to 135 states at `8,6`, from direct pruning now allowed above 400
+states; Spot 16 by WDBA minimization), `chomp-mealy` (392 to 251 at
+`2,4`, Spot 45), `kr-nlogn` (Spot's size), `gh-r=6` (729 to 25; Spot
+times out), `ms-phi-s=8` (484 to 63) and `sejk-k=6`. The larger random
+`-B -C` automata (`XGX!FG(!FGa xor X(XXc <-> F!c))`: 28 to 35, and two
+others by one state) have smaller TGBA (27 to 23 states) that
+degeneralizes worse; adding acceptance cleanup after the rounds made the
+totals worse (5,481), and skipping reverse pruning before
+degeneralization too (5,494).
+
+Rerunning `attrib.py` on the round-2 gap formulas with the new binary:
+
+| | rand-ltl TGBA | rand-ltl `-B -C` | rand-psl `-B -C` | genltl2 TGBA |
+|---|---|---|---|---|
+| explained by `simul` | 42 (28) → 9 (8) | 61 (33) → 20 (11) | 16 (9) → 8 (4) | 3,028 (11) → 4 (3) |
+| explained by `simul-trans-pruning` | 28 (16) → 5 (4) | 42 (24) → 16 (9) | 10 (6) → 2 (2) | 4 → 4 (3) |
+
+and Spot's iterated simulation (`simulation`, `cosimulation`,
+`scc_filter`, three times) applied to our random LTL TGBA improves 4
+formulas by 6 states in total, against 19 formulas and 28 states before.
+
+Limits and iterations: on the random corpora the limits do not matter
+(identical totals with 150, 400, 1,000 and 4,000 states); one round
+instead of eight gives 4,356 instead of 4,349 TGBA states, two rounds
+already 4,349. On the 41 `genltl2` formulas with 250 to 3,000 states,
+raising the reverse limit from 400 to 1,000 saved 4,084 states (time
+×2) and the direct one 4,838 (time ×5, two timeouts), which led to the
+edge and cost conditions above.
+
+Time, translating a whole corpus in one process (best of three, same
+host load for both):
+
+| corpus | mode | `2f00c298` | now |
+|---|---|---:|---:|
+| random LTL | TGBA | 0.67 s | 0.74 s |
+| random LTL | `-B -C` | 2.07 s | 2.37 s |
+| random PSL | TGBA | 0.33 s | 0.38 s |
+| random PSL | `-B -C` | 1.19 s | 0.88 s |
+
+About a third of the `-B -C` increase on random LTL is `valRed` on the
+Büchi automata, which are shaped differently now (0.45 s to 0.81 s); the
+iterated simulation itself takes 0.04 s there.
+
+`genltl2` (one process per formula): the geometric mean of the time
+ratio is 1.17 (TGBA) and 1.24 (`-B -C`), the total time about equal
+(4,223 s and 4,111 s with timeouts). The formulas more than twice as slow
+are the ones that shrink (`kv-psi=8` 0.66 s to 2.3 s, `ms-example=8,7`
+0.16 s to 5.5 s, Spot 0.5 s and 3.2 s), and `rv-counter-carry=7`,
+`tv-counter-mealy=8`, `tv-double-counters-mealy=4` (0.05 to 0.26 s
+before, 0.5 to 1.5 s now). Named formulas (best of three): `kr-n=4` 4.3 s and 4.2 s,
+`pps-arbiter-strict=4` 2.7 s and 1.3 s, `chomp-mealy=3` 3.0 s and 4.7 s
+(786 to 760 states), `tv-nim-mealy=3` 16.2 s and 25.1 s (same 510
+states: the reverse passes now run on its 510 states and 35,000 edges
+and find nothing; its cost estimate, 8M, is under the budget, so the
+estimate does not predict the work for automata with many propositions).
+
+## Decisions
+
+### Implemented
+
+Three changes to when and how the reductions run. None changes what a
+reduction may produce, and each result is still checked as before.
+
+* **Reductions not repeated.** The reductions are one function, `reduce`
+  (`Impl/Pipeline.lean`, lemma `reduce_spec`). They run again after the
+  Büchi stage only when that stage changed the automaton. Without `-b` or
+  `-B`, and for an automaton with exactly one acceptance set, the second
+  pass used to repeat the first on its own result.
+* **Candidate pairs for `ValRed`.** The delayed and the fair game are
+  played only from pairs of distinct states that simulate each other when
+  all marks are removed, and `valRed` returns its input when there are
+  none. Duplicator must answer every move in both games, so every pair the
+  games can find is a candidate. Unlike the graph-size gate discarded
+  below, this loses no merge.
+* **Row-wise refinement in `Sim.relation`.** The row of a state is
+  recomputed only when the row of one of its successors changed in the
+  previous round. This matters where the refinement needs many rounds
+  (`sejk-f=6,8`: 9.1 s to 2.9 s) and not on random formulas.
+
+Measured on macOS against Spot 2.12.1, before and after the three changes.
+The random formulas are translated by one process reading a file. The
+`genltl` set is every family at parameters 1 to 8 with a 30-second limit
+(450 distinct formulas).
+
+| measurement | mode | before | after | Spot |
+|---|---|---:|---:|---:|
+| 1000 random LTL, time | TGBA | 0.69 s | 0.34 s | 0.34 s |
+| 1000 random LTL, time | `-B -C` | 1.14 s | 0.73 s | 0.38 s |
+| 1000 random PSL, time | TGBA | 0.38 s | 0.23 s | 0.20 s |
+| 1000 random PSL, time | `-B -C` | 0.68 s | 0.51 s | 0.22 s |
+| `genltl`, failures where Spot succeeds | TGBA | 14 | 5 | |
+| `genltl`, failures where Spot succeeds | `-B -C` | 16 | 9 | |
+
+The automata are identical on every `genltl` formula that both versions
+translate. On the random sets at most one automaton per mode has one state
+more, where the second pass had found one more merge. The remaining cost
+of `ValRed` is building its game, which it does once for the delayed and
+once for the fair game.
+
+### Hash-consed labels for large successor computations
+
+Option 1 of `next-optimisations.md`, measured against the PR head
+`61019c22` (`head`) on the shared Linux host.
+
+**Profile.** `eu-stack` samples of `tv-nim-mealy=3` at the head showed
+about 56% of the time in `Bdd.andNot` (the narrowing of `subsume`) and
+22% in `Bdd.and` (products), with `Bdd.mk` and the derived `Bdd`
+equality under both. A trace of the first state showed why: `subsume`
+received 1754 choices and kept 1238, whose labels had up to 57453 tree
+nodes (2.96 million in total). The trees share nothing, while the same
+functions have small decision diagrams. On `kr-n=4` and `chomp-mealy=3`
+the `Bdd` operations are a minority of the time; subsumption (`Key.sub`,
+`insertKey`) and the later reductions dominate.
+
+**Implementation.** `Impl/Arena.lean` keeps labels as identifiers of
+hash-consed nodes (`vars`/`los`/`his` arrays, a unique table keyed by a
+packed `Nat` with a triple-keyed fallback) and a direct-mapped operation
+cache in two `Nat` arrays that grows with the node count. `and`, `or`,
+`andNot` and `not` repeat the case distinctions of the tree operations
+on identifiers. `Impl/SuccsG.lean` is the successor computation of
+`Impl/Succs.lean` written once for any label representation
+(`LabelAlg`). `Impl/SuccsFast.lean` runs it first on trees, checking
+every product and kept label against a limit of 200 nodes
+(`Bdd.within`), and when a label reaches the limit it starts that state
+again on a fresh arena. The tableau uses `succsFast`.
+
+**Proof boundary.** Everything is proved; nothing is checked at run time.
+`Proof/Arena.lean` defines a consistency invariant `Arena.Ok` (children
+older than parents, both unique tables sound and complete, every cache
+entry a correct result) and proves that each operation keeps it and
+yields the identifier of exactly the tree the `Bdd` operation computes
+(`and_spec`, `or_spec`, `andNot_spec`, `not_spec`). The key lemma is
+`toBdd_inj`: in a consistent arena equal trees have equal identifiers,
+so the arena's `l = h` test agrees with `Bdd.mk`'s tree equality. The
+cache needs no more than "every stored entry is correct", so lossy
+overwrites and resets are free. `Proof/SuccsG.lean` proves, for any
+representation with a `LabelOk` instance, that the generic computation
+returns exactly `succsRaw` when its final state is good
+(`hsuccsRaw_eq`). `Proof/SuccsFast.lean` gives the two instances (a tree
+label stands for itself while the limit state is positive; an arena
+label stands for its `toBdd`) and concludes `succsFast_eq : succsFast =
+succs`, so `Proof/Succs.lean` and the tableau proofs are reused with a
+rewrite and `translate_correct` keeps its statement.
+
+**Variants measured** (before proving; times on the 4f1b5433 base).
+An arena per state for every state, with `Std.HashMap` memo tables, was
+1.5 times slower on `kr-n=4` (15.2 s against 9.9 s) and 1.6 times on
+`chomp-mealy=3`; storing nodes in three `Nat` arrays and replacing the
+memo maps with the direct-mapped cache brought it to 11.5 s and 3.3 s,
+but `tv-double-counters-mealy=4` stayed 2 times slower (6.6 s against
+3.3 s), because its states build arenas of over 200000 nodes for labels
+that are small as trees. Skipping the cache for shallow nodes, packing
+cache keys, preallocating tables and accumulator-style product loops did
+not help. Threading a work budget through the tree operations cost 28%
+on `chomp-mealy=3`, from the pair returned at every node; the size check
+on products and kept labels costs nothing measurable. Checking only kept
+labels switched too late on `chomp-mealy=3` (4.1 s); a limit of 30 nodes
+switched too often (`kr-n=4` 12.1 s). The kept variant is the tree/arena
+switch at 200 nodes.
+
+**Results.** States and edges are identical to the head on every formula
+that both translate. Named formulas, TGBA, three runs each (base,
+head, this change):
+
+| formula | base | head | hashcons |
+|---|---:|---:|---:|
+| `kr-n=4` | 9.49 s | 8.55 s | 8.79 s |
+| `sejk-f=4` | 0.16 s | 0.10 s | 0.10 s |
+| `chomp-mealy=3` | 3.66 s | 3.59 s | 3.02 s |
+| `pps-arbiter-strict=4` | 0.28 s | 0.23 s | 0.24 s |
+| `sejk-f=5` | 1.00 s | 0.52 s | 0.49 s |
+| `tv-nim-mealy=3` | > 90 s | > 90 s | > 90 s; finishes in 349 s, 2763 states |
+| `kr-n=5` | > 90 s | > 90 s | > 90 s |
+
+In 60 s the head explores 48 states of `tv-nim-mealy=3` and this change
+1605. In `genltl2.ltl` (30 s limit) `tv-nim-mealy=2,5` and `=3,2` now
+finish in both modes, and `sejk-f=7,7` and `=7,8` in `-B -C`, both near
+the limit; 22 `chomp-mealy` instances that the head abandons with "out of
+memory" under the harness's 8 GiB limit after 9 to 25 s now run into the
+30 s timeout instead, which raises the corpus's total time. Peak RSS over
+the corpus drops from 6011 MiB to 4361 MiB. On formulas the head needs
+more than 0.5 s for, the time geomean is 0.95 (TGBA) and 0.96 (`-B -C`).
+`bench.py` shows 1.02 to 1.06 time ratios on the random corpora and 1.05
+to 1.07 on the small `genltl2` formulas, but one process translating each
+whole random corpus with `-F`, three alternating runs, takes the same
+time (rand-ltl TGBA 638 to 664 ms against 639 to 645 ms; `-B -C` 2122 to
+2142 ms against 2140 to 2167 ms; rand-psl within 1%), as does the set of
+405 `genltl2` formulas the head translates in under 0.5 s (16.93 to
+17.05 s against 16.93 to 16.98 s). The per-process ratios are noise.
+
+`tv-nim-mealy=3` is now limited by `subsume`'s quadratic `Key.sub`
+tests, whose obligation masks are big numbers here, and by
+`reduceState`'s `keepUnimplied` / `nowParts`, not by labels.
+
+### Investigated and discarded
+
+* **Row-wise subsumption in `cproduct`.** A prototype accumulated each
+  product row and called `subsume` before creating the next row. It kept
+  identical automata, but was slower on `chomp-mealy=3` (5.10 s versus
+  3.78 s) and `pps-arbiter-strict=4` (0.35 s versus 0.28 s), while it did
+  not improve `kr-n=4`. Sorting and subsuming every row costs more than
+  the discarded temporary choices on these inputs.
+* **Accumulator-based `nowParts`.** A fuel-bounded work-list traversal
+  produced the same automata, but did not show a stable speed benefit:
+  `kr-n=4` became 9.73 s from 9.52 s, `chomp-mealy=3` 3.63 s from 3.79 s,
+  and `pps-arbiter-strict=4` 0.30 s from 0.28 s. It is not worth the extra
+  termination and equivalence proof.
+* **A no-op gate for `ValRed`.** Disabling it changed `sejk-f=4` from
+  0.171 s to 0.130 s and `kr-n=4` from 9.56 s to 8.60 s, while the named
+  final automata stayed the same. The reduction is retained because its
+  measured state-count benefit on the random corpus is material; a simple
+  graph-size gate would discard useful cases as well.
+* **Dropping a fulfilled until from a tableau state.** `g` implies
+  `a U g` and `F g`, and a choice of `g` is already the fulfilling branch
+  of `expand (a U g)`, so the until can be dropped inside the choice
+  argument of the tableau proof. An until has no now-parts but itself, so
+  deleting it does not uncover another obligation. The rule was implemented
+  both when `g` itself is kept and when `g` is a now-part of a kept
+  obligation, and measured against `75b547488` with a 30 s timeout. The
+  corpora were `randltl --seed 1` with tree size 15..25 over `a b c d`
+  (1000 LTL formulas, and 1000 PSL formulas with `--psl`) and every
+  `genltl` family of Spot 2.12.1 at parameter 1..8 (464 formulas; that
+  Spot has no `tv-nim-mealy`). On every formula both translators finished,
+  the states and the edges were identical: 1000/1000 LTL for TGBA and for
+  `-B -C`, 967/967 PSL for both modes (the other 33 are rejected by both),
+  and 438 TGBA and 430 `-B -C` genltl formulas. Two genltl formulas that
+  finish without the rule hit the timeout with it. One of them, 154 states
+  in 1.45 s without the rule, had not finished after 180 s. The cost is the
+  walk over `nowParts`, with fuel equal to the formula size, on every pair
+  of obligations. The later reductions already remove whatever this would
+  have removed.
+
+* **General syntactic implication between the obligations of a state.**
+  A prototype dropped an obligation `f` of a tableau state when another
+  obligation `g` implied it by structural rules whose tableau proof is a
+  choice argument (equality, `&` and `|` on either side, `g ⇒ b` giving
+  `g ⇒ a U b`, `g ⇒ c` and `g ⇒ d` giving `g ⇒ c R d`, monotonicity of
+  `R` and `X`). With both formulas of size at most 40, against
+  `4f1b5433`, it built 4.3% fewer tableau states on random LTL, 2.4% on
+  random PSL and 1.9% on `genltl`, but no final automaton changed on any
+  corpus in either mode, and it was slower: `genltl` took 287 s instead
+  of 224 s with one more timeout, and `kr-n=4` 29.0 s instead of 10.6 s.
+  Almost every drop was a disjunct or an until goal under `X`. A rule
+  restricted to exactly that case (`Nnf.weakens`, fully proved) built
+  19,226 instead of 19,981 tableau states on `kr-n=4` and saved 7% of its
+  time, changed no automaton and left the random corpora unchanged; it
+  was not kept, because 7% on one family does not justify the proof.
+  The tableau gap on `kr-n=4` is not an implication gap: Spot's own
+  `ltl_to_tgba_fm` builds 7,217 states for it without a simplifier
+  (5,781 with `--low --any`), against our 19,226.
+* **Reverse-simulation quotients validated by bounded-delay
+  certificates.** The bounded-delay checker (`Impl/DelayCert.lean`) and
+  `InclProof.trans` were already proved but unused. A pass merged states
+  that reverse-simulate each other, then pruned and merged by direct
+  simulation, for up to four rounds on automata of at most 60 states, and
+  kept a round only when a fair certificate, or a delay-1 or delay-2
+  certificate chained through a copy of the result split along the
+  input's letter classes, proved it equivalent. A new solver of the
+  delay game produced the certificates. On random LTL it removed 75 TGBA
+  and 82 `-B -C` states, and on the 600-formula corpus of "Reverse
+  simulation" 47 and 53, against 74 and 77 for the reverse-simulation
+  certificates above, which validate every candidate. Translating a whole
+  corpus in one process it was 2.28 times slower on random LTL (TGBA)
+  and 1.21 times on the small `genltl` formulas, so it was discarded.
+  Lookahead certificates were not tried: the certificate study found
+  lookahead ≤ 3 weaker than delay ≤ 2. The pass's one lasting result is
+  a fix to `ValRed.numberOpts`, which read `keys.size` after
+  `keys.push`, so the game's key array was copied for every new node;
+  that fix is kept.
+
+### Combined result
+
+The input simplification, the reverse-simulation certificates, the
+`numberOpts` fix and the hash-consed labels were measured together
+against `61019c22` and against Spot 2.16.3, on one quiet Linux host with
+8 parallel jobs and 30 s per formula. The corpora are 1000 random LTL
+formulas (`randltl -n 1000 --seed 20261212 a b c d --tree-size=5..25`),
+932 random PSL formulas (the same with `--psl`, without `[:*]`) and 624
+`genltl` formulas (every family at parameters 1 to 8). States and edges
+are geometric means of ours / Spot over the formulas both translate;
+"failed" counts formulas Spot translates and we do not, "Spot failed"
+the converse; times are totals over formulas both translate, one process
+per formula.
+
+| set | options | version | states | edges | ours ≤ Spot | failed | Spot failed | time ours / Spot |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| random LTL | TGBA | `61019c22` | 1.06 | 1.08 | 849 | 0 | 0 | 18 s / 18 s |
+| random LTL | TGBA | now | 1.02 | 1.03 | 923 | 0 | 0 | 19 s / 18 s |
+| random LTL | `-B -C` | `61019c22` | 1.09 | 1.12 | 782 | 0 | 0 | 18 s / 18 s |
+| random LTL | `-B -C` | now | 1.06 | 1.07 | 856 | 0 | 0 | 19 s / 18 s |
+| random PSL | TGBA | `61019c22` | 1.03 | 1.03 | 865 | 0 | 0 | 17 s / 17 s |
+| random PSL | TGBA | now | 1.01 | 1.01 | 891 | 0 | 0 | 18 s / 17 s |
+| random PSL | `-B -C` | `61019c22` | 1.07 | 1.07 | 797 | 0 | 0 | 17 s / 17 s |
+| random PSL | `-B -C` | now | 1.05 | 1.06 | 825 | 0 | 0 | 18 s / 17 s |
+| `genltl` | TGBA | `61019c22` | 1.66 | 1.60 | 213 | 11 | 26 | 399 s / 324 s |
+| `genltl` | TGBA | now | 1.32 | 1.29 | 370 | 8 | 26 | 335 s / 322 s |
+| `genltl` | `-B -C` | `61019c22` | 1.56 | 1.59 | 193 | 16 | 25 | 441 s / 287 s |
+| `genltl` | `-B -C` | now | 1.30 | 1.31 | 346 | 8 | 28 | 422 s / 315 s |
+
+Each random formula takes about 18 ms per process for both translators,
+mostly start-up. Translating each whole random corpus in one process
+(`-F`, best of three):
+
+| corpus | options | Spot | `61019c22` | now |
+|---|---|---:|---:|---:|
+| random LTL | TGBA | 0.72 s | 0.67 s | 0.67 s |
+| random LTL | `-B -C` | 0.78 s | 2.14 s | 2.05 s |
+| random PSL | TGBA | 0.32 s | 0.32 s | 0.37 s |
+| random PSL | `-B -C` | 0.34 s | 0.95 s | 1.19 s |
+
+The 390 `genltl` formulas that `61019c22` translates in under 0.2 s take
+7.7 s instead of 8.0 s (TGBA) and 96 s instead of 165 s (`-B -C`) in one
+process. Named formulas, TGBA (`-B -C` behaves the same):
+
+| formula | `61019c22` | now | Spot |
+|---|---|---|---|
+| `kr-n=4` | 131 states, 8.5 s | 130 states, 3.9 s | 130 states, 0.46 s |
+| `sejk-f=4` | 19 states, 0.10 s | 16 states, 0.09 s | 16 states, 0.16 s |
+| `chomp-mealy=3` | 786 states, 3.6 s | 786 states, 2.9 s | 60 states, 28 s |
+| `tv-nim-mealy=3` | > 30 s | 510 states, 15.7 s | > 30 s |
+| `pps-arbiter-strict=4` | 403 states, 0.23 s | 175 states, 2.6 s | 175 states, 0.88 s |
+
+`tv-nim-mealy=3` finishes only with both the simplified input and the
+hash-consed labels (511 states in 29 s with `-B -C`). The slowdown of
+`pps-arbiter-strict=4` (`-B -C`: 0.29 s to 7.0 s) is direct simulation on
+an automaton that the smaller input brings below its 400-state limit.
+
+### Unbounded fusion-star
+
+Not an optimisation, but measured with the same harness. `r[:+]` is a SERE
+constructor (`Spec/Sere.lean`, `fplus`); `r[:*]`, `r[:*i..]` are parser
+sugar over it (`r[:*0..] = 1 | r[:+]`, `r[:*(n+1)..] = r : r[:*n..]`).
+Its derivatives are those of `r`, each also fused with `r[:+]` (except a
+residual `eps`); no fixpoint is needed, because a copy of `r` that matches
+one letter can be dropped from a match (`NFIter_first`). Everything is
+proved; nothing is checked at run time.
+
+On the 68 random PSL formulas with `[:*]` (`rand-psl-fstar.ltl`), the PR
+head translates 37 (bounded fusion-stars only) and this version all 68,
+at 0.999 (TGBA) and 1.101 (`-B -C`) times Spot's states; on the other
+corpora the automata are identical. Fused chains of SEREs with many
+derivatives are slow inside `G` or `M`, as they already were for `:`
+(`G({a[*]:a[*]:a[*]:a[*]:a[*]:a[*]}<>=> e)` times out at the PR head);
+`x M ({a[*3..][:*3..]}<>=> e)` takes 43 s, and
+`(F1 -> "a b") M ({a[*3..][:*6..]}<>=> e)` times out, against 0.03 s for
+Spot.
+
+### One choice per label for `{r}<>-> f` and `{r}`
+
+The fusion slowdown recorded above came from the tableau step. `expand`
+made one choice per live residual of `{r}<>-> f` and of `{r}`; a fused
+chain `a[*]:a[*]:…` has one residual per copy, all labelled `a`, and
+under `G` or `M` several such obligations are active at once, so their
+choices multiplied. Now `byLabel` (`Impl/Tableau.lean`) groups the live
+residuals by label, and each group gives one choice whose next obligation
+is over the disjunction (`orList`) of its residuals. The nullable
+branches and `{r}[]-> f`, `!{r}` are unchanged. Proved: `byLabel_sound`
+(a match of a group is a match of a member with the same label) and
+`byLabel_complete` (every residual's matches are matches of its group);
+the breakpoint argument for `{r}<>-> f` needs only that the successor
+obligation matches no later than the shortest match of `r`, which the
+group does. Nothing is checked at run time.
+
+The first prototype grouped by letter class instead (`NSere.partitions`,
+the subset construction of `.fm`). It fixes the same formulas, but turns
+the per-obligation choice into a subset construction, which is larger
+when residuals have different but overlapping labels:
+`F({(a|b)[*2..]:(a|d)[*2..]:(b|d)[*2..]:a[*2..]}<>-> e)` grows from 6 to
+15 states (Spot 6), `G(c -> ({…same…}<>-> e))` from 15 to 38 (Spot 16;
+but 13 s to 0.5 s), and with the classes also for `{r}`,
+`G(c -> {(a|b)[*2..];(a|d)[*2..];(b|d)[*2..];a[*2..];e})` from 41 to 153
+states (Spot's 153). On rand-psl-fstar it adds 4 states, on 400
+SERE-heavy random formulas 2. Grouping by equal label leaves all of these
+unchanged. The class version is better on one fuzzer formula,
+`("q\"t" | (X[!]Ua & XaUb)) R (((({!a}[]=> a) -> xorb) xor (({b}[]=> "F x") & ({1;{c;[*0..1];{a | !c}}[:*1..2]}<>=> q))) -> e)`:
+1646 states in 95 s before, 722 in 62 s by class, 2125 in 100 s by label
+(Spot: 345 in 4.6 s).
+
+Measured against the fusion-star binary (`bins/fstar`), same run, times
+the same over three runs:
+
+| formula | before | after |
+|---|---|---|
+| `G({a[*]:a[*]:a[*]:a[*]:a[*]:a[*]}<>-> e)` | 0.29 s | 0.008 s |
+| `x M ({a[*3..][:*3..]}<>-> e)` | 25 s | 0.04 s |
+| `(F1-> "a b") M ({a[*3..][:*6..]}<>-> e)` | > 60 s | 1.0 s (14 states, Spot 14) |
+| `G(c -> {(a[*2..]:a[*2..]:a[*2..]:a[*2..])&&(true[*5..]);b})` | 36 s | 0.016 s |
+| `G(c -> {(a[*3..][:*6..]);b})` | > 60 s | 37 s (14 states, Spot 14 in 0.23 s) |
+| `G(c -> {a[*1..3]:a[*1..3]:a[*1..3]:a[*1..3]:a[*1..3];b})` | 1.4 s, 29 edges | 0.67 s, 34 edges |
+| `G(c -> ({(a\|b)[*2..]:(a\|d)[*2..]:(b\|d)[*2..]:a[*2..]}<>-> e))` | 13 s | 13 s |
+
+All are equivalent to Spot's automata. On the corpora (TGBA / `-B -C`):
+rand-psl identical (3041 / 3895 states); rand-psl-fstar the same totals
+(191 / 234), one formula smaller and one larger; 400 SERE-heavy random
+formulas 1010 to 1008 and 1344 to 1342 states, none larger; named and
+genltl2 (no SEREs, same code path) identical automata, time differences
+within the host noise (equal when re-run sequentially).
+
+### Degeneralization and the state-based automaton
+
+Measured at `2f00c298` on the `-B -C` gap formulas of round 2 (where we
+are larger than Spot and Spot with `degen-lskip=0` or `ba-simul=0` is no
+smaller). Spot's `autfilt -B -C -x simul=0,ba-simul=0,wdba-minimize=0` on
+our own TGBA, that is Spot's degeneralizer with all its heuristics
+(`lskip`, `lcache`, `degen-reset`, `degen-remscc`, the in/out common
+acceptance sets) but none of its simulations, gives 5544 states on
+rand-ltl and 3867 on rand-psl, against our 5527 and 3895; with
+`ba-simul=3` 5493 and 3853. Turning off any single `degen-*` option of
+Spot changes nothing except `degen-lskip=0` (5952), which we already do.
+Spot's SBA degeneralization applied to our `-b` output is never smaller
+than our state-based conversion of it (5497 against 5477). So Spot's
+degeneralizer has no systematic advantage over ours; the gap came from
+three things, of which the first is not a degeneralization feature at
+all.
+
+* **Empty languages with `-C`** (implemented, `rejecting`,
+  `rejecting_spec` in `Proof/Complete.lean`). An automaton whose start
+  state has no edge has an empty language; completion now returns one
+  state with a non-accepting `[t]` loop, as Spot does, instead of the
+  start state plus a sink. This is 38 states on rand-ltl and 45 on
+  rand-psl (every formula equivalent to false), in `-C` modes only.
+* **All reductions after the switch to state-based acceptance**
+  (implemented, `sbReduceStage`). Before, only the validated merging
+  (`valRed`, `revIter`) ran on the state-based automaton. Running the full
+  `reduce` (prune, bisimulation, direct simulation, which now compares
+  state marks, edge pruning, then the validated merging) saves 12 states
+  on rand-ltl and 3 on rand-psl. On large automata it cost up to twice
+  the time with no gain (`chomp-mealy=1,8` 13.9 s to 27.5 s, `Fp1 & … &
+  Fp8` 3.1 s to 5.7 s, all 75 genltl2 formulas taking 1 to 25 s: 515 s to
+  573 s, same states), so it runs only up to 100 states (`sbReduceMax`);
+  larger automata get the validated merging as before. Limits of 30, 100
+  and 300 states give the same random-corpus totals.
+* **The order of the acceptance sets** (implemented, `degenSAut A ord`,
+  `degenTry`). The levels of the degeneralization wait for the sets in an
+  order; Spot uses `k-1, …, 0`, we used `0, …, k-1`, and neither is better
+  overall (reversed alone: rand-ltl -B -C 5473 against 5477, 62 formulas
+  smaller and 12 larger). Degeneralizing along both and keeping the
+  smaller result (states, then edges) gives 5452 and 3843. Trying all
+  rotations and their reversals (2k orders up to four sets) gives 5449 and
+  3843 but on genltl2 two more timeouts and six larger automata, because
+  the raw size misleads (`tv-uu=6` 44 states against 34); all
+  permutations up to four sets give 5453. Choosing the order by the size
+  after the reductions would save 7 more states on rand-ltl at twice the
+  reduction cost. The second order is tried only when the first result
+  has at most 1000 states (`degenTryMax`). `degen_accepts` is proved for
+  every order that lists every set below `k` and nothing else
+  (`validOrder`), which is checked at run time.
+
+Investigated and discarded: the remaining heuristics of Spot's
+`degen.cc`, prototyped on top of the above with Tarjan components
+(`Acc.components`). Adding to an edge the sets common to all internal
+outgoing edges of its destination, choosing the level on entering a
+component from the sets common to the destination's internal edges
+(Spot's `otheracc`), skipping levels again after a wrap, and resetting the
+level to 0 on edges between components (`degen-reset`): rand-ltl -B -C
+5480, 5475 and 5476 for the first three cumulatively (5482 with the reset
+alone) against 5477, rand-psl 3848 to 3850 against 3847. With both
+orders, the reset gives 5455 / 3836 against 5452 / 3843 without it; the
+7 states on rand-psl did not justify the component proof. The reset does
+make `Xd R (F(c xor Xa) M (F!b | GFd))` five times faster (0.83 s to
+0.17 s, 30 to 31 states).
+
+Result (bench.py, reference `2f00c298`, `-B -C`): rand-ltl 5527 to 5452
+states (Spot ratio 1.058 to 1.027, 59 formulas smaller, 1 larger),
+rand-psl 3895 to 3843 (1.053 to 1.017, 52 smaller, 1 larger),
+rand-psl-fstar 234 to 225 (1.102 to 1.006, 9 smaller); `-b` rand-ltl
+4425 to 4420, rand-psl 3037 to 3034. genltl2 -B -C keeps the same states
+(55963, ratio 1.299) and gains 101 edges (ratio 1.307 to 1.314): on
+`sejk-f` the reversed order gives a smaller raw degeneralization that
+reduces to the same states with 2 to 12 more edges (on `tv-uu` and
+`pps-arbiter` it gives fewer). Breaking ties of states by the raw edge
+count is still better than ignoring edges (rand-ltl 5452 against 5458).
+TGBA output is unchanged on every corpus. The one
+larger formula on each corpus is a case where the smaller raw
+degeneralization reduces worse (rand-psl: `Xd R (F(c xor Xa) M (F!b |
+GFd))`, 30 to 35 states). Time in one process (`-F`, best of 3, host
+load about 60): rand-ltl -B -C 2.56 s to 2.65 s, rand-psl 1.57 s to
+1.74 s; the named formulas re-timed sequentially are unchanged (kr-n=4
+5.9 / 6.3 s, sejk-f=4 1.0 / 0.9 s, pps-arbiter-strict=4 10.6 / 11.1 s).
+Spot attribution on the round-2 gap formulas, rand-ltl -B -C: excess
+252 states (144 formulas) to 184 (91), `degen-lskip` 49 to 26, `ba-simul`
+23 to 18; rand-psl -B -C: 148 (107) to 91 (56), `degen-lskip` 22 to 17,
+`ba-simul` 4 to 1. What `degen-lskip=0` still "explains" is not level
+skipping, which we do; Spot without it is just larger. Most of the rest
+is WDBA minimization (100 and 56 states).
+
+### Split conjunctions and `G F` automata
+
+Two formula-level constructions of Spot's `translate.cc`, which explained
+most of the `genltl2` gap at `2f00c298` (14,310 of 23,937 excess TGBA
+states over Spot, by Spot's `-x gf-guarantee=0` and `-x ltl-split=0`).
+Both are in `Impl/Split.lean` and `Proof/Split.lean`, and are proved;
+the run-time checks are on component numbers only.
+
+* **`ltl-split`** (`Split.plan`). A formula that is not a syntactic
+  obligation and is a conjunction with suspendable `G` conjuncts is split
+  into the obligations, the rest and the suspendable conjuncts, with
+  Spot's rules: for TGBA, `G (q & e & f) = q & G e & G f` first
+  (suspendable `q`, eventual `e`), safety obligations join the rest when
+  there is one, and for Büchi output the suspendable conjuncts stay apart
+  only when there is no rest. Each part is translated by the same
+  function, two levels deep, and the automata are multiplied
+  (`Split.product`). The automaton of a suspendable conjunct runs only
+  while the other one is in an accepting component, and restarts when it
+  enters one (Spot's `product_susp`). `prod_accepts` proves the product's
+  language is the intersection when the components settle along every
+  run, every accepting run settles in a target, and the right automaton
+  is suspendable (or every state is a target); the components and their
+  flags come from `Impl/Acc.lean` and are checked by `Acc.check`, and
+  when that check fails or the right automaton has no set the plain
+  product is built. `plan_spec` proves the split keeps the meaning. Spot
+  splits disjunctions too, but only for deterministic or parity output,
+  so there is no union.
+* **`gf-guarantee`** (`Split.gfAut`). For `G F a`, and `G (F a & F b & …)`
+  read as `G F (a & F (b & …))`, the automaton of `F a` is built and its
+  edges into the accepting sink `t` (a `true` self-loop with every set)
+  are sent back to the start with the only Büchi mark. `gfCheck` checks,
+  with the same component numbers, that some set is on internal edges
+  only at `t`, so every accepting run of `F a` reaches `t`. Then
+  `gf_sound` (the result accepts only words with infinitely many suffixes
+  accepted by `F a`) and `gf_complete` (it accepts every word all of whose
+  suffixes are) give `G F a` (`gfCand_spec`); suffixes are related to
+  positions by `sat_shift` (`Proof/Shift.lean`). Spot minimises the
+  `F a` automaton as a WDBA first and replays histories into the
+  start state; on `GF(a <-> X^n a)` our nondeterministic `F a` automaton
+  gives Spot's 2n+1 states for n ≥ 3 (3^n before), and one state more
+  than Spot for n = 1, 2. The result replaces the normal one
+  when it has fewer states (then fewer sets): for the whole formula after
+  the last stage, for a split part before the Büchi stage.
+
+The pipeline is `tgbaOf` and `finish` (`Impl/Pipeline.lean`);
+`translate_correct` keeps its statement. Measured against `2f00c298`
+(`bins/fusion`); "split" and "gf" are unverified prototypes with only
+one construction, the same code otherwise. States are geometric means of
+ours / Spot and totals over the formulas both translate; "smaller" and
+"larger" are against `2f00c298`.
+
+| corpus | mode | `2f00c298` | split | gf | both (final) | smaller / larger |
+|---|---|---|---|---|---|---|
+| genltl2 | TGBA | 1.323, 54,568 | 1.277, 49,054 | 1.261, 44,853 | 1.084, 37,542 | 55 / 0 |
+| genltl2 | `-B -C` | 1.299, 55,963 | 1.253, 50,449 | 1.241, 46,210 | 1.076, 38,634 | 47 / 0 |
+| rand-ltl | TGBA | 1.024, 4,406 | same | same | 1.024, 4,406 | 0 / 0 |
+| rand-ltl | `-B -C` | 1.058, 5,527 | same | same | 1.058, 5,527 | 0 / 0 |
+| rand-psl | TGBA | 1.012, 3,041 | same | same | 1.011, 3,039 | 1 / 0 |
+| rand-psl | `-B -C` | 1.053, 3,895 | same | same | 1.053, 3,895 | 0 / 0 |
+| rand-psl-fstar | TGBA / `-B -C` | 191 / 234 | same | same | 191 / 234 | 0 / 0 |
+| named | TGBA / `-B -C` | 1,126 / 206 | same | same | 1,126 / 206 | 0 / 0 |
+| 600-formula corpus | TGBA / `-B -C` | 2,601 / 3,263 | | | 2,600 / 3,263 | |
+
+The two constructions are worth more together than apart. In
+`ms-example=k,n` (`F (b1 & F (b2 & …)) & G F (a1 & X a2 & …)`) the `G F`
+construction alone does not apply to the conjunction, and the split alone
+keeps the tableau's 2^(k-1) states for the `G F` part: `ms-example=8,8`
+has 1,152 states at `2f00c298`, 1,152 with `gf` alone, 136 with the
+split alone and 16 with both, as Spot (n+k). On `genltl2` the excess
+over Spot falls from 23,937 states on 109 formulas to 6,911 on 55 (TGBA)
+and from 23,909 on 128 to 6,938 on 81 (`-B -C`); what `gf-guarantee`
+and `ltl-split` explain drops from 10,623 and 3,687 to 2 and 0 (TGBA) and
+from 10,576 and 3,644 to 1 and 0 (`-B -C`) (`attrib.py` on the
+`opt5-gap` files, with the cached Spot variants). Most of the rest is
+WDBA minimisation (1,331 on 30 formulas) and simulation (3,028 on 11).
+
+One process over a whole corpus (`-F`, best of 3, loaded host) takes the
+same time: rand-ltl 0.74 / 0.75 s (TGBA) and 2.32 / 2.39 s (`-B -C`),
+rand-psl 0.39 / 0.38 s and 1.32 / 1.34 s, ours / `2f00c298`. A `G F`
+formula is translated twice (the `F a` automaton and the whole formula),
+which shows on slow ones: `G F (((c W a) R d) <-> X X G (F a & X c))`
+with `-B -C` takes 45 s against 36 s at `2f00c298`, for the same 66
+states. Not done: Spot moves the start state of a deterministic
+suspendable automaton into its bottom component, splits under leading
+`X`s, and uses `product_or` and `product_xor` for other outputs.
+
+### WDBA minimisation (implemented)
+
+Spot's `wdba-minimize` (`minimize_obligation`, `spot/twaalgos/minimize.cc`)
+was the largest single explanation of the size gap on random formulas
+(attribution at `2f00c298`: 60 of 157 excess TGBA states on rand-ltl, 98
+of 252 with `-B -C`, 56 of 148 on rand-psl `-B -C`, and 1331 states on
+genltl2, mostly `chomp-mealy`).
+
+*Construction (unverified, `Impl/Wdba.lean`).* The powerset of the
+automaton after the first reductions, with the letters of each set split
+into parts with distinct destination sets by refining one destination
+label at a time; the accepting components of the powerset are those under
+an accepting component of its product with the automaton; Löding's levels
+give the final and non-final states and drop the components that reach no
+accepting one; partition refinement minimises the result like a DFA. The
+candidate has one acceptance set on states, so it suits `-B` and `-S`.
+
+*Validation (proved).* The candidate `M` replaces the result `R` only
+when, completed if `-C` asks for it, it has fewer states (or as many and
+fewer edges) and passes two emptiness checks: `A × flipAcc (complete M)`,
+which shows `L(A) ⊆ L(M)` for the automaton `A` of the formula, and
+`M × A¬` for the tableau automaton `A¬` of the negated formula (with
+merged parallel edges, not reduced: the reductions of `A¬` took 11 s on
+`sejk-f=4`). The emptiness checker (`Impl/Empty.lean`) is generic: it
+explores the product of two generalized Büchi automata, numbers its
+components (Tarjan, unverified) and emits a certificate, a component
+number for each product state and a missing acceptance set for each
+component; `check` verifies that every enabled product edge leads to a
+listed state with a smaller number, or an equal one and without the
+missing set. `isEmpty_sound` (`Proof/Empty.lean`, and `isEmpty_sound_hoa`
+for the HOA automata of `Spec/Omega.lean`) needs only that check: the
+numbers along a pair of runs settle, and then one set is never visited.
+`flipAcc_accepts` (`Proof/Wdba.lean`) shows that a complete automaton with
+one set rejects a word only if the automaton with flipped edge marks
+accepts it; neither determinism nor weakness of `M` is needed, so the
+proof never mentions the WDBA theory. `wdbaStage_spec`
+(`Proof/Pipeline.lean`) combines them; `translate_correct` is unchanged.
+
+*Effort.* Unbounded, the stage made `sejk-f=4` 100 times slower (0.1 s to
+10 s, a wrong candidate for a non-obligation, rejected only after the
+negation was translated) and `tv-nim-mealy=3` time out (the powerset
+of a 510-state automaton over many propositions). Now:
+
+* it is not tried when `R` has one state or is deterministic (on the
+  random corpora the candidate was never smaller then), nor when the
+  automaton has more than 1000 states (64 for formulas that are not
+  syntactic obligations);
+* the powerset is limited to `2048 + m` states for syntactic obligations
+  (Spot's classification in `spot/tl/formula.cc`, `Wdba.isObligation`)
+  and `2m + 2` otherwise (`m` the automaton's states), and the label
+  splitting to 10^8 and 2·10^6 units of work (`wdbaEffort`);
+* before the negation is translated, up to 48 ultimately periodic words
+  along lassos through accepting states of `M` (all-false, all-true and
+  pseudo-random letters) are tested against `A` (`Wdba.refuted`); on
+  rand-ltl this rejects 210 of the 273 candidates smaller than `R`, and
+  49 of the other 63 are accepted (the inclusion check rejected none);
+* the negation's tableau may have at most `2n + 20` states (`n + 20` for
+  non-obligations), `n` the formula's; unless the candidate has at most
+  half the states of `R`, the negation is only translated when `n ≤ 100`,
+  with at most `n + 20` states (on the random corpora the negation of an
+  accepted candidate never had more than `n + 4`; the negations of
+  `tv-nim-mealy` cost as much per tableau state as the formula itself,
+  about 0.17 s at `2,4`).
+
+Two prototypes were slower and discarded: splitting by destination with
+Shannon expansion over the propositions (exponential in the propositions
+of `tv-nim-mealy`), and a powerset that records for every part the edges
+it follows so that the product with the automaton needs no conjunctions
+(more parts, `tv-nim-mealy=3` 66 s).
+
+*Result* (`bins/fusion` = `2f00c298` as reference, same run, 30 s
+limit; states summed over formulas both translate):
+
+| corpus | mode | ref states | WDBA states | ref / Spot | WDBA / Spot | smaller | larger |
+|---|---|---:|---:|---:|---:|---:|---:|
+| rand-ltl (1000) | TGBA | 4406 | 4322 | 1.024 | 1.004 | 38 | 0 |
+| rand-ltl | `-B -C` | 5527 | 5399 | 1.058 | 1.030 | 58 | 0 |
+| rand-psl (932) | TGBA | 3041 | 3006 | 1.012 | 1.003 | 25 | 0 |
+| rand-psl | `-B -C` | 3895 | 3831 | 1.053 | 1.038 | 41 | 0 |
+| rand-psl-fstar (68) | TGBA | 191 | 189 | 1.000 | 0.995 | 2 | 0 |
+| rand-psl-fstar | `-B -C` | 234 | 230 | 1.102 | 1.091 | 3 | 0 |
+| 600-formula corpus | TGBA | 2601 | 2569 | 1.017 | 1.010 | 16 | 0 |
+| 600-formula corpus | `-B -C` | 3263 | 3204 | 1.052 | 1.036 | 35 | 0 |
+| genltl2 (624) | TGBA | 55494 | 52519 | 1.318 | 1.237 | 31 | 0 |
+| genltl2 | `-B -C` | 56165 | 53208 | 1.296 | 1.213 | 50 | 0 |
+
+The ratios are geometric means of the per-formula ratios to Spot. On
+`named`, `chomp-mealy=3` drops from 786 to 60 states (TGBA, Spot 60 in
+29.5 s when it finishes) and from 787 to 61 (`-B -C`, Spot times out);
+the others are unchanged. On 500 random LTL and 300 random PSL formulas
+that Spot classifies as (semantic) obligations, totals go from 1797 to
+1688 (Spot 1682) and 2212 to 2073 (Spot 2030) for LTL, 840 to 825
+(Spot 825) and 1077 to 1053 (Spot 1034) for PSL, TGBA and `-B -C`.
+After it, `attrib.py` attributes to `wdba-minimize` 7 excess TGBA states
+(2 formulas) on rand-ltl, 8 (2) with `-B -C`, and 5 (1) on rand-psl
+`-B -C`, against 60, 98 and 56 before.
+
+Time in one process (`ltl2tgba -F`, best of 3, wall clock, loaded host):
+rand-ltl 0.67 s to 0.76 s (TGBA, +14%) and 2.06 s to 2.15 s (`-B -C`,
++5%), rand-psl 0.33 s to 0.39 s (+17%) and 1.19 s to 1.27 s (+7%).
+Spot takes 0.89 s and 0.38 s on rand-ltl and rand-psl (TGBA). Most of
+the extra time on rand-ltl is the candidate construction on the 414
+formulas where it is tried (mostly the powerset and its product with the
+automaton), the rest the checks and the 63 translations of negations.
+`tv-nim-mealy=3` takes 20 s instead of 17 s (its powerset runs out of
+budget) and `chomp-mealy=3` 8.9 s instead of 3.8 s.
+
+On genltl2 the gains are in `chomp-mealy` (2732 states over 13
+formulas, in both modes), `tv-counter-mealy` (998 over 7, e.g. 767 to
+257 states at 8), `tv-nim-mealy` (13 / 32), `eil-gsi` (8), `gh-q` (1 / 6)
+and, with `-B -C`, `ccj-beta` and `ccj-beta-prime` (13). These close
+nearly all of the `chomp-mealy` excess over Spot (2774 states at
+`2f00c298`) and all of the `tv-counter-mealy` excess (998). Slower by more than 2 s: `chomp-mealy=3,3` (3.8 s to 8.9 s),
+`tv-nim-mealy=1,8` (0.9 s to 4.5 s, no gain: the negation exceeds its
+limit), `tv-nim-mealy=2,4` (24.5 s to 28.9 s, and with `-B -C` 23.5 s to
+a timeout; the candidate alone costs 4 s) and `tv-nim-mealy=3,3`; Spot
+times out on all of these but `chomp-mealy=3,3` (TGBA, 29.5 s). The
+other differences in translated formulas (`sejk-f=7,*`) are timeouts near
+30 s in either binary, where the stage is not tried.
+
+### Combined result (round 2)
+
+The four round-2 branches combined on `2f00c298`, in the order iterated
+simulation, degeneralization and state-based reductions, split and
+`G F` automata, WDBA minimisation (one commit or group each, so that each
+step can be built and measured on its own).
+
+*How the stages fit together.* `reduce` takes the `keep` flag of the
+iterated simulation (`o.complete`) everywhere, including in the split's
+`core`, `gfCand`, `prodList` and `tgbaOf`, so every split part and every
+product of parts gets the full per-part pipeline with simIter. `finish`
+runs the state-based reductions of the degeneralization branch
+(`sbReduceStage`: all of `reduce` up to 100 states, the validated merging
+with `revIter` above). `front` translates the whole formula with `tgbaOf`;
+`translate` is `front`, `finish`, `withGF`, then `wdbaStage` on the final
+automaton of the whole formula, with the `tgbaOf` automaton as the
+automaton the candidate is built from and checked against. The WDBA
+effort needs the formula's tableau size `n`: `coreN` returns it when the
+formula is not split, and for a split formula the states of the product
+stand in for it. WDBA is not applied per split part: `Split.plan` splits
+only formulas that are not syntactic obligations, and on the remaining
+gap (below) Spot's `ltl-split` explains nothing. Name clashes: the
+degeneralization's `smaller` is `degenSmaller`, the split's is
+`fewerStates` (the simulation's `smaller` in `Impl/RevPrune.lean` keeps
+its name), and the WDBA branch's `GAut.numEdges` is the one of
+`Impl/Sim.lean`. `tableau_stage` takes the exploration limit, as the WDBA
+branch needed for the negation.
+
+*Each part's contribution* (`bench.py`, one run, reference `2f00c298`
+first, 30 s per formula; states summed over the formulas Spot and that
+binary both translate; smaller/larger against the reference):
+
+| corpus | mode | ref | + sim | + degen | + split | + WDBA (final) |
+|---|---|---:|---:|---:|---:|---:|
+| rand-ltl | TGBA | 4406 (1.024) | 4349 (1.017) | 4349 | 4349 | 4279 (0.999), 64 / 0 |
+| rand-ltl | `-B -C` | 5527 (1.058) | 5476 (1.050) | 5413 (1.021) | 5413 | 5304 (0.997), 136 / 3 |
+| rand-psl | TGBA | 3041 (1.012) | 3020 (1.009) | 3020 | 3018 (1.008) | 2987 (1.000), 36 / 0 |
+| rand-psl | `-B -C` | 3895 (1.053) | 3880 (1.052) | 3820 (1.014) | 3820 | 3764 (1.000), 100 / 1 |
+| rand-psl-fstar | TGBA | 191 (1.000) | 190 (0.997) | 190 | 190 | 189 (0.995), 2 / 0 |
+| rand-psl-fstar | `-B -C` | 234 (1.102) | 233 (1.100) | 224 (1.003) | 224 | 221 (0.996), 12 / 0 |
+| 600-formula corpus | TGBA | 2601 (1.017) | 2576 (1.013) | 2576 | 2575 | 2546 (1.006), 30 / 0 |
+| 600-formula corpus | `-B -C` | 3263 (1.052) | 3237 (1.048) | 3201 (1.019) | 3201 | 3146 (1.005), 76 / 0 |
+| genltl2 | TGBA | 56341 (1.322) | 48468 (1.261) | 48468 | 35940 (1.070) | 32973 (1.010), 103 / 0 |
+| genltl2 | `-B -C` | 56383 (1.293) | 48073 (1.233) | 48073 | 35600 (1.063) | 33295 (1.005), 114 / 0 |
+
+Ratios in parentheses are geometric means of ours / Spot. On genltl2 the
+reference fails on 8 formulas that Spot translates, every step on 6
+(TGBA) and 8 (`-B -C`), so the reference's total covers 4 fewer
+formulas. `named` (7 formulas) is unchanged in states where Spot
+finishes (340 TGBA, 206 `-B -C`); `chomp-mealy=3` drops from 786 to 60
+states, where Spot needs 29 s or times out. The gains add up: against the
+best of the four branches alone, per formula, the combination is never
+larger in TGBA and larger by 9 states on 3 rand-ltl formulas and 1 on one
+rand-psl formula with `-B -C`; the largest of these
+(`XGX!FG(!FGa xor X(XXc <-> F!c))`, 28 to 35 states) is the iterated
+simulation's own case, already at its step.
+
+*Spot comparison* (`spottable.py`, same run; "failed": Spot translates
+and we do not; "Spot failed": the converse):
+
+| set | options | version | states | edges | ours ≤ Spot | ours < Spot | failed | Spot failed | time ours / Spot |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| random LTL | TGBA | `2f00c298` | 1.02 | 1.03 | 923 | 17 | 0 | 0 | 14 s / 15 s |
+| random LTL | TGBA | now | 1.00 | 0.99 | 983 | 20 | 0 | 0 | 15 s / 15 s |
+| random LTL | `-B -C` | `2f00c298` | 1.06 | 1.07 | 856 | 28 | 0 | 0 | 15 s / 15 s |
+| random LTL | `-B -C` | now | 1.00 | 0.99 | 986 | 34 | 0 | 0 | 16 s / 15 s |
+| random PSL | TGBA | `2f00c298` | 1.01 | 1.01 | 891 | 5 | 0 | 0 | 13 s / 15 s |
+| random PSL | TGBA | now | 1.00 | 1.00 | 922 | 9 | 0 | 0 | 14 s / 15 s |
+| random PSL | `-B -C` | `2f00c298` | 1.05 | 1.06 | 825 | 7 | 0 | 0 | 14 s / 15 s |
+| random PSL | `-B -C` | now | 1.00 | 1.00 | 923 | 7 | 0 | 0 | 15 s / 15 s |
+| `genltl` | TGBA | `2f00c298` | 1.32 | 1.29 | 370 | 0 | 8 | 26 | 365 s / 322 s |
+| `genltl` | TGBA | now | 1.01 | 0.96 | 466 | 0 | 6 | 28 | 381 s / 336 s |
+| `genltl` | `-B -C` | `2f00c298` | 1.29 | 1.30 | 345 | 4 | 8 | 29 | 438 s / 298 s |
+| `genltl` | `-B -C` | now | 1.00 | 1.00 | 450 | 4 | 8 | 34 | 409 s / 298 s |
+
+*Time.* Whole corpus in one process (`-F`, best of 3, host load about
+9), reference, the four steps:
+
+| corpus | mode | ref | + sim | + degen | + split | + WDBA |
+|---|---|---:|---:|---:|---:|---:|
+| rand-ltl | TGBA | 0.66 s | 0.75 s | 0.73 s | 0.75 s | 0.82 s |
+| rand-ltl | `-B -C` | 2.04 s | 2.35 s | 2.35 s | 2.35 s | 2.42 s |
+| rand-psl | TGBA | 0.32 s | 0.37 s | 0.37 s | 0.38 s | 0.43 s |
+| rand-psl | `-B -C` | 1.19 s | 0.88 s | 0.98 s | 0.98 s | 1.04 s |
+
+The costs are those of the branches alone (iterated simulation and the
+WDBA candidates), with no extra cost from combining them. Formulas that
+some branch made slower (TGBA, one process, best of 3):
+
+| formula | ref | + sim | + degen | + split | + WDBA |
+|---|---|---|---|---|---|
+| `chomp-mealy=3` | 786 st., 2.9 s | 760, 5.0 s | 760, 5.3 s | 760, 5.4 s | 60, 10.0 s |
+| `kv-psi=8` | 3072 st., 0.58 s | 1279, 2.2 s | 1279, 2.2 s | 1279, 2.2 s | 1279, 2.2 s |
+| `ms-example=8,7` | 1024 st., 0.15 s | 135, 5.1 s | 135, 5.1 s | 15, 0.05 s | 15, 0.05 s |
+| `tv-nim-mealy=2,4` | 153 st., 22.1 s | 153, 6.1 s | 153, 5.6 s | 153, 5.6 s | 153, 9.6 s |
+| `tv-nim-mealy=3` | 510 st., 16.1 s | 510, 25.3 s | 510, 25.0 s | 510, 25.0 s | 510, 27.9 s |
+
+The split makes the simulation's slowdown on `ms-example` disappear (its
+`G F` part is translated on its own). The WDBA stage adds 4 to 5 s on
+`chomp-mealy=3` (the candidate and the negation, as in its branch alone)
+and 3 to 4 s on the `tv-nim-mealy` formulas, where the candidate fails.
+
+*Interaction tuning, measured and not adopted.* Only the first
+degeneralization order (`degenTryMax = 0`) with the iterated simulation:
+rand-ltl `-B -C` 5304 to 5329 (15 formulas larger, 1 smaller), rand-psl
+3764 to 3774, so trying the reversed order still pays. WDBA effort: 128
+instead of 64 states for non-obligations, or the negation translated
+for tableaux up to 200 instead of 100 states, give identical automata on
+the random corpora and 1 to 10% more time. On the 67 genltl2 formulas
+with more than 100 states under `-B -C`, `simIter` instead of `revIter`
+above `sbReduceMax`, or `sbReduceMax = 400`, give the same 25,727 states
+and 2 and 3 more timeouts.
+
+*Remaining gap* (`attrib.py` on the round-2 gap formulas, final binary;
+excess states over Spot, and what Spot with one feature off explains):
+rand-ltl TGBA 34 states over 17 formulas (`simul` 9, `wdba-minimize` 7,
+`simul-trans-pruning` 5; `--low` 12), `-B -C` 38 over 14 (`degen-lskip`
+9, `wdba-minimize` 8, `simul` 8, `simul-trans-pruning` 8); rand-psl TGBA
+16 over 10, `-B -C` 17 over 9 (`degen-lskip` 9); genltl2 TGBA 106 over
+15 and `-B -C` 95 over 22, of which `wdba-minimize` explains 100 and 82
+(`tv-nim-mealy`, `chomp-mealy`: candidates over the effort limits) and
+`ltl-split` nothing. At `2f00c298` the excess was 157 (rand-ltl TGBA),
+252 (rand-ltl `-B -C`), 148 (rand-psl `-B -C`) and 23,937 / 23,909
+states (genltl2).
+
+*Open problems.* The time of `chomp-mealy=3` (10 s) and `tv-nim-mealy=3`
+(28 s), see "Remaining options"; the last WDBA gap on `tv-nim-mealy` and
+`chomp-mealy`; Spot's `degen-lskip` still "explains" a few `-B -C`
+states, which are degeneralizations of differently reduced TGBA rather
+than missing level skipping.
+
+### Greedy merging checked against the negation (implemented)
+
+Candidate 1 of the size study after round 2: merge states greedily and
+keep a merge when the quotient's product with an automaton of the negated
+formula is empty. A quotient accepts every word of the automaton (the
+image of a run is a run), so emptiness of that product is the only
+check needed.
+
+*Search (unverified, `Impl/Merge.lean`).* Pairs of states are tried most
+similar first (a score from shared destinations, equal letters and equal
+marks, then index order). Merging class `b` into class `a` gives the
+merged class the edges and marks of both; the merge is kept when
+Couvreur's on-the-fly emptiness check finds no accepting cycle in the
+product of the quotient with the tableau automaton `A¬` of `¬φ`. The
+product edges of each pair of states are cached across attempts. A
+rejected merge stays rejected (a coarser quotient accepts more words),
+so one pass over the pairs suffices.
+
+*Validation (proved).* `quotSAut_accepts` and `quotient_spec`
+(`Proof/Merge.lean`) show that the explicit quotient of any partition
+that lists every state in its class (`memOk`) is well formed and accepts
+every word of the automaton. `mergeWith` keeps the quotient (completed
+for `-C`) only when it is smaller, or as large with fewer edges, and the
+certified `disjoint` check of `Impl/Empty.lean` shows its product with
+`A¬` empty; `mergeWith_spec`, `greedyOpt_spec` and `negAut_spec`
+(`Proof/Pipeline.lean`) give the language, `Good o` and the kind of
+acceptance. `translate_correct` keeps its statement.
+
+*Where and how much.* The pass runs on the final automaton and, with `-B`
+or `-S`, also on the generalized Büchi automaton before degeneralization,
+with one translation of `¬φ` for both. It is tried on automata of 3 to
+200 states (4 with state-based acceptance); `A¬` is translated only when
+the formula's tableau has at most 100 states, with at most `2n + 20`
+states. Per automaton the search stops after 1000 attempts, 500,000
+units of work (label conjunctions computed or cached edges read) or 100
+rejected merges in a row (`mergeFails`).
+
+*Effort limits, measured* (`bench.py`, 30 s per formula, states; the
+reference is `bins/size-combo`):
+
+| `mergeFails` | rand-ltl TGBA | rand-ltl `-B -C` | rand-psl TGBA | rand-psl `-B -C` | 600 TGBA | 600 `-B -C` |
+|---|---:|---:|---:|---:|---:|---:|
+| reference | 4279 | 5304 | 2987 | 3764 | 2546 | 3146 |
+| 30 | 4061 | 5044 | 2877 | 3630 | 2385 | 2963 |
+| 100 | 4026 | 5021 | 2868 | 3620 | 2383 | 2959 |
+| 300 | 4022 | 5017 | 2867 | 3620 | 2382 | 2958 |
+| 1000 | 4022 | 5017 | 2867 | 3620 | 2381 | 2958 |
+
+In one process, rand-ltl `-B -C` takes 2.78 s with 30, 2.93 s with 100
+and 2.98 s with 300; TGBA and rand-psl do not change. 100 was kept. Two
+variants were measured and not adopted: `A¬` with at most `n + 20`
+states loses 11 and 14 states on rand-ltl (TGBA, `-B -C`) and 4 and 5 on
+the 600-formula corpus, for 1 to 2 s less on `sejk-f=5,*` and
+`tv-nim-mealy=1,8`; merging only the final automaton with `-B -C` gives
+5047 instead of 5021 states on rand-ltl (14 formulas larger, 2 smaller),
+3621 on rand-psl and 2964 on the 600-formula corpus, for 2% less time.
+
+*Result* (reference `bins/size-combo` = `e0fe2daf`, same run, 30 s per
+formula; states summed over the formulas Spot and that binary both
+translate, geometric mean of ours / Spot in parentheses; smaller / larger
+against the reference):
+
+| corpus | mode | ref states | merged states | smaller | larger |
+|---|---|---:|---:|---:|---:|
+| rand-ltl (1000) | TGBA | 4279 (0.999) | 4026 (0.966) | 115 | 0 |
+| rand-ltl | `-B -C` | 5304 (0.997) | 5021 (0.965) | 125 | 1 |
+| rand-psl (932) | TGBA | 2987 (1.000) | 2868 (0.983) | 47 | 0 |
+| rand-psl | `-B -C` | 3764 (1.000) | 3620 (0.982) | 59 | 1 |
+| rand-psl-fstar (68) | TGBA | 189 (0.995) | 186 (0.990) | 2 | 0 |
+| rand-psl-fstar | `-B -C` | 221 (0.996) | 218 (0.991) | 2 | 0 |
+| 600-formula corpus | TGBA | 2546 (1.006) | 2383 (0.963) | 64 | 0 |
+| 600-formula corpus | `-B -C` | 3146 (1.005) | 2959 (0.964) | 74 | 1 |
+| genltl2 (624) | TGBA | 32903 (1.010) | 32831 (0.986) | 46 | 0 |
+| genltl2 | `-B -C` | 33314 (1.005) | 33180 (0.979) | 79 | 0 |
+
+Edges go down by about the same share (rand-ltl TGBA 0.993 to 0.967
+times Spot). The three larger `-B -C` automata (`Xa R ((FXa R !c) M (c W
+b))` 10 to 11 states, `0 R ((Xa R Fc) M (b xor c))` 3 to 5, `!(X(F(Xa ->
+(b M a)) W d) -> !c)` 7 to 8) come from merging before degeneralization:
+the merged generalized automaton degeneralizes worse. On genltl2 the
+gain is small because most large automata exceed the limits; it is
+spread over `ms-example` (28 states with `-B -C`), `sejk-f` (16),
+`gh-r`, `sejk-k`, `gf-equiv`, `chomp-mealy` and others. The size study
+measured 400 / 506 states on rand-ltl on the `2f00c298` output; the
+reference now already has the WDBA and simulation gains that overlap
+with them. `named` is unchanged in states and time (best of 3, 120 s
+limit; `kr-n=5` times out in both).
+
+*Time.* One process (`-F`, best of 3): rand-ltl 0.87 s to 1.17 s (TGBA)
+and 2.53 s to 2.93 s (`-B -C`), rand-psl 0.47 s to 0.57 s and 1.12 s to
+1.12 s. Per formula in `bench.py`, the geometric mean of the time ratio
+is 1.00 to 1.06 on the random corpora and 1.20 on genltl2, where total
+time goes up by 1% to 3%. Slower by more than 1 s,
+with no gain: `tv-nim-mealy=1,8` (5.0 s to 9.4 s) and `sejk-f=5,*`,
+`sejk-j=8` (0.6 s to 2.8 s, 2.8 s to 4.5 s); there the translation of
+`A¬` runs into its limit (the negation of `sejk-f=5,1` has 1101 states)
+or the search finds nothing.
+
+*Open.* Sharing `A¬` with the WDBA stage, which also translates the
+negation; a cheaper test before translating `A¬` (the tableau of
+`sejk-f` and `tv-nim-mealy` negations is the cost); candidates from a
+simulation pre-order instead of the similarity score; and choosing
+between merging before and after degeneralization per formula, which
+would remove the three larger `-B -C` cases.
+
+### SAT-based minimisation and merging (measured, not implemented)
+
+Three uses of a SAT solver were measured on the output of the reference
+(`bins/size-greedy`, `6828e701`) with MiniSat 2.2.1 as an external
+process and Spot as the equivalence oracle; none pays under the proof
+boundary, so nothing was added to the translator. Scripts, results and
+the MiniSat build are in `/local/home/dkr/wt/shared/sat/satmin/`
+(`scripts/satmin.py`, `res/`).
+
+*Encoding.* For an automaton `R` (our output) and a size `m`, a CNF asks
+for an automaton `C` with `m` states over `R`'s letter classes (letters
+that no label of `R` separates; a minimum automaton can always be taken
+uniform on them), with `R`'s number of acceptance sets for TGBA, or
+state-based, complete and with one set for `-B -C`. States are numbered
+in breadth-first order (the smallest predecessor of each state is
+smaller, and these predecessors do not decrease), which makes every state
+reachable. `L(C) ⊆ L(φ)` is encoded either by negative lasso words
+(counterexample-guided, words from the oracle) or in one step by the
+product of `C` with Spot's automaton of `¬φ`: a reachable set of product
+states closed under successors, binary ranks that do not grow along
+product edges, and, between product states of equal rank, an acceptance
+set that the edge misses (so no product cycle is accepting). The product
+form needs no refinement loop: for `sim` on rand-ltl TGBA it had fewer
+timeouts at 30 s per formula than the lasso form at 60 s (76 against
+98), with at most 8 SAT calls per formula instead of 142. For
+`L(φ) ⊆ L(C)` there are four variants:
+
+* `sim`: a direct simulation of `R` by `C` (relation variables; `C`'s
+  matching edge carries at least `R`'s marks), so the inclusion holds by
+  construction and is checkable by the existing fair-simulation
+  certificate checker (`checkIncl`, `Impl/Cert.lean`);
+* `fair`: a certificate in exactly the format `checkIncl` accepts
+  (entries `(r, c, owed)` with ranks, `succOwed` and `rankOk` as in the
+  checker), so the SAT model is itself the certificate;
+* `quot`: `C` is a quotient of `R` (an ordered partition, the edges are
+  the images of `R`'s edges with their marks), candidate 2 of the task:
+  the best partition rather than the greedy one of `Impl/Merge.lean`;
+* `none`: no anchor, positive lasso words from the oracle as in the size
+  study's `nbamin.py`. This is the exact minimum (the ceiling), but a
+  result needs a check of `L(φ) ⊆ L(C)` that the project does not have
+  (complementing `C`).
+
+The search goes `m = 1, 2, …` until a candidate is equivalent (exact
+minimum for that variant) or `m = |R|`; 30 s per formula, automata of at
+most 40 states and 10 propositions (larger ones count with their
+reference size).
+
+*Ceilings* (states summed over the formulas that Spot and the reference
+both translate; a formula whose search times out counts with its
+reference size; `valid` is the per-formula best of the four `sim` and
+`fair` runs, i.e. what the existing checkers could accept; `quot` is
+measured on the output of `bins/size-combo`, before greedy merging,
+whose total is in the `combo` column):
+
+| corpus | mode | reference | Spot | combo | quot | sim | fair | valid | none (ceiling) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| rand-ltl | TGBA | 4026 | 4280 | 4279 | 4024 | 3999 | 4014 | 3992 | 3841 |
+| rand-ltl | `-B -C` | 5021 | 5327 | 5304 | 5028 | 5011 | 4980 | 4974 | 4889 |
+| rand-psl | TGBA | 2868 | 2983 | | | 2865 | | 2863 | 2748 |
+| rand-psl | `-B -C` | 3620 | 3755 | | | 3616 | | 3608 | 3541 |
+| 600-formula corpus | TGBA | 2383 | 2521 | | | 2375 | | 2371 | 2281 |
+| 600-formula corpus | `-B -C` | 2959 | 3127 | | | 2952 | | 2948 | 2904 |
+| genltl2 | TGBA | 32901 | 32867 | | | 32890 | | 32890 | 32893 |
+| genltl2 | `-B -C` | 33241 | 33310 | | | 33241 | | 33241 | 33230 |
+
+`fair` was run exactly only on rand-ltl; elsewhere `valid` includes the
+budgeted `fair` runs below. Timeouts: `sim` 34 to 130 formulas per
+random corpus and mode, `fair` 134 / 206 on rand-ltl, `none` 55 to 216;
+the `none` ceiling is therefore a lower bound on what an exact minimum
+saves (4.6% of rand-ltl TGBA, 2.6% of `-B -C`, 4.2% / 2.2% on rand-psl,
+4.3% / 1.9% on the 600-formula corpus). Edges of the SAT automata were
+not minimised (the first model is taken) and are up to 7% higher.
+
+* What the existing checkers can validate (`valid`) is 34 / 47 states on
+  rand-ltl (0.8% / 0.9%), 5 / 12 on rand-psl, 12 / 11 on the 600-formula
+  corpus and 11 / 0 on genltl2. Most of the exact minimum is not
+  reachable by simulation: on 128 rand-ltl TGBA formulas `none` finds a smaller
+  automaton while `sim` and `fair` prove (UNSAT up to `|R| - 1`) or fail
+  to find one, worth 146 states. A typical case is `!c <-> Xc`: our 4
+  states end in a state accepting everything; the 3-state minimum
+  replaces it by nondeterministic edges into all three other states,
+  whose union accepts everything, which no single state of `C` can
+  simulate.
+* Greedy merging is already as good as the best partition: the optimal
+  quotient of the pre-merging automaton has 4024 TGBA states on rand-ltl
+  against 4026 after greedy merging (10 formulas timed out), and 5028
+  `-B -C` states against 5021, where merging also runs before
+  degeneralization. A MaxSAT choice of merge classes (candidate 2)
+  would gain about 2 states in TGBA and nothing with `-B -C`.
+
+*Cost of a translator stage.* A stage would search downwards from
+`|R| - 1` and stop at the first UNSAT or unknown answer, with a conflict
+budget. With 10,000 conflicts (MiniSat, product form, Spot's smaller
+automaton of `¬φ`; ours is the unreduced tableau, so a real stage would
+be slower) it saves 5 / 10 states on rand-ltl with `sim` (7 / 9 with
+`fair`), 2 / 4 (3 / 9) on rand-psl and 5 / 5 (6 / 3) on the 600-formula
+corpus, at 88 s / 110 s of MiniSat time for rand-ltl (`fair`: 196 s /
+251 s) against 8.7 s / 10.2 s for the whole translation of the corpus
+(per process). Nearly every formula pays one hard query: the query at
+`m = |R| - 1` is the hardest of the ladder, and 98% to 99% of the
+formulas get no smaller automaton from it. The CNFs reach 1.4 M
+variables and 11.8 M clauses for 30- to 40-state automata (the Python
+encoder ran out of its 3 GiB on 0 to 18 formulas per run). MiniSat alone
+takes 3 to 27 times the time of the whole translation of the corpus, and
+the pure-Lean solver of `dkr-ltl2tgba-satlean`, which reproduces
+MiniSat's search, is 2.7 to 4.5 times slower than MiniSat, for under 1%
+of the states.
+
+*Speed (candidate 3).* Sampling the reference with `eu-stack` on the
+slow genltl2 formulas (1 to 30 s) puts the time in the direct simulation
+relation (`Sim.relation`, `gfp`, `covered`: 79% to 92% on `sejk-f=7,2`,
+`ms-phi-r=8`, `pps-arbiter-strict=5`, `pps-arbiter-standard=6 -B -C`), the fair-simulation games of `valRed`
+(92% on `gf-equiv=8`, 50% on `gh-r=6 -B -C`) and the tableau successors
+(`succsFast`: 45% to 90% on `tv-nim-mealy=3,3`, `chomp-mealy=2,5`,
+`tv-double-counters-mealy=6`). The emptiness checks of the WDBA stage and
+of greedy merging do not appear in any sample. All hot spots are
+fixed-point or expansion computations with polynomial algorithms, not
+search problems, so a SAT call replaces none of them.
+
+*CNF sample.* 1509 of the queries (all SAT answers and an even spread
+of the UNSAT ones by size) are in `/local/home/dkr/wt/shared/sat/cnf/satmin/`
+with a README and MiniSat's times (`minisat-times.tsv`): 39 SAT
+(median 41,202 clauses, 0.06 s, at most 6.4 s) and 1470 UNSAT (median
+1,469 clauses, 0.009 s, at most 23.9 s and 919,557 conflicts).
+
+*Open.* Most of the ceiling needs `L(φ) ⊆ L(C)` for a `C` that does not
+simulate `R`: a complement of `C` (feasible when `C` is deterministic,
+with a `Fin`-capable emptiness check; the size study bounds that case by
+5 to 18 states after greedy merging) or a stronger certificate than fair
+simulation (lookahead or multi-pebble simulation), neither of which the
+project has.
+
+### Remaining options
+
+* **Cheaper WDBA minimisation.** The candidate construction (powerset and
+  its product with the automaton) and the translation of the negation
+  dominate the stage's cost (+14% on rand-ltl TGBA, 4 s on
+  `tv-nim-mealy=2,4`). A proof that the construction is correct for
+  syntactic obligations would make the negation unnecessary for them;
+  `tv-nim-mealy=1,7` and `1,4` would then also shrink (42 to 35, 27 to 20).
+* **Simulation cost below the 400-state limit** (`Impl/Sim.lean`), which
+  now dominates `pps-arbiter-strict` and `gh-r=5`.
+* **Tableau size.** On `kr-n=4` our tableau has 19,226 states and Spot's
+  7,217; `tv-nim-mealy=3` is limited by the quadratic `Key.sub` tests of
+  `subsume` and by `reduceState`, no longer by labels.
+* **`F a | q = F (a | q)`** in the simplifier makes `gh-r=7` and
+  `sejk-k=7` time out (9.6 s and 22 s before). Without it `genltl` gives
+  1.18 / 1.15 instead of 1.14 / 1.13 times Spot (measured on the
+  simplifier alone), with 45 TGBA automata larger.
+* **`Explore.numberEdges`** reads an array's size after pushing to it,
+  the pattern that made `numberOpts` copy its array.
+* **Language-containment checks in the simplifier.** Spot's
+  `containment-checks` add 7 TGBA states on the random LTL corpus beyond
+  syntactic implication; a verified port would need an
+  automaton-inclusion checker in the rewriter.
+* **SERE obligations with overlapping labels.** After the grouping by
+  label, `G(c -> ({(a|b)[*2..]:(a|d)[*2..]:(b|d)[*2..]:a[*2..]}<>-> e))`
+  still takes 13 s and `G(c -> {(a[*3..][:*6..]);b})` 37 s (Spot: 0.02 s
+  and 0.23 s); grouping by letter class is fast on the first but larger
+  elsewhere (see "One choice per label"). A choice per group that is
+  neither the label nor the letter class, or Spot's BDD encoding of the
+  next states, are the candidates.
+* **Remaining simulation gap.** After iterated simulation
+  ("Iterated simulation" above), Spot's `simul` still explains 9 TGBA and
+  20 `-B -C` excess states on random LTL; the `-B -C` part is mostly
+  degeneralization of differently pruned TGBA. The relation computation
+  is the cost on large dense automata (2.2 s for `ms-example=8,7`, 1,024
+  states, 9 propositions, where the word masks are off).
+
+
+## Reproduction
+
+The named formulas can be generated with:
+
+```bash
+export SPOT_BIN=/path/to/spot/bin
+for x in 'kr-n=4' 'sejk-f=4' 'tv-nim-mealy=3'; do
+  genltl --${x%=*}=${x#*=} > "${x%=*}${x#*=}.ltl"
+done
+```
+
+`eu-stack -p <pid>` samples a running translator. Lean execution uses a
+worker thread; symbols are prefixed `lp_ltl2tgba_`.
