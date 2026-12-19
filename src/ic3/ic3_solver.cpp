@@ -1429,7 +1429,13 @@ struct proof_obligationt
 
   bool operator>(const proof_obligationt &other) const
   {
-    return level > other.level;
+    if(level != other.level)
+      return level > other.level;
+    // Prefer deeper obligations (closer to the counterexample root)
+    if(depth != other.depth)
+      return depth < other.depth;
+    // Prefer larger cubes (more specific states, easier to block)
+    return cube.size() < other.cube.size();
   }
 };
 
