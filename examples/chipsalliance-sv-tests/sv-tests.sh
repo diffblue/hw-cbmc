@@ -5,6 +5,11 @@ set -e
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 
+# The runner to use: vlsim (default) or svsim, the Lean simulator.
+# It must be on the PATH, and $SCRIPT_DIR/$RUNNER.py must exist.
+RUNNER=${RUNNER:-vlsim}
+export RUNNER
+
 # clone sv-tests repo if not done yet
 if [ ! -e sv-tests/.git ] ; then
   git clone https://github.com/chipsalliance/sv-tests
@@ -27,18 +32,19 @@ pip3 install psutil pygments jinja2 markupsafe
 
 # copy the vlsim runner, removing others to avoid dependency issues
 rm -f sv-tests/tools/runners/*.py
-cp "$SCRIPT_DIR/vlsim.py" sv-tests/tools/runners/
+cp "$SCRIPT_DIR/$RUNNER.py" sv-tests/tools/runners/
 
 cd sv-tests
 
-# run the sv-tests with vlsim only and generate the HTML report
-make RUNNERS=vlsim report
+# run the sv-tests with $RUNNER only and generate the HTML report
+make RUNNERS=$RUNNER report
 
 # print a summary of pass/fail results
 python3 - <<'EOF'
 import os, sys
 
-logs_dir = 'out/logs/vlsim'
+runner = os.environ['RUNNER']
+logs_dir = 'out/logs/' + runner
 if not os.path.exists(logs_dir):
     print("No test results found")
     sys.exit(0)
@@ -77,5 +83,5 @@ for name in failed:
     print(f'FAIL: {name}')
 
 total = len(passed) + len(failed)
-print(f'\nvlsim: {len(passed)} passed, {len(failed)} failed out of {total} tests')
+print(f'\n{runner}: {len(passed)} passed, {len(failed)} failed out of {total} tests')
 EOF
