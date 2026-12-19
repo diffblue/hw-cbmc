@@ -2665,7 +2665,7 @@ def tfItems (rem lvl : Nat) : P (List (TfPort Pos) × List (Decl Pos)) := do
     let ds ← declarators
     expectOp ";"
     let (ps, decls) ← rc% tfItems
-    return (ds.map (fun d => { dir, dt, d }) ++ ps, decls)
+    return (ds.map (fun d => { dir, dt, d, oldStyle := true }) ++ ps, decls)
   | none =>
     set save
     let ds ← rc% blockDecls
@@ -3471,10 +3471,10 @@ def item (rem lvl : Nat) : P (List (Item Pos)) := do
     return [.contAssign st delay as]
   | .kw "initial" => advance; return [.initial (← rc% stmt)]
   | .kw "final" => advance; return [.final (← rc% stmtNonNull)]
-  | .kw "always" => advance; return [.always .always (← rc% stmtNonNull)]
-  | .kw "always_comb" => advance; return [.always .always_comb (← rc% stmtNonNull)]
-  | .kw "always_latch" => advance; return [.always .always_latch (← rc% stmtNonNull)]
-  | .kw "always_ff" => advance; return [.always .always_ff (← rc% stmtNonNull)]
+  | .kw "always" => let p ← curPos; advance; return [.always p .always (← rc% stmtNonNull)]
+  | .kw "always_comb" => let p ← curPos; advance; return [.always p .always_comb (← rc% stmtNonNull)]
+  | .kw "always_latch" => let p ← curPos; advance; return [.always p .always_latch (← rc% stmtNonNull)]
+  | .kw "always_ff" => let p ← curPos; advance; return [.always p .always_ff (← rc% stmtNonNull)]
   | .kw "function" | .kw "task" => return [.subroutine (← subroutine)]
   | .kw "generate" =>
     advance
@@ -3810,7 +3810,7 @@ def notPackageItem? : Item Pos → Option String
   | .contAssign .. => some "a continuous assignment"
   | .initial _ => some "an initial procedure"
   | .final _ => some "a final procedure"
-  | .always k _ => some (match k with
+  | .always _ k _ => some (match k with
     | .always => "an always procedure"
     | .always_comb => "an always_comb procedure"
     | .always_latch => "an always_latch procedure"

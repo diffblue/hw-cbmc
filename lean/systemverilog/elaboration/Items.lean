@@ -971,7 +971,7 @@ def scopeDeclNames : Nat → List (Item Pos) → List (String × Pos × Bool)
     | .svaDecl d => [(d.name, d.pos, false)]
     | .clocking p (some n) .. => [(n, p, false)]
     | .modport n .. => [(n, {}, false)]
-    | .initial s | .final s | .always _ s => ((procBlockName s).map (·, {}, false)).toList
+    | .initial s | .final s | .always _ _ s => ((procBlockName s).map (·, {}, false)).toList
     | _ => (scopeItemNames 16 [it]).map (·, {}, false)
 
 /-- No subroutine of the scope with the items `is` has the name of
@@ -1057,12 +1057,12 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
     let sa ← withWhere "final" (withStmtCtx (fun _ => { proc := "final" }) (stmt s))
     modify fun e => { e with inFunc := inFunc }
     return .final sa
-  | .always k s => withWhere "always" <| withStmtCtx (fun _ => { proc := alwaysName k }) do
+  | .always p k s => withWhere "always" <| withStmtCtx (fun _ => { proc := alwaysName k }) do
     if k == .always_ff then
       -- one and only one event control (9.2.2.4)
       let n := eventControls elabDepthLimit s
       if n != 1 then
-        error s!"an always_ff procedure with {n} event controls (9.2.2.4): it shall contain one and only one event control"
+        withPos p <| error s!"an always_ff procedure with {n} event controls (9.2.2.4): it shall contain one and only one event control"
     -- the clock of a procedural concurrent assertion (16.14.6)
     let saved := (← get).procClock
     if let .timed (.event evs) _ := s then
@@ -1071,7 +1071,7 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         modify fun e => { e with procClock := some t }
     let sa ← stmt s
     modify fun e => { e with procClock := saved }
-    return .always k sa
+    return .always p k sa
   | .subroutine f => return .subroutine (← subroutine f)
   | .inst p m ps insts => withPos p <| withWhere s!"instance of '{m}'" do
     let some u0 := (← get).units.get? m | error s!"module '{m}' not found"
@@ -1890,8 +1890,9 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
   -- share (and so copy on update) every table updated in the unit
   let e0 ← get
   let saved := (e0.path, e0.counter, e0.defaultClock, e0.defaultDisable, e0.curUnit,
-    e0.drivers, e0.genAlt, e0.implicitNet, e0.implicitNets, e0.timeScale)
+    e0.drivers, e0.genAlt, e0.implicitNet, e0.implicitNets, e0.timeScale, e0.unitLifetime)
   modify fun e => { e with redeclarable := {}, defaultClock := none, defaultDisable := none,
+                           unitLifetime := m.lifetime,
                            drivers := [], genAlt := [],
                            path := [m.name], counter := 0,
                            curUnit := some (m.name, e.scopes.length),
@@ -1975,9 +1976,9 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
   -- multiple drivers of variables (6.5)
   unless (← get).dp.probe do checkDrivers (← get).drivers.reverse.toArray
   let (path, counter, defaultClock, defaultDisable, curUnit, drivers, genAlt, implicitNet,
-    implicitNets, timeScale) := saved
+    implicitNets, timeScale, unitLifetime) := saved
   modify fun e => { e with path, counter, defaultClock, defaultDisable, curUnit, drivers, genAlt,
-                           implicitNet, implicitNets, timeScale }
+                           implicitNet, implicitNets, timeScale, unitLifetime }
   return r
 
 end
@@ -2106,10 +2107,12 @@ def checkPackage (p : Package Pos) : TC (Package Ann) := withPos p.pos <|
   withWhere s!"package '{p.name}'" do
   let (is, sc) ← withScope do
     let ts := (← get).timeScale
+    let lt := (← get).unitLifetime
     modify fun e => { e with curPackage := some (p.name, e.scopes.length), pkgExports := [],
-                             timeScale := Sim.timeScaleOf p.items p.timescale e.cuTime }
+                             timeScale := Sim.timeScaleOf p.items p.timescale e.cuTime,
+                             unitLifetime := p.lifetime }
     let is ← items p.items (deferSubroutines := true)
-    modify fun e => { e with curPackage := none, timeScale := ts }
+    modify fun e => { e with curPackage := none, timeScale := ts, unitLifetime := lt }
     return (is, ← exportedScope p.name (← currentScope))
   modify fun e => { e with packages := (p.name, sc) :: e.packages }
   return { pos := p.pos, name := p.name, items := is, lifetime := p.lifetime,

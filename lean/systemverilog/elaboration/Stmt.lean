@@ -905,16 +905,29 @@ def stmt (s : Stmt Pos) : TC (Stmt Ann) := stmtF elabDepthLimit s
 
 /-! ### Subroutines (Clause 13) -/
 
-/-- Old-style ports may be declared again as variables (13.3). -/
-def redeclaredType (decls : List (Decl Pos)) (n : String) : Option (DataType Pos) :=
+/-- Old-style ports may be declared again as variables (13.3); a port
+declared in a port list in parentheses may not (23.9). -/
+def redeclaredType (decls : List (Decl Pos)) (p : TfPort Pos) : Option (DataType Pos) :=
+  if !p.oldStyle then none else
   decls.findSome? fun
-    | .var _ _ dt ds => if ds.any (·.name == n) then some dt else none
+    | .var _ _ dt ds => if ds.any (·.name == p.d.name) then some dt else none
     | _ => none
 
 def subroutine (f : Subroutine Pos) : TC (Subroutine Ann) := withPos f.ann <|
   withWhere s!"{if f.isTask then "task" else "function"} '{f.name}'" do
   let (reta, ret) ← elabType f.ret
   let (_, fs, nreq, nms) ← subroutineSig f
+  -- no `ref` formals in a subroutine with a static lifetime (13.5.2): its
+  -- lifetime is that of the declaration, else that of the enclosing
+  -- module, interface, program or package (6.21); class methods are
+  -- automatic (8.6)
+  let env ← get
+  let isMethod := env.curClass.isSome || (f.name.splitOn "::").length > 1
+  let automatic := f.lifetime == some .automatic ||
+    (f.lifetime.isNone && (isMethod || env.unitLifetime == some .automatic))
+  unless automatic do
+    if let some p := f.ports.find? (·.dir == .ref) then
+      withPos p.d.ann <| error s!"'{p.d.name}' is passed by reference, which is illegal in a {if f.isTask then "task" else "function"} with a static lifetime (13.5.2)"
   -- the subroutine is visible in its own body (recursion)
   if !(← currentScope).contains f.name then
     declare f.name (.subr f.isTask ret fs nreq nms)
@@ -926,10 +939,10 @@ def subroutine (f : Subroutine Pos) : TC (Subroutine Ann) := withPos f.ann <|
     let ports ← f.ports.mapM fun p => do
       -- an old-style port gets the type of its declaration in the body
       -- (`input x; real x;`), as in the signature
-      let (dta, t) ← elabType ((redeclaredType f.decls p.d.name).getD p.dt)
+      let (dta, t) ← elabType ((redeclaredType f.decls p).getD p.dt)
       -- a `const ref` formal may not be written (13.5.2)
       let d ← declarator t p.d (fun t => if p.isConst then .constVar t else .var t false)
-      if (redeclaredType f.decls p.d.name).isSome then allowRedeclaration p.d.name
+      if (redeclaredType f.decls p).isSome then allowRedeclaration p.d.name
       pure { dir := p.dir, dt := dta, d, isConst := p.isConst : TfPort Ann }
     if !f.isTask && !(ret matches .void) && f.name != "new" then
       -- the function name is an implicit variable of the return type (13.4.1)

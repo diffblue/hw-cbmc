@@ -126,6 +126,14 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   before the declaration; checked with slang.
 - `forward_subroutine.sv`: calls of functions before their declaration
   whose signature uses a type of the scope (23.8).
+- `subroutine_ports.sv`: old-style subroutine ports declared again as
+  variables (13.3), and `ref` arguments of subroutines with an automatic
+  lifetime: explicit, by the lifetime of the module, package, interface
+  or program, and class methods (13.5.2, 6.21, 8.6).
+- `intf_param_const.sv`: parameters of an interface through an interface
+  port, also through a modport that does not list them, and of an
+  interface instance, in constant expressions (25.10, 11.2.1), with the
+  values of the connected interface (23.10); each check is a `$error`.
 - `parse/trees.sv` and `parse/sva_let.sv` must be accepted, and `svtype
   --show-parse` must print the parse trees listed in `run.sh` (timing
   controls without parentheses, a generate `if` with one item, unary

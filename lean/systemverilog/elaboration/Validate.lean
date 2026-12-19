@@ -251,7 +251,7 @@ def item (acc : Acc) : Item Ann → Acc
   | .decl d => decl acc d
   | .portDecl _ _ _ dt ds => declarators (dataType acc dt) ds
   | .contAssign _ d as => as.foldl (fun acc a => (acc.push a.lhs).push a.rhs) (pushAll acc d)
-  | .initial s | .final s | .always _ s => stmt acc s
+  | .initial s | .final s | .always _ _ s => stmt acc s
   | .subroutine f => subroutine acc f
   | .inst _ _ ps is =>
     let acc := (sized ps).foldl (fun acc ⟨x, _⟩ => match x with

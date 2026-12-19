@@ -593,7 +593,7 @@ def item (n : Nat) : Item α → Doc
       delays d :: as.map fun a => sexp "=" [expr a.lhs, expr a.rhs])
   | .initial s => block n "initial" [] [stmt (n + 1) s]
   | .final s => block n "final" [] [stmt (n + 1) s]
-  | .always k s =>
+  | .always _ k s =>
     let kw := match k with
       | .always => "always" | .always_comb => "always_comb"
       | .always_latch => "always_latch" | .always_ff => "always_ff"

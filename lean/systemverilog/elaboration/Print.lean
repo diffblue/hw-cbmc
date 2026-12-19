@@ -345,7 +345,7 @@ def item (n : Nat) (it : Item Ann) : Doc :=
       (as.map fun a => line (n + 1) "=" ++ expr (n + 2) a.lhs ++ expr (n + 2) a.rhs).joinDoc
   | .initial s => line n "initial" ++ stmt (n + 1) s
   | .final s => line n "final" ++ stmt (n + 1) s
-  | .always k s =>
+  | .always _ k s =>
     let kw := match k with
       | .always => "always" | .always_comb => "always_comb"
       | .always_latch => "always_latch" | .always_ff => "always_ff"

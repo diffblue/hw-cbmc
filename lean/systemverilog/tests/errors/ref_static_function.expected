@@ -1,0 +1,1 @@
+tests/errors/ref_static_function.sv:4:33: type error in module 'm', function 'f': 'x' is passed by reference, which is illegal in a function with a static lifetime (13.5.2)

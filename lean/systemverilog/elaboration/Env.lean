@@ -381,6 +381,7 @@ structure EnvCore where
   timeScale : Int × Int := (0, 0)
   cuTime : Option Int × Option Int := (none, none)
   invalid : Option String := none
+  unitLifetime : Option Lifetime := none
 
 /-- An elaborator of the specialization of an interface `md` with the
 parameter values `vals` (23.10) for a virtual interface type (25.9), in
@@ -569,6 +570,9 @@ structure Env where
   /-- the first annotated expression of a constant function that the
   run-time check (`exprCheck`) rejects, as a message (an internal error) -/
   invalid : Option String := none
+  /-- the default lifetime of the subroutines of the module, interface,
+  program or package being checked (`module automatic m`, 6.21) -/
+  unitLifetime : Option Lifetime := none
   /-- the elaborator of interface specializations for virtual interface
   types: `intfSpecializeImpl` (`Items.lean`), which calls `checkUnit`,
   set by `checkSourceEnv`.  It is a field because the type elaboration
@@ -592,7 +596,7 @@ def Env.toCore (env : Env) : EnvCore :=
    env.deferred, env.elaborated, env.elaboratedKeys, env.fallback, env.unsure, env.counter,
    env.path, env.where_, env.pos, env.funDecls, env.constSteps,
    env.constMemo, env.paramErrors, env.dp, env.typeLog, env.timeScale, env.cuTime,
-   env.invalid⟩
+   env.invalid, env.unitLifetime⟩
 
 /-- The environment with the fields of `core` and the specializer `spec`. -/
 def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
@@ -610,7 +614,7 @@ def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
    core.deferred, core.elaborated, core.elaboratedKeys, core.fallback, core.unsure, core.counter,
    core.path, core.where_, core.pos, core.funDecls, core.constSteps,
    core.constMemo, core.paramErrors, core.dp, core.typeLog, core.timeScale, core.cuTime,
-   core.invalid, spec⟩
+   core.invalid, core.unitLifetime, spec⟩
 
 /-- `EnvCore` has the fields of `Env` in the same order. -/
 theorem Env.ofCore_toCore (env : Env) : Env.ofCore env.toCore env.intfSpec = env := rfl

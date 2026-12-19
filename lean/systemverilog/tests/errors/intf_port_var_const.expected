@@ -1,0 +1,1 @@
+tests/errors/intf_port_var_const.sv:7:18: type error in module 'user': 'data' is not a constant

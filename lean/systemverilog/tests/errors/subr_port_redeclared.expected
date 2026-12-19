@@ -1,0 +1,1 @@
+tests/errors/subr_port_redeclared.sv:5:9: type error in module 'm', function 'f': 'a' is already declared in this scope
