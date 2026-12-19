@@ -1224,12 +1224,10 @@ void verilog_typecheckt::convert_assign(
   verilog_assignt &statement,
   bool blocking)
 {
-  // A non-blocking assignment may have an intra-assignment timing control
-  // as second operand (1800-2017 9.4.5).  As for delay statements, the
-  // timing control is not converted.
-  const bool has_timing_control = !blocking && statement.operands().size() == 3;
-
-  if(statement.operands().size() != 2 && !has_timing_control)
+  // An assignment may have an intra-assignment timing control as second
+  // operand (1800-2017 9.4.5).  As for delay statements, the timing
+  // control is not converted.
+  if(statement.operands().size() != 2 && !statement.has_timing_control())
   {
     throw errort().with_location(statement.source_location())
       << "assign statement expected to have two operands";

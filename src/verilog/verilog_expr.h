@@ -2448,6 +2448,22 @@ public:
   {
     return operands().back();
   }
+
+  /// An assignment with an intra-assignment timing control, e.g., the #5
+  /// in a = #5 b or a <= #5 b (1800-2017 9.4.5), has three operands: the
+  /// left-hand side, the timing control, and the right-hand side.
+  bool has_timing_control() const
+  {
+    return operands().size() == 3;
+  }
+
+  /// The timing control: a delay (ID_delay), an event control
+  /// (ID_event_guard) or a repeat event control (ID_repeat).
+  const exprt &timing_control() const
+  {
+    PRECONDITION(has_timing_control());
+    return op1();
+  }
 };
 
 inline const verilog_assignt &to_verilog_assign(const exprt &expr)
@@ -2488,22 +2504,6 @@ public:
   verilog_non_blocking_assignt()
     : verilog_assignt(ID_verilog_non_blocking_assign)
   {
-  }
-
-  /// An assignment with an intra-assignment timing control, e.g., the #5
-  /// in a <= #5 b (1800-2017 9.4.5), has three operands: the left-hand
-  /// side, the timing control, and the right-hand side.
-  bool has_timing_control() const
-  {
-    return operands().size() == 3;
-  }
-
-  /// The timing control: a delay (ID_delay), an event control
-  /// (ID_event_guard) or a repeat event control (ID_repeat).
-  const exprt &timing_control() const
-  {
-    PRECONDITION(has_timing_control());
-    return op1();
   }
 };
 

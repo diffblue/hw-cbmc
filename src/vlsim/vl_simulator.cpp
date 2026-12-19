@@ -238,6 +238,21 @@ void vl_simulatort::schedule(nba_updatet update, const mp_integer &delay)
 
 /*******************************************************************\
 
+Function: vl_simulatort::intra_assignment_delay
+
+\*******************************************************************/
+
+std::optional<mp_integer>
+vl_simulatort::intra_assignment_delay(const verilog_assignt &assign)
+{
+  if(assign.has_timing_control() && assign.timing_control().id() == ID_delay)
+    return sim_state.eval_expr(to_unary_expr(assign.timing_control()).op());
+  else
+    return {};
+}
+
+/*******************************************************************\
+
 Function: vl_simulatort::execute
 
 \*******************************************************************/
@@ -245,6 +260,15 @@ Function: vl_simulatort::execute
 void vl_simulatort::execute(processt &process)
 {
   process.suspended = false;
+
+  if(process.resume_assignment_lhs != nullptr)
+  {
+    // complete a blocking assignment with an intra-assignment delay; the
+    // left-hand side is evaluated now (1800-2017 9.4.5)
+    sim_state.assign(
+      *process.resume_assignment_lhs, process.resume_assignment_value);
+    process.resume_assignment_lhs = nullptr;
+  }
 
   if(process.resume != nullptr)
   {
@@ -474,7 +498,20 @@ void vl_simulatort::start(
   {
     const auto &assign = to_verilog_blocking_assign(statement);
     mp_integer value = sim_state.eval_expr(assign.rhs());
-    sim_state.assign(assign.lhs(), value);
+    const auto delay = intra_assignment_delay(assign);
+
+    if(delay.has_value() && synchronous == 0)
+    {
+      // Evaluate the right-hand side now, suspend the process, and do the
+      // assignment when it is resumed (1800-2017 9.4.5).  A zero delay
+      // resumes the process in the Inactive region.
+      process.resume_assignment_lhs = &assign.lhs();
+      process.resume_assignment_value = std::move(value);
+      process.suspended = true;
+      schedule(process.index, *delay);
+    }
+    else
+      sim_state.assign(assign.lhs(), value);
   }
   else if(id == ID_if)
   {
@@ -584,14 +621,9 @@ void vl_simulatort::start(
     // process is not suspended.
     const auto &assign = to_verilog_non_blocking_assign(statement);
     mp_integer value = sim_state.eval_expr(assign.rhs());
-    mp_integer delay = 0;
-    if(assign.has_timing_control() && assign.timing_control().id() == ID_delay)
-    {
-      delay = sim_state.eval_expr(to_unary_expr(assign.timing_control()).op());
-    }
-    // event controls are ignored, as for statements
+    const auto delay = intra_assignment_delay(assign);
     if(auto lvalue = sim_state.lvalue(assign.lhs()))
-      schedule(nba_updatet{*lvalue, std::move(value)}, delay);
+      schedule(nba_updatet{*lvalue, std::move(value)}, delay.value_or(0));
   }
   else if(
     id == ID_procedural_continuous_assign ||
