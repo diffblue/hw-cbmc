@@ -1,0 +1,8 @@
+CORE
+combined.sv
+--bound 2 -p "combined.div_ok"
+^\[command-line assertion\] always combined\.div_ok: PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring

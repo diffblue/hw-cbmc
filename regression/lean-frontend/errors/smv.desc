@@ -1,0 +1,7 @@
+CORE
+smv.smv
+--lean-frontend --bound 1
+^error: --lean-frontend requires Verilog or SystemVerilog input$
+^EXIT=1$
+^SIGNAL=0$
+--

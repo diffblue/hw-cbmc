@@ -1,5 +1,10 @@
 # EBMC 6.5
 
+* EBMC: experimental --lean-frontend, which uses the SystemVerilog front end
+  written in Lean (lean/systemverilog) for elaboration and synthesis instead
+  of the built-in Verilog front end; the design's assertions are checked,
+  and further properties can be given with -p; requires building with
+  LEAN_FRONTEND=1 (see COMPILING.md)
 * Verilog: event triggers (-> e) in Verilog 1364 files
 * SystemVerilog: fix for named parallel blocks (fork : name ... join)
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver

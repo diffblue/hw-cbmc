@@ -1,0 +1,8 @@
+CORE
+combined.sv
+--bound 0 -p "combined.rd != 42"
+^\[command-line assertion\] always combined\.rd != 42: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring

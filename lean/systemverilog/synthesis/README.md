@@ -142,7 +142,9 @@ right widths and partition the bits of every signal that is not an input.
   synthesized.  A variable that several procedures use only as a
   temporary (written before it is read, on all paths, with blocking
   assignments) gets a warning and the value of the first procedure.
-  Undriven bits are tied to 0 (warning, if they are read or are outputs);
+  Undriven bits are tied to 0 (warning, if they are read or are outputs;
+  in the model-checking mode of the EBMC bridge they are free instead, see
+  `bridge/README.md`);
   a variable that is never written but has an initial value is a
   constant (a ROM).
 
@@ -274,8 +276,9 @@ Each of these is a `synthesis error` (exit code 4) unless noted:
   (`synthesis/tests/err_wide.sv`).
 
 Ignored with a warning: delays, system tasks such as `$display`,
-immediate and concurrent assertions, `final` procedures, clocking blocks
-(also in interfaces).
+immediate and concurrent assertions (recorded as properties in the
+model-checking mode of the EBMC bridge, `bridge/README.md`), `final`
+procedures, clocking blocks (also in interfaces).
 Ignored silently: `specify` blocks, timing checks, `timeunit`, `defparam`
 (already applied by the elaboration).
 

@@ -587,6 +587,7 @@ void ebmc_parse_optionst::help()
     " {y--reset} {uexpr}             \t set up module reset\n"
     " {y--ignore-initial}            \t disregard initial blocks\n"
     " {y--initial-zero}              \t initialize variables with zero\n"
+    " {y--lean-frontend}             \t use the SystemVerilog front end written in Lean (experimental)\n"
     "\n"
     "Debugging options:\n"
     " {y--preprocess}, {y-E}         \t output the preprocessed source file\n"
