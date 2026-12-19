@@ -6,7 +6,7 @@
 # ltlcross --no-checks (timeout 60 s each), and writes OUTDIR/genltl.csv.
 here=$(cd "$(dirname "$0")/.." && pwd)
 SPOT_BIN=${SPOT_BIN:-/local/home/dkr/spot-build/install/bin}
-OURS=${OURS:-$here/.lake/build/bin/ltl2tgba}
+OURS=${OURS:-$here/.lake/build/bin/lean-ltl2tgba}
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-$SPOT_BIN/../lib}
 out=$1 max=${2:-8} opts=${3:-}
 mkdir -p "$out"
