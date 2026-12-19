@@ -1,0 +1,10 @@
+q: 1 0 1
+fa: 1 0
+d: 1 0 1
+aa: 1 0
+w: 1 1 0
+empty: 0
+const: 1 0 1 0
+case 0: not in PA
+case 3: in PA
+case 6: not in PA

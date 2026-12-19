@@ -73,7 +73,10 @@ functions of the implementation (`unaryTy`, `binaryTy`, `condTy`,
   11.4.12.1): a positive multiple of the widths of the operands, `n`
   times for a literal multiplier `n`;
 - `inside` (11.4.13): 1 bit unsigned; a value range: the common type of
-  its bounds (`CommonSpec`, as for the operands of a comparison);
+  its bounds (`CommonSpec`, as for the operands of a comparison); an
+  unpacked array in the set is evaluated at its own type, and its
+  elements, through all unpacked dimensions, take part in the common type
+  (`insideCtx`, `insideOperand`);
 - bit-selects and part-selects of integral values (`SelectSpec`,
   `SliceSpec`, 11.5.1, 11.8.1): unsigned (except the elements of packed
   arrays of signed structures or enums), the value set of the vector, the

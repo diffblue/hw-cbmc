@@ -118,20 +118,6 @@ decreasing_by
     | decreasing_tactic
     | (have := Members.sizeOf_lt_of_mem_toList ‹_›; simp_all; omega)
 
-/-- The dimensions of a type for the array query functions (20.7),
-slowest varying first; `none` for a dimension that is not fixed-size. -/
-def queryDims : Ty → List (Option Rng)
-  | .unpacked e (.range r) => some r :: queryDims e
-  | .unpacked e _ => none :: queryDims e
-  | .logic _ _ [] => [some ⟨0, 0⟩]
-  | .logic _ _ ds => ds.map some
-  | .packedArr e ds => ds.map some ++ queryDims e
-  | t => if t.isIntegral then [some ⟨(t.width : Int) - 1, 0⟩] else []
-
-def unpackedDimCount : Ty → Nat
-  | .unpacked e _ => unpackedDimCount e + 1
-  | _ => 0
-
 /-- A step of the path from a variable to the part of it that an lvalue
 denotes. -/
 inductive Sel where
@@ -480,6 +466,8 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
         (condBranch (← evalA h f) f.ann.final a.final)
   | .inside _ x set =>
     let v ← evalA h x
+    -- the common type, for the elements of unpacked arrays in the set
+    let c := insideCtxTys x.ann.self (set.map (·.ann.self))
     let mut res : B3 := .f
     for it in set do
       let r ← match _hm : it with
@@ -502,10 +490,7 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
             let hv ← evalA h hi
             let rv := v.toReal false
             pure (.ofBool (lv.toReal false ≤ rv && rv ≤ hv.toReal false))
-        | it =>
-          match v, ← evalA h it with
-          | .bv xv, .bv iv => pure (BV.wildEq xv (iv.resize xv.w false))
-          | v, iv => pure (.ofBool (v == iv))
+        | it => do pure (insideItem c v (← evalA h it) it.ann.final)
       res := res.or r
     return toFinal (.bv (BV.ofB3 res)) a.self a.final
   | .concat _ es =>
@@ -680,24 +665,24 @@ decreasing_by all_goals ceval_dec
 
 /-- Assignment patterns (10.9) for a target type. -/
 def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
+  -- the type keys and the `default` (10.9.1, 10.9.2), for `patternFill`
+  let mut keys : List (Ty × Val × Ty) := []
+  let mut dflt : Option (Val × Ty) := none
+  for it in items do
+    match _hm : it with
+    | .keyDefault _ x => dflt := some (← evalA h x, x.ann.final)
+    -- a simple type or a type name (`$type`) as the key
+    | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x =>
+      keys := keys ++ [(kt.self, ← evalA h x, x.ann.final)]
+    | _ => pure ()
   match t with
   | .unpacked et (.range r) =>
-    let mut es := Array.replicate r.width (defaultVal et)
+    let mut es := Array.replicate r.width (patternFill keys dflt et)
     let mut i := 0
     for it in items do
       match _hm : it with
-      | .keyDefault _ x =>
-        let v ← evalItem h x et
-        es := Array.replicate r.width v
-      | _ => pure ()
-    for it in items do
-      match _hm : it with
-      | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x =>
-        if decide (kt.self = et) then es := Array.replicate r.width (← evalItem h x et)
-      | _ => pure ()
-    for it in items do
-      match _hm : it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ =>
+        pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← evalA h k) k.ann.final.signed | pure ()
         let p := arrPos (.range r) ki
@@ -724,27 +709,12 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
     return .arr es
   | .struct _ _ packed _ ms =>
     let l := ms.toList
-    let mut vals : Array Val := l.toArray.map fun (_, mt) => defaultVal mt
-    for it in items do
-      match _hm : it with
-      | .keyDefault _ x =>
-        let mut j := 0
-        for (_, mt) in l do
-          vals := vals.set! j (← evalItem h x mt)
-          j := j + 1
-      | _ => pure ()
-    for it in items do
-      match _hm : it with
-      | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x =>
-        let mut j := 0
-        for (_, mt) in l do
-          if decide (mt = kt.self) then vals := vals.set! j (← evalItem h x mt)
-          j := j + 1
-      | _ => pure ()
+    let mut vals : Array Val := l.toArray.map fun (_, mt) => patternFill keys dflt mt
     let mut i := 0
     for it in items do
       match _hm : it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ =>
+        pure ()
       | .keyMember _ n x =>
         match l.findIdx? (·.1 == n) with
         | some j => vals := vals.set! j (← evalItem h x (l[j]!).2)
@@ -765,24 +735,14 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
     -- a packed array or vector: items from the left
     let (r, ew) := leadDim t
     let n := r.width
-    let et := match t with
-      | .packedArr e [_] => e
-      | _ => Ty.bv ew false t.fs
-    let mut es : Array BV := Array.replicate n (BV.zero ew)
-    for it in items do
-      match _hm : it with
-      | .keyDefault _ x =>
-        es := Array.replicate n ((← evalItem h x et).toBV ew)
-      | _ => pure ()
-    for it in items do
-      match _hm : it with
-      | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x =>
-        if decide (kt.self = et) then es := Array.replicate n ((← evalItem h x et).toBV ew)
-      | _ => pure ()
+    let et := packedElemTy t ew
+    let mut es : Array BV := Array.replicate n
+      (if keys.isEmpty && dflt.isNone then BV.zero ew else (patternFill keys dflt et).toBV ew)
     let mut i := 0
     for it in items do
       match _hm : it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ =>
+        pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← evalA h k) k.ann.final.signed | pure ()
         let p := if r.msb ≥ r.lsb then r.msb - ki else ki - r.msb
@@ -857,36 +817,26 @@ def sysFun (h : Hooks) (n : String) (args : List (Expr Ann)) (a : Ann) : TC Val 
     let some ⟨x, _⟩ := getArg? args 0 | unsupported s!"'{n}' without an argument"
     let t := x.ann.self
     -- the dimension (20.7): 1 by default
-    let dim ← match getArg? args 1 with
-      | some ⟨d, _⟩ => do
-        let some k := valInt? (← evalA h d) d.ann.final.signed | unsupported s!"'{n}' with an x/z dimension"
-        pure k
-      | none => pure 1
-    let ds := queryDims t
-    if n == "$dimensions" then return .bv (BV.ofNat 32 ds.length)
+    let dim? ← match getArg? args 1 with
+      | some ⟨d, _⟩ => do pure (valInt? (← evalA h d) d.ann.final.signed)
+      | none => pure (some 1)
+    -- an x/z dimension: 'x
+    let some dim := dim? | return .bv (BV.allX 32)
+    if n == "$dimensions" then return .bv (BV.ofNat 32 (dimensionCount t))
     if n == "$unpacked_dimensions" then
       return .bv (BV.ofNat 32 (unpackedDimCount t))
-    let r? ← match ds[(dim - 1).toNat]? with
-      | some (some r) => pure (some r)
-      | some none =>
-        if dim == 1 then
-          match ← evalA h x with
-          | .arr es => pure (some ⟨0, (es.size : Int) - 1⟩)
-          | _ => pure none
-        else unsupported s!"'{n}' of a dynamically sized dimension"
-      | none =>
-        if dim == 1 && t matches .string then
-          match ← evalA h x with
-          | .str s => pure (some ⟨0, (s.length : Int) - 1⟩)
-          | _ => pure none
-        else pure none
+    let ds := if dim < 1 then [] else queryDims t
+    let res? ← match ds[(dim - 1).toNat]?, t with
+      | some (some r), _ => pure (some (queryValue n r))
+      -- a dynamically sized dimension: the current state of the array
+      | some none, .unpacked _ d =>
+        if dim == 1 then pure (queryDynamic n d (← evalA h x))
+        else error s!"'{n}' of the dynamically sized dimension {dim} (20.7.1)"
+      | none, .string =>
+        if dim == 1 then pure (queryDynamic n .dynamic (← evalA h x)) else pure none
+      | _, _ => pure none
     -- a dimension that does not exist: 'x (20.7)
-    let some r := r? | return .bv (BV.allX 32)
-    let res : Int :=
-      if n == "$size" then (if r.msb == 0 && r.lsb == -1 then 0 else (r.width : Int))
-      else if n == "$left" then r.msb else if n == "$right" then r.lsb
-      else if n == "$low" then min r.msb r.lsb else if n == "$high" then max r.msb r.lsb
-      else if r.msb ≥ r.lsb then 1 else -1
+    let some res := res? | return .bv (BV.allX 32)
     return .bv (BV.ofInt 32 res)
   | "$itor" => return .real (← argR 0)
   | "$rtoi" =>
@@ -1205,7 +1155,7 @@ def exec (c : Ctx) (fr : Frame) (s : CStmt) : TC (Flow × Frame) := do
             let hv := (← evalA h hi).toBV x.w
             let sg := lo.ann.final.signed
             pure ((BV.lt x lv sg).not == .t && (BV.lt hv x sg).not == .t)
-          | true, l, .bv x => do pure (BV.wildEq x ((← evalA h l).toBV x.w) == .t)
+          | true, l, v => do pure (insideItem e.ann.final v (← evalA h l) l.ann.final == .t)
           | _, l, _ => do pure (caseMatchV k v (← evalA h l))
         if hit then return ← exec c fr body
     exec c fr dflt

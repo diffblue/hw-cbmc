@@ -1079,7 +1079,7 @@ def constType (fuel : Nat) (s : Stmt Pos) : TC CEval.CStmt :=
   | .forever body => return .forever (← constType fuel body)
   | .foreach arr vars body =>
     let aa ← annSelf fuel arr
-    let dims := CEval.queryDims aa.ann.self
+    let dims := Sim.queryDims aa.ann.self
     if vars.length > dims.length then
       withPos arr.ann (error s!"foreach over {describe aa.ann.self} with {vars.length} loop variables (12.7.3)")
     withScope do

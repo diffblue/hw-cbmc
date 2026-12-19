@@ -1,0 +1,8 @@
+g = 11
+g = 16
+g = 16, h = 3
+arr[1] = 7
+twice() = 32, twice(h) = 6
+o = 42, io = 8
+o = 42, io = 8, h = 6
+1: watch sees 99

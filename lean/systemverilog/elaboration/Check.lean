@@ -55,7 +55,7 @@ instance (fm : Formals) (e : Expr Ann) : Decidable (PropRule fm e) := by
   | inside a x s =>
     exact
       let c := insideCtx x.slf (Expr.mapList Ann.self s)
-      inferInstanceAs (Decidable (x.fin = ctxOperand c x.slf ∧ ∀ y ∈ s, y.fin = ctxOperand c y.slf))
+      inferInstanceAs (Decidable (x.fin = ctxOperand c x.slf ∧ ∀ y ∈ s, y.fin = insideOperand c y.slf))
   | _ => unfold PropRule; infer_instance
 
 instance (n : Expr Ann) : Decidable (NT n) :=

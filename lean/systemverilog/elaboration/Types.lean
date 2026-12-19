@@ -661,10 +661,27 @@ def patternCtx (t : Ty) (i : Nat) (e : Expr Ty) : Ty :=
   | .keyMember .. | .keyDefault .. | .keyIndex .. | .repl .. => e.ann
   | e => assignCtx ((t.patternItemTy? i).getD e.ann) e.ann
 
+/-- The element type of an unpacked array, through all its unpacked
+dimensions; other types are unchanged. -/
+def Ty.leafElem : Ty → Ty
+  | .unpacked e _ => e.leafElem
+  | t => t
+
 /-- Common type of the left operand and the elements of an `inside`
-set, which are compared pairwise using `==`/`==?` (11.4.13).  A value
-range `[lo:hi]` is annotated with the common type of its bounds. -/
-def insideCtx (x : Ty) (es : List (Expr Ty)) : Ty := es.foldl (fun c e => cmpCtx c e.ann) x
+set, which are compared pairwise using `==`/`==?` (11.4.13); the
+elements of an unpacked array in the set are compared, not the array.  A
+value range `[lo:hi]` is annotated with the common type of its bounds. -/
+def insideCtx (x : Ty) (es : List (Expr Ty)) : Ty :=
+  es.foldl (fun c e => cmpCtx c e.ann.leafElem) x
+
+/-- `insideCtx` of the types of the set elements. -/
+def insideCtxTys (x : Ty) (ts : List Ty) : Ty := ts.foldl (fun c t => cmpCtx c t.leafElem) x
+
+/-- Type at which an element of an `inside` set of type `t` is evaluated,
+for the common type `c`: an unpacked array is evaluated at its own type,
+and its elements are converted to `ctxOperand c` of their type when they
+are compared (11.4.13). -/
+def insideOperand (c t : Ty) : Ty := if t matches .unpacked .. then t else ctxOperand c t
 
 mutual
 /-- `propagate fm f e`: annotate the self-typed expression `e` with final
@@ -764,7 +781,7 @@ def propArgs (fm : Formals) : List Ty → List (Expr Ty) → List (Expr Ann)
 /-- Elements of an `inside` set, all evaluated at the common type `c`. -/
 def propInside (fm : Formals) (c : Ty) : List (Expr Ty) → List (Expr Ann)
   | [] => []
-  | e :: es => propagate fm (ctxOperand c e.ann) e :: propInside fm c es
+  | e :: es => propagate fm (insideOperand c e.ann) e :: propInside fm c es
 
 /-- Items of an assignment pattern of type `t`; each item is evaluated
 as in an assignment to the corresponding member or element (10.9). -/

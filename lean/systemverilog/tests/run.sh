@@ -68,6 +68,35 @@ for l in "T	tests/cond_states.sv:17:15	cond	0	E	2 u 2 enum e_t	2 u 2 enum e_t" \
          "T	tests/cond_states.sv:17:11	name	0	E	2 u 2 enum e_t	2 u 2 enum e_t"; do
   grep -qxF -- "$l" $out || { echo "FAIL: svtype --show-types tests/cond_states.sv: missing '$l'"; fail=1; }
 done
+# constant evaluation: array queries (20.7), pattern keys (10.9), inside (11.4.13)
+$B --show-types tests/const_queries.sv >$out 2>&1
+for l in "P	tests/const_queries.sv:11:18	D	E	32 s 2 int	32'b00000000000000000000000000000011" \
+         "P	tests/const_queries.sv:11:38	U	E	32 s 2 int	32'b00000000000000000000000000000010" \
+         "P	tests/const_queries.sv:12:18	L2	E	32 s 2 int	32'b00000000000000000000000000000000" \
+         "P	tests/const_queries.sv:12:36	H3	E	32 s 2 int	32'b00000000000000000000000000000101" \
+         "P	tests/const_queries.sv:12:54	S1	E	32 s 2 int	32'b00000000000000000000000000001000" \
+         "P	tests/const_queries.sv:13:18	DT	E	32 s 2 int	32'b00000000000000000000000000000011" \
+         "P	tests/const_queries.sv:13:43	S4	E	32 s 2 int	32'b00000000000000000000000000000010" \
+         "P	tests/const_queries.sv:13:62	I2	E	32 s 2 int	32'b11111111111111111111111111111111" \
+         "P	tests/const_queries.sv:15:18	DS	E	32 s 2 int	32'b00000000000000000000000000000000" \
+         "P	tests/const_queries.sv:15:41	DR	E	32 s 2 int	32'b00000000000000000000000000000000" \
+         "P	tests/const_queries.sv:17:18	A2E	E	32 s 2 int	32'b00000000000000000000000000000011" \
+         "P	tests/const_queries.sv:21:18	OA	E	32 s 2 int	32'b00000000000000000000000000000110" \
+         "P	tests/const_queries.sv:21:31	OB	E	32 s 2 int	32'b00000000000000000000000000000110" \
+         "P	tests/const_queries.sv:23:18	SAA	E	32 s 2 int	32'b00000000000000000000000000000111" \
+         "P	tests/const_queries.sv:23:33	SAB	E	32 s 2 int	32'b00000000000000000000000000000001" \
+         "P	tests/const_queries.sv:25:18	O2A	E	32 s 2 int	32'b00000000000000000000000000001000" \
+         "P	tests/const_queries.sv:25:33	O2B	E	32 s 2 int	32'b00000000000000000000000000000001" \
+         "P	tests/const_queries.sv:25:48	O2N	E	32 s 2 int	32'b00000000000000000000000000001000" \
+         "P	tests/const_queries.sv:14:22	X5	E	32 s 4 integer	32'bxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
+         "P	tests/const_queries.sv:14:42	X0	E	32 s 4 integer	32'bxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
+         "P	tests/const_queries.sv:29:22	XR	E	32 s 4 integer	32'bxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" \
+         "P	tests/const_queries.sv:28:18	I3	E	1 u 2 bit	1'b1" \
+         "P	tests/const_queries.sv:28:38	I4	E	1 u 2 bit	1'b0" \
+         "T	tests/const_queries.sv:28:23	lit	0	E	32 s 4 logic signed [31:0]	32 s 4 logic signed [31:0]" \
+         "T	tests/const_queries.sv:28:33	name	0	E	- - - int unpacked[0:2]	- - - int unpacked[0:2]"; do
+  grep -qxF -- "$l" $out || { echo "FAIL: svtype --show-types tests/const_queries.sv: missing '$l'"; fail=1; }
+done
 # tree: FILE -- LINES...: svtype --show-parse FILE prints each of LINES
 tree() {
   f=$1; shift; shift
