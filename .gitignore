@@ -36,3 +36,4 @@ regression/vhdl/**/modules.xml
 lean/*/.lake/
 lean/buechi/lake-manifest.json
 lean/bdd_engine/lake-manifest.json
+lean/ltl2tgba/lake-manifest.json
