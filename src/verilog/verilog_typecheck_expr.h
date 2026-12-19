@@ -195,7 +195,8 @@ protected:
   std::optional<mp_integer> is_constant_integer_post_convert(const exprt &);
   exprt elaborate_constant_expression_rec(exprt);
   exprt elaborate_constant_expression(exprt);
-  exprt elaborate_constant_expression_check(exprt);
+  exprt
+  elaborate_constant_expression_check(exprt, bool allow_packed_array = false);
   mp_integer elaborate_constant_integer_expression(exprt);
 
   // To be overridden, requires a Verilog interpreter.

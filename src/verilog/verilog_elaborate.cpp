@@ -8,6 +8,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/arith_tools.h>
 #include <util/bitvector_types.h>
+#include <util/expr_util.h>
 #include <util/mathematical_types.h>
 #include <util/prefix.h>
 
@@ -16,6 +17,9 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_bits.h"
 #include "verilog_typecheck.h"
 #include "verilog_types.h"
+
+#include <algorithm>
+#include <functional>
 
 /// The type and value of a parameter symbol, given the type of the
 /// parameter (the declared type, or the type of the value when there is
@@ -28,6 +32,8 @@ Author: Daniel Kroening, kroening@kroening.com
 std::pair<typet, exprt>
 verilog_typecheckt::parameter_type_and_value(const typet &type, exprt folded)
 {
+  // e.g. the value of a packed array with two or more dimensions, which
+  // has the two-valued modelling of the declared type
   if(!folded.is_constant())
     return {folded.type(), folded};
 
@@ -50,6 +56,21 @@ verilog_typecheckt::parameter_type_and_value(const typet &type, exprt folded)
   }
 
   return {folded.type(), folded};
+}
+
+/// Does \p expr contain a constant of a four-valued type with an x or z
+/// bit? Such a constant is a string of 0/1/x/z digits before lowering.
+static bool has_xz_constant(const exprt &expr)
+{
+  return has_subexpr(
+    expr,
+    [](const exprt &e)
+    {
+      if(!e.is_constant() || !is_four_valued(e.type()))
+        return false;
+      const auto &value = id2string(to_constant_expr(e).get_value());
+      return value.find_first_of("xXzZ?") != std::string::npos;
+    });
 }
 
 /// Record the net/variable declaration kind (reg or wire) on the
@@ -706,8 +727,8 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
 
             assignment_conversion(default_value, symbol.type);
 
-            parameter.default_value() =
-              elaborate_constant_expression_check(std::move(default_value));
+            parameter.default_value() = elaborate_constant_expression_check(
+              std::move(default_value), true);
           }
         }
 
@@ -1634,7 +1655,7 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
         symbol.type = symbol.value.type();
       else
       {
-        auto folded = elaborate_constant_expression_check(symbol.value);
+        auto folded = elaborate_constant_expression_check(symbol.value, true);
         auto value_type = folded.type();
         std::tie(symbol.type, symbol.value) =
           parameter_type_and_value(value_type, std::move(folded));
@@ -1649,6 +1670,9 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
       // Now elaborate the value, possibly recursively, if any.
       if(symbol.value.is_not_nil())
       {
+        // The value as written, see the check for x/z below.
+        const exprt value_as_written = symbol.value;
+
         convert_expr(symbol.value);
 
         if(symbol.is_macro)
@@ -1658,6 +1682,80 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
           // four-valued. The parameter is then given the two-valued type
           // unless the value does contain x/z, see
           // parameter_type_and_value.
+          // The value of a packed array is converted via the vector of
+          // its bits (1800-2017 7.4.1), which gives it the ranges of the
+          // declared type; type equality ignores these.
+          if(!is_let)
+            array_decay(symbol.value);
+
+          // The value of a packed array is modelled two-valued, which
+          // would lose x/z.
+          if(
+            !is_let && elaborated_type.id() == ID_array &&
+            elaborated_type.get(ID_C_verilog_type) == ID_verilog_packed_array)
+          {
+            // The elements of an assignment pattern are converted to the
+            // two-valued vector together with the pattern, so each element
+            // is folded and checked on its own.
+            std::function<bool(const exprt &)> has_xz =
+              [this, &has_xz](const exprt &e)
+            {
+              if(
+                e.id() == ID_verilog_assignment_pattern ||
+                e.id() == ID_verilog_assignment_pattern_with_type ||
+                e.id() == ID_verilog_assignment_pattern_index ||
+                e.id() == ID_verilog_assignment_pattern_default ||
+                e.id() == ID_member_initializer || e.id() == ID_array ||
+                e.id() == ID_struct)
+              {
+                return std::any_of(
+                  e.operands().begin(), e.operands().end(), has_xz);
+              }
+              else
+                return has_xz_constant(elaborate_constant_expression(e));
+            };
+
+            // A typed assignment pattern, e.g., T'{4'hx, 4'h1}, is converted
+            // to the two-valued vector when it is type checked. Check a copy
+            // of the value as written in which these patterns are untyped.
+            auto typed_pattern_has_xz = [this, &value_as_written, &has_xz]()
+            {
+              exprt copy = value_as_written;
+              bool typed = false;
+              copy.visit_pre(
+                [&typed](exprt &e)
+                {
+                  if(e.id() == ID_verilog_assignment_pattern_with_type)
+                  {
+                    e.id(ID_verilog_assignment_pattern);
+                    e.remove(ID_prefix);
+                    typed = true;
+                  }
+                });
+
+              if(!typed)
+                return false;
+
+              try
+              {
+                convert_expr(copy);
+              }
+              catch(const errort &)
+              {
+                // e.g., an untyped pattern where a type is needed
+                return false;
+              }
+
+              return has_xz(copy);
+            };
+
+            if(has_xz(symbol.value) || typed_pattern_has_xz())
+            {
+              throw errort().with_location(symbol.location)
+                << "no support for x/z in a parameter of packed array type";
+            }
+          }
+
           // Convert to the given type. These are assignment contexts.
           assignment_conversion(symbol.value, elaborated_type);
 
@@ -1665,7 +1763,8 @@ void verilog_typecheckt::elaborate_symbol_rec(irep_idt identifier)
             symbol.type = elaborated_type;
           else
           {
-            auto folded = elaborate_constant_expression_check(symbol.value);
+            auto folded =
+              elaborate_constant_expression_check(symbol.value, true);
             std::tie(symbol.type, symbol.value) =
               parameter_type_and_value(elaborated_type, std::move(folded));
           }

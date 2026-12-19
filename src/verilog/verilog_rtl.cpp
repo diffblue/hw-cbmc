@@ -4676,7 +4676,22 @@ exprt verilog_rtl_buildert::port_connection_conversion(
   const typet &dest_type)
 {
   if(src.type() == dest_type)
-    return src;
+  {
+    if(verilog_same_layout(src.type(), dest_type))
+      return src;
+
+    if(
+      dest_type.get(ID_C_verilog_type) == ID_verilog_packed_array ||
+      dest_type.get_bool(ID_packed))
+    {
+      // Packed arrays whose ranges differ in their direction, and packed
+      // structs and unions with such members, are converted via the
+      // vector of their bits (1800-2017 7.4.1).
+      auto width = numeric_cast_v<std::size_t>(verilog_bits(dest_type));
+      return typecast_exprt{
+        typecast_exprt{std::move(src), unsignedbv_typet{width}}, dest_type};
+    }
+  }
 
   if(
     dest_type.id() == ID_array &&

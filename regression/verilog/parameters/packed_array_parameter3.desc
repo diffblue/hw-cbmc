@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 packed_array_parameter3.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -9,6 +9,6 @@ packed_array_parameter3.sv
 --
 ^warning: ignoring
 --
-As packed_array_parameter1.sv: the localparam P is refused with
-"expected constant expression".  Used as a whole, P is 4'b0010, so v[P]
-is v[2] = i[0], and P ? 1 : 2 is 1.
+A parameter of a packed array type with two dimensions that is used as a
+whole, as a bit-select index and as a condition. P is 4'b0010, so v[P]
+is v[2] = i[0], and P ? 1 : 2 is 1. p2 is refuted on purpose.
