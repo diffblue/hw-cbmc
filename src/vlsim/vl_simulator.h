@@ -108,14 +108,6 @@ private:
   };
   std::vector<processt> processes;
 
-  /// The regions of the time slot that is currently executed (1800-2017
-  /// 4.4.2.2 to 4.4.2.4).  The values of the Active and Inactive regions
-  /// are indices into 'processes'.  Events for later time slots are in
-  /// 'future_time_slots'.
-  std::deque<std::size_t> active_region;
-  std::deque<std::size_t> inactive_region;
-  std::map<mp_integer, std::deque<std::size_t>> future_time_slots;
-
   /// An update of a variable scheduled by a nonblocking assignment
   /// (1800-2017 10.4.2).  The right-hand side and the target, including
   /// the indices of selects, are determined when the assignment is
@@ -125,11 +117,30 @@ private:
     vl_simulator_statet::lvaluet lvalue;
     mp_integer value;
   };
+
+  /// The regions of the time slot that is currently executed (1800-2017
+  /// 4.4.2.2 to 4.4.2.4).  The values of the Active and Inactive regions
+  /// are indices into 'processes'.
+  std::deque<std::size_t> active_region;
+  std::deque<std::size_t> inactive_region;
   std::deque<nba_updatet> nba_region;
+
+  /// The events of a later time slot.  Only the Active and the NBA region
+  /// can have events before the time slot is executed.
+  struct time_slott
+  {
+    std::deque<std::size_t> active_region;
+    std::deque<nba_updatet> nba_region;
+  };
+  std::map<mp_integer, time_slott> future_time_slots;
 
   /// Schedules the resumption of the process after the given delay.  A zero
   /// delay creates an event in the Inactive region of the current time slot.
   void schedule(std::size_t process, const mp_integer &delay);
+
+  /// Schedules the update of a nonblocking assignment in the NBA region of
+  /// the time slot after the given delay.
+  void schedule(nba_updatet, const mp_integer &delay);
 
   /// The reference algorithm of 1800-2017 section 4.5.
   void execute_simulation();

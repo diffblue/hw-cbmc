@@ -1220,14 +1220,19 @@ void verilog_typecheckt::convert_assign(
   verilog_assignt &statement,
   bool blocking)
 {
-  if(statement.operands().size()!=2)
+  // A non-blocking assignment may have an intra-assignment timing control
+  // as second operand (1800-2017 9.4.5).  As for delay statements, the
+  // timing control is not converted.
+  const bool has_timing_control = !blocking && statement.operands().size() == 3;
+
+  if(statement.operands().size() != 2 && !has_timing_control)
   {
     throw errort().with_location(statement.source_location())
       << "assign statement expected to have two operands";
   }
 
-  exprt &lhs = to_binary_expr(statement).lhs();
-  exprt &rhs = to_binary_expr(statement).rhs();
+  exprt &lhs = statement.lhs();
+  exprt &rhs = statement.rhs();
 
   // Compound assignments "a op= b" are defined as "a = a op (b)"
   // (1800-2017 11.4.1).  The expression "a op b" must be sized by the
