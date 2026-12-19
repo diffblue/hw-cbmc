@@ -193,7 +193,7 @@ def processHandle (cfg : Cli.Config) (st : IO.Ref State) (out err : IO.FS.Stream
 def main (args : List String) : IO UInt32 := do
   let out ← IO.getStdout
   let err ← IO.getStderr
-  match Cli.parseArgs args with
+  match Cli.parse args with
   | .error msg =>
       err.putStrLn s!"{progName}: {msg}"
       err.putStrLn s!"Try '{progName} --help' for more information."
@@ -203,9 +203,10 @@ def main (args : List String) : IO UInt32 := do
       out.putStrLn "Usage: ltl2tgba [OPTION...] [FORMULA...]"
       out.putStrLn "Translate LTL formulas into generalized Büchi automata (HOA format)."
       out.putStrLn "A verified Lean 4 reimplementation of a subset of Spot's ltl2tgba."
-      out.putStrLn "Supported: -f, -F, --negate, --tgba, -b, -B, -S, -C, -D, -H[1|1.1|s|l], -q,"
-      out.putStrLn "  --name=FORMAT, -o/--output=FORMAT (FORMAT escapes as in Spot: %f %F %L %l"
-      out.putStrLn "  %m %s %e %t %a %c %d %n %p %g %u %x %h %< %> %%; %r %R %w are rejected);"
+      out.putStrLn "Supported: -f, -F, --negate, --tgba, -b, -B, -S, -C, -D, -G (not with -D),"
+      out.putStrLn "  -H[1|1.1|s|l], -q, --name=FORMAT, -o/--output=FORMAT (FORMAT escapes as in"
+      out.putStrLn "  Spot: %f %F %L %l %m %s %e %t %a %c %d %n %p %g %u %x %h %< %> %%;"
+      out.putStrLn "  %r %R %w are rejected);"
       out.putStrLn "-a and --small undo -D; accepted without effect: -8, --low, --medium, --high."
       out.putStrLn "Our extension: --redirect-sinks  also remove accepting sinks by redirecting"
       out.putStrLn "  their edges (Ramsey-certified; about 4% fewer states, about 5x slower)."

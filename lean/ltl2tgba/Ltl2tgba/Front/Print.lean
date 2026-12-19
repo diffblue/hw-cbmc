@@ -11,13 +11,16 @@ Spot's.
 Like Spot's printer (`spot/twaalgos/hoa.cc`), it lists the property
 `deterministic` whenever the automaton is (`Aut.isDetB`, sound by
 `Aut.isDetB_spec` in `Proof/Det.lean`), in Spot's order, and breaks the
-`properties:` line where Spot does (`propLines`).
+`properties:` line where Spot does (`propLines`).  It writes the
+acceptance condition, and the `acc-name:` that Spot's printer gives the
+condition Spot reads from that line (`Front/SpotAcc.lean`).
 Both printers are trusted, and tested by parsing their output with Spot.
 -/
 
 import Ltl2tgba.Spec.LTL
 import Ltl2tgba.Spec.Omega
 import Ltl2tgba.Impl.Det
+import Ltl2tgba.Front.SpotAcc
 
 namespace Ltl2tgba
 
@@ -153,6 +156,32 @@ def toHoa : Label → String
 
 end Label
 
+namespace AccCond
+
+/-- Whether a condition prints as a disjunction. -/
+def isOr : AccCond → Bool
+  | .or .. => true
+  | _ => false
+
+/-- Print an acceptance condition as in HOA's `Acceptance:` line; `&`
+binds tighter than `|`, so only disjunctions under a conjunction get
+parentheses. -/
+def toHoa : AccCond → String
+  | .t => "t"
+  | .f => "f"
+  | .inf i => s!"Inf({i})"
+  | .fin i => s!"Fin({i})"
+  | .and a b => LTL.paren a.isOr a.toHoa ++ "&" ++ LTL.paren b.isOr b.toHoa
+  | .or a b => a.toHoa ++ "|" ++ b.toHoa
+
+/-- The HOA `acc-name:` of a condition over `k` sets, as Spot's printer
+writes it for the condition that Spot reads from our `Acceptance:` line
+(`Front/SpotAcc.lean`). -/
+def accName (c : AccCond) (k : Nat) : Option String :=
+  SpotAcc.hoaName k (SpotAcc.ofAcc c)
+
+end AccCond
+
 /-- Print a set of marks, ` {0 1}`, or nothing when empty. -/
 def marksStr (ms : List Nat) : String :=
   if ms.isEmpty then "" else " {" ++ " ".intercalate (ms.map toString) ++ "}"
@@ -177,14 +206,9 @@ def propLines (oneLine : Bool) (ps : List String) : List String :=
 caller joins the lines for one-line output). -/
 def hoaLines (A : Aut) (name : String) (v11 : Bool) (complete : Bool)
     (oneLine : Bool := false) : List String :=
-  let accName :=
-    match A.numSets with
-    | 0 => "all"
-    | 1 => "Buchi"
-    | k => s!"generalized-Buchi {k}"
-  let acc :=
-    if A.numSets = 0 then "0 t"
-    else s!"{A.numSets} " ++ "&".intercalate ((List.range A.numSets).map fun i => s!"Inf({i})")
+  let accName := match A.acc.accName A.numSets with
+    | some n => ["acc-name: " ++ n]
+    | none => []
   -- in the order of Spot's printer; `deterministic` whenever it holds
   let props := propLines oneLine <|
     ["trans-labels explicit-labels", if A.stateBased then "state-acc" else "trans-acc"] ++
@@ -195,9 +219,9 @@ def hoaLines (A : Aut) (name : String) (v11 : Bool) (complete : Bool)
       "name: \"" ++ escapeQuoted name ++ "\"",
       s!"States: {A.numStates}",
       s!"Start: {A.start}",
-      s!"AP: {A.aps.length}" ++ String.join (A.aps.map fun p => " \"" ++ escapeQuoted p ++ "\""),
-      "acc-name: " ++ accName,
-      "Acceptance: " ++ acc ] ++ props ++
+      s!"AP: {A.aps.length}" ++ String.join (A.aps.map fun p => " \"" ++ escapeQuoted p ++ "\"")
+    ] ++ accName ++
+    [ s!"Acceptance: {A.numSets} " ++ A.acc.toHoa ] ++ props ++
     [ "--BODY--" ]
   let body := (List.range A.numStates).flatMap fun q =>
     (s!"State: {q}" ++ marksStr (A.marksOf q)) ::

@@ -1,13 +1,15 @@
 /-
 Module: Specification — HOA automata and their languages
 
-An explicit automaton with generalized Büchi acceptance, in the shape that
-the HOA format (https://adl.github.io/hoaf/) prints: states numbered from
-0, one start state, edges listed per source state, labels that are Boolean
-expressions over numbered atomic propositions, and acceptance marks on
-edges or on states.  The acceptance condition is always
-`Inf(0) & … & Inf(k-1)`; with `k = 0` this is HOA's `t`, with `k = 1`
-Büchi acceptance.
+An explicit automaton in the shape that the HOA format
+(https://adl.github.io/hoaf/) prints: states numbered from 0, one start
+state, edges listed per source state, labels that are Boolean expressions
+over numbered atomic propositions, acceptance marks on edges or on states,
+and an Emerson-Lei acceptance condition: a positive Boolean combination of
+`Inf(i)` (set `i` is visited infinitely often) and `Fin(i)` (it is visited
+finitely often).  Generalized Büchi acceptance is the condition
+`Inf(0) & … & Inf(k-1)` (`AccCond.genBuchi k`); with `k = 0` this is HOA's
+`t`, with `k = 1` Büchi acceptance.
 
 A run reads one letter per edge.  A state mark counts as a mark on every
 edge leaving that state, which is the HOA meaning of state-based
@@ -43,6 +45,54 @@ def Label.eval (aps : List String) (v : Valuation) : Label → Bool
   | .and a b => a.eval aps v && b.eval aps v
   | .or a b => a.eval aps v || b.eval aps v
 
+/-- Emerson-Lei acceptance conditions, as in HOA's `Acceptance:` line. -/
+inductive AccCond where
+  | t
+  | f
+  | inf (i : Nat)
+  | fin (i : Nat)
+  | and (a b : AccCond)
+  | or (a b : AccCond)
+  deriving Repr, Inhabited, DecidableEq
+
+namespace AccCond
+
+/-- The condition holds when `inf i` says which sets are visited
+infinitely often. -/
+def Holds (inf : Nat → Prop) : AccCond → Prop
+  | .t => True
+  | .f => False
+  | .inf i => inf i
+  | .fin i => ¬ inf i
+  | .and a b => a.Holds inf ∧ b.Holds inf
+  | .or a b => a.Holds inf ∨ b.Holds inf
+
+/-- The acceptance sets the condition names. -/
+def sets : AccCond → List Nat
+  | .t | .f => []
+  | .inf i | .fin i => [i]
+  | .and a b | .or a b => a.sets ++ b.sets
+
+/-- The conjunction of a list, `t` when empty. -/
+def conj : List AccCond → AccCond
+  | [] => .t
+  | [a] => a
+  | a :: as => .and a (conj as)
+
+/-- The disjunction of a list, `f` when empty. -/
+def disj : List AccCond → AccCond
+  | [] => .f
+  | [a] => a
+  | a :: as => .or a (disj as)
+
+/-- Generalized Büchi acceptance with `k` sets: `Inf(0) & … & Inf(k-1)`. -/
+def genBuchi (k : Nat) : AccCond := conj ((List.range k).map .inf)
+
+/-- Generalized co-Büchi acceptance with `k` sets: `Fin(0) | … | Fin(k-1)`. -/
+def genCoBuchi (k : Nat) : AccCond := disj ((List.range k).map .fin)
+
+end AccCond
+
 /-- An edge: destination, label and acceptance marks. -/
 structure Edge where
   dst : Nat
@@ -61,6 +111,8 @@ structure Aut where
   /-- Acceptance is printed on states (`state-acc`); then every edge has
   no marks. -/
   stateBased : Bool
+  /-- The acceptance condition over the sets `0 … numSets-1`. -/
+  acc : AccCond
   deriving Repr, Inhabited
 
 namespace Aut
@@ -81,10 +133,13 @@ def IsRun (A : Aut) (w : Word) (q : Nat → Nat) (e : Nat → Edge) : Prop :=
     ∀ i, e i ∈ A.out (q i) ∧ (e i).dst = q (i + 1) ∧
       (e i).label.eval A.aps (w i) = true
 
-/-- Every acceptance set is visited infinitely often. -/
+/-- The acceptance condition holds, where set `j` counts as visited
+infinitely often when infinitely many edges of the run carry mark `j` or
+leave a state marked `j`.  For generalized Büchi acceptance this says that
+every set is visited infinitely often (`Aut.acceptingRun_genBuchi` in
+`Proof/AccCond.lean`). -/
 def AcceptingRun (A : Aut) (q : Nat → Nat) (e : Nat → Edge) : Prop :=
-  ∀ j, j < A.numSets →
-    InfinitelyOften (fun i => j ∈ (e i).marks ∨ j ∈ A.marksOf (q i))
+  A.acc.Holds fun j => InfinitelyOften (fun i => j ∈ (e i).marks ∨ j ∈ A.marksOf (q i))
 
 /-- The language of `A`. -/
 def Accepts (A : Aut) (w : Word) : Prop :=
@@ -93,7 +148,8 @@ def Accepts (A : Aut) (w : Word) : Prop :=
 /-- Structural well-formedness, i.e. what makes the printed HOA text valid
 and its meaning the one above: the start state and every destination exist,
 the mark lists cover exactly the states, marks name existing sets, labels
-name existing propositions, and state-based automata put no marks on edges. -/
+name existing propositions, state-based automata put no marks on edges, and
+the acceptance condition names existing sets. -/
 def WellFormed (A : Aut) : Prop :=
   A.start < A.numStates ∧
   A.stateMarks.length = A.numStates ∧
@@ -101,7 +157,8 @@ def WellFormed (A : Aut) : Prop :=
      e.dst < A.numStates ∧ (∀ m, m ∈ e.marks → m < A.numSets) ∧
      (A.stateBased = true → e.marks = [])) ∧
   (∀ q, q < A.numStates → ∀ m, m ∈ A.marksOf q → m < A.numSets) ∧
-  (A.stateBased = false → ∀ q, A.marksOf q = [])
+  (A.stateBased = false → ∀ q, A.marksOf q = []) ∧
+  (∀ i, i ∈ A.acc.sets → i < A.numSets)
 
 /-- Every state has an enabled edge for every letter (HOA `complete`). -/
 def Complete (A : Aut) : Prop :=
