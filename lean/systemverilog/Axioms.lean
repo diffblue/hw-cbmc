@@ -18,6 +18,7 @@ import elaboration.Spec
 import elaboration.NoTrunc
 import elaboration.Check
 import synthesis.Rtl
+import synthesis.WidthProofs
 
 -- the self-determined types of the implementation follow the independent
 -- specification `SelfRule` (Table 11-21, 11.8.1, ...), `elaboration/SelfSpec.lean`
@@ -79,3 +80,17 @@ import synthesis.Rtl
 -- the values of assignment patterns of `svsim` and constant evaluation have
 -- the width of the type, `simulation/Value.lean`
 #print axioms SV.Sim.packedStructVal_width
+-- the nodes of `svsynth` have the requested widths and the width checks of
+-- `mk` pass for the constructors with widths known by construction,
+-- `synthesis/NodeWidth.lean`, `synthesis/WidthProofs.lean`
+#print axioms SV.Synth.Net.node_width
+#print axioms SV.Synth.Net.node_ext
+#print axioms SV.Synth.concatN_builds
+#print axioms SV.Synth.buildSegs_ok
+#print axioms SV.Synth.resize_builds
+#print axioms SV.Synth.padRuns_sum
+#print axioms SV.Synth.extractPad_builds
+#print axioms SV.Synth.sliceRuns_sum
+#print axioms SV.Synth.streamValue_builds
+#print axioms SV.Synth.packConcat_builds
+#print axioms SV.Synth.packPieces_builds
