@@ -377,8 +377,11 @@ private:
   static constexpr std::size_t CTG_MAX = 0;
   // Max join steps (intersection with predecessor) before giving up
   static constexpr std::size_t JOIN_MAX = 3;
-  // Max consecutive MIC literal-drop failures before early termination
-  static constexpr std::size_t MIC_FAIL_MAX = 2;
+  // Max consecutive MIC literal-drop failures before early termination.
+  // On 289 HWMCC'08/'17 instances (60 s timeout) 3 solved 234 instances
+  // and 2 solved 224 (run-to-run noise is about 3), with learned clauses
+  // about 11% smaller for about 4% more queries.
+  static constexpr std::size_t MIC_FAIL_MAX = 3;
   // Number of transitions kept in the pool of counterexamples to
   // induction. The size matters little: on 289 HWMCC'08/'17 instances
   // (60 s timeout) pools of 64, 256 and 1024 entries, used for the
