@@ -26,7 +26,7 @@ structure IEdge where
   dst : Nat
   label : Bdd
   marks : List Nat
-  deriving Repr, Inhabited, DecidableEq
+  deriving Repr, Inhabited, DecidableEq, Hashable
 
 /-- A symbolic automaton.  `succ s` lists the edges leaving `s` as
 (destination, label, marks); `smarks s` are the marks of state `s`. -/

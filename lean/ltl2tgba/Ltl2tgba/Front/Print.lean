@@ -38,7 +38,8 @@ def isBinary : BoolF → Bool
   | .and .. | .or .. | .xor .. | .implies .. | .equiv .. => true
   | _ => false
 
-/-- Print a Boolean formula in Spot's syntax. -/
+/-- Print a Boolean formula in Spot's syntax, parenthesizing binary
+operands that are binary operators. -/
 def toSpot : BoolF → String
   | .tt => "1"
   | .ff => "0"
@@ -50,7 +51,7 @@ def toSpot : BoolF → String
   | .implies a b => p a ++ " -> " ++ p b
   | .equiv a b => p a ++ " <-> " ++ p b
 where
-  p (a : BoolF) : String := a.toSpot
+  p (a : BoolF) : String := if a.isBinary then "(" ++ a.toSpot ++ ")" else a.toSpot
 
 end BoolF
 
@@ -76,6 +77,7 @@ def toSpot : Sere → String
   | .star r lo hi => brace r.isAtom r.toSpot ++ "[*" ++ toString lo ++ ".." ++
       (match hi with | some h => toString h | none => "") ++ "]"
   | .firstMatch r => "first_match(" ++ r.toSpot ++ ")"
+  | .fplus r => brace r.isAtom r.toSpot ++ "[:+]"
 
 end Sere
 

@@ -14,11 +14,20 @@ that the segment `w i, …, w (j-1)` (empty when `i = j`) matches `r`.
 | `concat r s` | `r ; s` | concatenation |
 | `fusion r s` | `r : s` | concatenation overlapping on one letter |
 | `star r lo hi` | `r[*lo..hi]` | between `lo` and `hi` (`none`: unbounded) copies concatenated |
+| `fplus r` | `r[:+]` | one or more copies fused, i.e. `r : r : … : r : 1` |
 | `firstMatch r` | `first_match(r)` | a match of `r` with no shorter match |
 
-Spot's other SERE syntax (`[+]`, `[->]`, `[=]`, `##`, bounded `[:*]`,
-`[*0]` for the empty word, ...) is syntactic sugar for these, expanded by
-the parser as in `tl.pdf`.
+Spot's other SERE syntax (`[+]`, `[->]`, `[=]`, `##`, `[:*]`, `[:*i..j]`,
+`[:*i..]`, `[*0]` for the empty word, ...) is syntactic sugar for these,
+expanded by the parser as in `tl.pdf`.
+
+`tl.pdf` defines `r[:*i..]` by `r[:*0..] = 1 | r[:*1..]` and
+`r[:*(i+1)..] = r : r[:*i..]`, the least solution of these equations, so
+`r[:+] = r[:*1..]` holds on a segment when it splits into `n + 1` copies of
+`r` (`n ≥ 0`), each copy starting on the last letter of the previous one,
+followed by the one letter of `1` on the last letter of the last copy.
+Each copy is therefore non-empty, and the whole segment is the union of
+the copies.
 -/
 
 import Ltl2tgba.Spec.Basic
@@ -60,12 +69,21 @@ inductive Sere where
   | fusion (r s : Sere)
   | star (r : Sere) (lo : Nat) (hi : Option Nat)
   | firstMatch (r : Sere)
+  | fplus (r : Sere)
   deriving Repr, Inhabited, DecidableEq
 
 /-- `n` consecutive segments, each satisfying `P`, from `i` to `j`. -/
 def Iter (P : Nat → Nat → Prop) : Nat → Nat → Nat → Prop
   | 0, i, j => i = j
   | n + 1, i, j => ∃ k, i ≤ k ∧ k ≤ j ∧ P i k ∧ Iter P n k j
+
+/-- `n` segments satisfying `P` fused, then one letter, from `i` to `j`:
+each segment starts on the last letter of the previous one, and the final
+letter is the last letter of the last segment (`r[:*n]` with
+`r[:*0] = 1`). -/
+def FIter (P : Nat → Nat → Prop) : Nat → Nat → Nat → Prop
+  | 0, i, j => j = i + 1
+  | n + 1, i, j => ∃ k, i ≤ k ∧ k < j ∧ P i (k + 1) ∧ FIter P n k j
 
 /-- `n` is within the bounds `lo` and `hi` of a repetition. -/
 def InRange (lo : Nat) (hi : Option Nat) (n : Nat) : Prop :=
@@ -83,6 +101,7 @@ def SSat (w : Word) : Nat → Nat → Sere → Prop
   | i, j, .fusion r s => ∃ k, i ≤ k ∧ k < j ∧ SSat w i (k + 1) r ∧ SSat w k j s
   | i, j, .star r lo hi => ∃ n, InRange lo hi n ∧ Iter (fun a b => SSat w a b r) n i j
   | i, j, .firstMatch r => SSat w i j r ∧ ∀ k, i ≤ k → k < j → ¬ SSat w i k r
+  | i, j, .fplus r => ∃ n, FIter (fun a b => SSat w a b r) (n + 1) i j
 
 /-- `w'` agrees with `w` on positions `i` to `k`, both included. -/
 def AgreeOn (w w' : Word) (i k : Nat) : Prop :=

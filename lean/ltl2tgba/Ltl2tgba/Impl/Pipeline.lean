@@ -1,12 +1,43 @@
 /-
 Module: Implementation — the translation pipeline
 
-Formula → NNF → tableau → merged parallel edges → (Büchi) → (state-based)
-→ (complete) → HOA automaton.  `Proof/Pipeline.lean` proves that every
-result fulfils the Spot contract of `SpotContract/Options.lean`.
+Formula → NNF → `X` moved outwards → simplified (`Impl/Simplify.lean`) →
+`X` moved outwards again → tableau → merged parallel edges →
+reductions (useless states removed → merged (bi)similar states →
+acceptance cleanup → edges pruned by simulation → validated merging by
+delayed and fair simulation → rounds of validated merging and pruning by
+reverse and direct simulation) →
+(Büchi → the same reductions) → (state-based → the same reductions) →
+(complete) → (the minimal WDBA instead, when smaller and validated) →
+greedy merging of states, checked against the tableau automaton of the
+negation (`Impl/Merge.lean`; with `-B` or `-S` also before the Büchi
+stage) → HOA automaton.  The reductions are not repeated when the Büchi stage
+leaves the automaton unchanged.
+
+Before the tableau, a conjunction with suspendable `G` conjuncts is split
+(`Impl/Split.lean`, Spot's `ltl-split`): its parts are translated
+separately, up to `splitDepth` levels deep, and multiplied.  For
+`G F a` the automaton built from that of `F a` (Spot's `gf-guarantee`)
+replaces the tableau's when it has fewer states, compared on split parts
+before the Büchi stage and on the whole formula after the last stage.
+`Proof/Pipeline.lean` proves
+that every result fulfils the Spot contract of `SpotContract/Options.lean`.
 -/
 
 import Ltl2tgba.Impl.Post
+import Ltl2tgba.Impl.Prune
+import Ltl2tgba.Impl.Bisim
+import Ltl2tgba.Impl.Sim
+import Ltl2tgba.Impl.SimPrune
+import Ltl2tgba.Impl.Acc
+import Ltl2tgba.Impl.ValRed
+import Ltl2tgba.Impl.RevSim
+import Ltl2tgba.Impl.RevPrune
+import Ltl2tgba.Impl.XPush
+import Ltl2tgba.Impl.Simplify
+import Ltl2tgba.Impl.Split
+import Ltl2tgba.Impl.Wdba
+import Ltl2tgba.Impl.Merge
 import Ltl2tgba.SpotContract.Options
 
 namespace Ltl2tgba
@@ -38,15 +69,263 @@ def livenessDecided (sts : Array (List Nnf)) : Bool :=
 def checkLive (sts : Array (List Nnf)) (A : GAut) : Except String GAut :=
   if livenessDecided sts then .ok A else .error "SERE too large: the liveness test gave up"
 
-/-- The automaton for formula `φ` under options `o`. -/
+/-- The reductions of an explicit automaton.  With `keep` (completion is
+requested), reverse pruning takes no letter away from a state of a
+complete automaton. -/
+def reduce (keep : Bool) (A : GAut) : Except String GAut := do
+  let A ← prune A stateLimit
+  let A ← bisim A stateLimit
+  let A ← simReduce A stateLimit
+  let A ← bisim (cleanAcc A) stateLimit
+  let A ← prune (simPrune A) stateLimit
+  let A ← simReduce A stateLimit
+  return simIter stateLimit keep simIterFuel (valRed A)
+
+/-- The largest state-based automaton that gets all the reductions again;
+larger ones get only the validated merging, as the other reductions then
+cost time and rarely find more. -/
+def sbReduceMax : Nat := 100
+
+/-- The reductions again after the switch to state-based acceptance, where
+simulation compares the marks of states and finds more. -/
+def sbReduceStage (o : Options) (A : GAut) : Except String GAut :=
+  if o.stateBased then
+    if A.numStates ≤ sbReduceMax then reduce o.complete A
+    else .ok (revIter stateLimit revIterFuel (valRed A))
+  else .ok A
+
+/-- Whether `buchiStage` changes `A`: Büchi acceptance is requested and
+`A` does not have exactly one acceptance set. -/
+def buchiChanges (o : Options) (A : GAut) : Bool := o.buchi && A.numSets != 1
+
+/-- The reductions again, on the result `A2` of `buchiStage o A1`.  When
+that stage did not change `A1`, which is reduced already, they are
+skipped. -/
+def reduceAgain (o : Options) (A1 A2 : GAut) : Except String GAut :=
+  if buchiChanges o A1 then reduce o.complete A2 else .ok A2
+
+/-- Whether a formula contains no marked eventuality, as the tableau
+requires (always the case for the formulas translated here). -/
+def noMarks (ψ : Nnf) : Bool := (Nnf.subs ψ).all fun g => !g.isMarked
+
+/-- The reduced tableau automaton of `ψ` (`keep` as in `reduce`) and the
+number of tableau states. -/
+def coreN (keep : Bool) (ψ : Nnf) : Except String (GAut × Nat) :=
+  if noMarks ψ then do
+    let (sts, A0) ← explore (tableauSAut liveExec ψ (untilsOf ψ) (hasSereEv ψ)) stateLimit false
+    let A0 ← checkLive sts A0
+    return (← reduce keep (mergeParallel A0), sts.size)
+  else .error "internal error: marked formula"
+
+/-- The reduced tableau automaton of `ψ` (`keep` as in `reduce`). -/
+def core (keep : Bool) (ψ : Nnf) : Except String GAut := do
+  let (A, _) ← coreN keep ψ
+  return A
+
+/-- The automaton of `G F a`, from that of `F a`
+(`gf-guarantee`, `Impl/Split.lean`), when `ψ` has that form and the check
+succeeds. -/
+def gfCand (keep : Bool) (ψ : Nnf) : Except String (Option GAut) :=
+  match ψ with
+  | .R .ff b =>
+      match Split.nestF (Nnf.andLeaves b) with
+      | some f => do
+          let A ← core keep f
+          match Split.gfCheck A with
+          | some t => return some (← reduce keep (Split.gfAut A t))
+          | none => return none
+      | none => .ok none
+  | _ => .ok none
+
+/-- The automaton with fewer states, then fewer acceptance sets (the
+first on a tie). -/
+def fewerStates (A B : GAut) : GAut :=
+  if B.numStates < A.numStates || (B.numStates == A.numStates && B.numSets < A.numSets) then B
+  else A
+
+/-- The product of the automata that `tr` gives for the formulas of a list
+(`none` for the empty list).  With `susp` the formulas are suspendable. -/
+def prodList (keep : Bool) (tr : Nnf → Except String GAut) (susp : Bool) :
+    List Nnf → Except String (Option GAut)
+  | [] => .ok none
+  | f :: fs => do
+      let A ← tr f
+      match ← prodList keep tr susp fs with
+      | none => return some A
+      | some B => return some (← reduce keep (← Split.product susp A B stateLimit))
+
+/-- How deep formulas are split. -/
+def splitDepth : Nat := 2
+
+/-- The generalized Büchi automaton of `ψ`: split (`Split.plan`) into
+parts translated separately, and otherwise the tableau, or the `G F`
+construction when it is smaller (only with `gf`). -/
+def tgbaOf (o : Options) (gf : Bool) : Nat → Nnf → Except String GAut
+  | 0, ψ => core o.complete ψ
+  | n + 1, ψ =>
+    match Split.plan o.buchi ψ with
+    | some (ps, su) => do
+        let S ← prodList o.complete (tgbaOf o true n) true su
+        let P ← prodList o.complete (tgbaOf o true n) false ps
+        match S, P with
+        | some S, some P => reduce o.complete (← Split.product true P S stateLimit)
+        | some S, none => return S
+        | none, _ => core o.complete ψ
+    | none => do
+        let A ← core o.complete ψ
+        if gf then
+          match ← gfCand o.complete ψ with
+          | some B => return fewerStates A B
+          | none => return A
+        else return A
+
+/-- The stages after the generalized Büchi automaton. -/
+def finish (o : Options) (A1 : GAut) : Except String GAut := do
+  let A2 ← buchiStage o A1
+  let A2 ← reduceAgain o A1 A2
+  let A3 ← stateBasedStage o A2
+  let A3 ← sbReduceStage o A3
+  return completeStage o A3
+
+/-- The result of `finish` on the `G F` automaton, when it is smaller. -/
+def withGF (o : Options) (ψ : Nnf) (A : GAut) : Except String GAut := do
+  match ← gfCand o.complete ψ with
+  | some B => return fewerStates A (← finish o B)
+  | none => return A
+
+/-- The tableau automaton of `φ` (`pos`) or of its negation, with at most
+`limit` states, its number of states, and whether the formula is a
+syntactic obligation. -/
+def tableauAut (aps : List String) (φ : LTL) (pos : Bool) (limit : Nat) :
+    Except String (GAut × Nat × Bool) := do
+  let ψ := xpush (simplify (xpush (toNnf aps pos φ)))
+  let (sts, A0) ← explore (tableauSAut liveExec ψ (untilsOf ψ) (hasSereEv ψ)) limit false
+  let A0 ← checkLive sts A0
+  return (mergeParallel A0, sts.size, Wdba.isObligation ψ)
+
+/-- The generalized Büchi automaton of `ψ` (`tgbaOf`) and a size for the
+WDBA effort: the number of tableau states when `ψ` is not split, and
+otherwise the states of the automaton. -/
+def front (o : Options) (ψ : Nnf) : Except String (GAut × Nat) :=
+  match Split.plan o.buchi ψ with
+  | some _ => do
+      let A ← tgbaOf o false splitDepth ψ
+      return (A, A.numStates)
+  | none => coreN o.complete ψ
+
+/-- `A` has fewer states than `B`, or as many and fewer edges. -/
+def betterAut (A B : GAut) : Bool :=
+  A.numStates < B.numStates || (A.numStates == B.numStates && A.numEdges < B.numEdges)
+
+/-- The effort spent on WDBA minimization, for a formula whose tableau has
+`n` states and whose reduced automaton has `m`: the largest `m` for which
+it is tried, the most powerset states, units of label-splitting work for
+the powerset, and tableau states of the negation.  Syntactic obligations
+(`ob`) get more.  Unless the candidate has at most half the states of the
+result, the negation is only translated when `n ≤ 100`, with at most
+`n + 20` states. -/
+def wdbaEffort (ob : Bool) (n m : Nat) : Nat × Nat × Nat × Nat :=
+  if ob then (1000, 2048 + m, 100000000, 2 * n + 20) else (64, 2 * m + 2, 2000000, n + 20)
+
+/-- The minimal WDBA instead of `R` when it is smaller and validated: its
+language contains that of `A1` (the automaton of `φ`, whose tableau has
+`n` states, a syntactic obligation when `ob`) and is disjoint from that of
+the tableau automaton of `¬φ`.  It is not tried when `R` has one state or
+is deterministic (on the random corpora it was never smaller then). -/
+def wdbaStage (o : Options) (aps : List String) (φ : LTL) (A1 : GAut) (n : Nat) (ob : Bool)
+    (R : GAut) : GAut :=
+  let (ml, pl, sb, nl) := wdbaEffort ob n A1.numStates
+  match if R.numStates ≤ 1 || A1.numStates > ml || Wdba.isDet R then none
+    else Wdba.candidate A1 pl sb with
+  | none => R
+  | some M =>
+      let R2 := completeStage o M
+      -- a large gain, or a small formula: the negation is worth translating
+      let big := 2 * M.numStates ≤ R.numStates
+      if betterAut R2 R && (!o.stateBased || M.stateBased) && (big || n ≤ 100) &&
+          !Wdba.refuted A1 M && inclIn A1 M then
+        match tableauAut aps φ false (if big then nl else min nl (n + 20)) with
+        | .ok (An, _, _) => if disjoint M An then R2 else R
+        | .error _ => R
+      else R
+
+/-! ## Greedy merging checked against the negation (`Impl/Merge.lean`) -/
+
+/-- The largest automaton whose states are merged. -/
+def mergeMaxStates : Nat := 200
+
+/-- The most merges tried per automaton. -/
+def mergeCap : Nat := 1000
+
+/-- The search gives up after this many rejected merges in a row. -/
+def mergeFails : Nat := 100
+
+/-- The work the search may spend per automaton (`Merge.pairEdges`). -/
+def mergeWork : Nat := 500000
+
+/-- The largest tableau of the formula for which the negation is
+translated; it then may have `2n + 20` states. -/
+def mergeNegMax : Nat := 100
+
+/-- The tableau automaton of `¬φ`, with at most `2n + 20` states. -/
+def negAut (aps : List String) (φ : LTL) (n : Nat) : Except String GAut := do
+  let (An, _, _) ← tableauAut aps φ false (2 * n + 20)
+  return An
+
+/-- The quotient of `R` by the classes `σ` (members `mem`), completed when
+requested, instead of `R` when it is smaller (or as large with fewer edges)
+and its product with `An` is empty. -/
+def mergeWith (o : Options) (R An : GAut) (σ : Array Nat) (mem : Array (List Nat)) : GAut :=
+  if Merge.memOk R σ mem then
+    match Merge.quotient R σ mem with
+    | .ok Q =>
+        let Q2 := completeStage o Q
+        if betterAut Q2 R && disjoint Q An then Q2 else R
+    | .error _ => R
+  else R
+
+/-- Whether merging is tried on `R`: more than two states (three with
+state-based acceptance; merging never paid below that on the random
+corpora) and at most `mergeMaxStates`. -/
+def mergeOk (R : GAut) : Bool :=
+  decide (2 + (if R.stateBased then 1 else 0) < R.numStates) &&
+    decide (R.numStates ≤ mergeMaxStates)
+
+/-- Greedy merging of the states of `R`, checked against the automaton
+`An` of `¬φ`. -/
+def greedyWith (o : Options) (An R : GAut) : GAut :=
+  if mergeOk R then
+    let (σ, mem) := Merge.partition R An mergeCap mergeWork mergeFails
+    mergeWith o R An σ mem
+  else R
+
+/-- The automaton of `¬φ`, when `go` and the tableau of `φ` has `n ≤
+mergeNegMax` states. -/
+def negFor (aps : List String) (φ : LTL) (n : Nat) (go : Bool) : Option GAut :=
+  if go && decide (n ≤ mergeNegMax) then (negAut aps φ n).toOption else none
+
+/-- Greedy merging, when there is an automaton of the negation. -/
+def greedyOpt (o : Options) (An : Option GAut) (R : GAut) : GAut :=
+  match An with
+  | some An => greedyWith o An R
+  | none => R
+
+/-- The automaton for formula `φ` under options `o`.  With `-B` or `-S`
+the states of the generalized Büchi automaton are merged before the
+Büchi and state-based stages, and in every mode those of the result; both
+use one translation of the negation. -/
 def translate (o : Options) (φ : LTL) : Except String Aut := do
   let φ' := o.input φ
   let aps := collectAps [] φ'
-  let ψ := toNnf aps true φ'
-  let (sts, A0) ← explore (tableauSAut liveExec ψ (untilsOf ψ) (hasSereEv ψ)) stateLimit false
-  let A0 ← checkLive sts A0
-  let A2 ← buchiStage o (mergeParallel A0)
-  let A3 ← stateBasedStage o A2
-  return toAut aps (completeStage o A3)
+  let ψ := xpush (simplify (xpush (toNnf aps true φ')))
+  let (A1, n) ← front o ψ
+  let pre := (o.buchi || o.stateBased) && mergeOk A1
+  let An0 := negFor aps φ' n pre
+  let R ← finish o (greedyOpt {} An0 A1)
+  let R ← withGF o ψ R
+  let R := wdbaStage o aps φ' A1 n (Wdba.isObligation ψ) R
+  -- the negation is translated at most once
+  let An1 := if mergeOk R && !pre then negFor aps φ' n true else An0
+  return toAut aps (greedyOpt o An1 R)
 
 end Ltl2tgba

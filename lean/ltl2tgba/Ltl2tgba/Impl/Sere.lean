@@ -4,7 +4,14 @@ Module: Implementation — SEREs and their derivatives
 SEREs over numbered propositions, with `Bdd` letters, and Antimirov-style
 partial derivatives: `pd r` lists pairs `(b, r')` such that a non-empty
 segment matches `r` exactly when its first letter satisfies some `b` and
-the rest matches the corresponding `r'` (`Proof/Sere.lean`).  The tableau
+the rest matches the corresponding `r'` (`Proof/Sere.lean`).
+
+For `r[:+]` the derivatives are those of `r` (this copy is the last one)
+and, for each, the residual fused with `r[:+]` (more copies follow).  No
+fixpoint is needed although `r` may match a single letter: such a copy
+ends on the letter it starts on, so the next copy starts on the same
+letter and the copy can be dropped from the match.  The residual `eps`
+is not fused, since `eps : s` matches nothing.  The tableau
 uses derivatives to unroll `{r}<>-> f`, `{r}[]-> f` and the closures one
 letter at a time.
 
@@ -28,12 +35,18 @@ inductive NSere where
   | fusion (r s : NSere)
   | star (r : NSere) (lo : Nat) (hi : Option Nat)
   | fm (r : NSere)
+  | fplus (r : NSere)
   deriving Repr, Inhabited, DecidableEq, Hashable
 
 /-- `n` consecutive segments, each satisfying `P`, from `i` to `j`. -/
 def NIter (P : Nat → Nat → Prop) : Nat → Nat → Nat → Prop
   | 0, i, j => i = j
   | n + 1, i, j => ∃ k, i ≤ k ∧ k ≤ j ∧ P i k ∧ NIter P n k j
+
+/-- `n` segments satisfying `P` fused, then one letter, from `i` to `j`. -/
+def NFIter (P : Nat → Nat → Prop) : Nat → Nat → Nat → Prop
+  | 0, i, j => j = i + 1
+  | n + 1, i, j => ∃ k, i ≤ k ∧ k < j ∧ P i (k + 1) ∧ NFIter P n k j
 
 /-- `n` is within the bounds `lo` and `hi` of a repetition. -/
 def NInRange (lo : Nat) (hi : Option Nat) (n : Nat) : Prop :=
@@ -52,6 +65,7 @@ def NSSat (w : Nat → Nat → Bool) : Nat → Nat → NSere → Prop
   | i, j, .fusion r s => ∃ k, i ≤ k ∧ k < j ∧ NSSat w i (k + 1) r ∧ NSSat w k j s
   | i, j, .star r lo hi => ∃ n, NInRange lo hi n ∧ NIter (fun a b => NSSat w a b r) n i j
   | i, j, .fm r => NSSat w i j r ∧ ∀ k, i ≤ k → k < j → ¬ NSSat w i k r
+  | i, j, .fplus r => ∃ n, NFIter (fun a b => NSSat w a b r) (n + 1) i j
 
 namespace NSere
 
@@ -66,6 +80,7 @@ def nullable : NSere → Bool
   | .fusion _ _ => false
   | .star r lo hi => hi.all (lo ≤ ·) && (lo == 0 || r.nullable)
   | .fm r => r.nullable
+  | .fplus _ => false
 
 /-- Concatenation, simplifying an empty left side. -/
 def mkConcat (r s : NSere) : NSere :=
@@ -119,6 +134,9 @@ def pd : NSere → List (Bdd × NSere)
       if r.nullable then []
       else (partitions r.pd).filterMap fun (l, S) =>
         if S = [] then none else some (l, .fm (orList (dedup S)))
+  | .fplus r =>
+      r.pd.flatMap fun x =>
+        if x.2 = .eps then [x] else [x, (x.1, .fusion x.2 (.fplus r))]
 
 /-- A cube (list of literals) is consistent. -/
 def consistent (c : List (Nat × Bool)) : Bool :=

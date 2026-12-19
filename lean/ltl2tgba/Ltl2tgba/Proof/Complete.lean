@@ -5,6 +5,8 @@ Module: Proofs — state-based acceptance and completion
   state keeps the language (acceptance is shifted by one position);
 * `complete_spec`: the completed automaton is complete and has the same
   language: an accepting run never enters the sink, which has no marks.
+  When the start state has no edge, both languages are empty
+  (`rejecting_spec`).
 -/
 
 import Ltl2tgba.Proof.Degen
@@ -345,6 +347,54 @@ theorem bump_spec (A : GAut) (hwf : A.WF) :
   · rename_i h0
     exact ⟨fun _ => Iff.rfl, hwf, by omega, rfl, fun _ => rfl⟩
 
+/-- An automaton whose start state has no edge has no run. -/
+theorem not_accepts_of_out_start (A : GAut) (h : A.out A.start = []) (w : IWord) :
+    ¬ A.Accepts w := by
+  rintro ⟨q, e, ⟨hq0, hrun⟩, _⟩
+  have := (hrun 0).1
+  rw [hq0, h] at this
+  exact List.not_mem_nil this
+
+theorem rejecting_spec (A : GAut) (h : A.out A.start = []) :
+    (∀ w, (rejecting A).Accepts w ↔ A.Accepts w) ∧ (rejecting A).WF ∧
+      (rejecting A).Complete ∧ (rejecting A).stateBased = A.stateBased ∧
+      (A.numSets ≠ 0 → (rejecting A).numSets = A.numSets) := by
+  have hout : ∀ q, (rejecting A).out q = if q = 0 then [⟨0, .tt, []⟩] else [] := by
+    intro q
+    cases q with
+    | zero => rfl
+    | succ q => simp [rejecting, GAut.out, Array.getD_eq_getD_getElem?]
+  have hmk : ∀ q, (rejecting A).marksOf q = [] := by
+    intro q
+    cases q with
+    | zero => rfl
+    | succ q => simp [rejecting, GAut.marksOf, Array.getD_eq_getD_getElem?]
+  refine ⟨fun w => ⟨?_, fun hA => absurd hA (not_accepts_of_out_start A h w)⟩,
+    ⟨by simp [rejecting, GAut.numStates], by simp [rejecting, GAut.numStates],
+      fun q e he => ?_, fun q m hm => by rw [hmk] at hm; exact absurd hm List.not_mem_nil,
+      fun _ q => hmk q⟩, fun q hq v => ?_, rfl, fun h0 => by simp [rejecting, h0]⟩
+  · rintro ⟨q, e, ⟨_, hrun⟩, hacc⟩
+    have hpos : 0 < (rejecting A).numSets := by
+      simp only [rejecting]; split <;> omega
+    obtain ⟨m, _, hm⟩ := hacc 0 hpos 0
+    have he := (hrun m).1
+    rw [hout] at he
+    split at he
+    · simp only [List.mem_singleton] at he
+      rw [he, hmk] at hm
+      simp at hm
+    · exact absurd he List.not_mem_nil
+  · rw [hout] at he
+    split at he
+    · simp only [List.mem_singleton] at he
+      subst he
+      exact ⟨by simp [rejecting, GAut.numStates], fun m hm => absurd hm List.not_mem_nil,
+        fun _ => rfl⟩
+    · exact absurd he List.not_mem_nil
+  · have hq0 : q = 0 := by simp [rejecting, GAut.numStates] at hq; omega
+    subst hq0
+    exact ⟨⟨0, .tt, []⟩, by rw [hout]; simp, rfl⟩
+
 theorem complete_spec (A : GAut) (hwf : A.WF) :
     (∀ w, (complete A).Accepts w ↔ A.Accepts w) ∧ (complete A).WF ∧ (complete A).Complete ∧
       (complete A).stateBased = A.stateBased ∧
@@ -359,8 +409,11 @@ theorem complete_spec (A : GAut) (hwf : A.WF) :
       simp [GAut.out, Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hq]
     rw [hout]
     exact enabled_of_missing_ff v _ this
-  · obtain ⟨b1, b2, b3, b4, b5⟩ := bump_spec A hwf
-    obtain ⟨s1, s2, s3⟩ := addSink_spec (bump A) b2 b3
-    exact ⟨fun w => (s1 w).trans (b1 w), s2, s3, b4, b5⟩
+  · split
+    · rename_i h0
+      exact rejecting_spec A h0
+    · obtain ⟨b1, b2, b3, b4, b5⟩ := bump_spec A hwf
+      obtain ⟨s1, s2, s3⟩ := addSink_spec (bump A) b2 b3
+      exact ⟨fun w => (s1 w).trans (b1 w), s2, s3, b4, b5⟩
 
 end Ltl2tgba

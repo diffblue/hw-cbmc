@@ -46,7 +46,8 @@ The trusted part, which the theorem does not cover:
    against Spot (`tools/parsefuzz.py`, `tools/crosscheck.sh`), not proved.
    In particular, the claim that the parser reads a string as Spot does is
    a tested claim; this includes the expansion of SERE sugar (`[+]`,
-   `[->]`, `[=]`, `##`, bounded `[:*]`, `{r}!`, `[]=>`, `<>=>`).
+   `[->]`, `[=]`, `##`, `[:*]`, `[:*i..j]`, `[:*i..]`, `{r}!`, `[]=>`,
+   `<>=>`).
 3. **Termination.** Every construction gives up after `stateLimit` states,
    and the search that decides whether a SERE can still be completed gives
    up after a fixed number of derivatives, with an error; the theorem says
@@ -68,27 +69,162 @@ The trusted part, which the theorem does not cover:
 
 Every other option of Spot's `ltl2tgba` is recognised and rejected with
 `option '…' is not supported by this implementation` and exit status 2.
-Quantifiers (`∃`, `∀`) and Spot's unbounded fusion-star (`[:*]`, `[:+]`,
-`[:*i..]`, a Spot extension that PSL does not have) are rejected with an
-`unsupported:` error.  Like Spot, long options may be abbreviated to a
+Quantifiers (`∃`, `∀`) are rejected with an `unsupported:` error.  The
+rest of Spot's LTL and PSL syntax is supported, including Spot's
+fusion-star extension (`r[:*]`, `r[:+]`, `r[:*i..j]`, `r[:*i..]`), whose
+unbounded form `r[:+]` is a SERE operator of its own (`Spec/Sere.lean`).  Like Spot, long options may be abbreviated to a
 unique prefix.
 
-The automata are correct but usually larger than Spot's: there is no
-formula simplifier, no simulation-based reduction and no WDBA
-minimisation.  The automaton's `name:` line prints the formula as parsed,
-without Spot's normalisation.
+The automata are correct and about as small as Spot's on average.
+On 1000 random LTL formulas the geometric mean of the state counts is
+1.00 times Spot's for TGBA and for `-B -C`, and ours is no larger than
+Spot's on 983 and 986 of them. On 932 random PSL formulas the ratios are
+also 1.00 (no larger on 922 and 923). On Spot's benchmark families
+(`genltl`, every family at parameters 1 to 8, 624 formulas) they are 1.01
+and 1.00; 6 and 8 formulas that Spot translates time out after 30 s, and
+28 and 34 that we translate time out for Spot (`doc/optimisation.md`,
+"Combined result (round 2)"). The formula rewriting is limited to the
+rules listed below. The automaton's `name:` line prints the formula
+as parsed, without Spot's normalisation.
 
 ## Translation
 
-Formula → negation normal form (`Impl/Nnf.lean`) → tableau
+Formula → negation normal form (`Impl/Nnf.lean`) → `X` moved outwards
+(`Impl/XPush.lean`: `X a U X b = X (a U b)` and the like for `&`, `|`,
+`R`, `F`, `G`, and `X q = q`, `a U e = e`, `a R u = u`, `q U X f = X (q U f)`
+for eventual `e`, universal `u` and suspendable `q`, plus `F (a U b) = F b`,
+`G (a R b) = G b`, `e M b = e & b`, `u W b = u | b`) → simplification
+(`Impl/Simplify.lean`: the grouping, `F`/`G` and syntactic-implication
+rules of Spot's simplifier, e.g. `F a | F b = F (a | b)`,
+`G a & G b = G (a & b)`, `G F (a | X b) = G F (a | b)`, `a U b = b` when
+`a ⇒ b`, and dropping a conjunct implied by another; `impl` decides the
+implications syntactically with a call budget) → `X` moved outwards
+again → split of a conjunction with suspendable `G` conjuncts into
+obligations, the rest and the suspendable conjuncts, each translated by
+the rest of this list and multiplied (`Impl/Split.lean`, Spot's
+`ltl-split`; the automaton of a suspendable conjunct runs only inside the
+accepting components of the other one, restarting on each entry, as in
+Spot's `product_susp`; the components are checked) → tableau
 (`Impl/Tableau.lean`, Couvreur's construction with one acceptance set per
 until; a state is a set of obligations; SEREs are unrolled with partial
-derivatives, `Impl/Sere.lean`, and `{r}<>-> f` and `!{r}` use a
-breakpoint construction with one more acceptance set) → breadth-first exploration
-(`Impl/Explore.lean`) → merging of parallel edges → optional
-degeneralization to one set, state-based acceptance, completion
-(`Impl/Post.lean`) → HOA labels (`Impl/Bdd.lean` labels printed as
-disjunctions of cubes).
+derivatives, `Impl/Sere.lean` (for `r[:+]`, the derivatives of `r`, each
+also fused with `r[:+]`); `{r}<>-> f` and `{r}` continue with one
+choice per derivative label, whose residuals are joined by `|`; and
+`{r}<>-> f` and `!{r}` use a
+breakpoint construction with one more acceptance set; the successors of a
+state are computed by `Impl/Succs.lean` without multiplying out the choice
+lists, by subsumption of choices that need more obligations and by
+dropping choices that contradict the obligations already multiplied; when
+a label grows beyond 200 tree nodes the state is recomputed with
+hash-consed labels, `Impl/Arena.lean` and `Impl/SuccsFast.lean`, proved
+to give the same successors) →
+breadth-first exploration
+(`Impl/Explore.lean`), and for `G F a` (also `G (F a & F b)`) also the
+automaton of `F a` with the edges into its accepting sink sent back to
+the start, kept when it is smaller and every accepting run is checked to
+reach the sink (`Impl/Split.lean`, Spot's `gf-guarantee`) → merging of
+parallel edges → reductions → optional
+degeneralization to one set (`Impl/Post.lean`; the levels wait for the
+sets in the order `0, …, k-1` or its reversal, whichever gives fewer
+states) → reductions again (unless
+degeneralization left the automaton unchanged) →
+optional state-based acceptance (`Impl/Post.lean`) → reductions again
+(only validated merging above 100 states) → optional completion
+(`Impl/Post.lean`; an automaton whose start state has no edge becomes one
+rejecting state) → validated WDBA minimisation (`Impl/Wdba.lean`, below)
+→ greedy state merging checked against the negation (`Impl/Merge.lean`,
+below; with `-B` or `-S` also before degeneralization) → HOA labels
+(`Impl/Bdd.lean` labels printed as disjunctions of cubes).
+
+The reductions are, in order: removal of states that no accepting run
+visits (`Impl/Prune.lean`), merging of bisimilar states
+(`Impl/Bisim.lean`), merging of states that simulate each other (direct simulation,
+`Impl/Sim.lean`, up to 400 states, or 1024 with at most eight edges per
+state),
+and acceptance cleanup by strongly connected component
+(`Impl/Acc.lean`), followed by bisimulation merging again, then pruning
+of edges dominated by an edge with at least the same marks into a state
+that simulates its destination (`Impl/SimPrune.lean`, same limits),
+followed by removal of useless states and simulation merging, and
+finally merging of states by delayed simulation and, where a certificate
+confirms it, by fair simulation (`Impl/ValRed.lean`, up to 150 states;
+after state-based acceptance too; only when some pair of distinct states
+simulates each other with all marks removed), followed by up to eight
+rounds of iterated simulation (`Impl/RevPrune.lean`), each of which merges
+states that reverse-simulate each other (`Impl/RevSim.lean`) and then
+states that simulate each other, prunes edges dominated by an edge into
+the same state from a state that reverse-simulates the source, merges a
+state on no cycle into a state on a cycle when the paths into both read
+the same words whatever their marks (`Impl/RevWeak.lean`), and, when any
+of this changed the automaton, merges and prunes by direct simulation
+again (the reverse passes up to 400 states, up to 1024 states when an
+estimate of the work is small, and up to 4096 states with at most two
+edges per state; after state-based acceptance, merging by reverse
+simulation alternates with direct simulation as before).  Each one
+computes its partition,
+relation or component structure without proof and then runs a checker; if
+the check fails the reduction returns its input, so the proofs depend only
+on the checked properties.  `Impl/ValRed.lean` is checked by translation
+validation: it computes simulation certificates between its input and its
+output, and `checkEquiv` (`Impl/Cert.lean`, proved in `Proof/Cert.lean`)
+must accept them.  `Impl/RevSim.lean` is checked the same way, by
+reverse-simulation certificates in both directions that `checkBwd` must
+accept (`checkBwd_sound` in `Proof/RevSim.lean`, which uses König's lemma
+for the tree of dominating finite paths; `checkBwdF` checks the same
+conditions by array access), and so is the reverse pruning of
+`Impl/RevPrune.lean`.  `Impl/RevWeak.lean` needs a weaker certificate in
+one direction: `checkBwdW` (`checkBwdW_sound` in `Proof/RevWeak.lean`)
+also lists, for each state, states reached by paths that read the same
+letters whatever their marks, and ranks that no edge increases; marks may
+be ignored only on edges that decrease the rank, which an accepting run
+takes finitely often.
+
+Last, unless the result is deterministic, the minimal weak deterministic
+Büchi automaton (WDBA) of the generalized Büchi automaton (the reduced
+tableau automaton, or the product of the parts of a split formula) is
+computed without proof (`Impl/Wdba.lean`: powerset, accepting components
+from a product with the automaton, Löding's levels, DFA minimisation).
+Completed when `-C` asks for it, it replaces the result when it has
+fewer states, or as many and fewer edges, and passes two checks: the
+product of the automaton with the complement of the completed candidate
+is empty, and so is the product of the candidate with the tableau
+automaton of the negated formula.  The complement of a complete
+automaton with one acceptance set is the same automaton with its marks
+flipped (`flipAcc_accepts` in `Proof/Wdba.lean`; this needs neither
+determinism nor weakness), and the emptiness of a product of two
+generalized Büchi automata is checked from a certificate of component
+numbers and missing acceptance sets (`Impl/Empty.lean`, `isEmpty_sound`
+in `Proof/Empty.lean`).  The candidate is only correct for obligation
+properties; for other formulas the checks fail and the result is kept.
+The effort is bounded (`wdbaEffort` in `Impl/Pipeline.lean`): sizes of the
+automaton, the powerset and the negation's tableau, and the work of the
+powerset's label splitting.
+
+Then pairs of states are merged greedily, most similar first (shared
+destinations, letters and marks): the merged state has the edges and
+marks of both, and edges into either go to it.  Such a quotient accepts
+every word the automaton accepts (`quotSAut_accepts` in
+`Proof/Merge.lean`, for any partition), so it is equivalent when its
+product with the tableau automaton of the negated formula is empty.  The
+search is unverified (Couvreur's on-the-fly emptiness check, which stops
+at the first accepting cycle); the quotient of the final partition
+replaces the automaton only when the certified `Empty.isEmpty` shows that
+product empty (`mergeWith_spec` in `Proof/Pipeline.lean`).  A rejected
+merge stays rejected after later merges (a coarser quotient accepts more
+words), so one pass over the pairs suffices.  The effort is bounded
+(`Impl/Pipeline.lean`): automata of 3 to 200 states (4 with state-based
+acceptance), at most 1000 attempts and 500,000 units of work per
+automaton, at most 100 rejected merges in a row, and the negation is only translated when the formula's tableau
+has at most 100 states, with at most `2n + 20` states.  With `-B` or `-S`
+the generalized Büchi automaton is merged before degeneralization and the
+final automaton again, with one translation of the negation.
+
+`doc/proof-patterns.md` explains how these reductions were found, by
+proving our automata equivalent to Spot's smaller ones in Lean and
+classifying the proofs. `doc/optimisation.md` records the current
+measurement-led optimisation plan and discarded candidates.
+`doc/next-optimisations.md` compares the remaining implementation options
+and their proof boundaries.
 
 ## Layout
 
@@ -101,14 +237,34 @@ disjunctions of cubes).
 | `Front/` | scanner, parser, printers, command line (trusted, tested) |
 | `Main.lean` | the executable |
 | `tools/` | differential testing against Spot |
+| `tools/cert/` | certificates and per-formula Lean equivalence proofs against Spot's automata (`doc/proof-patterns.md`) |
+| `doc/` | notes |
 
 ## Testing against Spot
 
-Spot's tools are needed; build them from the release tarball (see the
-plan in the PR description).  Then:
+Spot's command-line tools are needed (`ltl2tgba`, `ltlcross`, `randltl`,
+`ltlfilt`, `autfilt`, `genltl`).  Build them from the release tarball:
+
+```bash
+curl -O https://www.lre.epita.fr/dload/spot/spot-2.16.3.tar.gz
+tar xzf spot-2.16.3.tar.gz && cd spot-2.16.3
+./configure --disable-python --prefix="$PWD/../spot-install" && make -j8 && make install
+export SPOT_BIN="$PWD/../spot-install/bin" LD_LIBRARY_PATH="$PWD/../spot-install/lib"
+```
+
+The scripts find Spot through `SPOT_BIN`.  Then:
 
 ```bash
 tools/crosscheck.sh OUT SHARDS PER_SHARD SEED "OPTIONS"   # ltlcross on randltl formulas
 tools/parsefuzz.py -n 5000 --out OUT                      # parser against ltlfilt
 tools/equiv.sh [OPTIONS --] FORMULA...                    # one formula at a time
+tools/sizecmp.py FILE --opts "-B -C" --csv OUT.csv        # sizes and times against Spot
+tools/spot-suite.sh SPOT_BUILD_DIR OUT                    # Spot's own test scripts
 ```
+
+Extra arguments to `crosscheck.sh` replace `randltl`'s default options,
+so for PSL pass the propositions too: `... "" a b c d --psl --tree-size=5..25`.
+
+`tools/cert/` generates Lean proofs that our automaton and Spot's are
+equivalent, for formulas where they differ in size; see the end of
+`doc/proof-patterns.md`.

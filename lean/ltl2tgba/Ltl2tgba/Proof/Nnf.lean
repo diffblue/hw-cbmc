@@ -210,7 +210,7 @@ def Sere.Occurs (p : String) : Sere → Prop
   | .bool b => BoolF.Occurs p b
   | .or r s | .andLM r s | .andNLM r s | .concat r s | .fusion r s =>
       Sere.Occurs p r ∨ Sere.Occurs p s
-  | .star r _ _ | .firstMatch r => Sere.Occurs p r
+  | .star r _ _ | .firstMatch r | .fplus r => Sere.Occurs p r
 
 /-- The propositions occurring in a formula. -/
 def LTL.Occurs (p : String) : LTL → Prop
@@ -260,7 +260,7 @@ theorem collectApsS_mono (acc : List String) (r : Sere) (p : String) (h : p ∈ 
   | bool b => exact collectApsB_mono acc b p h
   | or r s ihr ihs | andLM r s ihr ihs | andNLM r s ihr ihs | concat r s ihr ihs
   | fusion r s ihr ihs => exact ihs _ (ihr acc h)
-  | star r _ _ ih | firstMatch r ih => exact ih acc h
+  | star r _ _ ih | firstMatch r ih | fplus r ih => exact ih acc h
 
 theorem collectApsS_complete (acc : List String) (r : Sere) (p : String)
     (h : Sere.Occurs p r) : p ∈ collectApsS acc r := by
@@ -271,7 +271,7 @@ theorem collectApsS_complete (acc : List String) (r : Sere) (p : String)
       rcases h with h | h
       · exact collectApsS_mono _ s p (ihr acc h)
       · exact ihs _ h
-  | star r _ _ ih | firstMatch r ih => exact ih acc h
+  | star r _ _ ih | firstMatch r ih | fplus r ih => exact ih acc h
 
 theorem collectAps_mono (acc : List String) (φ : LTL) (p : String) (h : p ∈ acc) :
     p ∈ collectAps acc φ := by
@@ -346,6 +346,12 @@ theorem iter_congr {P : Nat → Nat → Prop} {Q : Nat → Nat → Prop}
   | n + 1, i, j => by
       simp only [NIter, Iter, h, iter_congr h n]
 
+theorem fiter_congr {P : Nat → Nat → Prop} {Q : Nat → Nat → Prop}
+    (h : ∀ a b, P a b ↔ Q a b) : ∀ n i j, NFIter P n i j ↔ FIter Q n i j
+  | 0, i, j => Iff.rfl
+  | n + 1, i, j => by
+      simp only [NFIter, FIter, h, fiter_congr h n]
+
 /-- A SERE over numbered propositions means the source SERE over the word
 that reads proposition `s` as number `indexOf aps s`. -/
 theorem toNSere_iff (aps : List String) (w : IWord) :
@@ -370,6 +376,9 @@ theorem toNSere_iff (aps : List String) (w : IWord) :
         exact ⟨n, hn, (iter_congr (fun a b => toNSere_iff aps w r a b) n i j).mpr h⟩
   | .firstMatch r, i, j => by
       simp only [toNSere, NSSat, SSat, toNSere_iff aps w r]
+  | .fplus r, i, j => by
+      simp only [toNSere, NSSat, SSat,
+        fiter_congr (fun a b => toNSere_iff aps w r a b)]
 
 theorem BoolF.eval_congr (v v' : Valuation) :
     ∀ b : BoolF, (∀ s, BoolF.Occurs s b → v' s = v s) → b.eval v' = b.eval v
@@ -393,6 +402,20 @@ theorem Iter_congr {P Q : Nat → Nat → Prop} (lo hi : Nat)
       · rintro ⟨k, h1, h2, hp, hr⟩
         exact ⟨k, h1, h2, (h i k hi' h1 (by omega)).mpr hp,
           (Iter_congr lo hi h n k j (by omega) hj).mpr hr⟩
+
+theorem FIter_congr {P Q : Nat → Nat → Prop} (lo hi : Nat)
+    (h : ∀ a b, lo ≤ a → a < b → b ≤ hi → (P a b ↔ Q a b)) :
+    ∀ n i j, lo ≤ i → j ≤ hi → (FIter P n i j ↔ FIter Q n i j)
+  | 0, i, j, _, _ => Iff.rfl
+  | n + 1, i, j, hi', hj => by
+      simp only [FIter]
+      constructor
+      · rintro ⟨k, h1, h2, hp, hr⟩
+        exact ⟨k, h1, h2, (h i (k + 1) hi' (by omega) (by omega)).mp hp,
+          (FIter_congr lo hi h n k j (by omega) hj).mp hr⟩
+      · rintro ⟨k, h1, h2, hp, hr⟩
+        exact ⟨k, h1, h2, (h i (k + 1) hi' (by omega) (by omega)).mpr hp,
+          (FIter_congr lo hi h n k j (by omega) hj).mpr hr⟩
 
 /-- A SERE match depends only on the propositions of the SERE at the
 positions of the segment. -/
@@ -470,6 +493,14 @@ theorem SSat_congr (w w' : Word) :
       · rintro ⟨a, b⟩
         refine ⟨(SSat_congr w w' r i j h).mpr a, fun k hk1 hk2 hk => b k hk1 hk2 ?_⟩
         exact (SSat_congr w w' r i k (fun m s hm1 hm2 hs => h m s hm1 (by omega) hs)).mp hk
+  | .fplus r, i, j, h => by
+      simp only [SSat]
+      have hc := FIter_congr (P := fun a b => SSat w' a b r) (Q := fun a b => SSat w a b r) i j
+        (fun a b ha hab hb => SSat_congr w w' r a b (fun m s hm1 hm2 hs =>
+          h m s (by omega) (by omega) hs))
+      constructor
+      · rintro ⟨n, hh⟩; exact ⟨n, (hc _ i j (Nat.le_refl _) (Nat.le_refl _)).mp hh⟩
+      · rintro ⟨n, hh⟩; exact ⟨n, (hc _ i j (Nat.le_refl _) (Nat.le_refl _)).mpr hh⟩
 
 /-- Over the index word of a proposition list containing the SERE's
 propositions, the numbered SERE means the source SERE. -/

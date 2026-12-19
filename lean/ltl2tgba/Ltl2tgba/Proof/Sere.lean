@@ -4,7 +4,9 @@ Module: Proofs — SEREs
 * `NSSat.transport`: a match depends only on the letters of its segment,
   and can be moved to any position;
 * `nullable_iff`: `nullable` decides matching the empty word;
-* `pd_complete`, `pd_sound`: partial derivatives are correct;
+* `pd_complete`, `pd_sound`: partial derivatives are correct; for
+  `r[:+]`, completeness uses `NFIter_first`, which drops the copies of `r`
+  that match only the first letter, so no fixpoint is needed;
 * `satB_iff`: `satB` decides satisfiability of a label;
 * `isLive_some`: an answer of `isLive` is correct.
 -/
@@ -20,6 +22,10 @@ theorem NIter.le {P : Nat → Nat → Prop} : ∀ n i j, NIter P n i j → i ≤
   | 0, i, j, h => by simp only [NIter] at h; omega
   | n + 1, i, j, ⟨k, h1, h2, _, _⟩ => by omega
 
+theorem NFIter.lt {P : Nat → Nat → Prop} : ∀ n i j, NFIter P n i j → i < j
+  | 0, i, j, h => by simp only [NFIter] at h; omega
+  | n + 1, i, j, ⟨k, h1, h2, _, _⟩ => by omega
+
 theorem NSSat.le (w : Nat → Nat → Bool) : ∀ r i j, NSSat w i j r → i ≤ j
   | .atom _, i, j, h => by simp only [NSSat] at h; omega
   | .eps, i, j, h => by simp only [NSSat] at h; omega
@@ -30,6 +36,7 @@ theorem NSSat.le (w : Nat → Nat → Bool) : ∀ r i j, NSSat w i j r → i ≤
   | .fusion _ _, i, j, ⟨_, h1, h2, _⟩ => by omega
   | .star _ _ _, i, j, ⟨n, _, h⟩ => NIter.le n i j h
   | .fm r, i, j, h => NSSat.le w r i j h.1
+  | .fplus _, i, j, ⟨n, h⟩ => Nat.le_of_lt (NFIter.lt _ i j h)
 
 /-- Moving and copying the letters of a segment keeps its matches. -/
 theorem NSSat.transport : ∀ (r : NSere) (w w' : Nat → Nat → Bool) (i j i' : Nat),
@@ -96,6 +103,26 @@ theorem NSSat.transport : ∀ (r : NSere) (w w' : Nat → Nat → Bool) (i j i' 
       refine ⟨NSSat.transport r w w' i j i' hw h1, fun k hk1 hk2 hk => ?_⟩
       have := NSSat.transport r w' w i' k i (fun m hm => (hw m (by omega)).symm) hk
       exact h2 (i + (k - i')) (by omega) (by omega) this
+  | .fplus r, w, w', i, j, i', hw, ⟨n, h⟩ => by
+      refine ⟨n, ?_⟩
+      have key : ∀ n i i', (∀ m, m < j - i → w' (i' + m) = w (i + m)) →
+          NFIter (fun a b => NSSat w a b r) n i j →
+          NFIter (fun a b => NSSat w' a b r) n i' (i' + (j - i)) := by
+        intro n
+        induction n with
+        | zero => intro i i' _ h; simp only [NFIter] at h ⊢; omega
+        | succ n ih =>
+            intro i i' hw ⟨k, hk1, hk2, h1, h2⟩
+            refine ⟨i' + (k - i), by omega, by omega, ?_, ?_⟩
+            · have := NSSat.transport r w w' i (k + 1) i' (fun m hm => hw m (by omega)) h1
+              rwa [show i' + (k + 1 - i) = i' + (k - i) + 1 by omega] at this
+            · have := ih k (i' + (k - i)) (fun m hm => by
+                have := hw (k - i + m) (by omega)
+                rw [show i' + (k - i) + m = i' + (k - i + m) by omega,
+                    show k + m = i + (k - i + m) by omega]
+                exact this) h2
+              rwa [show i' + (k - i) + (j - k) = i' + (j - i) by omega] at this
+      exact key (n + 1) i i' hw h
 
 /-- A match depends only on the letters of its segment. -/
 theorem NSSat.congr (r : NSere) (w w' : Nat → Nat → Bool) (i j : Nat)
@@ -163,6 +190,9 @@ theorem nullable_iff (w : Nat → Nat → Bool) (i : Nat) :
       constructor
       · intro h; exact ⟨h, fun k h1 h2 => absurd h2 (by omega)⟩
       · exact fun h => h.1
+  | .fplus _ => by
+      simp only [NSere.nullable, Bool.false_eq_true, false_iff, NSSat]
+      rintro ⟨n, h⟩; have := NFIter.lt _ i i h; omega
 
 /-! ## Simplifications and unions -/
 
@@ -300,6 +330,37 @@ theorem NIter_pad {P : Nat → Nat → Prop} (i : Nat) (hp : P i i) :
       rw [show n + (e + 1) = (n + e) + 1 by omega]
       exact ⟨i, Nat.le_refl _, NIter.le _ _ _ this, hp, this⟩
 
+/-- In a fused iteration, copies matching only the first letter can be
+dropped: either some copy that starts there is longer, or the whole
+segment is that one letter. -/
+theorem NFIter_first {P : Nat → Nat → Prop} :
+    ∀ n i j, NFIter P (n + 1) i j →
+      (∃ k n', i < k ∧ k < j ∧ P i (k + 1) ∧ NFIter P n' k j) ∨ (j = i + 1 ∧ P i (i + 1))
+  | 0, i, j, ⟨k, h1, h2, hp, hr⟩ => by
+      by_cases hk : i < k
+      · exact Or.inl ⟨k, 0, hk, h2, hp, hr⟩
+      · have : k = i := by omega
+        subst this
+        simp only [NFIter] at hr
+        exact Or.inr ⟨hr, hp⟩
+  | n + 1, i, j, ⟨k, h1, h2, hp, hr⟩ => by
+      by_cases hk : i < k
+      · exact Or.inl ⟨k, n + 1, hk, h2, hp, hr⟩
+      · have : k = i := by omega
+        subst this
+        exact NFIter_first n k j hr
+
+theorem mem_pd_fplus {r : NSere} {x : Bdd × NSere} (hx : x ∈ r.pd) : x ∈ (NSere.fplus r).pd := by
+  simp only [NSere.pd]
+  refine List.mem_flatMap.mpr ⟨x, hx, ?_⟩
+  split <;> simp
+
+theorem mem_pd_fplus_fusion {r : NSere} {x : Bdd × NSere} (hx : x ∈ r.pd) (he : x.2 ≠ .eps) :
+    (x.1, .fusion x.2 (.fplus r)) ∈ (NSere.fplus r).pd := by
+  simp only [NSere.pd]
+  refine List.mem_flatMap.mpr ⟨x, hx, ?_⟩
+  simp [he]
+
 mutual
 
 /-- Every non-empty match continues with some derivative. -/
@@ -418,6 +479,24 @@ theorem pd_complete (w : Nat → Nat → Bool) :
         obtain ⟨z, hz, rfl⟩ := List.mem_map.mp ((mem_dedup _ _).mp hy)
         obtain ⟨hz1, hz2⟩ := List.mem_filter.mp hz
         exact h2 k (by omega) hk2 (pd_sound w r z i k hz1 hz2 hyk)
+  | .fplus r, i, j, ⟨n, h⟩, hij => by
+      rcases NFIter_first n i j h with ⟨k, n', hk, hkj, hp, hr⟩ | ⟨hj, hp⟩
+      · obtain ⟨x, hx, a1, a2⟩ := pd_complete w r i (k + 1) hp (by omega)
+        cases n' with
+        | zero =>
+            simp only [NFIter] at hr
+            subst hr
+            exact ⟨x, mem_pd_fplus hx, a1, a2⟩
+        | succ m =>
+            have he : x.2 ≠ .eps := by
+              intro he
+              rw [he] at a2
+              simp only [NSSat] at a2
+              omega
+            exact ⟨_, mem_pd_fplus_fusion hx he, a1, ⟨k, by omega, hkj, a2, m, hr⟩⟩
+      · subst hj
+        obtain ⟨x, hx, a1, a2⟩ := pd_complete w r i (i + 1) hp (by omega)
+        exact ⟨x, mem_pd_fplus hx, a1, a2⟩
 
 /-- A derivative step gives a match. -/
 theorem pd_sound (w : Nat → Nat → Bool) :
@@ -535,6 +614,24 @@ theorem pd_sound (w : Nat → Nat → Bool) :
             refine ⟨u.2, (mem_dedup _ _).mpr ?_, u2⟩
             rw [hS]
             exact List.mem_map.mpr ⟨u, List.mem_filter.mpr ⟨hu, u1⟩, rfl⟩
+  | .fplus r, x, i, j, hx, hv, h => by
+      simp only [NSere.pd] at hx
+      obtain ⟨y, hy, hxy⟩ := List.mem_flatMap.mp hx
+      have last : x = y → NSSat w i j (.fplus r) := by
+        rintro rfl
+        have hr := pd_sound w r x i j hy hv h
+        have hle := NSSat.le w _ _ _ h
+        refine ⟨0, j - 1, by omega, by omega, ?_, ?_⟩
+        · rwa [show j - 1 + 1 = j by omega]
+        · simp only [NFIter]; omega
+      split at hxy
+      · exact last (List.mem_singleton.mp hxy)
+      · rcases List.mem_cons.mp hxy with hxy | hxy
+        · exact last hxy
+        · have hxy := List.mem_singleton.mp hxy
+          subst hxy
+          obtain ⟨k, hk1, hk2, h1, n, h2⟩ := h
+          exact ⟨n + 1, k, by omega, hk2, pd_sound w r y i (k + 1) hy hv h1, h2⟩
 
 end
 
