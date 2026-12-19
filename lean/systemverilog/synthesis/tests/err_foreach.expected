@@ -1,0 +1,5 @@
+design err_foreach
+  output n : 32
+  %0 : 32 = const 32'h40000
+  assign n = %0
+end

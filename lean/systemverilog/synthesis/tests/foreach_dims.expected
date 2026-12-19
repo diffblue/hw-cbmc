@@ -1,0 +1,40 @@
+design foreach_dims
+  output n : 32
+  output nb : 32
+  output nk : 32
+  output ord : 48
+  signal u[2][0][3] : 4
+  signal u[2][0][2] : 4
+  signal u[2][0][1] : 4
+  signal u[2][1][3] : 4
+  signal u[2][1][2] : 4
+  signal u[2][1][1] : 4
+  signal u[1][0][3] : 4
+  signal u[1][0][2] : 4
+  signal u[1][0][1] : 4
+  signal u[1][1][3] : 4
+  signal u[1][1][2] : 4
+  signal u[1][1][1] : 4
+  array u : 12 x 4
+  %0 : 32 = const 32'h3
+  %1 : 32 = const 32'h6
+  %2 : 48 = const 48'h321765ba9fed
+  %3 : 32 = const 32'hc
+  %4 : 4 = const 4'h0
+  assign n = %3
+  assign nb = %1
+  assign nk = %0
+  assign ord = %2
+  assign u[2][0][3] = %4
+  assign u[2][0][2] = %4
+  assign u[2][0][1] = %4
+  assign u[2][1][3] = %4
+  assign u[2][1][2] = %4
+  assign u[2][1][1] = %4
+  assign u[1][0][3] = %4
+  assign u[1][0][2] = %4
+  assign u[1][0][1] = %4
+  assign u[1][1][3] = %4
+  assign u[1][1][2] = %4
+  assign u[1][1][1] = %4
+end
