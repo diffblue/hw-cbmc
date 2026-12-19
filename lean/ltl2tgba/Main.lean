@@ -154,7 +154,7 @@ def processFormula (cfg : Cli.Config) (st : IO.Ref State) (out : IO.FS.Stream)
                 let key ← liftFmt (Fmt.format fmt { inp with name := some name })
                 pure (some (key, ← outputTarget st key))
           unless cfg.quiet do
-            let lines := A.hoaLines name cfg.hoa11 cfg.opts.complete
+            let lines := A.hoaLines name cfg.hoa11 cfg.opts.complete cfg.singleLine
             let text :=
               if cfg.singleLine then " ".intercalate lines ++ "\n"
               else String.join (lines.map (· ++ "\n"))
@@ -203,10 +203,10 @@ def main (args : List String) : IO UInt32 := do
       out.putStrLn "Usage: ltl2tgba [OPTION...] [FORMULA...]"
       out.putStrLn "Translate LTL formulas into generalized Büchi automata (HOA format)."
       out.putStrLn "A verified Lean 4 reimplementation of a subset of Spot's ltl2tgba."
-      out.putStrLn "Supported: -f, -F, --negate, --tgba, -b, -B, -S, -C, -H[1|1.1|s|l], -q,"
+      out.putStrLn "Supported: -f, -F, --negate, --tgba, -b, -B, -S, -C, -D, -H[1|1.1|s|l], -q,"
       out.putStrLn "  --name=FORMAT, -o/--output=FORMAT (FORMAT escapes as in Spot: %f %F %L %l"
       out.putStrLn "  %m %s %e %t %a %c %d %n %p %g %u %x %h %< %> %%; %r %R %w are rejected);"
-      out.putStrLn "accepted without effect: -a, -D, -8, --small, --low, --medium, --high."
+      out.putStrLn "-a and --small undo -D; accepted without effect: -8, --low, --medium, --high."
       out.putStrLn "Our extension: --redirect-sinks  also remove accepting sinks by redirecting"
       out.putStrLn "  their edges (Ramsey-certified; about 4% fewer states, about 5x slower)."
       return 0

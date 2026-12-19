@@ -4,7 +4,8 @@
 Usage: fmtcheck.py WORKDIR CORPUS.ltl...
 
 Environment: OURS (our ltl2tgba), SPOT_BIN (directory with Spot's ltl2tgba
-and autfilt), LD_LIBRARY_PATH for Spot.
+and autfilt), LD_LIBRARY_PATH for Spot; EXTRA, options (split at spaces)
+added to every ltl2tgba run of both tools, e.g. EXTRA=-D.
 
 Checks, each reported as a count of cases and of failures:
 
@@ -39,6 +40,8 @@ SPOT_BIN = os.environ["SPOT_BIN"]
 SPOT = os.path.join(SPOT_BIN, "ltl2tgba")
 AUTFILT = os.path.join(SPOT_BIN, "autfilt")
 
+EXTRA = os.environ.get("EXTRA", "").split()
+
 FAILS = []
 COUNTS = {}
 
@@ -48,7 +51,7 @@ def limit():
 
 
 def run(prog, args, cwd, stdin=None):
-    p = subprocess.run([prog] + args, cwd=cwd, input=stdin, capture_output=True,
+    p = subprocess.run([prog] + args + EXTRA, cwd=cwd, input=stdin, capture_output=True,
                        timeout=300, preexec_fn=limit)
     err = re.sub(rb"^\S*ltl2tgba:", b"ltl2tgba:", p.stderr, flags=re.M)
     return p.returncode, p.stdout, err
