@@ -146,7 +146,8 @@ def processFormula (cfg : Cli.Config) (st : IO.Ref State) (out : IO.FS.Stream)
       | .ok A =>
           let inp : Fmt.Input :=
             { formula := (cfg.opts.input φ).toSpot, file, line, index, aut := A,
-              complete := cfg.opts.complete, name := none }
+              complete := cfg.opts.complete, name := none,
+              colored := cfg.opts.parityOut && cfg.opts.colored }
           let name ← liftFmt (Fmt.format (cfg.name.getD "%f") inp)
           let target ← match cfg.output with
             | none => pure none
@@ -155,6 +156,7 @@ def processFormula (cfg : Cli.Config) (st : IO.Ref State) (out : IO.FS.Stream)
                 pure (some (key, ← outputTarget st key))
           unless cfg.quiet do
             let lines := A.hoaLines name cfg.hoa11 cfg.opts.complete cfg.singleLine
+              (cfg.opts.parityOut && cfg.opts.colored)
             let text :=
               if cfg.singleLine then " ".intercalate lines ++ "\n"
               else String.join (lines.map (· ++ "\n"))
@@ -196,7 +198,9 @@ def main (args : List String) : IO UInt32 := do
   match Cli.parse args with
   | .error msg =>
       err.putStrLn s!"{progName}: {msg}"
-      err.putStrLn s!"Try '{progName} --help' for more information."
+      -- like Spot's `argmatch`, no hint after the list of valid arguments
+      unless (msg.splitOn "\nValid arguments are:").length > 1 do
+        err.putStrLn s!"Try '{progName} --help' for more information."
       return 2
   | .ok cfg =>
     if cfg.help then
@@ -204,6 +208,7 @@ def main (args : List String) : IO UInt32 := do
       out.putStrLn "Translate LTL formulas into generalized Büchi automata (HOA format)."
       out.putStrLn "A verified Lean 4 reimplementation of a subset of Spot's ltl2tgba."
       out.putStrLn "Supported: -f, -F, --negate, --tgba, -b, -B, -S, -C, -D, -G (not with -D),"
+      out.putStrLn "  -P/--parity[=any|min|max|odd|even|min odd|...], -p/--colored-parity[=...],"
       out.putStrLn "  -H[1|1.1|s|l], -q, --name=FORMAT, -o/--output=FORMAT (FORMAT escapes as in"
       out.putStrLn "  Spot: %f %F %L %l %m %s %e %t %a %c %d %n %p %g %u %x %h %< %> %%;"
       out.putStrLn "  %r %R %w are rejected);"

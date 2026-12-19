@@ -11,7 +11,9 @@ arguments, or from standard input when there is none of these.
 Options of `ltl2tgba` that this implementation does not support are
 recognised and rejected with an error naming them, exit status 2.  So is
 `-G` with `-D` (deterministic generic automata, which Spot obtains by
-determinization).
+determinization).  The arguments of `-P`/`--parity` and
+`-p`/`--colored-parity` are matched as Spot's `argmatch` does (a unique
+prefix, or a prefix shared only by synonyms), with Spot's messages.
 -/
 
 import Ltl2tgba.SpotContract.Options
@@ -28,6 +30,7 @@ inductive ArgKind where
 inductive Action where
   | formula | file | negate
   | buchi | sba | tgba | stateBased | complete | generic | deterministic
+  | parity | coloredParity  -- `-P`, `-p`
   | small            -- `-a`, `--small`: no longer prefer deterministic
   | hoa | quiet
   | ignore           -- accepted, without effect on the result
@@ -56,8 +59,8 @@ def longOptions : List (String × Option Char × ArgKind × Action) :=
     ("complete", some 'C', .none, .complete),
     ("generic", some 'G', .none, .generic),
     ("monitor", some 'M', .none, .unsupported),
-    ("colored-parity", some 'p', .optional, .unsupported),
-    ("parity", some 'P', .optional, .unsupported),
+    ("colored-parity", some 'p', .optional, .coloredParity),
+    ("parity", some 'P', .optional, .parity),
     ("state-based-acceptance", some 'S', .none, .stateBased),
     ("sbacc", none, .none, .stateBased),
     ("tgba", none, .none, .tgba),
@@ -114,17 +117,67 @@ def csvColumn (f : String) : Bool :=
   let parts := f.splitOn "/"
   parts.length > 1 && parts.getLast!.all Char.isDigit && !parts.getLast!.isEmpty
 
+/-- The arguments of `--parity` and `--colored-parity`, in Spot's order,
+with the kind (`some true`: max) and style (`some true`: odd) they ask
+for. -/
+def parityArgs : List (String × Option Bool × Option Bool) :=
+  [ ("any", none, none), ("min", some false, none), ("max", some true, none),
+    ("odd", none, some true), ("even", none, some false),
+    ("min odd", some false, some true), ("odd min", some false, some true),
+    ("min even", some false, some false), ("even min", some false, some false),
+    ("max odd", some true, some true), ("odd max", some true, some true),
+    ("max even", some true, some false), ("even max", some true, some false) ]
+
+/-- The list of valid arguments in Spot's `argmatch_valid` format:
+synonyms on one line. -/
+def validArgs : String :=
+  let lines := parityArgs.foldl (fun (acc : List (String × Option Bool × Option Bool)) x =>
+    match acc with
+    | (s, v) :: rest => if v == x.2 then (s ++ s!", '{x.1}'", v) :: rest else (s!"'{x.1}'", x.2) :: acc
+    | [] => [(s!"'{x.1}'", x.2)]) []
+  "Valid arguments are:" ++ String.join (lines.reverse.map fun (s, _) => "\n  - " ++ s)
+
+/-- Spot's `argmatch`: an exact match, or the only match up to synonyms
+of a prefix. -/
+def matchParity (opt arg : String) : Except String (Option Bool × Option Bool) :=
+  let r := parityArgs.foldl (fun (acc : Option (Option Bool × Option Bool) × Bool × Bool) x =>
+    let (m, amb, exact) := acc
+    if exact || !x.1.startsWith arg then acc
+    else if x.1.length == arg.length then (some x.2, false, true)
+    else match m with
+      | none => (some x.2, amb, false)
+      | some v => (m, amb || v != x.2, false)) (none, false, false)
+  match r with
+  | (some v, false, _) => .ok v
+  | (some _, true, _) => .error s!"ambiguous argument '{arg}' for '{opt}'\n{validArgs}"
+  | (none, _, _) => .error s!"invalid argument '{arg}' for '{opt}'\n{validArgs}"
+
+/-- `-P`/`-p` (`colored`): parity acceptance; an argument sets the kind and
+style, none keeps those of an earlier parity option. -/
+def applyParity (c : Config) (colored : Bool) (arg : Option String) : Except String Config := do
+  let o := c.opts
+  let (mx, od) ← match arg with
+    | some a => matchParity (if colored then "--colored-parity" else "--parity") a
+    | none => .ok (if o.parity then (o.parityMax, o.parityOdd) else (none, none))
+  let o := { o with parity := true, parityMax := mx, parityOdd := od }
+  return { c with opts := { o with buchi := false, generic := false, colored := o.colored || colored } }
+
+/-- Another acceptance type than parity: `-P`, `-p` no longer apply. -/
+def noParity (o : Options) : Options := { o with parity := false, colored := false }
+
 /-- Apply one option. -/
 def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
     Except String Config :=
   match act with
+  | .parity => applyParity c false arg
+  | .coloredParity => applyParity c true arg
   | .formula => .ok { c with sources := c.sources ++ [.arg (arg.getD "")] }
   | .file => .ok { c with sources := c.sources ++ [.file (arg.getD "")] }
   | .negate => .ok { c with opts := { c.opts with negate := true } }
-  | .buchi => .ok { c with opts := { c.opts with buchi := true, generic := false } }
-  | .sba => .ok { c with opts := { c.opts with buchi := true, stateBased := true, generic := false } }
-  | .tgba => .ok { c with opts := { c.opts with buchi := false, generic := false } }
-  | .generic => .ok { c with opts := { c.opts with buchi := false, generic := true } }
+  | .buchi => .ok { c with opts := { noParity c.opts with buchi := true, generic := false } }
+  | .sba => .ok { c with opts := { noParity c.opts with buchi := true, stateBased := true, generic := false } }
+  | .tgba => .ok { c with opts := { noParity c.opts with buchi := false, generic := false } }
+  | .generic => .ok { c with opts := { noParity c.opts with buchi := false, generic := true } }
   | .stateBased => .ok { c with opts := { c.opts with stateBased := true } }
   | .complete => .ok { c with opts := { c.opts with complete := true } }
   | .deterministic => .ok { c with opts := { c.opts with deterministic := true } }

@@ -1847,6 +1847,144 @@ With `-G` the output differs from gen's only by these `acc-name:` lines
 and by `deterministic` in `properties:` (641 of the 1000 rand-ltl
 automata with `-G`).
 
+### Parity acceptance, `-P` and `-p` (implemented)
+
+*Spot.* `-P`/`--parity[=…]` and `-p`/`--colored-parity[=…]`
+(`bin/common_post.cc`) set the postprocessor type to `Parity` with the
+kind and style of the argument (`argmatch`: exact match, or a unique
+prefix up to synonyms; an empty argument is ambiguous); without argument
+an earlier parity type is kept.  `-p` also sets `Colored`, which `-b`,
+`-B`, `-G`, `-M`, `--tgba` clear but `-P` does not; `-B` before `-P`
+keeps state-based acceptance.  The translator splits like `-G`
+(`split_hard`), the postprocessor degeneralizes generalized (co-)Büchi
+conditions and otherwise converts to parity (`acd_transform`), and
+`finalize` calls `reduce_parity_here` (Carton–Maceiras colour reduction)
+and `change_parity_here`.  With `-D` it determinizes
+(`tgba_determinize`, Safra trees in Piterman's form with SCC and
+simulation optimisations, `parity min odd`), then simplifies.  Measured
+with Spot 2.16.3, `ltl2tgba --stats`-like counts from the HOA output (30 s
+per formula, 4 jobs): on rand-ltl `-P` gives 4280 states (625 Büchi, 329
+`t`, 42 co-Büchi, 4 with two colours), `-P -D` 5075 states, all
+deterministic, 110 with two or more colours.
+
+*Specification.* `AccCond.parity max odd k` (`Spec/Omega.lean`) is
+Spot's `acc_code::parity` text; `Proof/ParityCond.lean` proves its
+meaning (`holds_parity_min`: the least colour visited infinitely often,
+or `k`, has the accepting parity; `holds_parity_max` likewise with the
+greatest) and `holds_parity_min_flip` (the other style is the negation).
+`Options` gets `parity`, `parityMax`, `parityOdd`, `colored`; `Fulfils`
+three conjuncts for `parityOut` (parity and neither `buchi` nor
+`generic`): the condition is `AccCond.parity max odd numSets` with the
+requested kind and style, colored with `-p` (`Aut.Colored`),
+deterministic with `-D`.  The generalized Büchi conjunct now reads
+`(generic = false ∧ parity = false) ∨ buchi = true → …`.
+
+*Without `-D`.*  On rand-ltl (states, Spot 4280): our Büchi automaton
+(`-b`) has 4048 states and one set each (1000 sets, Spot's `-P` 675);
+the `-G` stage with Büchi parts, whose result is used when its condition
+is equivalent by truth table to a parity condition (`Fin(0)|Inf(1)` is
+`parity max odd 2`; syntactic equality misses it, as the product writes
+`Fin(0)|Inf(1)` and `AccCond.parity` `Inf(1)|Fin(0)`), with the co-Büchi
+dual of the negation: 3997 states.  Dropping a Büchi set that marks
+every edge gave 762 sets; dropping it when it marks every edge on a cycle
+(a rank certificate from the SCC numbers, `Parity.rankOk_ev`) 676 (Spot
+675).
+
+*With `-D`, measured before proving (rand-ltl, Spot 5075 states):* the
+deterministic candidates that exist anyway (the `-P` automaton when
+deterministic, the whole formula's automaton with `-D`), Safra otherwise:
+9532 states (75 determinized automata, 2156 states over Spot on them,
+and 2301 more on products that are deterministic but large).  Adding the
+dual of the negation's deterministic Büchi automaton, the determinization
+of the negation complemented, Moore minimization, and the smallest
+candidate overall: 4809 states, 28 s (Spot 14 s).  Running the
+determinization only when no deterministic candidate exists or the best
+has more than twice the states of the whole formula's automaton, and not
+translating the whole formula a second time when it is not split: 4835
+states, 22 s.  Not ported: Spot's simulation-based optimisations of the
+determinization (`pps-arbiter-strict=4`: Spot 193 states in 1.1 s, our
+determinization exceeds 20000 states) and its ACD conversion of
+Emerson-Lei products (the conjunctions of `FG b | GF a` in `genltl`
+time out for us).
+
+The validation of determinized automata suggested under "`-G -D`" above
+is what `Parity.valid` does, with `chain` in place of a general
+Emerson-Lei emptiness check (a parity `min` condition is a disjunction
+of `Inf(c)` and `Fin` of the colours below `c`).
+
+*Verification.*  ltlcross against Spot with the same options (randltl,
+seeds 91000 to 92070, 4 × 200 formulas per run): `-P`, `-P -D`,
+`-p -D`, `-p`, `-P -S -C`, `-p -D -S`, `-Pmax odd`, `-pmin even -D -C`,
+`--parity=max -B -P -D`, `-Pmax even -D`, `-pmax -D -S`, `-Podd`,
+`-peven -C -D`, `-pmax odd -C`, and on PSL `-P`, `-P -D`, `-p -D -S`,
+`-pmax odd -D`: no bad formula except three "Comp(N0)*Comp(P0) is
+nonempty" with state-based parity output (`-P -S -C`, `-B -P -D`),
+where Spot's own automaton is wrong (not equivalent to its TGBA by
+`autfilt --equivalent-to`, for the formula or its negation) and ours is
+equivalent to Spot's TGBA.  The first `-Pmax odd` run found a bug: `shift`
+took the kind of a condition that is both `min` and `max` (`Inf(0)`)
+from `kindOf` instead of the requested kind, so the result (of the right
+language, which is proved) had the wrong kind, and the final shape check
+stopped with an internal error instead of printing it.
+
+*Proof boundary.*  Kind, style and colours by proved renamings
+(`Parity.recolor_lang` with the sequence lemmas `rev_min_max`,
+`rev_max_min`, `shift_min`, `shift_max`, `color_min`).  The
+determinization and its minimization are not proved; `Parity.valid`
+checks the result (deterministic, complete, `parity min` up to
+equivalence, and both inclusions: `chain P` (Büchi, `chain_complete`)
+disjoint from the negation's Büchi automaton, the formula's Büchi
+automaton disjoint from `chain` of `P` with the other style), and
+`valid_sound` is proved.  A failed check never gives an automaton: the
+translator stops with an error.
+
+*Result* (per-formula runs of the plain binaries as in `bench.py`, 30 s
+and 4 GiB per formula, 4 jobs; states, sets and times over the formulas
+both translate; failures are timeouts, errors and out-of-memory exits;
+Spot's runs were on a quieter host than ours, so the times favour it):
+
+| corpus | options | states ours / Spot | geomean ours/Spot | ours ≤ Spot | acc. sets ours / Spot | deterministic ours / Spot | failed ours / Spot | time ours / Spot |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| rand-ltl (1000) | `-P` | 3997 / 4280 | 0.965 | 985 of 1000 | 676 / 675 | 627 / 693 | 0 / 0 | 11 s / 13 s |
+| rand-ltl (1000) | `-P -D` | 4835 / 5075 | 1.002 | 887 of 1000 | 933 / 796 | 1000 / 1000 | 0 / 0 | 22 s / 14 s |
+| rand-ltl (1000) | `-p -D` | 4835 / 5075 | 1.002 | 887 of 1000 | 1933 / 1954 | 1000 / 1000 | 0 / 0 | 22 s / 14 s |
+| rand-psl (932) | `-P` | 2837 / 2957 | 0.983 | 925 of 932 | 485 / 477 | 710 / 756 | 0 / 0 | 9 s / 12 s |
+| rand-psl (932) | `-P -D` | 3064 / 3093 | 1.008 | 877 of 932 | 545 / 516 | 932 / 932 | 0 / 0 | 12 s / 13 s |
+| rand-psl (932) | `-p -D` | 3064 / 3093 | 1.008 | 877 of 932 | 1477 / 1773 | 932 / 932 | 0 / 0 | 12 s / 13 s |
+| genltl2 (624) | `-P` | 34634 / 36122 | 0.963 | 436 of 480 | 384 / 517 | 199 / 307 | 116 / 137 | 474 s / 346 s |
+| genltl2 (624) | `-P -D` | 44676 / 224516 | 1.046 | 306 of 402 | 649 / 406 | 402 / 402 | 222 / 165 | 682 s / 128 s |
+| genltl2 (624) | `-p -D` | 44676 / 224516 | 1.046 | 306 of 402 | 1051 / 882 | 402 / 402 | 222 / 165 | 667 s / 125 s |
+| named (7) | `-P` | 495 / 464 | 1.002 | 4 of 5 | 5 / 5 | 1 / 1 | 1 / 2 | 16 s / 55 s |
+| named (7) | `-P -D` | 70 / 24361 | 0.020 | 2 of 2 | 5 / 4 | 2 / 2 | 5 / 4 | 29 s / 12 s |
+| named (7) | `-p -D` | 70 / 24361 | 0.020 | 2 of 2 | 7 / 6 | 2 / 2 | 5 / 4 | 30 s / 13 s |
+
+Without `-D` we are smaller than Spot on all corpora except `named`
+(`pps-arbiter-strict=4`, 250 states against 215: Spot's Büchi automaton
+is smaller there too), and on `genltl2` 28 formulas that Spot does not
+translate within 30 s are translated (7 the other way).  With `-D` every
+automaton is deterministic, on the random corpora no formula fails and
+the sizes are Spot's within 1%.  The determinization is needed (no other
+candidate is deterministic) on 125 rand-ltl formulas: 1494 states
+against Spot's 1748 on them, 12.5 s against 2.1 s; without it these 125
+would fail and the corpus would take 16.9 s instead of 22.0 s.  On
+rand-psl it is needed on 48 formulas, 342 states against 386, 2.4 s
+against 0.7 s.  Where another deterministic candidate exists and the
+determinization was tried as well (more than twice the states of the
+whole formula's automaton), it never won on these corpora; trying it on
+every formula that is not deterministic without `-D` gave 4809 states
+instead of 4835 on rand-ltl, for 30 s instead of 26 s.
+
+On `genltl2` 57 formulas that Spot translates fail with `-D` (35 timeouts, 22 determinizations beyond 20000 states:
+`sejk-f`, `tv-nim-mealy`, which are slow without `-D` too, and Boolean
+combinations of `G F` formulas whose product condition is not a parity
+condition, such as `gf-equiv`, `gf-implies`, `ms-phi-*`, where Spot
+converts the Emerson-Lei product by ACD); none that Spot fails.  On the
+formulas both translate Spot's sum is dominated by `sejk-f=4,1` to
+`4,8` (about 24300 states each, ours 7 to 14), and ours is 4.6% larger
+in geometric mean (larger mostly on `ms-example`, `gh-q`, `gf-implies`).  The
+ACD (or a latest-appearance-record conversion of the deterministic
+Emerson-Lei products, validated by the same check) is the next step.
+
 ### Remaining options
 
 * **Cheaper WDBA minimisation.** The candidate construction (powerset and
