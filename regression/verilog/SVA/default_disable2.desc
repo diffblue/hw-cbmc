@@ -1,7 +1,7 @@
 CORE
 default_disable2.sv
 --bound 2
-^\[main\.0\.p0\] always main\.rst == 0: PROVED up to bound 2$
+^\[main\.p0\] always main\.rst == 0: PROVED up to bound 2$
 ^EXIT=0$
 ^SIGNAL=0$
 --

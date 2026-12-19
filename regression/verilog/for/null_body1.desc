@@ -1,8 +1,8 @@
 CORE
 null_body1.sv
 
-^\[main\.1\.assert\.1\] main\.i == 5: PROVED .*$
-^\[main\.1\.assert\.2\] main\.P == 3: PROVED .*$
+^\[main\.assert\.1\] main\.i == 5: PROVED .*$
+^\[main\.assert\.2\] main\.P == 3: PROVED .*$
 ^EXIT=0$
 ^SIGNAL=0$
 --

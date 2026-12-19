@@ -1623,6 +1623,11 @@ public:
     return !get(ID_base_name).empty();
   }
 
+  /// A named block creates a new scope.  Per 1800-2017 9.3.5, an unnamed
+  /// block creates a new scope only if it directly contains a block item
+  /// declaration.
+  bool has_scope() const;
+
   /// Returns the scope identifier for this block.
   /// Named blocks use their base_name; unnamed blocks
   /// use a parser-generated block_id.
