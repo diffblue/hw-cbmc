@@ -6,6 +6,7 @@
 import simulation.Value
 import simulation.Strength
 import Std.Data.HashMap
+import Std.Data.HashSet
 import Std.Data.TreeMap
 
 namespace SV.Sim
@@ -323,6 +324,12 @@ inductive SP where
   | always (strong : Bool) (lo : Nat) (hi : Option Nat) (bounded : Bool) (p : SP)
   | eventually (strong : Bool) (lo : Nat) (hi : Option Nat) (bounded : Bool) (p : SP)
   | until (strong overlap : Bool) (l r : SP)
+  /-- `(s, item, ...)` (16.10, 16.11): the items are indices of `leaves`,
+  expressions that are executed for each match of `s` -/
+  | matchItems (s : SP) (items : Array Nat)
+  /-- local variables (16.10): per variable, its index in `slots` and the
+  index of the leaf with its initial value -/
+  | locals (decls : Array (Nat × Option Nat)) (s : SP)
   deriving Inhabited
 
 /-- A concurrent assertion (16.14) and the state of its evaluation. -/
@@ -337,6 +344,11 @@ structure CAssert where
   prop    : SP
   /-- Boolean leaves, evaluated at every tick on sampled values -/
   leaves  : Array (Expr Ann)
+  /-- the leaves that depend on local variables (16.10): they are not
+  evaluated at the ticks, but for each thread of an attempt -/
+  lvLeaf  : Std.HashSet Nat := {}
+  /-- the signals that hold the local variables (16.10) -/
+  slots   : Array Nat := #[]
   /-- arguments of sampled value functions (16.9.3) -/
   sargs   : Array (Expr Ann)
   pass    : Option (Stmt Ann)

@@ -144,18 +144,28 @@ def svaExpand (p : Pos) (d : SvaDecl Pos) (as : List (Sva Pos)) : TC (Sva Pos) :
   if as.length > d.ports.length then
     error s!"too many arguments to '{d.name}'"
   let mut binds : List (String × Sva Pos) := []
-  let mut i := 0
+  -- `local input` formals of a data type: local variables initialized
+  -- with the actual argument when the instance starts (16.8.2, 16.10)
+  let mut formals : List (Decl Pos) := []
+  let mut i : Nat := 0
   for port in d.ports do
     -- an omitted actual (`s(a, , c)`) takes the default
-    let a? := match as[i]? with
+    let a? : Option (Sva Pos) := match as[i]? with
       | some (.bool (.empty _)) => none
       | a => a
-    match a?, port.dflt with
-    | some a, _ => binds := binds ++ [(port.name, a)]
-    | none, some x => binds := binds ++ [(port.name, x)]
-    | none, none => error s!"missing argument '{port.name}' of '{d.name}' (16.8)"
+    let a ← match a?, port.dflt with
+      | some a, _ => pure a
+      | none, some x => pure x
+      | none, none => error s!"missing argument '{port.name}' of '{d.name}' (16.8)"
+    match port.kind, a with
+    | SvaPortKind.data dt, Sva.bool e =>
+      if port.localIn then
+        formals := formals ++ [.var false none dt [{ name := port.name, udims := [], init := some e, ann := p }]]
+      else binds := binds ++ [(port.name, a)]
+    | _, _ => binds := binds ++ [(port.name, a)]
     i := i + 1
-  return substSva (fun n => binds.lookup n) d.body
+  let body := substSva (fun n => binds.lookup n) d.body
+  return if formals.isEmpty then body else .locals formals body
 
 /-- A named sequence or property instance `e`, if any, with its actual
 arguments, which are smaller than `.bool e` (for the termination of

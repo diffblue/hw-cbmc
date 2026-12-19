@@ -700,6 +700,8 @@ def sampledFun (n : String) (_args : List (Expr Ann)) (_a : Ann) : SimM Val := d
     else (ca.argHist[j.toNat]!)[k]!
   let cur := at_ t
   match name with
+  -- a part of an expression with local variables (16.10)
+  | "$sv" => return cur
   | "$past" =>
     let d := (parts[2]?.bind String.toNat?).getD 1
     return at_ ((t : Int) - d)
