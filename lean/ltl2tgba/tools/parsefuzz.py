@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPOT_BIN = os.environ.get("SPOT_BIN", "/local/home/dkr/spot-build/install/bin")
-OURS = os.environ.get("OURS", os.path.join(HERE, "..", ".lake", "build", "bin", "ltl2tgba"))
+OURS = os.environ.get("OURS", os.path.join(HERE, "..", ".lake", "build", "bin", "lean-ltl2tgba"))
 ENV = dict(os.environ, LD_LIBRARY_PATH=os.path.join(SPOT_BIN, "..", "lib"))
 
 APS = ["a", "b", "c", "p0", "p_1", "x.y", "aUb", "e", "true1", "xorb", "F1", "G0x",

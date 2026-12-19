@@ -6,6 +6,9 @@
   are 0 and 1, respectively, instead of unconstrained
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's
   ltl2tgba that --buechi uses (lean/ltl2tgba)
+* EBMC: --buechi runs lean-ltl2tgba, the verified translator of
+  lean/ltl2tgba, which the release packages include; --spot runs Spot's
+  ltl2tgba instead
 
 # EBMC 6.4
 

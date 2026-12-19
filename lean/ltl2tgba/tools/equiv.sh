@@ -4,7 +4,7 @@
 # Environment: SPOT_BIN (directory with Spot's tools), OURS (our binary).
 here=$(cd "$(dirname "$0")/.." && pwd)
 SPOT_BIN=${SPOT_BIN:-/local/home/dkr/spot-build/install/bin}
-OURS=${OURS:-$here/.lake/build/bin/ltl2tgba}
+OURS=${OURS:-$here/.lake/build/bin/lean-ltl2tgba}
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-$SPOT_BIN/../lib}
 opts=()
 if [[ " $* " == *" -- "* ]]; then

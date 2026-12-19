@@ -27,6 +27,7 @@ Author: Daniel Kroening, dkr@amazon.com
 void instrument_buechi(
   transition_systemt &transition_system,
   ebmc_propertiest &properties,
+  bool use_spot,
   message_handlert &message_handler)
 {
   for(auto &property : properties.properties)
@@ -48,8 +49,8 @@ void instrument_buechi(
     try
     {
       // make the automaton for the negation of the property
-      auto buechi =
-        ltl_to_buechi(not_exprt{property.normalized_expr}, message_handler);
+      auto buechi = ltl_to_buechi(
+        not_exprt{property.normalized_expr}, use_spot, message_handler);
 
       // make a fresh symbol for the state of the automaton
       namespacet ns(transition_system.symbol_table);
