@@ -1,0 +1,10 @@
+KNOWNBUG
+always_comb_event1.sv
+
+^file .* line 5: .*$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+Per 1800-2017 9.2.2.2.2, always_comb procedures shall not contain
+blocking timing or event controls. EBMC accepts the event control.
