@@ -13,6 +13,8 @@
 * SystemVerilog: replication in assignment patterns
 * SystemVerilog: the inside operator with ranges no longer fails an
   invariant
+* SystemVerilog: the comparisons with the bounds of a range of the inside
+  operator are four-valued; a comparison that yields x does not match
 
 # EBMC 6.4
 
