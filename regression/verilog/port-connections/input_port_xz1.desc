@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 input_port_xz1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -8,7 +8,8 @@ input_port_xz1.sv
 --
 ^warning: ignoring
 --
-An input port that is connected to a value with x or z bits makes the
-model inconsistent: p1, which is false, is PROVED.  The connection is the
-constraint port == value; the port is modelled two-valued, and its
-aval/bval encoding cannot be equal to the one of a value with x or z.
+An input port that is connected to a value with x or z bits gets the
+value a continuous assignment to a two-valued net would: the known bits
+reach the output, and the model has states, so p1 is refuted.  Before,
+the connection compared the aval/bval encodings of the two-valued port and
+of the value, which cannot be equal once a bit is x or z.
