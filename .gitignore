@@ -43,3 +43,4 @@ lean/aiger_backend/lake-manifest.json
 lean/buechi/lake-manifest.json
 lean/bdd_engine/lake-manifest.json
 lean/ic3/lake-manifest.json
+lean/ltl2tgba/lake-manifest.json

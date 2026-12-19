@@ -1,0 +1,12 @@
+name = "ltl2tgba"
+defaultTargets = ["Ltl2tgba", "ltl2tgba"]
+
+# No external dependencies: the development uses Lean core only, so that it
+# builds without network access.
+
+[[lean_lib]]
+name = "Ltl2tgba"
+
+[[lean_exe]]
+name = "ltl2tgba"
+root = "Main"

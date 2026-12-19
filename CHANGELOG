@@ -15,6 +15,8 @@
   the engine cannot convert are rejected instead of aborting
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
+* ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's
+  ltl2tgba that --buechi uses (lean/ltl2tgba)
 * TLA+: new front-end for a finite subset of TLA+
 * Verilog: event triggers (-> e) in Verilog 1364 files
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
@@ -24,6 +26,8 @@
 * Verilog: bit-selects and indexed part-selects of vectors take the right
   bits when the index is narrower than the bit position, and are noops
   when the index is out of range
+* Verilog: an x assigned to an element of an unpacked array, or to a member
+  of a struct, no longer displaces the other elements or members
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned
@@ -64,8 +68,6 @@
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
-* Verilog: an x assigned to an element of an unpacked array, or to a member
-  of a struct, no longer displaces the other elements or members
 
 # EBMC 6.4
 
