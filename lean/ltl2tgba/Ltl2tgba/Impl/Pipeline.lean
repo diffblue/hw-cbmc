@@ -11,7 +11,10 @@ reverse and direct simulation) →
 (complete) → (the minimal WDBA instead, when smaller and validated) →
 greedy merging of states, checked against the tableau automaton of the
 negation (`Impl/Merge.lean`; with `-B` or `-S` also before the Büchi
-stage) → HOA automaton.  The reductions are not repeated when the Büchi stage
+stage) → (only with `--redirect-sinks`, our extension: an accepting sink
+removed by redirecting its edges, checked against the negation and by a
+Ramsey-based inclusion certificate, `Impl/Redirect.lean`,
+`Impl/RamseyCert.lean`) → HOA automaton.  The reductions are not repeated when the Büchi stage
 leaves the automaton unchanged.
 
 Before the tableau, a conjunction with suspendable `G` conjuncts is split
@@ -38,6 +41,7 @@ import Ltl2tgba.Impl.Simplify
 import Ltl2tgba.Impl.Split
 import Ltl2tgba.Impl.Wdba
 import Ltl2tgba.Impl.Merge
+import Ltl2tgba.Impl.Redirect
 import Ltl2tgba.SpotContract.Options
 
 namespace Ltl2tgba
@@ -310,11 +314,78 @@ def greedyOpt (o : Options) (An : Option GAut) (R : GAut) : GAut :=
   | some An => greedyWith o An R
   | none => R
 
-/-- The automaton for formula `φ` under options `o`.  With `-B` or `-S`
-the states of the generalized Büchi automaton are merged before the
-Büchi and state-based stages, and in every mode those of the result; both
-use one translation of the negation. -/
-def translate (o : Options) (φ : LTL) : Except String Aut := do
+/-! ## Accepting sinks removed by redirection (`Impl/Redirect.lean`) -/
+
+/-- The reduced `C` instead of `R` when `C` is well formed with `R`'s kind
+of acceptance and sets, disjoint from `An`, a Ramsey certificate shows
+`L(R) ⊆ L(C)` and the result is better than `R`; completed when
+requested. -/
+def redirectWith (o : Options) (R An C : GAut) : Option (GAut × Nat) :=
+  if C.wfb && C.numSets == R.numSets && C.stateBased == R.stateBased && disjoint C An then
+    match inclRamseyN R C Redirect.maxLetters Redirect.maxArcs with
+    | some n =>
+        match reduce o.complete C with
+        | .ok D => if betterAut (completeStage o D) R then some (completeStage o D, n) else none
+        | .error _ => none
+    | none => none
+  else none
+
+/-- The largest automaton the stage is tried on. -/
+def redirectMaxStates : Nat := 40
+
+/-- Try the sinks of `R` in order; the first whose candidate (the edges
+into the sink sent to all other states) passes the unverified test is
+searched for redirected targets that can be dropped, and the result, or
+else the candidate, validated. -/
+def redirectSinks (o : Options) (R An : GAut) : List Nat → GAut
+  | [] => R
+  | q :: qs =>
+      let C0 := Redirect.cand R q []
+      match RamseyFast.quick R C0 Redirect.maxLetters Redirect.maxArcs with
+      | (true, n) =>
+          let d := Redirect.shrink R q (2 * n + 100) Redirect.maxTrials Redirect.shrinkBudget
+            (Redirect.chunks R q (Redirect.others R q)) []
+          match (if d.isEmpty then none else redirectWith o R An (Redirect.cand R q d)) with
+          | some (C, _) => C
+          | none =>
+              match redirectWith o R An C0 with
+              | some (C, _) => C
+              | none => redirectSinks o R An qs
+      | _ => redirectSinks o R An qs
+
+/-- Remove an accepting sink of `R` by redirecting its edges, checked
+against the automaton `An` of `¬φ`; not with state-based acceptance,
+where it rarely pays (18 states on rand-ltl `-B -C` for four times the
+translation time). -/
+def redirectStage (o : Options) (An R : GAut) : GAut :=
+  if !o.stateBased && R.numStates ≤ redirectMaxStates then
+    redirectSinks o R An ((List.range R.numStates).filter fun q =>
+      q != R.start && Redirect.isSink R q)
+  else R
+
+/-- The redirection stage, when there is an automaton of the negation. -/
+def redirectOpt (o : Options) (An : Option GAut) (R : GAut) : GAut :=
+  match An with
+  | some An => redirectStage o An R
+  | none => R
+
+/-- Implementation choices that do not change the Spot contract: stages
+that are off by default and enabled by options of our own. -/
+structure Tuning where
+  /-- Remove accepting sinks by redirection (`--redirect-sinks`). -/
+  redirectSinks : Bool := false
+  deriving Repr, Inhabited
+
+/-- The redirection stage when `t` enables it. -/
+def redirectIf (t : Tuning) (o : Options) (An : Option GAut) (R : GAut) : GAut :=
+  if t.redirectSinks then redirectOpt o An R else R
+
+/-- The automaton for formula `φ` under options `o` and tuning `t`.  With
+`-B` or `-S` the states of the generalized Büchi automaton are merged
+before the Büchi and state-based stages, and in every mode those of the
+result; both use one translation of the negation, and so does the removal
+of an accepting sink at the end when `t` enables it. -/
+def translateWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut := do
   let φ' := o.input φ
   let aps := collectAps [] φ'
   let ψ := xpush (simplify (xpush (toNnf aps true φ')))
@@ -326,6 +397,11 @@ def translate (o : Options) (φ : LTL) : Except String Aut := do
   let R := wdbaStage o aps φ' A1 n (Wdba.isObligation ψ) R
   -- the negation is translated at most once
   let An1 := if mergeOk R && !pre then negFor aps φ' n true else An0
-  return toAut aps (greedyOpt o An1 R)
+  return toAut aps (redirectIf t o An1 (greedyOpt o An1 R))
+
+/-- The automaton for formula `φ` under options `o`, with the default
+tuning (no sink redirection). -/
+def translate (o : Options) (φ : LTL) : Except String Aut :=
+  translateWith {} o φ
 
 end Ltl2tgba

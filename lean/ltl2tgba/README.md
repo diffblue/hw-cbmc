@@ -28,6 +28,12 @@ returns an automaton `A`, then `Fulfils o φ A` (`SpotContract/Options.lean`):
 * with `-b`/`-B` it has exactly one acceptance set; with `-S`/`-B` the
   acceptance is on states; with `-C` it is complete.
 
+The executable calls `translateWith t o φ`, where the tuning `t`
+(`Tuning` in `Impl/Pipeline.lean`) holds our own options that are not
+part of the contract (`--redirect-sinks`); `translateWith_correct` proves
+the same contract for every tuning, and `translate` is `translateWith`
+with the default tuning.
+
 `Axioms.lean` shows that the theorem depends only on `propext`,
 `Classical.choice` and `Quot.sound`.
 
@@ -66,6 +72,7 @@ The trusted part, which the theorem does not cover:
 | `-H`/`--hoaf[=1\|1.1\|s\|l]` | HOA output (the default) |
 | `-q` | no output |
 | `-a`, `-D`, `-8`, `--small`, `--low`, `--medium`, `--high` | accepted, no effect |
+| `--redirect-sinks` | our extension (not in Spot): also remove accepting sinks by redirection, below; off by default |
 
 Every other option of Spot's `ltl2tgba` is recognised and rejected with
 `option '…' is not supported by this implementation` and exit status 2.
@@ -133,7 +140,10 @@ optional state-based acceptance (`Impl/Post.lean`) → reductions again
 (`Impl/Post.lean`; an automaton whose start state has no edge becomes one
 rejecting state) → validated WDBA minimisation (`Impl/Wdba.lean`, below)
 → greedy state merging checked against the negation (`Impl/Merge.lean`,
-below; with `-B` or `-S` also before degeneralization) → HOA labels
+below; with `-B` or `-S` also before degeneralization) → only with
+`--redirect-sinks`, removal of an accepting sink by redirecting its edges,
+checked by a Ramsey-based inclusion certificate (`Impl/Redirect.lean`,
+below; not with state-based acceptance) → HOA labels
 (`Impl/Bdd.lean` labels printed as disjunctions of cubes).
 
 The reductions are, in order: removal of states that no accepting run
@@ -218,6 +228,42 @@ automaton, at most 100 rejected merges in a row, and the negation is only transl
 has at most 100 states, with at most `2n + 20` states.  With `-B` or `-S`
 the generalized Büchi automaton is merged before degeneralization and the
 final automaton again, with one translation of the negation.
+
+Last, only with `--redirect-sinks` (our extension, off by default) and
+without state-based acceptance, a state other than the start whose
+`tt` self-loop carries every acceptance set (it accepts every word) is
+removed, and every edge into it is sent, with its label and marks, to all
+other states instead; a budgeted search then drops redirected targets
+while the inclusion below still holds (`Impl/Redirect.lean`, with a fast
+unverified version of the test in `Impl/RamseyFast.lean`).  The candidate,
+reduced again, replaces the automaton when it is smaller (or as large with
+fewer edges), its product with the tableau automaton of the negation is
+empty, and a certificate shows that it accepts every word of the
+automaton (`redirectWith_spec` in `Proof/Pipeline.lean`).  Simulation
+cannot show this inclusion: on `!c <-> Xc` the edges into the sink go to
+two states whose union accepts every word, and no single state does.  The
+certificate is Ramsey-based (Fogarty and Vardi; `Impl/RamseyCert.lean`):
+letter classes, the numbered graphs of finite words in the candidate
+(triples `(q, q', F)`: a path from `q` to `q'` visiting exactly the sets
+`F`), their successors per class, and the set of arcs (a path of the
+automaton between two states with the sets it visits and the number of
+the graph of its word), closed under appending an edge; for every arc
+from the start state to `p` and every arc from `p` to `p` with all sets
+and an idempotent graph, the candidate has a path from its start to a
+state with a loop visiting all its sets.  The check is complete for
+inclusion between nondeterministic generalized Büchi automata; its
+soundness (`Ramsey.check_sound` in `Proof/RamseyCert.lean`) uses Ramsey's
+theorem for pairs (`ramsey` in `Proof/Ramsey.lean`).  The checker takes
+the graph normalisation and the arc membership test as parameters, so that
+compiled code sorts and hashes while `checkKernel` uses lists, and the
+kernel checks an example by `decide +kernel` (`RamseyExample.incl`).  The
+stage is tried on automata of at most 40 states when the negation was
+translated, with at most 64 letter classes and 5,000 arcs or graphs per
+certificate, and 5,000 arcs in all for the search.  The stage is off by
+default because of its cost: on 1000 random LTL formulas (TGBA) it gives
+3.7% fewer states (3877 instead of 4026; 3.1% on random PSL) for about
+five times the translation time of the whole corpus in one process (6 s
+instead of 1.1 s), and nothing with `-B -C` (`doc/optimisation.md`).
 
 `doc/proof-patterns.md` explains how these reductions were found, by
 proving our automata equivalent to Spot's smaller ones in Lean and
