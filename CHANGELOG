@@ -1,3 +1,9 @@
+# EBMC 6.6
+
+* EBMC: --buechi runs lean-ltl2tgba, the verified translator of
+  lean/ltl2tgba, which the release packages include; --spot runs Spot's
+  ltl2tgba instead
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the

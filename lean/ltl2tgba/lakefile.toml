@@ -1,5 +1,5 @@
 name = "ltl2tgba"
-defaultTargets = ["Ltl2tgba", "ltl2tgba"]
+defaultTargets = ["Ltl2tgba", "lean-ltl2tgba"]
 
 # No external dependencies: the development uses Lean core only, so that it
 # builds without network access.
@@ -7,6 +7,8 @@ defaultTargets = ["Ltl2tgba", "ltl2tgba"]
 [[lean_lib]]
 name = "Ltl2tgba"
 
+# The executable that EBMC's --buechi runs.  It is not called ltl2tgba so
+# that it can be installed next to Spot's.
 [[lean_exe]]
-name = "ltl2tgba"
+name = "lean-ltl2tgba"
 root = "Main"

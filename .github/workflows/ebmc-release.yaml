@@ -44,10 +44,41 @@ jobs:
           draft: true
           prerelease: false
 
+  # lean-ltl2tgba, the verified LTL-to-Buechi translator of lean/ltl2tgba
+  # that ebmc's --buechi runs, for the .deb and the .rpm.  The Lean
+  # toolchain links it against its own sysroot, so that it needs no more
+  # than glibc 2.17 wherever it is built.
+  lean-ltl2tgba:
+    name: Build lean-ltl2tgba
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan
+        # The Lean version is pinned by lean/ltl2tgba/lean-toolchain, which
+        # elan then installs on demand.
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build lean-ltl2tgba
+        run: cd lean/ltl2tgba && lake build lean-ltl2tgba
+      - name: Check that lean-ltl2tgba runs on CentOS 8 (glibc 2.28)
+        run: |
+          BIN=lean/ltl2tgba/.lake/build/bin/lean-ltl2tgba
+          ldd $BIN
+          NEWEST=$(objdump -T $BIN | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
+          echo "newest glibc symbol version: $NEWEST"
+          test "$(printf '%s\n' "$NEWEST" GLIBC_2.28 | sort -V | tail -n 1)" = GLIBC_2.28
+      - name: Upload the lean-ltl2tgba binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-ltl2tgba-binary
+          retention-days: 5
+          path: lean/ltl2tgba/.lake/build/bin/lean-ltl2tgba
+
   ubuntu-22_04-package:
     name: Package amd64 .deb
     runs-on: ubuntu-22.04
-    needs: [perform-draft-release]
+    needs: [perform-draft-release, lean-ltl2tgba]
     outputs:
       deb_package_name: ${{ steps.create_packages.outputs.deb_package_name }}
     steps:
@@ -79,6 +110,17 @@ jobs:
         run: make -C regression/verilog test
       - name: Run the smv tests
         run: make -C regression/smv test
+      - name: Get the lean-ltl2tgba binary
+        uses: actions/download-artifact@v8
+        with:
+          name: lean-ltl2tgba-binary
+          path: lean-ltl2tgba
+      - name: Run the buechi tests with lean-ltl2tgba
+        run: |
+          chmod a+x lean-ltl2tgba/lean-ltl2tgba
+          export PATH=$PWD/lean-ltl2tgba:$PATH
+          make -C regression/verilog test-buechi
+          make -C regression/smv test-buechi
       - name: Print ccache stats
         run: ccache -s
       - name: Create .deb
@@ -90,13 +132,15 @@ jobs:
           mkdir -p ${DIR}/usr/bin
           cp src/ebmc/ebmc ${DIR}/usr/bin
           strip ${DIR}/usr/bin/ebmc
+          install -m 755 lean-ltl2tgba/lean-ltl2tgba ${DIR}/usr/bin
+          strip ${DIR}/usr/bin/lean-ltl2tgba
           cat << EOM > ${DIR}/DEBIAN/control
           Package: ebmc
           Version: ${VERSION}
           Architecture: amd64
           Maintainer: Daniel Kroening <dkr@amazon.com>
           Depends:
-          Installed-Size: 6600
+          Installed-Size: $(du -sk ${DIR}/usr | cut -f 1)
           Homepage: http://www.cprover.org/ebmc/
           Description: The EBMC Model Checker
           EOM
@@ -119,7 +163,7 @@ jobs:
   centos8-package:
     name: Package x86_64 .rpm
     runs-on: ubuntu-22.04
-    needs: [perform-draft-release]
+    needs: [perform-draft-release, lean-ltl2tgba]
     outputs:
       rpm_package_name: ${{ steps.create_packages.outputs.rpm_package_name }}
     container:
@@ -168,6 +212,17 @@ jobs:
         run: make -C regression/verilog test
       - name: Run the smv tests
         run: make -C regression/smv test
+      - name: Get the lean-ltl2tgba binary
+        uses: actions/download-artifact@v8
+        with:
+          name: lean-ltl2tgba-binary
+          path: lean-ltl2tgba
+      - name: Run the buechi tests with lean-ltl2tgba
+        run: |
+          chmod a+x lean-ltl2tgba/lean-ltl2tgba
+          export PATH=$PWD/lean-ltl2tgba:$PATH
+          make -C regression/verilog test-buechi
+          make -C regression/smv test-buechi
       - name: Create .rpm
         id: create_packages
         run: |
@@ -200,9 +255,12 @@ jobs:
           mkdir %{buildroot}/usr/lib/ebmc
           cp ${SRC}/src/ebmc/ebmc %{buildroot}/usr/bin/
           strip %{buildroot}/usr/bin/ebmc
+          install -m 755 ${SRC}/lean-ltl2tgba/lean-ltl2tgba %{buildroot}/usr/bin/
+          strip %{buildroot}/usr/bin/lean-ltl2tgba
 
           %files
           /usr/bin/ebmc
+          /usr/bin/lean-ltl2tgba
           EOM
           echo Building ebmc-${VERSION}-1.x86_64.rpm
           (cd ~/rpmbuild/SPECS ; rpmbuild -v -bb ebmc.spec )

@@ -36,7 +36,7 @@ def states(h):
 ap = argparse.ArgumentParser()
 ap.add_argument("file"); ap.add_argument("out"); ap.add_argument("--opts", default="-B")
 ap.add_argument("--ours", default=os.environ.get(
-    "OURS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.lake/build/bin/ltl2tgba")))
+    "OURS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.lake/build/bin/lean-ltl2tgba")))
 a = ap.parse_args()
 fs = [l.strip() for l in open(a.file) if l.strip()]
 opts = a.opts.split()

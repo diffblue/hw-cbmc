@@ -1,0 +1,13 @@
+CORE buechi lean-ltl2tgba
+lean_ltl2tgba1.sv
+--buechi --bound 5 --verbosity 10
+^ltl2tgba: running (.*/)?lean-ltl2tgba$
+^\[main\.p0\] always s_eventually main\.x == 3: PROVED up to bound 5$
+^\[main\.p1\] always main\.x != 3: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^ltl2tgba: running Spot's ltl2tgba$
+--
+Without --spot, --buechi runs lean-ltl2tgba, the verified translator of
+lean/ltl2tgba.

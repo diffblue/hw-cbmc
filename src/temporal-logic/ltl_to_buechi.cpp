@@ -28,6 +28,14 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <sstream>
 
+#if defined(__linux__) || defined(__APPLE__)
+#  include <unistd.h>
+#endif
+
+#ifdef __APPLE__
+#  include <mach-o/dyld.h>
+#endif
+
 void buechi_transt::rename_state_symbol(const symbol_exprt &new_state_symbol)
 {
   next_symbol_exprt old_next_symbol{
@@ -134,14 +142,73 @@ bool is_safety_only(const hoat &hoa)
   return true;
 }
 
+/// The lean-ltl2tgba in the directory of the running ebmc executable, if
+/// there is one there, and otherwise "lean-ltl2tgba", for a lookup on PATH.
+/// The packages install both into one directory.
+static std::string lean_ltl2tgba_program()
+{
+  const std::string name = "lean-ltl2tgba";
+
+#if defined(__linux__) || defined(__APPLE__)
+  std::string executable;
+
+#  ifdef __linux__
+  std::vector<char> buffer(4096);
+  auto length = readlink("/proc/self/exe", buffer.data(), buffer.size());
+  if(length > 0 && std::size_t(length) < buffer.size())
+    executable.assign(buffer.data(), std::size_t(length));
+#  else
+  uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::vector<char> buffer(size + 1);
+  if(_NSGetExecutablePath(buffer.data(), &size) == 0)
+    executable = buffer.data();
+#  endif
+
+  auto slash = executable.rfind('/');
+  if(slash != std::string::npos)
+  {
+    auto candidate = executable.substr(0, slash + 1) + name;
+    if(access(candidate.c_str(), X_OK) == 0)
+      return candidate;
+  }
+#endif
+
+  return name;
+}
+
+/// Runs \p program as `ltl2tgba --sba --complete --hoaf=1.1 formula`
+/// and returns what it prints; throws \p error when it fails.
+static std::string run_ltl2tgba(
+  const std::string &program,
+  const std::string &formula,
+  const std::string &error)
+{
+  std::ostringstream hoa_stream;
+
+  auto run_result = run(
+    program,
+    {program, "--sba", "--complete", "--hoaf=1.1", formula},
+    "",
+    hoa_stream,
+    "");
+
+  if(run_result != 0)
+    throw ebmc_errort{} << error;
+
+  return hoa_stream.str();
+}
+
 // Lean model, in lean/buechi/Buechi:
 //   Impl/Hoa.lean: Hoa.toAutomaton, Hoa.livenessSignal, Hoa.errorSignal,
 //     Hoa.ErrorNumber
 // Lean theorems:
 //   Proof/Hoa.lean: Hoa.livenessSignal_iff, Hoa.errorSignal_iff,
 //     Hoa.instrumentation_correct_hoa
-buechi_transt
-ltl_to_buechi(const exprt &property, message_handlert &message_handler)
+buechi_transt ltl_to_buechi(
+  const exprt &property,
+  bool use_spot,
+  message_handlert &message_handler)
 {
   ltl_sva_to_stringt ltl_sva_to_string;
 
@@ -154,9 +221,6 @@ ltl_to_buechi(const exprt &property, message_handlert &message_handler)
     // Turn the skeleton of the property into a string
     auto string = ltl_sva_to_string(without_abort);
 
-    // Run Spot's ltl2tgba
-    std::ostringstream hoa_stream;
-
     messaget message(message_handler);
 
     message.debug() << "ltl2tgba property: " << string << messaget::eom;
@@ -165,17 +229,28 @@ ltl_to_buechi(const exprt &property, message_handlert &message_handler)
     // acceptance.
     // Use --complete to be able to have multiple properties in one
     // model.
-    auto run_result = run(
-      "ltl2tgba",
-      {"ltl2tgba", "--sba", "--complete", "--hoaf=1.1", string},
-      "",
-      hoa_stream,
-      "");
+    std::string hoa_text;
 
-    if(run_result != 0)
-      throw ebmc_errort{} << "failed to run ltl2tgba";
+    if(use_spot)
+    {
+      // Run Spot's ltl2tgba
+      message.debug() << "ltl2tgba: running Spot's ltl2tgba" << messaget::eom;
+      hoa_text = run_ltl2tgba("ltl2tgba", string, "failed to run ltl2tgba");
+    }
+    else
+    {
+      // Run the verified translator of lean/ltl2tgba, which prints the
+      // same as Spot's ltl2tgba with these options.
+      const auto program = lean_ltl2tgba_program();
+      message.debug() << "ltl2tgba: running " << program << messaget::eom;
+      hoa_text = run_ltl2tgba(
+        program,
+        string,
+        "failed to run lean-ltl2tgba, which ebmc looks for in its own "
+        "directory and on PATH; --spot runs Spot's ltl2tgba instead");
+    }
 
-    auto hoa = hoat::from_string(hoa_stream.str());
+    auto hoa = hoat::from_string(hoa_text);
 
     message.debug() << hoa << messaget::eom;
 

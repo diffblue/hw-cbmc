@@ -338,15 +338,71 @@ jobs:
       - name: HWMCC08 benchmarks
         run: PATH=$PATH:$PWD/ebmc benchmarking/hwmcc08.sh
 
+  # Builds lean-ltl2tgba, the verified LTL-to-Buechi translator of
+  # lean/ltl2tgba that ebmc's --buechi runs
+  lean-ltl2tgba:
+    name: Build lean-ltl2tgba
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan
+        # The Lean version is pinned by lean/ltl2tgba/lean-toolchain, which
+        # elan then installs on demand.
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Prepare the lean/ltl2tgba build cache
+        uses: actions/cache@v6
+        with:
+          path: lean/ltl2tgba/.lake
+          key: ${{ runner.os }}-26.04-lean-ltl2tgba-${{ hashFiles('lean/ltl2tgba/lean-toolchain', 'lean/ltl2tgba/lakefile.toml', 'lean/ltl2tgba/**/*.lean') }}
+          restore-keys: |
+            ${{ runner.os }}-26.04-lean-ltl2tgba-
+      - name: Build lean-ltl2tgba
+        run: cd lean/ltl2tgba && lake build lean-ltl2tgba
+      - name: Upload the lean-ltl2tgba binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean-ltl2tgba-binary
+          retention-days: 5
+          path: lean/ltl2tgba/.lake/build/bin/lean-ltl2tgba
+
   # This job takes approximately 1 minute
   ebmc-spot:
     name: Run ebmc/Spot tests
     runs-on: ubuntu-24.04
-    needs: check-ubuntu-24_04-make-clang
+    needs: [check-ubuntu-24_04-make-clang, lean-ltl2tgba]
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: Get the ebmc binary
+        uses: actions/download-artifact@v8
+        with:
+          name: ebmc-binary
+          path: ebmc
+      - name: Try the ebmc binary
+        run: chmod a+x ./ebmc/ebmc ; ./ebmc/ebmc --version
+      - name: put the ebmc binary in place
+        run: cp ebmc/ebmc src/ebmc/
+      - name: Get the lean-ltl2tgba binary
+        uses: actions/download-artifact@v8
+        with:
+          name: lean-ltl2tgba-binary
+          path: lean-ltl2tgba
+      - name: Put lean-ltl2tgba on the PATH
+        run: |
+          chmod a+x lean-ltl2tgba/lean-ltl2tgba
+          echo "$PWD/lean-ltl2tgba" >> "$GITHUB_PATH"
+      # These run before Spot is installed, to show that they do not need it.
+      - name: Confirm ltl2tgba is not installed yet
+        run: "! command -v ltl2tgba"
+      - name: run the Verilog buechi tests with lean-ltl2tgba
+        run: make -C regression/verilog test-buechi
+      - name: run the SMV buechi tests with lean-ltl2tgba
+        run: make -C regression/smv test-buechi
+      - name: run the TLA+ buechi tests with lean-ltl2tgba
+        run: make -C regression/tla test-buechi
       - name: Fetch dependencies
         env:
           # This is needed in addition to -yq to prevent apt-get from asking for
@@ -363,21 +419,12 @@ jobs:
           sudo dpkg -i libbddx0_${SPOT_VERSION}-1_amd64.deb libspotgen0_${SPOT_VERSION}-1_amd64.deb libspot0_${SPOT_VERSION}-1_amd64.deb spot_${SPOT_VERSION}-1_amd64.deb
       - name: Confirm ltl2tgba is available and log the version installed
         run: ltl2tgba --version
-      - name: Get the ebmc binary
-        uses: actions/download-artifact@v8
-        with:
-          name: ebmc-binary
-          path: ebmc
-      - name: Try the ebmc binary
-        run: chmod a+x ./ebmc/ebmc ; ./ebmc/ebmc --version
-      - name: put the ebmc binary in place
-        run: cp ebmc/ebmc src/ebmc/
-      - name: run the Verilog buechi tests
-        run: make -C regression/verilog test-buechi
-      - name: run the SMV buechi tests
-        run: make -C regression/smv test-buechi
-      - name: run the TLA+ buechi tests
-        run: make -C regression/tla test-buechi
+      - name: run the Verilog buechi tests with Spot (--spot)
+        run: make -C regression/verilog test-buechi-spot
+      - name: run the SMV buechi tests with Spot (--spot)
+        run: make -C regression/smv test-buechi-spot
+      - name: run the TLA+ buechi tests with Spot (--spot)
+        run: make -C regression/tla test-buechi-spot
 
   # This job takes approximately 1 minute
   examples:

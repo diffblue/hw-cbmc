@@ -32,7 +32,7 @@ def spot_bin():
 
 
 SPOT_BIN = spot_bin()
-OURS = os.environ.get("OURS", os.path.join(HERE, "..", ".lake", "build", "bin", "ltl2tgba"))
+OURS = os.environ.get("OURS", os.path.join(HERE, "..", ".lake", "build", "bin", "lean-ltl2tgba"))
 ENV = dict(os.environ, LD_LIBRARY_PATH=os.path.join(SPOT_BIN, "..", "lib"))
 
 

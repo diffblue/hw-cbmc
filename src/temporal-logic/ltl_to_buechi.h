@@ -49,6 +49,10 @@ public:
 
 class message_handlert;
 
-buechi_transt ltl_to_buechi(const exprt &formula, message_handlert &);
+/// Translates \p formula to a Buechi automaton by running lean-ltl2tgba,
+/// the verified translator of lean/ltl2tgba, or Spot's ltl2tgba when
+/// \p use_spot is set.
+buechi_transt
+ltl_to_buechi(const exprt &formula, bool use_spot, message_handlert &);
 
 #endif
