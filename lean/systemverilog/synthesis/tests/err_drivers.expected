@@ -1,0 +1,11 @@
+design err_drivers
+  input clk : 1
+  input a : 1
+  input b : 1
+  output q : 1
+  output w : 1
+  %0 : 1 = sig clk
+  %1 : 1 = sig a
+  dff q = %1 @(posedge %0)
+  assign w = %1
+end

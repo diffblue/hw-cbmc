@@ -499,6 +499,25 @@ def AtomKind.name : AtomKind → String
 def RealKind.name : RealKind → String
   | .shortreal => "shortreal" | .real => "real" | .realtime => "realtime"
 
+/-- The name of a scope id as printed: without the parameter values of a
+specialization (`m#(N=8).blk` is printed `m.blk`; ids `unit:K` of units
+are printed with their key). -/
+def scopeName (d : String) : String := Id.run do
+  if d.startsWith "unit:" then return d
+  let mut out := ""
+  let mut depth := 0
+  let mut prev := ' '
+  for c in d.toList do
+    if depth > 0 then
+      if c == '(' then depth := depth + 1
+      else if c == ')' then depth := depth - 1
+    else if c == '(' && prev == '#' then
+      out := String.ofList out.toList.dropLast
+      depth := 1
+    else out := out.push c
+    prev := c
+  return out
+
 mutual
 def Ty.toString : Ty → String
   | .logic fs s ds =>
@@ -531,7 +550,7 @@ def Ty.toString : Ty → String
   | .cls n => s!"class {n}"
   | .intf n none => s!"interface {n}"
   | .intf n (some m) => s!"interface {n}.{m}"
-  | .scope d => s!"scope {d}"
+  | .scope d => s!"scope {scopeName d}"
 termination_by t => (sizeOf t, 1)
 decreasing_by
   all_goals first
@@ -646,7 +665,7 @@ arrays and enums). -/
 def Ty.memberScope : Ty → Option String
   | .cls n => some ("class " ++ n)
   | .intf n _ => some ("interface " ++ n)
-  | .scope d => some ("scope " ++ d)
+  | .scope d => some ("scope " ++ scopeName d)
   | .string => some "string"
   | .unpacked .. => some "array"
   | .enum .. => some "enum"

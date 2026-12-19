@@ -930,6 +930,10 @@ inductive Item (α : Type) where
   /-- `port_declaration` in a non-ANSI module body -/
   | portDecl (dir : Dir) (nt : Option NetType) (isVar : Bool) (dt : DataType α)
       (items : List (Declarator α))
+  /-- `I.mp x, y;`: `interface_port_declaration` in a non-ANSI module body
+  (A.2.1.2, 25.5); the form `I x;` is a data declaration of type `I`,
+  resolved by elaboration -/
+  | intfPortDecl (pos : Pos) (intf : String) (modport : String) (items : List (Declarator α))
   /-- `delay` as for `Decl.net` -/
   | contAssign (strength : Strength) (delay : List (Expr α)) (assigns : List (Assignment α))
   | initial (s : Stmt α)

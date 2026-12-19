@@ -33,6 +33,10 @@ structures, `inside`, arrays of UDP instances, the UDP tables).
 | `nba.sv` | nonblocking vs. blocking swap, Inactive (`#0`) and NBA regions, `$strobe` |
 | `ports.sv` | continuous assignments through ports, parameterized instances, non-ANSI ports, net declaration assignment, hierarchical parameters |
 | `generate.sv` | generate loop of instances (ripple-carry adder), conditional generate, generate block names |
+| `hier_spec_genblock.sv` | hierarchical references into generate blocks of two specializations of one module have the types of their own specialization (23.6, 27.6) |
+| `port_collapse_member.sv` | an output port of a packed struct type collapsed with a vector net of the parent is written with the member layout of the port's type (23.3.3, 7.2.1) |
+| `intf_modport_param.sv` | parameters and types of an interface specialization are visible through a modport, with a non-ANSI interface port `I.mp p;` (25.5, A.2.1.2) |
+| `spec_type_same_name.sv` | type parameter values that are different structures with the same name give different specializations (the key of a type has its structure; before, the second instance reused the specialization of the first) (6.22.1, 23.10) |
 | `recursion.sv` | recursive automatic functions, task with delay and output, loops, `break`/`continue`, queues, `foreach` |
 | `immediate.sv` | immediate assertions: pass action, default failure message, `else $error`, x condition |
 | `sva_pass.sv` | concurrent assertions that hold: `\|->`, `\|=>`, `##[1:3]`, `[*2]`, `$rose`, `$past`, `$stable`, `disable iff` |

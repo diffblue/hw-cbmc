@@ -173,12 +173,49 @@ def atUnitLevel : TC Bool := do
   let env ← get
   return env.curUnit.any (·.2 + 1 == env.scopes.length)
 
+/-- Directions of the ports declared in a non-ANSI module body. -/
+def portDirs (is : List (Item Pos)) : List (String × Dir) :=
+  is.foldr (fun it acc => match it with
+    | .portDecl dir _ _ _ ds => ds.map (fun d => (d.name, dir)) ++ acc
+    | _ => acc) []
+
+/-- The interface port declarations of a non-ANSI unit (A.2.1.2, 25.3):
+the declarations `I x;` (`I` an interface) and `I.mp x;` of the items
+`is` whose names are all port identifiers of the port list `ports` without
+a direction declaration.  Returns `(name, interface, modport)` for each
+port, and the items without these declarations. -/
+def nonAnsiIntfPorts (isIntf : String → Bool) (ports : List (Port Pos)) (is : List (Item Pos)) :
+    List (String × String × Option String) × List (Item Pos) :=
+  let dirs := portDirs is
+  let refs : List String := ports.filterMap fun p => if p.pexpr.isNone then some p.d.name else none
+  let isPort (n : String) : Bool := refs.contains n && !(dirs.any (·.1 == n))
+  is.foldr (fun it (ps, rest) =>
+    let intf? : Option (String × Option String × List (Declarator Pos)) := match it with
+      | .decl (.var false none (.named none i [] []) ds) =>
+        if isIntf i then some (i, none, ds) else none
+      | .intfPortDecl _ i mp ds => some (i, some mp, ds)
+      | _ => none
+    match intf? with
+    | some (i, mp, ds) =>
+      if !ds.isEmpty && ds.all (fun d => isPort d.name && d.udims.isEmpty && d.init.isNone) then
+        (ds.map (fun d => (d.name, i, mp)) ++ ps, rest)
+      else (ps, it :: rest)
+    | none => (ps, it :: rest)) ([], [])
+
 /-- The interface ports of the ANSI header of `md` as port signatures
 (the other ports have type `void`), for `intfArgs` when the check of the
 unit with its default parameterization failed (e.g. because of a generic
 interface port). -/
 def intfPortSigs (env : Env) (md : Module Pos) : Option (List PortSig) :=
-  if !md.ansi then none else
+  if !md.ansi then
+    let isIntf := fun n => (env.units.get? n).any (·.kind == .interface)
+    let (ips, _) := nonAnsiIntfPorts isIntf md.ports md.items
+    some <| md.ports.map fun p =>
+      let ty := match ips.find? (·.1 == p.d.name) with
+        | some (_, i, mp) => Ty.intf i mp
+        | none => .void
+      { name := p.d.name, dir := .inout, ty }
+  else
   some <| md.ports.map fun p =>
     let ty := match p.intf, p.dt with
       | some (i, mp), _ => Ty.intf (i.getD "*") mp
@@ -481,12 +518,6 @@ def portRefNames : Expr α → List String
   | .concat _ es => (es.attach.map fun ⟨x, _⟩ => portRefNames x).flatten
   | _ => []
 decreasing_by all_goals (try have := List.sizeOf_lt_of_mem ‹_›); simp_wf; omega
-
-/-- Directions of the ports declared in a non-ANSI module body. -/
-def portDirs (is : List (Item Pos)) : List (String × Dir) :=
-  is.foldr (fun it acc => match it with
-    | .portDecl dir _ _ _ ds => ds.map (fun d => (d.name, dir)) ++ acc
-    | _ => acc) []
 
 /-- The net declaration of an implicit net `n` of type `t` and net type
 `nt` (6.10, 22.8). -/
@@ -1015,6 +1046,14 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
       if let some x := ds.head? then
         withPos x.ann (error s!"variable '{x.name}' declared automatic outside of a procedural context (6.21, A.10)")
     return .decl (← decl d)
+  | .intfPortDecl p _ _ ds =>
+    -- interface port declarations of the port list of a non-ANSI unit
+    -- are taken out before the items are checked (`nonAnsiIntfPorts`)
+    setPos p
+    let n := (ds.head?.map (·.name)).getD ""
+    if let some d := ds.find? (!·.udims.isEmpty) then
+      withPos d.ann (error s!"interface port '{d.name}': arrays of interface ports of a non-ANSI header are not supported (25.5)")
+    error s!"interface port '{n}' is not in the port list of a non-ANSI header (23.2.2.1, 25.5)"
   | .portDecl dir nt isVar dt ds =>
     if let some d := ds.head? then setPos d.ann
     let (dta, t) ← elabType dt
@@ -1873,7 +1912,13 @@ def genBlockNamedF (fuel : Nat) (name : String) (b : GenBlock Pos) (isArray : Bo
       dpAddPath ((← dpScope) ++ [name]) none (e.dp.level + e.path.length)
     -- the scope of a loop block `name[i]` is reachable as `name[...]`
     let base := (name.splitOn "[").headD name
-    let id := String.intercalate "." ((← get).path.reverse ++ [name])
+    -- in a specialization (parameter values other than the defaults), the
+    -- id starts with the specialization, so that the blocks of the
+    -- specializations of one module are different scopes
+    let path := match (← get).path.reverse, (← get).overrides with
+      | m :: rest, ov@(_ :: _) => specKey m ov :: rest
+      | p, _ => p
+    let id := String.intercalate "." (path ++ [name])
     addBlockScope id sc
     if !(← currentScope).contains base then
       declare base (.block id (isArray || base != name))
@@ -1907,9 +1952,27 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
                 ansi := true, ports, items := is, lifetime := m.lifetime,
                 timescale := m.timescale : Module Ann }, sigs, ← currentScope)
     else
-      let is ← withImplicitNets (itemsF fuel m.items)
+      -- interface ports (A.2.1.2, 25.3): declared like those of an ANSI
+      -- header, before the items
+      let env0 ← get
+      let isIntf := fun n => (env0.units.get? n).any (·.kind == .interface)
+      let (ips, items) := nonAnsiIntfPorts isIntf m.ports m.items
+      let mut ipTys : Std.HashMap String Ty := {}
+      for (n, i, mp) in ips do
+        match (← get).units.get? i with
+        | some u =>
+          unless u.kind == .interface do error s!"'{i}' is not an interface"
+          if let some x := mp then
+            unless (u.modports.lookup x).isSome do error s!"interface '{i}' has no modport '{x}'"
+        | none => error s!"unknown interface '{i}'"
+        let (i', mp') := match (← get).overrides.lookup ("." ++ n) with
+          | some (.type (.intf j jm)) => (j, mp.orElse fun _ => jm)
+          | _ => (i, mp)
+        declare n (.intfInst i' mp')
+        ipTys := ipTys.insert n (.intf i' mp')
+      let is ← withImplicitNets (itemsF fuel items)
       let is := match m.implicitNet with
-        | some nt => if nt == .wire then is else defaultPortNets nt m.items is
+        | some nt => if nt == .wire then is else defaultPortNets nt items is
         | none => is
       let dirs := portDirs m.items
       -- each port has exactly one direction declaration, and only ports
@@ -1933,6 +1996,15 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
         let n := p.d.name
         match p.pexpr with
         | none =>
+          if let some t := ipTys.get? n then
+            let (i, mp) := match t with
+              | .intf i mp => (some i, mp)
+              | _ => (none, none)
+            ports := ports.push { dir := none, nt := none, isVar := false, dt := none,
+                                  d := { name := n, udims := [], init := none, ann := .same t },
+                                  intf := some (i, mp) : Port Ann }
+            sigs := sigs.push { name := n, dir := .inout, ty := t : PortSig }
+            continue
           match ← lookup none n, dirs.get? n with
           | some (.var t isNet), some dir =>
             ports := ports.push { dir := none, nt := none, isVar := false, dt := none,
@@ -2295,7 +2367,8 @@ instantiated units before the units that instantiate them.  `params`
 override parameters of the top-level units (23.10).  Returns the
 annotated source text and the final environment. -/
 def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
-    (logTypes : Bool := false) : Except String (SourceText Ann × Env) := do
+    (logTypes : Bool := false) (top : Option String := none) :
+    Except String (SourceText Ann × Env) := do
   -- modules, interfaces and programs share the definitions name space;
   -- packages have a name space of their own (3.13)
   let mut defs : Std.HashSet String := {}
@@ -2372,7 +2445,11 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   let ms := src.filterMap fun | .module m => some m | _ => none
   -- parameter overrides of the top-level units (23.3.1, 23.10)
   let used : Std.HashSet String := Std.HashSet.ofList (ms.flatMap fun m => instantiated m.items)
-  let tops := ms.filter fun m => m.kind != .interface && !used.contains m.name
+  -- with a selected top-level unit (`--top`), the errors of the other
+  -- units that are not instantiated are not reported: they are not part of
+  -- the design (23.3.1)
+  let tops := ms.filter fun m => m.kind != .interface &&
+    (!used.contains m.name || top == some m.name)
   for tp in params do
     if let some u := tp.unit then
       unless tops.any (·.name == u) do
@@ -2526,7 +2603,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
         probe := false
     if topFailed.isEmpty then
       discard <| resolveDefparams env topNames order true
-  if let some (_, e) := topFailed.head? then throw e
+  if let some (_, e) := (topFailed.filter fun (m, _) => top.all (· == m.name)).head? then throw e
   -- a unit that is instantiated only in generate blocks that are not
   -- selected is not part of the design and is not elaborated (27.5), and
   -- a unit with a parameter without a default is not implicitly
@@ -2551,7 +2628,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
     todo := next
   for (m, e) in pending do
     if reached.contains m.name || !(missingParams m []).isEmpty then continue
-    if !used.contains m.name || unsure.contains m.name then throw e
+    if (!used.contains m.name && top.all (· == m.name)) || unsure.contains m.name then throw e
   env := { env with select := false, overrides := [] }
   -- the first elaborated specialization of each unit
   let firstSpec : Std.HashMap String (Module Ann) :=

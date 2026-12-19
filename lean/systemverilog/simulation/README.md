@@ -15,7 +15,8 @@ The files form one compilation unit, as with `svtype`. The options for
 include directories, macros, the standard and top-level parameters
 (`-P [TOP.]NAME=VALUE`) are those of `svtype`; see the top-level README.  Without `--top`, the
 top-level units are the modules and programs that are not instantiated
-anywhere.  `--max-time T` stops before the first time step after `T`
+anywhere; with `--top NAME`, only `NAME` is, and the units that it does
+not instantiate are not checked with their default parameter values.  `--max-time T` stops before the first time step after `T`
 (in steps of the global time precision, see "Time units" below).
 
 Exit codes: 0 normal completion (no more events, `$finish`, `$stop`, or the

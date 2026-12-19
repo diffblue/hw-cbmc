@@ -1,0 +1,26 @@
+design latch
+  input g : 1
+  input sel : 2
+  input d : 4
+  output q : 4
+  output y : 4
+  output z : 4
+  %0 : 1 = sig g
+  %1 : 4 = sig d
+  %2 : 4 = const 4'h0
+  %3 : 4 = const 4'hf
+  %4 : 2 = sig sel
+  %5 : 2 = const 2'h1
+  %6 : 1 = eq %4 %5
+  %7 : 2 = const 2'h0
+  %8 : 1 = eq %4 %7
+  %9 : 2 = const 2'h2
+  %10 : 1 = eq %4 %9
+  %11 : 4 = not %1
+  %12 : 4 = mux %10 %11 %3
+  %13 : 4 = mux %6 %1 %12
+  %14 : 4 = mux %8 %2 %13
+  latch q = %1 en %0
+  latch y = %1 en %6
+  assign z = %14
+end

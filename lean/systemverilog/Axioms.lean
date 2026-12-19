@@ -17,6 +17,7 @@ appears.
 import elaboration.Spec
 import elaboration.NoTrunc
 import elaboration.Check
+import synthesis.Rtl
 
 -- the self-determined types of the implementation follow the independent
 -- specification `SelfRule` (Table 11-21, 11.8.1, ...), `elaboration/SelfSpec.lean`
@@ -49,3 +50,8 @@ import elaboration.Check
 #print axioms SV.exprCheck_sound
 #print axioms SV.propagate_checked
 #print axioms SV.propRule_local
+-- the RTL netlist of `svsynth`, `synthesis/Rtl.lean`: operator results fit
+-- their width, and the well-formedness checker is sound
+#print axioms SV.Rtl.evalOp_lt
+#print axioms SV.Rtl.opOk_sound
+#print axioms SV.Rtl.checkNodes_sound

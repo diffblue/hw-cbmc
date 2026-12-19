@@ -10,6 +10,8 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   - `intf_typedef.sv`: interface-based typedefs (6.18), interface ports
     with the parameterization of the connected interface, generic
     interface ports (25.3), modport imports (25.7);
+  - `intf_nonansi_port.sv`: interface ports of non-ANSI modules, `I x;`
+    and `I.mp x;` in the body (A.2.1.2, 25.3);
   - `param_array_override.sv`: overrides of parameters with unpacked
     dimensions and assignment patterns as parameter values (23.10);
   - `classes.sv`: classes, inheritance, parameterized classes (8);

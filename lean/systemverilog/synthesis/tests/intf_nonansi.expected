@@ -1,0 +1,24 @@
+design top
+  input x : 4
+  output y : 4
+  output z : 4
+  output t : 4
+  signal si.a : 4
+  signal si.b : 4
+  signal w.twice : 4
+  signal n.o : 4
+  %0 : 4 = sig si.a
+  %1 : 4 = add %0 %0
+  %2 : 4 = sig n.o
+  %3 : 4 = not %0
+  %4 : 4 = sig si.b
+  %5 : 4 = sig x
+  %6 : 4 = sig w.twice
+  assign w.twice = %1
+  assign y = %2
+  assign si.b = %3
+  assign n.o = %4
+  assign si.a = %5
+  assign z = %4
+  assign t = %6
+end

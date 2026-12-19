@@ -1,18 +1,19 @@
 # SystemVerilog in Lean 4
 
-A front end and simulator for IEEE 1800-2023 SystemVerilog, written in
-Lean 4 (core and Std only). It reads source text and produces a parse tree
-with type annotations. Parts of the typing rules are proven correct, and
+A front end, simulator and partial synthesis for IEEE 1800-2023
+SystemVerilog, written in Lean 4 (core and Std only). It reads source text
+and produces a parse tree with type annotations. Parts of the typing rules are proven correct, and
 `svtype` checks the rest at run time on every expression it produces.
 
 ```
 lake build
 .lake/build/bin/svtype [options] [-E] [--parse-only] [--show-parse] [--stats] [--show-types] [--quiet] FILE...
 .lake/build/bin/svsim  [options] [--top NAME] [--max-time T] FILE...
+.lake/build/bin/svsynth [options] [--top NAME] [--json] [--stats] [--quiet] [--sim FILE] FILE...
 ```
 
 The files on the command line form a single compilation unit (3.12.1).
-The options common to both tools follow EBMC:
+The options common to the tools follow EBMC:
 
 | Option | Meaning |
 |---|---|
@@ -47,6 +48,7 @@ conditions, case labels) are evaluated with the bit lengths of 11.6 and
 | `parser/` | AST, generic in the annotation; parser → `SourceText Pos` | Annex A (subset), 16 |
 | `elaboration/` | types, type checking, SVA, classes, interfaces, hierarchy → `SourceText Ann`; proofs; `svtype` | 6–13, 16, 23, 25, 27 |
 | `simulation/` | design hierarchy, 4-state values, event-driven scheduler, assertions, strengths, gates, switches, UDPs; `svsim` | 4, 6.6, 9–13, 16, 21, 28, 29 |
+| `synthesis/` | partial synthesis into a flattened word-level RTL netlist; netlist evaluator; `svsynth` | 1364.1, 6–13, 23, 28 |
 | `tests/` | `svtype` regression tests (`tests/run.sh`) | |
 
 Each directory has a README with details.
@@ -97,7 +99,12 @@ contain no `sorry`.  They prove:
 - `no_truncation` (11.6.2): if the self types follow `SelfRule`, no
   operand is ever evaluated narrower than its self-determined width.
 
-`svtype` and `svsim` check `SelfRule`, `PropRule`, no truncation and the
+`synthesis/Rtl.lean` proves that the netlist operators produce values of
+the width of their node (`evalOp_lt`) and that the well-formedness checker
+of netlists is sound (`checkNodes_sound`); `svsynth` runs the checker on
+every netlist it produces.
+
+`svtype`, `svsim` and `svsynth` check `SelfRule`, `PropRule`, no truncation and the
 declared types of identifiers and calls on every expression the
 elaborator produces, including the labels of case statements (exit code 3
 on a failure; `--no-validate` skips the check).  See
@@ -108,6 +115,7 @@ on a failure; `--no-validate` skips the check).  See
 ```
 tests/run.sh               # svtype: accepted inputs and expected error messages
 simulation/tests/run.sh    # svsim: expected output and exit codes
+synthesis/tests/run.sh     # svsynth: expected netlists, diagnostics, evaluator output
 preprocessor/tests/README.md
 ```
 

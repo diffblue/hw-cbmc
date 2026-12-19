@@ -1,5 +1,5 @@
 name = "systemverilog"
-defaultTargets = ["SystemVerilog", "svtype", "svsim"]
+defaultTargets = ["SystemVerilog", "svtype", "svsim", "svsynth"]
 
 # Lean core only (no external dependencies), so that the project builds
 # without network access.  Module names follow the directory layout:
@@ -9,7 +9,7 @@ defaultTargets = ["SystemVerilog", "svtype", "svsim"]
 [[lean_lib]]
 name = "SystemVerilog"
 srcDir = "."
-globs = ["lexer.+", "preprocessor.+", "parser.+", "elaboration.+", "simulation.+"]
+globs = ["lexer.+", "preprocessor.+", "parser.+", "elaboration.+", "simulation.+", "synthesis.+"]
 
 [[lean_exe]]
 name = "svtype"
@@ -18,3 +18,7 @@ root = "elaboration.Main"
 [[lean_exe]]
 name = "svsim"
 root = "simulation.Main"
+
+[[lean_exe]]
+name = "svsynth"
+root = "synthesis.Main"
