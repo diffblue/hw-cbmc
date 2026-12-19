@@ -1,5 +1,5 @@
 name = "systemverilog"
-defaultTargets = ["SystemVerilog", "svtype", "svsim", "svsynth"]
+defaultTargets = ["SystemVerilog", "svtype", "svsim", "svsynth", "EbmcBridge"]
 
 # Lean core only (no external dependencies), so that the project builds
 # without network access.  Module names follow the directory layout:
@@ -22,3 +22,10 @@ root = "simulation.Main"
 [[lean_exe]]
 name = "svsynth"
 root = "synthesis.Main"
+
+# The C interface for EBMC (bridge/README.md), linked into ebmc as a static
+# library: `lake build EbmcBridge:static SystemVerilog:static`.
+[[lean_lib]]
+name = "EbmcBridge"
+srcDir = "."
+roots = ["bridge.Bridge"]

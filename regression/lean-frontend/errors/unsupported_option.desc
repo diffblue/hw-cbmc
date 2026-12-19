@@ -1,0 +1,7 @@
+CORE
+syntax.sv
+--lean-frontend --show-parse
+^error: --show-parse is not supported with --lean-frontend$
+^EXIT=1$
+^SIGNAL=0$
+--

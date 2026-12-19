@@ -148,6 +148,9 @@ structure Design where
   sigs    : Array Signal := #[]
   drivers : Array Driver := #[]
   arrays  : Array ArrayInfo := #[]
+  /-- free signals: not driven, an arbitrary value in every state (for
+  model checking; `Synth.McOpts.nondet`) -/
+  free    : Array Nat := #[]
   deriving Inhabited
 
 /-! ## Evaluation of operators -/
@@ -381,10 +384,14 @@ def checkDrivers (d : Design) : Array String := Id.run do
     unless good do errs := errs.push s!"driver of '{s.name}': bad node or width"
     if let some v := dr.init then
       unless v < 2 ^ dr.width do errs := errs.push s!"initial value of '{s.name}' too wide"
+  let mut isFree : Array Bool := Array.replicate d.sigs.size false
+  for i in d.free do
+    if cover[i]? != some 0 then errs := errs.push s!"free signal {i} is driven or unknown"
+    isFree := isFree.set! i true
   for i in [0:d.sigs.size] do
     let s := d.sigs[i]!
     if s.width == 0 then errs := errs.push s!"signal '{s.name}' has width 0"
-    if s.dir != .input && cover[i]! != mask s.width then
+    if s.dir != .input && !isFree[i]! && cover[i]! != mask s.width then
       errs := errs.push s!"signal '{s.name}' is not fully driven"
   return errs
 

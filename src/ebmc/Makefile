@@ -62,6 +62,9 @@ OBJ+= $(CPROVER_DIR)/util/util$(LIBEXT) \
       ../trans-word-level/trans-word-level$(LIBEXT) \
       ../aiger/aiger$(LIBEXT) \
       ../btor/btor$(LIBEXT) \
+      ../lean-frontend/lean-frontend$(LIBEXT) \
+      ../lean-frontend/lean_bridge_link$(OBJEXT) \
+      $(CPROVER_DIR)/json/json$(LIBEXT) \
       ../smvlang/smvlang$(LIBEXT) \
       ../verilog/verilog$(LIBEXT) \
       ../vhdl/vhdl$(LIBEXT)
@@ -70,6 +73,11 @@ ifneq ($(BUILD_ENV),MSVC)
 OBJ += ../ic3/ic3$(LIBEXT)
 OBJ += ../old-ic3/libold-ic3$(LIBEXT)
 OBJ += ../old-ic3/minisat/build/release/lib/libminisat.a
+endif
+
+# the Lean front end (../lean-frontend/Makefile)
+ifdef LEAN_FRONTEND
+LIBS += -lpthread -ldl -lrt -lm
 endif
 
 ifdef MODULE_INTERPOLATION

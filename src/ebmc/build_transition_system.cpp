@@ -15,6 +15,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #  include <aiger/aiger_ebmc_language.h>
 #endif
 #include <btor/btor_ebmc_language.h>
+#include <lean-frontend/lean_frontend_ebmc_language.h>
 #include <smvlang/smv_ebmc_language.h>
 #include <verilog/verilog_ebmc_language.h>
 #include <vhdl/vhdl_ebmc_language.h>
@@ -72,6 +73,18 @@ std::optional<transition_systemt> ebmc_languagest::transition_system()
     1)
   {
     throw ebmc_errort{} << "no support for mixed-language models";
+  }
+
+  if(cmdline.isset("lean-frontend"))
+  {
+    if(!have_verilog)
+    {
+      throw ebmc_errort{}.with_exit_code(1)
+        << "--lean-frontend requires Verilog or SystemVerilog input";
+    }
+
+    return lean_frontend_ebmc_languaget{cmdline, message_handler}
+      .transition_system();
   }
 
   if(have_smv)

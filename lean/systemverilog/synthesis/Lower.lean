@@ -8,6 +8,7 @@
   procedure state `SynSt.p`.
 -/
 import synthesis.Synth
+import synthesis.Props
 import simulation.Build
 
 namespace SV.Synth
@@ -474,7 +475,14 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
   | .lit _ l =>
     match Sim.evalLit l a with
     | .bv x =>
-      if x.b != 0 then swarn "x and z bits of constants are don't-care values, synthesized as 0"
+      if x.b != 0 then
+        if (← get).mc.nondet && !(← get).noFree then
+          -- for model checking: the x and z bits are arbitrary values
+          let w := max x.w 1
+          let v ← cnst (x.a &&& (Rtl.mask x.w ^^^ x.b)) w
+          let n ← orN (← andN (← freeNode w) (← cnst x.b w)) v
+          return ← resize n fw a.final.signed
+        swarn "x and z bits of constants are don't-care values, synthesized as 0"
       cnst (x.a &&& (Rtl.mask x.w ^^^ x.b)) (max x.w 1) >>= fun n => resize n fw a.final.signed
     | _ => serr "a constant of this type is not synthesized"; zero fw
   | .ident _ s n =>
@@ -666,7 +674,12 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
     | _ =>
       serr s!"unknown or unsupported function '{n}'"
       zero fw
-  | .sysCall _ n args => sysFun fuel n args a
+  | .sysCall _ n args =>
+    -- for model checking: a call with constant arguments is evaluated
+    -- with 4-state values, as by the Verilog front end ($isunknown('x))
+    match (← get).mc.nondet, constFold4 e with
+    | true, some v => cnst v a.final.width
+    | _, _ => sysFun fuel n args a
   | .castSimple _ _ x | .castPrimary _ _ x =>
     if !x.ann.final.isIntegral then serr "casts of non-integral values are not synthesized"; return ← zero fw
     let v ← cE fuel x
@@ -778,6 +791,16 @@ def binary (fuel : Nat) (op : BinOp) (l r : Expr Ann) (a : Ann) : SM Nat := do
     | .bxor => mk (.bin .xor x y) w
     | _ => do notN (← mk (.bin .xor x y) w)
   else if op.isCompare then
+    if (op == .caseEq || op == .caseNeq) && (← get).mc.nondet then
+      -- for model checking: a comparison of constants is evaluated with
+      -- 4-state values, as by the Verilog front end
+      if let some v := constFold4 (.binary (Ann.same a.self) op l r) then
+        return ← toFinalN (← cnst v 1) a
+    if (op == .caseEq || op == .caseNeq) && (← get).mc.nondet &&
+        ((litBV? l).any (·.b != 0) || (litBV? r).any (·.b != 0)) then
+      -- for model checking: a 2-state value is not identical to a
+      -- constant with x or z bits
+      return ← toFinalN (← cnst (if op == .caseEq then 0 else 1) 1) a
     let lv ← cE fuel l
     let rv ← cE fuel r
     let wl ← wOf lv
@@ -899,6 +922,36 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SM Nat
       else mk (.cmp .ule c (← cnst 1 wc)) 1
     toFinalN r a
   | "$isunknown" => toFinalN (← zero1) a
+  | "$past" | "$rose" | "$fell" | "$stable" | "$changed" | "$sampled" =>
+    -- the sampled value functions (16.9.3), in assertions: registers
+    if !(← get).inAssert then
+      serr s!"the system function {n} is not synthesized outside of assertions"
+      return ← zero fw
+    let v ← resize (← cE fuel arg0) (max arg0.ann.self.width 1) arg0.ann.final.signed
+    if n == "$past" then
+      if args.length > 2 then
+        serr "$past with a gating expression or a clocking event is not supported"
+        return ← zero fw
+      let k ← match args[1]? with
+        | some d => do
+          match ← constIntOf fuel d with
+          | some k => if k ≥ 0 then pure k.toNat else do serr "$past with a negative number of ticks"; pure 1
+          | none => serr "$past with a non-constant number of ticks"; pure 1
+        | none => pure 1
+      return ← toFinalN (← resize (← pastOf v k) (max a.self.width 1) arg0.ann.final.signed) a
+    if args.length > 1 then
+      serr s!"{n} with a clocking event is not supported"
+      return ← zero fw
+    if n == "$sampled" then return ← toFinalN (← resize v (max a.self.width 1) arg0.ann.final.signed) a
+    let r ← match n with
+      | "$rose" | "$fell" => do
+        let b ← if (← wOf v) == 1 then pure v else mk (.extract v 0) 1
+        let pb ← pastOf b 1
+        if n == "$rose" then andN b (← notN pb) else andN (← notN b) pb
+      | _ => do
+        let eq ← mk (.cmp .eq v (← pastOf v 1)) 1
+        if n == "$stable" then pure eq else notN eq
+    toFinalN r a
   | "$size" | "$left" | "$right" | "$high" | "$low" | "$increment" | "$dimensions"
   | "$unpacked_dimensions" =>
     let dims := queryDims arg0.ann.self
@@ -1309,8 +1362,12 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
       | none => serr s!"the result of '{f.name}': {typeWhy rty}"; pure none
     else pure none
   modify fun s => { s with retVar := rv.map (·, rty) }
+  -- the assertions of the body are named in the scope of the subroutine
+  let blocks0 := (← get).blocks
+  modify fun s => { s with blocks := [f.name] }
   for d in f.decls do declLocal fuel d false
   for st in f.body do exec fuel st
+  modify fun s => { s with blocks := blocks0 }
   -- the result and the outputs
   let res ← match rv with
     | some ag => some <$> ag.mapM aggFuel readLeaf
@@ -1364,8 +1421,13 @@ termination_by structural fuel
 /-- Execute a statement. -/
 def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
   let fuel + 1 := fuel | outOfFuel
-  -- nothing takes effect on dead paths
-  if ← isConst0 (← get).p.alive then return
+  -- nothing takes effect on dead paths; for model checking, the
+  -- assertions there are recorded (they hold, as for the Verilog front end)
+  if ← isConst0 (← get).p.alive then
+    let assertion := match s with
+      | .assertion .. | .concurrent _ | .block (some _) none [] [.assertion ..] => true
+      | _ => false
+    unless assertion && (← get).mc.asserts do return
   match s with
   | .null => pure ()
   | .blocking lhs op ctl rhs =>
@@ -1398,11 +1460,18 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
     if par.isSome then
       serr "fork-join blocks are not synthesized (9.3.2)"
       return
-    let _ := name
+    -- the label of an immediate assertion (the parser makes the
+    -- statement a named block)
+    if let (some n, [], [s@(.assertion ..)]) := (name, decls, body) then
+      if (← get).mc.asserts then
+        modify fun st => { st with propLabel := some n }
+        return ← exec fuel s
+    let blocks0 := (← get).blocks
+    if let some n := name then modify fun st => { st with blocks := n :: st.blocks }
     modify fun s => { s with frames := {} :: s.frames }
     for d in decls do declLocal fuel d true
     for b in body do exec fuel b
-    modify fun s => { s with frames := s.frames.drop 1 }
+    modify fun s => { s with frames := s.frames.drop 1, blocks := blocks0 }
   | .forLoop init c step body => forLoop fuel init c step body
   | .whileLoop c body => loopN fuel (some c) body [] false
   | .doWhile body c => loopN fuel (some c) body [] true
@@ -1449,8 +1518,24 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
     let z ← zero1
     modifyP fun p => { p with alive := z }
   | .disable n => serr s!"disable '{n}' is not synthesized (9.6.2)"
-  | .assertion .. => swarn "immediate assertions are not synthesized (ignored)"
-  | .concurrent _ => swarn "concurrent assertions are not synthesized (ignored)"
+  | .assertion p k _ c _ _ =>
+    if !(← get).mc.asserts then return ← swarn "immediate assertions are not synthesized (ignored)"
+    let label := (← get).propLabel
+    modify fun st => { st with propLabel := none }
+    let core ← ppE (fun e => constIntOf fuel e) synFuel c
+    let desc := describe k (← get).propInitial false core
+    -- the constructs of the condition that are not synthesized make the
+    -- assertion unsupported
+    let d0 := (← get).diags.size
+    modify fun st => { st with inAssert := true }
+    let n ← truth (← cE fuel c)
+    modify fun st => { st with inAssert := false }
+    match ← takeErrors d0 with
+    | some why => recordProp k label p desc (.bad why) false
+    | none => recordProp k label p desc (.imm c n) false
+  | .concurrent c =>
+    if !(← get).mc.asserts then return ← swarn "concurrent assertions are not synthesized (ignored)"
+    recordConc (fun e => constIntOf fuel e) c false
   | .procAssign .. => serr "procedural continuous assignments (assign, force) are not synthesized (10.6)"
   | .trigger _ | .ntrigger .. => serr "events are not synthesized (15.5)"
   | .waitFork | .disableFork => serr "fork control is not synthesized (9.6)"
