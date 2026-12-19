@@ -207,7 +207,7 @@ def main (args : List String) : IO UInt32 := do
       out.putStrLn "Usage: ltl2tgba [OPTION...] [FORMULA...]"
       out.putStrLn "Translate LTL formulas into generalized Büchi automata (HOA format)."
       out.putStrLn "A verified Lean 4 reimplementation of a subset of Spot's ltl2tgba."
-      out.putStrLn "Supported: -f, -F, --negate, --tgba, -b, -B, -S, -C, -D, -G (not with -D),"
+      out.putStrLn "Supported: -f, -F, --negate, --tgba, -b, -B, -S, -C, -D, -G (not with -D), -M,"
       out.putStrLn "  -P/--parity[=any|min|max|odd|even|min odd|...], -p/--colored-parity[=...],"
       out.putStrLn "  -H[1|1.1|s|l], -q, --name=FORMAT, -o/--output=FORMAT (FORMAT escapes as in"
       out.putStrLn "  Spot: %f %F %L %l %m %s %e %t %a %c %d %n %p %g %u %x %h %< %> %%;"

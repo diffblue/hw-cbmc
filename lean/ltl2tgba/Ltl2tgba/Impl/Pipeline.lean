@@ -31,7 +31,9 @@ smaller (`Proof/Generic.lean`).  With `-P`/`-p` (`parityWith`) the `-G`
 stage runs with Büchi parts and its result, or the automaton of the
 whole formula, gets a parity condition of the requested kind
 (`Impl/Parity.lean`); with `-D` a deterministic one, if need be by a
-determinization that is validated (`Impl/Safra.lean`).
+determinization that is validated (`Impl/Safra.lean`).  With `-M`
+(`monitorWith`) the generalized Büchi automaton is turned into a monitor
+(`Impl/Monitor.lean`).
 `Proof/Pipeline.lean` proves
 that every result fulfils the Spot contract of `SpotContract/Options.lean`.
 -/
@@ -55,6 +57,7 @@ import Ltl2tgba.Impl.Det
 import Ltl2tgba.Impl.Generic
 import Ltl2tgba.Impl.Parity
 import Ltl2tgba.Impl.Safra
+import Ltl2tgba.Impl.Monitor
 import Ltl2tgba.SpotContract.Options
 
 namespace Ltl2tgba
@@ -804,12 +807,52 @@ def parityWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut := do
   if parityShapeOk o E (eToAut aps E) then return eToAut aps E
   else .error "internal error: the parity automaton does not have the requested shape"
 
+/-! ## Monitors (`-M`, `Impl/Monitor.lean`) -/
+
+/-- The options for the generalized Büchi automaton a monitor is built
+from. -/
+def monOpts (o : Options) : Options :=
+  { o with buchi := false, stateBased := false, complete := false, deterministic := false,
+           generic := false, monitor := false }
+
+/-- The most powerset states tried for a monitor of `n` states without
+`-D`. -/
+def detMonMax (n : Nat) : Nat := 8 * n + 16
+
+/-- The monitor of `φ` (before completion): the reduced monitor of its
+generalized Büchi automaton; with `-D` the minimal deterministic monitor;
+without, that one when it has at most as many states and a powerset of at
+most `detMonMax` states, as Spot's `-M` does. -/
+def monitorG (aps : List String) (t : Tuning) (o : Options) (φ : LTL) : Except String GAut := do
+  let G ← tgbaAps aps t (monOpts o) φ
+  let M ← Monitor.monitorOf aps G stateLimit
+  let R ← reduce false M
+  -- the reductions never add acceptance sets; `Proof/Pipeline.lean` only needs this test
+  let R := if R.numSets = 0 then R else M
+  if o.deterministic then Monitor.detMonitor R stateLimit
+  else match Monitor.detMonitor R (detMonMax R.numStates) with
+    | .ok D => return if D.numStates ≤ R.numStates && Wdba.isDet D then D else R
+    | .error _ => return R
+
+/-- The monitor for `-M`, completed with `-C`; with `-D` it must pass the
+determinism test. -/
+def monitorWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut :=
+  if o.buchi || o.generic then .error "internal error: -M with another acceptance type"
+  else do
+    let aps := collectAps [] (o.input φ)
+    let R ← monitorG aps t o φ
+    let A := toAut aps (completeStage o R)
+    if o.deterministic && !A.isDetB then
+      .error "internal error: the deterministic monitor is not deterministic"
+    else return A
+
 /-- The automaton for formula `φ` under options `o` and tuning `t`: the
-generalized Büchi automaton, or with `generic` (and not `buchi`) any
-acceptance condition, or with `parity` (and neither) a parity
-condition. -/
+generalized Büchi automaton, with `generic` (and not `buchi`) any
+acceptance condition, with `monitor` a monitor, or with `parity` (and
+none of these) a parity condition. -/
 def translateWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut :=
-  if o.parityOut then parityWith t o φ
+  if o.monitor then monitorWith t o φ
+  else if o.parityOut then parityWith t o φ
   else if o.generic && !o.buchi then genericWith t o φ
   else do
     let G ← tgbaWith t o φ

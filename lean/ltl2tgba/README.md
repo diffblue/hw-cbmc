@@ -26,22 +26,28 @@ returns an automaton `A`, then `Fulfils o φ A` (`SpotContract/Options.lean`):
   destinations, marks and propositions are consistent);
 * `A` accepts exactly the words satisfying `φ` (or `¬φ` with `--negate`),
   for the LTL/PSL semantics of `Spec/LTL.lean` and `Spec/Sere.lean` and
-  the automaton semantics of `Spec/Omega.lean`;
+  the automaton semantics of `Spec/Omega.lean`, except with `-M`;
 * with `-b`/`-B` it has exactly one acceptance set; with `-S`/`-B` the
   acceptance is on states; with `-C` it is complete;
 * its acceptance condition is `Inf(0) & … & Inf(k-1)` (generalized
-  Büchi), unless `-G`, `-P` or `-p` is given (and no later
-  `-b`/`-B`/`--tgba`);
+  Büchi), unless `-G`, `-P`, `-p` or `-M` is given (and no later
+  `-b`/`-B`/`--tgba`); with `-M` (and `-C`) it is `Inf(0)`;
 * with `-P` or `-p` it is `AccCond.parity max odd k` (`Spec/Omega.lean`,
   HOA's `parity min|max odd|even k` as Spot writes it) for the kind and
   style the argument asks for (either when it does not say); with `-p`
   the automaton is colored (`Aut.Colored`: every edge, or every state,
   in exactly one set); with `-P -D` or `-p -D` it is deterministic
-  (`Aut.Deterministic`), as Spot guarantees.
+  (`Aut.Deterministic`), as Spot guarantees;
+* with `-M` (a monitor), `A` accepts exactly the safety closure of the
+  models (`SafetyClosure` in `Spec/Safety.lean`: the words every finite
+  prefix of which some model starts with), its acceptance is `t` with no
+  acceptance sets unless `-C` is given (the rejecting sink of a completed
+  monitor needs one set, `Inf(0)`, as in Spot), and with `-D` it is
+  deterministic (`Aut.Deterministic`).
 
 Otherwise `-D` adds no promise to the contract: Spot's `-D` is a
 preference for generalized Büchi and Büchi output, deterministic output
-is only guaranteed with `--generic` or `--parity`.
+is only guaranteed with `--generic`, `--parity` or `--monitor`.
 
 Like Spot's, the HOA header lists the property `deterministic` whenever
 the printed automaton is deterministic, with or without `-D`
@@ -71,7 +77,8 @@ The trusted part, which the theorem does not cover:
    and SERE-binding semantics, following Spot's `doc/tl/tl.pdf`),
    `Spec/Omega.lean` (the HOA automaton model and
    Emerson-Lei acceptance conditions, of which generalized Büchi is the
-   special case `AccCond.genBuchi`) and `SpotContract/Options.lean` (what each
+   special case `AccCond.genBuchi`), `Spec/Safety.lean` (the safety
+   closure of a language) and `SpotContract/Options.lean` (what each
    option promises).  Read these first; they are short.
 2. **The front end** (`Front/`): the scanner and parser (a port of
    `spot/parsetl/scantl.ll` and `parsetl.yy`), the formula printer for the
@@ -98,8 +105,9 @@ The trusted part, which the theorem does not cover:
 | `--negate` | translate the negation |
 | `--tgba` (default), `-b`, `-B`/`--sba`, `-S` | acceptance type |
 | `-C`/`--complete` | complete automaton |
-| `-G`/`--generic` | any acceptance condition (below); the last of `-G`, `-b`, `-B`, `--tgba`, `-P`, `-p` wins, as in Spot |
-| `-P`/`--parity[=ARG]`, `-p`/`--colored-parity[=ARG]` | parity acceptance, colored with `-p` (below); ARG is `any`, `min`, `max`, `odd`, `even`, `min odd`, `odd min`, ... as in Spot (a unique prefix will do); without ARG the kind of an earlier `-P`/`-p` is kept; `-P` after `-p` keeps colored, `-b`, `-B`, `-G`, `--tgba` drop it; with `-D` deterministic |
+| `-G`/`--generic` | any acceptance condition (below); the last of `-G`, `-b`, `-B`, `--tgba`, `-P`, `-p`, `-M` wins, as in Spot |
+| `-P`/`--parity[=ARG]`, `-p`/`--colored-parity[=ARG]` | parity acceptance, colored with `-p` (below); ARG is `any`, `min`, `max`, `odd`, `even`, `min odd`, `odd min`, ... as in Spot (a unique prefix will do); without ARG the kind of an earlier `-P`/`-p` is kept; `-P` after `-p` keeps colored, `-b`, `-B`, `-G`, `--tgba`, `-M` drop it; with `-D` deterministic |
+| `-M`/`--monitor` | a monitor (below): acceptance `t`, the safety closure of the formula; with `-D` the minimal deterministic monitor |
 | `-H`/`--hoaf[=1\|1.1\|s\|l]` | HOA output (the default) |
 | `-q` | no output |
 | `--name=FORMAT` | the automaton's `name:` line (default `%f`), below |
@@ -383,7 +391,7 @@ printer gives the condition Spot reads from that line (generalized
 `Front/SpotAcc.lean` ports Spot's representation of conditions, which
 merges `Inf` and `Fin` terms, and its tests).  With `-G` the printer lists
 `deterministic` as without it.  `-S` and `-C` apply to every part.  As in
-Spot, the last of `-G`, `-b`, `-B`, `--tgba`, `-P`, `-p` wins.  `-G -D`
+Spot, the last of `-G`, `-b`, `-B`, `--tgba`, `-P`, `-p`, `-M` wins.  `-G -D`
 (deterministic automata with any acceptance, which Spot obtains by
 determinization to parity automata) is rejected with an error; `-P -D`
 gives deterministic parity automata (below).  On 1000 random LTL formulas
@@ -465,6 +473,70 @@ determinizations beyond 20000 states, for example for `gf-equiv`, whose
 products have conditions that are not parity conditions and which Spot
 converts by its ACD) and on none that Spot fails (`doc/optimisation.md`,
 "Parity acceptance").
+
+## Monitors (`-M`)
+
+A monitor rejects a word by having no run on it, and accepts the safety
+closure of the formula's models: the words all of whose finite prefixes
+can be extended to a model.  As in Spot (`postprocessor::run` with type
+`Monitor`), it is the automaton of the formula restricted to its useful
+states, with every state accepting; with `-D` Spot's `minimize_monitor`
+(powerset and DFA minimisation); without, the result of simulation, or
+the minimal deterministic monitor when it has at most as many states.
+We follow Spot with the fixes of its issue #681 (in Spot's `next`
+branch): the conjuncts of a formula are not turned into monitors
+separately, since the closure of `φ ∧ ψ` can be smaller than the
+intersection of the closures (`Fc & (b U G!c)`; we multiply the
+generalized Büchi automata of split conjuncts first), and `-M -D` gives
+the monitor, not the deterministic Büchi automaton, of an obligation
+(`Fb`).
+
+The construction (`monitorG` in `Impl/Pipeline.lean`, `Impl/Monitor.lean`,
+proofs in `Proof/Monitor.lean` and `monitorWith_correct` in
+`Proof/Pipeline.lean`):
+
+1. The generalized Büchi automaton `G` of the formula, by the pipeline
+   above without `-b`, `-S`, `-C`, `-D`.
+2. `Prune.useful G`, which contains every state of every accepting run,
+   and a check (`liveCheck`) that each of its states starts an accepting
+   run: an edge into the set and, for each acceptance set, an edge into
+   the set that carries it or leads to a state of smaller rank (ranks
+   computed without proof).  These runs must read letters of the
+   formula's propositions: the label of each edge must hold for a
+   valuation built from its first cube (`realizable`).  If the check
+   fails, the translation stops with an error (it never did on the
+   corpora).
+3. `G` restricted to these states, without marks, acceptance `t` and
+   state-based.  `restrict_closure` proves that it accepts the index word
+   of `w` exactly when every prefix of `w` starts a word that `G`
+   accepts: a run of the monitor continues from position `n` with the
+   accepting run of the check (`live_run`), and conversely the accepting
+   runs of `G` on extensions of longer and longer prefixes give paths of
+   the monitor of every length, which König's lemma (`run_of_paths`,
+   proved for automata with finitely many edges per state) joins into a
+   run.
+4. The reductions above (they keep the language of an automaton without
+   acceptance sets).
+5. With `-D`, and without it when the result is no smaller (and the
+   powerset has at most `8n + 16` states): the powerset automaton
+   (`powSAut`; its states are sets of states, the letters of the edges
+   leaving a set are split into classes on which every label is
+   constant) with bisimilar states merged, which on a deterministic
+   automaton is Moore's minimisation.  `pow_accepts` proves that the
+   powerset has a run on exactly the words the monitor has one on
+   (König's lemma again).  Determinism is not proved: with `-D` the
+   printed automaton must pass `Aut.isDetB` (sound by `Aut.isDetB_spec`),
+   or the translation stops with an error (it never did).
+6. With `-C`, completion as for the other acceptance types: when a state
+   lacks a letter, a rejecting sink and Büchi acceptance with every other
+   state marked, as Spot does.
+
+Like Spot we print `state-acc` for monitors, but not Spot's `terminal`,
+`weak`, `very-weak` or `stutter-invariant`, and `complete` only with
+`-C`.  On 1000 random LTL formulas `-M` gives 2360 states and `-M -D`
+2575, the same number as fixed Spot on every formula for `-M -D` and
+1.000 times as many on average for `-M` (`doc/optimisation.md`,
+"Monitors").
 
 `doc/proof-patterns.md` explains how these reductions were found, by
 proving our automata equivalent to Spot's smaller ones in Lean and

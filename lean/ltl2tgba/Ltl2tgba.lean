@@ -8,6 +8,7 @@ import Ltl2tgba.Spec.Basic
 import Ltl2tgba.Spec.Sere
 import Ltl2tgba.Spec.LTL
 import Ltl2tgba.Spec.Omega
+import Ltl2tgba.Spec.Safety
 -- What Spot's ltl2tgba promises for its options
 import Ltl2tgba.SpotContract.Options
 -- Implementation
@@ -47,6 +48,7 @@ import Ltl2tgba.Impl.Det
 import Ltl2tgba.Impl.Generic
 import Ltl2tgba.Impl.Parity
 import Ltl2tgba.Impl.Safra
+import Ltl2tgba.Impl.Monitor
 import Ltl2tgba.Impl.Pipeline
 -- Front end: scanner, parser, printers, command line (trusted, tested)
 import Ltl2tgba.Front.Lexer
@@ -97,4 +99,5 @@ import Ltl2tgba.Proof.RamseyCert
 import Ltl2tgba.Proof.Generic
 import Ltl2tgba.Proof.ParityCond
 import Ltl2tgba.Proof.Parity
+import Ltl2tgba.Proof.Monitor
 import Ltl2tgba.Proof.Pipeline
