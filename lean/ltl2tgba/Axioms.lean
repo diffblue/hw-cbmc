@@ -166,3 +166,12 @@ import Ltl2tgba
 #print axioms Ltl2tgba.Aut.coloredB_spec
 #print axioms Ltl2tgba.parityAut_spec
 #print axioms Ltl2tgba.parityWith_correct
+-- Monitors (`-M`): the safety closure, König's lemma and the powerset.
+#print axioms Ltl2tgba.Monitor.run_of_paths
+#print axioms Ltl2tgba.Monitor.live_run
+#print axioms Ltl2tgba.Monitor.restrict_closure
+#print axioms Ltl2tgba.Monitor.pow_accepts
+#print axioms Ltl2tgba.Monitor.monitorOf_spec
+#print axioms Ltl2tgba.Monitor.detMonitor_spec
+#print axioms Ltl2tgba.monitorG_spec
+#print axioms Ltl2tgba.monitorWith_correct
