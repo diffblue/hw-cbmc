@@ -1,0 +1,14 @@
+pos hi=3 lo=a
+named hi=3 lo=a
+unpacked x=5 y=-7
+second item -2
+if const
+if chain n=7
+else branch
+if struct h=3 l=10
+cond 17
+cond 2
+100 200 350 999
+casez matched
+casex matched
+case does not treat ? as wildcard
