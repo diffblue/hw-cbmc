@@ -13,6 +13,35 @@ A test that a simulator does not pass is tagged `vlsim-unsupported` or
 are the output of the simulation (`$display`, the coverage report of
 `svsim --coverage`) and its messages, with the exit code.
 
+## arrays
+
+Arrays (IEEE 1800-2017 7.4 to 7.10, 20.7).  vlsim does not support
+dimension arguments of the array query functions and dynamic arrays, so
+these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `array_query.sv` | array query functions (20.7) for packed and unpacked dimensions, through type definitions, on types and expressions, at run time and in localparams; dynamic arrays, queues, associative arrays and strings; `'x` for a dimension that does not exist (cross-checked with Verilator 5.054, which agrees except where it does not follow the clause: it gives `$left(q, 2)` of a queue of `int` as 0 instead of 31, `$size(dq, 3)` of `int dq [][3]` as 2 instead of 32, `$dimensions` of an unpacked structure as 1 instead of 0, values instead of `'x` for a dimension that does not exist, and does not implement the queries on associative arrays) |
+| `inside_arrays.sv` | unpacked arrays (fixed-size, nested, dynamic, queues, associative) in the set of `inside` (11.4.13) and of a `case inside` item (12.5.4); the elements are compared at the common type, x bits in them are don't-care (cross-checked with Verilator 5.054, which is 2-state, compares a `byte` element at its own width rather than at the common width of `==` (11.8.2), rejects associative arrays, nested arrays and arrays in `case` items) |
+
+## assignment-patterns
+
+Assignment patterns (IEEE 1800-2017 10.9).  vlsim does not evaluate the
+patterns in constant expressions, so these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `pattern_keys.sv` | type keys and `default` in assignment patterns apply recursively to nested arrays and structures (10.9.1, 10.9.2), index and member keys take precedence, the last type key wins, a member of the type of the default value is set as a whole, type names as keys (also aliases of `int` and structure types, in nested structures and arrays), at run time and in localparams (cross-checked with Verilator 5.054 where it supports the patterns; it rejects type keys in array patterns, and it sets a packed structure member and a member with two packed dimensions as a whole, where 10.9.2 applies the default to their members and elements because they are not simple bit vector types, 6.11.1) |
+
+## subroutines
+
+Tasks and functions (IEEE 1800-2017 13).  vlsim supports default values
+for input arguments only, so these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `default_args.sv` | the default of an omitted `ref`, `const ref`, `output` or `inout` argument is the actual (13.5.2, 13.5.3): a `ref` formal aliases the default variable, also while the task waits on it (cross-checked with Verilator 5.054, which gives the same output for `ref` and does not support defaults of `output` and `inout` arguments) |
+
 ## covergroup
 
 Covergroups (IEEE 1800-2017 Clause 19).  vlsim does not support
