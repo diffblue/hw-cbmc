@@ -27,6 +27,7 @@ import Ltl2tgba.Proof.RevPrune
 import Ltl2tgba.Proof.Wdba
 import Ltl2tgba.Proof.Merge
 import Ltl2tgba.Proof.RamseyCert
+import Ltl2tgba.Proof.Det
 
 namespace Ltl2tgba
 
@@ -1077,6 +1078,78 @@ theorem redirectIf_spec (t : Tuning) (o : Options) (aps : List String) (φ : LTL
   · exact redirectOpt_spec o aps φ An R hAn hR gR
   · exact ⟨hR, gR⟩
 
+/-- `keepDet` returns one of its arguments. -/
+theorem keepDet_cases (o : Options) (R R' : GAut) : keepDet o R R' = R ∨ keepDet o R R' = R' := by
+  unfold keepDet
+  split
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+/-- A stage guarded by `keepDet` keeps the language and the options. -/
+theorem keepDet_spec (o : Options) (aps : List String) (φ : LTL) (R R' : GAut)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R)
+    (hR' : ∀ w : Word, R'.Accepts (indexWord aps w) ↔ Models φ w) (gR' : Good o R') :
+    (∀ w : Word, (keepDet o R R').Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (keepDet o R R') := by
+  rcases keepDet_cases o R R' with h | h <;> rw [h]
+  · exact ⟨hR, gR⟩
+  · exact ⟨hR', gR'⟩
+
+/-- The deterministic stage keeps the language on the words of `aps` and
+the options: either it returns `R`, or a candidate that was validated
+against the automata of `φ` and of `¬φ`, completed when requested. -/
+theorem detStage_spec (o : Options) (aps : List String) (φ : LTL) (A1 : GAut) (n : Nat)
+    (bs : List GAut) (An0 : Option GAut) (R : GAut)
+    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps)
+    (hAn0 : ∀ B, An0 = some B → ∀ w : Word, B.Accepts (indexWord aps w) ↔ ¬ Models φ w)
+    (hA1 : ∀ w : Word, A1.Accepts (indexWord aps w) ↔ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R) :
+    (∀ w : Word, (detStage o aps φ A1 n bs An0 R).Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (detStage o aps φ A1 n bs An0 R) := by
+  unfold detStage
+  split
+  · exact ⟨hR, gR⟩
+  · split
+    · exact ⟨hR, gR⟩
+    · rename_i An hAn
+      have sAn : ∀ w : Word, An.Accepts (indexWord aps w) ↔ ¬ Models φ w := by
+        cases An0 with
+        | some B =>
+            simp only [detNeg, Option.some.injEq] at hAn
+            subst hAn; exact hAn0 _ rfl
+        | none => exact negFor_spec aps φ n true An hocc hAn
+      split
+      · rename_i C hC
+        have hv : Det.valid o.buchi o.stateBased A1 An (detReduce o A1 An C) = true := by
+          have h0 := Det.best_valid _ _ A1 An _ C hC
+          unfold detReduce
+          split
+          · split
+            · rename_i hc
+              simp only [Bool.and_eq_true] at hc
+              exact hc.2
+            · exact h0
+          · exact h0
+        generalize detReduce o A1 An C = C at hv ⊢
+        obtain ⟨cw, cb, cs, cin, cdis⟩ := Det.valid_sound _ _ A1 An C hv
+        have hlang : ∀ w : Word, C.Accepts (indexWord aps w) ↔ Models φ w := by
+          intro w
+          constructor
+          · intro hC
+            apply Classical.byContradiction
+            intro hn
+            exact cdis _ hC ((sAn w).mpr hn)
+          · intro hm
+            exact cin _ ((hA1 w).mpr hm)
+        by_cases hc : o.complete = true
+        · obtain ⟨l, wf, c, sb, nn⟩ := complete_spec C cw
+          simp only [completeStage, hc, ite_true]
+          exact ⟨fun w => (l _).trans (hlang w), ⟨wf, fun h => sb.trans (cs h),
+            fun h => (nn (by rw [cb h]; omega)).trans (cb h), fun _ => c⟩⟩
+        · simp only [completeStage, hc, Bool.false_eq_true, ite_false]
+          exact ⟨hlang, ⟨cw, cs, cb, fun h => absurd h hc⟩⟩
+      · exact ⟨hR, gR⟩
+
 /-- The Spot contract holds for every result of `translateWith`, whatever
 the tuning. -/
 theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
@@ -1121,9 +1194,13 @@ theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
     | false => exact hneg _ _ (hAn0.trans hB)
     | true => exact hneg _ _ hB
   obtain ⟨l1, g1, -⟩ := greedyOpt_spec o aps φ' _ G0 (hAn1 _) l0 g0
-  generalize greedyOpt o _ G0 = G1 at l1 g1 ⊢
-  obtain ⟨l, g⟩ := redirectIf_spec t o aps φ' _ G1 (hAn1 _) l1 g1
-  generalize redirectIf t o _ G1 = G at l g ⊢
+  obtain ⟨l1, g1⟩ := keepDet_spec o aps φ' G0 _ l0 g0 l1 g1
+  generalize keepDet o G0 (greedyOpt o _ G0) = G1 at l1 g1 ⊢
+  obtain ⟨l2, g2⟩ := redirectIf_spec t o aps φ' _ G1 (hAn1 _) l1 g1
+  obtain ⟨l2, g2⟩ := keepDet_spec o aps φ' G1 _ l1 g1 l2 g2
+  generalize keepDet o G1 (redirectIf t o _ G1) = G2 at l2 g2 ⊢
+  obtain ⟨l, g⟩ := detStage_spec o aps φ' A1 n _ _ G2 hocc (hAn1 _) hlang1 l2 g2
+  generalize detStage o aps φ' A1 n _ _ G2 = G at l g ⊢
   refine ⟨toAut_wf aps _ g.wf, fun w => ?_, g.buchi, g.sb,
     fun hc => toAut_complete aps _ (g.complete hc)⟩
   rw [toAut_accepts, l, ← hφ']

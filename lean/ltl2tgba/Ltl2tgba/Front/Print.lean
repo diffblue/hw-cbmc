@@ -7,12 +7,17 @@ the result re-parses to the same formula; it does not reproduce Spot's
 normalisation (operand sorting, flattening), so names can differ from
 Spot's.
 
-`Aut.toHoa` prints the automaton in the HOA format, version 1 or 1.1.
+`Aut.hoaLines` prints the automaton in the HOA format, version 1 or 1.1.
+Like Spot's printer (`spot/twaalgos/hoa.cc`), it lists the property
+`deterministic` whenever the automaton is (`Aut.isDetB`, sound by
+`Aut.isDetB_spec` in `Proof/Det.lean`), in Spot's order, and breaks the
+`properties:` line where Spot does (`propLines`).
 Both printers are trusted, and tested by parsing their output with Spot.
 -/
 
 import Ltl2tgba.Spec.LTL
 import Ltl2tgba.Spec.Omega
+import Ltl2tgba.Impl.Det
 
 namespace Ltl2tgba
 
@@ -154,8 +159,24 @@ def marksStr (ms : List Nat) : String :=
 
 namespace Aut
 
-/-- The HOA text of the automaton, one header item or edge per line. -/
-def hoaLines (A : Aut) (name : String) (v11 : Bool) (complete : Bool) : List String :=
+/-- The `properties:` lines for the properties `ps`, in order, as Spot's
+`print_hoa` writes them: a new line starts when the names on the current
+one would exceed 60 characters (counting the space before each), except
+in one-line output (`-Hl`, `%h`). -/
+def propLines (oneLine : Bool) (ps : List String) : List String :=
+  let step (acc : List String × String × Nat) (p : String) :=
+    let (done, cur, left) := acc
+    let l := p.length + 1
+    if !oneLine && left < l then (done ++ [cur], "properties: " ++ p, 60 - l)
+    else (done, cur ++ " " ++ p, left - l)
+  let (done, cur, _) := ps.foldl step ([], "properties:", 60)
+  done ++ [cur]
+
+/-- The HOA text of the automaton, one header item or edge per line;
+`oneLine` only affects where the `properties:` line is broken (the
+caller joins the lines for one-line output). -/
+def hoaLines (A : Aut) (name : String) (v11 : Bool) (complete : Bool)
+    (oneLine : Bool := false) : List String :=
   let accName :=
     match A.numSets with
     | 0 => "all"
@@ -164,9 +185,11 @@ def hoaLines (A : Aut) (name : String) (v11 : Bool) (complete : Bool) : List Str
   let acc :=
     if A.numSets = 0 then "0 t"
     else s!"{A.numSets} " ++ "&".intercalate ((List.range A.numSets).map fun i => s!"Inf({i})")
-  let props := "properties: trans-labels explicit-labels " ++
-    (if A.stateBased then "state-acc" else "trans-acc") ++
-    (if complete then " complete" else "")
+  -- in the order of Spot's printer; `deterministic` whenever it holds
+  let props := propLines oneLine <|
+    ["trans-labels explicit-labels", if A.stateBased then "state-acc" else "trans-acc"] ++
+    (if complete then ["complete"] else []) ++
+    (if A.isDetB then ["deterministic"] else [])
   let header :=
     [ if v11 then "HOA: v1.1" else "HOA: v1",
       "name: \"" ++ escapeQuoted name ++ "\"",
@@ -174,9 +197,8 @@ def hoaLines (A : Aut) (name : String) (v11 : Bool) (complete : Bool) : List Str
       s!"Start: {A.start}",
       s!"AP: {A.aps.length}" ++ String.join (A.aps.map fun p => " \"" ++ escapeQuoted p ++ "\""),
       "acc-name: " ++ accName,
-      "Acceptance: " ++ acc,
-      props,
-      "--BODY--" ]
+      "Acceptance: " ++ acc ] ++ props ++
+    [ "--BODY--" ]
   let body := (List.range A.numStates).flatMap fun q =>
     (s!"State: {q}" ++ marksStr (A.marksOf q)) ::
       (A.out q).map fun e => "[" ++ e.label.toHoa ++ "] " ++ toString e.dst ++ marksStr e.marks

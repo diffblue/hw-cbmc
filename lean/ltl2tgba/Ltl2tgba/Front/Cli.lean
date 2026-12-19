@@ -25,7 +25,8 @@ inductive ArgKind where
 /-- What an option does here. -/
 inductive Action where
   | formula | file | negate
-  | buchi | sba | tgba | stateBased | complete
+  | buchi | sba | tgba | stateBased | complete | deterministic
+  | small            -- `-a`, `--small`: no longer prefer deterministic
   | hoa | quiet
   | ignore           -- accepted, without effect on the result
   | help | version
@@ -71,9 +72,9 @@ def longOptions : List (String × Option Char × ArgKind × Action) :=
     ("spin", some 's', .optional, .unsupported),
     ("stats", none, .required, .unsupported),
     ("format", none, .required, .unsupported),
-    ("any", some 'a', .none, .ignore),
-    ("deterministic", some 'D', .none, .ignore),
-    ("small", none, .none, .ignore),
+    ("any", some 'a', .none, .small),
+    ("deterministic", some 'D', .none, .deterministic),
+    ("small", none, .none, .small),
     ("high", none, .none, .ignore),
     ("low", none, .none, .ignore),
     ("medium", none, .none, .ignore),
@@ -123,6 +124,8 @@ def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
   | .tgba => .ok { c with opts := { c.opts with buchi := false } }
   | .stateBased => .ok { c with opts := { c.opts with stateBased := true } }
   | .complete => .ok { c with opts := { c.opts with complete := true } }
+  | .deterministic => .ok { c with opts := { c.opts with deterministic := true } }
+  | .small => .ok { c with opts := { c.opts with deterministic := false } }
   | .quiet => .ok { c with quiet := true }
   | .redirectSinks => .ok { c with redirectSinks := true }
   | .name => .ok { c with name := arg }

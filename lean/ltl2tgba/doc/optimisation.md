@@ -1558,8 +1558,8 @@ entered after a prefix in the full product, which the jump edges model.
 M)`).  The soundness theorems (`complD_rejected`, `incl_of_empty`, axioms
 `propext`, `Classical.choice`, `Quot.sound`) are proved in a separate
 file checked against this library,
-`/local/home/dkr/wt/shared/sat/detcomp/lean/DetCompl.lean`, and not added
-to the translator, as nothing uses them.
+`/local/home/dkr/wt/shared/sat/detcomp/lean/DetCompl.lean`; `-D` (next
+section) now uses them (`Impl/DetCompl.lean`, `Proof/DetCompl.lean`).
 
 *Ceiling.* `detcomp/scripts/detmin.py` (MiniSat 2.2.1 as a process,
 satmin's encoder) searches for the smallest deterministic `C` over the
@@ -1617,6 +1617,110 @@ translation time of rand-ltl by about 30 to 60 for 0.1% to 0.3% of the
 states, so it was not implemented.
 Results and scripts: `/local/home/dkr/wt/shared/sat/detcomp/` (`res/`,
 `scripts/detmin.py`, `README.md`).
+
+### `-D`: deterministic candidates (implemented)
+
+What Spot 2.16.3 does.  For generalized Büchi and Büchi output, `-D` is
+a preference; the man page says to combine it with `--generic` to be
+sure of a deterministic automaton.  In `translate.cc`, `-D` turns on
+`new-oblig` (syntactic obligations go through `obligation_to_mtdswa`,
+which is deterministic), asks `gf_guarantee_to_ba_maybe` for a
+deterministic automaton and returns it directly when it applies, and
+otherwise prefers the more deterministic of two candidates.  In `postproc.cc`
+(`PREF_ == Deterministic`) WDBA minimisation runs on every formula that
+is an obligation or for which it is guaranteed to work, without the size
+limit (`wdba-det-max`) and kept even when it is larger; otherwise the
+simulation-reduced automaton is used, deterministic or not.  The
+powerset determinization `tba_determinize` (`powerset.cc`: powerset,
+simple cycles of its components, the edges of cycles whose product with
+the automaton is nonempty marked unless they are on a rejecting cycle,
+checked by both inclusions) only runs with `-x tba-det`, off by
+default.  Parity determinization is used only with `-G`/`-P` (agent
+`gen`).  Spot's HOA printer lists `deterministic` whenever the automaton
+is, with or without `-D`.
+
+What we do (`Impl/Det.lean`, `detStage` in `Impl/Pipeline.lean`).  With
+`-D`, when the result is not deterministic, the automaton of `φ` has at
+most 200 states and there is an automaton of `¬φ` (the one the merging
+stage translated, or the tableau automaton when the formula's tableau
+has at most 100 states, with at most `2n + 20` states), deterministic
+candidates are built without proof and validated: well formed, the
+acceptance the options ask for, deterministic, product of the automaton
+of `φ` with `complD C` empty, and product with the automaton of `¬φ`
+empty (`Det.valid_sound` in `Proof/Det.lean`; products of at most 50,000
+states, candidates of at most 2,000 edges).  The smallest
+valid one replaces the result, larger or not, and is then reduced when
+the reductions keep it deterministic, smaller and valid, and completed
+with `-C`.  The candidates are the automata met on the way (the
+automaton of `φ`, its merged form, the results before and after the
+WDBA stage), the minimal WDBA (no size condition), the powerset of the
+automaton of `φ` with a set on an edge when some, or every, destination
+state is entered by an edge with that set, and Spot's cycle-based
+`tba_determinize` on a powerset refined so that each edge follows fixed
+edges of the automaton, in Spot's variant and with every edge of an
+accepting cycle marked (at most 4096 cycles, `8m + 16` powerset states,
+as Spot's `tba_determinize_check` allows 8 times the size).  Each is put
+through the Büchi and state-based stages, and parallel edges with the
+same marks are merged.  Merging and sink redirection
+after the WDBA stage are undone with `-D` when they make a deterministic
+automaton nondeterministic (`keepDet`).  The contract is unchanged: like
+Spot, nothing is promised about determinism for these acceptance types.
+The printer lists `deterministic` whenever `Aut.isDetB` holds, with or
+without `-D`, as Spot does (proved sound for `Aut.Deterministic`,
+`Spec/Omega.lean`).  When this was merged with `--name`/`-o`, the output
+without options was checked against the previous version on rand-ltl,
+rand-psl, rand-psl-fstar and named, TGBA and `-B -C`: identical except
+for the added `deterministic` (on 585, 688, 59 and 1 of the TGBA and
+610, 708, 63 and 1 of the `-B -C` automata).  `-a` and `--small` undo
+`-D`, as in Spot.
+
+Measured (`detstats.py`, one process per formula, 4 jobs, 30 s; "det"
+counts deterministic outputs, states summed over formulas all tools
+translate; "Spot tba-det" is `ltl2tgba -D -x tba-det=1`, one process):
+
+| corpus | mode | Spot -D det | Spot tba-det det | ref det | ours -D det | Spot -D states | ref states | ours -D states |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| rand-ltl | TGBA | 696 | 742 | 585 | 746 | 4372 | 4026 | 4235 |
+| rand-ltl | `-B` | 698 | 744 | 590 | 748 | 4652 | 4287 | 4633 |
+| rand-psl | TGBA | 768 | 802 | 688 | 802 | 3080 | 2868 | 2961 |
+| rand-psl | `-B` | 770 | 803 | 688 | 801 | 3185 | 2971 | 3104 |
+| genltl2 (470 formulas) | TGBA | 322 | | 182 | 254 | 57650 | 44339 | 44419 |
+| genltl2 (466 formulas) | `-B` | 322 | | 174 | 254 | 58904 | 45027 | 45235 |
+
+genltl2 counts only the formulas that all three translate within 30 s
+(624 formulas; Spot fails on 152 and 154, ours with `-D` on 115 and 118,
+the same as without it).
+
+On rand-ltl every formula for which Spot's `-D` is deterministic is
+deterministic here too, and 50 more (TGBA and `-B`); on rand-psl one
+formula is deterministic only with Spot (59 states against our 20
+nondeterministic ones).  The price is 5% (TGBA) and 8% (`-B`) more
+states than without `-D` on rand-ltl, 3% and 4% on rand-psl, still
+fewer than Spot's `-D`.  On genltl2 Spot's `-D` is deterministic on 70
+formulas where ours is not (`ms-example` 32, `tv-nim-mealy` 9, `kr-n`,
+`kv-psi`, `gf-equiv-xn`, `or-g`, `gh-q`, …), with 36,449 states against
+our 23,248 nondeterministic ones (`kr-n=3`: 2,240 against 57,
+`ms-example=7,1`: 65 against 8).  Our result has more than 200 states
+on 9 of them; on the others (for example `ms-example=5,1`, whose
+automaton has 6 states and whose powerset has Spot's 17 states) no
+candidate passes the validation, or the tableau is too large for the
+negation.  Spot's deterministic automata there come from its own
+constructions (the `G F`-guarantee translation asked for a
+deterministic result, `obligation_to_mtdswa`) that we do not have.
+Ours is deterministic and Spot's not on 2.  On the validation side, per candidate kind on
+the 458 rand-ltl formulas whose automaton is nondeterministic: the WDBA
+is valid on 146, the powerset with "some" marks on 162, with "every"
+marks on 47, the cycle construction on 187 (every accepting cycle
+marked) and 200 (Spot's variant).  Time for a whole corpus in one
+process (median of 3, the reference binary ignores `-D`): rand-ltl 1.16 s
+without and 1.96 s with `-D` (TGBA), 2.85 s and 3.87 s (`-B`); rand-psl
+0.55 s and 0.94 s, 1.05 s and 1.48 s.  On genltl2 the sums of the
+per-formula times (30 s per timeout) are 1108 s without and 1054 s with
+`-D` (TGBA), 1175 s and 1234 s (`-B`).  SAT-based deterministic minimisation (item (d) of
+the task) was not added: the previous section measured it at 30 to 60
+times the translation time for 0.1% to 0.3% of the states.
+Results and scripts: `/local/home/dkr/wt/shared/feat/det/` (`detstats.py`,
+`run3.sh`, `m7/`).
 
 ### Remaining options
 

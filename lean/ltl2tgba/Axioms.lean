@@ -126,3 +126,12 @@ import Ltl2tgba
 #print axioms Ltl2tgba.RamseyExample.incl
 #print axioms Ltl2tgba.redirectWith_spec
 #print axioms Ltl2tgba.redirectOpt_spec
+-- Deterministic candidates (`-D`): inclusion in a candidate through its
+-- complement, the validation, and the HOA `deterministic` property.
+#print axioms Ltl2tgba.DetCompl.complD_rejected
+#print axioms Ltl2tgba.DetCompl.incl_of_empty
+#print axioms Ltl2tgba.Det.valid_sound
+#print axioms Ltl2tgba.Det.best_valid
+#print axioms Ltl2tgba.Aut.isDetB_spec
+#print axioms Ltl2tgba.keepDet_spec
+#print axioms Ltl2tgba.detStage_spec

@@ -107,6 +107,12 @@ def WellFormed (A : Aut) : Prop :=
 def Complete (A : Aut) : Prop :=
   ∀ q, q < A.numStates → ∀ v, ∃ e, e ∈ A.out q ∧ e.label.eval A.aps v = true
 
+/-- No state has two edges that read a common letter (HOA
+`deterministic`, with the single start state of `Aut`). -/
+def Deterministic (A : Aut) : Prop :=
+  ∀ q, (A.out q).Pairwise fun e e' =>
+    ∀ v, ¬ (e.label.eval A.aps v = true ∧ e'.label.eval A.aps v = true)
+
 end Aut
 
 end Ltl2tgba

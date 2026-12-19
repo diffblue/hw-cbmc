@@ -14,7 +14,9 @@ negation (`Impl/Merge.lean`; with `-B` or `-S` also before the Büchi
 stage) → (only with `--redirect-sinks`, our extension: an accepting sink
 removed by redirecting its edges, checked against the negation and by a
 Ramsey-based inclusion certificate, `Impl/Redirect.lean`,
-`Impl/RamseyCert.lean`) → HOA automaton.  The reductions are not repeated when the Büchi stage
+`Impl/RamseyCert.lean`) → (only with `-D`, when the result is not
+deterministic: the smallest validated deterministic candidate,
+`Impl/Det.lean`) → HOA automaton.  The reductions are not repeated when the Büchi stage
 leaves the automaton unchanged.
 
 Before the tableau, a conjunction with suspendable `G` conjuncts is split
@@ -42,6 +44,7 @@ import Ltl2tgba.Impl.Split
 import Ltl2tgba.Impl.Wdba
 import Ltl2tgba.Impl.Merge
 import Ltl2tgba.Impl.Redirect
+import Ltl2tgba.Impl.Det
 import Ltl2tgba.SpotContract.Options
 
 namespace Ltl2tgba
@@ -380,6 +383,80 @@ structure Tuning where
 def redirectIf (t : Tuning) (o : Options) (An : Option GAut) (R : GAut) : GAut :=
   if t.redirectSinks then redirectOpt o An R else R
 
+/-! ## Deterministic candidates (`-D`, `Impl/Det.lean`) -/
+
+/-- With `-D`, the result `R'` of a stage on `R` unless `R` is
+deterministic and `R'` is not. -/
+def keepDet (o : Options) (R R' : GAut) : GAut :=
+  if o.deterministic && Wdba.isDet R && !Wdba.isDet R' then R else R'
+
+/-- A candidate in the shape the options ask for: the Büchi stage, and
+the state-based stage unless it has state-based acceptance already;
+parallel edges with the same marks merged. -/
+def detShape (o : Options) (B : GAut) : List GAut :=
+  match buchiStage o B with
+  | .ok C =>
+      if C.stateBased then [mergeParallel C] else
+      match stateBasedStage o C with
+      | .ok D => [mergeParallel D]
+      | .error _ => []
+  | .error _ => []
+
+/-- The most edges of a candidate that is validated. -/
+def detEdgeMax : Nat := 2000
+
+/-- The largest automaton of the formula for which deterministic
+candidates are tried. -/
+def detMax : Nat := 200
+
+/-- The most powerset states of a candidate for an automaton of `m`
+states (Spot's `tba_determinize_check` accepts 8 times the size). -/
+def detPowMax (m : Nat) : Nat := 8 * m + 16
+
+/-- The units of label-splitting work for the powerset of a candidate. -/
+def detSplitBudget : Nat := 2000000
+
+/-- The candidates for the automaton `A1` of `φ` and the automata `bs`
+met on the way: those that are deterministic, the minimal WDBA and the
+powerset candidates, in shape. -/
+def detCands (o : Options) (A1 : GAut) (bs : List GAut) : List GAut :=
+  let pl := detPowMax A1.numStates
+  let pows := (Wdba.candidate A1 pl detSplitBudget).toList ++
+    [false, true].filterMap (fun all => Det.powCand A1 all pl detSplitBudget) ++
+    Det.cycleCand A1 pl detSplitBudget
+  ((bs ++ pows).flatMap (detShape o)).filter fun C =>
+    decide (C.numEdges ≤ detEdgeMax) && Wdba.isDet C
+
+/-- The reductions of the chosen candidate `C`, when they keep it
+deterministic and valid and make it smaller; otherwise `C`. -/
+def detReduce (o : Options) (A1 An C : GAut) : GAut :=
+  match reduce o.complete C with
+  | .ok D =>
+      if Wdba.isDet D && Det.smaller D C && Det.valid o.buchi o.stateBased A1 An D then D else C
+  | .error _ => C
+
+/-- The automaton of `¬φ` for the deterministic stage: the one translated
+already, or else the tableau automaton (`negFor`). -/
+def detNeg (aps : List String) (φ : LTL) (n : Nat) : Option GAut → Option GAut
+  | some B => some B
+  | none => negFor aps φ n true
+
+/-- With `-D`, when `R` is not deterministic: the smallest deterministic
+candidate that passes the validation against `A1` (the automaton of `φ`,
+whose tableau has `n` states) and the automaton of `¬φ` (`An`, or the
+tableau automaton when `n ≤ mergeNegMax`), reduced (`detReduce`) and
+completed when requested, and otherwise `R`.  Tried when `A1` has at
+most `detMax` states. -/
+def detStage (o : Options) (aps : List String) (φ : LTL) (A1 : GAut) (n : Nat)
+    (bs : List GAut) (An : Option GAut) (R : GAut) : GAut :=
+  if !o.deterministic || Wdba.isDet R || decide (detMax < A1.numStates) then R else
+  match detNeg aps φ n An with
+  | none => R
+  | some An =>
+      match Det.best o.buchi o.stateBased A1 An (detCands o A1 bs) with
+      | some C => completeStage o (detReduce o A1 An C)
+      | none => R
+
 /-- The automaton for formula `φ` under options `o` and tuning `t`.  With
 `-B` or `-S` the states of the generalized Büchi automaton are merged
 before the Büchi and state-based stages, and in every mode those of the
@@ -392,12 +469,15 @@ def translateWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut := d
   let (A1, n) ← front o ψ
   let pre := (o.buchi || o.stateBased) && mergeOk A1
   let An0 := negFor aps φ' n pre
-  let R ← finish o (greedyOpt {} An0 A1)
-  let R ← withGF o ψ R
+  let A1m := greedyOpt {} An0 A1
+  let R3 ← finish o A1m
+  let R ← withGF o ψ R3
   let R := wdbaStage o aps φ' A1 n (Wdba.isObligation ψ) R
   -- the negation is translated at most once
   let An1 := if mergeOk R && !pre then negFor aps φ' n true else An0
-  return toAut aps (redirectIf t o An1 (greedyOpt o An1 R))
+  let G1 := keepDet o R (greedyOpt o An1 R)
+  let G := keepDet o G1 (redirectIf t o An1 G1)
+  return toAut aps (detStage o aps φ' A1 n [A1, A1m, R3, R] An1 G)
 
 /-- The automaton for formula `φ` under options `o`, with the default
 tuning (no sink redirection). -/

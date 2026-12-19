@@ -10,7 +10,11 @@ requires of the output:
 * `-S`/`--state-based-acceptance`: acceptance on states;
 * `-B`/`--sba`: both of the above;
 * `-C`/`--complete`: a complete automaton;
-* `--negate`: translate the negation of the formula.
+* `--negate`: translate the negation of the formula;
+* `-D`/`--deterministic`: prefer a deterministic automaton.  For these
+  acceptance types this is a preference only (Spot's man page: "combine
+  with --generic to be sure to obtain a deterministic automaton"), so it
+  adds no requirement.
 
 In every case the automaton accepts exactly the models of the (possibly
 negated) formula.  Options that only change optimisation effort (`--low`,
@@ -28,6 +32,7 @@ structure Options where
   stateBased : Bool := false
   complete : Bool := false
   negate : Bool := false
+  deterministic : Bool := false
   deriving Repr, Inhabited
 
 /-- The formula that is translated. -/
