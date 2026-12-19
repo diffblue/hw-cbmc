@@ -28,6 +28,7 @@ import Ltl2tgba.Proof.Wdba
 import Ltl2tgba.Proof.Merge
 import Ltl2tgba.Proof.RamseyCert
 import Ltl2tgba.Proof.Det
+import Ltl2tgba.Proof.Generic
 
 namespace Ltl2tgba
 
@@ -1150,15 +1151,16 @@ theorem detStage_spec (o : Options) (aps : List String) (φ : LTL) (A1 : GAut) (
           exact ⟨hlang, ⟨cw, cs, cb, fun h => absurd h hc⟩⟩
       · exact ⟨hR, gR⟩
 
-/-- The Spot contract holds for every result of `translateWith`, whatever
-the tuning. -/
-theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
-    (h : translateWith t o φ = .ok A) : Fulfils o φ A := by
-  unfold translateWith at h
+/-- The explicit automaton of `tgbaAps` accepts the models of the
+translated formula, on the words of propositions `aps` that contain those
+of the formula, and meets the options. -/
+theorem tgbaAps_spec (aps : List String) (t : Tuning) (o : Options) (φ : LTL) (G : GAut)
+    (hocc : ∀ p, LTL.Occurs p (o.input φ) → p ∈ aps)
+    (h : tgbaAps aps t o φ = .ok G) :
+    (∀ w : Word, G.Accepts (indexWord aps w) ↔ Models (o.input φ) w) ∧ Good o G := by
+  unfold tgbaAps at h
   simp only at h
-  generalize hφ' : o.input φ = φ' at h
-  generalize haps : collectAps [] φ' = aps at h
-  have hocc : ∀ p, LTL.Occurs p φ' → p ∈ aps := fun p hp => haps ▸ collectAps_complete [] φ' p hp
+  generalize hφ' : o.input φ = φ' at h hocc ⊢
   generalize hψ : xpush (simplify (xpush (toNnf aps true φ'))) = ψ at h
   have hψs : ∀ w : Word, Nnf.Sat (indexWord aps w) 0 ψ ↔ Models φ' w := by
     intro w
@@ -1183,8 +1185,8 @@ theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
   obtain ⟨R, hR, h⟩ := except_bind_ok h
   obtain ⟨lR, gR⟩ := withGF_index o ψ aps φ' A3 R hψs
     (fun w => (f3.1.lang _).trans (lm w)) (final_good o A3 _ f3) hR
-  simp only [pure, Except.pure] at h
-  cases h
+  simp only [pure, Except.pure, Except.ok.injEq] at h
+  subst h
   obtain ⟨l0, g0⟩ := wdbaStage_spec o aps φ' A1 n _ R hocc hlang1 lR gR
   generalize wdbaStage o aps φ' A1 n _ R = G0 at l0 g0 ⊢
   have hAn1 : ∀ (c : Bool) B, (if c then negFor aps φ' n true else An0) = some B →
@@ -1201,9 +1203,312 @@ theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
   generalize keepDet o G1 (redirectIf t o _ G1) = G2 at l2 g2 ⊢
   obtain ⟨l, g⟩ := detStage_spec o aps φ' A1 n _ _ G2 hocc (hAn1 _) hlang1 l2 g2
   generalize detStage o aps φ' A1 n _ _ G2 = G at l g ⊢
-  refine ⟨toAut_wf aps _ g.wf, fun w => ?_, g.buchi, g.sb,
-    fun hc => toAut_complete aps _ (g.complete hc)⟩
-  rw [toAut_accepts, l, ← hφ']
+  exact ⟨l, g⟩
+
+/-- The same over the propositions of the formula. -/
+theorem tgbaWith_spec (t : Tuning) (o : Options) (φ : LTL) (G : GAut)
+    (h : tgbaWith t o φ = .ok G) :
+    (∀ w : Word, G.Accepts (indexWord (collectAps [] (o.input φ)) w) ↔ Models (o.input φ) w) ∧
+      Good o G :=
+  tgbaAps_spec _ t o φ G (fun p hp => collectAps_complete [] _ p hp) h
+
+/-! ## Generic acceptance (`-G`) -/
+
+theorem partOpts_input (o : Options) (c : Bool) (φ : LTL) : (partOpts o c).input φ = φ := by
+  simp [partOpts, Options.input]
+
+theorem EAut.Ok.weaken {E : EAut} {sb : Bool} (h : E.Ok true sb) (c : Bool) : E.Ok c sb :=
+  ⟨h.wf, h.sets, fun _ => h.complete rfl, h.sb⟩
+
+theorem isDetB_det (A : GAut) (h : isDetB A = true) : Wdba.isDet A = true := by
+  unfold isDetB at h
+  simp only [Bool.and_eq_true] at h
+  exact h.2
+
+/-- What the `-G` stage proves of each automaton it builds for a formula
+`φ` over the propositions `aps`. -/
+def GenOk (aps : List String) (o : Options) (c : Bool) (φ : LTL) (E : EAut) : Prop :=
+  (∀ w : Word, E.Accepts (indexWord aps w) ↔ Models φ w) ∧ E.Ok c o.stateBased
+
+theorem wholeAut_spec (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL)
+    (E : EAut) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : wholeAut aps t o c φ = .ok E) :
+    GenOk aps o c φ E := by
+  unfold wholeAut at h
+  obtain ⟨G, hG, h⟩ := except_bind_ok h
+  obtain ⟨lG, gG⟩ := tgbaAps_spec aps t (partOpts o c) φ G (by rw [partOpts_input]; exact hocc) hG
+  rw [partOpts_input] at lG
+  have okG : GenOk aps o c φ ⟨G, .genBuchi G.numSets⟩ :=
+    ⟨fun w => (EAut.accepts_genBuchi G _).trans (lG w),
+      ⟨gG.wf, fun i hi => AccCond.sets_genBuchi _ i hi, gG.complete, gG.sb⟩⟩
+  split at h
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h; exact okG
+  · split at h
+    · simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h; exact okG
+    · split at h
+      · rename_i D hD
+        obtain ⟨lD, gD⟩ := tgbaAps_spec aps t (partOpts o true) (.not φ) D
+          (by rw [partOpts_input]; exact hocc) hD
+        rw [partOpts_input] at lD
+        have hcD : D.Complete := gD.complete rfl
+        simp only [pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        split
+        · rename_i hc
+          simp only [Bool.and_eq_true] at hc
+          refine ⟨fun w => ?_, ⟨gD.wf, fun i hi => AccCond.sets_genCoBuchi _ i hi,
+            fun _ => hcD, gD.sb⟩⟩
+          rw [dual_accepts D gD.wf hcD hc.2, lD]
+          exact Classical.not_not
+        · exact okG
+      · simp only [pure, Except.pure, Except.ok.injEq] at h
+        subst h; exact okG
+
+theorem leafAut_spec (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL)
+    (E : EAut) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : leafAut aps t o c φ = .ok E) :
+    GenOk aps o c φ E := by
+  unfold leafAut at h
+  split at h
+  · exact wholeAut_spec aps t o c φ E hocc h
+  · cases h
+
+theorem notCand_spec (aps : List String) (o : Options) (c : Bool) (a : LTL) (A E : EAut)
+    (hA : GenOk aps o true a A) (h : notCand A = some E) : GenOk aps o c (.not a) E := by
+  unfold notCand at h
+  split at h
+  · rename_i hd
+    simp only [Option.some.injEq] at h
+    subst h
+    refine ⟨fun w => ?_, ⟨hA.2.wf, fun i hi => by rw [AccCond.sets_neg] at hi; exact hA.2.sets i hi,
+      fun _ => hA.2.complete rfl, hA.2.sb⟩⟩
+    rw [neg_accepts A hA.2.wf (hA.2.complete rfl) (isDetB_det _ hd), hA.1]
+    rfl
+  · cases h
+
+theorem prodCand_spec (aps : List String) (o : Options) (op : Generic.Op) (c : Bool) (a b φ : LTL)
+    (A B E : EAut)
+    (hφ : ∀ w, Models φ w ↔ op.Eval (Models a w) (Models b w))
+    (hA : GenOk aps o ((Generic.needs op).1 || c) a A)
+    (hB : GenOk aps o ((Generic.needs op).1 || c) b B)
+    (h : prodCand op c A B = some E) : GenOk aps o c φ E := by
+  unfold prodCand at h
+  simp only at h
+  split at h
+  · rename_i hc
+    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hc
+    obtain ⟨⟨hda, hdb⟩, -⟩ := hc
+    split at h
+    · rename_i P hP
+      split at h
+      · rename_i hcomp
+        simp only [Option.some.injEq] at h
+        subst h
+        obtain ⟨wfP, nP, sbP, -⟩ := Generic.product_spec A.aut B.aut _ P hA.2.wf hB.2.wf hP
+        -- the requirements of `product_lang`
+        have okA : A.Ok true false ∨ (op = .and ∧ A.aut.WF) := by
+          cases op
+          · exact Or.inr ⟨rfl, hA.2.wf⟩
+          all_goals exact Or.inl ⟨hA.2.wf, hA.2.sets, fun _ => hA.2.complete rfl, fun h => by cases h⟩
+        have okB : B.Ok true false ∨ (op = .and ∧ B.aut.WF) := by
+          cases op
+          · exact Or.inr ⟨rfl, hB.2.wf⟩
+          all_goals exact Or.inl ⟨hB.2.wf, hB.2.sets, fun _ => hB.2.complete rfl, fun h => by cases h⟩
+        have da : (Generic.needs op).2.1 = true → Wdba.isDet A.aut = true := fun h1 => by
+          rcases hda with h2 | h2
+          · rw [h1] at h2; cases h2
+          · exact isDetB_det _ h2
+        have db : (Generic.needs op).2.2 = true → Wdba.isDet B.aut = true := fun h1 => by
+          rcases hdb with h2 | h2
+          · rw [h1] at h2; cases h2
+          · exact isDetB_det _ h2
+        refine ⟨fun w => ?_, ⟨wfP, fun i hi => ?_, fun hc => ?_, fun hs => ?_⟩⟩
+        · rw [Generic.product_lang op A B P _ _ okA okB hA.2.sets da db hP, hA.1, hB.1, hφ]
+        · show i < P.numSets
+          rw [nP]
+          rcases Generic.sets_combine op _ _ _ i hi with h | h
+          · have := hA.2.sets i h; omega
+          · obtain ⟨k, hk, rfl⟩ := AccCond.sets_shift _ _ i h
+            have := hB.2.sets k hk; omega
+        · rw [hc] at hcomp
+          exact Generic.complete_of_check P (by simpa [isComplete] using hcomp)
+        · rw [sbP]; exact hA.2.sb hs
+      · cases h
+    · cases h
+  · cases h
+
+/-- The meaning of the connectives of `binCand`. -/
+theorem models_and (a b : LTL) (w : Word) :
+    Models (.and a b) w ↔ Generic.Op.Eval .and (Models a w) (Models b w) := Iff.rfl
+
+theorem models_or (a b : LTL) (w : Word) :
+    Models (.or a b) w ↔ Generic.Op.Eval .or (Models a w) (Models b w) := Iff.rfl
+
+theorem models_xor (a b : LTL) (w : Word) :
+    Models (.xor a b) w ↔ Generic.Op.Eval .xor (Models a w) (Models b w) := by
+  simp only [Models, Sat, Generic.Op.Eval]
+  by_cases ha : Sat w 0 a <;> by_cases hb : Sat w 0 b <;> simp [ha, hb]
+
+theorem models_equiv (a b : LTL) (w : Word) :
+    Models (.equiv a b) w ↔ Generic.Op.Eval .equiv (Models a w) (Models b w) := by
+  simp only [Models, Sat, Generic.Op.Eval]
+  by_cases ha : Sat w 0 a <;> by_cases hb : Sat w 0 b <;> simp [ha, hb]
+
+theorem models_implies (a b : LTL) (w : Word) :
+    Models (.implies a b) w ↔ Generic.Op.Eval .implies (Models a w) (Models b w) := by
+  simp only [Models, Sat, Generic.Op.Eval]
+  by_cases ha : Sat w 0 a <;> by_cases hb : Sat w 0 b <;> simp [ha, hb]
+
+theorem binCand_spec (aps : List String) (o : Options) (rec : Bool → LTL → Except String EAut)
+    (hrec : ∀ c ψ E, (∀ p, LTL.Occurs p ψ → p ∈ aps) → rec c ψ = .ok E → GenOk aps o c ψ E)
+    (op : Generic.Op) (c : Bool) (a b φ : LTL) (E : EAut)
+    (hφ : ∀ w, Models φ w ↔ op.Eval (Models a w) (Models b w))
+    (ha : ∀ p, LTL.Occurs p a → p ∈ aps) (hb : ∀ p, LTL.Occurs p b → p ∈ aps)
+    (h : binCand rec op c a b = some E) : GenOk aps o c φ E := by
+  unfold binCand at h
+  simp only at h
+  split at h
+  · rename_i A hA
+    split at h
+    · cases h
+    · split at h
+      · rename_i B hB
+        exact prodCand_spec aps o op c a b φ A B E hφ (hrec _ a A ha hA) (hrec _ b B hb hB) h
+      · cases h
+  · cases h
+
+theorem pushNot_spec (a b : LTL) (h : pushNot a = some b) :
+    (∀ w, Models b w ↔ Models (.not a) w) ∧ (∀ p, LTL.Occurs p b → LTL.Occurs p a) := by
+  cases a with
+  | not x =>
+      simp only [pushNot, Option.some.injEq] at h; subst h
+      exact ⟨fun w => Classical.not_not.symm, fun p hp => hp⟩
+  | and x y =>
+      simp only [pushNot, Option.some.injEq] at h; subst h
+      refine ⟨fun w => ?_, fun p hp => hp⟩
+      simp only [Models, Sat]
+      by_cases hx : Sat w 0 x <;> by_cases hy : Sat w 0 y <;> simp [hx, hy]
+  | or x y =>
+      simp only [pushNot, Option.some.injEq] at h; subst h
+      refine ⟨fun w => ?_, fun p hp => hp⟩
+      simp only [Models, Sat]
+      by_cases hx : Sat w 0 x <;> by_cases hy : Sat w 0 y <;> simp [hx, hy]
+  | implies x y =>
+      simp only [pushNot, Option.some.injEq] at h; subst h
+      refine ⟨fun w => ?_, fun p hp => hp⟩
+      simp only [Models, Sat]
+      by_cases hx : Sat w 0 x <;> by_cases hy : Sat w 0 y <;> simp [hx, hy]
+  | xor x y =>
+      simp only [pushNot, Option.some.injEq] at h; subst h
+      refine ⟨fun w => ?_, fun p hp => hp⟩
+      simp only [Models, Sat]
+      by_cases hx : Sat w 0 x <;> by_cases hy : Sat w 0 y <;> simp [hx, hy]
+  | equiv x y =>
+      simp only [pushNot, Option.some.injEq] at h; subst h
+      exact ⟨fun w => Iff.rfl, fun p hp => hp⟩
+  | _ => simp [pushNot] at h
+
+theorem splitCand_spec (aps : List String) (o : Options) (rec : Bool → LTL → Except String EAut)
+    (hrec : ∀ c ψ E, (∀ p, LTL.Occurs p ψ → p ∈ aps) → rec c ψ = .ok E → GenOk aps o c ψ E)
+    (c : Bool) (φ : LTL) (E : EAut) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps)
+    (h : splitCand rec c φ = some E) : GenOk aps o c φ E := by
+  cases φ with
+  | not a =>
+      simp only [splitCand] at h
+      split at h
+      · rename_i b hb
+        cases hr : rec c b with
+        | error _ => rw [hr] at h; cases h
+        | ok B =>
+          rw [hr] at h
+          simp only [Except.toOption, Option.some.injEq] at h
+          subst h
+          obtain ⟨hl, hocc'⟩ := pushNot_spec a b hb
+          obtain ⟨l, ok⟩ := hrec c b B (fun p hp => hocc p (hocc' p hp)) hr
+          exact ⟨fun w => (l w).trans (hl w), ok⟩
+      · split at h
+        · rename_i A hA
+          exact notCand_spec aps o c a A E (hrec true a A hocc hA) h
+        · cases h
+  | and a b =>
+      exact binCand_spec aps o rec hrec .and c a b _ E (models_and a b)
+        (fun p hp => hocc p (Or.inl hp)) (fun p hp => hocc p (Or.inr hp)) h
+  | or a b =>
+      exact binCand_spec aps o rec hrec .or c a b _ E (models_or a b)
+        (fun p hp => hocc p (Or.inl hp)) (fun p hp => hocc p (Or.inr hp)) h
+  | xor a b =>
+      exact binCand_spec aps o rec hrec .xor c a b _ E (models_xor a b)
+        (fun p hp => hocc p (Or.inl hp)) (fun p hp => hocc p (Or.inr hp)) h
+  | equiv a b =>
+      exact binCand_spec aps o rec hrec .equiv c a b _ E (models_equiv a b)
+        (fun p hp => hocc p (Or.inl hp)) (fun p hp => hocc p (Or.inr hp)) h
+  | implies a b =>
+      exact binCand_spec aps o rec hrec .implies c a b _ E (models_implies a b)
+        (fun p hp => hocc p (Or.inl hp)) (fun p hp => hocc p (Or.inr hp)) h
+  | _ => simp [splitCand] at h
+
+theorem betterE_cases (A B : EAut) : betterE A B = A ∨ betterE A B = B := by
+  unfold betterE; split <;> simp
+
+/-- Every automaton of the `-G` stage accepts the models of its formula
+and meets the options. -/
+theorem genAut_spec (aps : List String) (t : Tuning) (o : Options) :
+    ∀ (fuel : Nat) (top c : Bool) (φ : LTL) (E : EAut), (∀ p, LTL.Occurs p φ → p ∈ aps) →
+      genAut aps t o top fuel c φ = .ok E → GenOk aps o c φ E
+  | 0, top, c, φ, E, hocc, h => by
+      unfold genAut at h
+      split at h
+      · exact wholeAut_spec aps t o c φ E hocc h
+      · exact leafAut_spec aps t o c φ E hocc h
+  | fuel + 1, top, c, φ, E, hocc, h => by
+      unfold genAut at h
+      split at h
+      · split at h
+        · exact wholeAut_spec aps t o c φ E hocc h
+        · exact leafAut_spec aps t o c φ E hocc h
+      · split at h
+        · rename_i P hP
+          have okP := splitCand_spec aps o _ (fun c ψ E h1 h2 => genAut_spec aps t o fuel false c ψ E h1 h2)
+            c φ P hocc hP
+          split at h
+          · cases h; exact okP
+          · split at h
+            · rename_i W hW
+              cases h
+              rcases betterE_cases W P with he | he <;> rw [he]
+              · exact wholeAut_spec aps t o c φ W hocc hW
+              · exact okP
+            · cases h; exact okP
+        · split at h
+          · exact wholeAut_spec aps t o c φ E hocc h
+          · cases h
+
+/-- The Spot contract holds for every result of `translateWith`, whatever
+the tuning. -/
+theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
+    (h : translateWith t o φ = .ok A) : Fulfils o φ A := by
+  unfold translateWith at h
+  split at h
+  · rename_i hgen
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hgen
+    unfold genericWith at h
+    simp only at h
+    obtain ⟨E, hE, h⟩ := except_bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    obtain ⟨l, ok⟩ := genAut_spec _ t o genDepth true o.complete (o.input φ) E
+      (fun p hp => collectAps_complete [] _ p hp) hE
+    refine ⟨eAut_hoa_wf _ E ok.wf ok.sets, fun w => ?_, fun hb => ?_, ok.sb,
+      fun hc => eAut_hoa_complete _ E (ok.complete hc), fun hg => ?_⟩
+    · unfold eToAut; rw [eAut_hoa_accepts, l]
+    · rw [hgen.2] at hb; cases hb
+    · rw [hgen.1, hgen.2] at hg; simp at hg
+  · obtain ⟨G, hG, h⟩ := except_bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    obtain ⟨l, g⟩ := tgbaWith_spec t o φ G hG
+    exact ⟨toAut_wf _ _ g.wf, fun w => by rw [toAut_accepts, l], g.buchi, g.sb,
+      fun hc => toAut_complete _ _ (g.complete hc), fun _ => rfl⟩
 
 /-- The Spot contract holds for every result of `translate`. -/
 theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ = .ok A) :

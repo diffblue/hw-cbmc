@@ -1722,6 +1722,131 @@ times the translation time for 0.1% to 0.3% of the states.
 Results and scripts: `/local/home/dkr/wt/shared/feat/det/` (`detstats.py`,
 `run3.sh`, `m7/`).
 
+### Generic acceptance, `-G` (implemented)
+
+*Spot.* `-G` sets the postprocessor type to `Generic`; the last of `-G`,
+`-b`, `-B`, `--tgba` wins, `-S` and `-C` combine with it, and `-G -D`
+determinizes (`tgba_determinize`, then parity simplification).  For
+`Generic` the translator splits Boolean combinations at the top
+(`ltl-split`, also `|`, `xor`, `<->`, and `F(q | u | f)`), translates
+`F G` of a safety formula as the dual of the deterministic Büchi
+automaton of `G F` of its negation (`fg_safety_to_dca_maybe`), multiplies
+the parts with `product`, `product_or`, `product_xor`, `product_xnor`,
+and simplifies the condition (`simplify_acceptance`).  Measured with
+Spot 2.16.3 (`ltl2tgba --stats`): on rand-ltl `-G` gives 4209 states
+against 4280 for Spot's TGBA, 54 automata use other than generalized
+Büchi acceptance (44 co-Büchi), and the non-Büchi ones have 103 states
+where the TGBA have 176; on rand-psl 2934 against 2983 (27 non-Büchi,
+24 co-Büchi).  `-G -S` is larger than the TGBA (4579, 3087).  `-G -D`
+is always deterministic but larger (5117 states on rand-ltl, 250
+automata with `Fin`; 3064 on rand-psl).  On `genltl` Spot's `-G` gives
+one state for `gf-equiv`, `gf-implies`, `gh-r`, `ms-phi-r`, `ms-phi-s`,
+`sejk-j`, `sejk-k`, where the TGBA grow linearly or exponentially.  Our
+TGBA (4026 on rand-ltl) is already smaller than Spot's `-G`; Spot's `-G`
+beat it on 60 formulas by 70 states, 43 of them co-Büchi.
+
+*Specification.* `Spec/Omega.lean` gives `Aut` an `acc : AccCond`, a
+positive Boolean combination of `Inf i` and `Fin i` with `t` and `f`;
+`AcceptingRun` is `acc.Holds` of the sets visited infinitely often, and
+`WellFormed` requires the condition's sets to exist.  `genBuchi k` is
+`Inf(0)&…&Inf(k-1)`, and `Aut.acceptingRun_genBuchi` shows that with it
+`AcceptingRun` is the previous definition.  `Fulfils` gains one conjunct,
+`o.generic = false ∨ o.buchi = true → A.acc = genBuchi A.numSets`, so the
+promises of every other option keep their meaning; `-G` itself promises
+only well-formedness and the language.
+
+*Constructions* (`genAut` in `Impl/Pipeline.lean`, `Impl/Generic.lean`;
+all proved, `Proof/Generic.lean`, `genAut_spec` in `Proof/Pipeline.lean`):
+
+1. The dual of the complete automaton of the negation when it is
+   deterministic and smaller (`dual_accepts`).  This covers Spot's
+   `fg_safety_to_dca` and more: every formula whose negation our pipeline
+   translates into a small deterministic automaton.  Alone it gave 3970
+   states on rand-ltl and 2840 on rand-psl.  Every dual that paid replaced
+   an automaton of at most 6 states, so it is tried only up to 16 states
+   and when the tableau of the negation has at most `4n + 16` states;
+   without these limits the negation of `kv-psi=4` (79 states, 0.04 s)
+   took more than 30 s.
+2. Products of the parts of a Boolean combination with a suspendable
+   operand (`splitWorthy`), with the combined condition; the parts are
+   complete when the connective needs it and deterministic for `xor`,
+   `<->` and the left of `->`.  Negations are pushed into Boolean
+   combinations (`pushNot`) or taken on complete deterministic automata
+   by negating the condition.  Below the top a split formula is not also
+   translated whole (as in Spot), operands with more than 64 tableau
+   states are not translated for a product, and products are built only
+   when the two automata have at most 256 states multiplied; at the top
+   the product is used when it has one state or is smaller than the
+   automaton of the whole formula.  Translating every split formula whole
+   as well made `pps-arbiter-standard=4` take 3 s instead of 0.4 s and 16
+   genltl formulas time out.
+
+No acceptance simplification was needed for these results; products can
+have many sets (`ms-phi-r=8`: 18) and, unlike Spot, we do not merge
+equivalent ones, so `ms-phi-r=7` has 65536 edges where Spot has 5103.
+Spot's `F(q | u | f)` split and its parity reduction were not ported;
+the remaining formulas where Spot's `-G` is smaller (24 on rand-ltl, 31
+states; 13 on rand-psl, 17) are products whose parts we translate without
+`Fin` or with nondeterministic parts (`X (F c & F G a)`, 4 states against
+3), and `ms-phi-h`, where our `F G` parts are nondeterministic.
+
+*Result* (bench.py, 30 s per formula, 4 jobs; states over the formulas
+that Spot's TGBA and the binary translate; `smaller` counts formulas
+smaller than our TGBA, none is larger; the times are the totals of
+separate runs of the plain binaries, one after the other, as the
+harness passes the same options to both):
+
+| corpus | mode | ours | ours `-G` | Spot `-G` | smaller | time |
+|---|---|---:|---:|---:|---:|---|
+| rand-ltl | TGBA / `-G` | 4026 | 3962 | 4209 | 56 | 9.8 s → 10.8 s |
+| rand-psl | TGBA / `-G` | 2868 | 2832 | 2933 | 34 | 8.7 s → 9.1 s |
+| rand-ltl | `-S -C` / `-G -S -C` | 5039 | 4978 | | 61 | 10.9 s → 12.4 s |
+| rand-psl | `-S -C` / `-G -S -C` | 3615 | 3575 | | 40 | 9.5 s → 9.6 s |
+| genltl | TGBA / `-G` | 30666 | 30336 | | 76 | 969 s → 774 s |
+| genltl2 | TGBA / `-G` | 32841 | 32502 | | 76 | 3771 s → 3564 s |
+| named | TGBA / `-G` | 340 | 340 | | 0 | 75 s → 76 s |
+
+On `genltl`, `-G` translates 346 formulas within 30 s against 342 for the
+TGBA (`gh-r=7,8`, `sejk-k=7,8` in addition), none gets larger, and
+`ms-phi-s=8` takes 1 s instead of 2.6 s; on `genltl2` 513 against 509.
+Spot's `-G` is smaller than ours on 24 rand-ltl formulas, ours on 129.
+Verification: crosschecks with ltlcross against Spot's `-G` (seeds
+73000 to 73110; 4 × 1200 formulas per run, `-G`, `-G -S -C`, PSL `-G`
+and `-G -C`): no bad formula except "Comp(N0)*Comp(P0) is nonempty" with
+`-G -S`, which is Spot's (ours is equivalent to Spot's TGBA by
+`autfilt --equivalent-to`); 314 `genltl` formulas checked the same way;
+every `-G` automaton with `Fin` on rand-ltl, rand-psl and rand-psl-fstar
+(and with `-S -C`) is equivalent to our TGBA.
+
+*`-G -D`* is rejected.  Our generalized Büchi automaton is deterministic
+on 585 of the 1000 random LTL formulas and that of the negation on 629;
+one of the two on 730 (796 of 932 PSL).  The rest needs a determinization
+(Safra trees or Spot's `tgba_determinize` to parity), which could be
+validated rather than proved: a deterministic candidate `C` with any
+condition is correct when `L(A_φ) ∩ L(C with negated condition)` and
+`L(A_¬φ) ∩ L(C)` are empty, which needs an emptiness check for a product
+of a generalized Büchi automaton with an Emerson-Lei one (for example by
+the disjunctive normal form of the condition, each disjunct a generalized
+Büchi check on the SCCs without its `Fin` sets, proved like
+`Impl/Empty.lean`), plus the determinization itself.
+
+*Merged with `-D`, `--name` and `-o`.*  `-D` is det's
+`Options.deterministic`, and `Cli.parse` rejects `-G -D` through it.
+Spot names a condition from its own representation, which merges `Inf`
+terms under `&` and `Fin` terms under `|`, so gen's printer missed
+`acc-name:` lines that Spot writes for our automata: generalized Büchi
+conditions built by products (`genltl`: `generalized-Buchi 3` to `8`),
+and on Boolean combinations of `G F`/`F G` formulas `Rabin 1`,
+`Streett 1`, `generalized-Rabin` and `parity min even`.
+`Front/SpotAcc.lean` ports that representation, the printer and the
+tests of Spot's `acc.cc`; the `acc-name:` line, `%g` and `%[…]g` now
+equal `autfilt`'s on our `-G`, `-G -S`, `-G -C` and `-G -S -C` output of
+rand-ltl, rand-psl, 66 `genltl` formulas and 600 such combinations, and
+`%c` decides accepting and rejecting cycles of an SCC for any condition.
+With `-G` the output differs from gen's only by these `acc-name:` lines
+and by `deterministic` in `properties:` (641 of the 1000 rand-ltl
+automata with `-G`).
+
 ### Remaining options
 
 * **Cheaper WDBA minimisation.** The candidate construction (powerset and

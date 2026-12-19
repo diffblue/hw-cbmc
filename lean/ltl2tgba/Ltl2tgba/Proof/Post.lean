@@ -15,6 +15,7 @@ edges, and the HOA automaton
 import Ltl2tgba.Impl.Post
 import Ltl2tgba.Proof.Bdd
 import Ltl2tgba.Proof.Semantics
+import Ltl2tgba.Proof.AccCond
 
 namespace Ltl2tgba
 
@@ -238,6 +239,14 @@ theorem toAut_out (aps : List String) (A : GAut) (q : Nat) :
     List.getElem?_map, Array.getElem?_toList]
   cases A.edges[q]? <;> rfl
 
+theorem toAut_out' (aps : List String) (A : GAut) (q : Nat) :
+    (toAut aps A).edges.getD q [] = (A.out q).map toEdge := toAut_out aps A q
+
+theorem toAut_marksOf' (aps : List String) (A : GAut) (q : Nat) :
+    (toAut aps A).stateMarks.getD q [] = A.marksOf q := by
+  simp [toAut, GAut.marksOf, List.getD_eq_getElem?_getD,
+    Array.getD_eq_getD_getElem?, Array.getElem?_toList]
+
 theorem toAut_marksOf (aps : List String) (A : GAut) (q : Nat) :
     (toAut aps A).marksOf q = A.marksOf q := by
   simp [toAut, Aut.marksOf, GAut.marksOf, List.getD_eq_getElem?_getD,
@@ -246,43 +255,58 @@ theorem toAut_marksOf (aps : List String) (A : GAut) (q : Nat) :
 theorem indexWord_at (aps : List String) (w : Word) (i : Nat) :
     indexWord aps (fun _ => w i) 0 = indexWord aps w i := rfl
 
-theorem toAut_accepts (aps : List String) (A : GAut) (w : Word) :
-    (toAut aps A).Accepts w ↔ A.Accepts (indexWord aps w) := by
+/-- The HOA automaton with any acceptance condition `c` over the sets of
+`A` accepts a word exactly when `A` has a run on its index word whose
+visits satisfy `c`. -/
+theorem toAut_acc_accepts (aps : List String) (A : GAut) (c : AccCond) (w : Word) :
+    ({ toAut aps A with acc := c } : Aut).Accepts w ↔
+      ∃ q e, A.IsRun (indexWord aps w) q e ∧
+        c.Holds fun j => InfinitelyOften (fun i => j ∈ (e i).marks ∨ j ∈ A.marksOf (q i)) := by
   classical
   constructor
   · rintro ⟨q, e, ⟨hq0, hrun⟩, hacc⟩
     have hex : ∀ i, ∃ e', e' ∈ A.out (q i) ∧ toEdge e' = e i := by
       intro i
       have := (hrun i).1
-      rw [toAut_out] at this
+      rw [Aut.out, toAut_out'] at this
       exact List.mem_map.mp this
     let e' : Nat → IEdge := fun i => Classical.choose (hex i)
     have he' : ∀ i, e' i ∈ A.out (q i) ∧ toEdge (e' i) = e i :=
       fun i => Classical.choose_spec (hex i)
-    refine ⟨q, e', ⟨hq0, fun i => ⟨(he' i).1, ?_, ?_⟩⟩, fun j hj n => ?_⟩
+    refine ⟨q, e', ⟨hq0, fun i => ⟨(he' i).1, ?_, ?_⟩⟩, ?_⟩
     · have := (hrun i).2.1; rw [← (he' i).2] at this; exact this
     · have := (hrun i).2.2
       rw [← (he' i).2] at this
       simp only [toEdge, eval_bddLabel, indexWord_at] at this
       exact this
-    · obtain ⟨m, hm, h⟩ := hacc j hj n
-      refine ⟨m, hm, ?_⟩
-      rcases h with h | h
-      · exact Or.inl (by rw [← (he' m).2] at h; exact h)
-      · exact Or.inr (by rw [toAut_marksOf] at h; exact h)
+    · have hm : ∀ i, (e i).marks = (e' i).marks := fun i => by rw [← (he' i).2]; rfl
+      have hP : (fun j => InfinitelyOften (fun i => j ∈ (e i).marks ∨
+          j ∈ ({ toAut aps A with acc := c } : Aut).marksOf (q i))) =
+          (fun j => InfinitelyOften (fun i => j ∈ (e' i).marks ∨ j ∈ A.marksOf (q i))) := by
+        funext j; simp only [hm, Aut.marksOf, toAut_marksOf']
+      unfold Aut.AcceptingRun at hacc
+      rw [hP] at hacc; exact hacc
   · rintro ⟨q, e, ⟨hq0, hrun⟩, hacc⟩
-    refine ⟨q, fun i => toEdge (e i), ⟨hq0, fun i => ⟨?_, (hrun i).2.1, ?_⟩⟩, fun j hj n => ?_⟩
-    · rw [toAut_out]; exact List.mem_map_of_mem (hrun i).1
+    refine ⟨q, fun i => toEdge (e i), ⟨hq0, fun i => ⟨?_, (hrun i).2.1, ?_⟩⟩, ?_⟩
+    · rw [Aut.out, toAut_out']; exact List.mem_map_of_mem (hrun i).1
     · simp only [toEdge, eval_bddLabel, indexWord_at]; exact (hrun i).2.2
-    · obtain ⟨m, hm, h⟩ := hacc j hj n
-      refine ⟨m, hm, ?_⟩
-      rcases h with h | h
-      · exact Or.inl h
-      · exact Or.inr (by rw [toAut_marksOf]; exact h)
+    · have hP : (fun j => InfinitelyOften (fun i => j ∈ (toEdge (e i)).marks ∨
+          j ∈ ({ toAut aps A with acc := c } : Aut).marksOf (q i))) =
+          (fun j => InfinitelyOften (fun i => j ∈ (e i).marks ∨ j ∈ A.marksOf (q i))) := by
+        funext j; simp only [toEdge, Aut.marksOf, toAut_marksOf']
+      unfold Aut.AcceptingRun
+      rw [hP]; exact hacc
+
+theorem toAut_accepts (aps : List String) (A : GAut) (w : Word) :
+    (toAut aps A).Accepts w ↔ A.Accepts (indexWord aps w) := by
+  have h := toAut_acc_accepts aps A (.genBuchi A.numSets) w
+  simp only [AccCond.holds_genBuchi] at h
+  exact h
 
 theorem toAut_wf (aps : List String) (A : GAut) (h : A.WF) : (toAut aps A).WellFormed := by
   have hn : (toAut aps A).numStates = A.numStates := by simp [toAut, Aut.numStates, GAut.numStates]
-  refine ⟨hn ▸ h.start, ?_, fun q _ e he => ?_, fun q _ m hm => ?_, fun hs q => ?_⟩
+  refine ⟨hn ▸ h.start, ?_, fun q _ e he => ?_, fun q _ m hm => ?_, fun hs q => ?_,
+    fun i hi => AccCond.sets_genBuchi _ i hi⟩
   · rw [hn, ← h.marksSize]; simp [toAut]
   · rw [toAut_out] at he
     obtain ⟨e', he', rfl⟩ := List.mem_map.mp he

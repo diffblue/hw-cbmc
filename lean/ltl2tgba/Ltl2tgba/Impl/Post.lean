@@ -197,5 +197,6 @@ def toAut (aps : List String) (A : GAut) : Aut where
   stateMarks := A.stateMarks.toList
   numSets := A.numSets
   stateBased := A.stateBased
+  acc := .genBuchi A.numSets
 
 end Ltl2tgba

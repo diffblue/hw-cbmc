@@ -12,9 +12,10 @@ expansion for one translated formula:
   `%<` and `%>` (empty: no CSV input), `%%` a `%`;
 * statistics of the automaton: `%s`, `%e`, `%t` (reachable states, edges,
   transitions; `[a]` all, `[u]` unreachable), `%a` (acceptance sets),
-  `%c` (SCCs, with Spot's filters), `%d`, `%n`, `%p` (deterministic,
-  nondeterministic states, complete), `%g` (acceptance condition or its
-  name), `%u` (universal branching, always 0 here), `%x` (atomic
+  `%c` (SCCs, with Spot's filters, for any acceptance condition), `%d`,
+  `%n`, `%p` (deterministic, nondeterministic states, complete), `%g`
+  (acceptance condition or its name, as Spot prints them for the
+  condition it reads from our HOA, `Front/SpotAcc.lean`), `%u` (universal branching, always 0 here), `%x` (atomic
   propositions), `%h` (the automaton in HOA, one line);
 * `"…"` puts the expansion in CSV double quotes, as Spot does;
 * any other `%c` is copied, as Spot does for escapes it does not declare.
@@ -27,6 +28,7 @@ file is trusted and tested against Spot.
 
 import Ltl2tgba.Front.Print
 import Ltl2tgba.Impl.Bdd
+import Ltl2tgba.Impl.Generic
 
 namespace Ltl2tgba
 namespace Fmt
@@ -164,37 +166,51 @@ structure SccInfo where
   /-- some cycle misses an acceptance set (computed only when asked) -/
   rejectingCycle : Unit → Bool
 
-/-- Whether the inner edges of the SCC `cs` without mark `i` contain a
-cycle; `pos q` is the position of `q` in `cs`. -/
-def autCycleAvoiding (A : Aut) (inC : Nat → Bool) (pos : Array Nat) (cs : Array Nat)
-    (i : Nat) : Bool :=
-  let g : Array (List Nat) := cs.map fun q =>
-    ((A.out q).filter fun e => inC e.dst && !(autEdgeMarks A q e).contains i).map
-      (pos.getD ·.dst 0)
-  let (comp, k) := sccs g (List.range cs.size)
-  let sizes := (List.range cs.size).foldl (fun a j =>
-    match comp.getD j none with
-    | some c => a.modify c (· + 1)
-    | none => a) (Array.replicate k 0)
-  (List.range cs.size).any fun j =>
-    (g.getD j []).contains j ||
-      match comp.getD j none with
-      | some c => sizes.getD c 0 > 1
-      | none => false
+/-- The disjunctive normal form of a condition: each disjunct lists the
+sets that must be visited finitely often and those visited infinitely
+often. -/
+def accDnf : AccCond → List (List Nat × List Nat)
+  | .t => [([], [])]
+  | .f => []
+  | .inf i => [([], [i])]
+  | .fin i => [([i], [])]
+  | .or a b => accDnf a ++ accDnf b
+  | .and a b => (accDnf a).flatMap fun (f1, i1) => (accDnf b).map fun (f2, i2) => (f1 ++ f2, i1 ++ i2)
+
+/-- Whether the SCC `cs` has a cycle on which the condition `acc` holds
+(Spot's `generic_emptiness_check_for_scc`, negated): for some disjunct,
+the inner edges without its `Fin` sets have a strongly connected part
+with an edge inside it, whose edges inside it carry all its `Inf` sets;
+`pos q` is the position of `q` in `cs`. -/
+def autCycleSat (A : Aut) (inC : Nat → Bool) (pos : Array Nat) (cs : Array Nat)
+    (acc : AccCond) : Bool :=
+  (accDnf acc).any fun (fs, is) =>
+    let es : List (Nat × Nat × List Nat) := (List.range cs.size).flatMap fun j =>
+      let q := cs.getD j 0
+      ((A.out q).filterMap fun e =>
+        let ms := autEdgeMarks A q e
+        if inC e.dst && !ms.any fs.contains then some (j, pos.getD e.dst 0, ms) else none)
+    let g : Array (List Nat) := es.foldl (fun g (j, d, _) => g.modify j (· ++ [d]))
+      (Array.replicate cs.size [])
+    let (comp, k) := sccs g (List.range cs.size)
+    -- for each part: whether it has an edge inside, and the sets on those edges
+    let parts := es.foldl (fun (a : Array (Bool × List Nat)) (j, d, ms) =>
+      match comp.getD j none, comp.getD d none with
+      | some x, some y => if x == y then a.modify x fun (_, s) => (true, s ++ ms) else a
+      | _, _ => a) (Array.replicate k (false, []))
+    parts.any fun (inner, s) => inner && is.all s.contains
 
 /-- The facts about one SCC that Spot's `%c` filters use. -/
 def autSccInfo (A : Aut) (inC : Nat → Bool) (pos : Array Nat) (cs : Array Nat) : SccInfo :=
   let inner := cs.toList.flatMap fun q => ((A.out q).filter (inC ·.dst)).map (q, ·)
   let trivial := cs.size == 1 && !((A.out (cs.getD 0 0)).any (·.dst == cs.getD 0 0))
   let marks := inner.map fun (q, e) => autEdgeMarks A q e
-  let all := marks.flatten.eraseDups
-  let accepting := !trivial && (List.range A.numSets).all all.contains
+  let accepting := !trivial && autCycleSat A inC pos cs A.acc
   { trivial, accepting
     complete := cs.all fun q =>
       !(A.out q).isEmpty && lvalid (disj (((A.out q).filter (inC ·.dst)).map (·.label)))
     markSets := marks.eraseDups.length
-    rejectingCycle := fun _ =>
-      !trivial && (List.range A.numSets).any (autCycleAvoiding A inC pos cs) }
+    rejectingCycle := fun _ => !trivial && autCycleSat A inC pos cs A.acc.neg }
 
 /-- The SCCs of the reachable part: the component of each state and the
 states of each component. -/
@@ -359,34 +375,17 @@ def sccCount (inp : Input) (c : Char) (arg : Option (List Char)) : Except String
       fs.all fun (b, k) => pred k == b
     return toString count
 
-/-- `%g`: the acceptance condition, or with brackets its name. -/
+/-- `%g`: the acceptance condition, or with brackets its name, as Spot
+prints them for the condition it reads from our `Acceptance:` line
+(`Front/SpotAcc.lean`). -/
 def accName (inp : Input) (c : Char) (arg : Option (List Char)) : Except String String := do
-  let k := inp.aut.numSets
+  let code := SpotAcc.ofAcc inp.aut.acc
   match arg with
-  | none =>
-      return if k = 0 then "t"
-        else "&".intercalate ((List.range k).map fun i => s!"Inf({i})")
+  | none => return SpotAcc.toText code
   | some a =>
-    let mut accent := false
-    let mut abbr := false
-    let mut noMain := false
-    for ch in a do
-      match ch with
-      | '0' => noMain := true
-      | 'a' => accent := true
-      | 'b' => abbr := true
-      | 'd' =>
-          accent := true
-          abbr := true
-      | 'm' => noMain := true
-      | 's' => noMain := true
-      | 'g' | 'l' | 'p' | 'o' => pure ()
-      | d => throw s!"while processing {escText c a}, unknown option for acc_cond::name(): {d}"
-    let buchi := if accent then "Büchi" else "Buchi"
-    return if k = 0 then "all"
-      else if k = 1 then buchi
-      else (if abbr then "gen. " else "generalized-") ++ buchi ++
-        (if noMain then "" else s!" {k}")
+    match SpotAcc.nameOpts a with
+    | .error d => throw s!"while processing {escText c a}, unknown option for acc_cond::name(): {d}"
+    | .ok o => return SpotAcc.name o inp.aut.numSets code
 
 /-- `%h`: the automaton in HOA on one line, with Spot's `print_hoa`
 options among those our printer supports. -/

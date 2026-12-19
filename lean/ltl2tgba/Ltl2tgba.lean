@@ -44,10 +44,12 @@ import Ltl2tgba.Impl.RamseyFast
 import Ltl2tgba.Impl.Redirect
 import Ltl2tgba.Impl.DetCompl
 import Ltl2tgba.Impl.Det
+import Ltl2tgba.Impl.Generic
 import Ltl2tgba.Impl.Pipeline
 -- Front end: scanner, parser, printers, command line (trusted, tested)
 import Ltl2tgba.Front.Lexer
 import Ltl2tgba.Front.Parser
+import Ltl2tgba.Front.SpotAcc
 import Ltl2tgba.Front.Print
 import Ltl2tgba.Front.Cli
 import Ltl2tgba.Front.Format
@@ -64,6 +66,7 @@ import Ltl2tgba.Proof.SuccsFast
 import Ltl2tgba.Proof.TableauSound
 import Ltl2tgba.Proof.TableauComplete
 import Ltl2tgba.Proof.Explore
+import Ltl2tgba.Proof.AccCond
 import Ltl2tgba.Proof.Post
 import Ltl2tgba.Proof.Degen
 import Ltl2tgba.Proof.Complete
@@ -89,4 +92,5 @@ import Ltl2tgba.Proof.Det
 import Ltl2tgba.Proof.Merge
 import Ltl2tgba.Proof.Ramsey
 import Ltl2tgba.Proof.RamseyCert
+import Ltl2tgba.Proof.Generic
 import Ltl2tgba.Proof.Pipeline

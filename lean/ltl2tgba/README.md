@@ -2,7 +2,8 @@
 
 A drop-in replacement for the subset of Spot's `ltl2tgba` (Spot 2.16.3)
 that EBMC uses: it reads LTL and PSL formulas (SEREs included) in Spot's
-syntax and prints generalized Büchi automata in the HOA format.  Unlike the other
+syntax and prints generalized Büchi automata in the HOA format (with `-G`,
+automata with any Emerson-Lei acceptance condition).  Unlike the other
 directories under `lean/`, the Lean code here *is* the implementation:
 the executable is compiled from the definitions the theorems are about.
 
@@ -26,7 +27,9 @@ returns an automaton `A`, then `Fulfils o φ A` (`SpotContract/Options.lean`):
   for the LTL/PSL semantics of `Spec/LTL.lean` and `Spec/Sere.lean` and
   the automaton semantics of `Spec/Omega.lean`;
 * with `-b`/`-B` it has exactly one acceptance set; with `-S`/`-B` the
-  acceptance is on states; with `-C` it is complete.
+  acceptance is on states; with `-C` it is complete;
+* its acceptance condition is `Inf(0) & … & Inf(k-1)` (generalized
+  Büchi), unless `-G` is given (and no later `-b`/`-B`/`--tgba`).
 
 `-D` adds no promise to the contract: Spot's `-D` is a preference for
 generalized Büchi and Büchi output, deterministic output is only
@@ -59,12 +62,15 @@ The trusted part, which the theorem does not cover:
 1. **The specification.** `Spec/LTL.lean` and `Spec/Sere.lean` (LTL, SERE
    and SERE-binding semantics, following Spot's `doc/tl/tl.pdf`),
    `Spec/Omega.lean` (the HOA automaton model and
-   generalized Büchi acceptance) and `SpotContract/Options.lean` (what each
+   Emerson-Lei acceptance conditions, of which generalized Büchi is the
+   special case `AccCond.genBuchi`) and `SpotContract/Options.lean` (what each
    option promises).  Read these first; they are short.
 2. **The front end** (`Front/`): the scanner and parser (a port of
    `spot/parsetl/scantl.ll` and `parsetl.yy`), the formula printer for the
-   HOA `name:` line, the HOA printer, and the command line.  They are tested
-   against Spot (`tools/parsefuzz.py`, `tools/crosscheck.sh`), not proved.
+   HOA `name:` line, the HOA printer (with a port of Spot's naming of
+   acceptance conditions, `Front/SpotAcc.lean`), the FORMAT expansion and
+   the command line.  They are tested against Spot (`tools/parsefuzz.py`,
+   `tools/crosscheck.sh`, `tools/fmtcheck.py`), not proved.
    In particular, the claim that the parser reads a string as Spot does is
    a tested claim; this includes the expansion of SERE sugar (`[+]`,
    `[->]`, `[=]`, `##`, `[:*]`, `[:*i..j]`, `[:*i..]`, `{r}!`, `[]=>`,
@@ -84,11 +90,12 @@ The trusted part, which the theorem does not cover:
 | `--negate` | translate the negation |
 | `--tgba` (default), `-b`, `-B`/`--sba`, `-S` | acceptance type |
 | `-C`/`--complete` | complete automaton |
+| `-G`/`--generic` | any acceptance condition (below); the last of `-G`, `-b`, `-B`, `--tgba` wins, as in Spot |
 | `-H`/`--hoaf[=1\|1.1\|s\|l]` | HOA output (the default) |
 | `-q` | no output |
 | `--name=FORMAT` | the automaton's `name:` line (default `%f`), below |
 | `-o`/`--output=FORMAT` | write each automaton to the file FORMAT expands to, below |
-| `-D`/`--deterministic` | prefer a deterministic automaton (below); like Spot, no guarantee for these acceptance types; `-a` and `--small` undo it |
+| `-D`/`--deterministic` | prefer a deterministic automaton (below); like Spot, no guarantee for these acceptance types; `-a` and `--small` undo it; rejected with `-G` (below) |
 | `-8`, `--low`, `--medium`, `--high` | accepted, no effect |
 | `--redirect-sinks` | our extension (not in Spot): also remove accepting sinks by redirection, below; off by default |
 
@@ -97,7 +104,9 @@ The trusted part, which the theorem does not cover:
 `-f`), `%l` the serial number, `%m` the name (in `-o`), `%<`, `%>` (empty),
 `%%`; statistics of our automaton `%s`, `%e`, `%t` (`[r]`, `[a]`, `[u]`),
 `%a`, `%c` (with Spot's SCC filters; `%S` is the same), `%d`, `%n`, `%p`,
-`%g` (`[…]` for the acceptance name), `%u` (always 0), `%x` (`[…]` lists
+`%g` (the condition, or with `[…]` its name, as Spot prints and names
+the condition it reads from our `Acceptance:` line; `%c` decides accepting
+and rejecting cycles for any condition), `%u` (always 0), `%x` (`[…]` lists
 the propositions), `%h` (one-line HOA; `[1|1.1|s|l|K]` only; the same
 properties as the printed automaton, and `%d` is 1 exactly when it lists
 `deterministic`); `"…"` CSV
@@ -324,6 +333,57 @@ are undone with `-D` when they would make a deterministic automaton
 nondeterministic.  On 1000 random LTL formulas 74.6% of the TGBA are
 deterministic with `-D` (Spot's `-D`: 69.6%, ours without `-D`: 58.5%),
 for 5% more states than without it (`doc/optimisation.md`, "`-D`").
+
+## Generic acceptance (`-G`)
+
+With `-G` the acceptance condition may be any Emerson-Lei condition
+(`AccCond` in `Spec/Omega.lean`), and the automaton is built from three
+proved constructions (`genAut` in `Impl/Pipeline.lean`, proofs in
+`Proof/Generic.lean` and `Proof/Pipeline.lean`):
+
+* **Dual of the negation.** When the generalized Büchi automaton of the
+  formula has at most 16 states, the formula's negation is translated by
+  the same pipeline with `-C`.  If that automaton is deterministic (its
+  states have pairwise disjoint edge labels, `Wdba.isDet`), it has exactly
+  one run on every word, so with acceptance `Fin(0) | … | Fin(k-1)` it
+  accepts the formula (`dual_accepts`); it is used when it has fewer
+  states (or as many and fewer edges).  `F G a` gets one state instead of
+  two.
+* **Products of Boolean combinations.** A conjunction, disjunction,
+  `xor`, `<->` or `->` with a suspendable operand (`G F a`, `F G a`, …),
+  is translated operand by operand, and the automata are multiplied with
+  the same Boolean combination of their conditions, sets of the right
+  automaton shifted (Spot's `product`, `product_or`, `product_xor`,
+  `product_xnor`; `Impl/Generic.lean`).  A pair of runs is a run of the
+  product (`Generic.prod_runs`), so this is correct for `&` always, for
+  `|` when both automata are complete, and for the others when the
+  operands that are negated are also deterministic (`Generic.product_lang`;
+  completeness is checked on the product, determinism with `isDetB`).  A
+  negation is pushed into a Boolean combination, or taken by negating the
+  condition of a complete deterministic automaton (`neg_accepts`).  As in
+  Spot, a split formula is not also translated as a whole below the top;
+  at the top the product is compared with the automaton of the whole
+  formula unless it has one state.  `(GFa1 & GFa2 & GFa3) <-> GFz` gets
+  one state with acceptance `Inf(0)&Inf(1)&Inf(2)&Inf(3)|(Fin(0)|Fin(1)|Fin(2))&Fin(3)`,
+  where the generalized Büchi automaton has 4.
+* Otherwise the generalized Büchi automaton above.
+
+The HOA printer writes the condition and the `acc-name:` that Spot's
+printer gives the condition Spot reads from that line (generalized
+(co-)Büchi, Rabin, Streett, generalized Rabin, parity;
+`Front/SpotAcc.lean` ports Spot's representation of conditions, which
+merges `Inf` and `Fin` terms, and its tests).  With `-G` the printer lists
+`deterministic` as without it.  `-S` and `-C` apply to every part.  As in
+Spot, the last of `-G`, `-b`, `-B`, `--tgba` wins.  `-G -D` (deterministic
+automata with any acceptance, which Spot obtains by determinization to
+parity automata) is rejected with an error.  On 1000 random LTL formulas
+`-G` gives 3962 states instead of 4026 (Spot's `-G`: 4209), on 932
+random PSL formulas 2832 instead of 2868 (Spot: 2933), for 5% to 10% more
+translation time; on `genltl` the families `gf-equiv`, `gf-implies`,
+`gh-r`, `ms-phi-r`, `ms-phi-s`, `sejk-j`, `sejk-k`, `and-fg`, `or-fg` and
+`fxg-or` get Spot's `-G` sizes (mostly one state), four more formulas
+are translated within 30 s and none is larger (`doc/optimisation.md`,
+"Generic acceptance").
 
 `doc/proof-patterns.md` explains how these reductions were found, by
 proving our automata equivalent to Spot's smaller ones in Lean and
