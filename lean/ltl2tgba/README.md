@@ -10,12 +10,15 @@ the executable is compiled from the definitions the theorems are about.
 
 ```bash
 cd lean/ltl2tgba && lake build            # library, proofs and executable
-.lake/build/bin/ltl2tgba -f 'G(a -> F b)'
+.lake/build/bin/lean-ltl2tgba -f 'G(a -> F b)'
 LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
 ```
 
-EBMC's `--buechi` runs `ltl2tgba --sba --complete --hoaf=1.1 FORMULA`; put
-`.lake/build/bin` first on `PATH` to use this translator instead of Spot.
+EBMC's `--buechi` runs `lean-ltl2tgba --sba --complete --hoaf=1.1
+FORMULA`; `lean-ltl2tgba` is this executable, named so that it can be
+installed next to Spot's `ltl2tgba`.  ebmc looks for it
+in its own directory, then on `PATH`; the .deb and .rpm packages install
+it next to ebmc.  With `--spot`, ebmc runs Spot's `ltl2tgba` instead.
 
 ## What is proved
 

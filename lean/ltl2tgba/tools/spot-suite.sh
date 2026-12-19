@@ -5,7 +5,7 @@
 # SPOT_BUILD_DIR is a configured and built Spot source tree.
 # With REUSE_SPOT=1 an existing OUTDIR/spot.txt is kept and only ours is run.
 here=$(cd "$(dirname "$0")/.." && pwd)
-OURS=${OURS:-$here/.lake/build/bin/ltl2tgba}
+OURS=${OURS:-$here/.lake/build/bin/lean-ltl2tgba}
 build=$1 out=$2
 mkdir -p "$out/bin"
 cp "$OURS" "$out/bin/ltl2tgba"
