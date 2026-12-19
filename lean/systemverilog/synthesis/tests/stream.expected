@@ -1,0 +1,45 @@
+design stream
+  input x : 8
+  input y : 3
+  output o1 : 8
+  output o2 : 8
+  output o3 : 8
+  output o4 : 8
+  output o5 : 11
+  output o6 : 16
+  output o7 : 11
+  %0 : 8 = sig x
+  %1 : 1 = extract %0 0
+  %2 : 1 = extract %0 1
+  %3 : 1 = extract %0 2
+  %4 : 1 = extract %0 3
+  %5 : 1 = extract %0 4
+  %6 : 1 = extract %0 5
+  %7 : 1 = extract %0 6
+  %8 : 1 = extract %0 7
+  %9 : 8 = concat %1 %2 %3 %4 %5 %6 %7 %8
+  %10 : 3 = extract %0 0
+  %11 : 3 = extract %0 3
+  %12 : 2 = extract %0 6
+  %13 : 8 = concat %10 %11 %12
+  %14 : 4 = extract %0 0
+  %15 : 4 = extract %0 4
+  %16 : 8 = concat %14 %15
+  %17 : 3 = sig y
+  %18 : 2 = extract %17 0
+  %19 : 1 = extract %17 2
+  %20 : 2 = extract %0 1
+  %21 : 2 = extract %0 3
+  %22 : 2 = extract %0 5
+  %23 : 11 = concat %18 %1 %19 %20 %21 %22 %8
+  %24 : 8 = const 8'h0
+  %25 : 16 = concat %1 %2 %3 %4 %5 %6 %7 %8 %24
+  %26 : 11 = concat %17 %0
+  assign o1 = %9
+  assign o2 = %13
+  assign o3 = %16
+  assign o4 = %0
+  assign o5 = %23
+  assign o6 = %25
+  assign o7 = %26
+end

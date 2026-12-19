@@ -1,0 +1,9 @@
+# the outputs are those of svsim
+set x 10110001
+set y 011
+init
+print o1 o2 o3 o4 o5 o6 o7
+set x 01101110
+set y 100
+settle
+print o1 o2 o3 o4 o5 o6 o7
