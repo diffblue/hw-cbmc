@@ -759,12 +759,14 @@ Function: verilog_typecheckt::convert_block
 
 void verilog_typecheckt::convert_block(verilog_blockt &statement)
 {
-  enter_named_block(statement.block_id());
+  if(statement.has_scope())
+    enter_named_block(statement.block_id());
 
   for(auto &block_statement : statement.statements())
     convert_statement(block_statement);
 
-  named_blocks.pop_back();
+  if(statement.has_scope())
+    named_blocks.pop_back();
 }
 
 /*******************************************************************\

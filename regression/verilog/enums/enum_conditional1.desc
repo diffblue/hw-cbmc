@@ -1,7 +1,7 @@
 CORE
 enum_conditional1.sv
 --bound 0
-^\[main\.1\.assert\.1\] .*: PROVED up to bound 0$
+^\[main\.assert\.1\] .*: PROVED up to bound 0$
 ^EXIT=0$
 ^SIGNAL=0$
 --

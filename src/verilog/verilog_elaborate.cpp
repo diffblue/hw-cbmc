@@ -1097,12 +1097,14 @@ void verilog_typecheckt::collect_symbols(const verilog_statementt &statement)
   {
     auto &block_statement = to_verilog_block(statement);
 
-    enter_named_block(block_statement.block_id());
+    if(block_statement.has_scope())
+      enter_named_block(block_statement.block_id());
 
-    for(auto &block_statement : to_verilog_block(statement).operands())
-      collect_symbols(to_verilog_statement(block_statement));
+    for(auto &sub_statement : block_statement.operands())
+      collect_symbols(to_verilog_statement(sub_statement));
 
-    named_blocks.pop_back();
+    if(block_statement.has_scope())
+      named_blocks.pop_back();
   }
   else if(
     statement.id() == ID_verilog_blocking_assign ||
