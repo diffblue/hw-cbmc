@@ -30,7 +30,11 @@
     (default, type keys, member keys and positional items), so that the
     member set last gives each bit (`unionRuns_src`).  The pieces have the
     width of the type (`patternPieces_width`) and stay inside their
-    sources (`patternPieces_src`).
+    sources (`patternPieces_src`).  In the value (`layoutOf`), the piece
+    of a member of a structure is the whole member at the offset of its
+    field (`structPieces_layout`), and the pieces of a union are aligned
+    with their members (`unionPieces_aligned`), so that a member select of
+    the member set last reads back its value (`unionPattern_readback`).
 -/
 import elaboration.Types
 
@@ -592,5 +596,103 @@ where
       rcases hx with rfl | hx
       · exact this
       · exact runsTile_le rs hi b h.2.2 x hx
+
+/-! ## The pieces in the value -/
+
+/-- The pieces of a value (most significant first) with their offsets
+from the LSB. -/
+def layoutOf : List Piece → List (Piece × Nat)
+  | [] => []
+  | p :: ps => (p, (ps.map (·.width)).sum) :: layoutOf ps
+
+theorem layoutOf_append_single (l : List Piece) (p : Piece) :
+    layoutOf (l ++ [p]) = (layoutOf l).map (fun q => (q.1, q.2 + p.width)) ++ [(p, 0)] := by
+  induction l with
+  | nil => simp [layoutOf]
+  | cons q l ih => simp [layoutOf, ih, Nat.add_comm]
+
+theorem layoutOf_runs : ∀ (rs : List (Option Nat × Nat × Nat)) (a b : Nat), RunsTile rs a b →
+    ∀ x ∈ layoutOf ((rs.map fun (s, lo, hi) => ({ src := s, lo, width := hi - lo } : Piece)).reverse),
+      x.1.lo = x.2 + a
+  | [], _, _, _, x, hx => by simp [layoutOf] at hx
+  | (s, lo, hi) :: rs, a, b, h, x, hx => by
+    simp only [RunsTile] at h
+    obtain ⟨rfl, hlt, ht⟩ := h
+    simp only [List.map_cons, List.reverse_cons, layoutOf_append_single, List.mem_append,
+      List.mem_map, List.mem_singleton] at hx
+    rcases hx with ⟨y, hy, rfl⟩ | rfl
+    · have := layoutOf_runs rs hi b ht y hy
+      simp only; omega
+    · simp
+
+/-- The pieces of the value of an assignment pattern of a packed union are
+aligned: a piece at offset `off` takes the bits from bit `off` of its
+member (or of the default value).  With `unionRuns_src`, bit `b` of the
+value is bit `b` of the member set last that has bit `b` (7.3.1). -/
+theorem unionPieces_aligned (ws ord : List Nat) :
+    ∀ x ∈ layoutOf (patternPieces false ws ord), x.1.lo = x.2 := by
+  intro x hx
+  simp only [patternPieces, Bool.false_eq_true, ite_false] at hx
+  have := layoutOf_runs _ 0 _ (unionRuns_tile (packedTotal false ws) ws ord.reverse 0 (Nat.zero_le _))
+  rw [List.map_reverse] at hx
+  have h := this x hx
+  omega
+
+/-- A member select of the member set last by an assignment pattern of a
+packed union reads its value: every bit `b` below its width (and the
+width of the union) comes from that member. -/
+theorem unionPattern_readback (total : Nat) (ws ord : List Nat) (j b : Nat)
+    (hlast : ord.getLast? = some j) (hb : b < ws.getD j 0) (ht : b < total)
+    (x : Option Nat × Nat × Nat) (hx : x ∈ unionRuns total ws ord.reverse 0)
+    (h1 : x.2.1 ≤ b) (h2 : b < x.2.2) : x.1 = some j := by
+  rw [unionRuns_src total ws ord.reverse 0 b x hx h1 h2 ht]
+  rw [List.getLast?_eq_head?_reverse] at hlast
+  revert hb
+  cases hr : ord.reverse with
+  | nil => simp [hr] at hlast
+  | cons k rest =>
+    simp only [hr, List.head?_cons, Option.some.injEq] at hlast
+    subst hlast
+    intro hb
+    simp only [List.find?_cons, hb, decide_true]
+
+theorem sum_range'_getD (ws : List Nat) : ∀ (k s : Nat), s + k = ws.length →
+    ((List.range' s k).map fun j => ws.getD j 0).sum = (ws.drop s).sum
+  | 0, s, h => by simp [List.drop_eq_nil_of_le (by omega : ws.length ≤ s)]
+  | k + 1, s, h => by
+    simp only [List.range'_succ, List.map_cons, List.sum_cons]
+    rw [sum_range'_getD ws k (s + 1) (by omega), drop_sum_eq ws s (by omega)]
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : s < ws.length)]
+
+theorem structLayout_aux (ws : List Nat) : ∀ (k s : Nat), s + k = ws.length →
+    ∀ x ∈ layoutOf (((List.range' s k).map fun j =>
+        ({ src := some j, lo := 0, width := ws.getD j 0 } : Piece)).filter (0 < ·.width)),
+      ∃ j, x.1.src = some j ∧ j < ws.length ∧ x.1.lo = 0 ∧ x.1.width = ws.getD j 0 ∧
+        x.2 = memberOffset true ws j
+  | 0, _, _, x, hx => by simp [layoutOf] at hx
+  | k + 1, s, h, x, hx => by
+    simp only [List.range'_succ, List.map_cons, List.filter_cons] at hx
+    have hrest := structLayout_aux ws k (s + 1) (by omega)
+    split at hx
+    · simp only [layoutOf, List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · refine ⟨s, rfl, by omega, rfl, rfl, ?_⟩
+        simp only [memberOffset, ite_true]
+        rw [sum_filter_pos, List.map_map]
+        exact sum_range'_getD ws k (s + 1) (by omega)
+      · exact hrest x hx
+    · exact hrest x hx
+
+/-- The pieces of the value of an assignment pattern of a packed structure
+are its members, each at its whole width, at the offset of its field
+(7.2.1): a member select reads back the value set by the pattern. -/
+theorem structPieces_layout (ws ord : List Nat) :
+    ∀ x ∈ layoutOf (patternPieces true ws ord),
+      ∃ j, x.1.src = some j ∧ j < ws.length ∧ x.1.lo = 0 ∧ x.1.width = ws.getD j 0 ∧
+        x.2 = memberOffset true ws j := by
+  intro x hx
+  simp only [patternPieces, ite_true] at hx
+  rw [List.range_eq_range'] at hx
+  exact structLayout_aux ws ws.length 0 (by omega) x hx
 
 end SV

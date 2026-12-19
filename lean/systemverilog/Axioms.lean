@@ -77,6 +77,9 @@ import synthesis.WidthProofs
 #print axioms SV.patternPieces_width
 #print axioms SV.patternPieces_pos
 #print axioms SV.patternPieces_src
+#print axioms SV.structPieces_layout
+#print axioms SV.unionPieces_aligned
+#print axioms SV.unionPattern_readback
 -- the values of assignment patterns of `svsim` and constant evaluation have
 -- the width of the type, `simulation/Value.lean`
 #print axioms SV.Sim.packedStructVal_width
