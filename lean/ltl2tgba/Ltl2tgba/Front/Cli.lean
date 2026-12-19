@@ -29,10 +29,12 @@ inductive Action where
   | hoa | quiet
   | ignore           -- accepted, without effect on the result
   | help | version
+  | redirectSinks    -- our extension: sink redirection on
   | unsupported
   deriving DecidableEq
 
-/-- The long options of `ltl2tgba` 2.16.3, with their short forms. -/
+/-- The long options of `ltl2tgba` 2.16.3, with their short forms, and
+`--redirect-sinks`, our extension (no Spot option starts with `r`). -/
 def longOptions : List (String × Option Char × ArgKind × Action) :=
   [ ("formula", some 'f', .required, .formula),
     ("file", some 'F', .required, .file),
@@ -75,7 +77,9 @@ def longOptions : List (String × Option Char × ArgKind × Action) :=
     ("low", none, .none, .ignore),
     ("medium", none, .none, .ignore),
     ("help", none, .none, .help),
-    ("version", none, .none, .version) ]
+    ("version", none, .none, .version),
+    -- our extension, not an option of Spot
+    ("redirect-sinks", none, .none, .redirectSinks) ]
 
 /-- Where a formula comes from. -/
 inductive Source where
@@ -90,6 +94,7 @@ structure Config where
   hoa11 : Bool := false
   singleLine : Bool := false
   quiet : Bool := false
+  redirectSinks : Bool := false
   help : Bool := false
   version : Bool := false
   deriving Inhabited
@@ -114,6 +119,7 @@ def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
   | .stateBased => .ok { c with opts := { c.opts with stateBased := true } }
   | .complete => .ok { c with opts := { c.opts with complete := true } }
   | .quiet => .ok { c with quiet := true }
+  | .redirectSinks => .ok { c with redirectSinks := true }
   | .ignore => .ok c
   | .help => .ok { c with help := true }
   | .version => .ok { c with version := true }

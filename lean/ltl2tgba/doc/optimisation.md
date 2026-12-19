@@ -1372,8 +1372,251 @@ with a README and MiniSat's times (`minisat-times.tsv`): 39 SAT
 simulate `R`: a complement of `C` (feasible when `C` is deterministic,
 with a `Fin`-capable emptiness check; the size study bounds that case by
 5 to 18 states after greedy merging) or a stronger certificate than fair
-simulation (lookahead or multi-pebble simulation), neither of which the
-project has.
+simulation. The Ramsey-based certificate of the next section is such a
+certificate and validates nearly all of the ceiling.
+
+### Inclusion by Ramsey certificates; accepting sinks redirected (implemented, off by default)
+
+The checker and its proofs are in the translator; the redirection stage
+runs only with `--redirect-sinks` (our extension, `Tuning.redirectSinks`
+in `Impl/Pipeline.lean`, passed to `translateWith`), because it costs
+about five times the translation time on random TGBA formulas for 3% to
+4% fewer states (*Result* below). Without the option the output is byte
+for byte that of the reference without the stage (`bins/size-greedy`),
+and the negation is translated exactly as before.
+
+The checkers of `L(R) ⊆ L(C)` (fair simulation `Cert.checkIncl`, bounded
+delay, reverse simulation) validate at most 0.9% of the SAT ceiling above,
+because the exact minima are nondeterministic in ways no simulation
+follows. A complete certificate closes that gap, and it also justifies a
+cheap candidate that needs no SAT solver. Scripts and results are in
+`/local/home/dkr/wt/shared/sat/inclcert/` (`scripts/`, `res/` for the
+minima, `satdown/` for the budgeted SAT search, `res/redirect/` for the
+prototype stage, `var/` for the variants, `final2/` for the result and
+`cc2/` for the crosschecks).
+
+*Measurement on the SAT minima* (`scripts/ramsey.py`, unverified Python,
+the 535 `none` minima of `satmin` against our automaton). The
+Ramsey-based test of Fogarty and Vardi with Abdulla et al.'s arcs: the
+graph of a finite word in `C` is the set of triples `(q, q', F)` (a path
+from `q` to `q'` visiting the sets `F`), an arc is a path of `R` between
+two states with the sets it visits and the graph of its word, the
+certificate is the set of arcs closed under appending an edge of `R`, and
+every prefix arc from `R`'s start to `p` with every loop arc at `p` that
+visits all of `R`'s sets and has an idempotent graph must give a lasso of
+`C`. It is complete, so it is only a question of size. With graphs kept
+as antichains of maximal `F` it certifies all 535 minima within 10^5
+arcs (median 62 to 551 arcs per corpus and mode, at most 82,531; 525
+within 1 s of Python); with exact sets of `F` (the form implemented, which
+needs no subsumption argument) 527 within 10^5 arcs and 10 s, 517 within
+10^4 arcs. The states this would validate, against `valid` (the existing
+checkers) of the table above:
+
+| corpus | mode | valid | Ramsey (exact `F`) | `none` ceiling |
+|---|---|---:|---:|---:|
+| rand-ltl | TGBA | 34 | 182 | 185 |
+| rand-ltl | `-B -C` | 47 | 101 | 132 |
+| rand-psl | TGBA | 5 | 119 | 120 |
+| rand-psl | `-B -C` | 12 | 79 | 79 |
+| 600-formula corpus | TGBA | 12 | 98 | 102 |
+| 600-formula corpus | `-B -C` | 11 | 55 | 55 |
+
+(4.5% / 2.0%, 4.1% / 2.2%, 4.1% / 1.9% of the reference's states.) A
+spot check of the prototype against `autfilt --included-in` on 167
+random pairs of our automata and minima agreed on all. Rank-based
+complementation and antichain fixpoints were not needed: the Ramsey sets
+are small for automata of this size, and the check is the simplest to
+prove.
+
+What a SAT stage with this checker would gain is bounded by the budgeted
+downward search (`satdown/`, unanchored `none` encoding, 10,000
+conflicts, Spot as the oracle in place of the two checks): 95 / 56 states
+on rand-ltl, 87 / 56 on rand-psl and 53 / 19 on the 600-formula corpus,
+for 548 s / 428 s, 257 s / 162 s and 322 s / 243 s of MiniSat alone (the
+whole translation of rand-ltl takes 10 s). That remains too slow, and the
+TGBA part is beaten by the candidate below.
+
+*Accepting sinks redirected* (`scripts/redirect.py` with Spot as the
+oracle, then `Impl/Redirect.lean`). Most TGBA minima remove a state that
+accepts every word (a `tt` self-loop with all sets) by sending the edges
+into it to several other states, as in `!c <-> Xc`. The candidate: drop
+such a sink `q` and send every edge into `q` to all other states (label
+and marks kept). Such a `C` accepts only words of `R` (a run of `C` that
+takes a redirected edge corresponds to one of `R` that enters `q`), and
+`L(R) ⊆ L(C)` holds when the other states together cover what `q` had to
+accept, which is what the Ramsey check decides. In Python, trying every
+such sink saved 170 / 34 states on rand-ltl, 95 / 10 on rand-psl and 95 /
+16 on the 600-formula corpus with 611 / 588 / 348 candidates; trying every
+state instead of only the sinks found 3 more on rand-ltl. Edges grow by up
+to 46%, so a search then drops redirected targets one at a time while the
+inclusion holds (+5% edges instead).
+
+*Implementation.* `Impl/RamseyCert.lean`: letter classes (atoms of all
+labels; checked to cover every letter and to be inside or outside every
+label of `R`), a numbered table of graphs of `C` from the empty word with
+the successor number per class (only those needed), arcs that refer to
+graphs by number, and the checker `Ramsey.check` (closure of the arcs,
+graph table, lasso test); the generator explores arcs and computes graphs
+on demand, with limits on classes (64), arcs and graphs (5,000) and
+computed triples (40 per allowed arc). `check` takes the normalisation of
+graphs and the arc membership test as parameters (merge sort and a hash
+set in compiled code, insertion sort and `List.contains` in
+`checkKernel`). `Proof/Ramsey.lean` proves Ramsey's theorem for pairs
+(colours from a list); `Proof/RamseyCert.lean` proves `Ramsey.check_sound`
+(`check` ⇒ `∀ w, R.Accepts w → C.Accepts w`), with `seg_compose` (the
+graph of a concatenation has the triples of the composed graphs, which
+makes the Ramsey colour idempotent) and `glue` (paths between increasing
+positions form a run), and `RamseyExample.incl`, the `!c <-> Xc`
+inclusion checked by `decide +kernel`. The stage (`redirectStage`, after
+the final greedy merging, without state-based acceptance, on automata of
+at most 40 states when the negation was translated) tries the sinks in
+order. The search uses `Impl/RamseyFast.lean`, the same test with graphs
+as bit sets (one row per state, bit `q' * 2^k + f`), per-class tables of
+what one letter reaches from each bit, and the lasso test done as arcs
+appear (a failing candidate stops early); it is unverified and decides
+only what to try. A candidate is kept when it is well formed with `R`'s
+acceptance kind and sets, its product with the negation's tableau
+automaton is empty, the list certificate checks, and after `reduce` and
+the optional completion it is better than `R` (`redirectWith_spec`). The
+target search drops half of an edge's remaining targets at a time and
+halves a part that cannot be dropped, within 5,000 arcs in all.
+
+Costs measured on the way (rand-ltl TGBA, one process for the whole
+corpus; reference 1.1 s, 8829 edges): the list generator alone for the
+search, one target per trial, 20,000 arcs: 13.6 s, 9178 edges; halves:
+12.4 s, 9169; with the bit-set search: 9.2 s, 9130 at 20,000 arcs, 6.5 s,
+9306 at 5,000, 5.2 s, 9741 without the search (the validation and the
+candidates that fail cost the 4 s that remain). Redirecting to the states
+that no other state simulates first, instead of to all, was slower (8.6 s
+without the search): sparser candidates have more distinct graphs. With
+`-B -C` the stage saved 18 states on rand-ltl (and 41 when also applied
+before degeneralization) for 12.4 s instead of 2.9 s, so it is not tried
+with state-based acceptance.
+
+*Result* (`final2/summary.txt`, against `bins/size-greedy`, 4 jobs; states
+and edges over the formulas both translate; `-B -C` is unchanged):
+
+| corpus | mode | reference | inclcert | Spot | edges ref / inclcert / Spot | t/ref | time ref / inclcert |
+|---|---|---:|---:|---:|---:|---:|---:|
+| rand-ltl | TGBA | 4026 | 3877 | 4280 | 8829 / 9306 / 9521 | 1.076 | 10.2 s / 14.7 s |
+| rand-psl | TGBA | 2868 | 2779 | 2983 | 5123 / 5381 / 5443 | 1.023 | 9.1 s / 12.3 s |
+| 600-formula corpus | TGBA | 2383 | 2301 | 2521 | 5212 / 5425 / 5657 | 1.094 | 5.9 s / 8.2 s |
+| named | TGBA | 400 | 400 | | | 1.004 | 72.8 s / 73.2 s |
+| genltl2 | TGBA | 32841 | 32839 | | | 1.103 | 3742 s / 3719 s |
+
+These are the numbers with `--redirect-sinks`; without it the result is
+the reference's. States: −3.7% on rand-ltl TGBA, −3.1% on rand-psl, −3.4% on the
+600-formula corpus (the SAT ceiling: −4.6%, −4.2%, −4.3%), against 0.9%
+for the existing checkers on the SAT minima. No automaton is larger.
+Edges grow by 4% to 5% and stay below Spot's. The per-process times
+hide the cost: translating a whole corpus in one process (`-F`, three runs
+each) takes 5.9 to 6.1 s instead of 1.1 s on rand-ltl TGBA and 3.7 s
+instead of 0.54 s on rand-psl (`-B -C`: 2.9 s / 1.07 s, as before). The
+search for targets accounts for 1 to 2 s of it; the rest is the bit-set
+test on the all-target candidates and the checked certificate of the
+result.
+
+Verification: `lake build` without warnings, axioms (only `propext`,
+`Classical.choice`, `Quot.sound`, including `ramsey`, `check_sound`,
+`inclRamsey_sound`, `RamseyExample.incl`, `redirectOpt_spec`), no
+forbidden constructs, `ci-check.sh` on a clean export; crosscheck against
+Spot (seeds 70000 to 70305, 1200 formulas each): 0 bogus for LTL TGBA,
+PSL TGBA and PSL `-B -C`, 2 for LTL `-B -C` (`Comp(N0)*Comp(P0) is
+nonempty`, Spot issue #673; both equivalent to Spot's TGBA by `autfilt
+--equivalent-to`); `ltlcross` on the 149 + 89 + 82 + 2 formulas that the
+stage changes on rand-ltl, rand-psl, the 600-formula corpus and genltl2:
+0 bogus; ebmc `test-buechi` all successful (smv 21, verilog 150).
+
+
+*Open.* With `-B -C` the minima differ from ours mostly in other ways than
+accepting sinks (101 states validatable, 18 found); a candidate generator
+for them (or the SAT stage, if it can be made cheap) would use the same
+checker. Graph antichains (subsumption) would make certificates smaller
+but need a proof that idempotence and the lasso test survive the
+reduction.
+
+### Deterministic candidates checked by complementation (measured, not implemented)
+
+The open point above: for a deterministic candidate `C`, `L(φ) ⊆ L(C)`
+needs no simulation and no `Fin` acceptance.  `complD C` has `k + 2`
+copies of each state of `C` (`k` sets): copy 0 follows `C` without
+marks, copy `i + 1` follows only the edges that miss set `i`, each with
+mark 0, copy 0 may jump to copy `i + 1` along an edge that misses `i`,
+and a sink with a marked loop is entered from copy 0 by the letters that
+no edge of the state reads.  It has one acceptance set, so
+`Empty.isEmpty A (complD C)` is the existing check.  Every word that `C`
+rejects is accepted by `complD C`, for any `C` whose start and
+destinations exist: a non-accepting run misses some set from some
+position on, and a word without a run has a greedy path that gets stuck.
+So emptiness proves `L(A) ⊆ L(C)` for every `C`, deterministic or not,
+and incomplete candidates need no completion.  Determinism is needed only
+for completeness (argued, not proved): a word of a deterministic `C` has
+one run, which visits every set infinitely often and never gets stuck, so
+`complD C` rejects it.  The restricted product is
+entered after a prefix in the full product, which the jump edges model.
+`inclIn` of the WDBA stage is the weak special case (`flipAcc (complete
+M)`).  The soundness theorems (`complD_rejected`, `incl_of_empty`, axioms
+`propext`, `Classical.choice`, `Quot.sound`) are proved in a separate
+file checked against this library,
+`/local/home/dkr/wt/shared/sat/detcomp/lean/DetCompl.lean`, and not added
+to the translator, as nothing uses them.
+
+*Ceiling.* `detcomp/scripts/detmin.py` (MiniSat 2.2.1 as a process,
+satmin's encoder) searches for the smallest deterministic `C` over the
+letter classes of the reference `R`: TGBA with `R`'s number of sets (at
+least 1) and incomplete edges allowed (the missing sink is not counted),
+or state-based, complete and with one set for `-B -C`.  Both inclusions
+are encoded, so each size takes one SAT call: `L(C) ⊆ L(φ)` by the
+product with Spot's automaton of `¬φ` as in satmin, and `L(R) ⊆ L(C)` by
+ranks on `R × C` restricted, for each set `i` of `C`, to the edges of `C`
+that miss `i`, plus an edge of `C` wherever a reachable pair needs one.
+Every model was confirmed equivalent by Spot.  Sizes go up from 1 to
+`|R|`, 30 s per formula, at most 40 states and 10 propositions; formulas
+whose search timed out below `|R|` were searched downwards from `|R| - 1`
+again with 30 s per query.  States summed over the formulas that Spot and
+the reference both translate (a formula without a result counts with its
+reference size); `valid` is satmin's best of the `sim` and `fair` runs,
+the existing checkers (recomputed from its result files; 3991 against
+3992 above on rand-ltl TGBA):
+
+| corpus | mode | reference | Spot | deterministic | smaller | valid | valid + deterministic | undecided |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| rand-ltl | TGBA | 4026 | 4280 | 4016 | 9 | 3991 | 3984 | 87 |
+| rand-ltl | `-B -C` | 5021 | 5327 | 5015 | 6 | 4974 | 4971 | 137 |
+| rand-psl | TGBA | 2868 | 2983 | 2857 | 8 | 2863 | 2853 | 31 |
+| rand-psl | `-B -C` | 3620 | 3755 | 3612 | 6 | 3608 | 3607 | 46 |
+| 600-formula corpus | TGBA | 2383 | 2521 | 2377 | 6 | 2371 | 2368 | 54 |
+| 600-formula corpus | `-B -C` | 2959 | 3127 | 2953 | 6 | 2948 | 2946 | 76 |
+| genltl2 | TGBA | 32901 | 32867 | 32899 | 2 | 32890 | 32889 | 156 |
+| genltl2 | `-B -C` | 33241 | 33310 | 33239 | 2 | 33241 | 33239 | 185 |
+
+`smaller` counts formulas with a smaller deterministic automaton,
+`undecided` those whose search gave no answer below `|R|` (nearly all
+unknown at `|R| - 1` in the second pass too; the Python encoder ran out
+of memory on 0 to 41 per run).  A deterministic automaton with at most
+`|R|` states exists for 50% to 68% of the random formulas, and `R` is
+already deterministic for 58% to 76%; no deterministic `R` got smaller.
+Deterministic candidates save 0.01% to 0.4% of the states, below what the
+existing checkers validate except on rand-psl TGBA, and they add 1 to 10
+states beyond them per corpus and mode.  The exact (nondeterministic)
+minimum's lead comes from nondeterminism, as in the `!c <-> Xc` example
+above.  On the undecided formulas Spot's deterministic automaton
+(`ltl2tgba -D`, then `autfilt --sat-minimize`, 30 s each) is smaller than
+ours once (2 states, rand-psl `-B -C`); it is deterministic for only 11
+to 103 of them per run.
+
+*Cost of a stage.* Searching downwards from `|R| - 1` until the first
+UNSAT or unknown answer, 10,000 conflicts per query, skipping
+deterministic `R` and one-state automata, saves 9 / 3 states on rand-ltl
+(TGBA / `-B -C`) for 109 s / 122 s of MiniSat time, 9 / 7 on rand-psl
+(30 s / 39 s) and 5 / 3 on the 600-formula corpus (56 s / 67 s), against
+8.7 s / 10.2 s for translating all of rand-ltl.  The CNFs of the stage
+reach 1.0 M variables and 11.6 M clauses.  With the pure-Lean solver (2.7
+to 4.5 times slower than MiniSat) such a stage would multiply the
+translation time of rand-ltl by about 30 to 60 for 0.1% to 0.3% of the
+states, so it was not implemented.
+Results and scripts: `/local/home/dkr/wt/shared/sat/detcomp/` (`res/`,
+`scripts/detmin.py`, `README.md`).
 
 ### Remaining options
 
