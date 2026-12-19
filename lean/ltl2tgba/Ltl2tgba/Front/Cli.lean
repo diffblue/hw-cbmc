@@ -30,6 +30,7 @@ inductive Action where
   | ignore           -- accepted, without effect on the result
   | help | version
   | redirectSinks    -- our extension: sink redirection on
+  | name | output     -- `--name=FORMAT`, `-o FORMAT`
   | unsupported
   deriving DecidableEq
 
@@ -64,8 +65,8 @@ def longOptions : List (String × Option Char × ArgKind × Action) :=
     ("dot", some 'd', .optional, .unsupported),
     ("hoaf", some 'H', .optional, .hoa),
     ("lbtt", none, .optional, .unsupported),
-    ("name", none, .required, .unsupported),
-    ("output", some 'o', .required, .unsupported),
+    ("name", none, .required, .name),
+    ("output", some 'o', .required, .output),
     ("quiet", some 'q', .none, .quiet),
     ("spin", some 's', .optional, .unsupported),
     ("stats", none, .required, .unsupported),
@@ -95,6 +96,10 @@ structure Config where
   singleLine : Bool := false
   quiet : Bool := false
   redirectSinks : Bool := false
+  /-- `--name=FORMAT`; Spot's default is `%f` -/
+  name : Option String := none
+  /-- `-o FORMAT` -/
+  output : Option String := none
   help : Bool := false
   version : Bool := false
   deriving Inhabited
@@ -120,6 +125,8 @@ def apply (c : Config) (display : String) (act : Action) (arg : Option String) :
   | .complete => .ok { c with opts := { c.opts with complete := true } }
   | .quiet => .ok { c with quiet := true }
   | .redirectSinks => .ok { c with redirectSinks := true }
+  | .name => .ok { c with name := arg }
+  | .output => .ok { c with output := arg }
   | .ignore => .ok c
   | .help => .ok { c with help := true }
   | .version => .ok { c with version := true }
