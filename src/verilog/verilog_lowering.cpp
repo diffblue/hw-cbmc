@@ -2297,8 +2297,25 @@ exprt verilog_lowering(exprt expr)
           component.is_not_nil(), "union type must have the member written");
 
         auto member_width = verilog_bits(component.type());
+
+        // The members are modelled two-valued. Of a value that may hold
+        // x/z, e.g. 1'bx, the aval is stored, i.e., x is 0 and z is 1, as
+        // for a vector member. Otherwise, a Boolean member would get the
+        // cast of the whole aval/bval encoding, which is 1 for x and z.
+        auto &member_type = component.type();
+        exprt new_value = operands[i + 1];
+        if(is_aval_bval(new_value))
+        {
+          new_value = ::aval(new_value);
+          if(member_type.id() == ID_bool)
+          {
+            new_value = extractbit_exprt{
+              std::move(new_value), from_integer(0, integer_typet{})};
+          }
+        }
+
         auto member_bits =
-          to_bitvector(coerce_to_type(operands[i + 1], component.type()));
+          to_bitvector(coerce_to_type(std::move(new_value), member_type));
 
         if(member_width == union_width)
           bits = std::move(member_bits);
