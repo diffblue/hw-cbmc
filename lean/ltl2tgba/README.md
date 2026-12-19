@@ -71,8 +71,26 @@ The trusted part, which the theorem does not cover:
 | `-C`/`--complete` | complete automaton |
 | `-H`/`--hoaf[=1\|1.1\|s\|l]` | HOA output (the default) |
 | `-q` | no output |
+| `--name=FORMAT` | the automaton's `name:` line (default `%f`), below |
+| `-o`/`--output=FORMAT` | write each automaton to the file FORMAT expands to, below |
 | `-a`, `-D`, `-8`, `--small`, `--low`, `--medium`, `--high` | accepted, no effect |
 | `--redirect-sinks` | our extension (not in Spot): also remove accepting sinks by redirection, below; off by default |
+
+`--name` and `-o` expand FORMAT as Spot does (`Front/Format.lean`):
+`%f` the formula, `%F` and `%L` the input file and line (empty and 0 for
+`-f`), `%l` the serial number, `%m` the name (in `-o`), `%<`, `%>` (empty),
+`%%`; statistics of our automaton `%s`, `%e`, `%t` (`[r]`, `[a]`, `[u]`),
+`%a`, `%c` (with Spot's SCC filters; `%S` is the same), `%d`, `%n`, `%p`,
+`%g` (`[…]` for the acceptance name), `%u` (always 0), `%x` (`[…]` lists
+the propositions), `%h` (one-line HOA; `[1|1.1|s|l|K]` only); `"…"` CSV
+quoting; other escapes are copied, as in Spot.  `%r`, `%R` (time) and
+`%w` (an accepting word) are rejected: our values would differ from
+Spot's.  For `-o`, `-` is standard output, the first automaton sent to a
+file truncates it unless FORMAT starts with `>>`, several automata may go
+to one file, and errors (an unwritable file, a bad escape) stop with
+Spot's message and exit status 2.  `%f` prints the formula as our `name:`
+line does, so it can differ from Spot's.  `tools/fmtcheck.py` compares
+both options with Spot.
 
 Every other option of Spot's `ltl2tgba` is recognised and rejected with
 `option '…' is not supported by this implementation` and exit status 2.
@@ -282,7 +300,7 @@ and their proof boundaries.
 | `Proof/` | one file per construction (`TableauSound`/`TableauComplete` for the tableau, `Sere` for derivatives), and `Pipeline.lean` for the headline theorem |
 | `Front/` | scanner, parser, printers, command line (trusted, tested) |
 | `Main.lean` | the executable |
-| `tools/` | differential testing against Spot |
+| `tools/` | differential testing against Spot (`fmtcheck.py`: `--name`, `-o`) |
 | `tools/cert/` | certificates and per-formula Lean equivalence proofs against Spot's automata (`doc/proof-patterns.md`) |
 | `doc/` | notes |
 

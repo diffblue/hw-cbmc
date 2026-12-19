@@ -48,6 +48,7 @@ import Ltl2tgba.Front.Lexer
 import Ltl2tgba.Front.Parser
 import Ltl2tgba.Front.Print
 import Ltl2tgba.Front.Cli
+import Ltl2tgba.Front.Format
 -- Proofs
 import Ltl2tgba.Proof.Bdd
 import Ltl2tgba.Proof.Sere
