@@ -404,7 +404,7 @@ def hoa (inp : Input) (c : Char) (arg : Option (List Char)) : Except String Stri
           .error s!"while processing {escText c opts}, the HOA option '{ch}' is not supported by this implementation"
         else .error s!"unknown option for print_hoa(): {ch}"
   let v11 ← parse (opts.length + 1) opts false
-  let lines := inp.aut.hoaLines (inp.name.getD "") v11 inp.complete
+  let lines := inp.aut.hoaLines (inp.name.getD "") v11 inp.complete (oneLine := true)
   let lines := if inp.name.isNone then lines.filter (!·.startsWith "name: ") else lines
   return " ".intercalate lines
 
@@ -450,7 +450,8 @@ def escape (inp : Input) (c : Char) (arg : Option (List Char)) : Except String S
   | 'm' => .ok (inp.name.getD "")
   | '<' | '>' => .ok ""
   | 'a' => .ok (toString A.numSets)
-  | 'd' => .ok (if (List.range A.numStates).any (autNondetState A) then "0" else "1")
+  -- the test behind the printed `deterministic` property
+  | 'd' => .ok (if A.isDetB then "1" else "0")
   | 'n' => .ok (toString ((List.range A.numStates).countP (autNondetState A)))
   | 'p' => .ok (if (List.range A.numStates).all (autCompleteState A) then "1" else "0")
   | 's' => size c arg (autReachable A).length A.numStates

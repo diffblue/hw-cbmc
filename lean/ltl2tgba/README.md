@@ -28,6 +28,21 @@ returns an automaton `A`, then `Fulfils o φ A` (`SpotContract/Options.lean`):
 * with `-b`/`-B` it has exactly one acceptance set; with `-S`/`-B` the
   acceptance is on states; with `-C` it is complete.
 
+`-D` adds no promise to the contract: Spot's `-D` is a preference for
+generalized Büchi and Büchi output, deterministic output is only
+guaranteed with `--generic` or `--parity`.
+
+Like Spot's, the HOA header lists the property `deterministic` whenever
+the printed automaton is deterministic, with or without `-D`
+(`Aut.isDetB_spec` in `Proof/Det.lean`: the test is sound for
+`Aut.Deterministic` of `Spec/Omega.lean`), in Spot's order and with
+Spot's breaking of the `properties:` line (`Front/Print.lean`).  We
+print fewer properties than Spot: `complete` only with `-C`, `state-acc`
+only with `-S`/`-B`, and never `colored`, `stutter-invariant`,
+`terminal`, `weak`, `very-weak`, `inherently-weak`, `unambiguous`,
+`semi-deterministic`, nor the negated properties of HOA v1.1
+(`!complete`, `!deterministic`, `exist-branch`, ...).
+
 The executable calls `translateWith t o φ`, where the tuning `t`
 (`Tuning` in `Impl/Pipeline.lean`) holds our own options that are not
 part of the contract (`--redirect-sinks`); `translateWith_correct` proves
@@ -73,7 +88,8 @@ The trusted part, which the theorem does not cover:
 | `-q` | no output |
 | `--name=FORMAT` | the automaton's `name:` line (default `%f`), below |
 | `-o`/`--output=FORMAT` | write each automaton to the file FORMAT expands to, below |
-| `-a`, `-D`, `-8`, `--small`, `--low`, `--medium`, `--high` | accepted, no effect |
+| `-D`/`--deterministic` | prefer a deterministic automaton (below); like Spot, no guarantee for these acceptance types; `-a` and `--small` undo it |
+| `-8`, `--low`, `--medium`, `--high` | accepted, no effect |
 | `--redirect-sinks` | our extension (not in Spot): also remove accepting sinks by redirection, below; off by default |
 
 `--name` and `-o` expand FORMAT as Spot does (`Front/Format.lean`):
@@ -82,7 +98,9 @@ The trusted part, which the theorem does not cover:
 `%%`; statistics of our automaton `%s`, `%e`, `%t` (`[r]`, `[a]`, `[u]`),
 `%a`, `%c` (with Spot's SCC filters; `%S` is the same), `%d`, `%n`, `%p`,
 `%g` (`[…]` for the acceptance name), `%u` (always 0), `%x` (`[…]` lists
-the propositions), `%h` (one-line HOA; `[1|1.1|s|l|K]` only); `"…"` CSV
+the propositions), `%h` (one-line HOA; `[1|1.1|s|l|K]` only; the same
+properties as the printed automaton, and `%d` is 1 exactly when it lists
+`deterministic`); `"…"` CSV
 quoting; other escapes are copied, as in Spot.  `%r`, `%R` (time) and
 `%w` (an accepting word) are rejected: our values would differ from
 Spot's.  For `-o`, `-` is standard output, the first automaton sent to a
@@ -282,6 +300,30 @@ default because of its cost: on 1000 random LTL formulas (TGBA) it gives
 3.7% fewer states (3877 instead of 4026; 3.1% on random PSL) for about
 five times the translation time of the whole corpus in one process (6 s
 instead of 1.1 s), and nothing with `-B -C` (`doc/optimisation.md`).
+
+With `-D` (`--deterministic`), when the result is not deterministic, the
+formula's automaton has at most 200 states and the negation is translated
+(tableau of at most 100 states),
+deterministic candidates replace it, even when larger, as Spot's `-D`
+does with WDBA minimisation (`Impl/Det.lean`, `detStage` in
+`Impl/Pipeline.lean`): the automata met on the way, the minimal WDBA,
+powersets of the automaton with marks chosen in three ways (one of them
+Spot's cycle-based `tba_determinize`, which Spot only runs with
+`-x tba-det`), each put through the Büchi and state-based stages.  None
+of this is proved.  The smallest candidate that is deterministic, has
+an empty product with the tableau automaton of the negation, and whose
+complement contains no word of the formula's automaton is taken.  The
+complement is `complD C` (`Impl/DetCompl.lean`): `k + 2` copies of the
+candidate, one following it without marks, one per acceptance set `i`
+following only the edges that miss `i` and accepting, and an accepting
+sink for the letters no edge reads; it accepts every word the candidate
+rejects (`DetCompl.complD_rejected` in `Proof/DetCompl.lean`), so the
+existing emptiness check proves the inclusion (`DetCompl.incl_of_empty`,
+`Det.valid_sound` in `Proof/Det.lean`).  Merging and sink redirection
+are undone with `-D` when they would make a deterministic automaton
+nondeterministic.  On 1000 random LTL formulas 74.6% of the TGBA are
+deterministic with `-D` (Spot's `-D`: 69.6%, ours without `-D`: 58.5%),
+for 5% more states than without it (`doc/optimisation.md`, "`-D`").
 
 `doc/proof-patterns.md` explains how these reductions were found, by
 proving our automata equivalent to Spot's smaller ones in Lean and
