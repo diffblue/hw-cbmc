@@ -42,8 +42,9 @@ class svsim(BaseRunner):
 
         # Apply the memory limit; 'exec' replaces the shell by svsim, so
         # that the exit status and the timeout apply to svsim itself.
+        # macOS rejects 'ulimit -v', in which case svsim runs unlimited.
         self.cmd = [
-            'sh', '-c', 'ulimit -v %d && exec "$@"' % MEMORY_LIMIT_KB, 'sh'
+            'sh', '-c', 'ulimit -v %d 2>/dev/null; exec "$@"' % MEMORY_LIMIT_KB, 'sh'
         ] + self.cmd
 
     def get_version_cmd(self):
