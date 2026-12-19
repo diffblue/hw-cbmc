@@ -25,7 +25,7 @@ def processFormula (cfg : Cli.Config) (out : IO.FS.Stream) (err : IO.FS.Stream)
       err.putStr (where_ ++ reportParseError text e)
       return false
   | .ok φ =>
-      match translate cfg.opts φ with
+      match translateWith { redirectSinks := cfg.redirectSinks } cfg.opts φ with
       | .error msg =>
           err.putStrLn s!"{progName}: {msg}"
           return false
@@ -69,6 +69,8 @@ def main (args : List String) : IO UInt32 := do
       out.putStrLn "A verified Lean 4 reimplementation of a subset of Spot's ltl2tgba."
       out.putStrLn "Supported: -f, -F, --negate, --tgba, -b, -B, -S, -C, -H[1|1.1|s|l], -q;"
       out.putStrLn "accepted without effect: -a, -D, -8, --small, --low, --medium, --high."
+      out.putStrLn "Our extension: --redirect-sinks  also remove accepting sinks by redirecting"
+      out.putStrLn "  their edges (Ramsey-certified; about 4% fewer states, about 5x slower)."
       return 0
     if cfg.version then
       out.putStrLn "ltl2tgba (lean-ltl2tgba) 0.1, after Spot 2.16.3"

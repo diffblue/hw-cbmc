@@ -39,6 +39,9 @@ import Ltl2tgba.Impl.Split
 import Ltl2tgba.Impl.Empty
 import Ltl2tgba.Impl.Wdba
 import Ltl2tgba.Impl.Merge
+import Ltl2tgba.Impl.RamseyCert
+import Ltl2tgba.Impl.RamseyFast
+import Ltl2tgba.Impl.Redirect
 import Ltl2tgba.Impl.Pipeline
 -- Front end: scanner, parser, printers, command line (trusted, tested)
 import Ltl2tgba.Front.Lexer
@@ -79,4 +82,6 @@ import Ltl2tgba.Proof.Split
 import Ltl2tgba.Proof.Empty
 import Ltl2tgba.Proof.Wdba
 import Ltl2tgba.Proof.Merge
+import Ltl2tgba.Proof.Ramsey
+import Ltl2tgba.Proof.RamseyCert
 import Ltl2tgba.Proof.Pipeline

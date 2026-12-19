@@ -2,7 +2,10 @@
 Module: Proofs — the headline theorem
 
 `translate_correct`: every automaton that `translate` returns fulfils the
-Spot contract of `SpotContract/Options.lean` for its options.  When
+Spot contract of `SpotContract/Options.lean` for its options.
+`translateWith_correct` says the same for every implementation tuning
+(`Tuning`, set by our own options such as `--redirect-sinks`), which the
+executable uses.  When
 `translate` returns an error (a construction exceeding `stateLimit`
 states) nothing is claimed; `ltl2tgba` then reports the error.
 -/
@@ -23,6 +26,7 @@ import Ltl2tgba.Proof.Split
 import Ltl2tgba.Proof.RevPrune
 import Ltl2tgba.Proof.Wdba
 import Ltl2tgba.Proof.Merge
+import Ltl2tgba.Proof.RamseyCert
 
 namespace Ltl2tgba
 
@@ -943,6 +947,101 @@ theorem greedyOpt_spec (o : Options) (aps : List String) (φ : LTL)
   | none => exact ⟨hR, gR, rfl⟩
   | some B => exact greedyWith_spec o aps φ B R (hAn B rfl) hR gR
 
+/-- A redirected candidate that passes the checks keeps the language on the
+words of `aps` and the options: its product with the automaton `An` of
+`¬φ` is empty, so it accepts only models of `φ`, and a Ramsey certificate
+shows that it accepts every word of `R`; the reductions and the completion
+keep that. -/
+theorem redirectWith_spec (o : Options) (aps : List String) (φ : LTL) (R An C D : GAut) (n : Nat)
+    (hAn : ∀ w : Word, An.Accepts (indexWord aps w) ↔ ¬ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R)
+    (h : redirectWith o R An C = some (D, n)) :
+    (∀ w : Word, D.Accepts (indexWord aps w) ↔ Models φ w) ∧ Good o D := by
+  unfold redirectWith at h
+  split at h
+  · rename_i hc
+    simp only [Bool.and_eq_true, beq_iff_eq] at hc
+    obtain ⟨⟨⟨hwf, hn⟩, hsb⟩, hd⟩ := hc
+    have cw := wfb_spec C hwf
+    cases hi : inclRamseyN R C Redirect.maxLetters Redirect.maxArcs with
+    | none => rw [hi] at h; cases h
+    | some m =>
+        rw [hi] at h
+        have hincl := inclRamseyN_sound R C _ _ m hi
+        have hlang : ∀ w : Word, C.Accepts (indexWord aps w) ↔ Models φ w := by
+          intro w
+          constructor
+          · intro hCw
+            apply Classical.byContradiction
+            intro hnm
+            exact disjoint_sound C An hd _ hCw ((hAn w).mpr hnm)
+          · intro hm
+            exact hincl _ ((hR w).mpr hm)
+        simp only at h
+        split at h
+        · rename_i D' hD'
+          obtain ⟨l, wf, n1, sb⟩ := reduce_spec _ C D' cw hD'
+          have hlang' : ∀ w : Word, D'.Accepts (indexWord aps w) ↔ Models φ w :=
+            fun w => (l _).trans (hlang w)
+          split at h
+          · simp only [Option.some.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, -⟩ := h
+            have hsbD : o.stateBased = true → D'.stateBased = true :=
+              fun hs => sb.trans (hsb.trans (gR.sb hs))
+            have hbD : o.buchi = true → D'.numSets = 1 :=
+              fun hb => n1 (hn.trans (gR.buchi hb))
+            by_cases hco : o.complete = true
+            · obtain ⟨l2, wf2, c2, sb2, n2⟩ := complete_spec D' wf
+              simp only [completeStage, hco, ite_true]
+              exact ⟨fun w => (l2 _).trans (hlang' w), ⟨wf2, fun hs => sb2.trans (hsbD hs),
+                fun hb => (n2 (by rw [hbD hb]; omega)).trans (hbD hb), fun _ => c2⟩⟩
+            · simp only [completeStage, hco, Bool.false_eq_true, ite_false]
+              exact ⟨hlang', ⟨wf, hsbD, hbD, fun hc => absurd hc hco⟩⟩
+          · cases h
+        · cases h
+  · cases h
+
+theorem redirectSinks_spec (o : Options) (aps : List String) (φ : LTL) (R An : GAut)
+    (hAn : ∀ w : Word, An.Accepts (indexWord aps w) ↔ ¬ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R) :
+    ∀ qs, (∀ w : Word, (redirectSinks o R An qs).Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (redirectSinks o R An qs)
+  | [] => ⟨hR, gR⟩
+  | q :: qs => by
+      have ih := redirectSinks_spec o aps φ R An hAn hR gR qs
+      have hw : ∀ C D n, redirectWith o R An C = some (D, n) →
+          (∀ w : Word, D.Accepts (indexWord aps w) ↔ Models φ w) ∧ Good o D :=
+        fun C D n h => redirectWith_spec o aps φ R An C D n hAn hR gR h
+      unfold redirectSinks
+      dsimp only
+      split
+      · split
+        · rename_i hD
+          split at hD
+          · cases hD
+          · exact hw _ _ _ hD
+        · split
+          · rename_i hD
+            exact hw _ _ _ hD
+          · exact ih
+      · exact ih
+
+/-- The redirection stage keeps the language on the words of `aps` and the
+options. -/
+theorem redirectOpt_spec (o : Options) (aps : List String) (φ : LTL)
+    (An : Option GAut) (R : GAut)
+    (hAn : ∀ B, An = some B → ∀ w : Word, B.Accepts (indexWord aps w) ↔ ¬ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R) :
+    (∀ w : Word, (redirectOpt o An R).Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (redirectOpt o An R) := by
+  cases An with
+  | none => exact ⟨hR, gR⟩
+  | some B =>
+      simp only [redirectOpt, redirectStage]
+      split
+      · exact redirectSinks_spec o aps φ R B (hAn B rfl) hR gR _
+      · exact ⟨hR, gR⟩
+
 /-- `withGF`, stated on the words of `aps`: the `G F` automaton accepts
 the models of `ψ`, which are those of `φ` there. -/
 theorem withGF_index (o : Options) (ψ : Nnf) (aps : List String) (φ : LTL) (A A' : GAut)
@@ -965,10 +1064,24 @@ theorem withGF_index (o : Options) (ψ : Nnf) (aps : List String) (φ : LTL) (A 
   · simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h; exact ⟨hl, gA⟩
 
-/-- The Spot contract holds for every result of `translate`. -/
-theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ = .ok A) :
-    Fulfils o φ A := by
-  unfold translate at h
+/-- The redirection stage, when enabled, keeps the language on the words
+of `aps` and the options. -/
+theorem redirectIf_spec (t : Tuning) (o : Options) (aps : List String) (φ : LTL)
+    (An : Option GAut) (R : GAut)
+    (hAn : ∀ B, An = some B → ∀ w : Word, B.Accepts (indexWord aps w) ↔ ¬ Models φ w)
+    (hR : ∀ w : Word, R.Accepts (indexWord aps w) ↔ Models φ w) (gR : Good o R) :
+    (∀ w : Word, (redirectIf t o An R).Accepts (indexWord aps w) ↔ Models φ w) ∧
+      Good o (redirectIf t o An R) := by
+  unfold redirectIf
+  split
+  · exact redirectOpt_spec o aps φ An R hAn hR gR
+  · exact ⟨hR, gR⟩
+
+/-- The Spot contract holds for every result of `translateWith`, whatever
+the tuning. -/
+theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
+    (h : translateWith t o φ = .ok A) : Fulfils o φ A := by
+  unfold translateWith at h
   simp only at h
   generalize hφ' : o.input φ = φ' at h
   generalize haps : collectAps [] φ' = aps at h
@@ -1007,10 +1120,17 @@ theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ
     cases c with
     | false => exact hneg _ _ (hAn0.trans hB)
     | true => exact hneg _ _ hB
-  obtain ⟨l, g, -⟩ := greedyOpt_spec o aps φ' _ G0 (hAn1 _) l0 g0
-  generalize greedyOpt o _ G0 = G at l g ⊢
+  obtain ⟨l1, g1, -⟩ := greedyOpt_spec o aps φ' _ G0 (hAn1 _) l0 g0
+  generalize greedyOpt o _ G0 = G1 at l1 g1 ⊢
+  obtain ⟨l, g⟩ := redirectIf_spec t o aps φ' _ G1 (hAn1 _) l1 g1
+  generalize redirectIf t o _ G1 = G at l g ⊢
   refine ⟨toAut_wf aps _ g.wf, fun w => ?_, g.buchi, g.sb,
     fun hc => toAut_complete aps _ (g.complete hc)⟩
   rw [toAut_accepts, l, ← hφ']
+
+/-- The Spot contract holds for every result of `translate`. -/
+theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ = .ok A) :
+    Fulfils o φ A :=
+  translateWith_correct {} o φ A h
 
 end Ltl2tgba

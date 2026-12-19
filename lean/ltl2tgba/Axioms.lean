@@ -10,6 +10,8 @@ import Ltl2tgba
 
 -- The headline theorem: every output fulfils the Spot contract.
 #print axioms Ltl2tgba.translate_correct
+-- The same for every tuning (`--redirect-sinks`), which Main uses.
+#print axioms Ltl2tgba.translateWith_correct
 
 -- Its main steps.
 #print axioms Ltl2tgba.toNnf_correct
@@ -114,3 +116,13 @@ import Ltl2tgba
 #print axioms Ltl2tgba.greedyWith_spec
 #print axioms Ltl2tgba.greedyOpt_spec
 #print axioms Ltl2tgba.withGF_index
+-- Inclusion by Ramsey-based certificates, and accepting sinks removed by
+-- redirection.
+#print axioms Ltl2tgba.ramsey
+#print axioms Ltl2tgba.Ramsey.glue
+#print axioms Ltl2tgba.Ramsey.check_sound
+#print axioms Ltl2tgba.inclRamsey_sound
+#print axioms Ltl2tgba.checkKernel_sound
+#print axioms Ltl2tgba.RamseyExample.incl
+#print axioms Ltl2tgba.redirectWith_spec
+#print axioms Ltl2tgba.redirectOpt_spec
