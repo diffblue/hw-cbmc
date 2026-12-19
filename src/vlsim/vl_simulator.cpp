@@ -151,7 +151,8 @@ void vl_simulatort::execute_simulation()
 
     auto first = future_time_slots.begin();
     sim_state.current_time = first->first;
-    active_region = std::move(first->second);
+    active_region = std::move(first->second.active_region);
+    nba_region = std::move(first->second.nba_region);
     future_time_slots.erase(first);
     steps_in_time_step = 0;
   }
@@ -214,7 +215,40 @@ void vl_simulatort::schedule(std::size_t process, const mp_integer &delay)
   if(delay <= 0)
     inactive_region.push_back(process);
   else
-    future_time_slots[sim_state.current_time + delay].push_back(process);
+    future_time_slots[sim_state.current_time + delay].active_region.push_back(
+      process);
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::schedule
+
+\*******************************************************************/
+
+void vl_simulatort::schedule(nba_updatet update, const mp_integer &delay)
+{
+  if(delay <= 0)
+    nba_region.push_back(std::move(update));
+  else
+  {
+    future_time_slots[sim_state.current_time + delay].nba_region.push_back(
+      std::move(update));
+  }
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::intra_assignment_delay
+
+\*******************************************************************/
+
+std::optional<mp_integer>
+vl_simulatort::intra_assignment_delay(const verilog_assignt &assign)
+{
+  if(assign.has_timing_control() && assign.timing_control().id() == ID_delay)
+    return sim_state.eval_expr(to_unary_expr(assign.timing_control()).op());
+  else
+    return {};
 }
 
 /*******************************************************************\
@@ -226,6 +260,15 @@ Function: vl_simulatort::execute
 void vl_simulatort::execute(processt &process)
 {
   process.suspended = false;
+
+  if(process.resume_assignment_lhs != nullptr)
+  {
+    // complete a blocking assignment with an intra-assignment delay; the
+    // left-hand side is evaluated now (1800-2017 9.4.5)
+    sim_state.assign(
+      *process.resume_assignment_lhs, process.resume_assignment_value);
+    process.resume_assignment_lhs = nullptr;
+  }
 
   if(process.resume != nullptr)
   {
@@ -455,7 +498,20 @@ void vl_simulatort::start(
   {
     const auto &assign = to_verilog_blocking_assign(statement);
     mp_integer value = sim_state.eval_expr(assign.rhs());
-    sim_state.assign(assign.lhs(), value);
+    const auto delay = intra_assignment_delay(assign);
+
+    if(delay.has_value() && synchronous == 0)
+    {
+      // Evaluate the right-hand side now, suspend the process, and do the
+      // assignment when it is resumed (1800-2017 9.4.5).  A zero delay
+      // resumes the process in the Inactive region.
+      process.resume_assignment_lhs = &assign.lhs();
+      process.resume_assignment_value = std::move(value);
+      process.suspended = true;
+      schedule(process.index, *delay);
+    }
+    else
+      sim_state.assign(assign.lhs(), value);
   }
   else if(id == ID_if)
   {
@@ -560,11 +616,14 @@ void vl_simulatort::start(
   else if(id == ID_verilog_non_blocking_assign)
   {
     // Evaluate the right-hand side now, and schedule the update of the
-    // variable in the NBA region of the current time slot (10.4.2).
+    // variable in the NBA region of the current time slot, or of the time
+    // slot given by an intra-assignment delay (9.4.5, 10.4.2).  The
+    // process is not suspended.
     const auto &assign = to_verilog_non_blocking_assign(statement);
     mp_integer value = sim_state.eval_expr(assign.rhs());
+    const auto delay = intra_assignment_delay(assign);
     if(auto lvalue = sim_state.lvalue(assign.lhs()))
-      nba_region.push_back({*lvalue, std::move(value)});
+      schedule(nba_updatet{*lvalue, std::move(value)}, delay.value_or(0));
   }
   else if(
     id == ID_procedural_continuous_assign ||
