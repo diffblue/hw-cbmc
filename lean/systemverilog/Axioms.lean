@@ -55,3 +55,27 @@ import synthesis.Rtl
 #print axioms SV.Rtl.evalOp_lt
 #print axioms SV.Rtl.opOk_sound
 #print axioms SV.Rtl.checkNodes_sound
+
+-- the layout of packed types (7.2.1, 7.3.1, 7.4.1) and of the values of
+-- assignment patterns (10.9.2), `elaboration/Layout.lean`
+#print axioms SV.memberField_inside
+#print axioms SV.structField_contig
+#print axioms SV.structField_last
+#print axioms SV.structField_first
+#print axioms SV.structField_disjoint
+#print axioms SV.unionField_le
+#print axioms SV.hardUnion_width
+#print axioms SV.Ty.width_struct
+#print axioms SV.memberLayout_inside
+#print axioms SV.leadDim_tile
+#print axioms SV.selLayout_inside
+#print axioms SV.selLayout_disjoint
+#print axioms SV.rangeLayout_inside
+#print axioms SV.Rng.pos_add_offIn
+#print axioms SV.unionRuns_src
+#print axioms SV.patternPieces_width
+#print axioms SV.patternPieces_pos
+#print axioms SV.patternPieces_src
+-- the values of assignment patterns of `svsim` and constant evaluation have
+-- the width of the type, `simulation/Value.lean`
+#print axioms SV.Sim.packedStructVal_width
