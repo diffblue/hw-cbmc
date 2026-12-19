@@ -161,9 +161,10 @@ void vl_simulatort::execute_simulation()
 
 Function: vl_simulatort::execute_time_slot
 
-  Purpose: execute_time_slot of 1800-2017 section 4.5, for the Active and
-           Inactive regions.  Events are executed in the order in which they
-           were scheduled, which is one of the orders permitted by 4.4.2.2.
+  Purpose: execute_time_slot of 1800-2017 section 4.5, for the Active,
+           Inactive and NBA regions.  Events are executed in the order in
+           which they were scheduled, which is one of the orders permitted
+           by 4.4.2.2.
 
 \*******************************************************************/
 
@@ -173,11 +174,27 @@ void vl_simulatort::execute_time_slot()
   {
     if(active_region.empty())
     {
-      // move the events of the Inactive region to the Active region
-      if(inactive_region.empty())
+      if(!inactive_region.empty())
+      {
+        // move the events of the Inactive region to the Active region
+        active_region = std::move(inactive_region);
+        inactive_region.clear();
+      }
+      else if(!nba_region.empty())
+      {
+        // Move the events of the NBA region to the Active region, and
+        // execute them.  The updates are done in the order in which the
+        // assignments were executed (10.4.2).  No process is sensitive to
+        // a change of a variable, and hence, the updates do not schedule
+        // any further events, and can be done right away.
+        std::deque<nba_updatet> updates = std::move(nba_region);
+        nba_region.clear();
+        for(const auto &update : updates)
+          sim_state.state[update.identifier] = update.value;
+        continue;
+      }
+      else
         break;
-      active_region = std::move(inactive_region);
-      inactive_region.clear();
     }
 
     const std::size_t process = active_region.front();
@@ -540,8 +557,17 @@ void vl_simulatort::start(
   {
     // nothing
   }
+  else if(id == ID_verilog_non_blocking_assign)
+  {
+    // Evaluate the right-hand side now, and schedule the update of the
+    // variable in the NBA region of the current time slot (10.4.2).
+    const auto &assign = to_verilog_non_blocking_assign(statement);
+    mp_integer value = sim_state.eval_expr(assign.rhs());
+    const auto &lhs = assign.lhs();
+    if(lhs.id() == ID_symbol || lhs.id() == ID_verilog_identifier)
+      nba_region.push_back({sim_state.lookup_key(lhs), std::move(value)});
+  }
   else if(
-    id == ID_verilog_non_blocking_assign ||
     id == ID_procedural_continuous_assign ||
     id == ID_verilog_blocking_assign_plus ||
     id == ID_verilog_blocking_assign_minus ||
@@ -561,9 +587,7 @@ void vl_simulatort::start(
     mp_integer lhs_val = sim_state.eval_expr(assign.lhs());
 
     mp_integer new_val;
-    if(id == ID_verilog_non_blocking_assign)
-      new_val = rhs_val;
-    else if(id == ID_verilog_blocking_assign_plus)
+    if(id == ID_verilog_blocking_assign_plus)
       new_val = lhs_val + rhs_val;
     else if(id == ID_verilog_blocking_assign_minus)
       new_val = lhs_val - rhs_val;

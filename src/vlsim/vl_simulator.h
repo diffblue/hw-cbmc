@@ -109,11 +109,22 @@ private:
   std::vector<processt> processes;
 
   /// The regions of the time slot that is currently executed (1800-2017
-  /// 4.4.2.2 and 4.4.2.3).  The values are indices into 'processes'.
-  /// Events for later time slots are in 'future_time_slots'.
+  /// 4.4.2.2 to 4.4.2.4).  The values of the Active and Inactive regions
+  /// are indices into 'processes'.  Events for later time slots are in
+  /// 'future_time_slots'.
   std::deque<std::size_t> active_region;
   std::deque<std::size_t> inactive_region;
   std::map<mp_integer, std::deque<std::size_t>> future_time_slots;
+
+  /// An update of a variable scheduled by a nonblocking assignment
+  /// (1800-2017 10.4.2).  The right-hand side and the variable are
+  /// determined when the assignment is executed.
+  struct nba_updatet
+  {
+    irep_idt identifier;
+    mp_integer value;
+  };
+  std::deque<nba_updatet> nba_region;
 
   /// Schedules the resumption of the process after the given delay.  A zero
   /// delay creates an event in the Inactive region of the current time slot.
