@@ -1,0 +1,36 @@
+design union_pattern
+  input x : 8
+  output o1 : 8
+  output o2 : 8
+  output o3 : 8
+  output o4 : 8
+  output o5 : 8
+  output o6 : 12
+  output o7 : 12
+  output o8 : 8
+  output o9 : 7
+  %0 : 4 = const 4'h0
+  %1 : 8 = const 8'ha5
+  %2 : 12 = const 12'h9e5
+  %3 : 8 = sig x
+  %4 : 4 = extract %3 0
+  %5 : 4 = extract %3 4
+  %6 : 8 = concat %4 %5
+  %7 : 8 = const 8'hf
+  %8 : 8 = const 8'hff
+  %9 : 8 = xor %3 %8
+  %10 : 1 = extract %3 0
+  %11 : 3 = extract %3 1
+  %12 : 12 = concat %10 %3 %11
+  %13 : 8 = concat %5 %0
+  %14 : 7 = extract %3 0
+  assign o1 = %6
+  assign o2 = %3
+  assign o3 = %7
+  assign o4 = %1
+  assign o5 = %9
+  assign o6 = %2
+  assign o7 = %12
+  assign o8 = %13
+  assign o9 = %14
+end
