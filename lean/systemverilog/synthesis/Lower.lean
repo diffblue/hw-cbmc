@@ -831,15 +831,27 @@ def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
   let itemVal (x : Expr Ann) (et : Ty) : SM Nat := do
     resize (← cE fuel x) (max et.width 1) x.ann.final.signed
   match t with
-  | .struct _ _ true _ ms =>
+  | .struct _ k true _ ms =>
     let l := ms.toList
     let mut vals : Array Nat := #[]
     for (_, mt) in l do vals := vals.push (← zero mt.width)
+    -- the members in the order in which they are set
+    let mut ord : Array Nat := #[]
     for it in items do
       if let .keyDefault _ x := it then
         let mut j := 0
         for (_, mt) in l do
           vals := vals.set! j (← itemVal x mt)
+          ord := ord.push j
+          j := j + 1
+    -- type keys (10.9.2): the members of that type, before member keys
+    for it in items do
+      if let .keyIndex _ (.typeArg kt _) x := it then
+        let mut j := 0
+        for (_, mt) in l do
+          if decide (mt = kt.self) then
+            vals := vals.set! j (← itemVal x mt)
+            ord := ord.push j
           j := j + 1
     let mut i := 0
     for it in items do
@@ -847,12 +859,26 @@ def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
       | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
       | .keyMember _ n x =>
         match l.findIdx? (·.1 == n) with
-        | some j => vals := vals.set! j (← itemVal x (l[j]!).2)
+        | some j =>
+          vals := vals.set! j (← itemVal x (l[j]!).2)
+          ord := ord.push j
         | none => pure ()
       | x =>
-        if h : i < l.length then vals := vals.set! i (← itemVal x (l[i]).2)
+        if h : i < l.length then
+          vals := vals.set! i (← itemVal x (l[i]).2)
+          ord := ord.push i
         i := i + 1
-    mk (.concat vals.toList) (max t.width 1)
+    if k == .struct then return ← mk (.concat vals.toList) (max t.width 1)
+    -- the members of a union share the bits from the LSB (7.3.1): a
+    -- member set later overrides the ones set before it
+    let w := max t.width 1
+    let mut acc ← zero w
+    for j in ord do
+      let mw := max (l.getD j ("", t)).2.width 1
+      let v := vals.getD j acc
+      acc ← if mw ≥ w then resize v w false
+        else mk (.concat [← mk (.extract acc mw) (w - mw), v]) w
+    return acc
   | t =>
     let (r, ew) := Sim.leadDim t
     let n := r.width
@@ -861,6 +887,9 @@ def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
     for it in items do
       if let .keyDefault _ x := it then
         es := Array.replicate n (← itemVal x et)
+    for it in items do
+      if let .keyIndex _ (.typeArg kt _) x := it then
+        if decide (kt.self = et) then es := Array.replicate n (← itemVal x et)
     let mut i := 0
     for it in items do
       match it with

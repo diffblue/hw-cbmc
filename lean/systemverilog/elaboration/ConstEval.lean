@@ -725,12 +725,15 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
   | .struct _ _ packed _ ms =>
     let l := ms.toList
     let mut vals : Array Val := l.toArray.map fun (_, mt) => defaultVal mt
+    -- the members in the order in which they are set
+    let mut ord : Array Nat := #[]
     for it in items do
       match _hm : it with
       | .keyDefault _ x =>
         let mut j := 0
         for (_, mt) in l do
           vals := vals.set! j (← evalItem h x mt)
+          ord := ord.push j
           j := j + 1
       | _ => pure ()
     for it in items do
@@ -738,7 +741,9 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
       | .keyIndex _ (.typeArg kt _) x =>
         let mut j := 0
         for (_, mt) in l do
-          if decide (mt = kt.self) then vals := vals.set! j (← evalItem h x mt)
+          if decide (mt = kt.self) then
+            vals := vals.set! j (← evalItem h x mt)
+            ord := ord.push j
           j := j + 1
       | _ => pure ()
     let mut i := 0
@@ -747,19 +752,24 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
       | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
       | .keyMember _ n x =>
         match l.findIdx? (·.1 == n) with
-        | some j => vals := vals.set! j (← evalItem h x (l[j]!).2)
+        | some j =>
+          vals := vals.set! j (← evalItem h x (l[j]!).2)
+          ord := ord.push j
         | none => pure ()
       | .repl _ n xs =>
         let some k := valInt? (← evalA h n) n.ann.final.signed | pure ()
         for _ in [0:k.toNat] do
           for x in xs do
-            if hi : i < l.length then vals := vals.set! i (← evalItem h x (l[i]).2)
+            if hi : i < l.length then
+              vals := vals.set! i (← evalItem h x (l[i]).2)
+              ord := ord.push i
             i := i + 1
       | x =>
-        if hi : i < l.length then vals := vals.set! i (← evalItem h x (l[i]).2)
+        if hi : i < l.length then
+          vals := vals.set! i (← evalItem h x (l[i]).2)
+          ord := ord.push i
         i := i + 1
-    if packed then
-      return .bv (vals.foldl (fun acc v => acc.concat (v.toBV 0)) (BV.zero 0))
+    if packed then return packedStructVal t vals ord.toList
     return .strct vals
   | t =>
     -- a packed array or vector: items from the left
