@@ -1,0 +1,29 @@
+/-
+Module: Axiom audit
+
+The headline results are listed here so CI can reject `sorryAx` or any
+non-standard trust assumption.  This file is deliberately outside the
+`Ltl2tgba` library.
+-/
+
+import Ltl2tgba
+
+-- The headline theorem: every output fulfils the Spot contract.
+#print axioms Ltl2tgba.translate_correct
+
+-- Its main steps.
+#print axioms Ltl2tgba.toNnf_correct
+#print axioms Ltl2tgba.tableau_correct
+#print axioms Ltl2tgba.pd_complete
+#print axioms Ltl2tgba.pd_sound
+#print axioms Ltl2tgba.isLive_some
+#print axioms Ltl2tgba.closure_index
+#print axioms Ltl2tgba.econcat_sound
+#print axioms Ltl2tgba.nclosure_sound
+#print axioms Ltl2tgba.explore_correct
+#print axioms Ltl2tgba.mergeParallel_accepts
+#print axioms Ltl2tgba.degen_accepts
+#print axioms Ltl2tgba.toBuchi_spec
+#print axioms Ltl2tgba.toStateBased_spec
+#print axioms Ltl2tgba.complete_spec
+#print axioms Ltl2tgba.toAut_accepts
