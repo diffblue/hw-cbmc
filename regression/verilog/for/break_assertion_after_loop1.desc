@@ -1,7 +1,7 @@
 CORE
 break_assertion_after_loop1.sv
 --bound 2
-^\[main\.0\.p0\] always 0: REFUTED$
+^\[main\.p0\] always 0: REFUTED$
 ^EXIT=10$
 ^SIGNAL=0$
 --

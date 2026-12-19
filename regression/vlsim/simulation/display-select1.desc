@@ -1,0 +1,10 @@
+CORE
+display-select1.sv
+
+^1 1010 010$
+^1 1010 010$
+^1 1010 010$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$
