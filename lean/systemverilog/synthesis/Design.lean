@@ -774,7 +774,7 @@ def buildItem1 (it : Item Ann) : SM Unit := do
       for a in as do
         let v ← staticA a.rhs
         driveLhs a.lhs v a.rhs.ann.final
-  | .always k s => synthAlways k s
+  | .always _ k s => synthAlways k s
   | .initial s => synthInitial s
   | .final _ => swarn "final procedures are ignored by synthesis"
   | .gate p k _ delay insts =>

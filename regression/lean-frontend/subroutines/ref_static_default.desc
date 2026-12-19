@@ -1,0 +1,8 @@
+CORE
+ref_static_default.sv
+--lean-frontend
+^ref_static_default\.sv:4:31: type error in module 'm', task 't': 'x' is passed by reference, which is illegal in a task with a static lifetime \(13\.5\.2\)$
+^error: the Lean front end rejected the input$
+^EXIT=1$
+^SIGNAL=0$
+--

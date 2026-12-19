@@ -432,6 +432,15 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
       if h.inFun then error "a hierarchical reference in a constant function (13.4.3)"
       let (v, t) ← symValue h f ((scopeMembersOf (← get) id).bind (·.get? f))
       return toFinal (if decide (t = a.self) then v else convert v t a.self) a.self a.final
+    | .intf i _ =>
+      -- a parameter of an interface through an interface port or of an
+      -- interface instance (25.10): its value in the interface (the
+      -- specialization connected to the port, 23.10); parameters are not
+      -- listed in modports and remain accessible (25.5, 25.10)
+      if h.inFun then error "a hierarchical reference in a constant function (13.4.3)"
+      let some u := (← get).units.get? i | unsupported
+      let (v, t) ← symValue h f (u.scope.bind (·.get? f))
+      return toFinal (if decide (t = a.self) then v else convert v t a.self) a.self a.final
     | .cls c =>
       let (v, t) ← symValue h f (classMember? (← get) c f)
       return toFinal (if decide (t = a.self) then v else convert v t a.self) a.self a.final
