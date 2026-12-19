@@ -311,6 +311,15 @@ subexpression (exit code 3).
   parameterized classes (specialized on demand), virtual classes cannot be
   constructed, handle assignment only from derived classes or `null`,
   handle comparison;
+  For the simulator, the annotated tree names the class that a scope
+  prefix of a call or an identifier denotes (`canonScope`: a type name
+  `T::f` of a class type, or the name of the class inside the class,
+  becomes the class key), and `specializationBodies` checks the body of
+  each class specialization (and of each generic class with type
+  parameters) with its parameter values (`ClassFacts` has the key of the
+  base class and the parameter values).  A method that does not check for
+  the actual parameters is kept with its signature, and its name is in
+  `ClassDecl.stubs`;
 - hierarchical references (23.6): `inst.sig`, `inst.sub.sig`,
   `blk.sig`, `blk[i].sig`, variables of subroutines (`t.k`, `top.f.blk.k`),
   `$root.top.sig`, upward references to unit

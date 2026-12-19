@@ -76,7 +76,7 @@ def main (args : List String) : IO UInt32 := do
     | .error e => IO.eprintln e; return 1
   let st0 : State := { opts := { maxTime := o.maxTime } }
   try
-    let (warnings, st) ← (runDesign typed tops).run st0
+    let (warnings, st) ← (runDesign typed tops (specializationBodies env) (classFacts env)).run st0
     (← IO.getStdout).flush
     if st.failures > 0 then return 4
     if !warnings.isEmpty then return 3
