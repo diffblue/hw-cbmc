@@ -1,0 +1,14 @@
+KNOWNBUG
+packed_array_equality1.sv
+--bound 0 --z3
+^\[main\.p0\] always main\.a == main\.b: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^\[main\.p0\] .*: REFUTED$
+--
+The property holds, and MiniSat reports PROVED. The SMT2 output gives
+the packed arrays a and b the sort (Array (_ BitVec 64) (_ BitVec 1)),
+although each has only one element. It constrains only element 0 of b,
+and it translates a == b into (= a b), which compares the two arrays at
+all 2^64 indices. With Z3, cvc5 and Bitwuzla, ebmc reports REFUTED.
