@@ -37,8 +37,9 @@ def toFinal (v : Val) (self final : Ty) : Val :=
     .bv (if fi.fs || x.b == 0 || !self.fs then r else r.to2)
   | _, _ => if decide (self = final) then v else convert v self final
 
--- The layout of packed types (`offIn`, `leadDim`, `selLayout`, `rangeLayout`,
--- `memberLayout`, ...) is in `elaboration/Layout.lean`.
+-- The layout of packed types is in `elaboration/Layout.lean` (also as
+-- `Sim.leadDim`, ...).
+export SV (offIn inRng leadDim selLayout rangeLayout arrPos memberLayout memberIndex)
 
 /-- LSB of a value as 0, 1, 2 (x) or 3 (z). -/
 def lsbOf (v : Val) : Nat :=

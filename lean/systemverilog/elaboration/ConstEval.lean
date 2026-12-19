@@ -39,7 +39,9 @@ def toFinal (v : Val) (self final : Ty) : Val :=
     .bv (if fi.fs || x.b == 0 || !self.fs then r else r.to2)
   | _, _ => if decide (self = final) then v else convert v self final
 
--- The layout of packed types: `elaboration/Layout.lean`.
+-- The layout of packed types: `elaboration/Layout.lean` (also as
+-- `CEval.leadDim`, ...).
+export SV (offIn inRng leadDim selLayout rangeLayout arrPos memberLayout memberIndex)
 
 def lsbOf (v : Val) : Nat :=
   match v with
