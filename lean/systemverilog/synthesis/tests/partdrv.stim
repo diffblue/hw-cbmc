@@ -1,0 +1,28 @@
+# load every register and the latch first (svsim and other simulators
+# start them at x)
+set clk 0
+set en 1
+set a 11110001
+init
+set clk 1
+settle
+set clk 0
+settle
+set en 0
+set a 00000000
+settle
+print y r
+set clk 1
+settle
+print y r
+set en 1
+set a 01101110
+settle
+print y r
+set clk 0
+settle
+print y r
+set en 0
+set a 10100101
+settle
+print y r

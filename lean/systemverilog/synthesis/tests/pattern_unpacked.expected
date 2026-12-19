@@ -1,0 +1,144 @@
+design pattern_unpacked
+  input x : 4
+  input y : 8
+  output o0 : 4
+  output o1 : 4
+  output o2 : 4
+  output o3 : 4
+  output p0 : 4
+  output p1 : 4
+  output p2 : 4
+  output q0 : 4
+  output q1 : 4
+  output q2 : 4
+  output q3 : 4
+  output sa : 4
+  output sb : 8
+  output sc : 1
+  output ta : 4
+  output tb : 8
+  output tc : 1
+  output m00 : 4
+  output m12 : 4
+  output e1b : 8
+  signal arr[0] : 4
+  signal arr[1] : 4
+  signal arr[2] : 4
+  signal arr[3] : 4
+  signal dn[2] : 4
+  signal dn[1] : 4
+  signal dn[0] : 4
+  signal r[0] : 4
+  signal r[1] : 4
+  signal r[2] : 4
+  signal r[3] : 4
+  signal m[0][0] : 4
+  signal m[0][1] : 4
+  signal m[0][2] : 4
+  signal m[1][0] : 4
+  signal m[1][1] : 4
+  signal m[1][2] : 4
+  signal s.a : 4
+  signal s.b : 8
+  signal s.c : 1
+  signal t.a : 4
+  signal t.b : 8
+  signal t.c : 1
+  signal e[0].a : 4
+  signal e[0].b : 8
+  signal e[0].c : 1
+  signal e[1].a : 4
+  signal e[1].b : 8
+  signal e[1].c : 1
+  array arr : 4 x 4
+  array dn : 3 x 4
+  array r : 4 x 4
+  array m : 6 x 4
+  array e : 2 x 0
+  %0 : 1 = const 1'h1
+  %1 : 1 = const 1'h0
+  %2 : 4 = sig x
+  %3 : 4 = const 4'h1
+  %4 : 4 = const 4'h2
+  %5 : 4 = not %2
+  %6 : 4 = const 4'hf
+  %7 : 4 = const 4'h5
+  %8 : 32 = const 32'h1
+  %9 : 4 = const 4'h3
+  %10 : 4 = const 4'h4
+  %11 : 8 = sig y
+  %12 : 8 = zext %2
+  %13 : 1 = extract %2 0
+  %14 : 32 = zext %11
+  %15 : 32 = add %14 %8
+  %16 : 8 = extract %15 0
+  %17 : 4 = sig arr[0]
+  %18 : 4 = sig arr[1]
+  %19 : 4 = sig arr[2]
+  %20 : 4 = sig arr[3]
+  %21 : 4 = sig dn[0]
+  %22 : 4 = sig dn[1]
+  %23 : 4 = sig dn[2]
+  %24 : 4 = sig r[0]
+  %25 : 4 = sig r[1]
+  %26 : 4 = sig r[2]
+  %27 : 4 = sig r[3]
+  %28 : 4 = sig m[0][0]
+  %29 : 4 = sig m[1][2]
+  %30 : 4 = sig s.a
+  %31 : 8 = sig s.b
+  %32 : 1 = sig s.c
+  %33 : 4 = sig t.a
+  %34 : 8 = sig t.b
+  %35 : 1 = sig t.c
+  %36 : 8 = sig e[1].b
+  assign arr[0] = %2
+  assign arr[1] = %3
+  assign arr[2] = %4
+  assign arr[3] = %5
+  assign dn[2] = %6
+  assign dn[1] = %6
+  assign dn[0] = %2
+  assign r[0] = %2
+  assign r[1] = %7
+  assign r[2] = %2
+  assign r[3] = %7
+  assign m[0][0] = %2
+  assign m[0][1] = %3
+  assign m[0][2] = %4
+  assign m[1][0] = %9
+  assign m[1][1] = %10
+  assign m[1][2] = %5
+  assign s.a = %2
+  assign s.b = %11
+  assign s.c = %0
+  assign t.a = %2
+  assign t.b = %12
+  assign t.c = %13
+  assign e[0].a = %2
+  assign e[0].b = %11
+  assign e[0].c = %1
+  assign e[1].a = %5
+  assign e[1].b = %16
+  assign e[1].c = %0
+  assign o0 = %17
+  assign o1 = %18
+  assign o2 = %19
+  assign o3 = %20
+  assign p0 = %21
+  assign p1 = %22
+  assign p2 = %23
+  assign q0 = %24
+  assign q1 = %25
+  assign q2 = %26
+  assign q3 = %27
+  assign m00 = %28
+  assign m12 = %29
+  assign sa = %30
+  assign sb = %31
+  assign sc = %32
+  assign ta = %33
+  assign tb = %34
+  assign tc = %35
+  assign e1b = %36
+end

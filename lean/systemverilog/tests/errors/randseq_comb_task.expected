@@ -1,0 +1,1 @@
+tests/errors/randseq_comb_task.sv:13:15: type error in module 'top', always: task 't' called from an always_comb procedure can block (9.2.2.2.2): it contains a timing control or a wait statement

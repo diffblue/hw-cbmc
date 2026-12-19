@@ -1,0 +1,46 @@
+design err_overlap
+  input clk : 1
+  input rst : 1
+  input en : 1
+  input a : 8
+  input b : 8
+  output w : 8
+  output q : 8
+  output r : 8
+  output l : 4
+  %0 : 8 = sig a
+  %1 : 6 = extract %0 0
+  %2 : 8 = sig b
+  %3 : 1 = sig clk
+  %4 : 1 = sig rst
+  %5 : 6 = const 6'h15
+  %6 : 1 = sig en
+  %7 : 2 = extract %0 0
+  %8 : 4 = sig l
+  %9 : 4 = const 4'h0
+  %10 : 2 = extract %8 2
+  %11 : 4 = concat %10 %7
+  %12 : 4 = const 4'h3
+  %13 : 4 = mux %6 %11 %8
+  %14 : 4 = mux %6 %12 %9
+  %15 : 2 = extract %13 0
+  %16 : 2 = extract %14 0
+  %17 : 3 = extract %2 1
+  %18 : 1 = extract %8 0
+  %19 : 4 = concat %17 %18
+  %20 : 4 = const 4'he
+  %21 : 4 = mux %6 %19 %8
+  %22 : 4 = mux %6 %20 %9
+  %23 : 2 = extract %2 6
+  %24 : 2 = const 2'h2
+  %25 : 2 = extract %22 2
+  %26 : 2 = extract %21 2
+  assign w[5:0] = %1
+  assign w[7:6] = %23
+  dff q[5:0] = %1 @(posedge %3)
+  dff q[7:6] = %23 @(posedge %3)
+  dff r[5:0] = %1 @(posedge %3) arst(%4=1: %5)
+  dff r[7:6] = %23 @(posedge %3) arst(%4=1: %24)
+  latch l[1:0] = %15 en %16
+  latch l[3:2] = %26 en %25
+end

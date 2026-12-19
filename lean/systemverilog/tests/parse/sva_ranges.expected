@@ -1,0 +1,22 @@
+(module sva_ranges
+  (imports)
+  (params)
+  (ansi_ports
+    (port input _ _ (vec logic _) (dcl clk (udims) _))
+    (port _ _ _ _ (dcl a (udims) _))
+    (port _ _ _ _ (dcl b (udims) _)))
+  (concurrent assert p1 (@ (ev posedge (id clk))) _ (|-> (id a) (s_eventually (sr (num 1) (num 3)) (id b)))
+    _
+    _)
+  (concurrent assert p2 (@ (ev posedge (id clk))) _ (|-> (id a) (always (sr (num 2) $) (id b)))
+    _
+    _)
+  (concurrent assert p3 (@ (ev posedge (id clk))) _ (|=> (id a) (eventually (sr (num 0) (num 2)) (id b)))
+    _
+    _)
+  (concurrent assert p4 (@ (ev posedge (id clk))) _ (always _ (id b))
+    _
+    _)
+  (concurrent assert p5 (@ (ev posedge (id clk))) _ (|-> (id a) (s_always (sr (num 1) (num 1)) (id b)))
+    _
+    _))

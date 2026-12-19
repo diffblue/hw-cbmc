@@ -1,12 +1,18 @@
 #!/bin/sh
-# Regression tests for svtype.  Run from lean/systemverilog after `lake build`.
+# Regression tests for svtype.  Run after `lake build` (from any directory).
 #   tests/*.sv, tests/*.v         must be accepted (exit 0, SelfRule validated)
 #   tests/errors/*.sv, *.v        must be rejected with the message in *.expected
 #   tests/options/                command-line options
+#   tests/parse/*.sv              must be accepted; with a NAME.expected, the
+#                                 output of --show-parse must equal it
+cd "$(dirname "$0")/.." || exit 2
 B=.lake/build/bin/svtype
+[ -x $B ] || { echo "$B not found: run lake build first"; exit 2; }
 fail=0
-err=/tmp/svtype_err.$$
-out=/tmp/svtype_out.$$
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+err=$tmp/err
+out=$tmp/out
 for f in tests/*.sv tests/*.v; do
   if ! $B --stats "$f" >/dev/null 2>$err; then
     echo "FAIL (rejected): $f"; cat $err; fail=1
@@ -85,12 +91,41 @@ tree tests/parse/trees.sv -- \
   "    _)" \
   "  (var _ _ (atom byte _) (dcl e (udims) _))" \
   "  (assign _ (= (id y) (+ (u- (u- (id a))) (u~& (id b))))))"
-$B --stats tests/parse/trees.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/trees.sv"; cat $err; fail=1; }
 tree tests/parse/sva_let.sv -- \
   "  (let eq (ports (let_port _ x _) (let_port (atom int _) y (num 1))) (== (id x) (id y)))" \
   "  (sequence s (ports) _ (sva_locals (var _ _ (atom int _) (dcl v (udims) (num 0))) (## (match_items (id a) (assign_expr += (id v) (id d)) (sys \$display (id v))) (sr (num 1)) (first_match (match_items (id b) (post++ (id v)))))))" \
   "      (concurrent expect _ (@ (ev posedge (id clk))) _ (id s)"
-$B --stats tests/parse/sva_let.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/sva_let.sv"; cat $err; fail=1; }
+for f in tests/parse/*.sv; do
+  $B --stats "$f" >/dev/null 2>$err || { echo "FAIL (rejected): $f"; cat $err; fail=1; }
+  if [ -f "${f%.sv}.expected" ]; then
+    $B --show-parse "$f" >$out 2>&1
+    cmp -s $out "${f%.sv}.expected" ||
+      { echo "FAIL: svtype --show-parse $f"; diff "${f%.sv}.expected" $out; fail=1; }
+  fi
+done
+# elaboration: FILE -- LINES...: svtype FILE prints each of LINES
+elab() {
+  f=$1; shift; shift
+  $B "$f" >$out 2>&1
+  for l in "$@"; do
+    if ! grep -qxF -- "$l" $out; then
+      echo "FAIL: svtype $f: missing '$l'"; cat $out; fail=1
+    fi
+  done
+}
+# instances of UDPs declared after the module (Rewrite.udpInstItem)
+elab tests/udp_later.sv -- \
+  "  mux2" "    instance u1" "  dff" "    delay" "      literal 2 : logic signed [31:0]" \
+  "    instance u3" "      range" "        instance u4"
+# values of constant system functions and functions
+$B --show-types tests/consteval_sysfuns.sv >$out 2>&1
+for l in "C1	E	32 s 2 int	32'b00000000000000000000000000000011" \
+         "C2	E	32 s 2 int	32'b00000000000000000000000000000010" \
+         "U0	E	32 s 2 int	32'b00000000000000000000000000000000" \
+         "U2	E	32 s 2 int	32'b00000000000000000000000000000010" \
+         "G	E	32 s 2 int	32'b00000000000000000000000000001100"; do
+  grep -qF -- "$l" $out || { echo "FAIL: svtype --show-types tests/consteval_sysfuns.sv: missing '$l'"; fail=1; }
+done
 # --quiet: no tree, only the errors
 $B --quiet tests/options/nodefault.sv -P N=6 >$out 2>&1 && [ ! -s $out ] ||
   { echo "FAIL: svtype --quiet prints output"; cat $out; fail=1; }
@@ -101,7 +136,7 @@ $B --quiet tests/errors/$(ls tests/errors | grep '\.sv$' | head -1) >/dev/null 2
 # scaling: 20,000 declarations, enum names, case items and instances,
 # and a 2,000-arm else-if chain, are elaborated and printed in a few
 # seconds; quadratic elaboration or printing would take minutes
-big=/tmp/svtype_big.$$.sv
+big=$tmp/big.sv
 awk 'BEGIN {
   n = 20000
   print "module leaf(input logic a, output logic b); assign b = a; endmodule"
@@ -117,7 +152,5 @@ awk 'BEGIN {
   print "endmodule"
 }' >$big
 timeout 60 $B $big >/dev/null 2>$err || { echo "FAIL: svtype on a large design (timeout or error)"; cat $err; fail=1; }
-rm -f $big
-rm -f $err $out
-[ $fail -eq 0 ] && echo "all tests passed"
+if [ $fail -eq 0 ]; then echo "all tests passed"; else echo "some tests FAILED"; fi
 exit $fail

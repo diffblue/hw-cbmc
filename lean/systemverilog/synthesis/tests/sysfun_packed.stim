@@ -1,0 +1,8 @@
+set a 10110001
+set s 1101
+init
+print o1 o2 o3 o4 o5 o6 o7 o8 c1 c2
+set a 00000000
+set s 0110
+settle
+print o5 o6 o7 c1 c2

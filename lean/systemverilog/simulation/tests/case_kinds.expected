@@ -1,0 +1,27 @@
+0000: 0000 def def def
+0001: def def def 1-3,9
+0010: def def def 1-3,9
+0011: def 0011 def 1-3,9
+0100: 01zz def def def
+0101: 01zz def def 5-6
+0110: 01zz def def 5-6
+0111: 01zz def def def
+1000: def 1x0x def def
+1001: 1??1 1x0x 10?1 1-3,9
+1010: def def def def
+1011: 1??1 def 10?1 def
+1100: def 1x0x def 11??
+1101: 1??1 1x0x def 11??
+1110: def def def 11??
+1111: 1??1 def def 11??
+1zz1: 1??1 1x0x def def
+10z1: 1??1 1x0x 10z1 def
+0xx0: def def def def
+0x1x: def 0011 def def
+10x1: 1??1 1x0x 10x1 def
+11xz: 1??1 1x0x def 11??
+2
+25
+medium
+six or seven
+4-7

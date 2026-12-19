@@ -410,6 +410,15 @@ stimulus `NAME.stim`, the output of `--sim` must equal `NAME.simout`.  The
 `err_*` tests cover the diagnostics of constructs that are not
 synthesized.
 
+The `.simout` files of `pattern_unpacked`, `pattern_packed`, `sysfun`,
+`sysfun_packed`, `loops`, `gates`, `partdrv`, `subr` and `inside_wild`
+were checked by hand against 1800-2023 and with Verilator 5.054: a
+testbench applies the stimulus to the module (with time steps instead of
+`settle`) and prints the same values; Icarus Verilog 13 gives the same
+output for `sysfun`, `loops`, `gates` and `partdrv` (it does not accept
+the others).  Registers and latches are loaded by the stimulus before the
+first `print`, as the simulators start them at x.
+
 ## Limits and termination
 
 Everything is total: recursion over expressions, statements, aggregates

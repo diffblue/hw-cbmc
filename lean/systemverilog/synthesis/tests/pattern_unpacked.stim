@@ -1,0 +1,10 @@
+set x 0110
+set y 10010011
+init
+print o0 o1 o2 o3 p0 p1 p2 q0 q1 q2 q3 m00 m12
+print sa sb sc ta tb tc e1b
+set x 1011
+set y 11111111
+settle
+print o0 o1 o2 o3 p0 p1 p2 q0 q1 q2 q3 m00 m12
+print sa sb sc ta tb tc e1b

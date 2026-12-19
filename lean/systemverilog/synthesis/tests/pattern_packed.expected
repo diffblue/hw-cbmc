@@ -1,0 +1,41 @@
+design pattern_packed
+  input x : 4
+  input y : 3
+  output s0 : 8
+  output s1 : 8
+  output s2 : 8
+  output d0 : 8
+  output d1 : 8
+  output u0 : 8
+  output w : 8
+  %0 : 1 = const 1'h1
+  %1 : 4 = sig x
+  %2 : 3 = sig y
+  %3 : 8 = concat %1 %2 %0
+  %4 : 1 = extract %1 0
+  %5 : 7 = const 7'h50
+  %6 : 8 = concat %5 %4
+  %7 : 4 = zext %2
+  %8 : 1 = extract %2 0
+  %9 : 8 = concat %7 %2 %8
+  %10 : 2 = extract %1 2
+  %11 : 2 = extract %1 0
+  %12 : 4 = const 4'h6
+  %13 : 8 = concat %10 %12 %11
+  %14 : 2 = extract %2 0
+  %15 : 6 = const 6'h30
+  %16 : 8 = concat %15 %14
+  %17 : 6 = const 6'h17
+  %18 : 8 = concat %14 %17
+  %19 : 4 = const 4'h1
+  %20 : 4 = add %1 %19
+  %21 : 1 = redxor %1
+  %22 : 8 = concat %20 %2 %21
+  assign s0 = %3
+  assign s1 = %6
+  assign s2 = %9
+  assign d0 = %13
+  assign d1 = %16
+  assign u0 = %18
+  assign w = %22
+end

@@ -1,0 +1,6 @@
+synthesis/tests/err_gate_array.sv:6:3: synthesis error: err_gate_array: arrays of gate instances are not synthesized
+synthesis/tests/err_gate_array.sv:7:3: synthesis error: err_gate_array: the primitive 'notif0' (tri-state, switch or pull) is not synthesized (28)
+synthesis/tests/err_gate_array.sv:8:3: synthesis error: err_gate_array: the primitive 'bufif0' (tri-state, switch or pull) is not synthesized (28)
+synthesis/tests/err_gate_array.sv:4:1: synthesis warning: err_gate_array: 'y' is not driven: tied to 0
+synthesis/tests/err_gate_array.sv:4:1: synthesis warning: err_gate_array: 'z' is not driven: tied to 0
+synthesis/tests/err_gate_array.sv:4:1: synthesis warning: err_gate_array: 't' is not driven: tied to 0

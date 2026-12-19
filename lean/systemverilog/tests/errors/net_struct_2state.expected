@@ -1,0 +1,1 @@
+tests/errors/net_struct_2state.sv:6:12: type error in module 'top': nets must have a 4-state integral data type (6.7.1), not 'struct s_t'

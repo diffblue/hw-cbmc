@@ -1,0 +1,81 @@
+(unit_item
+  (function _ (atom int _) F (ports)
+    (var _ _ (atom int _) (dcl x (udims) _))
+    (randsequence main
+      (production void main
+        (rule _
+          (prod first)
+          (prod second))
+        (rule (num 2)
+          (prod first)
+          (begin _
+            (= (id x) (num 1))))
+        (rand_join (real 0.5)
+          (prod first)
+          (prod second))
+        (rand_join _
+          (prod first)
+          (prod third)))
+      (production void first
+        (rule _
+          (prod add))
+        (rule (+ (id x) (num 1))
+          (begin _
+            (= (id x) (+ (id x) (num 20))))))
+      (production void second
+        (rule _
+          (begin _
+            (if _ (== (id x) (num 1))
+              (return)
+              _)
+            (= (id x) (+ (id x) (num 10))))))
+      (production void third
+        (rule _
+          (if (> (id x) (num 3))
+            (prod first)
+            (prod second)))
+        (rule _
+          (if (< (id x) (num 0))
+            (prod first)))
+        (rule _
+          (repeat (num 2)
+            (prod first)))
+        (rule _
+          (case (id x)
+            (item (labels (num 1) (num 2))
+              (prod first))
+            (item (labels (num 3))
+              (prod second))
+            (item (labels)
+              (prod second)))))
+      (production void add
+        (rule _
+          (begin _
+            (= (id x) (+ (id x) (num 1)))))))
+    (return (id x))))
+(unit_item
+  (function _ (atom int _) G (ports)
+    (randsequence _
+      (production (atom int _) top
+        (rule _
+          (prod val)
+          (begin _
+            (return (+ (id val) (num 1))))))
+      (production (atom int _) val
+        (rule _
+          (begin _
+            (return (num 41))))))
+    (return (num 0))))
+(module top
+  (imports)
+  (params)
+  (ansi_ports)
+  (var _ _ (atom int _) (dcl x (udims) _) (dcl a (udims) _))
+  (initial
+    (begin _
+      (= (id x) (call F))
+      (randcase
+        (item (weight (num 3))
+          (= (id a) (num 1)))
+        (item (weight (+ (id x) (num 1)))
+          (= (id a) (num 3)))))))

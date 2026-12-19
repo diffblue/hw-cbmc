@@ -1,0 +1,1 @@
+synthesis/tests/inside_wild.sv:4:1: synthesis warning: inside_wild: x and z bits of constants are don't-care values, synthesized as 0

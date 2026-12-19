@@ -1,0 +1,36 @@
+(unit_item
+  (class virtual base _
+    (class_param (param _ (atom int _) (dcl W (udims) (num 4))))
+    (class_param (type_param _ T (vec bit _)))
+    (property (quals static local) (var _ _ (atom int _) (dcl count (udims) _)))
+    (property (quals protected rand) (var _ _ (packed (vec bit _) (r (- (id W) (num 1)) (num 0))) (dcl r (udims) _)))
+    (property (quals randc) (var _ _ (packed (vec bit _) (r (num 1) (num 0))) (dcl rc (udims) _)))
+    (prototype (quals virtual pure)
+      (function _ (atom int _) get (ports)))
+    (method (quals virtual)
+      (task _ _ show (ports (tfport input (atom int _) (dcl x (udims) _)))
+        (do (sys $display (id x)))))))
+(unit_item
+  (class _ derived (extends base (params (o (num 8)) (o (type (vec logic _)))))
+    (property (quals rand) (var _ _ (atom int _) (dcl x (udims) _) (dcl y (udims) _) (dcl z (udims) _)))
+    (property (quals rand) (var _ _ (atom int _) (dcl arr (udims (size (num 4))) _)))
+    (method (quals)
+      (function _ void new (ports (tfport input (atom int _) (dcl v (udims) _)))
+        (= (id x) (id v))))
+    (method (quals virtual)
+      (function _ (atom int _) get (ports)
+        (return (id x))))
+    (constraint (quals) c1 (dist (id x) (:= (num 0) (num 1)) (:/ (range_item (num 1) (num 3)) (num 2)) (item (num 4))) (soft (> (id y) (num 2))) (unique (id x) (id y)) (c_implies (> (id x) (num 0)) (< (id y) (num 10))) (c_if (== (id x) (num 1)) (set (== (id z) (num 2))) (set (== (id z) (num 3)) (!= (id z) (num 4)))) (c_if (== (id y) (num 0)) (set (== (id z) (num 0))) _) (c_foreach (id arr) (vars i) (< (index (id arr) (id i)) (+ (id i) (num 1)))) (disable_soft (id y)) (solve (set (id x)) (set (id y) (id z))) (dist (id z) (:= (range_item (num 0) (num 1)) (num 1)) (default (num 2))))
+    (constraint (quals static) c2 (soft (dist (id z) (:= (range_item (num 0) (num 9)) (num 1)))))
+    (class _ inner _
+      (property (quals) (var _ _ (atom int _) (dcl q (udims) _))))))
+(module top
+  (imports)
+  (params)
+  (ansi_ports)
+  (var _ _ (named derived (params)) (dcl d (udims) _))
+  (initial
+    (begin _
+      (= (id d) (new _ (num 5)))
+      (void (with (method (id d) randomize) randomize (constraint_block _ (dist (id x) (:= (num 1) (num 2)) (:/ (range_item (num 3) (num 4)) (num 1))) (soft (== (id y) (num 1))) (unique (id x) (id z)) (c_implies (== (id x) (num 1)) (== (id y) (num 2))) (c_if (> (id z) (num 0)) (set (< (id x) (num 5))) (set (> (id x) (num 6)))) (c_if (== (id z) (num 0)) (set (!= (id y) (num 0))) _) (c_foreach (id arr) (vars j) (> (index (id arr) (id j)) (num 0))) (disable_soft (id y)) (solve (set (id x)) (set (id y))) (dist (id z) (default (num 1)) (item (num 5))))))
+      (void (with (method (id d) randomize) randomize (constraint_block (ids x) (< (id x) (num 3))))))))
