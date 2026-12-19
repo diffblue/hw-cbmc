@@ -17,6 +17,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <deque>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -104,6 +105,10 @@ private:
     std::vector<framet> stack;
     // the statement to execute when the process is resumed
     const verilog_statementt *resume = nullptr;
+    // the blocking assignment with an intra-assignment delay to complete
+    // when the process is resumed, with the value of its right-hand side
+    const exprt *resume_assignment_lhs = nullptr;
+    mp_integer resume_assignment_value = 0;
     bool suspended = false;
   };
   std::vector<processt> processes;
@@ -145,6 +150,10 @@ private:
   /// The reference algorithm of 1800-2017 section 4.5.
   void execute_simulation();
   void execute_time_slot();
+
+  /// The intra-assignment delay of an assignment, or nothing when there is
+  /// none.  Event controls are ignored, as they are for statements.
+  std::optional<mp_integer> intra_assignment_delay(const verilog_assignt &);
 
   /// Runs the process until it is suspended or terminates.
   void execute(processt &);
