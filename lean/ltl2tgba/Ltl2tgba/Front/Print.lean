@@ -10,7 +10,8 @@ Spot's.
 `Aut.hoaLines` prints the automaton in the HOA format, version 1 or 1.1.
 Like Spot's printer (`spot/twaalgos/hoa.cc`), it lists the property
 `deterministic` whenever the automaton is (`Aut.isDetB`, sound by
-`Aut.isDetB_spec` in `Proof/Det.lean`), in Spot's order, and breaks the
+`Aut.isDetB_spec` in `Proof/Det.lean`), and `colored` for `-p` (the
+pipeline checks it, `Aut.coloredB_spec`), in Spot's order, and breaks the
 `properties:` line where Spot does (`propLines`).  It writes the
 acceptance condition, and the `acc-name:` that Spot's printer gives the
 condition Spot reads from that line (`Front/SpotAcc.lean`).
@@ -205,13 +206,14 @@ def propLines (oneLine : Bool) (ps : List String) : List String :=
 `oneLine` only affects where the `properties:` line is broken (the
 caller joins the lines for one-line output). -/
 def hoaLines (A : Aut) (name : String) (v11 : Bool) (complete : Bool)
-    (oneLine : Bool := false) : List String :=
+    (oneLine : Bool := false) (colored : Bool := false) : List String :=
   let accName := match A.acc.accName A.numSets with
     | some n => ["acc-name: " ++ n]
     | none => []
   -- in the order of Spot's printer; `deterministic` whenever it holds
   let props := propLines oneLine <|
     ["trans-labels explicit-labels", if A.stateBased then "state-acc" else "trans-acc"] ++
+    (if colored then ["colored"] else []) ++
     (if complete then ["complete"] else []) ++
     (if A.isDetB then ["deterministic"] else [])
   let header :=

@@ -29,6 +29,7 @@ import Ltl2tgba.Proof.Merge
 import Ltl2tgba.Proof.RamseyCert
 import Ltl2tgba.Proof.Det
 import Ltl2tgba.Proof.Generic
+import Ltl2tgba.Proof.Parity
 
 namespace Ltl2tgba
 
@@ -1483,11 +1484,213 @@ theorem genAut_spec (aps : List String) (t : Tuning) (o : Options) :
           · exact wholeAut_spec aps t o c φ E hocc h
           · cases h
 
+/-! ## Parity acceptance (`-P`, `-p`) -/
+
+theorem parityCand_spec (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL)
+    (E : EAut) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : parityCand aps t o c φ = .ok E) :
+    GenOk aps o c φ E := by
+  unfold parityCand at h
+  obtain ⟨E0, h0, h⟩ := except_bind_ok h
+  split at h
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact genAut_spec aps t o genDepth true c φ E0 hocc h0
+  · exact wholeAut_spec aps t o c φ E hocc h
+
+theorem dualCand_spec (aps : List String) (t : Tuning) (o : Options) (φ : LTL) (E : EAut)
+    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : dualCand aps t o φ = some E) :
+    GenOk aps o true φ E := by
+  unfold dualCand at h
+  split at h
+  · rename_i D hD
+    split at h
+    · rename_i hd
+      simp only [Option.some.injEq] at h
+      subst h
+      obtain ⟨lD, gD⟩ := tgbaAps_spec aps t (partOpts o true) (.not φ) D
+        (by rw [partOpts_input]; exact hocc) hD
+      rw [partOpts_input] at lD
+      have hcD : D.Complete := gD.complete rfl
+      refine ⟨fun w => ?_, ⟨gD.wf, fun i hi => AccCond.sets_genCoBuchi _ i hi,
+        fun _ => hcD, gD.sb⟩⟩
+      rw [dual_accepts D gD.wf hcD (isDetB_det _ hd), lD]
+      exact Classical.not_not
+    · cases h
+  · cases h
+
+theorem smallestE_mem : ∀ (l : List EAut) (E : EAut), smallestE l = some E → E ∈ l
+  | [], _, h => by simp [smallestE] at h
+  | A :: l, E, h => by
+      unfold smallestE at h
+      split at h
+      · rename_i F hF
+        simp only [Option.some.injEq] at h
+        split at h
+        · subst h; exact List.mem_cons_of_mem _ (smallestE_mem l F hF)
+        · subst h; exact List.mem_cons_self
+      · simp only [Option.some.injEq] at h
+        subst h; exact List.mem_cons_self
+
+/-- What the parity stage proves of its automata: the language of `φ`,
+well-formedness. -/
+def ParOk (aps : List String) (φ : LTL) (E : EAut) : Prop :=
+  (∀ w : Word, E.Accepts (indexWord aps w) ↔ Models φ w) ∧ E.aut.WF
+
+theorem genOk_parOk {aps : List String} {o : Options} {c : Bool} {φ : LTL} {E : EAut}
+    (h : GenOk aps o c φ E) : ParOk aps φ E := ⟨h.1, h.2.wf⟩
+
+theorem detParity_spec (aps : List String) (t : Tuning) (o : Options) (φ : LTL) (P : EAut)
+    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : detParity aps t o φ = .ok P) :
+    ParOk aps φ P := by
+  unfold detParity at h
+  simp only at h
+  have hin : ∀ ψ : LTL, ({ partOpts o true with buchi := true, stateBased := false } : Options).input ψ = ψ := by
+    intro ψ; simp [partOpts, Options.input]
+  obtain ⟨B, hB, h⟩ := except_bind_ok h
+  obtain ⟨Bn, hBn, h⟩ := except_bind_ok h
+  obtain ⟨lB, -⟩ := tgbaAps_spec aps t _ φ B (by rw [hin]; exact hocc) hB
+  obtain ⟨lBn, -⟩ := tgbaAps_spec aps t _ (.not φ) Bn (by rw [hin]; exact hocc) hBn
+  rw [hin] at lB lBn
+  split at h
+  · rename_i P' hP'
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    have hv := (List.mem_filter.mp (smallestE_mem _ _ hP')).2
+    obtain ⟨hwf, -, -, hl⟩ := Parity.valid_sound B Bn P' hv
+    exact ⟨fun w => hl _ _ (lB w) (lBn w), hwf⟩
+  · split at h <;> cases h
+
+theorem parityDet_spec (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL)
+    (E E' : EAut) (split : Bool) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (ok0 : ParOk aps φ E)
+    (h : parityDet aps t o c φ E split = .ok E') : ParOk aps φ E' := by
+  unfold parityDet at h
+  obtain ⟨W, hW, h⟩ := except_bind_ok h
+  have okW : ParOk aps φ W := by
+    unfold wholeIf at hW
+    split at hW
+    · exact genOk_parOk (wholeAut_spec aps t o c φ W hocc hW)
+    · simp only [Except.ok.injEq] at hW
+      subst hW; exact ok0
+  simp only at h
+  split at h
+  · rename_i C hC
+    have okC : ParOk aps φ C := by
+      have hm := (List.mem_filter.mp (smallestE_mem _ _ hC)).1
+      simp only [List.cons_append, List.nil_append, List.mem_cons] at hm
+      rcases hm with rfl | rfl | hm
+      · exact ok0
+      · exact okW
+      · cases hd : dualCand aps t o φ with
+        | none => rw [hd] at hm; cases hm
+        | some D =>
+            rw [hd] at hm
+            simp only [Option.toList_some, List.mem_singleton] at hm
+            subst hm
+            exact genOk_parOk (dualCand_spec aps t o φ _ hocc hd)
+    split at h
+    · simp only [pure, Except.pure, Except.ok.injEq] at h
+      subst h; exact okC
+    · split at h
+      · rename_i D hD
+        simp only [pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        split
+        · exact detParity_spec aps t o φ D hocc hD
+        · exact okC
+      · simp only [pure, Except.pure, Except.ok.injEq] at h
+        subst h; exact okC
+  · exact detParity_spec aps t o φ E' hocc h
+
+theorem parityAut_spec (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL)
+    (E : EAut) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : parityAut aps t o c φ = .ok E) :
+    ParOk aps φ E := by
+  have drop : ∀ F, ParOk aps φ F → ParOk aps φ (Parity.dropAll F) := by
+    intro F hF
+    obtain ⟨wf, -, l⟩ := Parity.dropAll_keeps F hF.2
+    exact ⟨fun w => (l _).trans (hF.1 w), wf⟩
+  unfold parityAut at h
+  obtain ⟨E0, h0, h⟩ := except_bind_ok h
+  have ok0 := genOk_parOk (parityCand_spec aps t o c φ E0 hocc h0)
+  simp only at h
+  split at h
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h; exact drop _ ok0
+  · obtain ⟨D, hD, h⟩ := except_bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact drop _ (parityDet_spec aps t o c φ E0 D _ hocc ok0 hD)
+
+/-- The automaton of `-P`, `-p` fulfils the contract. -/
+theorem parityWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
+    (hp : o.parityOut = true) (h : parityWith t o φ = .ok A) : Fulfils o φ A := by
+  have hpo := hp
+  unfold Options.parityOut at hpo
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hpo
+  obtain ⟨⟨hpar, hb⟩, hg⟩ := hpo
+  unfold parityWith at h
+  simp only at h
+  obtain ⟨E0, h0, h⟩ := except_bind_ok h
+  have ok0 := parityAut_spec _ t o o.complete (o.input φ) E0
+    (fun p hp => collectAps_complete [] _ p hp) h0
+  generalize hE : Parity.toKind o.parityMax o.parityOdd
+    (if o.colored then Parity.colorize E0 else E0) = E at h
+  have hk : Parity.Keeps E0 E := by
+    rw [← hE]
+    refine Parity.Keeps.trans ?_ (Parity.toKind_keeps _ _ _)
+    split
+    · exact Parity.colorize_keeps _
+    · exact Parity.Keeps.refl _
+  obtain ⟨-, -, lE⟩ := hk ok0.2
+  split at h
+  · rename_i hc
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    unfold parityShapeOk at hc
+    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hc
+    obtain ⟨⟨⟨⟨⟨hkind, hwfb⟩, hcomp⟩, hsb⟩, hcol⟩, hdet⟩ := hc
+    have hwf := wfb_spec _ hwfb
+    obtain ⟨⟨mx, od⟩, -, hkd⟩ := List.any_eq_true.mp hkind
+    simp only [Bool.and_eq_true, beq_iff_eq] at hkd
+    obtain ⟨⟨hm, ho⟩, hacc⟩ := hkd
+    refine ⟨eAut_hoa_wf _ E hwf (fun i hi => by rw [hacc] at hi; exact AccCond.sets_parity _ _ _ i hi),
+      fun w => ?_, fun hb' => ?_, fun hs => ?_, fun hc' => ?_, fun hg' => ?_, fun _ => ?_,
+      fun _ hc' => ?_, fun _ hd' => ?_⟩
+    · unfold eToAut; rw [eAut_hoa_accepts, lE, ok0.1]
+    · rw [hb] at hb'; cases hb'
+    · rcases hsb with h1 | h1
+      · rw [hs] at h1; cases h1
+      · exact h1
+    · rcases hcomp with h1 | h1
+      · rw [hc'] at h1; cases h1
+      · exact eAut_hoa_complete _ E (Generic.complete_of_check _ (by simpa [isComplete] using h1))
+    · rcases hg' with ⟨_, h1⟩ | h1
+      · rw [hpar] at h1; cases h1
+      · rw [hb] at h1; cases h1
+    · refine ⟨mx, od, ?_, ?_, hacc⟩
+      · cases hw : o.parityMax with
+        | none => exact Or.inl rfl
+        | some b => rw [hw] at hm; simp at hm; exact Or.inr (by rw [hm])
+      · cases hw : o.parityOdd with
+        | none => exact Or.inl rfl
+        | some b => rw [hw] at ho; simp at ho; exact Or.inr (by rw [ho])
+    · rcases hcol with h1 | h1
+      · rw [hc'] at h1; cases h1
+      · exact Aut.coloredB_spec _ h1
+    · rcases hdet with h1 | h1
+      · rw [hd'] at h1; cases h1
+      · exact Aut.isDetB_spec _ h1
+  · cases h
+
 /-- The Spot contract holds for every result of `translateWith`, whatever
 the tuning. -/
 theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
     (h : translateWith t o φ = .ok A) : Fulfils o φ A := by
   unfold translateWith at h
+  split at h
+  · rename_i hp
+    exact parityWith_correct t o φ A hp h
+  rename_i hnp
+  have hnp' : o.parityOut = false := by simpa using hnp
   split at h
   · rename_i hgen
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hgen
@@ -1499,16 +1702,20 @@ theorem translateWith_correct (t : Tuning) (o : Options) (φ : LTL) (A : Aut)
     obtain ⟨l, ok⟩ := genAut_spec _ t o genDepth true o.complete (o.input φ) E
       (fun p hp => collectAps_complete [] _ p hp) hE
     refine ⟨eAut_hoa_wf _ E ok.wf ok.sets, fun w => ?_, fun hb => ?_, ok.sb,
-      fun hc => eAut_hoa_complete _ E (ok.complete hc), fun hg => ?_⟩
+      fun hc => eAut_hoa_complete _ E (ok.complete hc), fun hg => ?_, fun h' => ?_,
+      fun h' => ?_, fun h' => ?_⟩
     · unfold eToAut; rw [eAut_hoa_accepts, l]
     · rw [hgen.2] at hb; cases hb
     · rw [hgen.1, hgen.2] at hg; simp at hg
+    all_goals (rw [hnp'] at h'; cases h')
   · obtain ⟨G, hG, h⟩ := except_bind_ok h
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     obtain ⟨l, g⟩ := tgbaWith_spec t o φ G hG
     exact ⟨toAut_wf _ _ g.wf, fun w => by rw [toAut_accepts, l], g.buchi, g.sb,
-      fun hc => toAut_complete _ _ (g.complete hc), fun _ => rfl⟩
+      fun hc => toAut_complete _ _ (g.complete hc), fun _ => rfl,
+      (fun h' => by rw [hnp'] at h'; cases h'), (fun h' => by rw [hnp'] at h'; cases h'),
+      (fun h' => by rw [hnp'] at h'; cases h')⟩
 
 /-- The Spot contract holds for every result of `translate`. -/
 theorem translate_correct (o : Options) (φ : LTL) (A : Aut) (h : translate o φ = .ok A) :

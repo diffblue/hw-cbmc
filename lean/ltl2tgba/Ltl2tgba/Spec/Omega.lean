@@ -9,7 +9,8 @@ and an Emerson-Lei acceptance condition: a positive Boolean combination of
 `Inf(i)` (set `i` is visited infinitely often) and `Fin(i)` (it is visited
 finitely often).  Generalized Büchi acceptance is the condition
 `Inf(0) & … & Inf(k-1)` (`AccCond.genBuchi k`); with `k = 0` this is HOA's
-`t`, with `k = 1` Büchi acceptance.
+`t`, with `k = 1` Büchi acceptance.  Parity acceptance is
+`AccCond.parity`.
 
 A run reads one letter per edge.  A state mark counts as a mark on every
 edge leaving that state, which is the HOA meaning of state-based
@@ -91,6 +92,33 @@ def genBuchi (k : Nat) : AccCond := conj ((List.range k).map .inf)
 /-- Generalized co-Büchi acceptance with `k` sets: `Fin(0) | … | Fin(k-1)`. -/
 def genCoBuchi (k : Nat) : AccCond := disj ((List.range k).map .fin)
 
+/-- One step of building a parity condition (Spot's `acc_code::parity`):
+colour `i` accepts when its parity is the accepting one (`odd`), and is
+then added as `Inf(i) | res`, otherwise as `Fin(i) & res`; `f | x` and
+`t & x` are written `x`. -/
+def parityStep (odd : Bool) (res : AccCond) (i : Nat) : AccCond :=
+  if (i % 2 == 1) == odd then
+    match res with
+    | .f => .inf i
+    | r => .or (.inf i) r
+  else
+    match res with
+    | .t => .fin i
+    | r => .and (.fin i) r
+
+/-- Parity acceptance over the colours `0 … k-1`, HOA's
+`parity min|max odd|even k`, as Spot writes it (`acc_code::parity`):
+`parity min even 3` is `Inf(0) | (Fin(1) & Inf(2))`.  With `min` the
+least colour visited infinitely often decides, with `max` the greatest;
+it accepts when its parity is odd (`odd`) or even.  When no colour is
+visited infinitely often, `max odd` accepts, `max even` rejects, and
+`min` behaves as if colour `k` were the least one
+(`AccCond.holds_parity_min`, `AccCond.holds_parity_max` in
+`Proof/Parity.lean`). -/
+def parity (max odd : Bool) (k : Nat) : AccCond :=
+  if max then (List.range k).foldl (parityStep odd) (if odd then .t else .f)
+  else (List.range k).reverse.foldl (parityStep odd) (if (k % 2 == 1) == odd then .t else .f)
+
 end AccCond
 
 /-- An edge: destination, label and acceptance marks. -/
@@ -163,6 +191,13 @@ def WellFormed (A : Aut) : Prop :=
 /-- Every state has an enabled edge for every letter (HOA `complete`). -/
 def Complete (A : Aut) : Prop :=
   ∀ q, q < A.numStates → ∀ v, ∃ e, e ∈ A.out q ∧ e.label.eval A.aps v = true
+
+/-- Every edge, or with state-based acceptance every state, belongs to
+exactly one acceptance set (HOA `colored`). -/
+def Colored (A : Aut) : Prop :=
+  ∀ q, q < A.numStates →
+    (A.stateBased = true → ∃ c, ∀ m, m ∈ A.marksOf q ↔ m = c) ∧
+    (A.stateBased = false → ∀ e, e ∈ A.out q → ∃ c, ∀ m, m ∈ e.marks ↔ m = c)
 
 /-- No state has two edges that read a common letter (HOA
 `deterministic`, with the single start state of `Aut`). -/

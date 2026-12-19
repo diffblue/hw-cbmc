@@ -45,6 +45,8 @@ import Ltl2tgba.Impl.Redirect
 import Ltl2tgba.Impl.DetCompl
 import Ltl2tgba.Impl.Det
 import Ltl2tgba.Impl.Generic
+import Ltl2tgba.Impl.Parity
+import Ltl2tgba.Impl.Safra
 import Ltl2tgba.Impl.Pipeline
 -- Front end: scanner, parser, printers, command line (trusted, tested)
 import Ltl2tgba.Front.Lexer
@@ -93,4 +95,6 @@ import Ltl2tgba.Proof.Merge
 import Ltl2tgba.Proof.Ramsey
 import Ltl2tgba.Proof.RamseyCert
 import Ltl2tgba.Proof.Generic
+import Ltl2tgba.Proof.ParityCond
+import Ltl2tgba.Proof.Parity
 import Ltl2tgba.Proof.Pipeline

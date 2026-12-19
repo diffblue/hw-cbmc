@@ -27,7 +27,11 @@ replaces the tableau's when it has fewer states, compared on split parts
 before the Büchi stage and on the whole formula after the last stage.
 With `-G` (`genericWith`) the result may instead be the dual of the
 complete automaton of the negation, when that is deterministic and
-smaller (`Proof/Generic.lean`).
+smaller (`Proof/Generic.lean`).  With `-P`/`-p` (`parityWith`) the `-G`
+stage runs with Büchi parts and its result, or the automaton of the
+whole formula, gets a parity condition of the requested kind
+(`Impl/Parity.lean`); with `-D` a deterministic one, if need be by a
+determinization that is validated (`Impl/Safra.lean`).
 `Proof/Pipeline.lean` proves
 that every result fulfils the Spot contract of `SpotContract/Options.lean`.
 -/
@@ -49,6 +53,8 @@ import Ltl2tgba.Impl.Merge
 import Ltl2tgba.Impl.Redirect
 import Ltl2tgba.Impl.Det
 import Ltl2tgba.Impl.Generic
+import Ltl2tgba.Impl.Parity
+import Ltl2tgba.Impl.Safra
 import Ltl2tgba.SpotContract.Options
 
 namespace Ltl2tgba
@@ -491,9 +497,10 @@ def tgbaWith (t : Tuning) (o : Options) (φ : LTL) : Except String GAut :=
 /-! ## Generic acceptance (`-G`) -/
 
 /-- The options for a part of a formula translated with `-G`: the part
-itself, generalized Büchi, complete when `c`. -/
+itself, generalized Büchi (Büchi for `-P`, whose products of Büchi and
+co-Büchi parts may have parity conditions), complete when `c`. -/
 def partOpts (o : Options) (c : Bool) : Options :=
-  { o with negate := false, complete := c, generic := false, buchi := false }
+  { o with negate := false, complete := c, generic := false, buchi := o.parity }
 
 /-- The largest automaton of a formula for which the negation is
 translated for its dual (on the random corpora every dual that was
@@ -677,11 +684,133 @@ def genericWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut := do
   let E ← genAut aps t o true genDepth o.complete (o.input φ)
   return eToAut aps E
 
+/-! ## Parity acceptance (`-P`, `-p`, `Impl/Parity.lean`) -/
+
+/-- The automaton of `φ` with a parity condition (complete when `c`):
+the result of the `-G` stage when its condition is a parity condition
+(with `-P` its parts are Büchi automata, so the products of two parts
+have parity conditions), and otherwise the automaton of the whole
+formula (Büchi, or the co-Büchi dual of the negation). -/
+def parityCand (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL) :
+    Except String EAut := do
+  let E ← genAut aps t o true genDepth c φ
+  if (Parity.kindOf E).isSome then return E
+  wholeAut aps t o c φ
+
+/-- The largest deterministic parity automaton built by determinization,
+and the units of letter splitting it may use. -/
+def detParMax : Nat := 20000
+def detParBudget : Nat := 20000000
+
+/-- The complete deterministic automaton of `¬φ`, when it is
+deterministic, with the dual condition (co-Büchi with `-P`). -/
+def dualCand (aps : List String) (t : Tuning) (o : Options) (φ : LTL) : Option EAut :=
+  match tgbaAps aps t (partOpts o true) (.not φ) with
+  | .ok D => if isDetB D then some ⟨D, .genCoBuchi D.numSets⟩ else none
+  | .error _ => none
+
+/-- The determinization of `B` (`Impl/Safra.lean`), minimized, with
+state-based acceptance when `sb`; with `neg` the other style, which
+complements it. -/
+def safraCand (sb neg : Bool) (B : GAut) : Option EAut := do
+  let P ← Safra.determinize B detParMax detParBudget
+  let P := Safra.minimize P
+  let P := if neg then ⟨P.aut, AccCond.parity false false P.aut.numSets⟩ else P
+  if sb then Safra.toStateBased P detParMax |>.map Safra.minimize else some P
+
+/-- The smallest of the candidates (the first on a tie). -/
+def smallestE : List EAut → Option EAut
+  | [] => none
+  | E :: Es => match smallestE Es with
+    | some F => some (if betterAut F.aut E.aut then F else E)
+    | none => some E
+
+/-- A deterministic parity automaton for `φ` by determinization of its
+Büchi automaton or of that of `¬φ` (complemented), the smaller one
+that the validation (`Parity.valid`) accepts; otherwise an error. -/
+def detParity (aps : List String) (t : Tuning) (o : Options) (φ : LTL) : Except String EAut := do
+  let bo : Options := { partOpts o true with buchi := true, stateBased := false }
+  let B ← tgbaAps aps t bo φ
+  let Bn ← tgbaAps aps t bo (.not φ)
+  let cs := [safraCand o.stateBased false B, safraCand o.stateBased true Bn].filterMap id
+  match smallestE (cs.filter (Parity.valid B Bn)) with
+  | some P => return P
+  | none =>
+      if cs.isEmpty then .error "-D with parity acceptance: the determinization is too large"
+      else .error "-D with parity acceptance: the determinization failed its validation"
+
+/-- With `-D`, the determinization is also tried when the smallest
+deterministic candidate has more than this many times the states of the
+automaton of the whole formula. -/
+def detParRatio : Nat := 2
+
+/-- The automaton of the whole formula: `E` unless the formula is split. -/
+def wholeIf (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL) (E : EAut)
+    (split : Bool) : Except String EAut :=
+  if split then wholeAut aps t o c φ else .ok E
+
+/-- With `-D`, when `E` (the automaton of `parityCand`) is not
+deterministic or the formula is `split`: the smallest deterministic
+candidate among `E`, the automaton of the whole formula and the dual of
+the negation's, and, when there is none or it is large
+(`detParRatio`), the determinizations. -/
+def parityDet (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL) (E : EAut)
+    (split : Bool) : Except String EAut := do
+  let W ← wholeIf aps t o c φ E split
+  let cs := ([E, W] ++ (dualCand aps t o φ).toList).filter (isDetB ·.aut)
+  match smallestE cs with
+  | some C =>
+      if C.aut.numStates ≤ detParRatio * W.aut.numStates then return C
+      else
+        match detParity aps t o φ with
+        | .ok D => return (if betterAut D.aut C.aut then D else C)
+        | .error _ => return C
+  | none => detParity aps t o φ
+
+/-- The parity automaton of `φ`; with `-D` a deterministic one (complete
+when `c`): that of `parityCand` when it is deterministic and the formula
+is not split (it is then the automaton of the whole formula), and
+otherwise `parityDet`. -/
+def parityAut (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL) :
+    Except String EAut := do
+  let E ← parityCand aps t o c φ
+  let split := splitWorthy aps genDepth φ
+  if !o.deterministic || (isDetB E.aut && (E.aut.numStates ≤ 1 || !split)) then
+    return Parity.dropAll E
+  return Parity.dropAll (← parityDet aps t o c φ E split)
+
+/-- Every edge (or state) of the printed automaton has exactly one
+acceptance set (a check, `Parity.coloredB_spec`). -/
+def Aut.coloredB (A : Aut) : Bool :=
+  (List.range A.numStates).all fun q =>
+    if A.stateBased then Parity.single (A.marksOf q) else (A.out q).all fun e => Parity.single e.marks
+
+/-- The automaton `E` (printed as `A`) has the shape the options ask for:
+a parity condition of the kind and style asked for, well formed,
+complete, state-based, colored and deterministic when asked for. -/
+def parityShapeOk (o : Options) (E : EAut) (A : Aut) : Bool :=
+  (Parity.kinds.any fun (mx, od) => o.parityMax.all (· == mx) && o.parityOdd.all (· == od) &&
+      E.acc == AccCond.parity mx od E.aut.numSets) && E.aut.wfb &&
+    (!o.complete || isComplete E.aut) && (!o.stateBased || E.aut.stateBased) &&
+    (!o.colored || A.coloredB) && (!o.deterministic || A.isDetB)
+
+/-- The automaton with parity acceptance, for `-P` and `-p`: of the kind
+and style asked for, colored with `-p`; the shape the options ask for is
+checked. -/
+def parityWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut := do
+  let aps := collectAps [] (o.input φ)
+  let E ← parityAut aps t o o.complete (o.input φ)
+  let E := Parity.toKind o.parityMax o.parityOdd (if o.colored then Parity.colorize E else E)
+  if parityShapeOk o E (eToAut aps E) then return eToAut aps E
+  else .error "internal error: the parity automaton does not have the requested shape"
+
 /-- The automaton for formula `φ` under options `o` and tuning `t`: the
 generalized Büchi automaton, or with `generic` (and not `buchi`) any
-acceptance condition. -/
+acceptance condition, or with `parity` (and neither) a parity
+condition. -/
 def translateWith (t : Tuning) (o : Options) (φ : LTL) : Except String Aut :=
-  if o.generic && !o.buchi then genericWith t o φ
+  if o.parityOut then parityWith t o φ
+  else if o.generic && !o.buchi then genericWith t o φ
   else do
     let G ← tgbaWith t o φ
     return toAut (collectAps [] (o.input φ)) G
