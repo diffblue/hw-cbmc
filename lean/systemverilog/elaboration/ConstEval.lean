@@ -39,48 +39,7 @@ def toFinal (v : Val) (self final : Ty) : Val :=
     .bv (if fi.fs || x.b == 0 || !self.fs then r else r.to2)
   | _, _ => if decide (self = final) then v else convert v self final
 
-def offIn (r : Rng) (i : Int) : Int := if r.msb ≥ r.lsb then i - r.lsb else r.lsb - i
-
-def inRng (r : Rng) (i : Int) : Bool := min r.msb r.lsb ≤ i && i ≤ max r.msb r.lsb
-
-def leadDim (t : Ty) : Rng × Nat :=
-  match t with
-  | .logic _ _ (r :: rest) => (r, dimsWidth rest)
-  | .packedArr e (r :: rest) => (r, e.width * dimsWidth rest)
-  | t => (⟨(t.width : Int) - 1, 0⟩, 1)
-
-def selLayout (t : Ty) (i : Int) : Option (Int × Nat) :=
-  let (r, ew) := leadDim t
-  if inRng r i then some (offIn r i * ew, ew) else none
-
-def rangeLayout (t : Ty) (m l : Int) : Int × Nat :=
-  let (r, ew) := leadDim t
-  (min (offIn r m) (offIn r l) * ew, ((m - l).natAbs + 1) * ew)
-
-def arrPos (d : UDim) (i : Int) : Int :=
-  match d with
-  | .range r => if r.msb ≤ r.lsb then i - r.msb else r.msb - i
-  | _ => i
-
-def memberLayout (t : Ty) (f : String) : Option (Int × Nat × Ty) :=
-  match t with
-  | .struct _ k _ _ ms =>
-    let l := ms.toList
-    match l.findIdx? (·.1 == f) with
-    | some idx =>
-      let mt := (l[idx]!).2
-      if k == .struct then
-        some (((l.drop (idx + 1)).foldl (fun s (_, t) => s + t.width) 0 : Nat), mt.width, mt)
-      else some (0, mt.width, mt)
-    | none => none
-  | _ => none
-
-def memberIndex (t : Ty) (f : String) : Option (Nat × Ty) :=
-  match t with
-  | .struct _ _ _ _ ms =>
-    let l := ms.toList
-    (l.findIdx? (·.1 == f)).map fun i => (i, (l[i]!).2)
-  | _ => none
+-- The layout of packed types: `elaboration/Layout.lean`.
 
 def lsbOf (v : Val) : Nat :=
   match v with
@@ -795,7 +754,7 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
       | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← evalA h k) k.ann.final.signed | pure ()
-        let p := if r.msb ≥ r.lsb then r.msb - ki else ki - r.msb
+        let p := r.pos ki
         if p ≥ 0 && p.toNat < n then es := es.set! p.toNat ((← evalItem h x et).toBV ew)
       | .repl _ k xs =>
         let some c := valInt? (← evalA h k) k.ann.final.signed | pure ()

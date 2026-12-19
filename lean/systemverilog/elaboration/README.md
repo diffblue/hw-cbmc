@@ -14,6 +14,7 @@ The printer shows `node : self ⇒ final` where the two differ.
 | File | Contents | Spec |
 |---|---|---|
 | `Types.lean` | `Ty`, operator typing rules, `propagate` | 6.11, 6.22, 11.4–11.8 |
+| `Layout.lean` | the bit layout of packed structures, unions and arrays (member and element selects, part-selects) and of the values of assignment patterns of packed structures and unions, shared by constant evaluation, `svsim` and `svsynth`; theorems: the fields tile the type, union members start at the LSB, the pieces of a pattern value have the width of the type and the member set last gives each bit | 7.2.1, 7.3.1, 7.4.1, 10.9.2 |
 | `SelfSpec.lean` | `SelfRule`: independent specification of self-determined types; agreement of the operator typing functions | Table 11-21, 11.3.1, 11.3.4, 11.4, 11.5.1, 11.7, 11.8.1, 6.24.1, 20.6, 20.7 |
 | `Spec.lean` | specification of propagation (`PropRule`); proofs | 11.8.2 |
 | `NoTrunc.lean` | no-truncation theorem | 11.6, 11.8.3 |

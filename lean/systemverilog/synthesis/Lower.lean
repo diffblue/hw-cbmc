@@ -214,12 +214,12 @@ def varPath (fuel : Nat) (e : Expr Ann) : SM (Option (Agg Nat)) := do
     let some v ← constOf? iv | return none
     let wiv ← wOf iv
     let k := if i.ann.final.signed then toInt v wiv else (v : Int)
-    let p := Sim.arrPos (.range r) k
+    let p := arrPos (.range r) k
     return if p ≥ 0 then es[p.toNat]? else none
   | .member _ b f =>
     if Sim.isScopeTy b.ann.self then return none
     let some (.strct _ fs) ← varPath fuel b | return none
-    match Sim.memberIndex b.ann.self f with
+    match memberIndex b.ann.self f with
     | some (k, _) => return fs[k]?
     | none => return none
   | _ => return none
@@ -313,7 +313,7 @@ def cA (fuel : Nat) (e : Expr Ann) (elem := false) : SM (Agg Nat) := do
       | some v =>
         let wiv ← wOf iv
         let k := if i.ann.final.signed then toInt v wiv else (v : Int)
-        let p := Sim.arrPos (.range r) k
+        let p := arrPos (.range r) k
         match (if p ≥ 0 then es[p.toNat]? else none) with
         | some x => return x
         | none => return ← defaultAgg (es[0]?.getD (.leaf 0))
@@ -332,7 +332,7 @@ def cA (fuel : Nat) (e : Expr Ann) (elem := false) : SM (Agg Nat) := do
     if let some ag ← varPath fuel e then return ← ag.mapM aggFuel readLeaf
     match ← cA fuel b, b.ann.self with
     | .strct _ fs, t =>
-      match Sim.memberIndex t f with
+      match memberIndex t f with
       | some (k, _) => return (fs[k]?).getD (.leaf (← zero 1))
       | none => serr s!"no member '{f}'"; return .leaf (← zero 1)
     | _, _ => serr s!"member '{f}' is not synthesized"; return .leaf (← zero 1)
@@ -398,7 +398,7 @@ def patternA (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM (Agg Nat) := d
       | .keyIndex _ (.typeArg ..) _ => pure ()
       | .keyIndex _ k x =>
         let some ki ← constIntOf fuel k | serr "non-constant index key in an assignment pattern"
-        let p := Sim.arrPos (.range r) ki
+        let p := arrPos (.range r) ki
         if p ≥ 0 && p.toNat < es.size then es := es.set! p.toNat (← itemVal x et)
       | .repl _ n xs =>
         let some k ← constIntOf fuel n | serr "non-constant replication in an assignment pattern"
@@ -518,11 +518,11 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
       | some v =>
         let wiv ← wOf iv
         let k := if i.ann.final.signed then toInt v wiv else (v : Int)
-        match Sim.selLayout bt k with
+        match selLayout bt k with
         | some (off, ew) => toFinalN (← extractPad nb off (max ew 1)) a
         | none => toFinalN (← zero sw) a
       | none =>
-        let (r, ew) := Sim.leadDim bt
+        let (r, ew) := leadDim bt
         let neg := !(r.msb ≥ r.lsb)
         let (t, ok) ← relIndex iv i.ann.final.signed r.lsb neg (r.width - 1)
         let sh ← scaleIdx t ew
@@ -536,7 +536,7 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
       let nb ← resize (← cE fuel b) (max bt.width 1) bt.signed
       let some mi ← constIntOf fuel m | serr "non-constant part-select bounds"; zero fw
       let some li ← constIntOf fuel l | serr "non-constant part-select bounds"; zero fw
-      let (off, w) := Sim.rangeLayout bt mi li
+      let (off, w) := rangeLayout bt mi li
       toFinalN (← extractPad nb off (max w 1)) a
   | .indexed _ b st up wd =>
     match b.ann.self with
@@ -544,7 +544,7 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
     | bt =>
       let nb ← resize (← cE fuel b) (max bt.width 1) bt.signed
       let some w ← constIntOf fuel wd | serr "non-constant width of an indexed part-select"; zero fw
-      let (r, ew) := Sim.leadDim bt
+      let (r, ew) := leadDim bt
       let sv ← cE fuel st
       let sw := max a.self.width 1
       match ← constOf? sv with
@@ -553,7 +553,7 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
         let s := if st.ann.final.signed then toInt v wsv else (v : Int)
         let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
         let (m, l) := if r.msb ≥ r.lsb then (m, l) else (l, m)
-        let (off, ww) := Sim.rangeLayout bt m l
+        let (off, ww) := rangeLayout bt m l
         toFinalN (← extractPad nb off (max ww 1)) a
       | none =>
         -- the lowest index of the slice
@@ -588,7 +588,7 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
     match b.ann.self with
     | t@(.struct _ _ true _ _) =>
       let nb ← resize (← cE fuel b) (max t.width 1) false
-      match Sim.memberLayout t f with
+      match memberLayout t f with
       | some (off, w, _) => toFinalN (← extractPad nb off (max w 1)) a
       | none => serr s!"no member '{f}'"; zero fw
     | .struct _ _ false _ _ =>
@@ -880,7 +880,7 @@ def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
         else mk (.concat [← mk (.extract acc mw) (w - mw), v]) w
     return acc
   | t =>
-    let (r, ew) := Sim.leadDim t
+    let (r, ew) := leadDim t
     let n := r.width
     let et := Ty.bv ew false t.fs
     let mut es : Array Nat := Array.replicate n (← zero ew)
@@ -896,7 +896,7 @@ def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
       | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
       | .keyIndex _ k x =>
         let some ki ← constIntOf fuel k | serr "non-constant index key in an assignment pattern"
-        let p := if r.msb ≥ r.lsb then r.msb - ki else ki - r.msb
+        let p := r.pos ki
         if p ≥ 0 && p.toNat < n then es := es.set! p.toNat (← itemVal x et)
       | x =>
         if i < n then es := es.set! i (← itemVal x et)
@@ -1035,7 +1035,7 @@ def lvBase (fuel : Nat) (e : Expr Ann) : SM (List (Option Nat × Agg Nat)) := do
         | some v =>
           let wiv ← wOf iv
           let k := if i.ann.final.signed then toInt v wiv else (v : Int)
-          let p := Sim.arrPos (.range r) k
+          let p := arrPos (.range r) k
           if p ≥ 0 then
             if let some x := es[p.toNat]? then out := out ++ [(c, x)]
         | none =>
@@ -1055,7 +1055,7 @@ def lvBase (fuel : Nat) (e : Expr Ann) : SM (List (Option Nat × Agg Nat)) := do
     let alts ← lvBase fuel b
     let mut out := []
     for (c, ag) in alts do
-      match ag, Sim.memberIndex b.ann.self f with
+      match ag, memberIndex b.ann.self f with
       | .strct _ fs, some (k, _) => if let some x := fs[k]? then out := out ++ [(c, x)]
       | _, _ => serr s!"member '{f}' in an lvalue"
     return out
@@ -1090,11 +1090,11 @@ def lvBits (fuel : Nat) (e : Expr Ann) : SM (List LT) := do
         | .c lo0, some v =>
           let wiv ← wOf iv
           let k := if i.ann.final.signed then toInt v wiv else (v : Int)
-          if let some (off, ew) := Sim.selLayout bt k then
+          if let some (off, ew) := selLayout bt k then
             if off ≥ 0 && ew > 0 then
               out := out ++ [{ t with off := .c (lo0 + off.toNat), w := ew }]
         | .c lo0, none =>
-          let (r, ew) := Sim.leadDim bt
+          let (r, ew) := leadDim bt
           let neg := !(r.msb ≥ r.lsb)
           let (tt, ok) ← relIndex iv i.ann.final.signed r.lsb neg (r.width - 1)
           let sh ← scaleIdx tt ew
@@ -1111,21 +1111,21 @@ def lvBits (fuel : Nat) (e : Expr Ann) : SM (List LT) := do
     let bs ← lvBits fuel b
     let some mi ← constIntOf fuel m | serr "non-constant part-select bounds"; return []
     let some li ← constIntOf fuel l | serr "non-constant part-select bounds"; return []
-    let (off, w) := Sim.rangeLayout bt mi li
+    let (off, w) := rangeLayout bt mi li
     clip bs off w (max bt.width 1)
   | .indexed _ b st up wd =>
     let bt := b.ann.self
     let bs ← lvBits fuel b
     let some w ← constIntOf fuel wd | serr "non-constant width of an indexed part-select"; return []
     let sv ← cE fuel st
-    let (r, ew) := Sim.leadDim bt
+    let (r, ew) := leadDim bt
     match ← constOf? sv with
     | some v =>
       let wsv ← wOf sv
       let s := if st.ann.final.signed then toInt v wsv else (v : Int)
       let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
       let (m, l) := if r.msb ≥ r.lsb then (m, l) else (l, m)
-      let (off, ww) := Sim.rangeLayout bt m l
+      let (off, ww) := rangeLayout bt m l
       clip bs off ww (max bt.width 1)
     | none =>
       let wsv ← wOf sv
@@ -1158,7 +1158,7 @@ def lvBits (fuel : Nat) (e : Expr Ann) : SM (List LT) := do
     match b.ann.self with
     | t@(.struct _ _ true _ _) =>
       let bs ← lvBits fuel b
-      match Sim.memberLayout t f with
+      match memberLayout t f with
       | some (off, w, _) => clip bs off w (max t.width 1)
       | none => serr s!"no member '{f}'"; return []
     | _ => leafTargets
