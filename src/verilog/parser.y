@@ -4811,7 +4811,9 @@ nonblocking_assignment:
           variable_lvalue TOK_LESSEQUAL expression
                 { init($$, ID_verilog_non_blocking_assign); mto($$, $1); mto($$, $3); }
         | variable_lvalue TOK_LESSEQUAL delay_or_event_control expression
-                { init($$, ID_verilog_non_blocking_assign); mto($$, $1); mto($$, $4); }
+                { // the intra-assignment timing control (1800-2017 9.4.5)
+                  // is the second operand
+                  init($$, ID_verilog_non_blocking_assign); mto($$, $1); mto($$, $3); mto($$, $4); }
         ;
 
 procedural_continuous_assignment:
