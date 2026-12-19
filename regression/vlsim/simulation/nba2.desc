@@ -1,0 +1,10 @@
+CORE
+nba2.sv
+
+^x=1$
+^x=1$
+^x=2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$
