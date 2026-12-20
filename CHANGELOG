@@ -68,6 +68,8 @@
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* BDD: fair-cycle checks evaluate conditions that depend on inputs on the
+  transitions of the path
 
 # EBMC 6.4
 

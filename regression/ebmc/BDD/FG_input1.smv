@@ -1,0 +1,12 @@
+MODULE main
+
+VAR x : boolean;
+IVAR i : boolean;
+
+ASSIGN
+  init(x) := FALSE;
+  next(x) := x | i;
+
+-- (!x & i) holds at most once on any path, as i in a state with !x
+-- sets x in the next state.
+LTLSPEC F G (x | !i)
