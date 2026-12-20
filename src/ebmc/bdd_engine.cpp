@@ -768,8 +768,9 @@ Function: bdd_enginet::reject_dead_ends
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Engine.lean: deadEndReachableCode
 // Lean theorems:
-//   Proof/Engine.lean: deadEndReachableCode_iff, leftTotalOn_reachable,
-//     engine_failure_iff
+//   Proof/Engine.lean: deadEndReachableCode_iff, deadEndReachable_iff_of,
+//     leftTotalOn_reachable, engine_failure_iff
+//   Proof/Netlist.lean: netlist_engine_failure_iff
 void bdd_enginet::reject_dead_ends()
 {
   std::vector<propertyt *> affected;
@@ -831,7 +832,8 @@ Function: bdd_enginet::check_property
 // Lean theorems:
 //   Proof/Engine.lean: engine_proved_iff, engine_refuted_iff,
 //     engine_AGp_proved_iff, engine_AGp_cover_proved_iff
-//   Proof/Netlist.lean: netlist_engine_proved_iff, netlist_engine_refuted_iff
+//   Proof/Netlist.lean: netlist_engine_proved_iff, netlist_engine_refuted_iff,
+//     netlist_engine_proved_iff_designR
 // The branch for is_FGp_conjunction is modelled by engineFG; see
 // check_FGp_conjunction.
 void bdd_enginet::check_property(propertyt &property)
@@ -999,7 +1001,7 @@ Function: bdd_enginet::check_FGp_conjunction
 
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Liveness.lean: engineFGnet (the check, after reject_dead_ends)
-//   Impl/Engine.lean: engineFG (the same, when no F G p reads an input)
+//   Impl/Engine.lean: engineFG (the same, when no F G p reads a choice)
 // Lean theorems:
 //   Proof/Liveness.lean: netlist_engineFGnet_proved_iff,
 //     netlist_engineFGnet_refuted_iff, checkStates_conjunction_proved_iff
@@ -1249,7 +1251,7 @@ Function: bdd_enginet::FGp
 
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Liveness.lean: FGcode
-//   Impl/Engine.lean: FGsym (the same, when p does not read an input)
+//   Impl/Engine.lean: FGsym (the same, when p does not read a choice)
 // Lean theorems:
 //   Proof/Liveness.lean: FGcode_holds_iff, FGcode_eq, FGcode_eq_FGsym
 //   Proof/FairEG.lean: FGsym_eq_satAFG
@@ -1274,7 +1276,7 @@ Function: bdd_enginet::FGp_conjunction
 
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Liveness.lean: evalItemNet
-//   Impl/Engine.lean: evalItem, evalItems (when no F G p reads an input)
+//   Impl/Engine.lean: evalItem, evalItems (when no F G p reads a choice)
 // Lean theorems:
 //   Proof/Liveness.lean: netlist_engineFGnet_proved_iff
 //   Proof/FGEngine.lean: evalItem_fg, engineFG_agree

@@ -10,10 +10,13 @@ Correctness of the functions of `Impl.Engine`:
 * `checkCTL_proved_iff_of_agree`, `checkAGp_proved_iff`,
   `checkAGp_cover_proved_iff`, and the `agpLoop` lemmas.
 * `deadEndReachableCode_iff`: the test in `reject_dead_ends` decides whether
-  a dead end is reachable.
+  a state of the set `dead` that `dead_ends` returns is reachable;
+  `deadEndReachable_iff_of`: that is a reachable dead end if `dead` is
+  sound and complete (`DeadSound`, `DeadComplete`), as `deadEndsCode` is.
 * `engine_proved_iff`, `engine_refuted_iff`, `engine_failure_iff`,
   `engine_AGp_proved_iff`, `engine_AGp_cover_proved_iff`: the verdicts of the
-  whole engine, with no assumption on the transition relation.
+  whole engine, with no assumption on the transition relation; the
+  verdicts other than `failure` need `DeadComplete` of `dead`.
 -/
 
 import BddEngine.Impl.Engine
@@ -650,13 +653,23 @@ theorem deadEndsCode_eq (R : S → S → Prop) (valid : StateSet S) :
   · intro ⟨hv, hn⟩
     exact ⟨hv, fun ⟨s', hR, _⟩ => hn ⟨s', hR⟩⟩
 
-/-- **The test in `reject_dead_ends` is exact**: it fires iff a dead end is
-reachable from a constrained initial state. -/
+/-- A set `dead` that contains every reachable state without a successor:
+what the engine needs of the result of `dead_ends`. -/
+def DeadComplete (R : S → S → Prop) (I dead : StateSet S) : Prop :=
+  ∀ z, Reachable R I z → (¬ ∃ s', R z s') → dead z
+
+/-- Every state of `dead` that is reachable is a dead end in `valid`: what
+makes `failure` mean that a dead end is reachable. -/
+def DeadSound (R : S → S → Prop) (valid I dead : StateSet S) : Prop :=
+  ∀ z, Reachable R I z → dead z → DeadEnd R valid z
+
+/-- **The test in `reject_dead_ends` decides reachability of `dead`**: it
+fires iff a state of `dead` is reachable from a constrained initial state. -/
 theorem deadEndReachableCode_iff [Enumerated S] (R : S → S → Prop)
-    (valid : StateSet S) (initial constraints : List (StateSet S)) :
-    deadEndReachableCode R valid initial constraints ↔
-      DeadEndReachable R valid (StateSet.allOf (initial ++ constraints)) := by
-  rw [deadEndReachableCode, EFsym_eq_reach, deadEndsCode_eq]
+    (dead : StateSet S) (initial constraints : List (StateSet S)) :
+    deadEndReachableCode R dead initial constraints ↔
+      ∃ z, Reachable R (StateSet.allOf (initial ++ constraints)) z ∧ dead z := by
+  rw [deadEndReachableCode, EFsym_eq_reach]
   constructor
   · intro h
     obtain ⟨s, hs⟩ := StateSet.ne_empty_iff.1 h
@@ -666,41 +679,67 @@ theorem deadEndReachableCode_iff [Enumerated S] (R : S → S → Prop)
     obtain ⟨i, hI, hr⟩ := exists_init_reach_of_reachable R _ _ hz (Reach.base hd)
     exact StateSet.ne_empty_iff.2 ⟨i, (conjunction_cons_iff _ _ i).2 ⟨hr, hI⟩⟩
 
-/-- If no dead end is reachable, the reachable states form a forward-closed
-set without dead ends — provided `valid` contains the initial states and all
-successors, which holds for a netlist (`Proof.Netlist`). -/
-theorem leftTotalOn_reachable (R : S → S → Prop) (valid I : StateSet S)
-    (hI : ∀ s, I s → valid s) (hsucc : ∀ s s', R s s' → valid s')
-    (h : ¬ DeadEndReachable R valid I) : LeftTotalOn R (Reachable R I) := by
+/-- With a sound and complete `dead`, the test fires iff a dead end is
+reachable. -/
+theorem deadEndReachable_iff_of (R : S → S → Prop) (valid I dead : StateSet S)
+    (hc : DeadComplete R I dead) (hs : DeadSound R valid I dead) :
+    (∃ z, Reachable R I z ∧ dead z) ↔ DeadEndReachable R valid I := by
+  constructor
+  · intro ⟨z, hz, hd⟩
+    exact ⟨z, hz, hs z hz hd⟩
+  · intro ⟨z, hz, _, hno⟩
+    refine ⟨z, hz, hc z hz hno⟩
+
+/-- `deadEndsCode` is complete for a `valid` that contains the initial
+states and all successors. -/
+theorem deadComplete_deadEndsCode (R : S → S → Prop) (valid I : StateSet S)
+    (hI : ∀ s, I s → valid s) (hsucc : ∀ s s', R s s' → valid s') :
+    DeadComplete R I (deadEndsCode R valid) := by
+  intro z hz hno
+  rw [deadEndsCode_eq]
+  refine ⟨?_, hno⟩
+  cases hz with
+  | init hi => exact hI _ hi
+  | step _ hR => exact hsucc _ _ hR
+
+theorem deadSound_deadEndsCode (R : S → S → Prop) (valid I : StateSet S) :
+    DeadSound R valid I (deadEndsCode R valid) := by
+  intro z _ hd
+  rw [deadEndsCode_eq] at hd
+  exact hd
+
+/-- If no state of a complete `dead` is reachable, the reachable states form
+a forward-closed set without dead ends. -/
+theorem leftTotalOn_reachable (R : S → S → Prop) (I dead : StateSet S)
+    (hc : DeadComplete R I dead)
+    (h : ¬ ∃ z, Reachable R I z ∧ dead z) : LeftTotalOn R (Reachable R I) := by
   intro z hz
   apply Classical.byContradiction
   intro hno
-  have hv : valid z := by
-    cases hz with
-    | init hi => exact hI _ hi
-    | step _ hR => exact hsucc _ _ hR
-  exact h ⟨z, hz, hv, hno⟩
+  exact h ⟨z, hz, hc z hz hno⟩
 
 /-! ### The whole engine
 
 No assumption on `R` here: where the engine would need left-totality and a
-dead end is reachable, it reports `failure`, and otherwise its verdict is
-correct. -/
+state of `dead` is reachable, it reports `failure`, and otherwise its
+verdict is correct, provided `dead` contains every reachable state without
+a successor (`DeadComplete`). -/
 
 section Engine
 
 variable [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
-  (initial constraints : List (StateSet S)) (valid : StateSet S)
+  (initial constraints : List (StateSet S)) (dead : StateSet S)
 
-/-- **The engine fails exactly when it has to**: the formula needs
-left-totality and a dead end is reachable from a constrained initial
-state. -/
+/-- **The engine fails exactly when the formula needs left-totality and a
+state of `dead` is reachable from a constrained initial state.**  With
+`dead = deadEndsCode R valid` this is a reachable dead end
+(`deadEndReachable_iff_of`). -/
 theorem engine_failure_iff (b : Bool) (φ : Formula A) :
-    engine R L initial constraints valid b φ = Verdict.failure ↔
+    engine R L initial constraints dead b φ = Verdict.failure ↔
       needsLeftTotal φ = true ∧
-        DeadEndReachable R valid (StateSet.allOf (initial ++ constraints)) := by
+        ∃ z, Reachable R (StateSet.allOf (initial ++ constraints)) z ∧ dead z := by
   rw [← deadEndReachableCode_iff, engine]
-  by_cases hc : needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints
+  by_cases hc : needsLeftTotal φ = true ∧ deadEndReachableCode R dead initial constraints
   · rw [ite_yes hc]
     exact ⟨fun _ => hc, fun _ => rfl⟩
   · rw [ite_no hc]
@@ -712,26 +751,27 @@ theorem engine_failure_iff (b : Bool) (φ : Formula A) :
 
 /-- Unless the engine fails, `eval` agrees with `sat` on the constrained
 initial states. -/
-theorem engine_agree (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
-    (hsucc : ∀ s s', R s s' → valid s') (b : Bool) (φ : Formula A)
+theorem engine_agree
+    (hdead : DeadComplete R (StateSet.allOf (initial ++ constraints)) dead)
+    (b : Bool) (φ : Formula A)
     (hφ : isAGp φ = none)
-    (hv : engine R L initial constraints valid b φ ≠ Verdict.failure) :
+    (hv : engine R L initial constraints dead b φ ≠ Verdict.failure) :
     ∀ s, StateSet.allOf (initial ++ constraints) s →
       (eval R L φ s ↔ sat R L φ s) := by
   intro s hI
   cases hn : needsRec φ with
   | false => rw [eval_eq_sat_of_needsRec R L φ hn]
   | true =>
-    have hno : ¬ DeadEndReachable R valid (StateSet.allOf (initial ++ constraints)) :=
-      fun hd => hv ((engine_failure_iff R L initial constraints valid b φ).2
+    have hno : ¬ ∃ z, Reachable R (StateSet.allOf (initial ++ constraints)) z ∧ dead z :=
+      fun hd => hv ((engine_failure_iff R L initial constraints dead b φ).2
         ⟨by rw [needsLeftTotal_of_isAGp_none hφ]; exact hn, hd⟩)
     exact eval_iff_sat_on R L (forwardClosed_reachable R _)
-      (leftTotalOn_reachable R valid _ hvalid hsucc hno) φ s (Reachable.init hI)
+      (leftTotalOn_reachable R _ dead hdead hno) φ s (Reachable.init hI)
 
 theorem engine_eq_checkCTL (b : Bool) (φ : Formula A) (hφ : isAGp φ = none)
-    (hv : engine R L initial constraints valid b φ ≠ Verdict.failure) :
-    engine R L initial constraints valid b φ = checkCTL R L initial constraints φ := by
-  have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints) :=
+    (hv : engine R L initial constraints dead b φ ≠ Verdict.failure) :
+    engine R L initial constraints dead b φ = checkCTL R L initial constraints φ := by
+  have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R dead initial constraints) :=
     fun hc => hv (by rw [engine, ite_yes hc])
   rw [engine, ite_no hc, hφ]
 
@@ -739,34 +779,34 @@ theorem engine_eq_checkCTL (b : Bool) (φ : Formula A) (hφ : isAGp φ = none)
 not a top-level `AG p`: if the engine does not fail, it reports `proved`
 exactly when the property holds in every constrained initial state. -/
 theorem engine_proved_iff
-    (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
-    (hsucc : ∀ s s', R s s' → valid s') (b : Bool) (φ : Formula A)
+    (hdead : DeadComplete R (StateSet.allOf (initial ++ constraints)) dead)
+    (b : Bool) (φ : Formula A)
     (hφ : isAGp φ = none)
-    (hv : engine R L initial constraints valid b φ ≠ Verdict.failure) :
-    engine R L initial constraints valid b φ = Verdict.proved ↔
+    (hv : engine R L initial constraints dead b φ ≠ Verdict.failure) :
+    engine R L initial constraints dead b φ = Verdict.proved ↔
       Holds R L (StateSet.allOf (initial ++ constraints)) φ := by
-  rw [engine_eq_checkCTL R L initial constraints valid b φ hφ hv]
+  rw [engine_eq_checkCTL R L initial constraints dead b φ hφ hv]
   exact checkCTL_proved_iff_of_agree R L initial constraints φ
-    (engine_agree R L initial constraints valid hvalid hsucc b φ hφ hv)
+    (engine_agree R L initial constraints dead hdead b φ hφ hv)
 
 /-- **Soundness and completeness of `refuted`**, likewise. -/
 theorem engine_refuted_iff
-    (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
-    (hsucc : ∀ s s', R s s' → valid s') (b : Bool) (φ : Formula A)
+    (hdead : DeadComplete R (StateSet.allOf (initial ++ constraints)) dead)
+    (b : Bool) (φ : Formula A)
     (hφ : isAGp φ = none)
-    (hv : engine R L initial constraints valid b φ ≠ Verdict.failure) :
-    engine R L initial constraints valid b φ = Verdict.refuted ↔
+    (hv : engine R L initial constraints dead b φ ≠ Verdict.failure) :
+    engine R L initial constraints dead b φ = Verdict.refuted ↔
       ¬ Holds R L (StateSet.allOf (initial ++ constraints)) φ := by
-  rw [← engine_proved_iff R L initial constraints valid hvalid hsucc b φ hφ hv,
-    engine_eq_checkCTL R L initial constraints valid b φ hφ hv]
+  rw [← engine_proved_iff R L initial constraints dead hdead b φ hφ hv,
+    engine_eq_checkCTL R L initial constraints dead b φ hφ hv]
   exact checkCTL_refuted_iff R L initial constraints φ
 
 /-- A top-level `AG p` never fails, and is decided by finite reachability. -/
 theorem engine_AGp_proved_iff (φ p : Formula A) (hφ : isAGp φ = some p) :
-    engine R L initial constraints valid false φ = Verdict.proved ↔
+    engine R L initial constraints dead false φ = Verdict.proved ↔
       ∀ s, StateSet.allOf initial s →
         ¬ Reach R (StateSet.allOf ((sat R L p).compl :: constraints)) s := by
-  have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints) := by
+  have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R dead initial constraints) := by
     rw [needsLeftTotal_of_isAGp_some hφ]
     intro h
     cases h.1
@@ -775,10 +815,10 @@ theorem engine_AGp_proved_iff (φ p : Formula A) (hφ : isAGp φ = some p) :
 
 /-- The same for a `cover` property (`property.is_exists_path()`). -/
 theorem engine_AGp_cover_proved_iff (φ p : Formula A) (hφ : isAGp φ = some p) :
-    engine R L initial constraints valid true φ = Verdict.proved ↔
+    engine R L initial constraints dead true φ = Verdict.proved ↔
       ∃ s, StateSet.allOf initial s ∧
         Reach R (StateSet.allOf ((sat R L p).compl :: constraints)) s := by
-  have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints) := by
+  have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R dead initial constraints) := by
     rw [needsLeftTotal_of_isAGp_some hφ]
     intro h
     cases h.1

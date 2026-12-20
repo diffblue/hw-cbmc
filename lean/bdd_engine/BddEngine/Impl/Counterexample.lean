@@ -112,6 +112,9 @@ netlist.  Each field follows from the shape of what `build_BDDs` and `unwind`
 read, and none is proved:
 
 * `equiv`: `inputEq` is "agree on every latch variable", an equivalence.
+* `choice_input`: the nondeterministic choices are inputs, so `choiceEq`
+  refines `inputEq`: the engine's `netlistR` varies the choices only, the
+  unwinding leaves every input free.
 * `trans_free`: `trans s s'` does not depend on the inputs of `s'`. In
   `build_BDDs`, the transition conjuncts are `next_l == f_l(s)` for the latches
   `l` and the literals of `netlist.transition`, which are AIG nodes over the
@@ -123,6 +126,7 @@ read, and none is proved:
 structure UnwindingFaithful (N : NetlistSystem S) (initial : List (StateSet S)) :
     Prop where
   equiv : Equivalence N.inputEq
+  choice_input : ∀ s t, N.choiceEq s t → N.inputEq s t
   trans_free : ∀ s s' s'', N.trans s s' → N.inputEq s' s'' → N.trans s s''
   init_free : ∀ s s', N.inputEq s s' → StateSet.allOf initial s →
     StateSet.allOf initial s'

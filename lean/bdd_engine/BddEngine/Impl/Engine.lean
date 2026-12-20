@@ -289,16 +289,14 @@ def needsLeftTotal (φ : Formula A) : Bool :=
   | some _ => false
   | none => needsRec φ
 
-/-- `bdd_model_checkert::dead_ends`:
-
-    valid = project_inputs(constraint_conjuncts[0] & ...);
-    return valid & !EX(mgr.True());
-
-`valid` is passed in; for a netlist it is `Impl.Netlist.validCode`. -/
+/-- The dead ends of `R` in `valid`, `valid & !EX(mgr.True())`, the form of
+`bdd_model_checkert::dead_ends`.  For a netlist, `valid` is
+`Impl.Netlist.validCode` and this is `Impl.Netlist.deadEndsNetCode`. -/
 def deadEndsCode (R : S → S → Prop) (valid : StateSet S) : StateSet S :=
   valid ∩ (pre R StateSet.univ).compl
 
-/-- The test in `bdd_enginet::reject_dead_ends`:
+/-- The test in `bdd_enginet::reject_dead_ends`, for the set `dead` that
+`bdd_model_checkert::dead_ends` returns:
 
     BDD reachable_dead_ends = model_checker.EF(dead_ends);
     for(const auto &i : initial_BDDs) reachable_dead_ends &= i;
@@ -308,17 +306,18 @@ def deadEndsCode (R : S → S → Prop) (valid : StateSet S) : StateSet S :=
 The early `if(dead_ends.is_false()) return;` is an optimisation: `EF` of the
 empty set is empty. -/
 noncomputable def deadEndReachableCode [Enumerated S] (R : S → S → Prop)
-    (valid : StateSet S) (initial constraints : List (StateSet S)) : Prop :=
-  conjunction (EFsym R (deadEndsCode R valid) :: (initial ++ constraints)) ≠
+    (dead : StateSet S) (initial constraints : List (StateSet S)) : Prop :=
+  conjunction (EFsym R dead :: (initial ++ constraints)) ≠
     StateSet.empty
 
 /-- The verdict for one property: `reject_dead_ends` runs first and marks
 the property as failed if it needs left-totality and a dead end is reachable;
-otherwise `check_property` dispatches to `check_AGp` or `check_CTL`. -/
+otherwise `check_property` dispatches to `check_AGp` or `check_CTL`.  `dead`
+is the result of `dead_ends`. -/
 noncomputable def engine [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
-    (initial constraints : List (StateSet S)) (valid : StateSet S)
+    (initial constraints : List (StateSet S)) (dead : StateSet S)
     (existsPath : Bool) (φ : Formula A) : Verdict :=
-  if needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints
+  if needsLeftTotal φ = true ∧ deadEndReachableCode R dead initial constraints
   then Verdict.failure
   else
     match isAGp φ with
@@ -383,10 +382,10 @@ def needsLeftTotalItems (items : List (FGItem A)) : Bool :=
 /-- The verdict for such a property: `reject_dead_ends` first, then
 `check_FGp_conjunction`. -/
 noncomputable def engineFG [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
-    (initial constraints : List (StateSet S)) (valid : StateSet S)
+    (initial constraints : List (StateSet S)) (dead : StateSet S)
     (items : List (FGItem A)) : Verdict :=
   if needsLeftTotalItems items = true ∧
-      deadEndReachableCode R valid initial constraints
+      deadEndReachableCode R dead initial constraints
   then Verdict.failure
   else checkStates initial constraints (evalItems R L items)
 

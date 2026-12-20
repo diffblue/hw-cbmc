@@ -8,10 +8,13 @@ A machine-checked model of the BDD engine — `src/ebmc/bdd_engine.cpp` and
   CTL semantics of the property (or, for `F G p` and its conjunctions with CTL,
   the semantics on all infinite paths), and `FAILURE: dead-end state is reachable`
   is reported exactly when the property needs a left-total transition
-  relation and a dead end is reachable, and
-* `F G p` is decided on the infinite paths of the intended transition
-  system `designR`, also when `p` reads an input (`EG_fair` with fairness
-  conditions on the transitions, `EX(f, on_transition)`).
+  relation and a dead end is reachable,
+* the inputs that are part of the state are kept by `EX`; only the
+  nondeterministic choices (`is_choice`) are quantified, so without choices
+  the CTL verdicts are those over the intended relation `designR`, and
+* `F G p` is decided on the infinite paths of `designR`, also when `p`
+  reads a choice (`EG_fair` with fairness conditions on the transitions,
+  `EX(f, on_transition)`).
 
 No assumption on the transition relation is needed, except M11 below for
 relating `EG_fair` and `F G p` to `designR`.
@@ -43,10 +46,13 @@ modelled" table below now names it too; #2661 adds Boolean
 properties whose atomic propositions contain a temporal operator or
 cannot be converted with AND nodes only (`atomic_propositions_supported`,
 `get_atomic_propositions`), which is control flow around the proved core
-and not modelled; this commit, #2840, adds the `on_transition` argument of `EX`,
-`depends_on_inputs` and the mode of `EG_fair` for fairness conditions
-that depend on the inputs, with the precondition that `f` does not,
-modelled in `Impl/Liveness.lean` and `Impl/EX.lean`). From here on,
+and not modelled; #2840 adds the `on_transition` argument of `EX` and the mode of
+`EG_fair` for fairness conditions that depend on a choice, with the
+precondition that `f` does not (`depends_on_choices`), modelled in
+`Impl/Liveness.lean` and `Impl/EX.lean`; this commit, #2687, splits the
+inputs into inputs of the state and nondeterministic choices: `EX`
+quantifies only the choices (`is_choice`, `project_choices`), and
+`dead_ends` and `EX_monolithic` project the choices only). From here on,
 whenever the C++ changes, update this pin to the commit that changed it, or note here that
 only comments changed.
 Lean 4.36.0, **no external dependencies** (Lean core only, so it builds
@@ -111,28 +117,33 @@ refinement. If the C++ changes, the model does not follow automatically.
 * **M5 — Property normalisation is faithful.** See the second row.
 * **M6 — Trace printing.** See the third row. The *content* of the trace
   is covered by M9 and M10.
-* **M7 — Inputs.** A state is a valuation of the latches *and* the inputs.
-  `EX` quantifies the current-state input variables away, so in `netlistR`
-  (`Impl/Netlist.lean`) the successors of a state are those of *some* choice
-  of its inputs, while atomic propositions still read the inputs of the state
-  itself. The proof shows that the engine computes CTL over exactly this
-  relation. The intended relation is `designR` (`Spec/Netlist.lean`), in
-  which the inputs of a state determine its successors;
-  `netlistR_iff_designR` states the difference. On `IVAR a; next(b) := a`,
-  the engine refutes `AG (a -> AX b)`, which holds (`designR_ne_netlistR`,
-  and the KNOWNBUG test `regression/ebmc/BDD/AX_input1`, #2623). The same
-  defect reaches `EG`/`AF`: on `IVAR i; VAR x; next(x) := i`, the engine
-  refutes `AF !(i & !x)`, which also holds (KNOWNBUG test
-  `regression/ebmc/BDD/AF_input1`). The correctness theorems below are
-  proved for `netlistR`; on a design where an atomic proposition reads an
-  input, this is not `designR`, the intended relation.  The exception is
-  `EG_fair` and hence `F G p`: when a fairness condition depends on the
-  inputs, `EG_fair` evaluates it on the transitions of the path
+* **M7 — Inputs and choices.** A state is a valuation of the latches *and*
+  the inputs. Some inputs are nondeterministic choices
+  (`variable_pairt::is_choice`: the inputs that the netlist conversion
+  introduces, `NONDET` variables, SMV `IVAR`s); `choiceEq` relates states
+  that differ in their choices only, `inputEq` those that differ in their
+  inputs only. `EX` quantifies the current-state copies of the choices, so
+  in `netlistR` (`Impl/Netlist.lean`) the successors of a state are those
+  of *some* value of its choices, while atomic propositions still read the
+  choices of the state itself; the inputs that are not choices are part of
+  the state. The proof shows that the engine computes CTL over exactly this
+  relation. `designR` (`Spec/Netlist.lean`) is the relation in which every
+  input, choices included, determines the successors;
+  `netlistR_iff_designR` states the difference, and without choices the
+  two are equal (`netlistR_eq_designR`, `netlist_engine_proved_iff_designR`).
+  So `AG (a -> AX b)` on `VAR a; next(b) := a` is proved
+  (`axInputState_AX`, the CORE test `regression/ebmc/BDD/AX_input1`), and
+  so is `AF !(i & !x)` on `VAR i; VAR x; next(x) := i`
+  (`regression/ebmc/BDD/AF_input1`). With `IVAR a` the engine quantifies
+  `a`, as NuSMV does, and refutes `AG (a -> AX b)`, which holds over
+  `designR` (`designR_ne_netlistR`). `EG_fair`, and hence `F G p`, follows
+  `designR` also for choices: when a fairness condition depends on a
+  choice, `EG_fair` evaluates it on the transitions of the path
   (`G_i = EX(Z, {fair_i})`), and its result is the
-  input projection of the fair `EG` of `designR` (`EGfairCode_trans`,
-  `EGfairCode_eq_projInputs`). Without inputs nothing changes; on `regression/smv/LTL/smv_ltlspec_FG2` (`F G !(x & !y)` with
-  input `x`) and `regression/ebmc/BDD/FG_input1`/`FG_input2` the engine
-  now agrees with `designR`.
+  choice projection of the fair `EG` of `designR` (`EGfairCode_trans`,
+  `EGfairCode_eq_projChoices`); on `regression/smv/LTL/smv_ltlspec_FG2`
+  and `regression/ebmc/BDD/FG_input1`/`FG_input2` (conditions on an
+  `IVAR`) the engine agrees with `designR`.
 * **M8 — BDD variables.** The theorems about `EX` at the level of BDD
   variables (`Proof/EX.lean`) assume what `allocate_vars` and `build_BDDs`
   establish: every variable pair consists of two distinct fresh variables
@@ -145,7 +156,8 @@ refinement. If the C++ changes, the model does not follow automatically.
 
 * **M9 — Shape of the unwinding** (`UnwindingFaithful`,
   `Impl/Counterexample.lean`). Used only for the counterexample. The inputs
-  equivalence `inputEq` is an equivalence relation; `trans s s'` does not
+  equivalence `inputEq` is an equivalence relation that `choiceEq` refines
+  (the choices are inputs); `trans s s'` does not
   depend on the inputs of `s'` (the transition conjuncts are `next_l == f_l(s)`
   for the latches `l`, and AIG literals over the current state); the
   initial-state conjuncts do not read the inputs. The last one is the caveat
@@ -162,24 +174,24 @@ refinement. If the C++ changes, the model does not follow automatically.
   `Unwinds` and `FailsIn`. `computeCex` takes any such model. Nothing is
   proved about the solver, the Tseitin encoding of `gate_and`, `l_set_to` or
   `set_equal`, or `bmc_mapt`.
-
-* **M11 — Inputs in `EG_fair`.** The theorems that relate `EG_fair` and
-  `FGp` to `designR` assume that `inputEq` is an equivalence
-  (`InputEquiv`) and that the transition relation does not constrain the
-  inputs of the successor state (`NextInputFree`, `Spec/Liveness.lean`):
-  the inputs of a state are those of its own outgoing transition. They
+* **M11 — Choices in `EG_fair`.** The theorems that relate `EG_fair` and
+  `FGp` to `designR` assume that `choiceEq` is an equivalence
+  (`ChoiceEquiv`) and that the transition relation does not constrain the
+  choices of the successor state (`NextChoiceFree`, `Spec/Liveness.lean`):
+  the choices of a state are those of its own outgoing transition. They
   hold for the netlist of a transition relation if no transition conjunct
-  depends on the next-state variable of an input, i.e. no `TRANS` refers
-  to `next(i)` for an input `i` (`BddEX.toNetlist_inputEquiv`,
-  `BddEX.toNetlist_nextInputFree`). The verdicts (`FGcode_holds_iff`,
+  depends on the next-state variable of a choice, i.e. no `TRANS` refers
+  to `next(i)` for an `IVAR i` (`BddEX.toNetlist_choiceEquiv`,
+  `BddEX.toNetlist_nextChoiceFree`). The verdicts (`FGcode_holds_iff`,
   `netlist_engineFGnet_proved_iff`) also need the constrained initial
-  states to be closed under changing the inputs (`IClosed`), which holds
-  if no initial-state conjunct reads an input (`BddEX.toNetlist_iClosed`).
-  `EG_fair` requires (`PRECONDITION`) that `f` does not depend on the
-  inputs; the theorems take this as `InputInv N f`. `depends_on_inputs`
-  is "not input-invariant" by M1 and M3 (`BddEX.toNetlist_inputInv_iff`).
-  Without M11, the mode for input-free fairness conditions is still exactly
-  the fair `EG` of `netlistR` (`EGfairCode_inputFree`).
+  states to be closed under changing the choices (`ChoiceClosed`), which
+  holds if no initial-state conjunct reads a choice
+  (`BddEX.toNetlist_choiceClosed`). `EG_fair` requires (`PRECONDITION`)
+  that `f` does not depend on a choice; the theorems take this as
+  `ChoiceInv N f`. `depends_on_choices` is "not choice-invariant" by M1
+  and M3 (`BddEX.toNetlist_choiceInv_iff`). Without M11, the mode for
+  choice-free fairness conditions is still exactly the fair `EG` of
+  `netlistR` (`EGfairCode_choiceFree`).
 
 There is no assumption on the transition relation. Earlier versions of this
 proof needed `LeftTotal R` over the whole state space (every valuation has a
@@ -205,12 +217,20 @@ one-step pre-images and the other operators over infinite paths.
 | top-level `AG p`, `p` without temporal operators (`check_AGp`) | yes, as finite reachability | `checkAGp_proved_iff` |
 
 `needs_left_total` is the C++ version of this table, and `reject_dead_ends`
-computes the dead ends — the states that satisfy the constraints for some
-input but have no successor — and whether one is reachable from a
-constrained initial state. `deadEndReachableCode_iff` shows that this test
-is exact, and `leftTotalOn_reachable` that, if it fails, the reachable states
-are forward closed and have no dead end, which is all `eval_iff_sat_on`
-needs.
+asks whether a state of `dead_ends` — the states, with their inputs, that
+satisfy the constraints for some value of the choices but have no successor
+— is reachable from a constrained initial state. `deadEnds_netlist` shows
+that `dead_ends` is the set of dead ends of `netlistR`,
+`deadEndReachableCode_iff` and `netlist_engine_failure_iff` that the test is
+exact, and `leftTotalOn_reachable` that, if it fails, the reachable states are forward closed and have no dead
+end, which is all `eval_iff_sat_on` needs. The generic theorems of
+`Proof/Engine.lean` are stated for any set `dead` with `DeadComplete`;
+`deadEndsCode R valid`, the dead ends of `R` themselves, is one
+(`deadComplete_deadEndsCode`), and so is `dead_ends` on a netlist
+(`deadComplete_deadEndsNetCode`). An earlier `dead_ends` quantified all
+inputs, `valid & !project_inputs(EX(true))`, and missed a dead end caused
+by an input that is part of the state; `Deadends.stateInput_deadEnd` keeps
+that case (`regression/ebmc/BDD/deadend_input1`) as a regression lemma.
 
 Two consequences of the reference semantics to be aware of:
 
@@ -225,8 +245,8 @@ Two consequences of the reference semantics to be aware of:
 * `check_AGp` intersects with `initial_BDDs` only, while `check_CTL` and
   `Holds` use the initial states that satisfy the constraints. Every state
   that the `check_AGp` loop reaches satisfies the constraints up to the
-  choice of inputs (`reach_in_constraint`), so the two agree unless the
-  initial-state predicate reads the inputs.
+  values of the choices (`reach_in_constraint`), so the two agree unless
+  the initial-state predicate reads a choice.
 
 ## Hygiene of the development
 
@@ -266,8 +286,8 @@ verdict and computes nothing else.
   failing state is the last one, and it is a path of the design (`designR`,
   `isCexAG_designR`) from an initial state (`computeCex_sound`,
   `cex_of_unwinding_sound`). Unlike the fixed point, the trace is over the
-  design with its own inputs, not over `netlistR` with its input quantification
-  (M7), so M7 does not enter into the trace.
+  design with its own inputs, not over `netlistR` with its quantification of
+  the choices (M7), so M7 does not enter into the trace.
 * If, in addition, every state that violates `p` and satisfies the constraints
   has a successor for the transition constraints of the netlist (`hbad`),
   `compute_counterexample` returns a trace (`computeCex_trace_of_refuted`,
@@ -323,7 +343,7 @@ infinite path that follows the stem and repeats the loop.
   is `F G p` for a state predicate and `check_FGp_conjunction` reports
   `refuted`, some constrained initial state has a lasso for one of the
   conjuncts. It is a lasso of `netlistR N` (M7), as are all results about the
-  fixed points: the inputs of a state are quantified away, so it need not be a
+  fixed points: the choices of a state are quantified away, so it need not be a
   path of `designR`.
 
 For a conjunction with CTL conjuncts, a refutation can come from a CTL
@@ -355,49 +375,54 @@ point `f` (`tauEGfair_subset`, `tauEGfairTrans_subset`).
 
 The headline theorems, all in `Proof/`, are about `netlistR`
 (`Impl/Netlist.lean`), the relation the engine actually checks; see **M7**
-above for how that differs from the intended `designR` when an atomic
-proposition reads an input.  The exceptions are the theorems about
-`EG_fair` and `F G p` with conditions on inputs (`EGfairCode_*`,
-`FGcode_*`, `netlist_engineFGnet_*`), which are about `designR`, given M11.
+above for how that differs from `designR` when an atomic proposition reads
+a choice (without choices the two are equal).  The theorems about `EG_fair`
+and `F G p` with conditions on choices (`EGfairCode_*`, `FGcode_*`,
+`netlist_engineFGnet_*`) are about `designR`, given M11.
 
 | Theorem | Statement |
 |---|---|
 | `netlist_engine_proved_iff`, `netlist_engine_refuted_iff` | for a netlist and a property that is not a top-level `AG p`: unless the engine fails, it reports `proved` iff every constrained initial state satisfies the property, and `refuted` iff not |
-| `engine_failure_iff` | the engine reports `failure` iff the property needs left-totality and a dead end is reachable |
+| `netlist_engine_proved_iff_designR` | …and without choices, over `designR`, the relation in which the inputs are part of the state |
+| `netlist_engine_failure_iff` | the engine reports `failure` exactly when the property needs left-totality and a dead end is reachable |
+| `engine_failure_iff` | generically, for the set `dead` that `dead_ends` returns: `failure` iff the property needs left-totality and a state of `dead` is reachable |
 | `engine_AGp_proved_iff`, `engine_AGp_cover_proved_iff` | a top-level `AG p` never fails, and is decided by finite reachability, with the verdict flipped for `cover` |
 | `eval_iff_sat_on` | `bdd_enginet::CTL` computes `sat` on every forward-closed set without dead ends |
 | `eval_eq_sat_of_needsRec` | …and everywhere, for formulas without `EF`, `AG`, `EU`, `AU`, `ER`, `AR` |
-| `deadEndReachableCode_iff`, `deadEnds_netlist` | `reject_dead_ends` and `dead_ends` compute what they claim |
+| `deadEndReachableCode_iff`, `deadEndReachable_iff_of` | the test of `reject_dead_ends` decides whether a state of `dead` is reachable, which is a reachable dead end if `dead` is sound and complete |
+| `deadEnds_netlist`, `deadSound_deadEndsNetCode`, `deadComplete_deadEndsNetCode` | `dead_ends`, `valid & !EX(true)` with `valid = project_choices(constraints)`, is the set of dead ends of `netlistR`, and contains every reachable one |
+| `Deadends.stateInput_deadEnd` | regression (`VAR i; TRANS !i`): the earlier `valid & !project_inputs(EX(true))` missed the reachable dead end `i = true`, so the engine proved `EF true`, which does not hold; the current `dead_ends` makes the engine report `failure` |
 | `agpLoop_refuted_sound` | if the `check_AGp` loop exits at `iteration == k`, a witness reaches the target within `k-1` steps |
 | `agpLoop_refuted_min`, `agpLoop_refuted_path` | …and in no fewer: there is a path of `netlistR` of exactly `k-1` steps from an initial state to the target, so `compute_counterexample(property, iteration)` asks for exactly the right number of timeframes |
 | `unwinds_of_netlistR_path`, `unwinding_sat_of_refuted` | a path of `netlistR` gives a model of the SAT unwinding with `k` timeframes (the unwinding picks the input values that the transition needs), if the violating state has a `TRANS` successor |
 | `cex_of_unwinding_sound`, `computeCex_sound` | every model of the unwinding in which `p` fails is a counterexample (`IsCexAG`) of exactly `k-1` steps on the design: from an initial state, constraints in every state, `trans` between consecutive states, last state violates `p` (M9, M10) |
 | `computeCex_trace_of_refuted`, `check_AGp_counterexample` | `check_AGp` followed by `compute_counterexample` returns a trace, which is such a counterexample, if no violating state is a `TRANS` dead end (`hbad`) |
 | `transition_counterexample1_unsat` | `hbad` cannot be dropped: the unwinding can be unsatisfiable for a refuted property |
-| `BddEX.EX_eq_pre`, `BddEX.EXmonolithic_eq_pre` | the `EX` and `EX_monolithic` of `bdd_model_checker.cpp`, modelled over BDD variables — in-state constraints conjoined on both sides, `current_to_next`, next-state variables and current-state *input* variables quantified — compute exactly the pre-image of `netlistR`, given M8 |
-| `EXcode_eq_pre` | the same, for the reading of `EX` as a set of states (`EXcode`); `BddEX.EXmonolithic_eq_EXcode` connects the two readings |
-| `netlistR_iff_designR`, `designR_ne_netlistR` | how the relation the engine checks differs from the intended one (M7) |
-| `EarlyQuant.conjoinAndQuantify_eq`, `BddEX.EX_eq_EXmonolithic` | early quantification equals the monolithic conjunction for a schedule with `ScheduleOK`, so `EX` and `EX_monolithic` agree given `LastUseOK`. Not proved: that `last_use` yields such a schedule |
+| `BddEX.EX_eq_EXcode`, `BddEX.EX_eq_pre` | the `EX` of `bdd_model_checker.cpp`, modelled over BDD variables — in-state constraints conjoined on both sides, `current_to_next`, next-state variables and current-state variables of the *choices* quantified with early quantification — computes exactly the pre-image of `netlistR`, given M8 |
+| `EXcode_eq_pre` | the same, for the reading of `EX` as a set of states (`EXcode`) |
+| `BddEX.EXmonolithic_eq_EXcode`, `BddEX.EXmonolithic_eq_pre`, `BddEX.EX_eq_EXmonolithic` | `EX_monolithic`, which quantifies the same variables after a monolithic conjunction, computes `EXcode` too, so it agrees with `EX` given `LastUseOK` |
+| `netlistR_iff_designR`, `netlistR_eq_designR`, `designR_ne_netlistR`, `axInputState_AX` | how the relation the engine checks relates to `designR`: equal without choices, different for an `IVAR` (M7) |
+| `EarlyQuant.conjoinAndQuantify_eq`, `BddEX.conjoinAndQuantify_exConjuncts` | early quantification equals the monolithic conjunction for a schedule with `ScheduleOK`, given `LastUseOK`. Not proved: that `last_use` yields such a schedule |
 | `eval_andN`, `eval_orN` | `bdd_enginet::CTL` on an `ID_and` or `ID_or` with any number of operands is the fold of its operands into `mgr.True()` or `mgr.False()` |
 | `eval_xorN`, `eval_xnorN`, `eval_nandN`, `eval_norN` | the same for `ID_xor`, `ID_xnor`, `ID_nand`, `ID_nor` |
 | `eval_neqF` | `bdd_enginet::CTL` on an `ID_notequal` with Boolean operands is the symmetric difference (`StateSet.xor`) of its operands |
 | `eval_iteF`, `eval_condN` | `bdd_enginet::CTL` on an `ID_if` is the usual if-then-else; on an `ID_cond`, the chain of condition/value pairs read from the first to the last, falling through to the final operand |
 | `satAF_eq`, `satAG_eq`, `satER_eq`, `satAR_eq`, `AXsym_eq_preAll` | the one-line duals in `bdd_model_checker.h` (`AX = !EX!`, `AF = !EG!`, `AG = !EF!`, `ER = !AU!!`, `AR = !EU!!`) |
-| `netlist_engineFG_proved_iff`, `netlist_engineFG_refuted_iff` | the same for `F G p` and for conjunctions of `F G p` with CTL (`check_FGp_conjunction`): unless the engine fails, `proved` iff every constrained initial state satisfies every conjunct. The `F G p` conjuncts never make the engine fail (`engineFG_ne_failure_of_fg`); a CTL conjunct can, exactly as for `engine_failure_iff` (`engineFG_failure_iff`) |
+| `netlist_engineFG_proved_iff`, `netlist_engineFG_refuted_iff` | the same for `F G p` and for conjunctions of `F G p` with CTL (`check_FGp_conjunction`), when no `F G p` operand reads a choice: unless the engine fails, `proved` iff every constrained initial state satisfies every conjunct. The `F G p` conjuncts never make the engine fail (`engineFG_ne_failure_of_fg`); a CTL conjunct can, exactly as for `engine_failure_iff` (`engineFG_failure_iff`) |
 | `EGfairsym_eq_satEGfair` | `bdd_model_checkert::EG_fair`, the Emerson-Lei fixed point `Z = f & AND_i EX E[f U (Z & fair_i)]`, is the set of states with an infinite path in `f` on which every `fair_i` holds infinitely often; no assumption on the transition relation |
 | `FGsym_eq_satAFG` | `bdd_enginet::FGp` computes the states all of whose infinite paths satisfy `F G p`: the complement of `EG_fair(true, {!p})` |
 | `exists_repeat` | finite pigeonhole for `Enumerated`: among `g 0 … g |S|` two are equal |
 | `lassoPath_isPath`, `lassoPath_infinitely_often`, `not_satAFG_of_lasso` | a lasso (`IsLassoFG`) denotes an infinite path with `!p` infinitely often, so it refutes `A F G p` |
 | `lasso_of_not_satAFG` | if `A F G p` fails at `s`, there is a lasso from `s` (finite pigeonhole on the first `|S|+1` positions with `!p`) |
 | `engineFG_refuted_lasso`, `netlist_engineFG_refuted_lasso` | if the engine refutes a conjunction of `F G p` properties, a constrained initial state has a lasso for one of them, over `netlistR` (M7). Existence only: the C++ computes no counterexample for `F G p` |
-| `EXonCode_nil`, `fairInto_eq_EXonCode`, `BddEX.EXon_eq_projInputs` | `EX(f, on_transition)` — `EX` with the conditions added as conjuncts after the transition conjuncts — is the input projection of the pre-image of `designR` restricted to the transitions that satisfy the conditions (given M8 and `LastUseOK` for the conjuncts, for the model over BDD variables) |
-| `EGfairCode_inputFree` | when no fairness condition depends on the inputs, `EG_fair` is the unchanged `EGfairsym (netlistR N)`; no assumption |
-| `gfpPost_tauEGfairTrans`, `EGfairCode_trans` | when some fairness condition depends on the inputs, the transition-based Emerson-Lei fixed point `Z = f & AND_i E[f U (Z & G_i)]`, `G_i = EX(Z, {fair_i})`, is `semTrans`: the states of `f` some input-variant of which starts an infinite `designR` path inside `f` on which every `fair_i` holds infinitely often (M11). The proof keeps closure under changing the inputs along the iteration (`gfpPost_inv`, `iClosed_tauEGfairTrans`) |
-| `satEGfair_netlistR_eq` | for input-invariant `f` and fairness sets, the fair `EG` of `netlistR` is the input projection of that of `designR` (M11) |
-| `EGfairCode_eq_projInputs` | in both modes, for `f` that does not depend on the inputs, `EG_fair` is the input projection of the fair `EG` of `designR` (M11) |
-| `FGcode_eq`, `FGcode_holds_iff` | `FGp` is the complement of that projection, and `F G p` holds in every state of an `IClosed` set `I` according to `FGp` iff every infinite `designR` path from `I` satisfies `F G p`, also for `p` that reads an input (M11) |
-| `FGcode_eq_FGsym` | for `p` that does not read an input, `FGp` is the old `FGsym (netlistR N)`, so `engineFG` and the theorems above about it model `check_FGp_conjunction` when no `F G p` operand reads an input; no assumption |
-| `netlist_engineFGnet_proved_iff`, `netlist_engineFGnet_refuted_iff` | the whole engine on an `F G p` conjunction of a netlist, with `FGp` as the C++ computes it (`engineFGnet`): unless it fails, `proved` iff every constrained initial state satisfies every conjunct, the `F G p` conjuncts over `designR` and the CTL conjuncts over `netlistR` (`HoldsFGdesign`; M11, `IClosed`) |
+| `EXonCode_nil`, `fairInto_eq_EXonCode`, `BddEX.EXon_eq_projChoices` | `EX(f, on_transition)` — `EX` with the conditions added as conjuncts after the transition conjuncts — is the choice projection of the pre-image of `designR` restricted to the transitions that satisfy the conditions (given M8 and `LastUseOK` for the conjuncts, for the model over BDD variables) |
+| `EGfairCode_choiceFree` | when no fairness condition depends on a choice, `EG_fair` is the unchanged `EGfairsym (netlistR N)`; no assumption |
+| `gfpPost_tauEGfairTrans`, `EGfairCode_trans` | when some fairness condition depends on a choice, the transition-based Emerson-Lei fixed point `Z = f & AND_i E[f U (Z & G_i)]`, `G_i = EX(Z, {fair_i})`, is `semTrans`: the states of `f` some choice-variant of which starts an infinite `designR` path inside `f` on which every `fair_i` holds infinitely often (M11). The proof keeps closure under changing the choices along the iteration (`gfpPost_inv`, `choiceClosed_tauEGfairTrans`) |
+| `satEGfair_netlistR_eq` | for choice-invariant `f` and fairness sets, the fair `EG` of `netlistR` is the choice projection of that of `designR` (M11) |
+| `EGfairCode_eq_projChoices` | in both modes, for `f` that does not depend on a choice, `EG_fair` is the choice projection of the fair `EG` of `designR` (M11) |
+| `FGcode_eq`, `FGcode_holds_iff` | `FGp` is the complement of that projection, and `F G p` holds in every state of a `ChoiceClosed` set `I` according to `FGp` iff every infinite `designR` path from `I` satisfies `F G p`, also for `p` that reads a choice (M11) |
+| `FGcode_eq_FGsym` | for `p` that does not read a choice, `FGp` is the old `FGsym (netlistR N)`, so `engineFG` and the theorems above about it model `check_FGp_conjunction` when no `F G p` operand reads a choice; no assumption |
+| `netlist_engineFGnet_proved_iff`, `netlist_engineFGnet_refuted_iff` | the whole engine on an `F G p` conjunction of a netlist, with `FGp` as the C++ computes it (`engineFGnet`): unless it fails, `proved` iff every constrained initial state satisfies every conjunct, the `F G p` conjuncts over `designR` and the CTL conjuncts over `netlistR` (`HoldsFGdesign`; M11, `ChoiceClosed`) |
 | `Deadends.engine_rejects_EF_true` | on a system with a reachable dead end, the engine fails on `EF true`, which it would otherwise prove although `sat` says it does not hold |
 
 ## Module map
@@ -411,17 +436,17 @@ proposition reads an input.  The exceptions are the theorems about
 | `Spec/CTL.lean` | CTL syntax and the semantics `sat` |
 | `Spec/Verdict.lean` | verdicts, and `Holds` |
 | `Spec/FG.lean` | fair `EG` and `A F G p` over infinite paths, the conjuncts of an `F G p` property (`FGItem`), and `HoldsFG` |
-| `Spec/Netlist.lean` | the netlist, and the relation `designR` it is meant to denote |
+| `Spec/Netlist.lean` | the netlist with `inputEq` and `choiceEq`, and the relation `designR` in which all inputs are part of the state |
 | `Spec/Counterexample.lean` | finite paths, and what a counterexample to `AG p` is (`IsCexAG`) |
 | `Spec/Lasso.lean` | what a lasso counterexample to `F G p` is (`IsLassoFG`), and the infinite path it denotes (`lassoPath`) |
-| `Spec/Liveness.lean` | `InputEquiv`, `NextInputFree` (M11), `InputInv`, `projInputs`, `IClosed`; `HoldsFGdesign`, `F G p` conjunctions with `F G p` over `designR` |
+| `Spec/Liveness.lean` | `ChoiceEquiv`, `NextChoiceFree` (M11), `ChoiceInv`, `projChoices`, `ChoiceClosed`; `HoldsFGdesign`, `F G p` conjunctions with `F G p` over `designR` |
 | `Spec/EarlyQuantification.lean` | quantification over BDD variables, `monolithic`, `ScheduleOK` |
 | `Impl/Fixedpoint.lean` | `bdd_model_checkert::fixedpoint` |
 | `Impl/ModelChecker.lean` | `EX` … `AR` and `EG_fair` of `bdd_model_checkert` |
 | `Impl/Engine.lean` | `bdd_enginet::CTL`, `check_CTL`, `check_AGp`, `is_AGp`, `needs_left_total`, `dead_ends`, `reject_dead_ends`, `check_property`; `FGp`, `FGp_conjunction`, `check_FGp_conjunction`, `check_states` |
-| `Impl/Netlist.lean` | `netlistR`; the C++ `EX` and the `valid` set of `dead_ends`, as sets of states |
-| `Impl/EX.lean` | `current_to_next`, `project_next`, `project_inputs`, `EX_monolithic`, `EX` and `EX` with `on_transition` (`EXon`), over BDD variables; the netlist that a `bdd_transition_relationt` denotes |
-| `Impl/Liveness.lean` | `EX(f, on_transition)` (`EXonCode`) and `depends_on_inputs` as sets of states; `EG_fair` with its two modes (`EGfairCode`, `tauEGfairTrans`); `FGp` (`FGcode`); `check_FGp_conjunction` on a netlist (`engineFGnet`) |
+| `Impl/Netlist.lean` | `netlistR`; the C++ `EX`, `EX_monolithic` and `dead_ends` (with its `valid` set), as sets of states |
+| `Impl/EX.lean` | `current_to_next`, `project_next`, `project_inputs`, `project_choices`, `EX_monolithic`, `EX` and `EX` with `on_transition` (`EXon`), over BDD variables; the netlist that a `bdd_transition_relationt` denotes |
+| `Impl/Liveness.lean` | `EX(f, on_transition)` (`EXonCode`) and `depends_on_choices` as sets of states; `EG_fair` with its two modes (`EGfairCode`, `tauEGfairTrans`); `FGp` (`FGcode`); `check_FGp_conjunction` on a netlist (`engineFGnet`) |
 | `Impl/EarlyQuantification.lean` | `conjoin_and_quantify` |
 | `Impl/Counterexample.lean` | `compute_counterexample`: the CNF of `unwind` as `Unwinds`, the clause as `FailsIn`, the result `computeCex`; the assumption `UnwindingFaithful` |
 | `Proof/TransitionSystem.lean` | path constructions, reachability lemmas |
@@ -430,12 +455,12 @@ proposition reads an input.  The exceptions are the theorems about
 | `Proof/ModelChecker.lean` | the fixed points are `Reach`, `EUntil`, `AUntil`, `satEG`; path semantics on a forward-closed set without dead ends; locality |
 | `Proof/FairEG.lean` | `EG_fair` is `satEGfair`; `FGp` is `satAFG`. The path for the fixed point is built in an extended state space that carries the index of the fairness set being approached and the steps left |
 | `Proof/FGEngine.lean` | correctness of `check_states`, `check_FGp_conjunction` and of the whole engine on `F G p` conjunctions |
-| `Proof/Engine.lean` | correctness of `eval`, `check_CTL`, `check_AGp`, `reject_dead_ends` and of the whole engine |
-| `Proof/Netlist.lean` | `EXcode` is the pre-image of `netlistR`; `netlistR` versus `designR`; the engine theorems for a netlist |
-| `Proof/EX.lean` | the model of `EX` over BDD variables computes `EXcode`; that of `EX` with `on_transition` the input projection of the pre-image of `designR` restricted to the transitions that satisfy the conditions |
-| `Proof/Liveness.lean` | `EG_fair` with fairness conditions on inputs, `FGp` and `check_FGp_conjunction` over `designR`; M11 and `IClosed` for the netlist of a transition relation |
+| `Proof/Engine.lean` | correctness of `eval`, `check_CTL`, `check_AGp`, `reject_dead_ends` and of the whole engine, for any `DeadComplete` result of `dead_ends` |
+| `Proof/Netlist.lean` | `EXcode` is the pre-image of `netlistR`; `netlistR` versus `designR`; `dead_ends`; the engine theorems for a netlist |
+| `Proof/EX.lean` | the model of `EX` over BDD variables and `EX_monolithic` compute `EXcode`, that of `EX` with `on_transition` the choice projection of the pre-image of `designR` restricted to the transitions that satisfy the conditions |
+| `Proof/Liveness.lean` | `EG_fair` with fairness conditions on choices, `FGp` and `check_FGp_conjunction` over `designR`; M11 and `ChoiceClosed` for the netlist of a transition relation |
 | `Proof/EarlyQuantification.lean` | correctness of `conjoin_and_quantify` |
 | `Proof/Counterexample.lean` | the loop of `check_AGp` finds the shortest path; the unwinding is satisfiable and every model is a counterexample; where that stops |
 | `Proof/Lasso.lean` | finite pigeonhole; a lasso is an infinite path with `!p` infinitely often; a refuted `A F G p` has a lasso; the engine refuting `F G p` gives a lasso |
-| `Proof/Deadends.lean` | why the dead-end check is needed, and what maximal-path semantics would say |
+| `Proof/Deadends.lean` | why the dead-end check is needed, what maximal-path semantics would say, and a dead end that an earlier `dead_ends` missed |
 | `Axioms.lean` | not part of the library: prints the axiom dependencies of the theorems above, for CI |
