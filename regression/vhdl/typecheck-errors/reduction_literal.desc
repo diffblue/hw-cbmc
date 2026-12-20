@@ -1,0 +1,9 @@
+CORE
+reduction_literal.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file reduction_literal\.vhd line 9 column 8: cannot determine the type of the operand of the reduction operator; use a qualified expression$
+^CONVERSION ERROR$
+--
+^warning: ignoring
