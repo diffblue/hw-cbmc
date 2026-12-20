@@ -78,6 +78,9 @@ void verilog_typecheckt::typecheck_interface_array_port_connection(
     return;
   }
 
+  // 1800-2017 10.9.1, e.g., '{ 2 { a } }
+  expand_assignment_pattern_replication(op);
+
   if(op.operands().size() != size)
   {
     throw errort().with_location(op.source_location())
