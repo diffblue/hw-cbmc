@@ -168,6 +168,21 @@ theorem gfpPost_greatest (hmono : Monotone τ) (y : StateSet S) (hy : y ⊆ τ y
   · intro x h hx
     exact absurd hx h
 
+/-- A property that the starting point has and that `τ` preserves holds of
+the result. -/
+theorem gfpPost_inv (P : StateSet S → Prop) (hP : ∀ z, P z → P (τ z)) (x : StateSet S)
+    (hx : P x) : P (gfpPost τ x) := by
+  refine gfpPost.induct τ (motive := fun x => P x → P (gfpPost τ x)) ?_ ?_ ?_ x hx
+  · intro x h h' hx
+    rw [gfpPost_eq_self τ h h']
+    exact hx
+  · intro x h h' ih hx
+    rw [gfpPost_step τ h h']
+    exact ih (hP x hx)
+  · intro x h hx
+    rw [gfpPost.eq_def, dite_neg h]
+    exact hx
+
 end Post
 
 end BddEngine

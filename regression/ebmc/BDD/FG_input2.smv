@@ -1,0 +1,11 @@
+MODULE main
+
+VAR x : boolean;
+IVAR i : boolean;
+
+ASSIGN
+  init(x) := FALSE;
+  next(x) := i;
+
+-- x can return to FALSE, so (!x & i) can hold infinitely often.
+LTLSPEC F G (x | !i)

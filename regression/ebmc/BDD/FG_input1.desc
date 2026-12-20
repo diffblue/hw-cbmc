@@ -1,0 +1,11 @@
+CORE
+FG_input1.smv
+--bdd
+^\[spec1\] F G \(x \| !i\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The condition depends on the input i, which the fair-cycle check must
+take from the transitions of the path.

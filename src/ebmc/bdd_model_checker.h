@@ -41,14 +41,23 @@ public:
   explicit bdd_model_checkert(const bdd_transition_relationt &);
 
   // CTL operators
-  mini_bddt EX(mini_bddt);
+  /// The predecessors of \p f. The conditions \p on_transition are over
+  /// the current-state variables, including the inputs, and must hold
+  /// on the transition: EX(f, {c}) is the set of states with a transition
+  /// into \p f that satisfies c. The inputs of the state are quantified,
+  /// like in EX(f).
+  mini_bddt EX(mini_bddt f, const std::vector<mini_bddt> &on_transition = {});
   mini_bddt EX_monolithic(mini_bddt);
   mini_bddt EF(mini_bddt);
   mini_bddt EG(mini_bddt);
 
   /// Emerson-Lei fair EG: the states with a path along which \p f holds
   /// globally, and each of the \p fairness sets holds infinitely often.
+  /// A path is a sequence of states with their inputs, and the inputs of
+  /// a state are those of the transition it takes. \p f must not depend
+  /// on the inputs.
   mini_bddt EG_fair(mini_bddt f, const std::vector<mini_bddt> &fairness);
+
   mini_bddt EU(mini_bddt, mini_bddt);
   mini_bddt AU(mini_bddt, mini_bddt);
 
@@ -80,6 +89,9 @@ protected:
   mini_bddt current_to_next(const mini_bddt &) const;
   mini_bddt project_inputs(const mini_bddt &) const;
   mini_bddt project_next(const mini_bddt &) const;
+
+  /// whether \p f depends on a current-state copy of an input
+  bool depends_on_inputs(const mini_bddt &) const;
   mini_bddt conjoin_and_quantify(
     const std::vector<mini_bddt> &conjuncts,
     const std::unordered_set<unsigned> &quantified_vars) const;

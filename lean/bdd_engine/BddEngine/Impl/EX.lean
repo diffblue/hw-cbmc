@@ -1,15 +1,18 @@
 /-
 Module: Implementation — `EX` over BDD variables
 
-Models `bdd_model_checkert::EX` and `EX_monolithic`
+Models `bdd_model_checkert::EX` (with and without `on_transition`) and
+`EX_monolithic`
 (src/ebmc/bdd_model_checker.cpp) at the level of BDD variables: a BDD
 denotes a set of valuations `Nat → Bool` of the BDD variables
 (`EarlyQuant.Valuation`), `exists(bdd, var)` is `EarlyQuant.existsVar`, and
 `substitute(bdd, var, g)` replaces a variable by `g`.
 
-`Proof.EX` shows that these compute `Impl.Netlist.EXcode`, and therefore the
-pre-image of `netlistR`, for the netlist that the transition relation
-denotes (`toNetlist`).
+`Proof.EX` shows that `EX` and `EX_monolithic` compute
+`Impl.Netlist.EXcode`, and therefore the pre-image of `netlistR`, and that
+`EX` with `on_transition` computes the input projection of the pre-image of
+`designR` restricted to the transitions that satisfy the conditions, for the
+netlist that the transition relation denotes (`toNetlist`).
 -/
 
 import BddEngine.Impl.Netlist
@@ -121,6 +124,33 @@ def EX (tr : TransitionRelation) (f : StateSet Valuation)
     (quantifyAfter : List (List Nat)) : StateSet Valuation :=
   conjoinAndQuantify ((exConjuncts tr f).zip quantifyAfter)
 
+/-- `EX` with `on_transition`: the conditions are conjuncts over the
+current-state variables, added to the list after the transition conjuncts
+and before the constraint conjuncts,
+
+    for(const auto &t : transition_relation.transition_conjuncts)
+      conjuncts.push_back(t);
+
+    for(const auto &c : on_transition)
+      conjuncts.push_back(c);
+
+    for(const auto &c : transition_relation.constraint_conjuncts)
+      conjuncts.push_back(c);
+
+This is the list of `EX` for the transition relation `withOnTransition`. -/
+def withOnTransition (tr : TransitionRelation)
+    (onTransition : List (StateSet Valuation)) : TransitionRelation :=
+  { tr with transitionConjuncts := tr.transitionConjuncts ++ onTransition }
+
+/-- `bdd_model_checkert::EX(f, on_transition)`.  `quantifyAfter` is as for
+`EX`.  `Proof.EX.EXon_eq_projInputs` shows that this is the input projection
+of the pre-image of `designR` restricted to the transitions that satisfy
+`onTransition`. -/
+def EXon (tr : TransitionRelation) (f : StateSet Valuation)
+    (onTransition : List (StateSet Valuation))
+    (quantifyAfter : List (List Nat)) : StateSet Valuation :=
+  EX (withOnTransition tr onTransition) f quantifyAfter
+
 /-! ### The netlist that a transition relation denotes -/
 
 /-- The valuation whose current-state variables are those of `σ` and whose
@@ -132,6 +162,10 @@ def combine : List VarPair → Valuation → Valuation → Valuation
 /-- The current-state variables of the inputs. -/
 def inputCurs (vars : List VarPair) : List Nat :=
   (vars.filter VarPair.isInput).map VarPair.cur
+
+/-- The next-state variables of the inputs. -/
+def inputNxts (vars : List VarPair) : List Nat :=
+  (vars.filter VarPair.isInput).map VarPair.nxt
 
 /-- The netlist that `tr` and the initial-state conjuncts denote.  A state is
 a valuation; the transition conjuncts relate the current-state variables of

@@ -4,7 +4,9 @@ Module: Proofs — `EX` over BDD variables
 The models of `bdd_model_checkert::EX_monolithic` and `EX` in `Impl.EX`
 compute `Impl.Netlist.EXcode`, and hence the pre-image of `netlistR`
 (`EX_eq_pre`, `EXmonolithic_eq_pre`), for the netlist `toNetlist` that the
-transition relation denotes.
+transition relation denotes.  The model of `EX` with `on_transition` computes
+the input projection of the pre-image of `designR` restricted to the
+transitions that satisfy the conditions (`EXon_eq_projInputs`).
 
 Hypotheses:
 
@@ -23,6 +25,7 @@ Hypotheses:
 import BddEngine.Impl.EX
 import BddEngine.Proof.EarlyQuantification
 import BddEngine.Proof.Netlist
+import BddEngine.Spec.Liveness
 
 namespace BddEngine
 
@@ -440,6 +443,50 @@ theorem EX_eq_pre (tr : TransitionRelation) (initial : List (StateSet Valuation)
     (hq : LastUseOK (exConjuncts tr f) (quantifiedVars tr) qa) :
     EX tr f qa = pre (netlistR (toNetlist tr initial)) f := by
   rw [EX_eq_EXmonolithic tr f qa hq, EXmonolithic_eq_pre tr initial f hwf hf hC]
+
+/-! ### `EX` with `on_transition` -/
+
+section EXon
+
+variable (tr : TransitionRelation) (initial : List (StateSet Valuation))
+  (f : StateSet Valuation) (on : List (StateSet Valuation))
+
+/-- **`EX(f, on_transition)` is the input projection of the pre-image of
+`designR` restricted to the transitions that satisfy `on`**, for the netlist
+that the transition relation denotes, given `WF`, `CurOnly` of `f`, the
+constraints and `on`, and `LastUseOK` (M8) for the list of conjuncts. -/
+theorem EXon_eq_projInputs (qa : List (List Nat)) (hwf : WF tr.variables)
+    (hf : CurOnly tr.variables f)
+    (hC : ∀ c ∈ tr.constraintConjuncts, CurOnly tr.variables c)
+    (hon : ∀ c ∈ on, CurOnly tr.variables c)
+    (hq : LastUseOK (exConjuncts (withOnTransition tr on) f)
+      (quantifiedVars (withOnTransition tr on)) qa) :
+    EXon tr f on qa =
+      projInputs (toNetlist tr initial)
+        (pre (designR (toNetlist tr initial)) f ∩ StateSet.allOf on) := by
+  rw [EXon, EX_eq_pre (withOnTransition tr on) initial f qa hwf hf hC hq]
+  have hall := curOnly_allOf tr.variables _ hon
+  apply StateSet.ext
+  intro σ
+  constructor
+  · intro ⟨s', ⟨s₀, hin, hc₀, ht, hc'⟩, hfs'⟩
+    have ht' : StateSet.allOf (tr.transitionConjuncts ++ on)
+        (combine tr.variables s₀ s') := ht
+    have hon₀ : StateSet.allOf on s₀ :=
+      (hall _ _ (fun v hv => combine_other _ _ _ _ (cur_not_mem_nxt _ hwf v hv))).1
+        (fun c hc => ht' c (List.mem_append.2 (Or.inr hc)))
+    exact ⟨s₀, hin, ⟨s', ⟨hc₀,
+      fun c hc => ht' c (List.mem_append.2 (Or.inl hc)), hc'⟩, hfs'⟩, hon₀⟩
+  · intro ⟨s₀, hin, ⟨s', ⟨hc₀, ht, hc'⟩, hfs'⟩, hon₀⟩
+    refine ⟨s', ⟨s₀, hin, hc₀, ?_, hc'⟩, hfs'⟩
+    show StateSet.allOf (tr.transitionConjuncts ++ on) (combine tr.variables s₀ s')
+    intro c hc
+    rcases List.mem_append.1 hc with h | h
+    · exact ht c h
+    · exact (hall _ _ (fun v hv =>
+        combine_other _ _ _ _ (cur_not_mem_nxt _ hwf v hv))).2 hon₀ c h
+
+end EXon
 
 end BddEX
 

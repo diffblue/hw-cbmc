@@ -996,8 +996,11 @@ Function: bdd_enginet::check_FGp_conjunction
 \*******************************************************************/
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Engine.lean: engineFG (the check, after reject_dead_ends)
+//   Impl/Liveness.lean: engineFGnet (the check, after reject_dead_ends)
+//   Impl/Engine.lean: engineFG (the same, when no F G p reads an input)
 // Lean theorems:
+//   Proof/Liveness.lean: netlist_engineFGnet_proved_iff,
+//     netlist_engineFGnet_refuted_iff, checkStates_conjunction_proved_iff
 //   Proof/FGEngine.lean: engineFG_proved_iff, engineFG_refuted_iff,
 //     engineFG_failure_iff, engineFG_ne_failure_of_fg,
 //     netlist_engineFG_proved_iff, netlist_engineFG_refuted_iff
@@ -1243,8 +1246,10 @@ Function: bdd_enginet::FGp
 \*******************************************************************/
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Engine.lean: FGsym
+//   Impl/Liveness.lean: FGcode
+//   Impl/Engine.lean: FGsym (the same, when p does not read an input)
 // Lean theorems:
+//   Proof/Liveness.lean: FGcode_holds_iff, FGcode_eq, FGcode_eq_FGsym
 //   Proof/FairEG.lean: FGsym_eq_satAFG
 bdd_enginet::BDD bdd_enginet::FGp(const F_exprt &expr, bdd_model_checkert &mc)
 {
@@ -1266,8 +1271,10 @@ Function: bdd_enginet::FGp_conjunction
 \*******************************************************************/
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Engine.lean: evalItem, evalItems
+//   Impl/Liveness.lean: evalItemNet
+//   Impl/Engine.lean: evalItem, evalItems (when no F G p reads an input)
 // Lean theorems:
+//   Proof/Liveness.lean: netlist_engineFGnet_proved_iff
 //   Proof/FGEngine.lean: evalItem_fg, engineFG_agree
 bdd_enginet::BDD
 bdd_enginet::FGp_conjunction(const exprt &expr, bdd_model_checkert &mc)
