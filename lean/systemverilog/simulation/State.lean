@@ -4,6 +4,7 @@
   stratified event scheduler (4.4).
 -/
 import simulation.Value
+import simulation.Regex
 import simulation.Strength
 import Std.Data.HashMap
 import Std.Data.TreeMap
@@ -533,6 +534,10 @@ structure State where
   /-- classes whose static initializers could not be run (an `unsupported`
   error), with the message: using the class is that error -/
   brokenClasses : Std.HashMap String String := {}
+  /-- the regular expressions compiled by the built-in DPI import
+  `uvm_dpi_regcomp` (`Dpi.lean`); the `chandle` `n` is `regexes[n-1]`,
+  `none` once freed -/
+  regexes  : Array (Option Re) := #[]
   -- the running activation
   cur      : Nat := 0
   stack    : List K := []

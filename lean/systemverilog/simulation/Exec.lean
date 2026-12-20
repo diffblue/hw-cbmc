@@ -17,6 +17,7 @@
 -/
 import simulation.Assert
 import simulation.Net
+import simulation.Dpi
 import elaboration.Expr
 
 namespace SV.Sim
@@ -658,6 +659,7 @@ def fmtDefault (v : Val) (t : Ty) (radix : Char) : String :=
   | .null => "null"
   -- the format of a handle is implementation-specific
   | .obj i => s!"@{i + 1}"
+  | .chandle i => s!"0x{i}"
 termination_by 2 * sizeOf v
 decreasing_by
   all_goals first
@@ -2111,8 +2113,7 @@ a method (8.11). -/
 def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (Expr Ann))
     (obj : Option (Std.HashMap String Nat)) : SimM Val := do
   let fuel + 1 := fuel | outOfFuel
-  if f.name.startsWith "DPI:" then
-    unsupported s!"call of the DPI imported function '{(f.name.drop 4).toString}' (35.5)"
+  if f.name.startsWith "DPI:" then return (← (callDpi fuel) f args)
   if (← get).funDepth ≥ maxCallDepth then
     simError s!"function calls nested too deeply (more than {maxCallDepth} nested calls, at '{f.name}')"
   let statics ← staticScope? defScope f.name
@@ -2155,6 +2156,29 @@ def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : Lis
                              retVal := saved.2.2.2.1, suspended := saved.2.2.2.2,
                              funDepth := s.funDepth - 1 }
     throw e
+termination_by (fuel, 0)
+
+/-- Call a DPI imported function (35.5): only the imports with a built-in
+implementation (`Dpi.lean`) are simulated, by their C name. -/
+def callDpi (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) : SimM Val := do
+  let fuel + 1 := fuel | outOfFuel
+  let cname := (f.name.drop 4).toString
+  if !dpiBuiltinNames.contains cname then
+    unsupported s!"DPI import '{cname}' (35.5)"
+  let (frame, outs) ← (bindArgs fuel) f args none
+  let ids := f.ports.map fun p => (frame.get? p.d.name).getD 0
+  let vals ← ids.mapM readSig
+  let some r := dpiBuiltin cname vals (← get)
+    | unsupported s!"DPI import '{cname}' (35.5)"
+  set r.st
+  for m in r.msgs do (← IO.getStderr).putStrLn m
+  for (id, v) in r.writes do (writeSig fuel) id v
+  for (id, o) in ids.zip r.outs do
+    if let some v := o then (writeSig fuel) id v
+  let outVals ← outs.mapM fun (x, id, t) => do pure (x, ← readSig id, t)
+  for (x, v, t) in outVals do (assignTo fuel x v t)
+  for id in ids do freeSig id
+  return r.ret
 termination_by (fuel, 0)
 
 def runUntilFunRet (fuel : Nat) : SimM Unit := do
