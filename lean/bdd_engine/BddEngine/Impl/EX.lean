@@ -30,6 +30,9 @@ structure VarPair where
   cur : Nat
   nxt : Nat
   isInput : Bool
+  /-- `variable_pairt::is_choice`: a nondeterministic choice, whose
+  current-state copy `EX` quantifies. -/
+  isChoice : Bool
 
 /-- `bdd_transition_relationt`. -/
 structure TransitionRelation where
@@ -76,6 +79,15 @@ def projectInputs (vars : List VarPair) (b : StateSet Valuation) :
     StateSet Valuation :=
   vars.foldl (fun tmp v => if v.isInput then existsVar v.cur tmp else tmp) b
 
+/-- `bdd_model_checkert::project_choices`:
+
+    for(const auto &v : transition_relation.variables)
+      if(v.is_choice)
+        tmp = exists(tmp, v.current.var()); -/
+def projectChoices (vars : List VarPair) (b : StateSet Valuation) :
+    StateSet Valuation :=
+  vars.foldl (fun tmp v => if v.isChoice then existsVar v.cur tmp else tmp) b
+
 /-- `p_next` in `EX` and `EX_monolithic`:
 
     for(const auto &c : transition_relation.constraint_conjuncts)
@@ -96,10 +108,10 @@ def pNext (tr : TransitionRelation) (f : StateSet Valuation) :
     for(const auto &c : transition_relation.constraint_conjuncts)
       conjunction = conjunction & c;
 
-    return project_inputs(project_next(conjunction)); -/
+    return project_choices(project_next(conjunction)); -/
 def EXmonolithic (tr : TransitionRelation) (f : StateSet Valuation) :
     StateSet Valuation :=
-  projectInputs tr.variables
+  projectChoices tr.variables
     (projectNext tr.variables
       (conjoinAll (conjoinAll (pNext tr f) tr.transitionConjuncts)
         tr.constraintConjuncts))
@@ -111,11 +123,16 @@ def exConjuncts (tr : TransitionRelation) (f : StateSet Valuation) :
   pNext tr f :: (tr.transitionConjuncts ++ tr.constraintConjuncts)
 
 /-- `quantified_vars` in `EX`: all next-state variables and the current-state
-variables of the inputs.  The C++ uses an `unordered_set`; the order of this
+variables of the choices:
+
+    quantified_vars.insert(v.next.var());
+    if(v.is_choice)
+      quantified_vars.insert(v.current.var());
+  The C++ uses an `unordered_set`; the order of this
 list does not matter (`Proof.EX`). -/
 def quantifiedVars (tr : TransitionRelation) : List Nat :=
   tr.variables.map VarPair.nxt ++
-    (tr.variables.filter VarPair.isInput).map VarPair.cur
+    (tr.variables.filter VarPair.isChoice).map VarPair.cur
 
 /-- `bdd_model_checkert::EX`.  `quantifyAfter` is the `quantify_after`
 vector that `conjoin_and_quantify` computes from `last_use`; its computation
@@ -143,8 +160,8 @@ def withOnTransition (tr : TransitionRelation)
   { tr with transitionConjuncts := tr.transitionConjuncts ++ onTransition }
 
 /-- `bdd_model_checkert::EX(f, on_transition)`.  `quantifyAfter` is as for
-`EX`.  `Proof.EX.EXon_eq_projInputs` shows that this is the input projection
-of the pre-image of `designR` restricted to the transitions that satisfy
+`EX`.  `Proof.EX.EXon_eq_projChoices` shows that this is the choice
+projection of the pre-image of `designR` restricted to the transitions that satisfy
 `onTransition`. -/
 def EXon (tr : TransitionRelation) (f : StateSet Valuation)
     (onTransition : List (StateSet Valuation))
@@ -163,9 +180,14 @@ def combine : List VarPair → Valuation → Valuation → Valuation
 def inputCurs (vars : List VarPair) : List Nat :=
   (vars.filter VarPair.isInput).map VarPair.cur
 
-/-- The next-state variables of the inputs. -/
-def inputNxts (vars : List VarPair) : List Nat :=
-  (vars.filter VarPair.isInput).map VarPair.nxt
+/-- The current-state variables of the choices. -/
+def choiceCurs (vars : List VarPair) : List Nat :=
+  (vars.filter VarPair.isChoice).map VarPair.cur
+
+/-- The next-state variables of the choices. -/
+def choiceNxts (vars : List VarPair) : List Nat :=
+  (vars.filter VarPair.isChoice).map VarPair.nxt
+
 
 /-- The netlist that `tr` and the initial-state conjuncts denote.  A state is
 a valuation; the transition conjuncts relate the current-state variables of
@@ -178,6 +200,8 @@ def toNetlist (tr : TransitionRelation) (initial : List (StateSet Valuation)) :
   init := StateSet.allOf initial
   inputEq := fun s s₀ => ∀ w, w ∉ inputCurs tr.variables → s w = s₀ w
   inputEq_refl := fun _ _ _ => rfl
+  choiceEq := fun s s₀ => ∀ w, w ∉ choiceCurs tr.variables → s w = s₀ w
+  choiceEq_refl := fun _ _ _ => rfl
 
 end BddEX
 

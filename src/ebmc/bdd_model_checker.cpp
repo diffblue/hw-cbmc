@@ -102,7 +102,8 @@ static std::unordered_set<unsigned> support(const mini_bddt &bdd)
 //   Impl/EarlyQuantification.lean: EarlyQuant.conjoinAndQuantify
 // Lean theorems:
 //   Proof/EarlyQuantification.lean: EarlyQuant.conjoinAndQuantify_eq
-//   Proof/EX.lean: BddEX.EX_eq_EXmonolithic
+//   Proof/EX.lean: BddEX.conjoinAndQuantify_exConjuncts,
+//     BddEX.EX_eq_EXmonolithic
 mini_bddt bdd_model_checkert::conjoin_and_quantify(
   const std::vector<mini_bddt> &conjuncts,
   const std::unordered_set<unsigned> &quantified_vars) const
@@ -165,7 +166,7 @@ mini_bddt bdd_model_checkert::fixedpoint(
 //   Impl/Netlist.lean: EXcode
 //   Impl/Liveness.lean: EXonCode (with on_transition)
 // Lean theorems:
-//   Proof/EX.lean: BddEX.EX_eq_pre, BddEX.EXon_eq_projInputs
+//   Proof/EX.lean: BddEX.EX_eq_pre, BddEX.EXon_eq_projChoices
 //   Proof/Netlist.lean: EXcode_eq_pre
 //   Proof/Liveness.lean: EXonCode_nil, fairInto_eq_EXonCode
 mini_bddt
@@ -211,10 +212,10 @@ bdd_model_checkert::EX(mini_bddt f, const std::vector<mini_bddt> &on_transition)
 }
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Liveness.lean: dependsOnInputs
+//   Impl/Liveness.lean: dependsOnChoices
 // Lean theorems:
-//   Proof/Liveness.lean: dependsOnInputs_eq_false_iff,
-//     BddEX.toNetlist_inputInv_iff
+//   Proof/Liveness.lean: dependsOnChoices_eq_false_iff,
+//     BddEX.toNetlist_choiceInv_iff
 bool bdd_model_checkert::depends_on_choices(const mini_bddt &f) const
 {
   // The inputs that are part of the state are kept by EX; only the
@@ -226,6 +227,11 @@ bool bdd_model_checkert::depends_on_choices(const mini_bddt &f) const
   return false;
 }
 
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/EX.lean: BddEX.projectChoices
+//   Spec/Liveness.lean: projChoices
+// Lean theorems:
+//   Proof/EX.lean: BddEX.projectChoices_eq
 mini_bddt bdd_model_checkert::project_choices(const mini_bddt &bdd) const
 {
   mini_bddt tmp = bdd;
@@ -240,7 +246,8 @@ mini_bddt bdd_model_checkert::project_choices(const mini_bddt &bdd) const
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/EX.lean: BddEX.EXmonolithic
 // Lean theorems:
-//   Proof/EX.lean: BddEX.EXmonolithic_eq_EXcode, BddEX.EXmonolithic_eq_pre
+//   Proof/EX.lean: BddEX.EXmonolithic_eq_EXcode, BddEX.EXmonolithic_eq_pre,
+//     BddEX.EX_eq_EXmonolithic
 mini_bddt bdd_model_checkert::EX_monolithic(mini_bddt f)
 {
   for(const auto &c : transition_relation.constraint_conjuncts)
@@ -256,7 +263,7 @@ mini_bddt bdd_model_checkert::EX_monolithic(mini_bddt f)
   for(const auto &c : transition_relation.constraint_conjuncts)
     conjunction = conjunction & c;
 
-  return project_inputs(project_next(conjunction));
+  return project_choices(project_next(conjunction));
 }
 
 // Lean model, in lean/bdd_engine/BddEngine:
@@ -282,8 +289,8 @@ mini_bddt bdd_model_checkert::EG(mini_bddt f)
 //   Impl/ModelChecker.lean: tauEGfair, EGfairsym
 //   Impl/Fixedpoint.lean: gfpPost
 // Lean theorems:
-//   Proof/Liveness.lean: EGfairCode_eq_projInputs, EGfairCode_trans,
-//     EGfairCode_inputFree, gfpPost_tauEGfairTrans, satEGfair_netlistR_eq
+//   Proof/Liveness.lean: EGfairCode_eq_projChoices, EGfairCode_trans,
+//     EGfairCode_choiceFree, gfpPost_tauEGfairTrans, satEGfair_netlistR_eq
 //   Proof/FairEG.lean: EGfairsym_eq_satEGfair, exists_fair_path
 //   Proof/Fixedpoint.lean: gfpPost_isFixed, gfpPost_greatest, gfpPost_inv
 mini_bddt
@@ -361,23 +368,24 @@ mini_bddt bdd_model_checkert::AU(mini_bddt f1, mini_bddt f2)
 }
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Engine.lean: deadEndsCode
-//   Impl/Netlist.lean: validCode
+//   Impl/Netlist.lean: deadEndsNetCode, validCode
 // Lean theorems:
-//   Proof/Engine.lean: deadEndsCode_eq
-//   Proof/Netlist.lean: deadEnds_netlist
+//   Proof/Netlist.lean: deadEnds_netlist, deadSound_deadEndsNetCode,
+//     deadComplete_deadEndsNetCode
+//   Proof/Deadends.lean: Deadends.stateInput_deadEnd
 mini_bddt bdd_model_checkert::dead_ends(const mini_bdd_mgrt &mgr)
 {
-  // The states that have at least one choice of inputs that satisfies
-  // the constraints.
+  // The states, including their inputs, that have at least one
+  // nondeterministic choice that satisfies the constraints.
   mini_bddt valid = mgr.True();
 
   for(const auto &c : transition_relation.constraint_conjuncts)
     valid = valid & c;
 
-  valid = project_inputs(valid);
+  valid = project_choices(valid);
 
-  // EX true is the set of states and inputs with a successor.  A state
-  // is a dead end when no choice of the inputs gives a successor.
-  return valid & !project_inputs(EX(mgr.True()));
+  // EX true is the set of states, including their inputs, with a
+  // successor for some choice.  Inputs are part of the state, so a state
+  // is a dead end when its own inputs give no successor.
+  return valid & !EX(mgr.True());
 }

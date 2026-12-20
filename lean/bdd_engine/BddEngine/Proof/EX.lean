@@ -1,12 +1,15 @@
 /-
 Module: Proofs — `EX` over BDD variables
 
-The models of `bdd_model_checkert::EX_monolithic` and `EX` in `Impl.EX`
+The models of `bdd_model_checkert::EX` and `EX_monolithic` in `Impl.EX`
 compute `Impl.Netlist.EXcode`, and hence the pre-image of `netlistR`
-(`EX_eq_pre`, `EXmonolithic_eq_pre`), for the netlist `toNetlist` that the
-transition relation denotes.  The model of `EX` with `on_transition` computes
-the input projection of the pre-image of `designR` restricted to the
-transitions that satisfy the conditions (`EXon_eq_projInputs`).
+(`EX_eq_EXcode`, `EX_eq_pre`, `EXmonolithic_eq_EXcode`,
+`EXmonolithic_eq_pre`, `EX_eq_EXmonolithic`), for the netlist `toNetlist`
+that the transition relation denotes: they quantify the next-state
+variables and the current-state variables of the choices.  The model of `EX`
+with `on_transition` computes the choice projection of the pre-image of
+`designR` restricted to the transitions that satisfy the conditions
+(`EXon_eq_projChoices`).
 
 Hypotheses:
 
@@ -15,7 +18,7 @@ Hypotheses:
   partners.  `allocate_vars` allocates two fresh variables per pair.
 * `CurOnly`: `f` and the constraint conjuncts depend on the current-state
   variables only.  Both are BDDs over current-state variables in the engine.
-* For `EX` only, `LastUseOK`: the `quantify_after` vector that
+* For `EX` (also with `on_transition`) only, `LastUseOK`: the `quantify_after` vector that
   `conjoin_and_quantify` computes quantifies each variable after its last
   occurrence, and only quantified variables.  The variables it omits occur
   in no conjunct.  This is what `last_use` and `support()` (M3) are meant to
@@ -183,6 +186,24 @@ theorem projectInputs_eq (vars : List VarPair) :
       rw [h, ih]
       simp [inputCurs, h]
 
+theorem projectChoices_eq (vars : List VarPair) :
+    ∀ (b : StateSet Valuation),
+      projectChoices vars b = existsVars (choiceCurs vars) b := by
+  induction vars with
+  | nil => intro b; rfl
+  | cons v vs ih =>
+    intro b
+    cases h : v.isChoice with
+    | true =>
+      show projectChoices vs (if v.isChoice then existsVar v.cur b else b) = _
+      rw [h, ih]
+      simp [choiceCurs, h]
+      rfl
+    | false =>
+      show projectChoices vs (if v.isChoice then existsVar v.cur b else b) = _
+      rw [h, ih]
+      simp [choiceCurs, h]
+
 /-- The valuation that `current_to_next` reads its argument at: every
 current-state variable holds the value of its next-state partner. -/
 def shift : List VarPair → Valuation → Valuation
@@ -317,18 +338,24 @@ theorem EXmonolithic_eq_existsVars :
       existsVars (quantifiedVars tr)
         (conjoinAll (conjoinAll (pNext tr f) tr.transitionConjuncts)
           tr.constraintConjuncts) := by
-  rw [EXmonolithic, projectInputs_eq, projectNext_eq, ← existsVars_append]
+  rw [EXmonolithic, projectChoices_eq, projectNext_eq, ← existsVars_append]
   rfl
 
-/-- **`EX_monolithic` computes `EXcode`.** -/
-theorem EXmonolithic_eq_EXcode (hwf : WF tr.variables)
+/-- Quantifying the next-state variables and any list `Qc` of other
+variables of the conjunction of `EX`: the successor is the next-state
+part, and the variables of `Qc` are those of some variant `s₀` of the
+state. -/
+theorem existsVars_conjunction_iff (Qc : List Nat) (hwf : WF tr.variables)
     (hf : CurOnly tr.variables f)
-    (hC : ∀ c ∈ tr.constraintConjuncts, CurOnly tr.variables c) :
-    EXmonolithic tr f = EXcode (toNetlist tr initial) f := by
+    (hC : ∀ c ∈ tr.constraintConjuncts, CurOnly tr.variables c) (σ : Valuation) :
+    existsVars (tr.variables.map VarPair.nxt ++ Qc)
+        (conjoinAll (conjoinAll (pNext tr f) tr.transitionConjuncts)
+          tr.constraintConjuncts) σ ↔
+      ∃ s₀, (∀ w, w ∉ Qc → σ w = s₀ w) ∧ StateSet.allOf tr.constraintConjuncts s₀ ∧
+        ∃ s', StateSet.allOf tr.transitionConjuncts (combine tr.variables s₀ s') ∧
+          StateSet.allOf tr.constraintConjuncts s' ∧ f s' := by
   have hCall := curOnly_allOf tr.variables _ hC
-  apply StateSet.ext
-  intro σ
-  rw [EXmonolithic_eq_existsVars, existsVars_iff]
+  rw [existsVars_iff]
   constructor
   · intro ⟨τ, hτ, hconj⟩
     obtain ⟨⟨hfs, hCs⟩, hT, hCτ⟩ := (conjunction_iff tr f τ).1 hconj
@@ -355,9 +382,7 @@ theorem EXmonolithic_eq_EXcode (hwf : WF tr.variables)
           rcases List.mem_append.1 h with h | h
           · exact hn h
           · exact hw h)).symm
-    · show StateSet.allOf tr.transitionConjuncts
-        (combine tr.variables σ₀ (shift tr.variables τ))
-      rw [hcomb]
+    · rw [hcomb]
       exact hT
   · intro ⟨s₀, hin, hC₀, s', hT, hCs', hfs'⟩
     let τ := combine tr.variables s₀ s'
@@ -370,9 +395,19 @@ theorem EXmonolithic_eq_EXcode (hwf : WF tr.variables)
         (hCall _ _ hτcur).2 hC₀⟩⟩
     have hn : w ∉ tr.variables.map VarPair.nxt :=
       fun h => hw (List.mem_append.2 (Or.inl h))
-    have hi : w ∉ inputCurs tr.variables :=
+    have hi : w ∉ Qc :=
       fun h => hw (List.mem_append.2 (Or.inr h))
     exact (combine_other _ _ _ w hn).trans (hin w hi).symm
+
+/-- **`EX_monolithic` computes `EXcode`.** -/
+theorem EXmonolithic_eq_EXcode (hwf : WF tr.variables)
+    (hf : CurOnly tr.variables f)
+    (hC : ∀ c ∈ tr.constraintConjuncts, CurOnly tr.variables c) :
+    EXmonolithic tr f = EXcode (toNetlist tr initial) f := by
+  apply StateSet.ext
+  intro σ
+  rw [EXmonolithic_eq_existsVars]
+  exact existsVars_conjunction_iff tr f _ hwf hf hC σ
 
 /-- **`EX_monolithic` is the pre-image of `netlistR`.** -/
 theorem EXmonolithic_eq_pre (hwf : WF tr.variables)
@@ -415,11 +450,14 @@ theorem allOf_exConjuncts (tr : TransitionRelation) (f : StateSet Valuation) :
       · exact hT c h
       · exact hC c h
 
-/-- **`EX` agrees with `EX_monolithic`**, given `LastUseOK`. -/
-theorem EX_eq_EXmonolithic (tr : TransitionRelation) (f : StateSet Valuation)
-    (qa : List (List Nat))
-    (hq : LastUseOK (exConjuncts tr f) (quantifiedVars tr) qa) :
-    EX tr f qa = EXmonolithic tr f := by
+/-! ### `EX` with `on_transition` -/
+
+/-- `conjoin_and_quantify` on the conjuncts of `EX`, for any set `Q` of
+quantified variables, given `LastUseOK`. -/
+theorem conjoinAndQuantify_exConjuncts (tr : TransitionRelation) (f : StateSet Valuation)
+    (Q : List Nat) (qa : List (List Nat)) (hq : LastUseOK (exConjuncts tr f) Q qa) :
+    conjoinAndQuantify ((exConjuncts tr f).zip qa) =
+      existsVars Q (StateSet.allOf (exConjuncts tr f)) := by
   obtain ⟨hlen, hok, hsub, hom⟩ := hq
   match qa, hlen, hok, hsub, hom with
   | [], hlen, _, _, _ => exact absurd hlen (by simp [exConjuncts])
@@ -429,10 +467,20 @@ theorem EX_eq_EXmonolithic (tr : TransitionRelation) (f : StateSet Valuation)
     have hzip : (exConjuncts tr f).zip (q :: qs) =
         (pNext tr f, q) :: (tr.transitionConjuncts ++ tr.constraintConjuncts).zip qs :=
       rfl
-    rw [EX, EXmonolithic_eq_existsVars, hzip, conjoinAndQuantify_eq _ _ _ (hzip ▸ hok),
-      monolithic, ← hzip, hfst, allOf_exConjuncts]
-    rw [← allOf_exConjuncts]
+    rw [hzip, conjoinAndQuantify_eq _ _ _ (hzip ▸ hok), monolithic, ← hzip, hfst]
     exact existsVars_eq_of_subset _ _ _ hsub hom
+
+/-- **`EX` computes `EXcode`**, given `WF`, `CurOnly` and `LastUseOK`. -/
+theorem EX_eq_EXcode (tr : TransitionRelation) (initial : List (StateSet Valuation))
+    (f : StateSet Valuation) (qa : List (List Nat)) (hwf : WF tr.variables)
+    (hf : CurOnly tr.variables f)
+    (hC : ∀ c ∈ tr.constraintConjuncts, CurOnly tr.variables c)
+    (hq : LastUseOK (exConjuncts tr f) (quantifiedVars tr) qa) :
+    EX tr f qa = EXcode (toNetlist tr initial) f := by
+  apply StateSet.ext
+  intro σ
+  rw [EX, conjoinAndQuantify_exConjuncts tr f _ qa hq, allOf_exConjuncts]
+  exact existsVars_conjunction_iff tr f _ hwf hf hC σ
 
 /-- **The engine's `EX` is the pre-image of `netlistR`**, for the netlist
 that the transition relation denotes. -/
@@ -442,27 +490,34 @@ theorem EX_eq_pre (tr : TransitionRelation) (initial : List (StateSet Valuation)
     (hC : ∀ c ∈ tr.constraintConjuncts, CurOnly tr.variables c)
     (hq : LastUseOK (exConjuncts tr f) (quantifiedVars tr) qa) :
     EX tr f qa = pre (netlistR (toNetlist tr initial)) f := by
-  rw [EX_eq_EXmonolithic tr f qa hq, EXmonolithic_eq_pre tr initial f hwf hf hC]
+  rw [EX_eq_EXcode tr initial f qa hwf hf hC hq, EXcode_eq_pre]
 
-/-! ### `EX` with `on_transition` -/
+/-- **`EX` agrees with `EX_monolithic`**, given `LastUseOK`. -/
+theorem EX_eq_EXmonolithic (tr : TransitionRelation) (initial : List (StateSet Valuation))
+    (f : StateSet Valuation) (qa : List (List Nat)) (hwf : WF tr.variables)
+    (hf : CurOnly tr.variables f)
+    (hC : ∀ c ∈ tr.constraintConjuncts, CurOnly tr.variables c)
+    (hq : LastUseOK (exConjuncts tr f) (quantifiedVars tr) qa) :
+    EX tr f qa = EXmonolithic tr f := by
+  rw [EX_eq_EXcode tr initial f qa hwf hf hC hq, EXmonolithic_eq_EXcode tr initial f hwf hf hC]
 
 section EXon
 
 variable (tr : TransitionRelation) (initial : List (StateSet Valuation))
   (f : StateSet Valuation) (on : List (StateSet Valuation))
 
-/-- **`EX(f, on_transition)` is the input projection of the pre-image of
+/-- **`EX(f, on_transition)` is the choice projection of the pre-image of
 `designR` restricted to the transitions that satisfy `on`**, for the netlist
 that the transition relation denotes, given `WF`, `CurOnly` of `f`, the
 constraints and `on`, and `LastUseOK` (M8) for the list of conjuncts. -/
-theorem EXon_eq_projInputs (qa : List (List Nat)) (hwf : WF tr.variables)
+theorem EXon_eq_projChoices (qa : List (List Nat)) (hwf : WF tr.variables)
     (hf : CurOnly tr.variables f)
     (hC : ∀ c ∈ tr.constraintConjuncts, CurOnly tr.variables c)
     (hon : ∀ c ∈ on, CurOnly tr.variables c)
     (hq : LastUseOK (exConjuncts (withOnTransition tr on) f)
       (quantifiedVars (withOnTransition tr on)) qa) :
     EXon tr f on qa =
-      projInputs (toNetlist tr initial)
+      projChoices (toNetlist tr initial)
         (pre (designR (toNetlist tr initial)) f ∩ StateSet.allOf on) := by
   rw [EXon, EX_eq_pre (withOnTransition tr on) initial f qa hwf hf hC hq]
   have hall := curOnly_allOf tr.variables _ hon
