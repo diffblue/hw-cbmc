@@ -1,0 +1,13 @@
+check 1 1 0 0
+read 1 1234
+upper bits 1
+read u.r 1 5a
+read net 1 c
+read missing 0
+deposit 1
+u.r=ff
+deposit wide 1
+v=3456
+deposit net 0
+deposit missing 0
+force 0 release 0 rar 0
