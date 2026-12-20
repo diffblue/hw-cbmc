@@ -1,7 +1,7 @@
 CORE
 out_of_range_index_write4.sv
 --aiger
-^aag 694 24 56 8 614$
+^aag 694 24 56 8 614 0 7$
 ^EXIT=0$
 ^SIGNAL=0$
 --

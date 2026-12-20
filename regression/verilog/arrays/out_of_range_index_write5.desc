@@ -1,7 +1,7 @@
 CORE
 out_of_range_index_write5.sv
 --aiger
-^aag 1585 27 128 8 1430$
+^aag 1585 27 128 8 1430 0 16$
 ^EXIT=0$
 ^SIGNAL=0$
 --
