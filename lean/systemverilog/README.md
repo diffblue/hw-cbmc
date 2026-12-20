@@ -8,7 +8,7 @@ with type annotations. Parts of the typing rules are proven correct, and
 ```
 lake build
 .lake/build/bin/svtype [options] [-E] [--parse-only] [--show-parse] [--stats] [--show-types] [--quiet] FILE...
-.lake/build/bin/svsim  [options] [--top NAME] [--max-time T] FILE...
+.lake/build/bin/svsim  [options] [--top NAME] [--max-time T] FILE... [+PLUSARG...] [-- ARG...]
 ```
 
 The files on the command line form a single compilation unit (3.12.1).
