@@ -1962,7 +1962,9 @@ void verilog_typecheckt::convert_statement(
   else if(statement.id() == ID_wait)
   {
   }
-  else if(statement.id() == ID_verilog_event_trigger)
+  else if(
+    statement.id() == ID_verilog_event_trigger ||
+    statement.id() == ID_verilog_nonblocking_event_trigger)
   {
     convert_expr(to_unary_expr(statement).op());
   }

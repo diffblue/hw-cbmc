@@ -1172,7 +1172,9 @@ void verilog_typecheckt::collect_symbols(const verilog_statementt &statement)
   else if(statement.id() == ID_wait)
   {
   }
-  else if(statement.id() == ID_verilog_event_trigger)
+  else if(
+    statement.id() == ID_verilog_event_trigger ||
+    statement.id() == ID_verilog_nonblocking_event_trigger)
   {
   }
   else

@@ -1,0 +1,9 @@
+CORE
+edge1.sv
+--bound 3
+^\[main\.p1\] always main\.a <= 3: PROVED up to bound 3$
+^\[main\.p2\] always main\.a <= 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
