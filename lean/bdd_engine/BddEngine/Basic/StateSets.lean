@@ -8,12 +8,13 @@ namespace BddEngine
 
 /-- A set of states, represented by its characteristic predicate.
 
-This models a `mini_bddt` as used by `bdd_enginet`/`bdd_model_checkert`: the
+This models a `hw_bddt` as used by `bdd_enginet`/`bdd_model_checkert`: the
 engine manipulates reduced, ordered BDDs, and we reason about the sets of
-valuations they denote.  Modelling assumption (M1 in README.md): miniBDD is
-canonical, hence two BDDs are structurally equal (`a == b` yielding a BDD that
-`is_true()`) exactly when they denote the same set.  This is why plain
-equality of `StateSet` is the right model of the engine's equality test. -/
+valuations they denote.  Modelling assumption (M1 in README.md): the BDD
+package `hw_bdd` is canonical, hence two BDDs have the same edge
+(`image.e == x.e`) exactly when they denote the same set, and `is_false()`
+holds exactly for the empty set.  This is why plain equality of `StateSet` is
+the right model of the engine's equality test. -/
 abbrev StateSet (S : Type) := S → Prop
 
 namespace StateSet

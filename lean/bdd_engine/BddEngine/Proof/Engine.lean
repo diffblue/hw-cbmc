@@ -8,7 +8,9 @@ Correctness of the functions of `Impl.Engine`:
   and `eval_eq_sat_of_needsRec` drops the assumption for formulas without
   `EF`, `AG`, `EU`, `AU`, `ER`, `AR`.
 * `checkCTL_proved_iff_of_agree`, `checkAGp_proved_iff`,
-  `checkAGp_cover_proved_iff`, and the `agpLoop` lemmas.
+  `checkAGp_cover_proved_iff`, `checkAGp_saturated_iff` and the
+  counterexample length `checkAGp_found_shortest`, for every direction
+  oracle and every `restrict_care` (the loop is in `Proof.Bidirectional`).
 * `deadEndReachableCode_iff`: the test in `reject_dead_ends` decides whether
   a dead end is reachable.
 * `engine_proved_iff`, `engine_refuted_iff`, `engine_failure_iff`,
@@ -18,6 +20,7 @@ Correctness of the functions of `Impl.Engine`:
 
 import BddEngine.Impl.Engine
 import BddEngine.Proof.ModelChecker
+import BddEngine.Proof.Bidirectional
 import BddEngine.Proof.CTL
 
 namespace BddEngine
@@ -428,144 +431,10 @@ theorem checkCTL_proved_iff (hR : LeftTotal R) (φ : Formula A) :
 
 end CheckCTL
 
-/-! ### `bdd_enginet::check_AGp` -/
+/-! ### `bdd_enginet::check_AGp`
 
-section AGp
-
-variable [Enumerated S] (R : S → S → Prop) (init : StateSet S)
-
-theorem agpLoop_refuted {iteration : Nat} {states : StateSet S}
-    (h : ¬ (states ∩ init) = StateSet.empty) :
-    agpLoop R init iteration states = AGpResult.refutedAt (iteration + 1) := by
-  rw [agpLoop.eq_def, dite_neg h]
-
-theorem agpLoop_saturated {iteration : Nat} {states : StateSet S}
-    (hreach : (states ∩ init) = StateSet.empty) (hfix : tauEF R states = states) :
-    agpLoop R init iteration states = AGpResult.saturated := by
-  rw [agpLoop.eq_def, dite_pos hreach, dite_pos hfix]
-
-theorem agpLoop_next {iteration : Nat} {states : StateSet S}
-    (hreach : (states ∩ init) = StateSet.empty)
-    (hfix : ¬ tauEF R states = states) :
-    agpLoop R init iteration states =
-      agpLoop R init (iteration + 1) (tauEF R states) := by
-  rw [agpLoop.eq_def, dite_pos hreach, dite_neg hfix]
-
-omit [Enumerated S] in
-theorem reach_mono {p q : StateSet S} (h : p ⊆ q) : Reach R p ⊆ Reach R q := by
-  intro s hs
-  induction hs with
-  | base hp => exact Reach.base (h _ hp)
-  | step hR _ ih => exact Reach.step hR ih
-
-omit [Enumerated S] in
-/-- `reachWithin` of the next iterate is `reachWithin` one step further. -/
-theorem reachWithin_tauEF (T : StateSet S) :
-    ∀ m, reachWithin R (tauEF R T) m = reachWithin R T (m + 1) := by
-  intro m
-  induction m with
-  | zero => rfl
-  | succ k ih =>
-    show (tauEF R T) ∪ pre R (reachWithin R (tauEF R T) k) = _
-    rw [ih]
-    show T ∪ pre R T ∪ pre R (reachWithin R T (k + 1)) = T ∪ pre R (reachWithin R T (k + 1))
-    apply StateSet.ext
-    intro s
-    constructor
-    · intro h
-      rcases h with (hT | hpre) | hpre2
-      · exact Or.inl hT
-      · exact Or.inr (pre_mono R (subset_reachWithin R T (k + 1)) s hpre)
-      · exact Or.inr hpre2
-    · intro h
-      rcases h with hT | hpre
-      · exact Or.inl (Or.inl hT)
-      · exact Or.inr hpre
-
-/-- **Soundness of `Property proved`**: if the loop saturates, no initial
-state can reach the target set.  No assumption on `R` is needed. -/
-theorem agpLoop_saturated_sound :
-    ∀ (iteration : Nat) (states : StateSet S),
-      agpLoop R init iteration states = AGpResult.saturated →
-        ∀ s, init s → ¬ Reach R states s := by
-  refine agpLoop.induct R init
-    (motive := fun iteration states =>
-      agpLoop R init iteration states = AGpResult.saturated →
-        ∀ s, init s → ¬ Reach R states s) ?_ ?_ ?_
-  · -- saturation: `states` is closed under `pre`, and misses `init`
-    intro iteration states hreach hfix _ s hinit hr
-    have hclosed : ∀ t, Reach R states t → states t := by
-      intro t ht
-      induction ht with
-      | base hp => exact hp
-      | @step t t' hR _ ih =>
-        have : tauEF R states t := Or.inr ⟨t', hR, ih⟩
-        rw [hfix] at this
-        exact this
-    have := StateSet.eq_empty_iff.1 hreach s
-    exact this ⟨hclosed s hr, hinit⟩
-  · -- the recursive step
-    intro iteration states hreach hfix ih heq s hinit hr
-    rw [agpLoop_next R init hreach hfix] at heq
-    exact ih heq s hinit (reach_mono R (tauEF_infl R states) s hr)
-  · -- the refuting exit cannot produce `saturated`
-    intro iteration states hreach heq
-    rw [agpLoop_refuted R init hreach] at heq
-    exact absurd heq (by simp)
-
-/-- **Soundness of `Property refuted`**, with the counterexample length: if
-the loop refutes at iteration `k`, some initial state reaches the target set
-in at most `k - 1` steps, so a counterexample with `k` timeframes exists.
-This is the justification for `compute_counterexample(property, iteration)`. -/
-theorem agpLoop_refuted_sound :
-    ∀ (iteration : Nat) (states : StateSet S) (k : Nat),
-      agpLoop R init iteration states = AGpResult.refutedAt k →
-        iteration + 1 ≤ k ∧
-          ∃ s, init s ∧ reachWithin R states (k - iteration - 1) s := by
-  refine agpLoop.induct R init
-    (motive := fun iteration states =>
-      ∀ k, agpLoop R init iteration states = AGpResult.refutedAt k →
-        iteration + 1 ≤ k ∧
-          ∃ s, init s ∧ reachWithin R states (k - iteration - 1) s) ?_ ?_ ?_
-  · intro iteration states hreach hfix k heq
-    rw [agpLoop_saturated R init hreach hfix] at heq
-    exact absurd heq (by simp)
-  · intro iteration states hreach hfix ih k heq
-    rw [agpLoop_next R init hreach hfix] at heq
-    obtain ⟨hle, s, hinit, hw⟩ := ih k heq
-    refine ⟨by omega, s, hinit, ?_⟩
-    rw [reachWithin_tauEF] at hw
-    have e : k - (iteration + 1) - 1 + 1 = k - iteration - 1 := by omega
-    rw [e] at hw
-    exact hw
-  · intro iteration states hreach k heq
-    rw [agpLoop_refuted R init hreach] at heq
-    have hk : k = iteration + 1 := by
-      cases heq
-      rfl
-    subst hk
-    refine ⟨Nat.le_refl _, ?_⟩
-    obtain ⟨s, hs⟩ := StateSet.ne_empty_iff.1 hreach
-    have e : iteration + 1 - iteration - 1 = 0 := by omega
-    rw [e]
-    exact ⟨s, hs.2, hs.1⟩
-
-/-- **The loop decides reachability.** -/
-theorem agpLoop_saturated_iff (T : StateSet S) :
-    agpLoop R init 0 T = AGpResult.saturated ↔ ∀ s, init s → ¬ Reach R T s := by
-  constructor
-  · exact agpLoop_saturated_sound R init 0 T
-  · intro hno
-    -- the only other outcome produces a reachable witness
-    match h : agpLoop R init 0 T with
-    | AGpResult.saturated => rfl
-    | AGpResult.refutedAt k =>
-      obtain ⟨_, s, hinit, hw⟩ := agpLoop_refuted_sound R init 0 T k h
-      exact absurd (reachWithin_subset_reach R T _ s hw) (hno s hinit)
-
-end AGp
-
-/-! ### Putting `check_AGp` together -/
+The loop itself is proved correct in `Proof.Bidirectional`, for every
+direction oracle and every `restrict_care`. -/
 
 theorem agpVerdict_ne_failure (b : Bool) (r : AGpResult) :
     agpVerdict b r ≠ Verdict.failure := by
@@ -574,67 +443,74 @@ theorem agpVerdict_ne_failure (b : Bool) (r : AGpResult) :
 section CheckAGp
 
 variable [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
-  (initial constraints : List (StateSet S))
+  (initial constraints : List (StateSet S)) (ch : AGpChoices S)
 
+/-- `check_AGp` is `agpStart` from the initial states to the bad states. -/
 theorem checkAGp_eq (p : Formula A) (hp : temporalFree p = true) :
-    checkAGp R L initial constraints p =
-      agpLoop R (StateSet.allOf initial) 0
+    checkAGp R L initial constraints ch p =
+      agpStart R ch (StateSet.allOf initial)
         (StateSet.allOf ((sat R L p).compl :: constraints)) := by
-  rw [checkAGp, conjunction_eq_allOf, conjunction_eq_allOf,
-    eval_eq_sat_of_needsRec R L p (needsRec_of_temporalFree p hp)]
+  have hbad : (eval R L p).compl ∩ conjunction constraints =
+      StateSet.allOf ((sat R L p).compl :: constraints) := by
+    apply StateSet.ext
+    intro s
+    rw [← conjunction_eq_allOf, conjunction_cons_iff, conjunction_eq_allOf,
+      eval_eq_sat_of_needsRec R L p (needsRec_of_temporalFree p hp)]
+    exact Iff.rfl
+  rw [checkAGp, hbad, conjunction_eq_allOf]
+  rfl
+
+/-- **`check_AGp` saturates iff no initial state reaches a bad state.** -/
+theorem checkAGp_saturated_iff (p : Formula A) (hp : temporalFree p = true) :
+    checkAGp R L initial constraints ch p = AGpResult.saturated ↔
+      ∀ s, StateSet.allOf initial s →
+        ¬ Reach R (StateSet.allOf ((sat R L p).compl :: constraints)) s := by
+  rw [checkAGp_eq R L initial constraints ch p hp]
+  exact agpStart_saturated_iff R _ _ ch
+
+/-- **The counterexample length of `check_AGp`.**  If it reports
+`found(k)`, then the shortest path from an initial state to a bad state has
+exactly `k - 1` steps, so `compute_counterexample(property, p, k)` asks for a
+counterexample with the minimal number of states.  This strengthens the
+earlier `agpLoop_refuted_sound` (a path of at most `k - 1` steps). -/
+theorem checkAGp_found_shortest (p : Formula A) (hp : temporalFree p = true) {k : Nat}
+    (h : checkAGp R L initial constraints ch p = AGpResult.found k) :
+    1 ≤ k ∧ ShortestPath R (StateSet.allOf initial)
+      (StateSet.allOf ((sat R L p).compl :: constraints)) (k - 1) := by
+  rw [checkAGp_eq R L initial constraints ch p hp] at h
+  exact agpStart_found R _ _ ch h
 
 /-- **Correctness of `check_AGp` for an `AG p` property.**  It reports
 `proved` exactly when no initial state can reach a state that satisfies the
-constraints and violates `p`.  No assumption on `R` is needed: this is
-reachability along finite paths. -/
+constraints and violates `p`, for every direction oracle and every
+`restrict_care`.  No assumption on `R` is needed: this is reachability along
+finite paths. -/
 theorem checkAGp_proved_iff (p : Formula A) (hp : temporalFree p = true) :
-    agpVerdict false (checkAGp R L initial constraints p) = Verdict.proved ↔
+    agpVerdict false (checkAGp R L initial constraints ch p) = Verdict.proved ↔
       ∀ s, StateSet.allOf initial s →
         ¬ Reach R (StateSet.allOf ((sat R L p).compl :: constraints)) s := by
-  rw [checkAGp_eq R L initial constraints p hp]
-  constructor
-  · intro h
-    have hsat : agpLoop R (StateSet.allOf initial) 0
-        (StateSet.allOf ((sat R L p).compl :: constraints)) = AGpResult.saturated := by
-      match heq : agpLoop R (StateSet.allOf initial) 0
-          (StateSet.allOf ((sat R L p).compl :: constraints)) with
-      | AGpResult.saturated => rfl
-      | AGpResult.refutedAt k =>
-        rw [heq] at h
-        exact absurd h (by simp [agpVerdict])
-    exact (agpLoop_saturated_iff R (StateSet.allOf initial) _).1 hsat
-  · intro hno
-    rw [(agpLoop_saturated_iff R (StateSet.allOf initial) _).2 hno]
-    rfl
+  rw [← checkAGp_saturated_iff R L initial constraints ch p hp]
+  cases checkAGp R L initial constraints ch p <;> simp [agpVerdict]
 
 /-- **Correctness of `check_AGp` for a `cover` property.**  `cover q` is
 normalized to `always !q`, so `p` is `!q` and the engine reports `proved`
 exactly when some initial state reaches a `q` state. -/
 theorem checkAGp_cover_proved_iff (p : Formula A) (hp : temporalFree p = true) :
-    agpVerdict true (checkAGp R L initial constraints p) = Verdict.proved ↔
+    agpVerdict true (checkAGp R L initial constraints ch p) = Verdict.proved ↔
       ∃ s, StateSet.allOf initial s ∧
         Reach R (StateSet.allOf ((sat R L p).compl :: constraints)) s := by
-  rw [checkAGp_eq R L initial constraints p hp]
-  have hiff := agpLoop_saturated_iff R (StateSet.allOf initial)
-    (StateSet.allOf ((sat R L p).compl :: constraints))
+  have h := checkAGp_saturated_iff R L initial constraints ch p hp
   constructor
-  · intro h
-    have hnotsat : ¬ agpLoop R (StateSet.allOf initial) 0
-        (StateSet.allOf ((sat R L p).compl :: constraints)) = AGpResult.saturated := by
-      intro heq
-      rw [heq] at h
-      exact absurd h (by simp [agpVerdict])
+  · intro hv
     apply Classical.byContradiction
     intro hno
-    exact hnotsat (hiff.2 fun s hinit hr => hno ⟨s, hinit, hr⟩)
-  · intro ⟨s, hinit, hr⟩
-    have hnotsat : ¬ agpLoop R (StateSet.allOf initial) 0
-        (StateSet.allOf ((sat R L p).compl :: constraints)) = AGpResult.saturated :=
-      fun heq => hiff.1 heq s hinit hr
-    match heq : agpLoop R (StateSet.allOf initial) 0
-        (StateSet.allOf ((sat R L p).compl :: constraints)) with
-    | AGpResult.saturated => exact absurd heq hnotsat
-    | AGpResult.refutedAt k => rfl
+    have hsat := h.2 fun s hs hr => hno ⟨s, hs, hr⟩
+    rw [hsat] at hv
+    exact absurd hv (by simp [agpVerdict])
+  · intro ⟨s, hs, hr⟩
+    match heq : checkAGp R L initial constraints ch p with
+    | AGpResult.saturated => exact absurd hr (h.1 heq s hs)
+    | AGpResult.found k => rfl
 
 end CheckAGp
 
@@ -690,13 +566,13 @@ correct. -/
 section Engine
 
 variable [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
-  (initial constraints : List (StateSet S)) (valid : StateSet S)
+  (initial constraints : List (StateSet S)) (valid : StateSet S) (ch : AGpChoices S)
 
 /-- **The engine fails exactly when it has to**: the formula needs
 left-totality and a dead end is reachable from a constrained initial
 state. -/
 theorem engine_failure_iff (b : Bool) (φ : Formula A) :
-    engine R L initial constraints valid b φ = Verdict.failure ↔
+    engine R L initial constraints valid ch b φ = Verdict.failure ↔
       needsLeftTotal φ = true ∧
         DeadEndReachable R valid (StateSet.allOf (initial ++ constraints)) := by
   rw [← deadEndReachableCode_iff, engine]
@@ -715,7 +591,7 @@ initial states. -/
 theorem engine_agree (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
     (hsucc : ∀ s s', R s s' → valid s') (b : Bool) (φ : Formula A)
     (hφ : isAGp φ = none)
-    (hv : engine R L initial constraints valid b φ ≠ Verdict.failure) :
+    (hv : engine R L initial constraints valid ch b φ ≠ Verdict.failure) :
     ∀ s, StateSet.allOf (initial ++ constraints) s →
       (eval R L φ s ↔ sat R L φ s) := by
   intro s hI
@@ -723,14 +599,14 @@ theorem engine_agree (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s 
   | false => rw [eval_eq_sat_of_needsRec R L φ hn]
   | true =>
     have hno : ¬ DeadEndReachable R valid (StateSet.allOf (initial ++ constraints)) :=
-      fun hd => hv ((engine_failure_iff R L initial constraints valid b φ).2
+      fun hd => hv ((engine_failure_iff R L initial constraints valid ch b φ).2
         ⟨by rw [needsLeftTotal_of_isAGp_none hφ]; exact hn, hd⟩)
     exact eval_iff_sat_on R L (forwardClosed_reachable R _)
       (leftTotalOn_reachable R valid _ hvalid hsucc hno) φ s (Reachable.init hI)
 
 theorem engine_eq_checkCTL (b : Bool) (φ : Formula A) (hφ : isAGp φ = none)
-    (hv : engine R L initial constraints valid b φ ≠ Verdict.failure) :
-    engine R L initial constraints valid b φ = checkCTL R L initial constraints φ := by
+    (hv : engine R L initial constraints valid ch b φ ≠ Verdict.failure) :
+    engine R L initial constraints valid ch b φ = checkCTL R L initial constraints φ := by
   have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints) :=
     fun hc => hv (by rw [engine, ite_yes hc])
   rw [engine, ite_no hc, hφ]
@@ -742,28 +618,28 @@ theorem engine_proved_iff
     (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
     (hsucc : ∀ s s', R s s' → valid s') (b : Bool) (φ : Formula A)
     (hφ : isAGp φ = none)
-    (hv : engine R L initial constraints valid b φ ≠ Verdict.failure) :
-    engine R L initial constraints valid b φ = Verdict.proved ↔
+    (hv : engine R L initial constraints valid ch b φ ≠ Verdict.failure) :
+    engine R L initial constraints valid ch b φ = Verdict.proved ↔
       Holds R L (StateSet.allOf (initial ++ constraints)) φ := by
-  rw [engine_eq_checkCTL R L initial constraints valid b φ hφ hv]
+  rw [engine_eq_checkCTL R L initial constraints valid ch b φ hφ hv]
   exact checkCTL_proved_iff_of_agree R L initial constraints φ
-    (engine_agree R L initial constraints valid hvalid hsucc b φ hφ hv)
+    (engine_agree R L initial constraints valid ch hvalid hsucc b φ hφ hv)
 
 /-- **Soundness and completeness of `refuted`**, likewise. -/
 theorem engine_refuted_iff
     (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
     (hsucc : ∀ s s', R s s' → valid s') (b : Bool) (φ : Formula A)
     (hφ : isAGp φ = none)
-    (hv : engine R L initial constraints valid b φ ≠ Verdict.failure) :
-    engine R L initial constraints valid b φ = Verdict.refuted ↔
+    (hv : engine R L initial constraints valid ch b φ ≠ Verdict.failure) :
+    engine R L initial constraints valid ch b φ = Verdict.refuted ↔
       ¬ Holds R L (StateSet.allOf (initial ++ constraints)) φ := by
-  rw [← engine_proved_iff R L initial constraints valid hvalid hsucc b φ hφ hv,
-    engine_eq_checkCTL R L initial constraints valid b φ hφ hv]
+  rw [← engine_proved_iff R L initial constraints valid ch hvalid hsucc b φ hφ hv,
+    engine_eq_checkCTL R L initial constraints valid ch b φ hφ hv]
   exact checkCTL_refuted_iff R L initial constraints φ
 
 /-- A top-level `AG p` never fails, and is decided by finite reachability. -/
 theorem engine_AGp_proved_iff (φ p : Formula A) (hφ : isAGp φ = some p) :
-    engine R L initial constraints valid false φ = Verdict.proved ↔
+    engine R L initial constraints valid ch false φ = Verdict.proved ↔
       ∀ s, StateSet.allOf initial s →
         ¬ Reach R (StateSet.allOf ((sat R L p).compl :: constraints)) s := by
   have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints) := by
@@ -771,11 +647,11 @@ theorem engine_AGp_proved_iff (φ p : Formula A) (hφ : isAGp φ = some p) :
     intro h
     cases h.1
   rw [engine, ite_no hc, hφ]
-  exact checkAGp_proved_iff R L initial constraints p (temporalFree_of_isAGp hφ)
+  exact checkAGp_proved_iff R L initial constraints ch p (temporalFree_of_isAGp hφ)
 
 /-- The same for a `cover` property (`property.is_exists_path()`). -/
 theorem engine_AGp_cover_proved_iff (φ p : Formula A) (hφ : isAGp φ = some p) :
-    engine R L initial constraints valid true φ = Verdict.proved ↔
+    engine R L initial constraints valid ch true φ = Verdict.proved ↔
       ∃ s, StateSet.allOf initial s ∧
         Reach R (StateSet.allOf ((sat R L p).compl :: constraints)) s := by
   have hc : ¬ (needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints) := by
@@ -783,7 +659,7 @@ theorem engine_AGp_cover_proved_iff (φ p : Formula A) (hφ : isAGp φ = some p)
     intro h
     cases h.1
   rw [engine, ite_no hc, hφ]
-  exact checkAGp_cover_proved_iff R L initial constraints p (temporalFree_of_isAGp hφ)
+  exact checkAGp_cover_proved_iff R L initial constraints ch p (temporalFree_of_isAGp hφ)
 
 end Engine
 

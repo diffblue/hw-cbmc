@@ -2,8 +2,8 @@
 Module: Proofs — counterexamples
 
 `bdd_enginet::compute_counterexample`, called by `check_AGp` with the number
-of iterations, returns a trace that is a counterexample of exactly the length
-the loop found, provided that
+of states of the shortest path it found, returns a trace that is a
+counterexample of exactly that length, provided that
 
 * the SAT unwinding is what `Impl.Counterexample.Unwinds` says (M10), and
 * the netlist has the shape `UnwindingFaithful` (M9).
@@ -72,57 +72,71 @@ theorem reachWithin_of_path (R : S → S → Prop) (T : StateSet S) :
 
 /-! ### The loop of `check_AGp` finds the shortest counterexample -/
 
+/-- A state in `reachWithin R T n` starts a path of at most `n` steps that
+ends in `T`, as a `PathN`. -/
+theorem pathN_of_reachWithin (R : S → S → Prop) (T : StateSet S) :
+    ∀ (n : Nat) (s : S), reachWithin R T n s →
+      ∃ (m : Nat) (t : S), m ≤ n ∧ T t ∧ PathN R m s t := by
+  intro n
+  induction n with
+  | zero => intro s hs; exact ⟨0, s, Nat.le_refl _, hs, PathN.refl s⟩
+  | succ n ih =>
+    intro s hs
+    rcases hs with hT | ⟨s', hR, hs'⟩
+    · exact ⟨0, s, Nat.zero_le _, hT, PathN.refl s⟩
+    · obtain ⟨m, t, hm, hT, hp⟩ := ih s' hs'
+      exact ⟨m + 1, t, by omega, hT, PathN.step hR hp⟩
+
+/-- A `PathN` of `n` steps as a finite path `σ` with `σ 0 = s`, `σ n = t`. -/
+theorem finitePath_of_pathN (R : S → S → Prop) :
+    ∀ (n : Nat) (s t : S), PathN R n s t →
+      ∃ σ : Nat → S, σ 0 = s ∧ IsFinitePath R n σ ∧ σ n = t := by
+  intro n
+  induction n with
+  | zero =>
+    intro s t h
+    cases h
+    exact ⟨fun _ => s, rfl, fun i hi => absurd hi (Nat.not_lt_zero _), rfl⟩
+  | succ n ih =>
+    intro s t h
+    cases h with
+    | step hR hp =>
+      rename_i s'
+      obtain ⟨σ, h0, hpath, hn⟩ := ih s' t hp
+      refine ⟨consPath s σ, rfl, ?_, hn⟩
+      intro i hi
+      cases i with
+      | zero =>
+        show R s (σ 0)
+        rw [h0]
+        exact hR
+      | succ j => exact hpath j (by omega)
+
 section Loop
 
-variable [Enumerated S] (R : S → S → Prop) (init : StateSet S)
+variable [Enumerated S] (R : S → S → Prop) (ch : AGpChoices S) (init : StateSet S)
 
-/-- **`iteration` is minimal.** If the loop exits at `iteration == k`, no
-initial state reaches the target set in fewer than `k - 1` steps. -/
-theorem agpLoop_refuted_min :
-    ∀ (iteration : Nat) (states : StateSet S) (k : Nat),
-      agpLoop R init iteration states = AGpResult.refutedAt k →
-        ∀ i, iteration + 1 + i < k → ∀ s, init s → ¬ reachWithin R states i s := by
-  refine agpLoop.induct R init
-    (motive := fun iteration states =>
-      ∀ k, agpLoop R init iteration states = AGpResult.refutedAt k →
-        ∀ i, iteration + 1 + i < k → ∀ s, init s → ¬ reachWithin R states i s)
-    ?_ ?_ ?_
-  · intro iteration states hreach hfix k heq
-    rw [agpLoop_saturated R init hreach hfix] at heq
-    exact absurd heq (by simp)
-  · intro iteration states hreach hfix ih k heq i hi s hinit hr
-    rw [agpLoop_next R init hreach hfix] at heq
-    cases i with
-    | zero => exact (StateSet.eq_empty_iff.1 hreach s) ⟨hr, hinit⟩
-    | succ j =>
-      have := ih k heq j (by omega) s hinit
-      rw [reachWithin_tauEF] at this
-      exact this hr
-  · intro iteration states hreach k heq i hi
-    rw [agpLoop_refuted R init hreach] at heq
-    have hk : k = iteration + 1 := by
-      cases heq
-      rfl
-    exact absurd hi (by omega)
+/-- **The number of states is minimal.** If `check_AGp` calls `found(k)`, no
+initial state reaches the bad states in fewer than `k - 1` steps, for every
+direction oracle, `restrict_care` and pattern of abandoned steps. -/
+theorem agpStart_found_min (T : StateSet S) (k : Nat)
+    (h : agpStart R ch init T = AGpResult.found k) :
+    ∀ i, 1 + i < k → ∀ s, init s → ¬ reachWithin R T i s := by
+  intro i hi s hinit hr
+  obtain ⟨_, _, hmin⟩ := agpStart_found R init T ch h
+  obtain ⟨m, t, hm, hT, hp⟩ := pathN_of_reachWithin R T i s hr
+  exact hmin m (by omega) ⟨s, t, hinit, hT, hp⟩
 
-/-- **The loop yields a path of exactly `k - 1` steps** from an initial state
-to the target set, so a counterexample has exactly `k` states, which is the
-number of timeframes that `compute_counterexample(property, iteration)`
-unwinds. -/
-theorem agpLoop_refuted_path (T : StateSet S) (k : Nat)
-    (h : agpLoop R init 0 T = AGpResult.refutedAt k) :
+/-- **`check_AGp` yields a path of exactly `k - 1` steps** from an initial
+state to the bad states when it calls `found(k)`, so a counterexample has
+exactly `k` states, which is the number of timeframes that
+`compute_counterexample(property, p, k)` unwinds. -/
+theorem agpStart_found_path (T : StateSet S) (k : Nat)
+    (h : agpStart R ch init T = AGpResult.found k) :
     1 ≤ k ∧ ∃ σ : Nat → S, init (σ 0) ∧ IsFinitePath R (k - 1) σ ∧ T (σ (k - 1)) := by
-  obtain ⟨hk, s, hinit, hw⟩ := agpLoop_refuted_sound R init 0 T k h
-  have hmin := agpLoop_refuted_min R init 0 T k h
-  obtain ⟨m, σ, hm, h0, hpath, hT⟩ := exists_path_of_reachWithin R T _ s hw
-  have hr := reachWithin_of_path R T m σ hpath hT
-  rw [h0] at hr
-  have hmk : m = k - 1 := by
-    apply Classical.byContradiction
-    intro hne
-    exact hmin m (by omega) s hinit hr
-  subst hmk
-  exact ⟨by omega, σ, by rw [h0]; exact hinit, hpath, hT⟩
+  obtain ⟨hk, ⟨s, t, hinit, hT, hp⟩, _⟩ := agpStart_found R init T ch h
+  obtain ⟨σ, h0, hpath, hn⟩ := finitePath_of_pathN R (k - 1) s t hp
+  exact ⟨hk, σ, by rw [h0]; exact hinit, hpath, by rw [hn]; exact hT⟩
 
 end Loop
 
@@ -208,18 +222,18 @@ end Unwinding
 section Cex
 
 variable [Enumerated S] (N : NetlistSystem S) (L : A → StateSet S)
-  (initial netC assumptions : List (StateSet S)) (p : Formula A)
+  (initial netC assumptions : List (StateSet S)) (ch : AGpChoices S) (p : Formula A)
 
 /-- **The trace is a counterexample.**  Every model of the unwinding for the
-`iteration` that `check_AGp` found, in which the property fails, is a
-counterexample of exactly `iteration - 1` steps: the failing timeframe is the
+`k` of `found(k)` in `check_AGp`, in which the property fails, is a
+counterexample of exactly `k - 1` steps: the failing timeframe is the
 last one. -/
 theorem cex_of_unwinding_sound (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
     (k : Nat)
-    (hloop : agpLoop (netlistR N) (StateSet.allOf initial) 0
+    (hloop : agpStart (netlistR N) ch (StateSet.allOf initial)
       (StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))) =
-        AGpResult.refutedAt k)
+        AGpResult.found k)
     (σ : Nat → S) (hU : Unwinds N initial (netC ++ assumptions) k σ)
     (hFail : FailsIn (sat (netlistR N) L p) k σ) :
     IsCexAG N N.constraint (StateSet.allOf initial) (sat (netlistR N) L p)
@@ -237,7 +251,7 @@ theorem cex_of_unwinding_sound (hF : UnwindingFaithful N initial)
     · exact hnp
     · exact (hcons _).1 (hcN t0 ht0) q hmem
   have hr := reachWithin_of_path (netlistR N) _ t0 σ hpath hT
-  have hmin := agpLoop_refuted_min (netlistR N) (StateSet.allOf initial) 0 _ k hloop
+  have hmin := agpStart_found_min (netlistR N) ch (StateSet.allOf initial) _ k hloop
   have he : t0 = k - 1 := by
     apply Classical.byContradiction
     intro hne
@@ -247,20 +261,19 @@ theorem cex_of_unwinding_sound (hF : UnwindingFaithful N initial)
   rw [← he]
   exact hnp
 
-/-- **The unwinding is satisfiable** when the loop of `check_AGp` refutes at
-`iteration == k`, if every constrained state that violates `p` has a
+/-- **The unwinding is satisfiable** when `check_AGp` calls `found(k)`, if every constrained state that violates `p` has a
 successor for `trans` (`hbad`). -/
 theorem unwinding_sat_of_refuted (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
     (k : Nat)
-    (hloop : agpLoop (netlistR N) (StateSet.allOf initial) 0
+    (hloop : agpStart (netlistR N) ch (StateSet.allOf initial)
       (StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))) =
-        AGpResult.refutedAt k)
+        AGpResult.found k)
     (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
       ∃ s', N.trans s s') :
     ∃ σ, Unwinds N initial (netC ++ assumptions) k σ ∧
       FailsIn (sat (netlistR N) L p) k σ := by
-  obtain ⟨hk, σ, hinit, hpath, hT⟩ := agpLoop_refuted_path (netlistR N)
+  obtain ⟨hk, σ, hinit, hpath, hT⟩ := agpStart_found_path (netlistR N) ch
     (StateSet.allOf initial) _ k hloop
   have hTc : StateSet.allOf (netC ++ assumptions) (σ (k - 1)) :=
     fun q hq => hT q (List.mem_cons.2 (Or.inr hq))
@@ -290,59 +303,59 @@ theorem computeCex_trace_spec (pLit : StateSet S) (k : Nat) {σ : Nat → S}
     rw [e] at h
     cases h
 
-/-- **Soundness of the counterexample of `check_AGp`.**  If the loop refutes
-at `iteration == k`, and `compute_counterexample` returns a trace, then the
+/-- **Soundness of the counterexample of `check_AGp`.**  If `check_AGp` calls
+`found(k)`, and `compute_counterexample` returns a trace, then the
 trace is a counterexample of `k - 1` steps. -/
 theorem computeCex_sound (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
     (k : Nat)
-    (hloop : agpLoop (netlistR N) (StateSet.allOf initial) 0
+    (hloop : agpStart (netlistR N) ch (StateSet.allOf initial)
       (StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))) =
-        AGpResult.refutedAt k)
+        AGpResult.found k)
     (σ : Nat → S)
     (h : computeCex N initial (netC ++ assumptions) (sat (netlistR N) L p) k =
       CexResult.trace σ) :
     IsCexAG N N.constraint (StateSet.allOf initial) (sat (netlistR N) L p) (k - 1) σ := by
   obtain ⟨hU, hFail⟩ := computeCex_trace_spec N initial (netC ++ assumptions) _ k h
-  exact cex_of_unwinding_sound N L initial netC assumptions p hF hcons k hloop σ hU hFail
+  exact cex_of_unwinding_sound N L initial netC assumptions ch p hF hcons k hloop σ hU hFail
 
-/-- **Completeness: `compute_counterexample` finds a trace.**  When the loop
-refutes at `iteration == k` and `hbad` holds, `compute_counterexample` does not
+/-- **Completeness: `compute_counterexample` finds a trace.**  When `check_AGp`
+calls `found(k)` and `hbad` holds, `compute_counterexample` does not
 throw: it returns a model of the unwinding. -/
 theorem computeCex_trace_of_refuted (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
     (k : Nat)
-    (hloop : agpLoop (netlistR N) (StateSet.allOf initial) 0
+    (hloop : agpStart (netlistR N) ch (StateSet.allOf initial)
       (StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))) =
-        AGpResult.refutedAt k)
+        AGpResult.found k)
     (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
       ∃ s', N.trans s s') :
     ∃ σ, computeCex N initial (netC ++ assumptions) (sat (netlistR N) L p) k =
       CexResult.trace σ := by
-  have hex := unwinding_sat_of_refuted N L initial netC assumptions p hF hcons k hloop hbad
+  have hex := unwinding_sat_of_refuted N L initial netC assumptions ch p hF hcons k hloop hbad
   refine ⟨Classical.choose hex, ?_⟩
   simp [computeCex, hex]
 
 /-- **`check_AGp` and `compute_counterexample` together.**  If `check_AGp`
-refutes the property at `iteration == k`, then `compute_counterexample` returns
+refutes the property with `found(k)`, then `compute_counterexample` returns
 a trace, and every trace it can return is a counterexample of `k - 1` steps,
 on the design, from an initial state: no more than `hbad` (no violating state
 is a dead end of the transition constraints) is needed beyond M9 and M10. -/
 theorem check_AGp_counterexample (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
     (hp : temporalFree p = true) (k : Nat)
-    (hloop : checkAGp (netlistR N) L initial (netC ++ assumptions) p =
-      AGpResult.refutedAt k)
+    (hloop : checkAGp (netlistR N) L initial (netC ++ assumptions) ch p =
+      AGpResult.found k)
     (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
       ∃ s', N.trans s s') :
     ∃ σ, computeCex N initial (netC ++ assumptions) (sat (netlistR N) L p) k =
         CexResult.trace σ ∧
       IsCexAG N N.constraint (StateSet.allOf initial) (sat (netlistR N) L p)
         (k - 1) σ := by
-  rw [checkAGp_eq (netlistR N) L initial (netC ++ assumptions) p hp] at hloop
-  obtain ⟨σ, hσ⟩ := computeCex_trace_of_refuted N L initial netC assumptions p hF hcons k
+  rw [checkAGp_eq (netlistR N) L initial (netC ++ assumptions) ch p hp] at hloop
+  obtain ⟨σ, hσ⟩ := computeCex_trace_of_refuted N L initial netC assumptions ch p hF hcons k
     hloop hbad
-  exact ⟨σ, hσ, computeCex_sound N L initial netC assumptions p hF hcons k hloop σ hσ⟩
+  exact ⟨σ, hσ, computeCex_sound N L initial netC assumptions ch p hF hcons k hloop σ hσ⟩
 
 end Cex
 

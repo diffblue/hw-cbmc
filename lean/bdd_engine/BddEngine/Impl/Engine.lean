@@ -12,7 +12,8 @@ properties:
                                         `condN`) that `Formula` has no
                                         constructor of its own for
   * `bdd_enginet::check_CTL`         -> `checkCTL`
-  * `bdd_enginet::check_AGp`         -> `agpLoop` / `checkAGp` / `agpVerdict`
+  * `bdd_enginet::check_AGp`         -> `agpFrontier` / `agpLoop` / `checkAGp` /
+                                        `agpVerdict`
   * `bdd_enginet::needs_left_total`  -> `needsLeftTotal`
   * `bdd_model_checkert::dead_ends`  -> `deadEndsCode`
   * `bdd_enginet::reject_dead_ends`  -> `deadEndReachableCode`
@@ -25,7 +26,7 @@ properties:
 The theorems about these functions are in `Proof.Engine`.
 -/
 
-import BddEngine.Impl.ModelChecker
+import BddEngine.Impl.Frontier
 import BddEngine.Spec.Verdict
 import BddEngine.Spec.FG
 
@@ -201,63 +202,185 @@ noncomputable def checkCTL [Enumerated S] (R : S → S → Prop)
 
 /-! ### `bdd_enginet::check_AGp` -/
 
-/-- The outcome of the backward-reachability loop.  `refutedAt k` records the
-value of the loop's `iteration` counter, which `check_AGp` passes to
-`compute_counterexample` as the number of timeframes. -/
+/-- The outcome of `check_AGp`: `found k` is the call `found(k)`, which
+passes `k` to `compute_counterexample` as the number of states of the
+counterexample; `saturated` is the call `saturated()`. -/
 inductive AGpResult where
-  | refutedAt (iteration : Nat)
+  | found (states : Nat)
   | saturated
 deriving DecidableEq, Repr
+
+/-- What `check_AGp` leaves to heuristics and to the BDD package, as
+arbitrary choices: every theorem holds for all of them.
+
+* `restrict` is `bdd_options.frontier_restrict`, and `rc` is
+  `mgr.restrict_care`;
+* `forward i` is `step_forward` in the iteration in which
+  `forward_steps + backward_steps = i`.  The C++ computes it from `direction`
+  and from the work counters `forward_work`/`backward_work`, which count BDD
+  operations and are not modelled.  Every run of the C++ makes some sequence
+  of choices, and the model with that sequence makes the same steps, so a
+  theorem for every `forward` covers `FORWARD`, `BACKWARD` and
+  `BIDIRECTIONAL` alike;
+* `abandons i` is the number of iterations abandoned (the image step threw
+  `budget_exceededt`) after the `i`-th completed step, before the next one
+  is completed, i.e. while `forward_steps + backward_steps = i`.  It is
+  always `0` for `FORWARD` and `BACKWARD`, which run without a budget.  That
+  it is a number, i.e. that the step is completed after finitely many
+  abandons, is assumption A12 in README.md: the C++ argues it from the
+  budgets growing geometrically.  The direction of an abandoned iteration
+  does not matter, since it changes nothing but the work counters. -/
+structure AGpChoices (S : Type) where
+  restrict : Bool
+  rc : RestrictCare S
+  forward : Nat → Bool
+  abandons : Nat → Nat
+
+/-- The new frontier of one side, `next & !reached`, where `next` is the
+`image` lambda of `check_AGp` applied to the side's frontier and reached
+states:
+
+    auto image = [&](const BDD &frontier, const BDD &reached, bool is_forward)
+    {
+      BDD from = bdd_options.frontier_restrict
+                   ? mgr.restrict_care(frontier, frontier | !reached)
+                   : frontier;
+      return is_forward ? model_checker.post(from) : model_checker.EX(from);
+    };
+
+`img` is `post R` for the forward side and `pre R` for the backward side. -/
+def agpFrontier (img : StateSet S → StateSet S) (restrict : Bool) (rc : RestrictCare S)
+    (frontier reached : StateSet S) : StateSet S :=
+  img (fromSet restrict rc frontier reached) ∩ reached.compl
 
 /-- Models the `while(true)` loop of `check_AGp`:
 
     while(true)
     {
-      iteration++;
-      BDD intersection = states;
-      for(const auto &i : initial_BDDs) intersection = intersection & i;
-      if(!intersection.is_false()) { ...; compute_counterexample(p, iteration); break; }
-      BDD pre_image = model_checker.EX(states);
-      BDD set_union = states | pre_image;
-      if((set_union == states).is_true()) { ...; break; }
-      states = set_union;
+      bool step_forward = ...;   // the oracle `ch.forward`
+      ...
+      BDD next;
+      try
+      {
+        if(bounded)
+          mgr.set_step_limit(steps_before + budget);
+        next = step_forward ? image(forward_frontier, forward, true)
+                            : image(backward_frontier, backward, false);
+        mgr.set_step_limit(std::numeric_limits<std::size_t>::max());
+      }
+      catch(const hw_bdd_mgrt::budget_exceededt &)
+      {
+        mgr.set_step_limit(std::numeric_limits<std::size_t>::max());
+        work = std::max(work, other_work) + budget;
+        continue;               // abandoned: `a + 1`, the oracle `ch.abandons`
+      }
+
+      work += mgr.number_of_steps() - steps_before;
+
+      if(step_forward)
+      {
+        forward_frontier = next & !forward;
+        forward_steps++;
+        if(forward_frontier.is_false())
+          return saturated();
+        forward = forward | forward_frontier;
+        if(!(forward_frontier & backward).is_false())
+          return found(forward_steps + backward_steps + 1);
+      }
+      else
+      {
+        BDD next = image(backward_frontier, backward, false);
+        backward_frontier = next & !backward;
+        backward_steps++;
+        if(backward_frontier.is_false())
+          return saturated();
+        backward = backward | backward_frontier;
+        if(!(backward_frontier & forward).is_false())
+          return found(forward_steps + backward_steps + 1);
+      }
     }
 
-Lean accepts the definition with the same measure as `lfpFrom`: `states`
-grows strictly in every iteration that does not break. -/
-noncomputable def agpLoop [Enumerated S] (R : S → S → Prop) (init : StateSet S)
-    (iteration : Nat) (states : StateSet S) : AGpResult :=
-  if hreach : (states ∩ init) = StateSet.empty then
-    if hfix : tauEF R states = states then
+`F`, `Ff`, `B`, `Bf`, `fs`, `bs` are `forward`, `forward_frontier`,
+`backward`, `backward_frontier`, `forward_steps` and `backward_steps`; `a`
+is the number of iterations still to be abandoned before the next step is
+completed.  An abandoned iteration leaves everything but the work counters
+unchanged.
+The forward image `model_checker.post` is `post R` and `model_checker.EX` is
+`pre R`; `Proof.EX` shows that the C++ functions compute these for
+`R = netlistR`.  Lean accepts the definition with the lexicographic measure
+`(card F.compl + card B.compl, a)`: a completed iteration that does not
+return adds a state to one of the two sets, and an abandoned one decreases
+`a`. -/
+noncomputable def agpLoop [Enumerated S] (R : S → S → Prop) (ch : AGpChoices S)
+    (F Ff B Bf : StateSet S) (fs bs a : Nat) : AGpResult :=
+  match a with
+  | a + 1 => agpLoop R ch F Ff B Bf fs bs a
+  | 0 =>
+  if ch.forward (fs + bs) then
+    if h : agpFrontier (post R) ch.restrict ch.rc Ff F = StateSet.empty then
       AGpResult.saturated
+    else if agpFrontier (post R) ch.restrict ch.rc Ff F ∩ B ≠ StateSet.empty then
+      AGpResult.found (fs + 1 + bs + 1)
     else
-      agpLoop R init (iteration + 1) (tauEF R states)
+      agpLoop R ch (F ∪ agpFrontier (post R) ch.restrict ch.rc Ff F)
+        (agpFrontier (post R) ch.restrict ch.rc Ff F) B Bf (fs + 1) bs
+        (ch.abandons (fs + 1 + bs))
   else
-    AGpResult.refutedAt (iteration + 1)
-termination_by card states.compl
+    if h : agpFrontier (pre R) ch.restrict ch.rc Bf B = StateSet.empty then
+      AGpResult.saturated
+    else if agpFrontier (pre R) ch.restrict ch.rc Bf B ∩ F ≠ StateSet.empty then
+      AGpResult.found (fs + (bs + 1) + 1)
+    else
+      agpLoop R ch F Ff (B ∪ agpFrontier (pre R) ch.restrict ch.rc Bf B)
+        (agpFrontier (pre R) ch.restrict ch.rc Bf B) fs (bs + 1)
+        (ch.abandons (fs + (bs + 1)))
+termination_by (card F.compl + card B.compl, a)
 decreasing_by
-  have hsub : (tauEF R states).compl ⊆ states.compl :=
-    StateSet.compl_subset_compl (tauEF_infl R states)
-  obtain ⟨s, hs, hns⟩ := StateSet.exists_mem_diff (tauEF_infl R states) hfix
-  exact card_lt_card hsub hns (fun hc => hc hs)
+  · exact Prod.Lex.right _ (Nat.lt_succ_self _)
+  · obtain ⟨s, hs⟩ := StateSet.ne_empty_iff.1 h
+    have := card_compl_union_lt (x := F) hs hs.2
+    exact Prod.Lex.left _ _ (by omega)
+  · obtain ⟨s, hs⟩ := StateSet.ne_empty_iff.1 h
+    have := card_compl_union_lt (x := B) hs hs.2
+    exact Prod.Lex.left _ _ (by omega)
 
-/-- `check_AGp`: start from `!p` conjoined with the constraints, and run the
-loop against the conjunction of `initial_BDDs`.  Unlike `check_CTL`, the
-loop does not conjoin the constraints with the initial states.  For a
-netlist this makes no difference unless the initial-state predicate reads
-the inputs: every state that the loop reaches satisfies the constraints up
-to the choice of inputs (`Proof.Netlist.reach_in_constraint`). -/
+/-- `check_AGp`, from the bad states and the initial states:
+
+    BDD bad = (!p) & model_checker.constraints();
+
+    BDD initial = mgr.True();
+    for(const auto &i : initial_BDDs)
+      initial = initial & i;
+
+    BDD forward = initial, forward_frontier = initial;
+    BDD backward = bad, backward_frontier = bad;
+    unsigned forward_steps = 0, backward_steps = 0;
+
+    if(!(initial & bad).is_false())
+      return found(1);
+
+    while(true) ...
+
+Unlike `check_CTL`, the initial states are not conjoined with the
+constraints.  For a netlist this makes no difference unless the
+initial-state predicate reads the inputs: every state that a path reaches
+satisfies the constraints up to the choice of inputs
+(`Proof.Netlist.reach_in_constraint`). -/
 noncomputable def checkAGp [Enumerated S] (R : S → S → Prop)
     (L : A → StateSet S) (initial constraints : List (StateSet S))
-    (p : Formula A) : AGpResult :=
-  agpLoop R (conjunction initial) 0
-    (conjunction ((eval R L p).compl :: constraints))
+    (ch : AGpChoices S) (p : Formula A) : AGpResult :=
+  if conjunction initial ∩ ((eval R L p).compl ∩ conjunction constraints) ≠ StateSet.empty
+  then AGpResult.found 1
+  else
+    agpLoop R ch (conjunction initial) (conjunction initial)
+      ((eval R L p).compl ∩ conjunction constraints)
+      ((eval R L p).compl ∩ conjunction constraints) 0 0 (ch.abandons 0)
 
 /-- How `check_AGp` maps the loop outcome to a verdict: the mapping is
 inverted for `property.is_exists_path()`, i.e. for SVA `cover` properties,
 which `normalize_property` turns into `always !q`. -/
 def agpVerdict (existsPath : Bool) : AGpResult → Verdict
-  | .refutedAt _ => if existsPath then Verdict.proved else Verdict.refuted
+  | .found _ => if existsPath then Verdict.proved else Verdict.refuted
   | .saturated => if existsPath then Verdict.refuted else Verdict.proved
 
 /-! ### Dispatch: `is_AGp`, `needs_left_total`, `reject_dead_ends` -/
@@ -291,7 +414,7 @@ def needsLeftTotal (φ : Formula A) : Bool :=
 
 /-- `bdd_model_checkert::dead_ends`:
 
-    valid = project_inputs(constraint_conjuncts[0] & ...);
+    hw_bddt valid = project_inputs(constraint_conjunction);
     return valid & !EX(mgr.True());
 
 `valid` is passed in; for a netlist it is `Impl.Netlist.validCode`. -/
@@ -317,12 +440,12 @@ the property as failed if it needs left-totality and a dead end is reachable;
 otherwise `check_property` dispatches to `check_AGp` or `check_CTL`. -/
 noncomputable def engine [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
     (initial constraints : List (StateSet S)) (valid : StateSet S)
-    (existsPath : Bool) (φ : Formula A) : Verdict :=
+    (ch : AGpChoices S) (existsPath : Bool) (φ : Formula A) : Verdict :=
   if needsLeftTotal φ = true ∧ deadEndReachableCode R valid initial constraints
   then Verdict.failure
   else
     match isAGp φ with
-    | some p => agpVerdict existsPath (checkAGp R L initial constraints p)
+    | some p => agpVerdict existsPath (checkAGp R L initial constraints ch p)
     | none => checkCTL R L initial constraints φ
 
 /-! ### `F G p`: `bdd_enginet::check_FGp_conjunction`
@@ -347,11 +470,15 @@ noncomputable def checkStates (initial constraints : List (StateSet S))
   then Verdict.proved
   else Verdict.refuted
 
-/-- `bdd_enginet::FGp`, for the BDD `p` of the state predicate:
+/-- `bdd_enginet::FGp`, for the BDD `p` of the state predicate, with the
+earlier `EG_fair` (`EGfairsym`):
 
     return !mc.EG_fair(mgr.True(), {!CTL(p, mc)});
 
-`F G p` holds on all paths iff no path has `!p` infinitely often. -/
+`F G p` holds on all paths iff no path has `!p` infinitely often.  The
+current `FGp` is `Impl.Liveness.FGcode`; for `p` that does not depend on the
+inputs it is this function for `R = netlistR N`
+(`Proof.LivenessEngine.FGcode_eq_FGsym`). -/
 noncomputable def FGsym [Enumerated S] (R : S → S → Prop) (p : StateSet S) :
     StateSet S :=
   (EGfairsym R StateSet.univ [p.compl]).compl
