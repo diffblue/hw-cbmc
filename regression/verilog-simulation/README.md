@@ -44,7 +44,19 @@ these are `vlsim-unsupported`.
 |---|---|
 | `dpi_regex.sv` | `uvm_re_match`, `uvm_glob_to_re`, `uvm_dpi_regcomp`, `uvm_dpi_regexec` and `uvm_dpi_regfree` |
 | `dpi_cmdline.sv` | `uvm_dpi_get_next_arg_c`, `uvm_dpi_get_tool_name_c` and `uvm_dpi_get_tool_version_c` |
+| `dpi_args.sv` | `uvm_dpi_get_next_arg_c` with plusargs and arguments after `--`: iteration, restart, reading past the end |
 | `dpi_hdl.sv` | `uvm_hdl_check_path`, `uvm_hdl_read` and `uvm_hdl_deposit` with hierarchical paths; `uvm_hdl_force`, `uvm_hdl_release` and `uvm_hdl_release_and_read` return 0 |
+
+## plusargs
+
+Command-line plusargs (IEEE 1800-2017 21.6); the arguments are in the
+`.desc` files.  vlsim does not support plusargs, so these are
+`vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `plusargs.sv` | `$test$plusargs` (prefix match) and `$value$plusargs`: each format, the width, the first match, no match, an invalid value, a format without `%`; plusargs after `--` |
+| `plusargs_badopt.sv` | `+incdir+` without a directory is an error in the options (exit code 2) and not a plusarg |
 
 ## strings
 

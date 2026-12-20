@@ -1,0 +1,8 @@
+CORE vlsim-unsupported
+plusargs_badopt.sv
++incdir+
+^error: \+incdir\+: expected a directory$
+^EXIT=2$
+^SIGNAL=0$
+--
+^not reached

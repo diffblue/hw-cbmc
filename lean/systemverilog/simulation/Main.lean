@@ -9,12 +9,17 @@ The files form one compilation unit (3.12.1), as with `svtype`. -/
 open SV SV.Sim
 
 def usage : String :=
-  "usage: svsim [options] FILE...\n" ++
+  "usage: svsim [options] FILE... [+PLUSARG...] [-- ARG...]\n" ++
   "Preprocesses, parses, elaborates and simulates SystemVerilog (IEEE 1800-2023)\n" ++
   "and Verilog (IEEE 1364).\n\n" ++
   "options:\n" ++ commonUsage ++
   "  -E, --preprocess                             print the preprocessed text only\n" ++
   "  --show-modules                               print the list of the modules only\n" ++
+  "  +NAME[=VALUE]                                plusarg for the design ($test$plusargs,\n" ++
+  "                                               $value$plusargs, uvm_dpi_get_next_arg_c)\n" ++
+  "  --                                           the remaining arguments are for the design\n" ++
+  "                                               (uvm_dpi_get_next_arg_c; those starting\n" ++
+  "                                               with + are also plusargs)\n" ++
   "  --top NAME                                   simulate the given top-level module\n" ++
   "  --max-time T                                 stop after time T\n" ++
   "  --coverage                                   print the coverage of the covergroups at the end\n\n" ++
@@ -29,6 +34,8 @@ structure CmdOpts where
   maxTime : Option Nat := none
   /-- print the coverage report of the covergroups (Clause 19) -/
   coverage : Bool := false
+  /-- the arguments for the design, in command-line order -/
+  args : Array String := #[]
 
 /-- Each option consumes at least one argument, so `args.length + 1`
 rounds suffice. -/
@@ -45,6 +52,7 @@ where
     | [] => return o
     | "-E" :: r | "--preprocess" :: r => go fuel r { o with preprocessOnly := true }
     | "--show-modules" :: r => go fuel r { o with showModules := true }
+    | "--" :: r => return { o with args := o.args ++ r }
     | "--top" :: t :: r => go fuel r { o with top := some t }
     | "--max-time" :: t :: r =>
       match t.toNat? with
@@ -52,6 +60,8 @@ where
       | none => throw s!"invalid time '{t}'"
     | "--coverage" :: r => go fuel r { o with coverage := true }
     | a :: r =>
+      -- an unknown `+arg` is a plusarg (21.6)
+      if a.startsWith "+" then go fuel r { o with args := o.args.push a } else
       if a.startsWith "-" && a != "-" then throw s!"unknown option {a}"
       go fuel r { o with common.files := o.common.files.push a }
 
@@ -106,7 +116,7 @@ def main (args : List String) : IO UInt32 := do
     | .error e => IO.eprintln e; return 1
   if tops.isEmpty then
     IO.eprintln "warning: no top-level module: only the initializers of packages, classes and the compilation unit are run"
-  let st0 : State := { opts := { maxTime := o.maxTime }, cov := { report := o.coverage } }
+  let st0 : State := { opts := { maxTime := o.maxTime, args := o.args.toList }, cov := { report := o.coverage } }
   try
     let (warnings, st) ← (runDesign typed tops (specializationBodies env) (classFacts env)).run st0
     (← IO.getStdout).flush

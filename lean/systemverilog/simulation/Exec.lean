@@ -19,6 +19,7 @@ import simulation.Assert
 import simulation.Net
 import simulation.CoverRun
 import simulation.Dpi
+import simulation.Plusargs
 import elaboration.Expr
 import Std.Async.Process
 
@@ -3119,7 +3120,14 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
     let some x := args[0]? | simError "$sampled"
     withReadMode 1 ((eval fuel) x)
   | "$sformatf" | "$psprintf" => return .str (← (formatArgs fuel) args 'd')
-  | "$test$plusargs" | "$value$plusargs" => return .bv (BV.zero 32)
+  | "$test$plusargs" => return testPlusargs st.opts.args (← argV 0)
+  | "$value$plusargs" =>
+    -- the first matching plusarg is converted and assigned
+    let some d := args[1]? | simError "$value$plusargs takes two arguments"
+    let some v := valuePlusargs st.opts.args (← argV 0) d.ann.self
+      | return plusResult false
+    (assignTo fuel) d v d.ann.self
+    return plusResult true
   | "$typename" =>
     match args[0]? with
     | some x => return .str (toString x.ann.self)
