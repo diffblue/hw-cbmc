@@ -5,6 +5,7 @@ SRC = unit_tests.cpp
 
 # Test source files
 SRC += ebmc/bdd_model_checker.cpp \
+       ebmc/hw_bdd.cpp \
        ebmc/command_file.cpp \
        ebmc/smv_word_level.cpp \
        ebmc/transition_property.cpp \
@@ -60,6 +61,7 @@ include $(CPROVER_DIR)/src/common
 CXXFLAGS += -D'LOCAL_IREP_IDS=<hw_cbmc_irep_ids.h>'
 
 OBJ += ../src/ebmc/bdd_model_checker$(OBJEXT) \
+       ../src/ebmc/hw_bdd$(OBJEXT) \
        ../src/ebmc/command_file$(OBJEXT) \
        ../src/ebmc/output_smv_word_level$(OBJEXT) \
        ../src/ebmc/transition_property$(OBJEXT) \

@@ -1,6 +1,7 @@
 SRC = \
       bdd_engine.cpp \
       bdd_model_checker.cpp \
+      hw_bdd.cpp \
       bmc.cpp \
       build_transition_system.cpp \
       command_file.cpp \

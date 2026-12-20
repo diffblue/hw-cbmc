@@ -2,7 +2,8 @@
 Module: Proofs — the netlist
 
 The engine's `EX` (`Impl.Netlist.EXcode`) is exactly the pre-image of
-`netlistR`, and `valid` (`Impl.Netlist.validCode`) contains the constrained
+`netlistR`, its forward image `post` (`Impl.Netlist.postCode`) exactly the
+image, and `valid` (`Impl.Netlist.validCode`) contains the constrained
 initial states and every successor.  So the theorems of `Proof.Engine` apply
 to the netlist with `R = netlistR N` and `valid = validCode N`, without any
 assumption on `N`.  `Proof.EX` shows that the model of the C++ `EX` at the
@@ -32,6 +33,18 @@ theorem EXcode_eq_pre (N : NetlistSystem S) (f : StateSet S) :
     exact ⟨s', ⟨s₀, heq, hc₀, ht, hc'⟩, hf⟩
   · intro ⟨s', ⟨s₀, heq, hc₀, ht, hc'⟩, hf⟩
     exact ⟨s₀, heq, hc₀, s', ht, hc', hf⟩
+
+/-- **The engine's forward image is the image of `netlistR`**, the dual of
+`EXcode_eq_pre`.  Exact: no assumption on the netlist is needed. -/
+theorem postCode_eq_post (N : NetlistSystem S) (f : StateSet S) :
+    postCode N f = post (netlistR N) f := by
+  apply StateSet.ext
+  intro s'
+  constructor
+  · intro ⟨s₀, ⟨s, heq, hf⟩, hc₀, ht, hc'⟩
+    exact ⟨s, hf, s₀, heq, hc₀, ht, hc'⟩
+  · intro ⟨s, hf, s₀, heq, hc₀, ht, hc'⟩
+    exact ⟨s₀, ⟨s, heq, hf⟩, hc₀, ht, hc'⟩
 
 /-- Successors always satisfy the in-state constraints, so a path of
 `netlistR` stays inside `constraint` from its second state on. -/
@@ -137,7 +150,7 @@ theorem designR_ne_netlistR :
 section Engine
 
 variable [Enumerated S] (N : NetlistSystem S) (L : A → StateSet S)
-  (initial constraints : List (StateSet S))
+  (initial constraints : List (StateSet S)) (ch : AGpChoices S)
   (hC : ∀ s, StateSet.allOf constraints s → N.constraint s)
 
 include hC
@@ -145,18 +158,18 @@ include hC
 /-- **The engine on a netlist**, `proved`: no assumption on the netlist, the
 constraints or the assumptions; the engine either fails or is right. -/
 theorem netlist_engine_proved_iff (b : Bool) (φ : Formula A) (hφ : isAGp φ = none)
-    (hv : engine (netlistR N) L initial constraints (validCode N) b φ ≠ Verdict.failure) :
-    engine (netlistR N) L initial constraints (validCode N) b φ = Verdict.proved ↔
+    (hv : engine (netlistR N) L initial constraints (validCode N) ch b φ ≠ Verdict.failure) :
+    engine (netlistR N) L initial constraints (validCode N) ch b φ = Verdict.proved ↔
       Holds (netlistR N) L (StateSet.allOf (initial ++ constraints)) φ :=
-  engine_proved_iff (netlistR N) L initial constraints (validCode N)
+  engine_proved_iff (netlistR N) L initial constraints (validCode N) ch
     (validCode_init N initial constraints hC) (validCode_succ N) b φ hφ hv
 
 /-- **The engine on a netlist**, `refuted`. -/
 theorem netlist_engine_refuted_iff (b : Bool) (φ : Formula A) (hφ : isAGp φ = none)
-    (hv : engine (netlistR N) L initial constraints (validCode N) b φ ≠ Verdict.failure) :
-    engine (netlistR N) L initial constraints (validCode N) b φ = Verdict.refuted ↔
+    (hv : engine (netlistR N) L initial constraints (validCode N) ch b φ ≠ Verdict.failure) :
+    engine (netlistR N) L initial constraints (validCode N) ch b φ = Verdict.refuted ↔
       ¬ Holds (netlistR N) L (StateSet.allOf (initial ++ constraints)) φ :=
-  engine_refuted_iff (netlistR N) L initial constraints (validCode N)
+  engine_refuted_iff (netlistR N) L initial constraints (validCode N) ch
     (validCode_init N initial constraints hC) (validCode_succ N) b φ hφ hv
 
 end Engine

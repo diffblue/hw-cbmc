@@ -1,0 +1,10 @@
+CORE
+fair_input2.smv
+--bdd
+^\[spec1\] !G F \(!x & i\): REFUTED$
+^\[spec2\] F G \(x \| !i\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

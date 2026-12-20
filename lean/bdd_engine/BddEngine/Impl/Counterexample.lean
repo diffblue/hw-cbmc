@@ -2,8 +2,9 @@
 Module: Implementation — `compute_counterexample`
 
 Models `bdd_enginet::compute_counterexample` (src/ebmc/bdd_engine.cpp), which
-`check_AGp` calls with the state predicate `p` of `AG p` and the loop's
-`iteration` after it has refuted a property (or proved a `cover`).  A
+`check_AGp` calls with the state predicate `p` of `AG p` and the number `k`
+of states of the path it found (`found(k)`), after it has refuted a property
+(or proved a `cover`).  A
 conjunction `AG p_1 & ... & AG p_n` reaches `check_AGp` as
 `AG (p_1 & ... & p_n)` (`AGp_conjunction_to_AGp`, part of the property
 normalisation, M5).  No other property class gets a counterexample:

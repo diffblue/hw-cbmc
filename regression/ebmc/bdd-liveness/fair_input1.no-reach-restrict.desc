@@ -1,0 +1,13 @@
+CORE
+fair_input1.smv
+--bdd --bdd-no-reach-restrict
+^\[spec1\] !G F \(!x & i\): PROVED$
+^\[spec2\] !\(G F \(!x & i\) & G F !x\): PROVED$
+^\[spec3\] F G \(x \| !i\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A fairness condition that depends on an input is a condition on the
+transition taken with that input.

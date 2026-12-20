@@ -1,0 +1,18 @@
+MODULE main
+
+VAR x : boolean;
+IVAR i : boolean;
+
+ASSIGN
+  init(x) := FALSE;
+  next(x) := x | i;
+
+-- (!x & i) holds at most once on any path, as i in a state with !x
+-- sets x in the next state.
+LTLSPEC !(G F (!x & i))
+
+-- The same with two fairness conditions.
+LTLSPEC !(G F (!x & i) & G F !x)
+
+-- F G p with p depending on the input
+LTLSPEC F G (x | !i)

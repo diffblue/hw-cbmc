@@ -220,4 +220,104 @@ theorem exists_reachable_of_init_reach (R : S → S → Prop) (I T : StateSet S)
   | base hT => exact ⟨_, hi, hT⟩
   | step hR _ ih => exact ih (Reachable.step hi hR)
 
+/-! ### Images and paths of a given length -/
+
+/-- The reversed relation. -/
+def flipR (R : S → S → Prop) : S → S → Prop := fun a b => R b a
+
+/-- The pre-image is the image under the reversed relation. -/
+theorem pre_eq_post_flipR (R : S → S → Prop) (p : StateSet S) :
+    pre R p = post (flipR R) p :=
+  StateSet.ext fun _ => ⟨fun ⟨s', hR, hp⟩ => ⟨s', hp, hR⟩, fun ⟨s', hp, hR⟩ => ⟨s', hR, hp⟩⟩
+
+theorem post_mono (R : S → S → Prop) {p q : StateSet S} (h : p ⊆ q) :
+    post R p ⊆ post R q := by
+  intro s ⟨s', hp, hR⟩
+  exact ⟨s', h s' hp, hR⟩
+
+theorem PathN.zero_eq {R : S → S → Prop} {s t : S} (h : PathN R 0 s t) : s = t := by
+  cases h
+  rfl
+
+theorem PathN.snoc {R : S → S → Prop} :
+    ∀ {n : Nat} {s u t : S}, PathN R n s u → R u t → PathN R (n + 1) s t := by
+  intro n s u t h hR
+  induction h with
+  | refl s => exact PathN.step hR (PathN.refl t)
+  | step hR' _ ih => exact PathN.step hR' (ih hR)
+
+theorem PathN.unsnoc {R : S → S → Prop} :
+    ∀ {n : Nat} {s t : S}, PathN R (n + 1) s t → ∃ u, PathN R n s u ∧ R u t := by
+  intro n
+  induction n with
+  | zero =>
+    intro s t h
+    cases h with
+    | step hR h' => exact ⟨s, PathN.refl s, by rw [h'.zero_eq] at hR; exact hR⟩
+  | succ m ih =>
+    intro s t h
+    cases h with
+    | step hR h' =>
+      obtain ⟨u, hu, hut⟩ := ih h'
+      exact ⟨u, PathN.step hR hu, hut⟩
+
+theorem PathN.append {R : S → S → Prop} :
+    ∀ {m n : Nat} {s u t : S}, PathN R m s u → PathN R n u t → PathN R (m + n) s t := by
+  intro m n s u t h₁ h₂
+  induction h₁ with
+  | refl s => rw [Nat.zero_add]; exact h₂
+  | @step k a b c hR _ ih =>
+    rw [Nat.add_right_comm]
+    exact PathN.step hR (ih h₂)
+
+theorem PathN.split {R : S → S → Prop} :
+    ∀ {n : Nat} {s t : S} (m : Nat), m ≤ n → PathN R n s t →
+      ∃ u, PathN R m s u ∧ PathN R (n - m) u t := by
+  intro n s t m hm h
+  induction m generalizing n s with
+  | zero => exact ⟨s, PathN.refl s, by rw [Nat.sub_zero]; exact h⟩
+  | succ k ih =>
+    cases h with
+    | refl => exact absurd hm (Nat.not_succ_le_zero k)
+    | @step n' _ s' _ hR h' =>
+      obtain ⟨u, hu, hut⟩ := ih (Nat.le_of_succ_le_succ hm) h'
+      refine ⟨u, PathN.step hR hu, ?_⟩
+      rw [Nat.succ_sub_succ]
+      exact hut
+
+theorem PathN.flip {R : S → S → Prop} :
+    ∀ {n : Nat} {s t : S}, PathN R n s t → PathN (flipR R) n t s := by
+  intro n s t h
+  induction h with
+  | refl s => exact PathN.refl s
+  | step hR _ ih => exact PathN.snoc ih hR
+
+theorem PathN.of_flip {R : S → S → Prop} {n : Nat} {s t : S}
+    (h : PathN (flipR R) n t s) : PathN R n s t :=
+  h.flip
+
+theorem reach_iff_pathN (R : S → S → Prop) (T : StateSet S) (s : S) :
+    Reach R T s ↔ ∃ n t, T t ∧ PathN R n s t := by
+  constructor
+  · intro h
+    induction h with
+    | base hT => exact ⟨0, _, hT, PathN.refl _⟩
+    | step hR _ ih =>
+      obtain ⟨n, t, hT, hp⟩ := ih
+      exact ⟨n + 1, t, hT, PathN.step hR hp⟩
+  · intro ⟨n, t, hT, hp⟩
+    induction hp with
+    | refl => exact Reach.base hT
+    | step hR _ ih => exact Reach.step hR (ih hT)
+
+/-- Some initial state reaches `T` iff there is a path of some length. -/
+theorem exists_reach_iff_pathOfLength (R : S → S → Prop) (I T : StateSet S) :
+    (∃ s, I s ∧ Reach R T s) ↔ ∃ n, PathOfLength R I T n := by
+  constructor
+  · intro ⟨s, hI, hr⟩
+    obtain ⟨n, t, hT, hp⟩ := (reach_iff_pathN R T s).1 hr
+    exact ⟨n, s, t, hI, hT, hp⟩
+  · intro ⟨n, s, t, hI, hT, hp⟩
+    exact ⟨s, hI, (reach_iff_pathN R T s).2 ⟨n, t, hT, hp⟩⟩
+
 end BddEngine

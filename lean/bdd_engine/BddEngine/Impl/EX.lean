@@ -1,17 +1,16 @@
 /-
 Module: Implementation — `EX` over BDD variables
 
-Models `bdd_model_checkert::EX` (with and without `on_transition`) and
-`EX_monolithic`
-(src/ebmc/bdd_model_checker.cpp) at the level of BDD variables: a BDD
-denotes a set of valuations `Nat → Bool` of the BDD variables
-(`EarlyQuant.Valuation`), `exists(bdd, var)` is `EarlyQuant.existsVar`, and
-`substitute(bdd, var, g)` replaces a variable by `g`.
+Models `bdd_model_checkert::EX`, `EX_monolithic` and `post`, and the helpers
+`current_to_next`, `next_to_current`, `project_next`, `project_inputs` and
+the parts of `prepare()` they use (src/ebmc/bdd_model_checker.cpp), at the
+level of BDD variables: a BDD denotes a set of valuations `Nat → Bool` of
+the BDD variables (`EarlyQuant.Valuation`), `mgr.exists(bdd, cube)` is
+`EarlyQuant.existsVars`, and `mgr.rename(bdd, map)` is `rename`.
 
 `Proof.EX` shows that `EX` and `EX_monolithic` compute
 `Impl.Netlist.EXcode`, and therefore the pre-image of `netlistR`, and that
-`EX` with `on_transition` computes the input projection of the pre-image of
-`designR` restricted to the transitions that satisfy the conditions, for the
+`post` computes `Impl.Netlist.postCode`, the image of `netlistR`, for the
 netlist that the transition relation denotes (`toNetlist`).
 -/
 
@@ -23,6 +22,8 @@ namespace BddEngine
 namespace BddEX
 
 open EarlyQuant
+
+attribute [local instance] Classical.propDecidable
 
 /-- `bdd_transition_relationt::variable_pairt`: the indices of the BDD
 variables `current` and `next`, and `is_input`. -/
@@ -42,53 +43,87 @@ def conjoinAll (x : StateSet Valuation) (l : List (StateSet Valuation)) :
     StateSet Valuation :=
   l.foldl (fun a c => a ∩ c) x
 
-/-- `substitute(tmp, v.current.var(), v.next)`, where `v.next` is the BDD of
-the single variable `w`. -/
-def substituteVar (b : StateSet Valuation) (v w : Nat) : StateSet Valuation :=
-  fun σ => b (update σ v (σ w))
+/-- `mgr.rename(bdd, map)`: every variable `v` is replaced by `map v`, so the
+result holds at `σ` iff `bdd` holds at the valuation that gives each `v`
+the value `σ (map v)`. -/
+def rename (m : Nat → Nat) (b : StateSet Valuation) : StateSet Valuation :=
+  fun σ => b (fun v => σ (m v))
+
+/-- A renaming map, as `prepare()` builds it: the identity, overwritten with
+`map[a] = b` for each pair `(a, b)` in turn. -/
+def renameMap (l : List (Nat × Nat)) : Nat → Nat :=
+  l.foldl (fun m p => fun w => if w = p.1 then p.2 else m w) id
+
+/-- `c2n` in `prepare()`:
+
+    for(unsigned v = 0; v < mgr.number_of_vars(); v++)
+      c2n[v] = n2c[v] = v;
+    for(const auto &v : transition_relation.variables)
+    {
+      c2n[v.current.var()] = v.next.var();
+      n2c[v.next.var()] = v.current.var();
+    } -/
+def curToNxtMap (vars : List VarPair) : Nat → Nat :=
+  renameMap (vars.map fun v => (v.cur, v.nxt))
+
+/-- `n2c` in `prepare()`; see `curToNxtMap`. -/
+def nxtToCurMap (vars : List VarPair) : Nat → Nat :=
+  renameMap (vars.map fun v => (v.nxt, v.cur))
 
 /-- `bdd_model_checkert::current_to_next`:
 
-    mini_bddt tmp = bdd;
-
-    for(const auto &v : transition_relation.variables)
-      tmp = substitute(tmp, v.current.var(), v.next);
-
-    return tmp; -/
+    return mgr.rename(bdd, rename_cur_to_next); -/
 def currentToNext (vars : List VarPair) (b : StateSet Valuation) :
     StateSet Valuation :=
-  vars.foldl (fun tmp v => substituteVar tmp v.cur v.nxt) b
+  rename (curToNxtMap vars) b
+
+/-- `bdd_model_checkert::next_to_current`:
+
+    return mgr.rename(bdd, rename_next_to_cur); -/
+def nextToCurrent (vars : List VarPair) (b : StateSet Valuation) :
+    StateSet Valuation :=
+  rename (nxtToCurMap vars) b
+
+/-- The current-state variables of the inputs (`input_vars` in
+`prepare()`). -/
+def inputCurs (vars : List VarPair) : List Nat :=
+  (vars.filter VarPair.isInput).map VarPair.cur
 
 /-- `bdd_model_checkert::project_next`:
 
-    for(const auto &v : transition_relation.variables)
-      tmp = exists(tmp, v.next.var()); -/
+    return mgr.exists(bdd, next_cube); -/
 def projectNext (vars : List VarPair) (b : StateSet Valuation) :
     StateSet Valuation :=
-  vars.foldl (fun tmp v => existsVar v.nxt tmp) b
+  existsVars (vars.map VarPair.nxt) b
 
 /-- `bdd_model_checkert::project_inputs`:
 
-    for(const auto &v : transition_relation.variables)
-      if(v.is_input)
-        tmp = exists(tmp, v.current.var()); -/
+    return mgr.exists(bdd, input_cube); -/
 def projectInputs (vars : List VarPair) (b : StateSet Valuation) :
     StateSet Valuation :=
-  vars.foldl (fun tmp v => if v.isInput then existsVar v.cur tmp else tmp) b
+  existsVars (inputCurs vars) b
 
-/-- `p_next` in `EX` and `EX_monolithic`:
+/-- `constraint_conjunction` in `prepare()`:
+
+    constraint_conjunction = mgr.True();
+    for(const auto &c : transition_relation.constraint_conjuncts)
+      constraint_conjunction = constraint_conjunction & c; -/
+def constraintConjunction (tr : TransitionRelation) : StateSet Valuation :=
+  conjoinAll StateSet.univ tr.constraintConjuncts
+
+/-- `p_next` in `EX_monolithic`:
 
     for(const auto &c : transition_relation.constraint_conjuncts)
       f = f & c;
 
-    mini_bddt p_next = current_to_next(f); -/
+    hw_bddt p_next = current_to_next(f); -/
 def pNext (tr : TransitionRelation) (f : StateSet Valuation) :
     StateSet Valuation :=
   currentToNext tr.variables (conjoinAll f tr.constraintConjuncts)
 
 /-- `bdd_model_checkert::EX_monolithic`:
 
-    mini_bddt conjunction = p_next;
+    hw_bddt conjunction = p_next;
 
     for(const auto &t : transition_relation.transition_conjuncts)
       conjunction = conjunction & t;
@@ -104,68 +139,114 @@ def EXmonolithic (tr : TransitionRelation) (f : StateSet Valuation) :
       (conjoinAll (conjoinAll (pNext tr f) tr.transitionConjuncts)
         tr.constraintConjuncts))
 
-/-- The conjuncts that `EX` passes to `conjoin_and_quantify`:
-`p_next`, then the transition conjuncts, then the constraint conjuncts. -/
-def exConjuncts (tr : TransitionRelation) (f : StateSet Valuation) :
-    List (StateSet Valuation) :=
-  pNext tr f :: (tr.transitionConjuncts ++ tr.constraintConjuncts)
+/-- `conjuncts` in `prepare()`, from which both schedules are made: the
+transition conjuncts, then the constraint conjuncts. -/
+def imageConjuncts (tr : TransitionRelation) : List (StateSet Valuation) :=
+  tr.transitionConjuncts ++ tr.constraintConjuncts
 
-/-- `quantified_vars` in `EX`: all next-state variables and the current-state
-variables of the inputs.  The C++ uses an `unordered_set`; the order of this
-list does not matter (`Proof.EX`). -/
+/-- `backward_q` in `prepare()`: all next-state variables and the
+current-state variables of the inputs.  The C++ uses an `unordered_set`;
+the theorems hold for every list with these members. -/
 def quantifiedVars (tr : TransitionRelation) : List Nat :=
-  tr.variables.map VarPair.nxt ++
-    (tr.variables.filter VarPair.isInput).map VarPair.cur
+  tr.variables.map VarPair.nxt ++ inputCurs tr.variables
 
-/-- `bdd_model_checkert::EX`.  `quantifyAfter` is the `quantify_after`
-vector that `conjoin_and_quantify` computes from `last_use`; its computation
-is not modelled, and `Proof.EX` states what it must satisfy. -/
-def EX (tr : TransitionRelation) (f : StateSet Valuation)
-    (quantifyAfter : List (List Nat)) : StateSet Valuation :=
-  conjoinAndQuantify ((exConjuncts tr f).zip quantifyAfter)
+/-- `forward_q` in `prepare()`: all current-state variables. -/
+def forwardVars (tr : TransitionRelation) : List Nat :=
+  tr.variables.map VarPair.cur
 
-/-- `EX` with `on_transition`: the conditions are conjuncts over the
-current-state variables, added to the list after the transition conjuncts
-and before the constraint conjuncts,
+/-- `bdd_model_checkert::EX`:
 
-    for(const auto &t : transition_relation.transition_conjuncts)
-      conjuncts.push_back(t);
+    f = f & constraint_conjunction;
 
-    for(const auto &c : on_transition)
-      conjuncts.push_back(c);
+    if(f.is_false())
+      return f;
 
-    for(const auto &c : transition_relation.constraint_conjuncts)
-      conjuncts.push_back(c);
+    hw_bddt p_next = current_to_next(f);
 
-This is the list of `EX` for the transition relation `withOnTransition`. -/
-def withOnTransition (tr : TransitionRelation)
-    (onTransition : List (StateSet Valuation)) : TransitionRelation :=
-  { tr with transitionConjuncts := tr.transitionConjuncts ++ onTransition }
+    return apply_schedule(p_next, backward_schedule);
 
-/-- `bdd_model_checkert::EX(f, on_transition)`.  `quantifyAfter` is as for
-`EX`.  `Proof.EX.EXon_eq_projInputs` shows that this is the input projection
-of the pre-image of `designR` restricted to the transitions that satisfy
-`onTransition`. -/
-def EXon (tr : TransitionRelation) (f : StateSet Valuation)
-    (onTransition : List (StateSet Valuation))
-    (quantifyAfter : List (List Nat)) : StateSet Valuation :=
-  EX (withOnTransition tr onTransition) f quantifyAfter
+where `backward_schedule = make_schedule(conjuncts, backward_q)`.  `ordered`
+is the result of `order_conjuncts` on `imageConjuncts tr`, and `Q` lists
+`backward_q`; `Proof.EX` assumes only that `ordered` is a permutation of
+`imageConjuncts tr` and that `Q` has the members of `quantifiedVars tr`. -/
+noncomputable def EX (P : ImageParams) (ordered : List (StateSet Valuation)) (Q : List Nat)
+    (tr : TransitionRelation) (f : StateSet Valuation) : StateSet Valuation :=
+  if f ∩ constraintConjunction tr = StateSet.empty then f ∩ constraintConjunction tr
+  else
+    applySchedule P (currentToNext tr.variables (f ∩ constraintConjunction tr))
+      (makeSchedule P ordered Q)
+
+/-- `q` in `EX_with_inputs`: the next-state variables only. -/
+def nextVars (tr : TransitionRelation) : List Nat :=
+  tr.variables.map VarPair.nxt
+
+/-- `bdd_model_checkert::EX_with_inputs`:
+
+    if(!with_inputs_prepared)
+    {
+      // as in prepare(), but the current-state inputs are kept
+      std::unordered_set<unsigned> q;
+      for(const auto &v : transition_relation.variables)
+        q.insert(v.next.var());
+      std::vector<hw_bddt> conjuncts;   // transition, then constraint conjuncts
+      ...
+      backward_with_inputs_schedule = make_schedule(conjuncts, q);
+      with_inputs_prepared = true;
+    }
+
+    f = f & constraint_conjunction;
+    if(f.is_false())
+      return f;
+    return apply_schedule(current_to_next(f), backward_with_inputs_schedule);
+
+`ordered` is the list of conjuncts the schedule is made from (the C++ passes
+`imageConjuncts tr` itself, without `order_conjuncts`; `Proof.EX` assumes
+only a permutation), and `Q` lists `q` (`nextVars tr`, in any order).
+`Proof.EX.EXwithInputs_eq_pre` shows that this is the pre-image of `designR`. -/
+noncomputable def EXwithInputs (P : ImageParams) (ordered : List (StateSet Valuation))
+    (Q : List Nat) (tr : TransitionRelation) (f : StateSet Valuation) : StateSet Valuation :=
+  if f ∩ constraintConjunction tr = StateSet.empty then f ∩ constraintConjunction tr
+  else
+    applySchedule P (currentToNext tr.variables (f ∩ constraintConjunction tr))
+      (makeSchedule P ordered Q)
+
+/-- `bdd_model_checkert::post`, the forward image:
+
+    // the current-state values of the inputs are chosen by the relation
+    hw_bddt f_latches = mgr.exists(f, input_cube);
+
+    if(f_latches.is_false())
+      return f_latches;
+
+    hw_bddt image_next = apply_schedule(f_latches, forward_schedule);
+
+    return next_to_current(image_next) & constraint_conjunction;
+
+where `forward_schedule = make_schedule(conjuncts, forward_q)`; `ordered`
+and `Q` are as for `EX`, for `forward_q` (`forwardVars tr`). -/
+noncomputable def postImg (P : ImageParams) (ordered : List (StateSet Valuation))
+    (Q : List Nat) (tr : TransitionRelation) (f : StateSet Valuation) :
+    StateSet Valuation :=
+  if existsVars (inputCurs tr.variables) f = StateSet.empty then
+    existsVars (inputCurs tr.variables) f
+  else
+    nextToCurrent tr.variables
+        (applySchedule P (existsVars (inputCurs tr.variables) f) (makeSchedule P ordered Q)) ∩
+      constraintConjunction tr
 
 /-! ### The netlist that a transition relation denotes -/
+
+/-- The next-state variables of the inputs. -/
+def inputNxts (vars : List VarPair) : List Nat :=
+  (vars.filter VarPair.isInput).map VarPair.nxt
+
+
 
 /-- The valuation whose current-state variables are those of `σ` and whose
 next-state variables hold the current-state values of `σ'`. -/
 def combine : List VarPair → Valuation → Valuation → Valuation
   | [], σ, _ => σ
   | v :: vs, σ, σ' => update (combine vs σ σ') v.nxt (σ' v.cur)
-
-/-- The current-state variables of the inputs. -/
-def inputCurs (vars : List VarPair) : List Nat :=
-  (vars.filter VarPair.isInput).map VarPair.cur
-
-/-- The next-state variables of the inputs. -/
-def inputNxts (vars : List VarPair) : List Nat :=
-  (vars.filter VarPair.isInput).map VarPair.nxt
 
 /-- The netlist that `tr` and the initial-state conjuncts denote.  A state is
 a valuation; the transition conjuncts relate the current-state variables of

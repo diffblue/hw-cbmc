@@ -9,11 +9,13 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <ebmc/bdd_model_checker.h>
 #include <testing-utils/use_catch.h>
 
+#include <limits>
+
 /// Build a simple transition system with a single Boolean variable s.
 /// States: s=0 and s=1.
 /// Transition: s always goes to !s (toggle).
 /// No constraints.
-static bdd_transition_relationt make_toggle_system(mini_bdd_mgrt &mgr)
+static bdd_transition_relationt make_toggle_system(hw_bdd_mgrt &mgr)
 {
   auto s = mgr.Var("s");
   auto s_next = mgr.Var("s'");
@@ -34,7 +36,7 @@ static bdd_transition_relationt make_toggle_system(mini_bdd_mgrt &mgr)
 ///   (1,0) -> (1,1)
 ///   (1,1) -> (1,0)
 /// So (0,0) is absorbing, and {(1,0),(1,1)} form a cycle.
-static bdd_transition_relationt make_counter_system(mini_bdd_mgrt &mgr)
+static bdd_transition_relationt make_counter_system(hw_bdd_mgrt &mgr)
 {
   auto s0 = mgr.Var("s0");
   auto s1 = mgr.Var("s1");
@@ -54,7 +56,7 @@ static bdd_transition_relationt make_counter_system(mini_bdd_mgrt &mgr)
 /// Transition: next(s) = i.
 /// The input is unconstrained, so every current state has a successor with
 /// s=1 and a successor with s=0.
-static bdd_transition_relationt make_input_driven_system(mini_bdd_mgrt &mgr)
+static bdd_transition_relationt make_input_driven_system(hw_bdd_mgrt &mgr)
 {
   auto i = mgr.Var("i");
   auto i_next = mgr.Var("i'");
@@ -71,10 +73,10 @@ static bdd_transition_relationt make_input_driven_system(mini_bdd_mgrt &mgr)
 
 SCENARIO("BDD model checker EX on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("The set of states where s=1")
   {
@@ -97,10 +99,10 @@ SCENARIO("BDD model checker EX on toggle system")
 
 SCENARIO("BDD model checker AX on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("The toggle system is deterministic")
   {
@@ -113,10 +115,10 @@ SCENARIO("BDD model checker AX on toggle system")
 
 SCENARIO("BDD model checker EX projects current inputs")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_input_driven_system(mgr);
   auto s = tr.variables[1].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("An unconstrained current input determines the next state")
   {
@@ -134,10 +136,10 @@ SCENARIO("BDD model checker EX projects current inputs")
 
 SCENARIO("BDD model checker EF on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("Any state can eventually reach s=1")
   {
@@ -158,10 +160,10 @@ SCENARIO("BDD model checker EF on toggle system")
 
 SCENARIO("BDD model checker EG on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("s toggles every step")
   {
@@ -179,10 +181,10 @@ SCENARIO("BDD model checker EG on toggle system")
 
 SCENARIO("BDD model checker AG on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("s toggles every step")
   {
@@ -200,10 +202,10 @@ SCENARIO("BDD model checker AG on toggle system")
 
 SCENARIO("BDD model checker AF on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("s toggles every step")
   {
@@ -216,10 +218,10 @@ SCENARIO("BDD model checker AF on toggle system")
 
 SCENARIO("BDD model checker EU on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("E[!s U s]")
   {
@@ -242,10 +244,10 @@ SCENARIO("BDD model checker EU on toggle system")
 
 SCENARIO("BDD model checker AU on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("A[!s U s]")
   {
@@ -258,10 +260,10 @@ SCENARIO("BDD model checker AU on toggle system")
 
 SCENARIO("BDD model checker ER on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("E[false R s] is equivalent to EG(s)")
   {
@@ -274,10 +276,10 @@ SCENARIO("BDD model checker ER on toggle system")
 
 SCENARIO("BDD model checker AR on toggle system")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("A[false R s] is equivalent to AG(s)")
   {
@@ -290,11 +292,11 @@ SCENARIO("BDD model checker AR on toggle system")
 
 SCENARIO("BDD model checker on counter system with absorbing state")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_counter_system(mgr);
   auto s0 = tr.variables[0].current;
   auto s1 = tr.variables[1].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   // Transitions:
   //   (0,0) -> (0,0)  absorbing
@@ -334,13 +336,13 @@ SCENARIO("BDD model checker on counter system with absorbing state")
 
 SCENARIO("BDD model checker with constraints")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_toggle_system(mgr);
   auto s = tr.variables[0].current;
 
   // Add constraint: s must be true (restricts to single state)
   tr.constraint_conjuncts.push_back(s);
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("Constraint restricts to s=1 states only")
   {
@@ -360,7 +362,7 @@ SCENARIO("BDD model checker with constraints")
 ///
 /// Variable ordering: s0, s1, s0', s1'.
 /// Conjuncts: s1' == s0, and (s0 & s1 & s0') | (!s0 & s1 & s1')
-static bdd_transition_relationt make_shared_var_system(mini_bdd_mgrt &mgr)
+static bdd_transition_relationt make_shared_var_system(hw_bdd_mgrt &mgr)
 {
   auto s0 = mgr.Var("s0");
   auto s1 = mgr.Var("s1");
@@ -378,11 +380,11 @@ static bdd_transition_relationt make_shared_var_system(mini_bdd_mgrt &mgr)
 
 SCENARIO("BDD model checker EX with shared variable in conjunct BDD")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto tr = make_shared_var_system(mgr);
   auto s0 = tr.variables[0].current;
   auto s1 = tr.variables[1].current;
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("The relation (s1' == s0) & ((s0 & s1 & s0') | (!s0 & s1 & s1'))")
   {
@@ -405,14 +407,14 @@ SCENARIO("BDD model checker EX with shared variable in conjunct BDD")
 
 SCENARIO("BDD model checker EX with no transition conjuncts")
 {
-  mini_bdd_mgrt mgr;
+  hw_bdd_mgrt mgr;
   auto i = mgr.Var("i");
   auto i_next = mgr.Var("i'");
 
   // A system that has only an unconstrained input and no state.
   bdd_transition_relationt tr;
   tr.variables.push_back({i, i_next, true});
-  bdd_model_checkert mc(tr);
+  bdd_model_checkert mc(mgr, tr);
 
   GIVEN("Only an input, no transition conjuncts")
   {
@@ -437,13 +439,13 @@ SCENARIO("BDD model checker early and monolithic EX agree")
 {
   GIVEN("The counter system")
   {
-    mini_bdd_mgrt mgr;
+    hw_bdd_mgrt mgr;
     auto tr = make_counter_system(mgr);
     auto s0 = tr.variables[0].current;
     auto s1 = tr.variables[1].current;
-    bdd_model_checkert mc(tr);
+    bdd_model_checkert mc(mgr, tr);
 
-    const mini_bddt sets[] = {
+    const hw_bddt sets[] = {
       s0,
       s1,
       !s0,
@@ -464,13 +466,13 @@ SCENARIO("BDD model checker early and monolithic EX agree")
 
   GIVEN("The input-driven system with a constraint on the input")
   {
-    mini_bdd_mgrt mgr;
+    hw_bdd_mgrt mgr;
     auto tr = make_input_driven_system(mgr);
     auto i = tr.variables[0].current;
     auto s = tr.variables[1].current;
     // the input must equal the state
     tr.constraint_conjuncts.push_back(i == s);
-    bdd_model_checkert mc(tr);
+    bdd_model_checkert mc(mgr, tr);
 
     THEN("EX agrees with EX_monolithic")
     {
@@ -480,5 +482,34 @@ SCENARIO("BDD model checker early and monolithic EX agree")
       REQUIRE((mc.EX(s) == s).is_true());
       REQUIRE((mc.EX(!s) == !s).is_true());
     }
+  }
+}
+
+SCENARIO("BDD model checker survives an abandoned preparation")
+{
+  hw_bdd_mgrt mgr;
+  auto tr = make_counter_system(mgr);
+  auto s0 = tr.variables[0].current;
+  auto s1 = tr.variables[1].current;
+
+  bdd_model_checkert reference(mgr, tr);
+  auto expected = reference.EX(s0 & s1);
+
+  // Abandon the first EX of a fresh model checker at every possible point;
+  // the next EX must still be exact.
+  for(std::size_t limit = 0; limit < 200; limit++)
+  {
+    bdd_model_checkert mc(mgr, tr);
+    try
+    {
+      mgr.set_step_limit(mgr.number_of_steps() + limit);
+      mc.EX(s0 & s1);
+    }
+    catch(const hw_bdd_mgrt::budget_exceededt &)
+    {
+    }
+    mgr.set_step_limit(std::numeric_limits<std::size_t>::max());
+    REQUIRE(mc.EX(s0 & s1).e == expected.e);
+    REQUIRE(mc.post(!s0 & s1).e == reference.post(!s0 & s1).e);
   }
 }

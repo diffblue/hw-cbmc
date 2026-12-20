@@ -89,4 +89,15 @@ theorem card_lt_card [Enumerated S] {p q : StateSet S} (h : p ⊆ q) {s₀ : S}
     (hq : q s₀) (hp : ¬ p s₀) : card p < card q :=
   countOn_lt h hq hp (Enumerated.complete s₀)
 
+/-- Adding a set `N` to `x` does not increase the size of the complement. -/
+theorem card_compl_union_le [Enumerated S] (x N : StateSet S) :
+    card (x ∪ N).compl ≤ card x.compl :=
+  card_mono fun _ h hx => h (Or.inl hx)
+
+/-- Adding a set `N` that has a state outside `x` strictly decreases the size
+of the complement.  This is the termination measure of the frontier loops. -/
+theorem card_compl_union_lt [Enumerated S] {x N : StateSet S} {s₀ : S}
+    (hN : N s₀) (hx : ¬ x s₀) : card (x ∪ N).compl < card x.compl :=
+  card_lt_card (fun _ h hx' => h (Or.inl hx')) hx (fun h => h (Or.inr hN))
+
 end BddEngine

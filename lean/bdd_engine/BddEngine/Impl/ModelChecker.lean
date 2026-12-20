@@ -3,41 +3,60 @@ Module: Implementation — the symbolic CTL operators
 
 Models `bdd_model_checkert` (src/ebmc/bdd_model_checker.cpp and .h):
 
-    mini_bddt EF(mini_bddt f)
-    { return fixedpoint([this](mini_bddt x) { return x | EX(x); }, f); }
+    hw_bddt EG(hw_bddt f)
+    { return fixedpoint([this](hw_bddt x) { return x & EX(x); }, f); }
 
-    mini_bddt EG(mini_bddt f)
-    { return fixedpoint([this](mini_bddt x) { return x & EX(x); }, f); }
-
-    mini_bddt EU(mini_bddt f1, mini_bddt f2)
+    hw_bddt AU(hw_bddt f1, hw_bddt f2)
     { return fixedpoint(
-        [this, f1, f2](mini_bddt x) { return x | f2 | (f1 & EX(x)); }, f2); }
+        [this, f1, f2](hw_bddt x) { return x | f2 | (f1 & AX(x)); }, f2); }
 
-    mini_bddt AU(mini_bddt f1, mini_bddt f2)
-    { return fixedpoint(
-        [this, f1, f2](mini_bddt x) { return x | f2 | (f1 & AX(x)); }, f2); }
+    hw_bddt AX(hw_bddt f) { return !EX(!f); }
+    hw_bddt AF(hw_bddt f) { return !EG(!f); }
+    hw_bddt AG(hw_bddt f) { return !EF(!f); }
+    hw_bddt ER(hw_bddt f1, hw_bddt f2) { return !AU(!f1, !f2); }
+    hw_bddt AR(hw_bddt f1, hw_bddt f2) { return !EU(!f1, !f2); }
 
-    mini_bddt AX(mini_bddt f) { return !EX(!f); }
-    mini_bddt AF(mini_bddt f) { return !EG(!f); }
-    mini_bddt AG(mini_bddt f) { return !EF(!f); }
-    mini_bddt ER(mini_bddt f1, mini_bddt f2) { return !AU(!f1, !f2); }
-    mini_bddt AR(mini_bddt f1, mini_bddt f2) { return !EU(!f1, !f2); }
-
-    mini_bddt EG_fair(mini_bddt f, const std::vector<mini_bddt> &fairness)
+    // the earlier version of EG_fair; see below
+    hw_bddt EG_fair(hw_bddt f, const std::vector<hw_bddt> &fairness)
     {
       if(fairness.empty())
         return EG(f);
 
       return fixedpoint(
-        [this, f, &fairness](mini_bddt z)
+        [this, f, &fairness](hw_bddt z)
         {
-          mini_bddt result = f;
+          hw_bddt result = f;
           for(const auto &fair : fairness)
             result = result & EX(EU(f, z & fair));
           return result;
         },
         f);
     }
+
+`EF` and `EU` now call `backward_lfp`, the frontier fixed point modelled by
+`Impl.Frontier` (`EFcode`, `EUcode`), which depends on the options and on
+`restrict_care`.  `EFsym` and `EUsym` below are the least fixed points that
+the old code computed,
+
+    hw_bddt EF(hw_bddt f)
+    { return fixedpoint([this](hw_bddt x) { return x | EX(x); }, f); }
+
+    hw_bddt EU(hw_bddt f1, hw_bddt f2)
+    { return fixedpoint(
+        [this, f1, f2](hw_bddt x) { return x | f2 | (f1 & EX(x)); }, f2); }
+
+and `Proof.Frontier.EFcode_eq_EFsym` and `EUcode_eq_EUsym` show that the new
+code computes the same functions, for every setting of the options and
+every `restrict_care`.  The rest of the development (`eval`, `EGfairsym`,
+...) is stated with `EFsym` and `EUsym`, and so covers the new code.
+
+`EG_fair` is now `Impl.Liveness.EGfairCode`, which follows the design
+relation `designR` (it uses `EX_with_inputs` when a set depends on the
+inputs), has the option `fair_until_within_iterate`, fairness on
+transitions, and an early exit.  `EGfairsym` below is the earlier version
+quoted above; it remains the reference for `FGsym` and `engineFG`, and is
+what the new code computes in its input-free mode with `within = f`
+(`Proof.LivenessEngine.FGcode_eq_FGsym`).
 
 `EX` itself is `pre R`; `Proof.EX.EX_eq_pre` shows that the model of the
 C++ `EX` in `Impl.EX` computes exactly that for `R = netlistR`.
@@ -116,7 +135,7 @@ noncomputable def ARsym (f1 f2 : StateSet S) : StateSet S :=
 /-- The step of `EG_fair`, for the Emerson-Lei greatest fixed point
 `Z = f & AND_i EX E[f U (Z & fair_i)]`:
 
-    mini_bddt result = f;
+    hw_bddt result = f;
     for(const auto &fair : fairness)
       result = result & EX(EU(f, z & fair));
 -/
