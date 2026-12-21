@@ -6,11 +6,9 @@ Author: Daniel Kroening, kroening@kroening.com
 
 \*******************************************************************/
 
-#include <ctime>
-#include <cassert>
-#include <string>
-#include <iostream>
+#include "trans_trace_netlist.h"
 
+#include <util/c_types.h>
 #include <util/ebmc_util.h>
 #include <util/expr_util.h>
 #include <util/pointer_offset_size.h>
@@ -19,9 +17,9 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/xml.h>
 
 #include <langapi/language_util.h>
+#include <solvers/flattening/boolbv_width.h>
 
 #include "instantiate_netlist.h"
-#include "trans_trace_netlist.h"
 
 /*******************************************************************\
 
@@ -35,9 +33,20 @@ Function: bitstring_to_expr
 
 \*******************************************************************/
 
-exprt bitstring_to_expr(const std::string &src, const typet &type)
+static exprt bitstring_to_expr(
+  const std::string &src,
+  const typet &type,
+  const namespacet &ns)
 {
-  if(type.id() == ID_unsignedbv)
+  if(type.id() == ID_struct_tag)
+  {
+    return bitstring_to_expr(src, ns.follow_tag(to_struct_tag_type(type)), ns);
+  }
+  else if(type.id() == ID_union_tag)
+  {
+    return bitstring_to_expr(src, ns.follow_tag(to_union_tag_type(type)), ns);
+  }
+  else if(type.id() == ID_unsignedbv)
   {
     return from_integer(binary2integer(src, false), type);
   }
@@ -96,9 +105,55 @@ exprt bitstring_to_expr(const std::string &src, const typet &type)
 
     for(std::size_t i=0; i<size_int; i++)
       elements[size_int - i - 1] = bitstring_to_expr(
-        std::string(src, i * op_width, op_width), array_type.element_type());
+        std::string(src, i * op_width, op_width),
+        array_type.element_type(),
+        ns);
 
     return array_exprt(std::move(elements), array_type);
+  }
+  else if(type.id() == ID_struct)
+  {
+    // The netlist uses the layout of boolbvt: the first component is in
+    // the least significant bits. The string has the most significant
+    // bit first.
+    const auto &struct_type = to_struct_type(type);
+    boolbv_widtht boolbv_width{ns};
+    exprt::operandst operands;
+    operands.reserve(struct_type.components().size());
+    std::size_t offset = 0;
+
+    for(const auto &component : struct_type.components())
+    {
+      std::size_t width = boolbv_width(component.type());
+      PRECONDITION(offset + width <= src.size());
+      operands.push_back(bitstring_to_expr(
+        std::string(src, src.size() - offset - width, width),
+        component.type(),
+        ns));
+      offset += width;
+    }
+
+    return struct_exprt{std::move(operands), struct_type};
+  }
+  else if(type.id() == ID_union)
+  {
+    // All members start at the least significant bit. As boolbvt does,
+    // which gives the word-level traces, we show the first member.
+    const auto &union_type = to_union_type(type);
+    const auto &components = union_type.components();
+
+    if(components.empty())
+      return empty_union_exprt{union_type};
+
+    const auto &first = components.front();
+    std::size_t width = boolbv_widtht{ns}(first.type());
+    PRECONDITION(width <= src.size());
+
+    return union_exprt{
+      first.get_name(),
+      bitstring_to_expr(
+        std::string(src, src.size() - width, width), first.type(), ns),
+      union_type};
   }
   else
     PRECONDITION(false);
@@ -167,7 +222,7 @@ trans_tracet compute_trans_trace(
       }
 
       state.assignments.emplace_back(
-        symbol.symbol_expr(), bitstring_to_expr(value, var.type));
+        symbol.symbol_expr(), bitstring_to_expr(value, var.type, ns));
     }
 
     // check the property
