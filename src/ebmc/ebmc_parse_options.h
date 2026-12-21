@@ -42,7 +42,7 @@ public:
         "(ic3)(old-ic3)(property):(constr)(h)(new-mode)(aiger)"
         "(interpolation-word)(interpolator):(bdd)"
         "(ranking-function):"
-        "(smt2)(bitwuzla)(boolector)(cvc3)(cvc4)(cvc5)(mathsat)(yices)(z3)"
+        "(smt2)(bitwuzla)(boolector)(cvc5)(mathsat)(yices)(z3)"
         "(minisat)(cadical)"
         "(aig)(stop-induction)(stop-minimize)(start):(coverage)(naive)"
         "(simple-netlist)"

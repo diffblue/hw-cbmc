@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 multiple-properties1.sv
 --bound 1 --cvc4
 ^Unknown option: --cvc4, did you mean --cvc5\?$
@@ -7,6 +7,5 @@ multiple-properties1.sv
 --
 ^\[main\.p0\]
 --
-CBMC no longer supports CVC4, and --cvc4 is not handled, but the option
-is still accepted and listed in the help. EBMC then silently uses the
-default SAT solver instead.
+CBMC no longer supports CVC4. The option --cvc4 is rejected, instead of
+silently using the default SAT solver, and the help no longer lists it.

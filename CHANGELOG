@@ -2,6 +2,8 @@
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the
   connections between the ports of module instances, which were dropped
+* EBMC: --cvc3 and --cvc4 are rejected instead of silently using the
+  default SAT solver; CBMC no longer supports CVC3 and CVC4
 * IC3: counterexample traces
 * Verilog: event triggers (-> e) in Verilog 1364 files
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver

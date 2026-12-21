@@ -563,8 +563,9 @@ void ebmc_parse_optionst::help()
 #endif
     " {y--dimacs}                    \t output bit-level CNF in DIMACS format\n"
     " {y--smt2}                      \t output word-level SMT 2 formula\n"
+    " {y--bitwuzla}                  \t use Bitwuzla as solver\n"
     " {y--boolector}                 \t use Boolector as solver\n"
-    " {y--cvc4}                      \t use CVC4 as solver\n"
+    " {y--cvc5}                      \t use cvc5 as solver\n"
     " {y--mathsat}                   \t use MathSAT as solver\n"
     " {y--yices}                     \t use Yices as solver\n"
     " {y--z3}                        \t use Z3 as solver\n"
