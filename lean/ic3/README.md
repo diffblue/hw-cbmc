@@ -15,7 +15,11 @@ solver has since changed by
   through its storage level;
 * `8bfefd09`, the parent-lemma optimization, which only changes the order in
   which `generalize` tries to drop literals; the model (`justified_of_core`)
-  takes any `cube ⊆ reduced ⊆ core` and does not depend on that order;
+  takes any `cube ⊆ reduced ⊆ core` and does not depend on that order.
+  #2686 adds a first candidate that drops every literal outside the parent
+  at once; it is decided by the same `ctg_down` call as the MIC candidates
+  and is a literal subset of the cube, so it is covered by the same
+  theorems (`AUDIT.md` §8);
 * `c801b37d`, which replaces a frame solver by a fresh one after 500
   queries.  `get_solver` rebuilds it from the base CNF, the constraints and
   `frame_clauses`, i.e., from the clause set that `Frames.F` denotes, so the

@@ -1322,6 +1322,9 @@ bool ic3_solvert::ctg_down(
 //     to Justified
 // Lean theorems:
 //   Generalize.lean: justified_of_core, blocked_of_superset
+// Every candidate, the cube ∩ parent one included, is a subset of the
+// literals of cube and is kept only if ctg_down accepts it; see
+// lean/ic3/AUDIT.md §8.
 cubet ic3_solvert::generalize(std::size_t level, cubet cube)
 {
   std::size_t ctg_budget = CTG_MAX;
@@ -1359,6 +1362,22 @@ cubet ic3_solvert::generalize(std::size_t level, cubet cube)
     cube.begin(),
     cube.end(),
     [&](literalt a, literalt b) { return sort_key(a) < sort_key(b); });
+
+  // If a parent lemma exists, first try dropping all literals outside
+  // of it at once. This can save many single-literal queries.
+  if(!parent_lits.empty())
+  {
+    cubet cand;
+    cand.reserve(parent_lits.size());
+    for(auto l : cube)
+      if(parent_lits.count(l.var_no()))
+        cand.push_back(l);
+
+    if(
+      !cand.empty() && cand.size() < cube.size() &&
+      ctg_down(level, cand, ctg_budget))
+      cube = std::move(cand);
+  }
 
   // MIC: try dropping each literal, with ctg_down deciding whether the
   // remainder is still relatively inductive. On success, ctg_down has

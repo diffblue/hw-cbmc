@@ -12,7 +12,9 @@ negation of the obligation's cube:
   (`core = {l}` in the constant-next-state case, otherwise the core literals
   of `cube'`);
 * `repair_init` adds literals back until the result misses the initial states;
-* `generalize` runs MIC, dropping literals and re-querying;
+* `generalize` runs MIC, dropping literals and re-querying; when a parent
+  lemma exists, its first candidate drops every literal outside the parent
+  at once, and is decided by the same `ctg_down` call;
 * `ctg_down` joins the candidate with a predecessor, and its CTG branch stores
   a clause at `std::min(level + 1, frame_clauses.size() - 1)`.
 
