@@ -41,6 +41,8 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* BDD: EX image computation relabels current-state variables to their
+  next-state partners in a single BDD traversal
 
 # EBMC 6.4
 
