@@ -13,6 +13,35 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "var_map.h"
 
+#include <optional>
+#include <vector>
+
+/// The bits [from, to] of an expression, or, if expr is null, to - from + 1
+/// bits that are zero.
+struct netlist_bit_slicet
+{
+  const exprt *expr;
+  std::size_t from, to;
+};
+
+/// The bits [from, to] of an expression that rearranges the bits of its
+/// operands, i.e., a select with a constant index, a concatenation, an
+/// array constructor, or a logical right shift by a constant, are bits of
+/// its operands. Returns the slices of the operands that hold these bits,
+/// least significant first, or nothing for an expression of another kind.
+///
+/// The conversion to a netlist orders the definitions of the bits of
+/// wires by the bits that they read, which it tracks through these
+/// expressions (convert_trans_to_netlistt::collect_lhs_rec), and
+/// netlist_boolbvt converts only the operand slices of these expressions.
+/// Both use this function, and hence, the conversion only reads bits of
+/// wires that are set.
+std::optional<std::vector<netlist_bit_slicet>> netlist_rearranged_bits(
+  const exprt &,
+  std::size_t from,
+  std::size_t to,
+  const boolbv_widtht &);
+
 /*******************************************************************\
 
    Class: netlist_boolbvt
@@ -61,6 +90,17 @@ protected:
   {
     return true;
   }
+
+  // Expressions that rearrange the bits of their operands are converted
+  // from the slices of their operands, see netlist_rearranged_bits.
+  using boolbvt::convert_index;
+  bvt convert_index(const index_exprt &) override;
+  bvt convert_extractbits(const extractbits_exprt &) override;
+  literalt convert_extractbit(const extractbit_exprt &) override;
+  bvt convert_shift(const binary_exprt &) override;
+
+  std::optional<bvt> convert_rearranged_bits(const exprt &);
+  void convert_bits(const exprt &, std::size_t from, std::size_t to, bvt &);
 
   const var_mapt &var_map;
 };
