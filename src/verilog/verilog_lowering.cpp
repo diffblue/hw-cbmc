@@ -231,6 +231,32 @@ static std::optional<mp_integer> bitvector_bits_opt(const typet &type)
     return verilog_bits_opt(type);
 }
 
+/// The members of a packed union all have the same width (1800-2017
+/// 7.3.1), but an unpacked union, like a C union, allows members of
+/// different widths, with the union sized to fit its widest member. Any
+/// member as wide as the union itself captures the union's entire
+/// storage, which a narrower member would not; we hence pick such a
+/// member, rather than always the first one, to represent the union as a
+/// bit-vector.
+/// union_typet::find_widest_union_component is not used, since it
+/// computes the width with pointer_offset_bits, which does not know the
+/// widths of the Verilog types; we use verilog_bits instead.
+static const struct_union_typet::componentt &
+widest_union_component(const union_typet &union_type)
+{
+  auto &components = union_type.components();
+  DATA_INVARIANT(
+    !components.empty(), "union type must have at least one field");
+
+  return *std::max_element(
+    components.begin(),
+    components.end(),
+    [](
+      const struct_union_typet::componentt &a,
+      const struct_union_typet::componentt &b)
+    { return verilog_bits(a.type()) < verilog_bits(b.type()); });
+}
+
 exprt from_bitvector(
   const exprt &src,
   const mp_integer &offset,
@@ -329,13 +355,8 @@ exprt from_bitvector(
   }
   else if(dest.id() == ID_union)
   {
-    // We use the first field of the union.
-    // All fields of a SystemVerilog packed union must have the same width.
     const auto &union_type = to_union_type(dest);
-    DATA_INVARIANT(
-      !union_type.components().empty(),
-      "union type must have at least one field");
-    auto &field = union_type.components().front();
+    auto &field = widest_union_component(union_type);
 
     // rec. call
     auto field_value = from_bitvector(src, offset, field.type());
@@ -525,10 +546,7 @@ exprt to_bitvector(const exprt &src)
   else if(src_type.id() == ID_union)
   {
     const auto &union_type = to_union_type(src_type);
-    DATA_INVARIANT(
-      !union_type.components().empty(),
-      "union type must have at least one field");
-    auto &field = union_type.components().front();
+    auto &field = widest_union_component(union_type);
     auto member = member_exprt{src, field};
     return to_bitvector(member); // rec. call
   }
@@ -2242,57 +2260,44 @@ exprt verilog_lowering(exprt expr)
   }
   else if(expr.id() == ID_union)
   {
-    // A union constructor, e.g., from an assignment pattern. The members
-    // of a packed union share the bits of the union, starting from the
-    // least significant bit (1800-2023 7.3.1), with the layout that
-    // to_bitvector gives to their types; this is how a member is read,
-    // see ID_member below. The back-end gives a different layout to,
-    // e.g., a packed struct, whose first member is the most significant
-    // (1800-2023 7.2.1). Hence, the value is converted to the bits of
-    // the union, which are then given to the first member of the union,
-    // which is the member that to_bitvector reads.
-    expr.type() = verilog_lowering(expr.type());
+    // Union constructors. Reads of unpacked unions go through the widest
+    // member, see widest_union_component, and so the constructor must
+    // use the layout of that member, too.
+    auto union_type = to_union_type(verilog_lowering(expr.type()));
+    auto &widest = widest_union_component(union_type);
     auto &union_expr = to_union_expr(expr);
-    auto &union_type = to_union_type(union_expr.type());
-    auto &component = union_type.get_component(union_expr.get_component_name());
-    DATA_INVARIANT(
-      component.is_not_nil(), "union constructor must have a member");
-    union_expr.op() = coerce_to_type(union_expr.op(), component.type());
 
-    DATA_INVARIANT(
-      !union_type.components().empty(),
-      "union type must have at least one member");
-
-    if(
-      union_expr.get_component_name() ==
-      union_type.components().front().get_name())
+    if(union_expr.get_component_name() == widest.get_name())
     {
-      return expr;
+      return union_exprt{
+        widest.get_name(),
+        coerce_to_type(union_expr.op(), widest.type()),
+        union_type};
     }
 
-    auto union_width = verilog_bits_opt(union_type);
-    auto member_width = verilog_bits_opt(component.type());
+    // The member is narrower than the widest member. It occupies the
+    // least significant bits of the storage; the others are zero.
+    // The members are modelled two-valued: of a value with x/z, the aval
+    // is stored, as for a member write; its bval must not end up in the
+    // bits above the member.
+    exprt value = union_expr.op();
+    if(is_aval_bval(value))
+      value = ::aval(value);
+    auto bv = to_bitvector(value);
+    auto bv_width = *bitvector_bits_opt(bv.type());
+    auto widest_width = verilog_bits(widest.type());
 
-    if(!union_width.has_value() || !member_width.has_value())
-      return expr;
-
-    exprt bits = to_bitvector(union_expr.op());
-
-    if(bits.type().id() == ID_bool)
-      bits = typecast_exprt{std::move(bits), unsignedbv_typet{1}};
-
-    if(*member_width < *union_width)
+    if(bv_width < widest_width)
     {
-      // A narrower member, e.g., of an unpacked union, holds the least
-      // significant bits; the bits above it are zero.
-      auto padding_width =
-        numeric_cast_v<std::size_t>(*union_width - *member_width);
-      bits = concatenation_exprt{
-        {unsignedbv_typet{padding_width}.zero_expr(), std::move(bits)},
-        bv_typet{numeric_cast_v<std::size_t>(*union_width)}};
+      bv_typet padding_type{
+        numeric_cast_v<std::size_t>(widest_width - bv_width)};
+      bv = concatenation_exprt{
+        {from_integer(0, padding_type), std::move(bv)},
+        bv_typet{numeric_cast_v<std::size_t>(widest_width)}};
     }
 
-    return from_bitvector(bits, 0, union_type);
+    return union_exprt{
+      widest.get_name(), from_bitvector(bv, 0, widest.type()), union_type};
   }
   else if(expr.id() == ID_struct || expr.id() == ID_array)
   {
