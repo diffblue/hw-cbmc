@@ -1,15 +1,10 @@
 CORE
 division1.sv
 --ic3 --numbered-trace
-^\[main\.p1\] always main\.x / 3 < 6: FAILURE: IC3 counterexample cannot be reproduced$
-^EXIT=10$
+^\[main\.p1\] always main\.x / 3 < 6: PROVED$
+^EXIT=0$
 ^SIGNAL=0$
 --
-^warning: ignoring
-^\[main\.p1\] .*: REFUTED$
 ^Counterexample
 --
-The IC3 solver reports a counterexample that does not exist, see
-division1.desc.  When a trace is requested, the engine notices that the
-counterexample cannot be reproduced and reports a failure instead of
-REFUTED.  Once division1.desc passes, the expected result here is PROVED.
+A trace is requested, but the property holds, see division1.desc.

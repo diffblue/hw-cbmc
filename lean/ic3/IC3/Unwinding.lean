@@ -27,19 +27,30 @@ in the last timeframe `ExactQuery`.
   inputs of timeframe 0 beyond the constraints.  That is the part of
   assumption 2 that fails for `--reset`.  `exactQuery_of_bad_initial_state`
   is the same for the `initial_state_is_bad()` exit.
+* `exactQuery_of_anyFrameQuery` — the second query of `check_property`,
+  issued when the first one is unsatisfiable, asks for the property to fail
+  in *some* timeframe of a longer unwinding:
+
+      // the property fails in some timeframe
+      solver.lcnf(failed);
+
+  and `compute_counterexample` cuts the trace after the first state in which
+  the property fails.  The cut trace is an answer of `ExactQuery` for its
+  own length.
 * `counterexample_of_exactQuery` — the converse of the first item: under
   the converse of `InitInputFree`, an answer of the query is a
   `Counterexample` of `ts`.  For the design, the trace is a counterexample
   by construction of the unwinding, which this module does not model.
-* Section `Sanity`: `assert property (rst)` with `--reset main.rst` in
-  miniature.  The solver's counterexample with one state exists in `ts`,
-  but the initial-state constraint fixes the input that the property is
-  about, so `ExactQuery` has no answer of length 1.  `InitInputFree` carries
-  weight.
+* Section `Sanity`: `regression/ebmc/ic3/reset_trace1` in miniature.  The
+  solver's counterexample with one state exists in `ts`, but the
+  initial-state constraint fixes the input that the property is about, so
+  `ExactQuery` has no answer of length 1, and `AnyFrameQuery` has one of
+  length 2.  `InitInputFree` carries weight.
 
-So the `FAILURE` of `ic3_engine` ("IC3 counterexample cannot be
-reproduced") is reached only when assumption 1 or assumption 2 of
-`README.md` fails; it changes no step of `Algorithm.lean`.
+So the fallback search of `check_property` and the `FAILURE` of
+`ic3_engine` ("IC3 counterexample cannot be reproduced") are reached only
+when assumption 1 or assumption 2 of `README.md` fails; neither changes a
+step of `Algorithm.lean`.
 
 Not modelled: the unwinding itself (`bmc_mapt`, `::unwind`), the SAT solver
 of the trace query, and `compute_trans_trace`.  They are those of bounded
@@ -78,6 +89,12 @@ is `0 < k`. -/
 def ExactQuery (n : Netlist S I) (init : S → I → Prop) (k : Nat)
     (st : Nat → S) (inp : Nat → I) : Prop :=
   0 < k ∧ Unwinding n init k st inp ∧ n.viol (st (k - 1)) (inp (k - 1))
+
+/-- The second trace query, with `any_frame` set: the property fails in some
+timeframe. -/
+def AnyFrameQuery (n : Netlist S I) (init : S → I → Prop) (k : Nat)
+    (st : Nat → S) (inp : Nat → I) : Prop :=
+  Unwinding n init k st inp ∧ ∃ t, t < k ∧ n.viol (st t) (inp t)
 
 /-- The initial-state constraint of the netlist does not restrict the inputs
 beyond the constraints: an initial state of `ts`, with any input that
@@ -186,6 +203,43 @@ theorem exactQuery_of_bad_initial_state {ts : TS S} {n : Netlist S I}
     ∃ (st : Nat → S) (inp : Nat → I), ExactQuery n init 1 st inp :=
   exactQuery_of_counterexample hn hinit (counterexample_of_bad_initial_state hs hbad)
 
+/-! ## The fallback query, and the trace it gives -/
+
+/-- A prefix of an unwinding is an unwinding. -/
+theorem Unwinding.prefix {n : Netlist S I} {init : S → I → Prop} {k k' : Nat}
+    {st : Nat → S} {inp : Nat → I} (h : Unwinding n init k st inp)
+    (hk : k' ≤ k) : Unwinding n init k' st inp :=
+  ⟨h.init, fun t ht => h.con t (by omega), fun t ht => h.step t (by omega)⟩
+
+/-- The least witness of a predicate on `Nat`. -/
+private theorem exists_least {p : Nat → Prop} :
+    ∀ t, p t → ∃ t₀, t₀ ≤ t ∧ p t₀ ∧ ∀ t', t' < t₀ → ¬ p t' := by
+  intro t
+  induction t using Nat.strongRecOn with
+  | _ t ih =>
+    intro ht
+    by_cases hmin : ∀ t', t' < t → ¬ p t'
+    · exact ⟨t, Nat.le_refl t, ht, hmin⟩
+    · have : ∃ t', t' < t ∧ p t' := by
+        apply Classical.byContradiction
+        intro hne
+        exact hmin fun t' hlt hp => hne ⟨t', hlt, hp⟩
+      obtain ⟨t', hlt, hp⟩ := this
+      obtain ⟨t₀, hle, hp₀, hmin₀⟩ := ih t' hlt hp
+      exact ⟨t₀, by omega, hp₀, hmin₀⟩
+
+/-- **The fallback trace, cut after the first failure, is an answer of the
+exact query for its own length**, and the property holds in every state
+before the last. -/
+theorem exactQuery_of_anyFrameQuery {n : Netlist S I} {init : S → I → Prop}
+    {k : Nat} {st : Nat → S} {inp : Nat → I} (h : AnyFrameQuery n init k st inp) :
+    ∃ t, t < k ∧ ExactQuery n init (t + 1) st inp ∧
+      ∀ t', t' < t → ¬ n.viol (st t') (inp t') := by
+  obtain ⟨hunw, t, ht, hviol⟩ := h
+  obtain ⟨t₀, hle, hviol₀, hmin⟩ :=
+    exists_least (p := fun t => n.viol (st t) (inp t)) t hviol
+  exact ⟨t₀, by omega, ⟨by omega, hunw.prefix (by omega), by simpa using hviol₀⟩, hmin⟩
+
 /-! ## From an answer of the query to a counterexample of `ts` -/
 
 /-- **An answer of the trace query is a counterexample of `ts`** of its
@@ -217,7 +271,7 @@ theorem counterexample_of_exactQuery {ts : TS S} {n : Netlist S I}
   · exact hinit _ _ hunw.init (hunw.con 0 hpos)
   · exact (hn.bad _).2 ⟨inp (k - 1), hunw.con (k - 1) (by omega), hviol⟩
 
-/-! ## Sanity: an initial-state constraint that fixes an input -/
+/-! ## Sanity: `regression/ebmc/ic3/reset_trace1` in miniature -/
 
 section Sanity
 
@@ -249,13 +303,14 @@ theorem reset_denotes : Denotes resetTS resetNetlist where
 /-- **`InitInputFree` carries weight.**  The solver's counterexample with one
 state exists in `ts`, but the query has no answer of length 1: the
 initial-state constraint sets `rst`, and the property fails only without
-it. -/
+it.  Its answer of the fallback query, of length 2, is cut to 2 states. -/
 theorem reset_trace_shape :
     Counterexample resetTS 1 ∧
     ¬ InitInputFree resetTS resetNetlist resetInit ∧
     (¬ ∃ (st : Nat → Nat) (inp : Nat → Bool),
-        ExactQuery resetNetlist resetInit 1 st inp) := by
-  refine ⟨counterexample_of_bad_initial_state (ts := resetTS) rfl trivial, ?_, ?_⟩
+        ExactQuery resetNetlist resetInit 1 st inp) ∧
+    AnyFrameQuery resetNetlist resetInit 2 (fun t => t) (fun t => t == 0) := by
+  refine ⟨counterexample_of_bad_initial_state (ts := resetTS) rfl trivial, ?_, ?_, ?_⟩
   · intro h
     have := (h 0 false rfl trivial).2
     cases this
@@ -264,6 +319,8 @@ theorem reset_trace_shape :
     have h2 : inp 0 = false := hviol
     rw [h1] at h2
     cases h2
+  · refine ⟨⟨⟨rfl, rfl⟩, fun _ _ => trivial, fun t ht => ?_⟩, 1, by omega, rfl⟩
+    rfl
 
 end Sanity
 
