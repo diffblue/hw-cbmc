@@ -2240,6 +2240,60 @@ exprt verilog_lowering(exprt expr)
     return verilog_lowering(
       to_verilog_based_unsized_literal_expr(expr).expand());
   }
+  else if(expr.id() == ID_union)
+  {
+    // A union constructor, e.g., from an assignment pattern. The members
+    // of a packed union share the bits of the union, starting from the
+    // least significant bit (1800-2023 7.3.1), with the layout that
+    // to_bitvector gives to their types; this is how a member is read,
+    // see ID_member below. The back-end gives a different layout to,
+    // e.g., a packed struct, whose first member is the most significant
+    // (1800-2023 7.2.1). Hence, the value is converted to the bits of
+    // the union, which are then given to the first member of the union,
+    // which is the member that to_bitvector reads.
+    expr.type() = verilog_lowering(expr.type());
+    auto &union_expr = to_union_expr(expr);
+    auto &union_type = to_union_type(union_expr.type());
+    auto &component = union_type.get_component(union_expr.get_component_name());
+    DATA_INVARIANT(
+      component.is_not_nil(), "union constructor must have a member");
+    union_expr.op() = coerce_to_type(union_expr.op(), component.type());
+
+    DATA_INVARIANT(
+      !union_type.components().empty(),
+      "union type must have at least one member");
+
+    if(
+      union_expr.get_component_name() ==
+      union_type.components().front().get_name())
+    {
+      return expr;
+    }
+
+    auto union_width = verilog_bits_opt(union_type);
+    auto member_width = verilog_bits_opt(component.type());
+
+    if(!union_width.has_value() || !member_width.has_value())
+      return expr;
+
+    exprt bits = to_bitvector(union_expr.op());
+
+    if(bits.type().id() == ID_bool)
+      bits = typecast_exprt{std::move(bits), unsignedbv_typet{1}};
+
+    if(*member_width < *union_width)
+    {
+      // A narrower member, e.g., of an unpacked union, holds the least
+      // significant bits; the bits above it are zero.
+      auto padding_width =
+        numeric_cast_v<std::size_t>(*union_width - *member_width);
+      bits = concatenation_exprt{
+        {unsignedbv_typet{padding_width}.zero_expr(), std::move(bits)},
+        bv_typet{numeric_cast_v<std::size_t>(*union_width)}};
+    }
+
+    return from_bitvector(bits, 0, union_type);
+  }
   else if(expr.id() == ID_struct || expr.id() == ID_array)
   {
     // Aggregate constructors: the operands must have the types of the

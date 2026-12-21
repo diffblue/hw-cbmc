@@ -1,0 +1,11 @@
+CORE
+assignment_pattern4.sv
+--k-induction
+^\[main\.p0\] .* PROVED$
+^\[main\.p1\] .* PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+An assignment pattern for a packed union whose first member is a packed
+struct, in a register.
