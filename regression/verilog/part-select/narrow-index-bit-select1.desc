@@ -1,0 +1,12 @@
+CORE
+narrow-index-bit-select1.sv
+--bound 0
+^\[main\.p0\] .*: REFUTED$
+^\[main\.p1\] .*: PROVED up to bound 0$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The index cannot hold the declared indices of the vector. Its values must
+not be mapped onto bits of the vector.

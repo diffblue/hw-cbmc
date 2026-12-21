@@ -3535,6 +3535,21 @@ to_verilog_indexed_part_select_plus_or_minus_expr(exprt &expr)
   return static_cast<verilog_indexed_part_select_plus_or_minus_exprt &>(expr);
 }
 
+/// The internal bit position, counted from the least significant bit, of
+/// the bit with the declared index \p index + \p delta of a vector with
+/// \p width bits, the smallest declared index \p offset and the given
+/// direction (see verilog_vector_bit_range). The index need not be
+/// constant, and may be two-valued or four-valued. The position is
+/// computed in a type in which it does not wrap around: a declared index
+/// outside of the range of the vector yields a position of at least
+/// \p width. A constant index yields a constant.
+exprt verilog_vector_bit_position(
+  exprt index,
+  const mp_integer &delta,
+  const mp_integer &width,
+  const mp_integer &offset,
+  bool increasing);
+
 /// a base class for both sequence and property declarations
 class verilog_sequence_property_declaration_baset : public verilog_module_itemt
 {

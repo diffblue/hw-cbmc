@@ -1,0 +1,13 @@
+CORE
+signed-index-bit-select1.sv
+--bound 0
+^\[main\.p0\] .*: REFUTED$
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: PROVED up to bound 0$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A negative value of a signed index must not be read as the position of
+a bit of the vector.

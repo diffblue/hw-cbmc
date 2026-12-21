@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 increasing-range-bit-select1.sv
 --bound 0
 ^\[main\.p0\] always main\.x == main\.a\[0\]: PROVED up to bound 0$
