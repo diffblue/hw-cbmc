@@ -1,0 +1,12 @@
+KNOWNBUG
+multiple-properties1.sv
+--bound 1 --cvc4
+^Unknown option: --cvc4, did you mean --cvc5\?$
+^EXIT=64$
+^SIGNAL=0$
+--
+^\[main\.p0\]
+--
+CBMC no longer supports CVC4, and --cvc4 is not handled, but the option
+is still accepted and listed in the help. EBMC then silently uses the
+default SAT solver instead.
