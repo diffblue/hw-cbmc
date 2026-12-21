@@ -41,6 +41,7 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* SMV: implicit range typecasts are not printed in property names
 
 # EBMC 6.4
 
