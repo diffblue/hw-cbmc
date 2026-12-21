@@ -98,8 +98,8 @@ The proof is about the *algorithm*. It assumes, and does not prove:
    When a trace is requested, the engine checks the solver's `REFUTED` with
    a bounded model checking query (`IC3/Unwinding.lean`) and reports
    `FAILURE` when the query has no answer, so such a design cannot get a
-   wrong `REFUTED` with a trace.  `reset1` asks for no trace and remains a
-   KNOWNBUG.
+   wrong `REFUTED` with a trace; `regression/ebmc/ic3/spurious1` is the
+   test.  `reset1` asks for no trace and remains a KNOWNBUG.
 3. **The C++ has no undefined behaviour**, and `IctMinisat`'s `releaseVar`,
    `conflict` core and `model` behave as documented.
 
@@ -144,6 +144,7 @@ lists them, and §5.1–§5.3 the three arguments that remain open.
 | `IC3.Domain.implied_holds_in_completion` | a value that propagation derives holds in every completion, also for a variable outside the decided cones; `pool_insert` stores such values |
 | `IC3.liftsInto_of_partial_inputs` | the lifting query when the query solver leaves inputs unassigned |
 | `IC3.exactQuery_of_run`, `IC3.exactQuery_of_bad_initial_state` | **the trace query of `ic3_engine.cpp` is satisfiable for the length that `REFUTED` reports**, when the netlist denotes `TS` and its initial-state constraint does not restrict the inputs (`InitInputFree`) |
+| `IC3.exactQuery_of_anyFrameQuery` | the fallback trace query, with the property failing in some timeframe, cut after the first failure, is an answer of the exact query for its own length |
 | `IC3.counterexample_of_exactQuery` | an answer of the trace query is a counterexample of `TS` |
 | `IC3.no_infinite_strengthening` | at a fixed depth, only finitely many *effective* steps are possible |
 | `IC3.measure_le` | the explicit bound on those: `(depth + 1) · |S|` |
@@ -246,7 +247,7 @@ priority-queue heuristic.
 | `IC3/Termination.lean` | the `while(true)` loops | `Enumerated`, `card`, the frame measure, `no_infinite_strengthening` |
 | `IC3/Reuse.lean` | `lemma_log`, `cti_pool`, `pool_insert`, `pool_lookup`, `frame_clauset::witness` (#2699, #2701) | `Frames.AddsOnly`, `Step.addsOnly`, `LoggedSteps`, `replay`, `Stored`, `query_sat_of_hit`, `not_pushable_of_witness`, `witness_valid_of_log`, `witness_of_hit` |
 | `IC3/Domain.lean` | `prepare_query`, `add_lemma_to_solver`, `set_fanin`, `cone_add`, `perm_base`, `perm_init` (#2700) | `Circuit`, `IsGateClause`, `Closed`, `Det`, `eval`, `completion_is_model`, `Implied`, and its own sanity section |
-| `IC3/Unwinding.lean` | `compute_counterexample`, `check_property` in `ic3_engine.cpp` (#2694) | `Unwinding`, `ExactQuery`, `InitInputFree`, `exactQuery_of_run`, `counterexample_of_exactQuery`, and its own sanity section |
+| `IC3/Unwinding.lean` | `compute_counterexample`, `check_property` in `ic3_engine.cpp` (#2694) | `Unwinding`, `ExactQuery`, `AnyFrameQuery`, `InitInputFree`, `exactQuery_of_run`, `exactQuery_of_anyFrameQuery`, `counterexample_of_exactQuery`, and its own sanity section |
 | `IC3/Sanity.lean` | — | concrete runs of both verdicts, and the anti-vacuity obligations |
 
 ## Findings from the modelling
@@ -381,6 +382,6 @@ nothing, so `IC3/Sanity.lean` is part of the proof:
   hypotheses of `completion_is_model` are each indispensable;
   `Domain.init_gate_positive` meets them, and `Domain.det_is_not_necessary`
   shows that the cone condition is sufficient only;
-* `reset_trace_shape` — `assert property (rst)` with `--reset main.rst` in
-  miniature: without `InitInputFree` the solver's counterexample exists in
-  `TS` and the trace query has no answer.
+* `reset_trace_shape` — `regression/ebmc/ic3/reset_trace1` in miniature:
+  without `InitInputFree` the solver's counterexample exists in `TS` and the
+  exact trace query has no answer, while the fallback query has one.

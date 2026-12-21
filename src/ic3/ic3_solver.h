@@ -95,6 +95,9 @@ public:
   /// the result includes the length of the counterexample trace.
   ic3_resultt solve();
 
+  /// The number of frames, which is the depth that the solver has reached
+  std::size_t number_of_frames() const;
+
   /// Sets the number of conflicts that a frame-solver query may use before
   /// the solver branches on all variables (see solve_query). A budget of 0
   /// makes the first query that is not decided by propagation alone fall
@@ -132,7 +135,6 @@ private:
   bool is_blocked(const cubet &, std::size_t level);
   void add_clause(std::size_t level, const clauset &clause);
   void new_frame();
-  std::size_t number_of_frames() const;
   bool propagate();
 
   cubet core;

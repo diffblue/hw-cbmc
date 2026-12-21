@@ -793,19 +793,23 @@ every other entry, so all completions satisfy the entry:
 
 ## 8. The counterexample trace (#2694)
 
-Audited revision for this section: the commit of #2694 that adds the
-trace, file `src/ic3/ic3_engine.cpp` (300 lines).  The solver does not
-change, and no step of `Algorithm.lean` changes.  The model is
+Audited revision for this section: the commits of #2694, file
+`src/ic3/ic3_engine.cpp` (386 lines).  The solver does not change, except
+that `number_of_frames()` becomes public in `ic3_solver.h` (line 99); it has
+no side effect.  No step of `Algorithm.lean` changes.  The model is
 `IC3/Unwinding.lean`.
 
 | C++ | Lean | Class |
 |---|---|---|
-| `compute_counterexample`, `::unwind` on `bmc_mapt` (line 120) | `Unwinding` | MATCH |
-| the property fails in the last timeframe (line 129) | `ExactQuery` | MATCH |
-| the query, with `result.counterexample_length` (line 169) | `exactQuery_of_run`, `exactQuery_of_bad_initial_state` | MATCH, with assumption 2 and `InitInputFree` |
-| `property.failure("IC3 counterexample cannot be reproduced")` (line 291) | — | MATCH: not a verdict |
-| a trace as the witness of a cover property (`apply_result`, line 180) | `counterexample_of_exactQuery` | MATCH |
-| `trace_requested` (line 68) | — | UNMODELLED, chooses whether a trace is computed |
+| `compute_counterexample`, `::unwind` on `bmc_mapt` (line 122) | `Unwinding` | MATCH |
+| the property fails in the last timeframe (line 141) | `ExactQuery` | MATCH |
+| the first query, with `result.counterexample_length` (line 230) | `exactQuery_of_run`, `exactQuery_of_bad_initial_state` | MATCH, with assumption 2 and `InitInputFree` |
+| the second query, `any_frame` (lines 130–137, 243–249) | `AnyFrameQuery` | MATCH |
+| the cut after the first failure (lines 149–158) | `exactQuery_of_anyFrameQuery` | MATCH |
+| the length of the second query, `std::max(…, number_of_frames() + 1)` (line 246) | — | UNMODELLED, completeness only |
+| `property.failure("IC3 counterexample cannot be reproduced")` (line 377) | — | MATCH: not a verdict |
+| a trace as the witness of a cover property (`apply_result`, line 256) | `counterexample_of_exactQuery` | MATCH |
+| `trace_requested` (line 68), `netlist_trace_supported` (line 185) | — | UNMODELLED, choose whether a trace is computed |
 | `bmc_mapt`, `::unwind`, `satcheckt`, `compute_trans_trace` | — | UNMODELLED, those of bounded model checking |
 
 ### 8.1 What the trace query asks for
@@ -822,7 +826,7 @@ literal is `prop_lit` itself, not the weakened `prop_current`; the
 constraints of the last timeframe are asserted, so that is the same, and it
 is what `Netlist.viol` and `Denotes.bad` say.
 
-### 8.2 Why the query is satisfiable
+### 8.2 Why the first query is satisfiable
 
 `exactQuery_of_run` composes `counterexample_of_run` with
 `exactQuery_of_counterexample`: at the `REFUTED` exit of `block_frame`
@@ -833,24 +837,38 @@ every initial state of `ts`, with any input that satisfies the
 constraints, satisfies `netlist.initial`.  The comment on
 `compute_counterexample` says so.
 
-Hence the query is unsatisfiable only when an assumption fails:
+Hence the first query is unsatisfiable only when an assumption fails:
 
-* assumption 1, the oracle;
-* `InitInputFree`, which `--reset` breaks: in `reset_trace_shape` the
-  solver's counterexample of length 1 is one of `ts`, and the query of
-  length 1 has no answer.
+* assumption 1, the oracle, for which `division1` was the instance before
+  #2700;
+* `InitInputFree`, which `--reset` breaks: `reset_trace_shape` is
+  `regression/ebmc/ic3/reset_trace1` in miniature.  The solver's
+  counterexample of length 1 is one of `ts`, the query of length 1 has no
+  answer, and the query with `any_frame` of length 2 has one.
 
-The engine then reports `FAILURE`, which is not a verdict.  The comment on
-`compute_counterexample` says that the solver's counterexample is then
-spurious; for `--reset` that is so for the design, not for `ts`, and the
-design may have a counterexample of another length.
+### 8.3 The second query and the `FAILURE`
 
-### 8.3 What this changes about `REFUTED`
+The second query asks for the property to fail in some timeframe of an
+unwinding of `max(depth + 1, number_of_frames() + 1)` timeframes, and the
+trace is cut after the first failure.  `exactQuery_of_anyFrameQuery` shows
+that the cut trace is an answer of `ExactQuery` for its own length, with
+the property holding before; `counterexample_of_exactQuery` that such an
+answer is a counterexample of `ts` when the converse of `InitInputFree`
+holds (`InitSound`).  For the design, it is a counterexample by
+construction of the unwinding.
+
+The length of the window is a heuristic.  Nothing is claimed about
+it: if it is too short, the engine reports `FAILURE` instead of `REFUTED`,
+which is not a verdict.  `spurious1` is a design for which no window can
+help, since the property holds.
+
+### 8.4 What this changes about `REFUTED`
 
 When a trace is computed, `REFUTED` (and, for a cover property, `PROVED`)
-is reported only with an answer of the trace query, which is a
-counterexample of the design whatever the IC3 solver did, and of `ts` by
-`counterexample_of_exactQuery` when the converse of `InitInputFree` holds
-(`InitSound`).  It then rests on bounded model checking, not on
-assumptions 1 and 2.  When no trace is asked for, the engine behaves as
-before, and `reset1` is still a wrong `REFUTED` (§3.9).
+is reported only with an answer of a trace query, which is a
+counterexample of the design whatever the IC3 solver did.  It then rests on
+bounded model checking, not on assumptions 1 and 2.  When no trace is
+computed, because none is asked for or because `netlist_trace_supported`
+fails, the engine behaves as before, and `reset1` is still a wrong
+`REFUTED` (§3.9).  The trace can be longer than the solver's
+counterexample (`reset_trace1`).
