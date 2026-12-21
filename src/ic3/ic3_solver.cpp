@@ -818,6 +818,10 @@ ic3_solvert::new_minisat_solver(bool decide_latches_and_inputs)
   return S;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Frames.lean: Frames, Frames.F, the frame F_level in the delta encoding
+// Lean theorems:
+//   Frames.lean: Frames.F_mono, Invariant.next_mem_succ
 IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
 {
   while(frame_solvers.size() <= level)
@@ -868,6 +872,13 @@ IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
   return *fs;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Algorithm.lean: the frame update of Step.block and Step.blockAtZero,
+//     with the hypotheses hprov and hshrink
+// Lean theorems:
+//   Frames.lean: Invariant.of_strengthening, Frames.F_subset_of_addLemma
+// That deleting a subsumed clause removes no state from a frame (hshrink)
+// is not proved in Lean; see lean/ic3/AUDIT.md.
 void ic3_solvert::add_clause(std::size_t level, const clauset &clause)
 {
   PRECONDITION(level < frame_clauses.size());
@@ -903,6 +914,10 @@ void ic3_solvert::add_clause(std::size_t level, const clauset &clause)
   num_clauses_added++;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Algorithm.lean: Step.drop
+// Lean theorems:
+//   Generalize.lean: blocked_of_superset
 bool ic3_solvert::is_blocked(const cubet &cube, std::size_t level)
 {
   // The cube is blocked iff some frame clause subsumes its negation.
@@ -954,6 +969,10 @@ bool ic3_solvert::init_intersects(const cubet &cube)
   return init_solver->prop_solve(cube) == propt::resultt::P_SATISFIABLE;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Generalize.lean: the cube `reduced` of justified_of_core
+// Lean theorems:
+//   Generalize.lean: justified_of_core
 void ic3_solvert::repair_init(const cubet &cube, cubet &reduced)
 {
   if(!init_intersects(reduced))
@@ -1062,6 +1081,12 @@ cubet ic3_solvert::lift(
   return result.empty() ? full_state : result;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Frames.lean: Justified, what an unsatisfiable query establishes for
+//     the clause that blocks the core
+// Lean theorems:
+//   Generalize.lean: justified_of_core, justified_of_cube,
+//     justified_of_unreachable
 bool ic3_solvert::relative_induction(
   std::size_t level,
   const cubet &cube,
@@ -1207,6 +1232,13 @@ ic3_solvert::solve_relative(std::size_t level, const cubet &cube)
   return predecessor;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Algorithm.lean: Step.pushBad
+//   Frames.lean: BadBlocked, when there is no property-violating state
+//   Lift.lean: BadQuery
+// Lean theorems:
+//   Lift.lean: bad_of_query
+//   Refutation.lean: Obligation.sound_bad
 std::optional<cubet> ic3_solvert::solve_bad(std::size_t level)
 {
   if(prop_current.is_true())
@@ -1227,6 +1259,12 @@ std::optional<cubet> ic3_solvert::solve_bad(std::size_t level)
   return std::nullopt;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Frames.lean: Justified
+// Lean theorems:
+//   Generalize.lean: justified_of_core, Justified.mono_down
+// The clause that the CTG branch adds is not modelled; that branch is
+// dead with CTG_MAX = 0. See lean/ic3/AUDIT.md.
 bool ic3_solvert::ctg_down(
   std::size_t level,
   cubet &cand,
@@ -1279,6 +1317,11 @@ bool ic3_solvert::ctg_down(
   }
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Algorithm.lean: the clause of Step.block, which is arbitrary subject
+//     to Justified
+// Lean theorems:
+//   Generalize.lean: justified_of_core, blocked_of_superset
 cubet ic3_solvert::generalize(std::size_t level, cubet cube)
 {
   std::size_t ctg_budget = CTG_MAX;
@@ -1354,6 +1397,12 @@ cubet ic3_solvert::generalize(std::size_t level, cubet cube)
   return cube;
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Algorithm.lean: Step.propagate
+// Lean theorems:
+//   Soundness.lean: F_succ_subset_of_empty_delta, safe_of_converged,
+//     converged_frame_is_inductive_invariant
+//   Algorithm.lean: Steps.badBlocked
 bool ic3_solvert::propagate()
 {
   for(std::size_t i = 1; i + 1 < frame_clauses.size(); i++)
@@ -1433,6 +1482,12 @@ struct proof_obligationt
   }
 };
 
+// Lean model, in lean/ic3/IC3:
+//   Algorithm.lean: Step.pushBad, Step.drop, Step.blockAtZero,
+//     Step.pushPredecessor, Step.block
+//   Refutation.lean: Obligation, Obligation.Sound
+// Lean theorems:
+//   Algorithm.lean: Step.preserves_valid, counterexample_of_run
 std::optional<ic3_resultt> ic3_solvert::block_frame(std::size_t k)
 {
   messaget message{message_handler};
@@ -1503,6 +1558,12 @@ std::optional<ic3_resultt> ic3_solvert::block_frame(std::size_t k)
   }
 }
 
+// Lean model, in lean/ic3/IC3:
+//   Algorithm.lean: Config.start, Step.newFrame, Steps
+// Lean theorems:
+//   Algorithm.lean: safe_of_run, safe_of_run_after_block,
+//     counterexample_of_run
+//   Refutation.lean: counterexample_of_bad_initial_state
 ic3_resultt ic3_solvert::solve()
 {
   messaget message{message_handler};

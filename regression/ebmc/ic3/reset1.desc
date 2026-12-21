@@ -1,0 +1,17 @@
+KNOWNBUG
+reset1.sv
+--ic3 --reset main.rst
+^\[main\.assert\.1\] always \(disable iff \(main\.rst\) main\.data\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+--reset constrains the input main.rst in the initial state (rst = 1), which
+disables the property there.  The engine reports REFUTED with a
+counterexample of length 1, which takes rst = 1 for the state to be initial
+and rst = 0 for it to be bad: the initial-state constraint and the bad-state
+query at frame 0 do not share one input value.  Bounded model checking and
+k-induction report PROVED.  The Lean model of lean/ic3 does not cover
+this either: the initial states of its transition system are a predicate
+over the latches alone.

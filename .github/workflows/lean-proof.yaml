@@ -25,6 +25,7 @@ jobs:
         lean/aiger_backend
         lean/buechi
         lean/systemverilog
+        lean/ic3
     steps:
       - uses: actions/checkout@v7
       - name: Install elan
