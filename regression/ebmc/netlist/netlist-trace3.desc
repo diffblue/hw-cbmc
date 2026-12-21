@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 netlist-trace3.sv
 --bound 1 --numbered-trace --aig
 ^\[main\.p0\] always main\.s\.x == 0: REFUTED$
@@ -13,6 +13,4 @@ netlist-trace3.sv
 ^warning: ignoring
 --
 The values of variables of struct and union type in a counterexample
-from the netlist. bitstring_to_expr, which turns the bits of a netlist
-variable into a value, has no case for these types, and fails a
-precondition.
+from the netlist.

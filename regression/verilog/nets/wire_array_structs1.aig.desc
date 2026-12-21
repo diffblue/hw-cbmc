@@ -9,6 +9,4 @@ wire_array_structs1.sv
 ^Invariant check failed$
 --
 The netlist converter leaves the definitions of the elements of an array
-of structs unsplit. The aig engine then refutes p0, and fails a
-precondition in bitstring_to_expr when it builds the counterexample. The
-same holds on main.
+of structs unsplit. The aig engine then refutes p0.
