@@ -2,6 +2,7 @@
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the
   connections between the ports of module instances, which were dropped
+* IC3: counterexample traces
 * Verilog: event triggers (-> e) in Verilog 1364 files
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
   are 0 and 1, respectively, instead of unconstrained
@@ -112,8 +113,6 @@
   operator, e.g., i += 2, or a postfix increment or decrement
 * SystemVerilog: do-while statements
 * build: added missing build dependency for the new and old IC3 solvers
-* IC3: counterexample traces, with --trace, --numbered-trace, --waveform,
-  --vcd and --json-result
 
 # EBMC 6.3
 
