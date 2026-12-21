@@ -24,6 +24,7 @@ jobs:
         lean/bdd_engine
         lean/buechi
         lean/systemverilog
+        lean/ic3
     steps:
       - uses: actions/checkout@v7
       - name: Install elan
