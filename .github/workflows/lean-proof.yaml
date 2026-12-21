@@ -22,6 +22,7 @@ jobs:
       PROOFS: >-
         lean/joint_induction
         lean/bdd_engine
+        lean/aiger_backend
         lean/buechi
         lean/systemverilog
     steps:

@@ -1,0 +1,7 @@
+name = "aiger-backend-proof"
+defaultTargets = ["AigerBackend"]
+
+# No external dependencies: the development uses Lean core only.
+
+[[lean_lib]]
+name = "AigerBackend"

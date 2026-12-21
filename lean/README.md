@@ -7,6 +7,7 @@ directory per proof:
 |---|---|
 | [`joint_induction`](joint_induction) | `--joint-induction`: `src/ebmc/joint_induction.cpp` |
 | [`bdd_engine`](bdd_engine) | the BDD engine: `src/ebmc/bdd_engine.cpp`, `src/ebmc/bdd_model_checker.cpp` |
+| [`aiger_backend`](aiger_backend) | the AIGER exporter: `src/ebmc/output_aiger.cpp` |
 | [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
