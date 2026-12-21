@@ -1,0 +1,12 @@
+CORE buechi
+large_label2.smv
+--buechi --bound 3
+^\[spec1\] F G .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As large_label1, but (a0 | b0) is false in every other state, so the
+property is refuted.  The large state predicate is a single atomic
+proposition for ltl2tgba.
