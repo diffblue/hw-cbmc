@@ -7,6 +7,9 @@
   are 0 and 1, respectively, instead of unconstrained
 * Verilog: the port direction of ANSI ports may be omitted
 * Verilog: attributes of binary operators and of the conditional operator
+* Verilog: bit-selects and indexed part-selects of vectors take the right
+  bits when the index is narrower than the bit position, and are noops
+  when the index is out of range
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned

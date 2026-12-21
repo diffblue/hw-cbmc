@@ -276,6 +276,106 @@ exprt verilog_non_indexed_part_select_exprt::lower() const
   return ::lower(*this);
 }
 
+exprt verilog_vector_bit_position(
+  exprt index,
+  const mp_integer &delta,
+  const mp_integer &width,
+  const mp_integer &offset,
+  bool increasing)
+{
+  // The position of the declared index i + delta is c - i for an
+  // increasing range and i - c for a decreasing range, with the constant
+  // c below (verilog_vector_bit_range in verilog_layout.h).
+  const mp_integer c = increasing ? width - 1 + offset - delta : offset - delta;
+
+  if(index.type().id() == ID_bool)
+    index = typecast_exprt{std::move(index), unsignedbv_typet{1}};
+
+  const typet &index_type = index.type();
+  const typet &index_bv_type = index_type.id() == ID_verilog_enum
+                                 ? to_verilog_enum_type(index_type).base_type()
+                                 : index_type;
+
+  const bool is_signed = index_bv_type.id() == ID_signedbv ||
+                         index_bv_type.id() == ID_verilog_signedbv;
+
+  const bool four_valued = index_bv_type.id() == ID_verilog_unsignedbv ||
+                           index_bv_type.id() == ID_verilog_signedbv;
+
+  // The identity, unless a negative value of a signed index could be read
+  // as the position of a bit.
+  if(!increasing && c == 0 && !is_signed)
+    return index;
+
+  // c - index or index - c, computed in the given type
+  auto position_in = [&index, &c, increasing](const typet &type) -> exprt
+  {
+    exprt casted = typecast_exprt::conditional_cast(index, type);
+    if(!increasing && c == 0)
+      return casted;
+    auto c_expr = verilog_from_integer(c, type);
+    if(increasing)
+      return minus_exprt{std::move(c_expr), std::move(casted)};
+    else
+      return minus_exprt{std::move(casted), std::move(c_expr)};
+  };
+
+  // An index that is not a bit vector, e.g., a mathematical integer, does
+  // not wrap around.
+  if(!is_signed && !four_valued && index_bv_type.id() != ID_unsignedbv)
+    return position_in(index_type);
+
+  // The positions of all values of the index.
+  const std::size_t index_width = to_bitvector_type(index_bv_type).get_width();
+  const mp_integer index_min = is_signed ? -power(2, index_width - 1) : 0;
+  const mp_integer index_max =
+    is_signed ? power(2, index_width - 1) - 1 : power(2, index_width) - 1;
+  const mp_integer position_min = increasing ? c - index_max : index_min - c;
+  const mp_integer position_max = increasing ? c - index_min : index_max - c;
+
+  // In an n-bit type, the arithmetic is done modulo 2^n, and the result
+  // is read as an unsigned number. It yields a bit of the vector exactly
+  // for the positions p with 0 <= p < width if width - 2^n <= p < 2^n for
+  // every position p. The type of the index is used if this holds for it
+  // and, for a signed index, if it holds every bit position as a
+  // nonnegative value; otherwise, an unsigned type of the smallest width
+  // for which it holds.
+  const bool index_type_suffices =
+    position_min >= width - power(2, index_width) &&
+    position_max < power(2, index_width) &&
+    (!is_signed || width <= power(2, index_width - 1));
+
+  typet position_type;
+
+  if(index_type_suffices)
+    position_type = index_type;
+  else
+  {
+    const std::size_t position_width = std::max(
+      {index_width,
+       address_bits(position_max + 1),
+       address_bits(width - position_min)});
+
+    if(four_valued)
+      position_type = verilog_unsignedbv_typet{position_width};
+    else
+      position_type = unsignedbv_typet{position_width};
+  }
+
+  // A constant index yields a constant position.
+  if(index.is_constant())
+  {
+    auto index_int = numeric_cast<mp_integer>(to_constant_expr(index));
+    if(index_int.has_value())
+    {
+      const mp_integer position = increasing ? c - *index_int : *index_int - c;
+      return verilog_from_integer(position, position_type);
+    }
+  }
+
+  return position_in(position_type);
+}
+
 static exprt
 lower(const verilog_indexed_part_select_plus_or_minus_exprt &part_select)
 {
@@ -338,39 +438,18 @@ lower(const verilog_indexed_part_select_plus_or_minus_exprt &part_select)
   {
     // Index not constant.
     // Use logical right-shift followed by (constant) extractbits.
-    // The shift amount equals the lowest internal bit of the selection.
-    exprt index_adjusted;
+    // The shift amount equals the lowest internal bit of the selection,
+    // the position of the largest declared index of the selection for an
+    // increasing range, and of the smallest for a decreasing range.
+    mp_integer delta;
 
     if(part_select.id() == ID_verilog_indexed_part_select_plus)
-    {
-      if(increasing)
-      {
-        //   (src_width - 1) - (index - src_offset) - (width - 1)
-        // = (src_width - 1) - (width - 1) + src_offset - index
-        // = src_width - width + src_offset - index
-        index_adjusted = minus_exprt{
-          from_integer(src_width - width + src_offset, index.type()), index};
-      }
-      else
-      {
-        index_adjusted =
-          minus_exprt{index, from_integer(src_offset, index.type())};
-      }
-    }
+      delta = increasing ? width - 1 : 0;
     else // ID_verilog_indexed_part_select_minus
-    {
-      if(increasing)
-      {
-        // (src_width - 1) - (index - offset)
-        index_adjusted = minus_exprt{
-          from_integer(src_width - 1 + src_offset, index.type()), index};
-      }
-      else
-      {
-        index_adjusted = minus_exprt{
-          index, from_integer(src_offset + width - 1, index.type())};
-      }
-    }
+      delta = increasing ? 0 : -(width - 1);
+
+    exprt index_adjusted = verilog_vector_bit_position(
+      index, delta, src_width, src_offset, increasing);
 
     auto src_shifted = lshr_exprt(src, index_adjusted);
 

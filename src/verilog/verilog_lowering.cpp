@@ -2168,16 +2168,12 @@ exprt verilog_lowering(exprt expr)
       auto width = verilog_bits(src.type());
       auto offset = to_verilog_vector_type(src.type()).offset();
 
-      auto index = bit_select.index();
-
-      if(index.type().id() == ID_bool)
-        index = typecast_exprt{index, unsignedbv_typet{1}};
-
-      if(offset != 0)
-        index = minus_exprt{index, from_integer(offset, index.type())};
-
-      if(src.type().get_bool(ID_C_increasing))
-        index = minus_exprt{from_integer(width - 1, index.type()), index};
+      auto index = verilog_vector_bit_position(
+        bit_select.index(),
+        0,
+        width,
+        offset,
+        src.type().get_bool(ID_C_increasing));
 
       return extractbit_exprt{src, index};
     }

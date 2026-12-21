@@ -1304,15 +1304,12 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
     else
     {
       // A bit-select on a vector.
-      auto width = verilog_bits(src.type());
-      auto offset = to_verilog_vector_type(src.type()).offset();
-
-      if(offset != 0)
-        index = minus_exprt{index, verilog_from_integer(offset, index.type())};
-
-      if(src.type().get_bool(ID_C_increasing))
-        index =
-          minus_exprt{verilog_from_integer(width - 1, index.type()), index};
+      index = verilog_vector_bit_position(
+        std::move(index),
+        0,
+        verilog_bits(src.type()),
+        to_verilog_vector_type(src.type()).offset(),
+        src.type().get_bool(ID_C_increasing));
     }
 
     with_exprt new_value{
@@ -1498,37 +1495,27 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
 
       // Mirror the read-side lowering (verilog_expr.cpp): compute the
       // lowest internal bit of the selection as an expression.
+      mp_integer delta;
+
       if(lhs.id() == ID_verilog_indexed_part_select_plus)
-      {
-        if(increasing)
-        {
-          // src_width - sel_width + offset - index
-          lsb_internal = minus_exprt{
-            verilog_from_integer(src_width - sel_width + offset, index.type()),
-            index};
-        }
-        else
-        {
-          lsb_internal =
-            minus_exprt{index, verilog_from_integer(offset, index.type())};
-        }
-      }
+        delta = increasing ? sel_width - 1 : 0;
       else // ID_verilog_indexed_part_select_minus
+        delta = increasing ? 0 : -(sel_width - 1);
+
+      lsb_internal = verilog_vector_bit_position(
+        std::move(index), delta, src_width, offset, increasing);
+
+      // The position is not truncated to the width of the base, which
+      // would map a position outside of the base onto one of its bits.
+      std::size_t position_width = src_width_int;
+      if(can_cast_type<bitvector_typet>(lsb_internal.type()))
       {
-        if(increasing)
-        {
-          lsb_internal = minus_exprt{
-            verilog_from_integer(src_width - 1 + offset, index.type()), index};
-        }
-        else
-        {
-          lsb_internal = minus_exprt{
-            index, verilog_from_integer(offset + sel_width - 1, index.type())};
-        }
+        position_width = std::max(
+          position_width, to_bitvector_type(lsb_internal.type()).get_width());
       }
 
-      lsb_internal =
-        typecast_exprt::conditional_cast(std::move(lsb_internal), index_type);
+      lsb_internal = typecast_exprt::conditional_cast(
+        std::move(lsb_internal), unsignedbv_typet{position_width});
     }
 
     auto sel_width_int = numeric_cast_v<std::size_t>(sel_width);

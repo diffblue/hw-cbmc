@@ -1,0 +1,14 @@
+CORE broken-smt-backend
+indexed-part-select6.sv
+--bound 0
+^\[main\.p0\] .*: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The lowest bit of the selection is not truncated to the width of the
+vector, which would turn, e.g., v[257 +: 2] into v[1 +: 2].
+The SMT back-ends truncate a shift distance that is wider than the shifted
+operand to the width of the operand, which has the same effect, also for
+v << i.
