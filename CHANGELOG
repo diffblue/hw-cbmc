@@ -6,13 +6,16 @@
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
   are 0 and 1, respectively, instead of unconstrained
 * Verilog: the port direction of ANSI ports may be omitted
+* Verilog: attributes of binary operators and of the conditional operator
+* SystemVerilog: an assignment pattern for a packed union whose first member
+  is a packed struct now gives the bits of the union the value of the member
+  that is assigned
 * SystemVerilog: fix for named parallel blocks (fork : name ... join)
 * SystemVerilog: streaming concatenations wider than the assignment target
   are rejected
 * SystemVerilog: the slice size of a streaming concatenation given by a
   type
 * SystemVerilog: bit selects and part selects applied to concatenations
-* Verilog: attributes of binary operators and of the conditional operator
 * SystemVerilog: replication in assignment patterns
 * SystemVerilog: the inside operator with ranges no longer fails an
   invariant

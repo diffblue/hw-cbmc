@@ -1,0 +1,11 @@
+CORE
+assignment_pattern4.sv
+--bound 5
+^\[main\.p0\] .* PROVED up to bound 5$
+^\[main\.p1\] .* PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+An assignment pattern for a packed union whose first member is a packed
+struct, in a register.
