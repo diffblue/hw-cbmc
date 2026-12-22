@@ -471,6 +471,9 @@ structure Fork where
 
 structure Opts where
   maxTime : Option Nat := none
+  /-- the arguments for the design (21.6): the `+plusargs` and the
+  arguments after `--`, in command-line order -/
+  args : List String := []
   deriving Inhabited
 
 /-- The arguments of `$timeformat` (20.4.3): the unit of `%t` (`none`:
@@ -538,6 +541,8 @@ structure State where
   `uvm_dpi_regcomp` (`Dpi.lean`); the `chandle` `n` is `regexes[n-1]`,
   `none` once freed -/
   regexes  : Array (Option Re) := #[]
+  /-- the position of `uvm_dpi_get_next_arg_c` in the argument vector -/
+  argPos   : Nat := 0
   -- the running activation
   cur      : Nat := 0
   stack    : List K := []

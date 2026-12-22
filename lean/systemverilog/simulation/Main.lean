@@ -9,10 +9,15 @@ The files form one compilation unit (3.12.1), as with `svtype`. -/
 open SV SV.Sim
 
 def usage : String :=
-  "usage: svsim [options] FILE...\n" ++
+  "usage: svsim [options] FILE... [+PLUSARG...] [-- ARG...]\n" ++
   "Preprocesses, parses, elaborates and simulates SystemVerilog (IEEE 1800-2023)\n" ++
   "and Verilog (IEEE 1364).\n\n" ++
   "options:\n" ++ commonUsage ++
+  "  +NAME[=VALUE]                                plusarg for the design ($test$plusargs,\n" ++
+  "                                               $value$plusargs, uvm_dpi_get_next_arg_c)\n" ++
+  "  --                                           the remaining arguments are for the design\n" ++
+  "                                               (uvm_dpi_get_next_arg_c; those starting\n" ++
+  "                                               with + are also plusargs)\n" ++
   "  --top NAME                                   simulate the given top-level module\n" ++
   "  --max-time T                                 stop after time T\n\n" ++
   "Exit codes: 0 ok (including $finish), 1 error in the input, 2 usage,\n" ++
@@ -22,6 +27,8 @@ structure CmdOpts where
   common : CommonOpts := {}
   top : Option String := none
   maxTime : Option Nat := none
+  /-- the arguments for the design, in command-line order -/
+  args : Array String := #[]
 
 /-- Each option consumes at least one argument, so `args.length + 1`
 rounds suffice. -/
@@ -36,12 +43,15 @@ where
     | none =>
     match args with
     | [] => return o
+    | "--" :: r => return { o with args := o.args ++ r }
     | "--top" :: t :: r => go fuel r { o with top := some t }
     | "--max-time" :: t :: r =>
       match t.toNat? with
       | some n => go fuel r { o with maxTime := some n }
       | none => throw s!"invalid time '{t}'"
     | a :: r =>
+      -- an unknown `+arg` is a plusarg (21.6)
+      if a.startsWith "+" then go fuel r { o with args := o.args.push a } else
       if a.startsWith "-" && a != "-" then throw s!"unknown option {a}"
       go fuel r { o with common.files := o.common.files.push a }
 
@@ -74,7 +84,7 @@ def main (args : List String) : IO UInt32 := do
   let tops ← match elaborate tree env o.top with
     | .ok t => pure t
     | .error e => IO.eprintln e; return 1
-  let st0 : State := { opts := { maxTime := o.maxTime } }
+  let st0 : State := { opts := { maxTime := o.maxTime, args := o.args.toList } }
   try
     let (warnings, st) ← (runDesign typed tops (specializationBodies env) (classFacts env)).run st0
     (← IO.getStdout).flush

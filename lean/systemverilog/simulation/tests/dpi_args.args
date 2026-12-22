@@ -1,0 +1,1 @@
++UVM_TESTNAME=t1 +x -- -f plain +y

@@ -1,0 +1,1 @@
++FOO +VAL=12 +NEG=-5 +OCT=17 +HEX=bEeF +HXZ=1xz_f +BIN=1010_0101 +REAL=2.5 +EXP=1.5e3 +NAME=hi +DUP=1 +DUP=2 -- notplus +AFTER

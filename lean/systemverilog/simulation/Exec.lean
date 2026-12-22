@@ -18,6 +18,7 @@
 import simulation.Assert
 import simulation.Net
 import simulation.Dpi
+import simulation.Plusargs
 import elaboration.Expr
 
 namespace SV.Sim
@@ -990,6 +991,9 @@ def isDerivedFrom (r k : String) : SimM Bool := do
 -- the compiler needs more than the default for the interpreter block
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
+-- the simp run of the termination preprocessing exceeds its step limit on
+-- this block; no termination proof here needs it
+set_option wf.preprocess false
 
 namespace Fuel
 
@@ -2776,7 +2780,14 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
     let some x := args[0]? | simError "$sampled"
     withReadMode 1 ((eval fuel) x)
   | "$sformatf" | "$psprintf" => return .str (← (formatArgs fuel) args 'd')
-  | "$test$plusargs" | "$value$plusargs" => return .bv (BV.zero 32)
+  | "$test$plusargs" => return testPlusargs st.opts.args (← argV 0)
+  | "$value$plusargs" =>
+    -- the first matching plusarg is converted and assigned
+    let some d := args[1]? | simError "$value$plusargs takes two arguments"
+    let some v := valuePlusargs st.opts.args (← argV 0) d.ann.self
+      | return plusResult false
+    (assignTo fuel) d v d.ann.self
+    return plusResult true
   | "$typename" =>
     match args[0]? with
     | some x => return .str (toString x.ann.self)

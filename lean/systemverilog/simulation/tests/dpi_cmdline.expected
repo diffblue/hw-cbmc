@@ -1,4 +1,4 @@
-arg=[]
+arg=[svsim]
 arg=[]
 tool=svsim
 version nonempty=1

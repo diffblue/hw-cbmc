@@ -8,7 +8,7 @@ type rules.
 
 ```
 lake build
-.lake/build/bin/svsim [options] [--top NAME] [--max-time T] FILE...
+.lake/build/bin/svsim [options] [--top NAME] [--max-time T] FILE... [+PLUSARG...] [-- ARG...]
 ```
 
 The files form one compilation unit, as with `svtype`. The options for
@@ -17,6 +17,22 @@ include directories, macros, the standard and top-level parameters
 top-level units are the modules and programs that are not instantiated
 anywhere.  `--max-time T` stops before the first time step after `T`
 (in steps of the global time precision, see "Time units" below).
+
+An argument that starts with `+` and is not `+incdir+...` or
+`+define+...` is a plusarg for the design (21.6), anywhere on the
+command line; `+incdir`, `+define`, `+incdir+` and `+define+` without
+a directory or macro are errors.  The arguments after `--` are passed to
+the design unchanged; those that start with `+` are plusargs as well.
+`$test$plusargs(s)` is 1 if some plusarg starts with `+s`, else 0.
+`$value$plusargs("PREFIX%c", v)` takes the first plusarg that starts with
+`+PREFIX`, converts the rest of it with `%c`, one of `%d %o %h %x %b %e %f
+%g %s` with an optional width (`%4d`: at most 4 characters), assigns it to
+`v` and returns 1; it returns 0 and leaves `v` unchanged if no plusarg
+matches, if the text of the first match does not start with a valid
+value (`%d` takes an optional sign and decimal digits, `%h` hex digits,
+`x`, `z` and `_`, ...), or if the format has no `%`, more than one `%`,
+or text after the conversion.  Leading digits are converted, trailing
+text is ignored.
 
 Exit codes: 0 normal completion (no more events, `$finish`, `$stop`, or the
 time limit); 1 error in the input (preprocessing, parsing, type checking,
@@ -35,6 +51,7 @@ All simulation output goes to stdout, diagnostics to stderr.
 | `State.lean` | simulator state: signals, scopes, processes, events, assertions |
 | `Regex.lean` | matcher for POSIX extended regular expressions (for `uvm_re_match`) |
 | `Dpi.lean` | built-in implementations of DPI imports (see "DPI imports") |
+| `Plusargs.lean` | `$test$plusargs`, `$value$plusargs` (21.6) |
 | `Exec.lean` | expression evaluation, lvalues, subroutines, system tasks, statement machine |
 | `Assert.lean` | evaluation of sequences and properties over sampled traces |
 | `Build.lean` | runtime model: scopes, signals, port connections, processes, assertions |
@@ -77,9 +94,11 @@ table has the DPI functions of the UVM library:
   system) and returns the glibc error code.  A `chandle` from
   `uvm_dpi_regcomp` is an index into `State.regexes`.
 * `uvm_dpi_get_next_arg_c`, `uvm_dpi_get_tool_name_c`,
-  `uvm_dpi_get_tool_version_c`: svsim has no `+plusargs`, so the argument
-  list is empty (the result is `""`); the tool is `svsim` and the version
-  is that of the Lean toolchain it is built with.
+  `uvm_dpi_get_tool_version_c`: the argument vector is `svsim` followed
+  by the plusargs and the arguments after `--`, in command-line order
+  (not the files and tool options); `init == 1` restarts the iteration,
+  and `""` (`NULL`) ends it.  The tool is `svsim` and the version is that
+  of the Lean toolchain it is built with.
 * `uvm_hdl_check_path`, `uvm_hdl_read`, `uvm_hdl_deposit`: the path is a
   dot-separated hierarchical name from a top-level instance (optionally
   `$root.`), looked up at run time in the scopes; generate blocks are

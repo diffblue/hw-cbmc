@@ -1,0 +1,25 @@
+FOO=1
+FO=1
+FOOBAR=0
+VAL=1
+BAR=0
+empty=1
+d: 1 12
+neg: 1 -5
+o: 1 15
+h: 1 beef
+x: 1 beef
+hxz: 1 1xzf
+b: 1 0000000010100101
+e: 1 2.5
+f: 1 2.5
+g: 1 1500
+s: 1 hi
+width: 1 1
+zero width: 1 12
+first: 1 1
+none: 0 7
+bad: 0 7
+no format: 0 7
+s->r: 1 hi
+AFTER=1
