@@ -1,0 +1,14 @@
+KNOWNBUG
+case_types1.vhd
+--bound 1
+^EXIT=0$
+^SIGNAL=0$
+^\[case_types1\.p1\] .* PROVED up to bound 1$
+^\[case_types1\.p2\] .* PROVED up to bound 1$
+^\[case_types1\.p3\] .* PROVED up to bound 1$
+^\[case_types1\.p4\] .* PROVED up to bound 1$
+^\[case_types1\.p5\] .* PROVED up to bound 1$
+--
+^warning: ignoring
+--
+Needs the synthesis of #2445.

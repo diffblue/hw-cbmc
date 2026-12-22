@@ -123,6 +123,9 @@ protected:
   /// the condition for the choices of one alternative
   exprt
   case_condition(const exprt &selector, const irept::subt &choices, choicest &);
+  /// a static choice of the type of the selector, and its position
+  std::pair<exprt, mp_integer>
+  case_choice_value(const exprt &choice, const typet &selector_type);
   void check_choices(choicest &, const typet &, const source_locationt &);
   std::optional<mp_integer> position_number(const exprt &) const;
   static std::optional<mp_integer> number_of_values(const typet &);
@@ -163,6 +166,10 @@ protected:
   exprt typecheck_type_conversion(exprt, const typet &);
   exprt typecheck_binary(exprt);
   exprt typecheck_concatenation(exprt, exprt, const source_locationt &);
+  /// IEEE 1076-2008 9.2.5: the visible array type for the concatenation
+  /// of two elements of the given type; an error if there is none
+  vhdl_array_typet
+  array_type_for_element(const typet &element_type, const source_locationt &);
   /// the operators of the numeric packages on vectors
   exprt
   typecheck_numeric_binary(irep_idt id, exprt, exprt, const source_locationt &);
