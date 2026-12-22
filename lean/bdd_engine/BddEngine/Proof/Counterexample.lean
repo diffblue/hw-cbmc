@@ -5,12 +5,12 @@ Module: Proofs — counterexamples
 of iterations, returns a trace that is a counterexample of exactly the length
 the loop found, provided that
 
-* the SAT unwinding is what `Impl.Counterexample.Unwinds` says (M10),
-* the netlist has the shape `UnwindingFaithful` (M9), and
-* the `always` assumptions are implied by the constraints of the netlist
-  (`hA`). (Without it the trace violates the assumptions, which
-  `unwinding_ignores_assumptions` shows at the level of the model and
-  `regression/ebmc/BDD/assumption_counterexample1` for the C++.)
+* the SAT unwinding is what `Impl.Counterexample.Unwinds` says (M10), and
+* the netlist has the shape `UnwindingFaithful` (M9).
+
+The unwinding asserts the constraints of the netlist and the `always`
+assumptions in every timeframe, which are the constraints of the BDD engine
+(`regression/ebmc/BDD/assumption_counterexample1`).
 
 The unwinding is satisfiable, so `compute_counterexample` does not throw
 "SAT solver says UNSAT!", provided that every state that violates `p` and
@@ -69,17 +69,6 @@ theorem reachWithin_of_path (R : S → S → Prop) (T : StateSet S) :
     intro σ hpath hT
     refine Or.inr ⟨σ 1, hpath 0 (Nat.succ_pos m), ?_⟩
     exact ih (shift σ 1) (fun i hi => hpath (i + 1) (by omega)) hT
-
-theorem allOf_append (l₁ l₂ : List (StateSet S)) (s : S) :
-    StateSet.allOf (l₁ ++ l₂) s ↔ StateSet.allOf l₁ s ∧ StateSet.allOf l₂ s := by
-  constructor
-  · intro h
-    exact ⟨fun p hp => h p (List.mem_append.2 (Or.inl hp)),
-      fun p hp => h p (List.mem_append.2 (Or.inr hp))⟩
-  · intro ⟨h₁, h₂⟩ p hp
-    rcases List.mem_append.1 hp with h | h
-    · exact h₁ p h
-    · exact h₂ p h
 
 /-! ### The loop of `check_AGp` finds the shortest counterexample -/
 
@@ -221,33 +210,25 @@ section Cex
 variable [Enumerated S] (N : NetlistSystem S) (L : A → StateSet S)
   (initial netC assumptions : List (StateSet S)) (p : Formula A)
 
-omit [Enumerated S] in
-/-- The constraints of the BDD engine are those of the netlist followed by
-the `always` assumptions (`build_BDDs`). -/
-theorem constraint_netC (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
-    (s : S) (h : N.constraint s) : StateSet.allOf netC s :=
-  ((allOf_append _ _ s).1 ((hcons s).1 h)).1
-
 /-- **The trace is a counterexample.**  Every model of the unwinding for the
 `iteration` that `check_AGp` found, in which the property fails, is a
 counterexample of exactly `iteration - 1` steps: the failing timeframe is the
 last one. -/
 theorem cex_of_unwinding_sound (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
-    (hA : ∀ s, StateSet.allOf netC s → StateSet.allOf assumptions s)
     (k : Nat)
     (hloop : agpLoop (netlistR N) (StateSet.allOf initial) 0
       (StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))) =
         AGpResult.refutedAt k)
-    (σ : Nat → S) (hU : Unwinds N initial netC k σ)
+    (σ : Nat → S) (hU : Unwinds N initial (netC ++ assumptions) k σ)
     (hFail : FailsIn (sat (netlistR N) L p) k σ) :
     IsCexAG N N.constraint (StateSet.allOf initial) (sat (netlistR N) L p)
       (k - 1) σ := by
   obtain ⟨t0, ht0, hnp⟩ := hFail
   have hcN : ∀ i, i < k → N.constraint (σ i) := fun i hi =>
-    (hcons _).2 ((allOf_append _ _ _).2 ⟨hU.2.1 i hi, hA _ (hU.2.1 i hi)⟩)
+    (hcons _).2 (hU.2.1 i hi)
   have hpath : IsFinitePath (netlistR N) t0 σ := fun i hi =>
-    ⟨σ i, hF.equiv.refl _, hcN i (by omega), trans_of_unwinds N initial netC hF hU i
+    ⟨σ i, hF.equiv.refl _, hcN i (by omega), trans_of_unwinds N initial (netC ++ assumptions) hF hU i
       (by omega), hcN (i + 1) (by omega)⟩
   have hT : StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))
       (σ t0) := by
@@ -262,7 +243,7 @@ theorem cex_of_unwinding_sound (hF : UnwindingFaithful N initial)
     intro hne
     exact hmin t0 (by omega) (σ 0) hU.1 hr
   refine ⟨hU.1, fun i hi => hcN i (by omega),
-    fun i hi => trans_of_unwinds N initial netC hF hU i (by omega), ?_⟩
+    fun i hi => trans_of_unwinds N initial (netC ++ assumptions) hF hU i (by omega), ?_⟩
   rw [← he]
   exact hnp
 
@@ -277,13 +258,14 @@ theorem unwinding_sat_of_refuted (hF : UnwindingFaithful N initial)
         AGpResult.refutedAt k)
     (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
       ∃ s', N.trans s s') :
-    ∃ σ, Unwinds N initial netC k σ ∧ FailsIn (sat (netlistR N) L p) k σ := by
+    ∃ σ, Unwinds N initial (netC ++ assumptions) k σ ∧
+      FailsIn (sat (netlistR N) L p) k σ := by
   obtain ⟨hk, σ, hinit, hpath, hT⟩ := agpLoop_refuted_path (netlistR N)
     (StateSet.allOf initial) _ k hloop
-  have hTc : StateSet.allOf netC (σ (k - 1)) :=
-    fun q hq => hT q (List.mem_cons.2 (Or.inr (List.mem_append.2 (Or.inl hq))))
-  obtain ⟨σ', hU, hm⟩ := unwinds_of_netlistR_path N initial netC hF
-    (constraint_netC N netC assumptions hcons) (k - 1) σ hpath hinit hTc (hbad _ hT)
+  have hTc : StateSet.allOf (netC ++ assumptions) (σ (k - 1)) :=
+    fun q hq => hT q (List.mem_cons.2 (Or.inr hq))
+  obtain ⟨σ', hU, hm⟩ := unwinds_of_netlistR_path N initial (netC ++ assumptions) hF
+    (fun s h => (hcons s).1 h) (k - 1) σ hpath hinit hTc (hbad _ hT)
   have hk' : k - 1 + 1 = k := by omega
   rw [hk'] at hU
   refine ⟨σ', hU, k - 1, by omega, ?_⟩
@@ -294,16 +276,16 @@ omit [Enumerated S] in
 /-- What `computeCex` returns is a model of the unwinding in which the
 property fails. -/
 theorem computeCex_trace_spec (pLit : StateSet S) (k : Nat) {σ : Nat → S}
-    (h : computeCex N initial netC pLit true k = CexResult.trace σ) :
+    (h : computeCex N initial netC pLit k = CexResult.trace σ) :
     Unwinds N initial netC k σ ∧ FailsIn pLit k σ := by
   by_cases hex : ∃ σ, Unwinds N initial netC k σ ∧ FailsIn pLit k σ
-  · have e : computeCex N initial netC pLit true k =
+  · have e : computeCex N initial netC pLit k =
         CexResult.trace (Classical.choose hex) := by
       simp [computeCex, hex]
     rw [e] at h
     cases h
     exact Classical.choose_spec hex
-  · have e : computeCex N initial netC pLit true k = CexResult.unsat := by
+  · have e : computeCex N initial netC pLit k = CexResult.unsat := by
       simp [computeCex, hex]
     rw [e] at h
     cases h
@@ -313,16 +295,16 @@ at `iteration == k`, and `compute_counterexample` returns a trace, then the
 trace is a counterexample of `k - 1` steps. -/
 theorem computeCex_sound (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
-    (hA : ∀ s, StateSet.allOf netC s → StateSet.allOf assumptions s)
     (k : Nat)
     (hloop : agpLoop (netlistR N) (StateSet.allOf initial) 0
       (StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))) =
         AGpResult.refutedAt k)
     (σ : Nat → S)
-    (h : computeCex N initial netC (sat (netlistR N) L p) true k = CexResult.trace σ) :
+    (h : computeCex N initial (netC ++ assumptions) (sat (netlistR N) L p) k =
+      CexResult.trace σ) :
     IsCexAG N N.constraint (StateSet.allOf initial) (sat (netlistR N) L p) (k - 1) σ := by
-  obtain ⟨hU, hFail⟩ := computeCex_trace_spec N initial netC _ k h
-  exact cex_of_unwinding_sound N L initial netC assumptions p hF hcons hA k hloop σ hU hFail
+  obtain ⟨hU, hFail⟩ := computeCex_trace_spec N initial (netC ++ assumptions) _ k h
+  exact cex_of_unwinding_sound N L initial netC assumptions p hF hcons k hloop σ hU hFail
 
 /-- **Completeness: `compute_counterexample` finds a trace.**  When the loop
 refutes at `iteration == k` and `hbad` holds, `compute_counterexample` does not
@@ -335,7 +317,8 @@ theorem computeCex_trace_of_refuted (hF : UnwindingFaithful N initial)
         AGpResult.refutedAt k)
     (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
       ∃ s', N.trans s s') :
-    ∃ σ, computeCex N initial netC (sat (netlistR N) L p) true k = CexResult.trace σ := by
+    ∃ σ, computeCex N initial (netC ++ assumptions) (sat (netlistR N) L p) k =
+      CexResult.trace σ := by
   have hex := unwinding_sat_of_refuted N L initial netC assumptions p hF hcons k hloop hbad
   refine ⟨Classical.choose hex, ?_⟩
   simp [computeCex, hex]
@@ -344,45 +327,26 @@ theorem computeCex_trace_of_refuted (hF : UnwindingFaithful N initial)
 refutes the property at `iteration == k`, then `compute_counterexample` returns
 a trace, and every trace it can return is a counterexample of `k - 1` steps,
 on the design, from an initial state: no more than `hbad` (no violating state
-is a dead end of the transition constraints) and `hA` (the assumptions are
-implied by the constraints of the netlist) are needed beyond M9 and M10. -/
+is a dead end of the transition constraints) is needed beyond M9 and M10. -/
 theorem check_AGp_counterexample (hF : UnwindingFaithful N initial)
     (hcons : ∀ s, N.constraint s ↔ StateSet.allOf (netC ++ assumptions) s)
-    (hA : ∀ s, StateSet.allOf netC s → StateSet.allOf assumptions s)
     (hp : temporalFree p = true) (k : Nat)
     (hloop : checkAGp (netlistR N) L initial (netC ++ assumptions) p =
       AGpResult.refutedAt k)
     (hbad : ∀ s, StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions)) s →
       ∃ s', N.trans s s') :
-    ∃ σ, computeCex N initial netC (sat (netlistR N) L p) true k = CexResult.trace σ ∧
+    ∃ σ, computeCex N initial (netC ++ assumptions) (sat (netlistR N) L p) k =
+        CexResult.trace σ ∧
       IsCexAG N N.constraint (StateSet.allOf initial) (sat (netlistR N) L p)
         (k - 1) σ := by
   rw [checkAGp_eq (netlistR N) L initial (netC ++ assumptions) p hp] at hloop
   obtain ⟨σ, hσ⟩ := computeCex_trace_of_refuted N L initial netC assumptions p hF hcons k
     hloop hbad
-  exact ⟨σ, hσ, computeCex_sound N L initial netC assumptions p hF hcons hA k hloop σ hσ⟩
+  exact ⟨σ, hσ, computeCex_sound N L initial netC assumptions p hF hcons k hloop σ hσ⟩
 
 end Cex
 
 /-! ### Where the guarantee stops -/
-
-/-- The model of the unwinding does not know the `always` assumptions: they
-are part of the BDD engine's constraints, but not of `netlist.constraints`. A
-model of the unwinding can violate an assumption (`hA` rules this out).
-This is `regression/ebmc/BDD/assumption_counterexample1`. -/
-theorem unwinding_ignores_assumptions :
-    ∃ (N : NetlistSystem Bool) (σ : Nat → Bool),
-      Unwinds N [] [] 1 σ ∧ ¬ StateSet.allOf [N.constraint] (σ 0) := by
-  refine ⟨⟨fun _ _ => True, fun s => s = true, fun _ => True, Eq, fun _ => rfl⟩,
-    fun _ => false, ⟨?_, ?_, ?_⟩, ?_⟩
-  · intro p hp
-    cases hp
-  · intro t _ p hp
-    cases hp
-  · intro t _
-    exact ⟨false, trivial, fun h => absurd h (by omega)⟩
-  · intro h
-    exact absurd (h _ (List.mem_singleton.2 rfl)) (by decide)
 
 /-- `regression/ebmc/BDD/transition_counterexample1.smv`: `x` is true
 initially, `next(x) := FALSE`, `TRANS x | next(x)`. The path `x = true`,
