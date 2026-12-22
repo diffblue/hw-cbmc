@@ -232,7 +232,8 @@ right widths and partition the bits of every signal that is not an input.
   structures (flattened), with assignment patterns (10.9) and unpacked
   array concatenation.  `$signed`, `$unsigned`, `$clog2`, `$bits`,
   `$countones`, `$onehot`, `$onehot0`, `$isunknown` (0) and the array query
-  functions with constant arguments are evaluated or synthesized; casts
+  functions (20.7, any number of packed and unpacked dimensions; 0 for
+  'x) with constant arguments are evaluated or synthesized; casts
   (6.24) are explicit extensions or truncations.
 
 ## Not synthesized (reported)
@@ -255,8 +256,13 @@ Each of these is a `synthesis error` (exit code 4) unless noted:
   start (`#`, `@`, `wait` inside, `fork`), `always` without an event
   control, procedural continuous assignments (`assign`/`force`, 10.6),
   `disable`;
-- loops whose condition is not a constant after unrolling, loops that
-  exceed the iteration limit, recursion deeper than the call limit;
+- loops whose condition is not a constant after unrolling, loops
+  (including `foreach`) that exceed the iteration limit
+  (`synthesis/tests/err_foreach.sv`), recursion deeper than the call
+  limit;
+- array query functions with a dimension argument that is not a
+  constant (`synthesis/tests/err_query.sv`) or about a dynamically sized
+  dimension;
 - actuals of `ref` arguments that are not a variable, an element with
   constant indices or a member (`synthesis/tests/err_ref.sv`); initial
   values that depend on inputs or continuous drivers at time 0 (see

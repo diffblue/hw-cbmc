@@ -611,23 +611,20 @@ def declVar (name : String) (ty : Ty) (dir : PortDir := .none) : SM (Option (Agg
   match ← allocVar aggFuel (path ++ name) ty true dir with
   | some a =>
     declare name (.var a ty)
-    if let .unpacked _ (.range r) := ty then
-      let inner := match ty with
-        | .unpacked (.unpacked _ (.range r2)) _ => r2.width
-        | _ => 1
-      let info : ArrayInfo := { name := path ++ name, elems := r.width * inner, width := leafWidth ty }
+    if let .unpacked _ (.range _) := ty then
+      let (elems, width) := shape ty
+      let info : ArrayInfo := { name := path ++ name, elems, width }
       modify fun s => { s with net := { s.net with arrays := s.net.arrays.push info } }
     return some a
   | none =>
     declare name (.bad (typeWhy ty))
     return none
 where
-  leafWidth (t : Ty) : Nat :=
-    match t with
-    | .unpacked e _ => match e with
-      | .unpacked e2 _ => e2.width
-      | e => e.width
-    | t => t.width
+  /-- The number of elements (all unpacked dimensions) and the width of
+  an element. -/
+  shape : Ty → Nat × Nat
+    | .unpacked e (.range r) => let (n, w) := shape e; (r.width * n, w)
+    | t => (1, t.width)
 
 /-! ## Reading and writing variables in procedures -/
 

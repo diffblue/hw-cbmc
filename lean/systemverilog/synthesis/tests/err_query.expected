@@ -1,0 +1,20 @@
+design err_query
+  input k : 2
+  output n : 32
+  signal p[0][0] : 4
+  signal p[0][1] : 4
+  signal p[0][2] : 4
+  signal p[1][0] : 4
+  signal p[1][1] : 4
+  signal p[1][2] : 4
+  array p : 6 x 4
+  %0 : 32 = const 32'h0
+  %1 : 4 = const 4'h0
+  assign n = %0
+  assign p[0][0] = %1
+  assign p[0][1] = %1
+  assign p[0][2] = %1
+  assign p[1][0] = %1
+  assign p[1][1] = %1
+  assign p[1][2] = %1
+end

@@ -58,22 +58,35 @@ def scaleIdx (t : Nat) (k : Nat) : SM Nat := do
   let t' ← resize t w false
   mk (.bin .mul t' (← cnst k w)) w
 
-/-- The dimensions of a type for the array query functions (20.7):
-unpacked dimensions first, then packed ones. -/
-def queryDims (t : Ty) : List Rng :=
-  match t with
-  | .unpacked e (.range r) => r :: (match e with
-    | .unpacked e2 (.range r2) => r2 :: packedDims e2
-    | e => packedDims e)
+/-- The dimensions of a type for the array query functions (20.7),
+numbered from the slowest varying one: all unpacked dimensions first,
+then the packed ones; `none` for a dynamically sized dimension (dynamic
+array, queue, associative array, `string`).  An integer atom type, a
+packed structure or union is a single `[n-1:0]` dimension, an enum has
+the dimensions of its base type, and a scalar `bit`/`logic` has none
+(`$dimensions` is 0). -/
+def queryDims : Ty → List (Option Rng)
+  | .unpacked e (.range r) => some r :: queryDims e
+  | .unpacked e _ => none :: queryDims e
   | t => packedDims t
 where
-  packedDims (t : Ty) : List Rng :=
-    match t with
-    | .logic _ _ ds => ds
-    | .packedArr e ds => ds ++ (match e with
-      | .logic _ _ ds2 => ds2
-      | e => if e.isIntegral then [⟨(e.width : Int) - 1, 0⟩] else [])
-    | t => if t.isIntegral then [⟨(t.width : Int) - 1, 0⟩] else []
+  packedDims : Ty → List (Option Rng)
+    | .logic _ _ ds => ds.map some
+    | .packedArr e ds => ds.map some ++ packedDims e
+    | .enum _ b _ => packedDims b
+    | .string => [none]
+    | t => if t.isIntegral then [some ⟨(t.width : Int) - 1, 0⟩] else []
+
+/-- The number of unpacked dimensions of a type (`$unpacked_dimensions`,
+20.7). -/
+def unpackedDims : Ty → Nat
+  | .unpacked e _ => unpackedDims e + 1
+  | _ => 0
+
+/-- The `k`-th index tuple of a `foreach` (12.7.3) over the index lists
+`ds`, the last dimension varying fastest. -/
+def foreachTuple (ds : Array (Array Int)) (k : Nat) : List Int :=
+  (ds.foldr (fun d (acc, r) => (d.getD (r % d.size) 0 :: acc, r / d.size)) ([], k)).1
 
 /-- `$clog2` (20.8.1). -/
 def clog2 (n : Nat) : Nat := if n ≤ 1 then 0 else bitLen (n - 1)
@@ -903,15 +916,21 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SM Nat
   | "$unpacked_dimensions" =>
     let dims := queryDims arg0.ann.self
     let k ← match args[1]? with
-      | some d => do pure (((← constIntOf fuel d).getD 1).toNat)
+      | some d => do
+        match ← constIntOf fuel d with
+        | some k => pure k.toNat
+        | none =>
+          serr s!"{n} with a dimension that is not a constant is not synthesized"
+          pure 0
       | none => pure 1
-    let v : Int := match n, dims[k - 1]? with
+    -- an out-of-range dimension gives 'x (20.7), synthesized as 0
+    let r? : Option Rng := if k = 0 then none else (dims[k - 1]?).join
+    if n != "$dimensions" && n != "$unpacked_dimensions" && k != 0 then
+      if let some none := dims[k - 1]? then
+        serr s!"{n} of a dynamically sized dimension is not synthesized"
+    let v : Int := match n, r? with
       | "$dimensions", _ => dims.length
-      | "$unpacked_dimensions", _ =>
-        match arg0.ann.self with
-        | .unpacked (.unpacked _ _) _ => 2
-        | .unpacked _ _ => 1
-        | _ => 0
+      | "$unpacked_dimensions", _ => unpackedDims arg0.ann.self
       | "$size", some r => r.width
       | "$left", some r => r.msb
       | "$right", some r => r.lsb
@@ -1685,9 +1704,12 @@ def foreachS (fuel : Nat) (arr : Expr Ann) (vars : List (Option String)) (body :
   if dims.length < vars.length || dims.any List.isEmpty then
     serr "foreach over an array that is not of a fixed size"
     return
-  -- the index tuples, the first dimension varying slowest
-  let tuples : List (List Int) := (dims.take vars.length).foldr (fun d acc =>
-    d.flatMap fun i => acc.map (i :: ·)) [[]]
+  -- the index tuples are enumerated without building them all: tuple
+  -- `k` in the order of 12.7.3 (the first dimension varying slowest); a
+  -- dimension without a loop variable is not iterated
+  let ds : Array (Array Int) :=
+    ((dims.zip vars).map fun (d, v) => if v.isSome then d.toArray else #[0]).toArray
+  let total := ds.foldl (fun n d => n * d.size) 1
   modify fun s => { s with frames := {} :: s.frames }
   let mut ids : List (Option Nat) := []
   for v in vars do
@@ -1701,11 +1723,14 @@ def foreachS (fuel : Nat) (arr : Expr Ann) (vars : List (Option String)) (body :
     | none => ids := ids ++ [none]
   let brk0 := (← get).p.brk
   let alive0 := (← get).p.alive
-  for t in tuples do
+  for k in [0:total] do
     let alive := (← get).p.alive
-    if ← isConst0 alive then continue
-    if (← get).iterBudget == 0 then continue
+    if ← isConst0 alive then break
+    if (← get).iterBudget == 0 then
+      serr s!"a loop runs more than {maxIterations} iterations in one procedure"
+      break
     modify fun s => { s with iterBudget := s.iterBudget - 1 }
+    let t := foreachTuple ds k
     for (id?, i) in ids.zip t do
       if let some id := id? then
         writeLeaf id (.c 0) 32 (← cnst (ofInt i 32) 32) true (fresh := true)
