@@ -1,0 +1,9 @@
+CORE
+FG3.smv
+--ic3 --liveness-to-safety
+^EXIT=10$
+^SIGNAL=0$
+^\[spec1\] F G counter = 10: PROVED$
+^\[spec2\] F G counter = 9: REFUTED$
+^\[spec3\] G F counter = 10: PROVED$
+--

@@ -1,0 +1,8 @@
+CORE
+FG2.sv
+--ic3 --liveness-to-safety
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p0\] s_eventually always main\.counter == 10: PROVED$
+^\[main\.p1\] s_eventually always main\.counter == 9: REFUTED$
+--

@@ -1,0 +1,12 @@
+CORE
+safety_fairness1.sv
+--bound 10 --liveness-to-safety
+^EXIT=0$
+^SIGNAL=0$
+^\[main\.p0\] always !main\.dead: PROVED up to bound 10$
+^\[main\.p1\] always s_eventually always !main\.dead: PROVED up to bound 10$
+--
+--
+A counterexample must satisfy the fairness assumption. Hence, the
+safety property is translated as well: a state with 'dead' must be
+followed by a fair loop, which does not exist.
