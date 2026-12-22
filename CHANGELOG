@@ -54,6 +54,8 @@
   of the built-in Verilog front end; the design's assertions are checked,
   and further properties can be given with -p; requires building with
   LEAN_FRONTEND=1 (see COMPILING.md)
+* BTOR2: fair and justice witness conditions have property polarity, and
+  multi-signal justice uses one recurrence condition per signal
 
 # EBMC 6.4
 
