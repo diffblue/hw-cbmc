@@ -2085,6 +2085,104 @@ either.  Without `-M` the output is byte-identical to the base on
 rand-ltl, rand-psl, rand-psl-fstar and named, with no option, `-B -C`,
 `-D` and `-G`.
 
+### Profiling the executable (implemented)
+
+The executable was profiled with `perf` on a Linux host (x86-64, 36
+cores) with Lean 4.36.0, against Spot 2.16.3. Lean's C output is
+compiled without frame pointers, and `perf --call-graph=dwarf` unwinds it
+poorly, so the profiled builds add
+`moreLeancArgs = ["-fno-omit-frame-pointer", "-g"]` to both targets in
+`lakefile.toml` (not committed; it costs a few percent). The times below
+are for one process translating a whole corpus (`-F`), best of three,
+built without frame pointers.
+
+*Profile of the starting point.* With `-B -C` on random LTL, `valRed`
+took 46% of the time and its game solver 36%: the inner `νX` recomputed
+`CPre` for every node in every round, and `CPre` built unions of
+labels. Allocation and reference counting were about 25% throughout,
+the merge search 10%, `Sim.relation` 8% and the scanner 3% (8% in TGBA
+mode). `XGX!FG(!FGa xor X(XXc <-> F!c))` took 1.2 s of the 4.4 s.
+
+*Changes.* None changes what a stage computes. The output is
+byte-identical to that of the starting point on the random corpora in
+nine modes (TGBA, `-B -C`, `-B`, `-S -C`, `-G`, `-P`, `-M -D`, `-D`,
+`-P -D`), and on every `genltl` formula that both versions translate
+within 30 s, in TGBA and `-B -C` mode.
+
+* The game solver of `ValRed` (unverified) computes `νX` by a worklist
+  that re-checks only the nodes with a priority-0 answer into a node
+  that left `X`, pushes a node at most once while it waits, and skips the
+  nodes of the previous `μY` level, which the next level contains.
+  `solveIncl` stops once the start node leaves `Z`. The nodes of a game
+  are numbered by a code `(p * w + q) * 2 ^ n + owed`, with the owed sets
+  as a bit mask.
+* Label masks (`Impl/Classes.lean`, unverified). The labels of one or two
+  automata become truth tables when they read at most 5 propositions,
+  and otherwise masks over the classes of letters on which every label
+  is constant (at most 62 classes). `Sim.relation`, `RevSim.relation`
+  and the games of `ValRed` test covering and intersection on masks. The
+  checks (`simCheck`, `checkBwd`, `checkEquiv`) still use the labels.
+* Costs of the compiled code that the source does not show:
+  - In Lean 4.36 `Nat.shiftLeft` (`lean_nat_shiftl`) and `Nat.pow`
+    construct a GMP integer for every nonzero argument, so that each
+    `1 <<< m` allocated. Bit masks now multiply with a table of powers of
+    two (`Classes.pow2`).
+  - `(sts.push s, idx.insert s sts.size, …)` reads `sts` after the push,
+    so that the array is still shared at the push and is copied, once per
+    new state of an exploration (`numberEdges`, the product of `Empty`,
+    the powersets of `Wdba` and `Det`, Safra's construction). The size is
+    now read first; the proofs did not change.
+  - `implB` combines budgeted tests with `orT` and `andT`, which were
+    compiled as closures. `@[inline]` on them and on the rule tables
+    removes the closures and leaves the definitions as they were.
+  - The scanner converted about a hundred literal strings to `List Char`
+    for every token; they are now converted once.
+* The merge search numbers its product states `c * w + q`.
+
+*Result* (one process, best of three):
+
+| corpus | mode | before | after | Spot |
+|---|---|---:|---:|---:|
+| 1000 random LTL | TGBA | 1.69 s | 1.11 s | 1.06 s |
+| 1000 random LTL | `-B -C` | 4.38 s | 2.08 s | 1.15 s |
+| 932 random PSL | TGBA | 0.79 s | 0.51 s | 0.45 s |
+| 932 random PSL | `-B -C` | 1.61 s | 0.89 s | 0.49 s |
+| 1000 random LTL | `-D` | 2.82 s | 2.14 s | 1.12 s |
+| 1000 random LTL | `-P -D` | 23.3 s | 12.3 s | 1.34 s |
+| `XGX!FG(!FGa xor X(XXc <-> F!c))` | `-B -C` | 1.20 s | 0.24 s | 0.02 s |
+| `kr-n=4` | TGBA | 6.0 s | 5.2 s | 0.71 s |
+| `sejk-k=4` | `-B -C` | 6.9 s | 3.5 s | 0.87 s |
+| `sejk-j=8` | TGBA | 6.8 s | 5.9 s | 35.8 s |
+
+On `genltl` (every family at parameters 1 to 8, 624 formulas, one
+process per formula, 30 s each, both versions run side by side) the
+formulas that both versions translate take 556 s instead of 565 s in TGBA
+mode (498 formulas) and 582 s instead of 668 s with `-B -C` (492); one
+more `-B -C` formula finishes (`ms-phi-s`, in 28 s). None of the
+formulas that took at least 0.5 s became more than 10% slower.
+
+*Discarded.*
+
+* Splitting the label of each move of a game into atoms (the parts on
+  which every answer is true everywhere or nowhere, at most 64) made the
+  random corpora faster before the label masks existed. It made
+  `sejk-j=7` and `=8` (14 and 16 propositions, without masks) 2.3 to
+  3 times slower, as most of the time went into splitting moves that
+  then exceeded the limit. With the masks, the random corpora no longer
+  used the atoms.
+* Reading the letters of the word masks off truth tables
+  (`Sim.letters`) was 3% slower on random LTL, as the tables of the
+  propositions were rebuilt for every label.
+
+*Remaining.* With `-B -C` the translation still takes 1.8 times Spot's
+time. Of the 2.1 s on random LTL, the reductions after degeneralization
+take a third (mostly the fair merging of `valRed`, which solves up to 40
+games), the merge search 18%, the reductions of the generalized
+automaton 18% and the tableau of the negation 6%. The product of
+`Empty.certify` (unverified) computes a label conjunction for every
+pair of edges, 5% of `-P -D`, where masks would do. `simCheck` and
+`Empty.check` (verified) would need a proof about masks.
+
 ### Remaining options
 
 * **Cheaper WDBA minimisation.** The candidate construction (powerset and
