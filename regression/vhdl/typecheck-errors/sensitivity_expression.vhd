@@ -5,7 +5,7 @@ entity sensitivity_expression is
 end;
 architecture rtl of sensitivity_expression is
 begin
-  process(bit_vector'("10")) -- illegal: not a signal name
+  process(bit_vector'("10")) -- illegal: a qualified expression is not a name (8.1)
   begin
     o <= '1';
   end process;

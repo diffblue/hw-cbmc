@@ -1,10 +1,8 @@
-KNOWNBUG
+CORE
 sign_after_operator.vhd
 --show-symbol-table
 ^EXIT=1$
 ^SIGNAL=0$
-^file sign_after_operator\.vhd line 9 column \d+: syntax error.*$
+^file sign_after_operator\.vhd line 9 column 12: syntax error: the sign `-' may not directly follow `\+'; use parentheses$
 --
 ^warning: ignoring
---
-The parser currently accepts this; unary minus binds like a term.

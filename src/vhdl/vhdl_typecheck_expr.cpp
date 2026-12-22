@@ -845,8 +845,11 @@ exprt vhdl_typecheckt::typecheck_type_conversion(exprt expr, const typet &type)
 }
 
 /// The digits of a bit string literal (IEEE 1076-2008 15.8), as the
-/// characters of the element literals, most significant first
-static std::optional<std::string> bit_string_digits(const std::string &literal)
+/// characters of the element literals, most significant first. Returns
+/// nothing if the literal is not supported, and throws if it is illegal.
+static std::optional<std::string> bit_string_digits(
+  const std::string &literal,
+  const source_locationt &source_location)
 {
   std::string result;
   std::size_t i = 0;
@@ -886,7 +889,20 @@ static std::optional<std::string> bit_string_digits(const std::string &literal)
   {
     char ch = literal[i];
     if(ch == '_')
+    {
+      // IEEE 1076-2008 15.8: bit_value ::= graphic_character
+      // { [ underline ] graphic_character }; an underline separates
+      // two characters, and cannot lead, trail or be doubled
+      if(
+        i + 1 >= literal.size() || literal[i + 1] == '"' ||
+        literal[i + 1] == '_' || literal[i - 1] == '"')
+      {
+        throw typecheckt::errort{}.with_location(source_location)
+          << "misplaced underline in bit string literal";
+      }
+
       continue;
+    }
 
     unsigned value;
     if(isdigit(ch))
@@ -896,8 +912,13 @@ static std::optional<std::string> bit_string_digits(const std::string &literal)
     else
       return {}; // other element literals in bit strings are not supported
 
+    // IEEE 1076-2008 15.8: the extended digits of a binary bit string
+    // are 0 and 1, of an octal one 0 to 7
     if(value >= (1u << bits_per_digit))
-      return {};
+      throw typecheckt::errort{}.with_location(source_location)
+        << "digit `" << ch << "' is not valid in "
+        << (bits_per_digit == 1 ? "a binary" : "an octal")
+        << " bit string literal";
 
     for(unsigned b = bits_per_digit; b > 0; b--)
       result.push_back((value >> (b - 1)) & 1 ? '1' : '0');
@@ -1252,6 +1273,22 @@ mp_integer vhdl_typecheckt::integer_literal_value(const constant_exprt &expr)
     if(last_hash + 1 < value_string.size())
       throw errort{}.with_location(expr.source_location())
         << "exponents on based literals are not supported";
+
+    // IEEE 1076-2008 15.5.3: the base is in the range 2 to 16, and
+    // each digit, including the letters A to F, is less than the base
+    if(base < 2 || base > 16)
+      throw errort{}.with_location(expr.source_location())
+        << "the base " << base << " of a based literal must be in the range "
+        << "2 to 16";
+
+    for(char ch : digits)
+    {
+      unsigned value = isdigit(ch) ? ch - '0' : tolower(ch) - 'a' + 10;
+      if(value >= base)
+        throw errort{}.with_location(expr.source_location())
+          << "digit `" << ch << "' is not valid in base " << base;
+    }
+
     return string2integer(digits, numeric_cast_v<unsigned>(base));
   }
   else
@@ -1413,8 +1450,8 @@ exprt vhdl_typecheckt::convert_to(exprt expr, const typet &type)
       literals = id2string(to_constant_expr(expr).get_value());
     else
     {
-      auto digits =
-        bit_string_digits(id2string(to_constant_expr(expr).get_value()));
+      auto digits = bit_string_digits(
+        id2string(to_constant_expr(expr).get_value()), source_location);
       if(!digits.has_value())
         throw errort{}.with_location(source_location)
           << "unsupported bit string literal";
