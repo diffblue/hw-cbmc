@@ -165,6 +165,18 @@ void verilog_scopest::enter_package_scope(irep_idt base_name)
     enter_scope(name_it->second); // found it
 }
 
+void verilog_scopest::enter_class_scope(irep_idt base_name)
+{
+  // classes are in the top scope
+  auto name_it = top_scope.scope_map.find(base_name);
+  if(
+    name_it == top_scope.scope_map.end() ||
+    name_it->second.kind != scopet::CLASS)
+    enter_scope(current_scope());
+  else
+    enter_scope(name_it->second); // found it
+}
+
 void verilog_scopest::enter_unit_scope()
 {
   enter_scope(top_scope);

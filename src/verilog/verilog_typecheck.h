@@ -115,6 +115,7 @@ protected:
   void elaborate_symbol_rec(irep_idt) override;
   static std::pair<typet, exprt>
   parameter_type_and_value(const typet &, exprt folded);
+  bool is_instance_constant_init(const symbolt &) const;
   void check_enum_name_value(
     const exprt &unconverted,
     const exprt &converted,
@@ -144,6 +145,7 @@ protected:
   {
     named_blockst named_blocks;
     irep_idt function_or_task_name;
+    irep_idt class_identifier;
   };
   std::map<irep_idt, declaration_scopet> declaration_scopes;
   void record_declaration_scope(irep_idt identifier);

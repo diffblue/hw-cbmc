@@ -1,0 +1,9 @@
+CORE
+instance_constant1.sv
+
+^\[main\.p1\] always 1: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^file .* assignment to const$
+--
