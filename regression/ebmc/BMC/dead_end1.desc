@@ -1,14 +1,18 @@
 KNOWNBUG
 dead_end1.sv
 --bound 10
-^\[main\.p0\] .*: PROVED up to bound 10$
-^no path with 11 states satisfies the constraints and assumptions; the results for bound 10 are vacuous$
-^EXIT=0$
+^\[main\.p0\] .*: REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
 ^warning: ignoring
 --
-BMC considers the paths with bound + 1 states, which must satisfy the
-assumption in every state. No path does beyond the state with cnt == 4,
-and hence p0 holds vacuously with a bound of 5 or more, whereas a bound of
-3 or 4 refutes it (dead_end1.bound4.desc). The vacuity is not reported.
+Safety is decided by finite reachability: p0 fails in the state with
+cnt == 3, which is reached by a path that satisfies the assumption, and
+that the path cannot be extended beyond the state with cnt == 4 does not
+matter.  BMC with --bound considers only the paths with bound + 1
+states, which must satisfy the assumption in every state, and there are
+none beyond the state with cnt == 4.  Hence p0 is reported as PROVED up
+to bound 10, whereas a bound of 3 or 4 refutes it (dead_end1.bound4.desc).
+--max-bound, which checks every bound from 0 up to the maximum, reports
+p0 as REFUTED; --bound will be implemented by --max-bound.
