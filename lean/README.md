@@ -11,6 +11,7 @@ directory per proof:
 | [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
 | [`ic3`](ic3) | the IC3 engine (`--ic3`): `src/ic3/ic3_solver.cpp` |
 | [`temporal_logic`](temporal_logic) | the negation rewrites: `src/temporal-logic/nnf.cpp` |
+| [`trans_word_level`](trans_word_level) | SVA windows that overrun the BMC bound: `src/trans-word-level/property.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
 semantics of C++ here, and the step from the code to the Lean definitions is
