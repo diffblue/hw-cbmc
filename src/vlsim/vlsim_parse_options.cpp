@@ -61,6 +61,8 @@ static int vlsim(const cmdlinet &cmdline, message_handlert &message_handler)
 
   auto tops = top_level_modules(parse_trees, cmdline);
 
+  lang.check_top_level_parameters(tops, symbol_table);
+
   const bool warn_implicit_nets = cmdline.isset("warn-implicit-nets");
   messaget log(message_handler);
 
@@ -74,7 +76,9 @@ static int vlsim(const cmdlinet &cmdline, message_handlert &message_handler)
          module_sym,
          parse_trees.front().standard,
          warn_implicit_nets,
-         message_handler))
+         message_handler,
+         lang.top_level_parameter_assignments(
+           module_sym, parse_trees.front().standard, symbol_table)))
     {
       log.error() << "CONVERSION ERROR" << messaget::eom;
       throw ebmc_errort{}.with_exit_code(2);
@@ -170,6 +174,7 @@ void vlsim_parse_optionst::help()
     "\n"
     "Options:\n"
     " {y--top} {uname}               \t set top module\n"
+    " {y--parameter} {uname=value}   \t override a parameter of the top module\n"
     " {y-I} {upath}                  \t set include path\n"
     " {y-D} {uname}                  \t set preprocessor define\n"
     " {y--systemverilog}             \t force SystemVerilog mode\n"

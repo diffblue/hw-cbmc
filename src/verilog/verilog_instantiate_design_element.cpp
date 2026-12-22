@@ -215,6 +215,34 @@ void verilog_typecheckt::set_parameter_values(
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::set_top_level_parameter_values
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Override the parameters of a top-level design element.
+          The values are elaborated with the design element,
+          like the default values of the parameters.
+
+\*******************************************************************/
+
+void verilog_typecheckt::set_top_level_parameter_values(
+  verilog_module_sourcet &module_source,
+  const exprt::operandst &parameter_assignments)
+{
+  if(parameter_assignments.empty())
+    return;
+
+  auto parameter_values =
+    get_parameter_values(module_source, parameter_assignments, {});
+
+  set_parameter_values(
+    module_source, module_source.source_location(), parameter_values);
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::set_interface_port_types
 
   Inputs:

@@ -515,6 +515,7 @@ void ebmc_parse_optionst::help()
     " {y--max-bound} {unr}           \t do incremental BMC with bounds 0..nr\n"
     " {y--module} {umodule}          \t set top module (deprecated)\n"
     " {y--top} {umodule}             \t set top module\n"
+    " {y--parameter} {uname=value}     \t override a parameter of the top module\n"
     " {y-p} {uexpr}                  \t specify a property\n"
     " {y--outfile} {ufile name}      \t set output file name (default: stdout)\n"
     " {y--json-result} {ufile name}  \t use JSON for property status and traces\n"

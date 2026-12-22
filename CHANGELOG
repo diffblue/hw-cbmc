@@ -54,6 +54,9 @@
   of the built-in Verilog front end; the design's assertions are checked,
   and further properties can be given with -p; requires building with
   LEAN_FRONTEND=1 (see COMPILING.md)
+* EBMC, vlsim: --parameter name=value overrides a parameter of the
+  top-level module
+* vlsim: parameters of the top-level module are evaluated
 
 # EBMC 6.4
 
