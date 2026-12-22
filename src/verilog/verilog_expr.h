@@ -2432,9 +2432,11 @@ public:
     return op0();
   }
 
+  // The right-hand side is the last operand, since an assignment with an
+  // intra-assignment timing control has three operands.
   inline const exprt &rhs() const
   {
-    return op1();
+    return operands().back();
   }
 
   inline exprt &lhs()
@@ -2444,6 +2446,22 @@ public:
 
   inline exprt &rhs()
   {
+    return operands().back();
+  }
+
+  /// An assignment with an intra-assignment timing control, e.g., the #5
+  /// in a = #5 b or a <= #5 b (1800-2017 9.4.5), has three operands: the
+  /// left-hand side, the timing control, and the right-hand side.
+  bool has_timing_control() const
+  {
+    return operands().size() == 3;
+  }
+
+  /// The timing control: a delay (ID_delay), an event control
+  /// (ID_event_guard) or a repeat event control (ID_repeat).
+  const exprt &timing_control() const
+  {
+    PRECONDITION(has_timing_control());
     return op1();
   }
 };
