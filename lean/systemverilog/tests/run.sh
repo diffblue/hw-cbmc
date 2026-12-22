@@ -84,13 +84,26 @@ tree tests/parse/trees.sv -- \
   "      (param local (implicit _) (dcl p (udims) (num 1))))" \
   "    _)" \
   "  (var _ _ (atom byte _) (dcl e (udims) _))" \
-  "  (assign _ (= (id y) (+ (u- (u- (id a))) (u~& (id b))))))"
+  "  (assign _ _ (= (id y) (+ (u- (u- (id a))) (u~& (id b))))))"
 $B --stats tests/parse/trees.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/trees.sv"; cat $err; fail=1; }
 tree tests/parse/sva_let.sv -- \
   "  (let eq (ports (let_port _ x _) (let_port (atom int _) y (num 1))) (== (id x) (id y)))" \
   "  (sequence s (ports) _ (sva_locals (var _ _ (atom int _) (dcl v (udims) (num 0))) (## (match_items (id a) (assign_expr += (id v) (id d)) (sys \$display (id v))) (sr (num 1)) (first_match (match_items (id b) (post++ (id v)))))))" \
   "      (concurrent expect _ (@ (ev posedge (id clk))) _ (id s)"
 $B --stats tests/parse/sva_let.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/sva_let.sv"; cat $err; fail=1; }
+tree tests/parse/show.sv -- \
+  "  (param local (atom int _) (dcl B (udims) (sys \$bits (sys \$type (range (type (vec logic _)) (num 11) (num 3))))))" \
+  "  (param local (atom int _) (dcl H (udims) (sys \$high (sys \$type (range (type (vec bit _)) (num 7) (num 2))))))" \
+  "  (function automatic (atom int _) f (ports (tfport const_ref (atom int _) (dcl x (udims) _)) (tfport ref (atom int _) (dcl y (udims) _)))" \
+  "      (production void add (ports (tfport input (atom int _) (dcl y (udims) _)))" \
+  "  (net wire (strength weak0 pull1) (implicit _) _ (dcl w (udims) (num 1'b1)))" \
+  "  (net trireg (charge small) (implicit _) _ (dcl t (udims) _))" \
+  "  (assign (strength strong0 pull1) _ (= (id w) (num 1'b0)))" \
+  "  (net wire _ (implicit _) _ (dcl v (udims) _))" \
+  "  (assign _ _ (= (id v) (num 1'b0)))" \
+  "  (gate and (strength weak0 highz1) _ (g g _ (id w) (id v) (id v)))" \
+  "  (dpi_import DPI-C _ _ function void dpi_f (ports (tfport input (atom int _) (dcl a (udims (r (num 3) (num 0))) _)) (tfport output (packed (vec bit _) (r (num 7) (num 0))) (dcl b (udims (size (num 2))) _)))))"
+$B --stats tests/parse/show.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/show.sv"; cat $err; fail=1; }
 # --quiet: no tree, only the errors
 $B --quiet tests/options/nodefault.sv -P N=6 >$out 2>&1 && [ ! -s $out ] ||
   { echo "FAIL: svtype --quiet prints output"; cat $out; fail=1; }

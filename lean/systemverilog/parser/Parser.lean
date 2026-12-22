@@ -737,13 +737,19 @@ def mintypmax (rem lvl : Nat) : P (Expr Pos) := do
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
 
-/-- An argument: an expression, or a simple type keyword (for system
-functions such as `$bits(int)`). -/
+/-- An argument: an expression, or a data type that starts with a simple
+type keyword (for system functions such as `$bits(int)` and
+`$bits(logic [7:0])`, 20.6.2, 20.7): a simple type is a `typeArg`, another
+data type is a type reference `$type(t)` (see `typeRefPrimary`). -/
 def argument (rem lvl : Nat) : P (Expr Pos) := do
   let p ← curPos
   match simpleTypeOf (← peek) with
   | some st =>
-    if (← peekN 1) == .op "'" then rc% expr else advance; return .typeArg p st
+    if (← peekN 1) == .op "'" then rc% expr else
+    match ← peekN 1 with
+    | .op "[" | .kw "signed" | .kw "unsigned" =>
+      return .sysCall p "$type" [← rc% typeRefEnc p (← rc% dataType)]
+    | _ => advance; return .typeArg p st
   | none => rc% expr
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
@@ -851,20 +857,23 @@ type `t`, encoded as an expression as in `classScopeType`, and
 def typeRefPrimary (rem lvl : Nat) (p : Pos) : P (Expr Pos) := do
   match ← rc% typeRefBody with
   | .inr e => return .sysCall p "$typeof" [e]
-  | .inl t =>
-    let enc ← match t with
-      | .named s n [] ds => do
-        let mut e : Expr Pos := .ident p s n
-        for d in ds do
-          match d with
-          | .range m l => e := .range p e m l
-          | _ => failAt p "unsupported data type in a type reference (6.23)"
-        pure e
-      | .vec .. | .atom .. | .real _ | .string | .virtualIntf .. => rc% classScopeType p t
-      | _ => failAt p "unsupported data type in a type reference (6.23): only simple types, integral vector types, virtual interfaces and type names"
-    return .sysCall p "$type" [enc]
+  | .inl t => return .sysCall p "$type" [← rc% typeRefEnc p t]
 termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
+
+/-- The data type `t` of a type reference `$type(t)`, encoded as an
+expression as in `classScopeType`. -/
+def typeRefEnc (rem lvl : Nat) (p : Pos) (t : DataType Pos) : P (Expr Pos) :=
+  match t with
+  | .named s n [] ds => do
+    let mut e : Expr Pos := .ident p s n
+    for d in ds do
+      match d with
+      | .range m l => e := .range p e m l
+      | _ => failAt p "unsupported data type in a type reference (6.23)"
+    pure e
+  | .vec .. | .atom .. | .real _ | .string | .virtualIntf .. => rc% classScopeType p t
+  | _ => failAt p "unsupported data type in a type reference (6.23): only simple types, integral vector types, virtual interfaces and type names"
 
 def primary (rem lvl : Nat) : P (Expr Pos) := do
   let p ← curPos

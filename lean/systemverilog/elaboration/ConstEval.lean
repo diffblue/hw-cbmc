@@ -692,12 +692,12 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
       | _ => pure ()
     for it in items do
       match _hm : it with
-      | .keyIndex _ (.typeArg kt _) x =>
+      | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x =>
         if decide (kt.self = et) then es := Array.replicate r.width (← evalItem h x et)
       | _ => pure ()
     for it in items do
       match _hm : it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← evalA h k) k.ann.final.signed | pure ()
         let p := arrPos (.range r) ki
@@ -735,7 +735,7 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
       | _ => pure ()
     for it in items do
       match _hm : it with
-      | .keyIndex _ (.typeArg kt _) x =>
+      | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x =>
         let mut j := 0
         for (_, mt) in l do
           if decide (mt = kt.self) then vals := vals.set! j (← evalItem h x mt)
@@ -744,7 +744,7 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
     let mut i := 0
     for it in items do
       match _hm : it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
       | .keyMember _ n x =>
         match l.findIdx? (·.1 == n) with
         | some j => vals := vals.set! j (← evalItem h x (l[j]!).2)
@@ -776,13 +776,13 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
       | _ => pure ()
     for it in items do
       match _hm : it with
-      | .keyIndex _ (.typeArg kt _) x =>
+      | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x =>
         if decide (kt.self = et) then es := Array.replicate n ((← evalItem h x et).toBV ew)
       | _ => pure ()
     let mut i := 0
     for it in items do
       match _hm : it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← evalA h k) k.ann.final.signed | pure ()
         let p := if r.msb ≥ r.lsb then r.msb - ki else ki - r.msb

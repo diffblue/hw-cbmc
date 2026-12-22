@@ -319,14 +319,27 @@ def netType : NetType → String
 def dir : Dir → String
   | .input => "input" | .output => "output" | .inout => "inout" | .ref => "ref"
 
+/-- A `drive_strength` or `charge_strength` (A.2.2.2): `_` for the
+default `(strong0, strong1)`, `(strength S0 S1)` with the strength of the
+value 0 first, or `(charge small|medium|large)`. -/
+def strength (st : Strength) : String :=
+  if st.isDefault then "_" else
+  match st.charge with
+  | some c => sexp "charge" [atom c]
+  | none => sexp "strength" [st.s0.text ++ "0", st.s1.text ++ "1"]
+
+/-- A `tf_port_item` (A.2.7): `(tfport DIR T dcl)`, DIR `const_ref` for
+`const ref` (13.5.2). -/
+def tfPort (p : TfPort α) : String :=
+  sexp "tfport" [(if p.isConst then "const_" else "") ++ dir p.dir, dataType p.dt, declarator p.d]
+
 def lifetime : Option Lifetime → String
   | some .static => "static" | some .automatic => "automatic" | none => "_"
 
 def decl : Decl α → String
   | .var c l t ds => sexp "var" ((if c then "const" else "_") :: lifetime l :: dataType t :: ds.map declarator)
   | .net nt st t d ds =>
-    sexp "net" (netType nt :: (if st.isDefault then [] else [st.text]) ++
-      dataType t :: delays d :: ds.map declarator)
+    sexp "net" (netType nt :: strength st :: dataType t :: delays d :: ds.map declarator)
   | .param l t ds => sexp "param" ((if l then "local" else "_") :: dataType t :: ds.map declarator)
   | .typeParam l n d _ =>
     sexp "type_param" [if l then "local" else "_", atom n,
@@ -488,8 +501,9 @@ termination_by i => sizeOf i
 
 /-- A production of a `randsequence` statement at indentation `n + 1`. -/
 def rsProduction (n : Nat) : RsProduction α → Doc
-  | .mk _ r nm _ rules =>
-    block (n + 1) "production" [dataType r, atom nm] (rules.attach.map fun ⟨x, _⟩ => rsRule (n + 2) x)
+  | .mk _ r nm ps rules =>
+    block (n + 1) "production" [dataType r, atom nm, sexp "ports" (ps.map tfPort)]
+      (rules.attach.map fun ⟨x, _⟩ => rsRule (n + 2) x)
 termination_by p => sizeOf p
 
 def rsRule (n : Nat) : RsRule α → Doc
@@ -530,7 +544,7 @@ end
 def subroutine (n : Nat) (f : Subroutine α) : Doc :=
   block n (if f.isTask then "task" else "function")
     [lifetime f.lifetime, if f.isTask then "_" else dataType f.ret, atom f.name,
-     sexp "ports" (f.ports.map fun p => sexp "tfport" [dir p.dir, dataType p.dt, declarator p.d])]
+     sexp "ports" (f.ports.map tfPort)]
     (f.decls.map (fun d => ind (n + 1) ++ decl d) ++ f.body.map (stmt (n + 1)))
 
 def portConn : PortConn α → String
@@ -591,8 +605,7 @@ def item (n : Nat) : Item α → Doc
   | .intfPortDecl _ i mp ds =>
     ind n ++ sexp "intf_port_decl" (atom (i ++ "." ++ mp) :: ds.map declarator)
   | .contAssign st d as =>
-    ind n ++ sexp "assign" ((if st.isDefault then [] else [st.text]) ++
-      delays d :: as.map fun a => sexp "=" [expr a.lhs, expr a.rhs])
+    ind n ++ sexp "assign" (strength st :: delays d :: as.map fun a => sexp "=" [expr a.lhs, expr a.rhs])
   | .initial s => block n "initial" [] [stmt (n + 1) s]
   | .final s => block n "final" [] [stmt (n + 1) s]
   | .always k s =>
@@ -633,15 +646,15 @@ def item (n : Nat) : Item α → Doc
   | .dpiImport _ sp pr cn f =>
     ind n ++ sexp "dpi_import" [atom sp, opt pr, opt cn,
       atom (if f.isTask then "task" else "function"), dataType f.ret, atom f.name,
-      sexp "ports" (f.ports.map fun p => sexp (dir p.dir) [dataType p.dt, atom p.d.name])]
+      sexp "ports" (f.ports.map tfPort)]
   | .dpiExport _ sp cn t nm =>
     ind n ++ sexp "dpi_export" [atom sp, opt cn, atom (if t then "task" else "function"), atom nm]
   | .pkgExport _ pk x => ind n ++ sexp "export" [atom (pk.getD "*"), atom (x.getD "*")]
   | .defparam _ as => ind n ++ sexp "defparam" (as.map fun (l, r) => sexp "=" [expr l, expr r])
   | .gate _ k st d is =>
-    ind n ++ sexp "gate" (atom k :: (if st.isDefault then "_" else st.text) :: delays d :: is.map gateInst)
+    ind n ++ sexp "gate" (atom k :: strength st :: delays d :: is.map gateInst)
   | .udpInst _ u st d is =>
-    ind n ++ sexp "udp_inst" (atom u :: (if st.isDefault then "_" else st.text) :: delays d :: is.map gateInst)
+    ind n ++ sexp "udp_inst" (atom u :: strength st :: delays d :: is.map gateInst)
   | .timeunits _ u pr => ind n ++ sexp "timeunits" [opt u, opt pr]
   | .udp u =>
     ind n ++ sexp "primitive" (atom u.name :: sexp "ports" (u.ports.map atom) ::
