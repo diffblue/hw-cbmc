@@ -152,7 +152,9 @@ def powExact (A : GAut) : Nat → Nat → Array (List Nat) → Std.HashMap (List
           let (sts, idx, es) := acc
           match idx[D]? with
           | some n => (sts, idx, (⟨n, l, []⟩, ix) :: es)
-          | none => (sts.push D, idx.insert D sts.size, (⟨sts.size, l, []⟩, ix) :: es))
+          | none =>
+              let n := sts.size
+              (sts.push D, idx.insert D n, (⟨n, l, []⟩, ix) :: es))
           (sts, idx, [])
         powExact A fuel budget sts idx (out.push es.reverse)
       else some (sts, out)
