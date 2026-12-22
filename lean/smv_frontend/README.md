@@ -60,6 +60,13 @@ parse error, 2 for a type error.  `Axioms.lean` must report only
 * A state assigns each `VAR` and `IVAR` a value of its type: a variable of
   type `0..3` never holds `4`.  States are the valuations that satisfy
   every `INVAR`.
+* An `IVAR` is the input of the step that leaves the state.  A path
+  quantifier of CTL (`EX`, `EU`, `EG`, …) and the test whether a state has
+  an infinite path choose the inputs of the state they start in, so
+  `IVAR i : boolean; ASSIGN next(v) := i; SPEC EX v` holds, as in NuSMV and
+  ebmc's BDD engine.  An LTL formula sees the input of each step of the
+  path.  NuSMV does not allow inputs in CTL formulas; here they are those of
+  the state in which the formula is evaluated.
 * `DEFINE`s are not part of the state; a define evaluates to its body.
   The C++ instead makes a define a state variable constrained by an
   `INVAR`.
