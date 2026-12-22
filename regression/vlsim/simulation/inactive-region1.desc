@@ -1,0 +1,12 @@
+CORE
+inactive-region1.sv
+
+^a1$
+^b1$
+^c1$
+^a2$
+^b2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$
