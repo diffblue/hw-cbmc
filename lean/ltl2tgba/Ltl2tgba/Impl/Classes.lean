@@ -26,6 +26,17 @@ import Ltl2tgba.Impl.Bdd
 namespace Ltl2tgba
 namespace Classes
 
+/-- Powers of two below `2 ^ 63`.  The runtime's `Nat.shiftLeft` and
+`Nat.pow` go through big-number arithmetic even for small results, so
+bit masks are built by multiplying with these. -/
+def pow2Table : Array Nat := (Array.range 63).map (2 ^ ·)
+
+/-- `2 ^ m`, from the table when it is small. -/
+@[inline] def pow2 (m : Nat) : Nat := if m < 63 then pow2Table.getD m 0 else 2 ^ m
+
+/-- `x <<< m`, by multiplication. -/
+@[inline] def shl (x m : Nat) : Nat := x * pow2 m
+
 /-- The most classes; masks then stay below `2 ^ 62`. -/
 def maxClasses : Nat := 62
 
@@ -58,7 +69,7 @@ def mask (cs : Array Bdd) (l : Bdd) : Nat :=
     (if c.and l = .ff then m else m ||| b, 2 * b)).1
 
 /-- The marks of a list as a bit mask. -/
-def bits (ms : List Nat) : Nat := ms.foldl (fun b m => b ||| (1 <<< m)) 0
+def bits (ms : List Nat) : Nat := ms.foldl (fun b m => b ||| pow2 m) 0
 
 /-- Truth tables are used for labels over at most this many propositions
 (tables below `2 ^ 32`). -/
@@ -72,7 +83,7 @@ def varBound : Bdd → Nat
 /-- The letters over `k` propositions that set proposition `v`, as a bit
 mask (letter `i` sets `v` when bit `v` of `i` is set). -/
 def varBits (k v : Nat) : Nat :=
-  (List.range (2 ^ k)).foldl (fun m i => if i.testBit v then m ||| (1 <<< i) else m) 0
+  (List.range (pow2 k)).foldl (fun m i => if i.testBit v then m ||| pow2 i else m) 0
 
 /-- The truth table of a label over the propositions of `vb` (`vb[v]` is
 `varBits k v`, `full` the mask of all letters). -/
@@ -93,7 +104,7 @@ inductive Masks where
 def Masks.of (ls : List Bdd) : Option Masks :=
   let k := ls.foldl (fun k l => max k (varBound l)) 0
   if k ≤ ttVars then
-    some (.tables ((Array.range k).map (varBits k)) (2 ^ (2 ^ k) - 1))
+    some (.tables ((Array.range k).map (varBits k)) (pow2 (pow2 k) - 1))
   else
     let ds := (ls.foldl (fun (acc : List Bdd × Std.HashSet Bdd) l =>
       if acc.2.contains l then acc else (l :: acc.1, acc.2.insert l)) ([], {})).1.reverse

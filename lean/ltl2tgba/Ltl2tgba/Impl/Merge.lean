@@ -60,7 +60,7 @@ def mergeInto (σ : Array Nat) (mem : Array (List Nat)) (a b : Nat) :
 /-! ## A fast emptiness test (unverified, only used to reject merges) -/
 
 /-- The marks as a bit mask, shifted by `off`. -/
-def bits (ms : List Nat) (off : Nat) : Nat := ms.foldl (fun b m => b ||| (1 <<< (m + off))) 0
+def bits (ms : List Nat) (off : Nat) : Nat := ms.foldl (fun b m => b ||| Classes.pow2 (m + off)) 0
 
 /-- The edges of each state of `B` with their marks (and, with `st`, those
 of the state) as bit masks shifted by `off`. -/
@@ -69,17 +69,23 @@ def edgeBits (B : GAut) (off : Nat) (st : Bool) : Array (List (IEdge × Nat)) :=
     let mq := if st then bits (B.marksOf q) off else 0
     (B.out q).map fun e => (e, mq ||| bits e.marks off)
 
+/-- Product states `(c, q)` are numbered `c * w + q`, for a width `w`
+above every state of `B` (`width`). -/
+def width (B : GAut) : Nat :=
+  B.edges.foldl (fun w es => es.foldl (fun w e => max w (e.dst + 1)) w)
+    (max B.numStates (B.start + 1))
+
 /-- Product edges of pairs of states of `A` and `B`, computed once:
-destinations and marks. -/
-abbrev Cache := Std.HashMap (Nat × Nat) (List (Nat × Nat × Nat))
+destinations, marks, and their number. -/
+abbrev Cache := Std.HashMap Nat (List (Nat × Nat × Nat) × Nat)
 
 /-- The product edges of the pair of states `(t, q)` (from the cache, or
 computed and cached), and their cost: for each label conjunction computed
 the sizes of both labels, or the number of edges read from the cache. -/
-def pairEdges (aes bes : Array (List (IEdge × Nat))) (c : Cache) (t q : Nat) :
+def pairEdges (aes bes : Array (List (IEdge × Nat))) (w : Nat) (c : Cache) (t q : Nat) :
     List (Nat × Nat × Nat) × Cache × Nat :=
-  match c[(t, q)]? with
-  | some l => (l, c, l.length)
+  match c[t * w + q]? with
+  | some (l, k) => (l, c, k)
   | none =>
       let eb := bes.getD q []
       let ea := aes.getD t []
@@ -91,30 +97,31 @@ def pairEdges (aes bes : Array (List (IEdge × Nat))) (c : Cache) (t q : Nat) :
       -- the cost of the conjunctions: the sizes of the labels
       let sa := ea.foldl (fun k x => k + Wdba.bddSize x.1.label) 0
       let sb := eb.foldl (fun k x => k + Wdba.bddSize x.1.label) 0
-      (l, c.insert (t, q) l, sa * eb.length + sb * ea.length)
+      (l, c.insert (t * w + q) (l, l.length), sa * eb.length + sb * ea.length)
 
-/-- The product edges of `(c, q)`, where class `c` of `σ` has the edges
-of its members, with destinations replaced by classes. -/
-def prodSuccs (aes bes : Array (List (IEdge × Nat))) (sms : Array Nat) (σ : Array Nat)
-    (mem : Array (List Nat)) (c : Cache) (x : Nat × Nat) :
-    List ((Nat × Nat) × Nat) × Cache × Nat :=
-  let ms := mem.getD x.1 []
+/-- The product edges of `x = c * w + q`, where class `c` of `σ` has the
+edges of its members, with destinations replaced by classes. -/
+def prodSuccs (aes bes : Array (List (IEdge × Nat))) (w : Nat) (sms : Array Nat)
+    (σ : Array Nat) (mem : Array (List Nat)) (c : Cache) (x : Nat) :
+    List (Nat × Nat) × Cache × Nat :=
+  let ms := mem.getD (x / w) []
+  let q := x % w
   -- the state marks of the class: those of all its members
   let sm := ms.foldl (fun b t => b ||| (sms.getD t 0)) 0
-  ms.foldl (fun (acc : List ((Nat × Nat) × Nat) × Cache × Nat) t =>
-    let (l, c, k) := pairEdges aes bes acc.2.1 t x.2
-    (l.foldl (fun r (d, d', m) => ((cls σ d, d'), m ||| sm) :: r) acc.1, c, acc.2.2 + k + 1))
+  ms.foldl (fun (acc : List (Nat × Nat) × Cache × Nat) t =>
+    let (l, c, k) := pairEdges aes bes w acc.2.1 t q
+    (l.foldl (fun r (d, d', m) => (cls σ d * w + d', m ||| sm) :: r) acc.1, c, acc.2.2 + k + 1))
     ([], c, 0)
 
 /-- The state of Couvreur's emptiness check: depth-first numbers, which
 numbers are in a finished component, the live numbers, the roots (number,
 marks inside, marks of the entering edge) and the depth-first stack. -/
 structure CState where
-  num : Std.HashMap (Nat × Nat) Nat
+  num : Std.HashMap Nat Nat
   dead : Array Bool
   live : List Nat
   roots : List (Nat × Nat × Nat)
-  todo : List ((Nat × Nat) × List ((Nat × Nat) × Nat))
+  todo : List (Nat × List (Nat × Nat))
   cache : Cache
   work : Nat
 
@@ -133,7 +140,7 @@ def popLive (r : Nat) : List Nat → Array Bool → List Nat × Array Bool
 
 /-- Couvreur's algorithm: `true` when the product has an accepting cycle
 (all of `full`) or the search gives up. -/
-def couvLoop (aes bes : Array (List (IEdge × Nat))) (sms : Array Nat) (σ : Array Nat)
+def couvLoop (aes bes : Array (List (IEdge × Nat))) (w : Nat) (sms : Array Nat) (σ : Array Nat)
     (mem : Array (List Nat)) (full limit : Nat) : Nat → CState → Bool × Cache × Nat
   | 0, s => (true, s.cache, s.work)
   | fuel + 1, s =>
@@ -145,38 +152,38 @@ def couvLoop (aes bes : Array (List (IEdge × Nat))) (sms : Array Nat) (σ : Arr
         | (r, _, _) :: rs =>
             if r == n then
               let (live, dead) := popLive r s.live s.dead
-              couvLoop aes bes sms σ mem full limit fuel
+              couvLoop aes bes w sms σ mem full limit fuel
                 { s with todo := rest, roots := rs, live := live, dead := dead }
-            else couvLoop aes bes sms σ mem full limit fuel { s with todo := rest }
-        | [] => couvLoop aes bes sms σ mem full limit fuel { s with todo := rest }
+            else couvLoop aes bes w sms σ mem full limit fuel { s with todo := rest }
+        | [] => couvLoop aes bes w sms σ mem full limit fuel { s with todo := rest }
     | (x, (d, m) :: es) :: rest =>
         let s := { s with todo := (x, es) :: rest }
         match s.num[d]? with
         | none =>
             let n := s.dead.size
             if s.work ≥ limit then (true, s.cache, s.work) else
-            let (es', c, k) := prodSuccs aes bes sms σ mem s.cache d
+            let (es', c, k) := prodSuccs aes bes w sms σ mem s.cache d
             let s' : CState := ⟨s.num.insert d n, s.dead.push false, n :: s.live,
               (n, 0, m) :: s.roots, (d, es') :: s.todo, c, s.work + k⟩
-            couvLoop aes bes sms σ mem full limit fuel s'
+            couvLoop aes bes w sms σ mem full limit fuel s'
         | some k =>
-            if s.dead.getD k true then couvLoop aes bes sms σ mem full limit fuel s else
+            if s.dead.getD k true then couvLoop aes bes w sms σ mem full limit fuel s else
             let (acc, roots) := mergeRoots k m s.roots
             if acc &&& full == full then (true, s.cache, s.work)
-            else couvLoop aes bes sms σ mem full limit fuel { s with roots := roots }
+            else couvLoop aes bes w sms σ mem full limit fuel { s with roots := roots }
 
 /-- The product of the quotient of `A` by `σ` with `B` may be nonempty:
 an accepting cycle was found, or the search gave up after `limit` units of
 work (`pairEdges`).  `aes` and `bes` are the edges of `A` and `B` with
-their marks (`edgeBits`), `sms` the state marks of `A`.  Also returns the
-updated cache and the work done. -/
-def mayIntersect (A B : GAut) (aes bes : Array (List (IEdge × Nat))) (sms : Array Nat)
+their marks (`edgeBits`), `w` the width of `B`, `sms` the state marks of
+`A`.  Also returns the updated cache and the work done. -/
+def mayIntersect (A B : GAut) (aes bes : Array (List (IEdge × Nat))) (w : Nat) (sms : Array Nat)
     (σ : Array Nat) (mem : Array (List Nat)) (limit : Nat) (c : Cache) : Bool × Cache × Nat :=
-  let x := (cls σ A.start, B.start)
-  let full := (1 <<< (A.numSets + B.numSets)) - 1
-  let (es, c, k) := prodSuccs aes bes sms σ mem c x
-  couvLoop aes bes sms σ mem full limit (3 * limit + 1000)
-    ⟨({} : Std.HashMap (Nat × Nat) Nat).insert x 0, #[false], [0], [(0, 0, 0)], [(x, es)], c, k⟩
+  let x := cls σ A.start * w + B.start
+  let full := Classes.pow2 (A.numSets + B.numSets) - 1
+  let (es, c, k) := prodSuccs aes bes w sms σ mem c x
+  couvLoop aes bes w sms σ mem full limit (3 * limit + 1000)
+    ⟨({} : Std.HashMap Nat Nat).insert x 0, #[false], [0], [(0, 0, 0)], [(x, es)], c, k⟩
 
 /-- The state of the search: classes, their members, the rejected pairs of
 classes, the attempts and work left, the rejections left before the
@@ -191,7 +198,7 @@ structure SState where
   cache : Cache
 
 /-- Try the pairs in order while attempts and work are left. -/
-def search (A An : GAut) (aes bes : Array (List (IEdge × Nat))) (sms : Array Nat)
+def search (A An : GAut) (aes bes : Array (List (IEdge × Nat))) (w : Nat) (sms : Array Nat)
     (maxFails : Nat) : List (Nat × Nat) → SState → SState
   | [], s => s
   | (x, y) :: ps, s =>
@@ -200,14 +207,14 @@ def search (A An : GAut) (aes bes : Array (List (IEdge × Nat))) (sms : Array Na
       let b0 := cls s.σ y
       let a := min a0 b0
       let b := max a0 b0
-      if a = b || s.rej.contains (a, b) then search A An aes bes sms maxFails ps s else
+      if a = b || s.rej.contains (a, b) then search A An aes bes w sms maxFails ps s else
       let (σ', mem') := mergeInto s.σ s.mem a b
-      let (bad, c, w) := mayIntersect A An aes bes sms σ' mem' s.work s.cache
-      let s := { s with left := s.left - 1, cache := c, work := s.work - w }
+      let (bad, c, k) := mayIntersect A An aes bes w sms σ' mem' s.work s.cache
+      let s := { s with left := s.left - 1, cache := c, work := s.work - k }
       if !bad then
-        search A An aes bes sms maxFails ps { s with σ := σ', mem := mem', fails := maxFails }
+        search A An aes bes w sms maxFails ps { s with σ := σ', mem := mem', fails := maxFails }
       else
-        search A An aes bes sms maxFails ps
+        search A An aes bes w sms maxFails ps
           { s with rej := s.rej.insert (a, b), fails := s.fails - 1 }
 
 /-- All pairs `(p, q)` with `p < q < n`, in index order. -/
@@ -243,8 +250,8 @@ def identity (n : Nat) : Array Nat × Array (List Nat) :=
 def partition (A An : GAut) (cap work fails : Nat) : Array Nat × Array (List Nat) :=
   let (σ, mem) := identity A.numStates
   let sms := (List.range A.numStates).toArray.map fun q => bits (A.marksOf q) 0
-  let s := search A An (edgeBits A 0 false) (edgeBits An A.numSets true) sms fails (pairs A)
-    ⟨σ, mem, {}, cap, work, fails, {}⟩
+  let s := search A An (edgeBits A 0 false) (edgeBits An A.numSets true) (width An) sms fails
+    (pairs A) ⟨σ, mem, {}, cap, work, fails, {}⟩
   (s.σ, s.mem)
 
 end Merge

@@ -2102,8 +2102,6 @@ rand-ltl, rand-psl, rand-psl-fstar and named, with no option, `-B -C`,
   `sejk-k=7` time out (9.6 s and 22 s before). Without it `genltl` gives
   1.18 / 1.15 instead of 1.14 / 1.13 times Spot (measured on the
   simplifier alone), with 45 TGBA automata larger.
-* **`Explore.numberEdges`** reads an array's size after pushing to it,
-  the pattern that made `numberOpts` copy its array.
 * **Language-containment checks in the simplifier.** Spot's
   `containment-checks` add 7 TGBA states on the random LTL corpus beyond
   syntactic implication; a verified port would need an
