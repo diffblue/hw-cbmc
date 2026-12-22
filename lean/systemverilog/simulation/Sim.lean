@@ -297,7 +297,9 @@ def runFinals : SimM Unit := do
 
 /-- Build the model of the design hierarchy `tops` with the packages and
 compilation-unit items of `src`, and run it.  Returns the warnings. -/
-def runDesign (src : SourceText Ann) (tops : List InstNode) : SimM (Array String) := do
+def runDesign (src : SourceText Ann) (tops : List InstNode)
+    (specs : List (String × ClassDecl Ann) := []) (facts : Std.HashMap String ClassFacts := {}) :
+    SimM (Array String) := do
   let unitSid ← newScope "$unit" none
   let rootSid ← newScope "$root" none
   -- time units (3.14.2.3): the declarations of the compilation unit, and
@@ -331,17 +333,37 @@ def runDesign (src : SourceText Ann) (tops : List InstNode) : SimM (Array String
     for t in tops do
       let sid ← buildInst t none none
       declareIn rootSid t.unit (.scope sid)
+    -- the specializations of parameterized classes (8.25), in the scope of
+    -- their generic class
+    for (key, cd) in specs do
+      let g := (key.splitOn "#(").headD key
+      if let some p := (← getThe BuildSt).classScopes.get? g then
+        declClass p key { cd with name := key }
   -- the user-defined primitives (29)
   let udpDecls : Std.HashMap String Udp := src.foldl (fun m d =>
     match d with
     | .item (.udp u) => m.insert u.name u
     | _ => m) {}
-  let ((), b) ← build.run { udpDecls }
+  let ((), b) ← build.run { udpDecls, classFacts := facts }
+  linkClasses
   for w in b.warnings do IO.eprintln s!"warning: {w}"
   -- variable initializers, before any process starts (6.8, 10.5)
   for (id, init, sid) in b.inits do
-    let v ← withCtx sid [] (eval init)
-    writeSig id (convert v init.ann.final (← get).sigs[id]!.ty)
+    -- the initializer of a static property of a class that cannot be
+    -- simulated (a specialization with a method whose body could not be
+    -- checked, 8.25) is an error when the class is used
+    try
+      let v ← withCtx sid [] (eval init)
+      writeSig id (convert v init.ann.final (← get).sigs[id]!.ty)
+    catch e =>
+      let msg := toString e
+      match ((← get).scopes[sid]!).cls with
+      | some k =>
+        if msg.startsWith "unsupported:" then
+          let why := s!"class '{k}' cannot be simulated: initializing its static property failed: {msg}"
+          modify fun s => { s with brokenClasses := s.brokenClasses.insertIfNew k why }
+        else throw e
+      | none => throw e
   -- net delays (6.6, 10.3.3): added to the delays of the drivers of the
   -- net; the drivers with a delay of nets are x until their first
   -- propagation

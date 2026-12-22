@@ -429,7 +429,12 @@ def resolve (pkg : Option String) (n : String) : SimM (Option Ent) := do
   | some p =>
     match s.packages.get? p with
     | some sid => return (s.scopes[sid]!).names.get? n
-    | none => return none
+    | none =>
+      -- a static member of a class `C::n` (8.10, 8.9)
+      if let some msg := s.brokenClasses.get? p then simError msg
+      match s.classes.get? p with
+      | some ci => return (s.scopes[ci.scope]!).names.get? n
+      | none => return none
   | none =>
     if let some id := s.locals.findSome? (·.get? n) then return some (.sig id)
     if let some (e, _) ← lookupChain s.scope n then return some e
@@ -651,6 +656,8 @@ def fmtDefault (v : Val) (t : Ty) (radix : Char) : String :=
       fun (⟨e, _⟩, et) => fmtElem e et radix) ++ "}"
   | .assoc _ => "'{...}"
   | .null => "null"
+  -- the format of a handle is implementation-specific
+  | .obj i => s!"@{i + 1}"
 termination_by 2 * sizeOf v
 decreasing_by
   all_goals first
@@ -879,8 +886,108 @@ def foreachDims (t : Ty) (v : Option Val) : List (List Int) :=
   | _ => []
 
 
+
+/-! ### Classes (Clause 8) -/
+
+/-- The linked class `n`. -/
+def classR (n : String) : SimM ClassR := do
+  if let some msg := (← get).brokenClasses.get? n then simError msg
+  match (← get).classes.get? n with
+  | some c =>
+    if c.linked then return c
+    unsupported s!"class '{n}' (its base class is a specialization of a parameterized class)"
+  | none =>
+    unsupported s!"class '{n}' (a specialization of a parameterized class, or a class of the package std)"
+
+/-- The index and object of a handle; a null handle is an error (8.4). -/
+def objOf (v : Val) : SimM (Nat × ObjR) := do
+  match v with
+  | .obj id => return (id, (← get).objs[id]!)
+  | .null => simError "null object handle dereferenced (8.4)"
+  | _ => simError "internal error: a class handle is expected"
+
+/-- Class `n` and its base classes, nearest first. -/
+def classChain (cs : Std.HashMap String ClassR) (n : String) : List String :=
+  go (cs.size + 1) n
+where
+  go : Nat → String → List String
+    | 0, _ => []
+    | f + 1, n => n :: match (cs.get? n).bind (·.base) with
+      | some b => go f b
+      | none => []
+
+/-- Class `n`, its base classes and all the interface classes that they
+implement or extend (8.26). -/
+def classAncestors (cs : Std.HashMap String ClassR) (n : String) : List String := Id.run do
+  let mut seen := [n]
+  for _ in [0:cs.size + 1] do
+    for c in seen do
+      if let some ci := cs.get? c then
+        for b in (ci.base.toList ++ ci.ifaces) do
+          if !seen.contains b then seen := seen ++ [b]
+  return seen
+
+/-- The method `m` declared in class `start` or its nearest base class. -/
+def findMethod (cs : Std.HashMap String ClassR) (start m : String) : Option (String × MethR) :=
+  (classChain cs start).findSome? fun c => ((cs.get? c).bind (·.methods.get? m)).map (c, ·)
+
+/-- Whether a call of `m` through a handle of class `k` is dispatched
+by the class of the object (8.20): the method, or the method that it
+overrides, is `virtual` (a `pure virtual` prototype is). -/
+def isVirtualMeth (cs : Std.HashMap String ClassR) (k m : String) : Bool :=
+  let ds := (classChain cs k).filterMap fun c => (cs.get? c).bind (·.methods.get? m)
+  ds.isEmpty || ds.any fun d => d.quals.isVirtual || d.quals.isPure
+
+/-- The variables that the methods of class `k` see for the properties of
+object `o`, with `this` and `super` (8.11, 8.15). -/
+def objFrame (cs : Std.HashMap String ClassR) (o : ObjR) (k : String) : Std.HashMap String Nat :=
+  let base := (({} : Std.HashMap String Nat).insert "this" o.self).insert "super" o.self
+  match cs.get? k with
+  | some ci => ci.vis.fold (fun fr n i => fr.insert n o.fields[i]!) base
+  | none => base
+
+/-- The object `this` of the running method. -/
+def thisObj : SimM Nat := do
+  match (← get).locals.findSome? (·.get? "this") with
+  | some sid =>
+    match ← readSig sid with
+    | .obj id => return id
+    | _ => simError "internal error: 'this' is not an object"
+  | none => simError "a non-static property or method is used outside of a method of an object (8.10)"
+
+/-- Allocate an object of class `k` (8.7): its properties have the
+default values of their types. -/
+def allocObject (k : String) : SimM Nat := do
+  let ci ← classR k
+  let mut fields := #[]
+  for p in ci.layout do
+    fields := fields.push (← allocSig (k ++ "." ++ p.name) p.ty false (defaultVal p.ty))
+  let id := (← get).objs.size
+  let self ← allocSig "this" (.cls k) false (.obj id)
+  modify fun s => { s with objs := s.objs.push { cls := k, fields, self } }
+  return id
+
+/-- The signal of the property `f` of the object `v` of static class type
+`k`, or of the static property `f` of `k` (8.5, 8.9). -/
+def classFieldSig (k : String) (v : Val) (f : String) : SimM (Option Nat) := do
+  let ci ← classR k
+  match ci.vis.get? f with
+  | some i =>
+    let (_, o) ← objOf v
+    return some o.fields[i]!
+  | none =>
+    match ((← get).scopes[ci.scope]!).names.get? f with
+    | some (.sig id) => return some id
+    | _ => return none
+
+/-- Whether an object of class `r` is a handle value of class `k`: `r`
+is `k`, derived from `k`, or implements `k` (8.16, 8.26.5). -/
+def isDerivedFrom (r k : String) : SimM Bool := do
+  return (classAncestors (← get).classes r).contains k
+
 -- the compiler needs more than the default for the interpreter block
 set_option maxHeartbeats 2000000
+set_option maxRecDepth 8192
 
 namespace Fuel
 
@@ -963,7 +1070,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     match ← resolve s n with
     | some (.sig id) => return toFinal (← readSig id) a.self a.final
     | some (.const v _) => return toFinal v a.self a.final
-    | some (.subr f sc) => return toFinal (← (callFunction fuel) f sc []) a.self a.final
+    | some (.subr f sc) => return toFinal (← (callEnt fuel) f sc []) a.self a.final
     | some (.scope _) => simError s!"'{n}' is not a value"
     | none =>
       let items := match a.self with
@@ -1062,6 +1169,23 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       return toFinal (← (hierValue fuel) e) a.self a.final
     let bv ← (eval fuel) b
     match b.ann.self with
+    | .cls k =>
+      match ← classFieldSig k bv f with
+      | some id => return toFinal (← readSig id) a.self a.final
+      | none =>
+        match ((← get).scopes[(← classR k).scope]!).names.get? f with
+        | some (.const v _) => return toFinal v a.self a.final
+        | some (.subr ..) =>
+          -- a method called without parentheses (13.5.5)
+          return toFinal (← (callClassMethod fuel b k f [])) a.self a.final
+        | _ =>
+          -- a constant of an enum type declared in the class (8.5)
+          let items := match a.self with
+            | .enum _ _ is => is
+            | _ => []
+          match items.lookup f with
+          | some v => return toFinal (.bv (BV.ofInt a.self.width v)) a.self a.final
+          | none => simError s!"no member '{f}' in class '{k}'"
     | t@(.struct _ _ true _ _) =>
       match memberLayout t f with
       | some (off, w, _) => return toFinal (.bv ((bv.toBV t.width).extract off w)) a.self a.final
@@ -1156,7 +1280,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     return toFinal (.bv r) a.self a.final
   | .call _ s n args =>
     match ← resolveSubr s n with
-    | some (.subr f sc) => return toFinal (← (callFunction fuel) f sc args) a.self a.final
+    | some (.subr f sc) => return toFinal (← (callEnt fuel) f sc args) a.self a.final
     | _ =>
       if n == "randomize" then unsupported "scope randomization std::randomize (18.12)"
       simError s!"unknown function '{n}'"
@@ -1194,10 +1318,22 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         | some (.subr f sc) => return toFinal (← (callFunction fuel) f sc args) a.self a.final
         | _ => simError s!"no function '{n}' in '{(← get).scopes[sid]!.name}'"
       | _ => simError s!"cannot resolve the prefix of the call of '{n}'"
+    if let .cls k := o.ann.self then
+      return toFinal (← (callClassMethod fuel o k n args)) a.self a.final
     return toFinal (← (builtinMethod fuel) o n args a.self) a.self a.final
   | .withCall _ _ _ "{}" _ => unsupported "randomize with inline constraints (18.7)"
   | .patVar .. | .patWild _ | .matchPat .. | .guarded .. => unsupported "pattern matching (12.6)"
-  | .newCopy .. => unsupported "shallow copy new (8.12)"
+  | .newCopy _ x =>
+    -- shallow copy (8.12): a new object of the class of the handle, with
+    -- the values of the properties of the object (not run through a
+    -- constructor)
+    let .cls k := a.self | simError "shallow copy of a non-object"
+    let (_, src) ← objOf (← (eval fuel) x)
+    let oid ← allocObject k
+    let dst := (← get).objs[oid]!
+    for (d, sg) in dst.fields.zip src.fields do
+      modify fun st => { st with vals := st.vals.set! d st.vals[sg]! }
+    return .obj oid
   | .withCall _ o n it w =>
     let .unpacked et d := o.ann.self | simError s!"method '{n}' with a 'with' clause on a non-array"
     let elems := arrElems d (← (eval fuel) o)
@@ -1226,7 +1362,12 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         | _ => pure #[]
       | _ => pure #[]
     return .arr ((List.range k.toNat).toArray.map fun i => base[i]?.getD (defaultVal et))
-  | .newObj .. => unsupported "classes (new)"
+  | .newObj _ _ args =>
+    -- construction (8.7): allocate, then run the constructor
+    let .cls k := a.self | simError "new of a non-class type"
+    let oid ← allocObject k
+    (runCtor fuel) k oid args
+    return .obj oid
   | .dollar _ => simError "'$' outside of a range"
   | .typeArg .. => simError "type used as a value"
   | .empty _ => simError "omitted argument used as a value"
@@ -1528,6 +1669,10 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
       match ← (resolveHier fuel) e with
       | .ent (.sig id) => return { sig := id, path := [], ty := identTy (← get).sigs[id]!.ty a.self }
       | _ => simError s!"cannot resolve hierarchical lvalue '.{f}'"
+    if let .cls k := b.ann.self then
+      match ← classFieldSig k (← (eval fuel) b) f with
+      | some id => return { sig := id, path := [], ty := (← get).sigs[id]!.ty }
+      | none => simError s!"cannot assign to '{f}' of class '{k}'"
     let r ← (lref fuel) b
     match r.ty with
     | t@(.struct _ _ true _ _) =>
@@ -1825,6 +1970,18 @@ def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
     else
       match e with
       | .select _ b i => return (← (exprSigs fuel) b) ++ (← (exprSigs fuel) i)
+      | .member _ b f =>
+        -- a property of an object: the handle and the property
+        match b.ann.self with
+        | .cls k =>
+          let hs ← (exprSigs fuel) b
+          let fs ← try
+              match ← classFieldSig k (← (eval fuel) b) f with
+              | some id => pure [id]
+              | none => pure []
+            catch _ => pure []
+          return hs ++ fs
+        | _ => (exprSigs fuel) b
       | _ => (exprSigs fuel) b
   | .range _ b m l => return (← (exprSigs fuel) b) ++ (← (exprSigs fuel) m) ++ (← (exprSigs fuel) l)
   | .indexed _ b s _ w => return (← (exprSigs fuel) b) ++ (← (exprSigs fuel) s) ++ (← (exprSigs fuel) w)
@@ -1953,6 +2110,14 @@ termination_by (fuel, 4)
 /-- Call a function (13.4); functions run to completion. -/
 def callFunction (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (Expr Ann)) : SimM Val := do
   let fuel + 1 := fuel | outOfFuel
+  (callFunctionO fuel) f defScope args none
+termination_by (fuel, 0)
+
+/-- `callFunction`; `obj` is the frame with the properties of the object of
+a method (8.11). -/
+def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (Expr Ann))
+    (obj : Option (Std.HashMap String Nat)) : SimM Val := do
+  let fuel + 1 := fuel | outOfFuel
   if f.name.startsWith "DPI:" then
     unsupported s!"call of the DPI imported function '{(f.name.drop 4).toString}' (35.5)"
   if (← get).funDepth ≥ maxCallDepth then
@@ -1961,7 +2126,7 @@ def callFunction (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List
   let (frame, outs) ← (bindArgs fuel) f args statics
   let s ← get
   let saved := (s.stack, s.scope, s.locals, s.retVal, s.suspended)
-  set { s with stack := [], scope := defScope, locals := [frame], retVal := none,
+  set { s with stack := [], scope := defScope, locals := frame :: obj.toList, retVal := none,
                suspended := false, funDepth := s.funDepth + 1 }
   try
     (declLocals fuel) f.decls
@@ -2021,19 +2186,95 @@ termination_by (fuel, 10)
 /-- Call a task (13.3): its body runs on the stack of the calling
 process. -/
 def callTask (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (Expr Ann)) : SimM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  (callTaskO fuel) f defScope args none
+termination_by (fuel, 5)
+
+/-- `callTask`; `obj` is the frame with the properties of the object of a
+method (8.11). -/
+def callTaskO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (Expr Ann))
+    (obj : Option (Std.HashMap String Nat)) : SimM Unit := do
   if f.name.startsWith "DPI:" then
     unsupported s!"call of the DPI imported task '{(f.name.drop 4).toString}' (35.5)"
   if (← get).funDepth > 0 then simError s!"task '{f.name}' called from a function (13.4)"
   let (frame, outs) ← (bindArgs fuel) f args (← staticScope? defScope f.name)
   let s ← get
   let (callerScope, callerLocals) := (s.scope, s.locals)
-  set { s with scope := defScope, locals := [frame] }
+  set { s with scope := defScope, locals := frame :: obj.toList }
   (declLocals fuel) f.decls
   let fr := (← get).locals.headD {}
   modify fun s => { s with
     -- `disable` of the task (9.6.2) ends it like a block of its name
     stack := f.body.map K.stmt ++ [K.blockEnd f.name, K.taskRet outs callerScope callerLocals fr] ++ s.stack }
 termination_by (fuel, 5)
+
+/-- Call the subroutine `f` found in scope `sc`: a method of a class is
+called on the object `this` of the caller (8.11), dispatched on its class
+if it is virtual (8.20). -/
+def callEnt (fuel : Nat) (f : Subroutine Ann) (sc : Nat) (args : List (Expr Ann)) : SimM Val := do
+  let fuel + 1 := fuel | outOfFuel
+  let st ← get
+  let isMethod := match st.scopes[sc]!.cls with
+    | some k => match (st.classes.get? k).bind (·.methods.get? f.name) with
+      | some m => if m.quals.isStatic then none else some k
+      | none => none
+    | none => none
+  match isMethod with
+  | some k => (callMethodOn fuel) (← thisObj) k f.name args false
+  | none =>
+    if f.isTask then
+      (callTask fuel) f sc args
+      return .null
+    else (callFunction fuel) f sc args
+termination_by (fuel, 6)
+
+/-- Call the method `n` of the object `oid`, found through a handle of
+the static class type `k`; `viaSuper` is a call `super.n(...)`, which is
+not dispatched on the class of the object (8.15). -/
+def callMethodOn (fuel : Nat) (oid : Nat) (k n : String) (args : List (Expr Ann))
+    (viaSuper : Bool) : SimM Val := do
+  let fuel + 1 := fuel | outOfFuel
+  let st ← get
+  let cs := st.classes
+  let o := st.objs[oid]!
+  let _ ← classR k
+  let start := if !viaSuper && isVirtualMeth cs k n then o.cls else k
+  match findMethod cs start n with
+  | none => unsupported s!"the built-in method '{n}' of class '{k}' (18.6-18.9)"
+  | some (owner, m) =>
+    let ci := cs[owner]!
+    if m.quals.isPure then simError s!"the pure virtual method '{n}' of '{owner}' is called (8.21)"
+    let fr := if m.quals.isStatic then none else some (objFrame cs o owner)
+    if m.f.isTask then
+      (callTaskO fuel) m.f ci.scope args fr
+      return .null
+    else (callFunctionO fuel) m.f ci.scope args fr
+termination_by (fuel, 6)
+
+/-- Run the constructor of class `k` on the object `oid` (8.7, 8.15). -/
+def runCtor (fuel : Nat) (k : String) (oid : Nat) (args : List (Expr Ann)) : SimM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  let ci ← classR k
+  let some f := ci.ctor | simError s!"class '{k}' has no constructor"
+  let st ← get
+  discard ((callFunctionO fuel) f ci.scope args (some (objFrame st.classes st.objs[oid]! k)))
+termination_by (fuel, 6)
+
+/-- A call `o.n(args)` of a method of a class: `o` is an object handle of
+the static type `k`, or `super` (8.15). -/
+def callClassMethod (fuel : Nat) (o : Expr Ann) (k n : String) (args : List (Expr Ann)) : SimM Val := do
+  let fuel + 1 := fuel | outOfFuel
+  match o with
+  | .ident _ none "super" =>
+    let oid ← thisObj
+    if n == "new" then
+      (runCtor fuel) k oid args
+      return .null
+    (callMethodOn fuel) oid k n args true
+  | _ =>
+    let (oid, _) ← objOf (← (eval fuel) o)
+    (callMethodOn fuel) oid k n args false
+termination_by (fuel, 6)
 
 /-- Built-in methods of strings, enums and arrays (6.16, 6.19.5, 7.5,
 7.10, 7.12). -/
@@ -2370,6 +2611,7 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
     | some x => pure (valInt? (← (eval fuel) x) x.ann.final.signed)
     | none => pure none
   let st ← get
+  if n.startsWith "$unsupported:" then unsupported (n.drop 13).toString
   if n.contains '#' then return ← sampledFun n args a
   match n with
   | "$cast" =>
@@ -2377,7 +2619,15 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
     -- its constants
     let [d, s] := args | simError "$cast takes two arguments"
     let dt := d.ann.self
-    if dt matches .cls _ then unsupported "$cast of class handles"
+    if let .cls k := dt then
+      -- a handle is assigned if it is null or its object is of the class of
+      -- the destination or derived from it (8.16)
+      let v ← (eval fuel) s
+      let ok ← match v with
+        | .obj id => isDerivedFrom (← get).objs[id]!.cls k
+        | _ => pure true
+      if ok then (assignTo fuel) d v dt
+      return .bv (BV.ofNat 32 (if ok then 1 else 0))
     let v := convert (← (eval fuel) s) s.ann.final dt
     let ok := match dt with
       | .enum _ _ items | .packedArr (.enum _ _ items) _ =>
@@ -2626,8 +2876,7 @@ def execExprStmt (fuel : Nat) (e : Expr Ann) : SimM Unit := do
   match e with
   | .call _ s n args =>
     match ← resolveSubr s n with
-    | some (.subr f sc) =>
-      if f.isTask then (callTask fuel) f sc args else discard ((callFunction fuel) f sc args)
+    | some (.subr f sc) => discard ((callEnt fuel) f sc args)
     | _ =>
       if n == "randomize" then unsupported "scope randomization std::randomize (18.12)"
       simError s!"unknown subroutine '{n}'"
@@ -2640,6 +2889,7 @@ def execExprStmt (fuel : Nat) (e : Expr Ann) : SimM Unit := do
           if f.isTask then (callTask fuel) f sc args else discard ((callFunction fuel) f sc args)
         | _ => simError s!"no subroutine '{n}'"
       | _ => simError s!"cannot resolve the prefix of the call of '{n}'"
+    else if let .cls k := o.ann.self then discard ((callClassMethod fuel) o k n args)
     else discard ((builtinMethod fuel) o n args e.ann.self)
   | .sysCall _ "$cast" _ =>
     -- a failing `$cast` called as a task is a run-time error (8.16)

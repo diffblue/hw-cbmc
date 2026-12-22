@@ -573,7 +573,7 @@ def exprStmtF (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
         error s!"task '{n}' called from {w} ({c})"
       if isTask then checkTaskCall s n
       let ats ← callArgs s!"'{n}'" fs nreq true as nms
-      return propagateSelf (← formals) (.call ret s n ats)
+      return propagateSelf (← formals) (.call ret (← canonScope s) n ats)
     | _ =>
       match ← builtinCall? e true with
       | some r => return propagateSelf (← formals) r

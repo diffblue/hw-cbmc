@@ -48,6 +48,10 @@ structure BuildSt where
   /-- the nets declared with a net delay (6.6, 10.3.3): the delays and
   the scope of the declaration -/
   netDelays : Std.HashMap Nat (List (Expr Ann) × Nat) := {}
+  /-- the scope in which each class is declared (8) -/
+  classScopes : Std.HashMap String Nat := {}
+  /-- the base class and the parameter values of the classes (8.25) -/
+  classFacts : Std.HashMap String ClassFacts := {}
   deriving Inhabited
 
 abbrev BM := StateT BuildSt SimM
@@ -350,6 +354,69 @@ def predeclare (fuel : Nat) (sid : Nat) (dflt : Bool) (is : List (Item Ann)) : B
     | _ => pure ()
 termination_by structural fuel
 
+/-- A class declared in scope `sid` (8.2) under the name `key` (`C::D` for
+a class `D` nested in `C`, 8.23): its scope, with the static properties
+(`declDecl`), the methods and the parameters; the non-static properties
+and the constructor are linked by `linkClasses`.  A class declared more
+than once (in several instances of a module) is the first one. -/
+def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  modify fun b => { b with classScopes := b.classScopes.insertIfNew key sid }
+  -- a class with type parameters is simulated by its specializations
+  -- (`Sim.runDesign`), whose bodies are checked with the parameter values
+  if c.params.any (· matches .typeParam ..) then return
+  if (← getThe State).classes.contains key then return
+  let parent := (← getThe State).scopes[sid]!
+  let csid ← newScope (parent.name ++ "." ++ key) (some sid)
+  modifyThe State fun s => { s with scopes := s.scopes.modify csid fun sc => { sc with cls := some key } }
+  -- a base class that is a specialization of a parameterized class is not
+  -- simulated: it gets a name that no class has
+  let facts := ((← get).classFacts.get? key).getD {}
+  let base := match facts.base with
+    | some b => some b
+    | none => c.base.map fun (b, ps) => if ps.isEmpty then b else b ++ "#(...)"
+  -- the parameters of the class (8.25)
+  for (n, v, t) in facts.consts do declareIn csid n (.const v t)
+  let mut own : Array PropR := #[]
+  let mut meths : Std.HashMap String MethR := {}
+  for it in c.items do
+    match it with
+    | .prop q d =>
+      match d with
+      | .var _ lt _ items =>
+        if q.isStatic || lt == some .static then declDecl csid d
+        else
+          for x in items do
+            own := own.push { owner := key, name := x.name, ty := x.ann.self, init := x.init }
+      | d => declDecl csid d
+    | .method q f =>
+      -- a method whose body could not be checked (`ClassDecl.stubs`), or
+      -- that is not simulated: the methods of the class `process` of the
+      -- package `std` (9.7)
+      let why :=
+        if parent.name == "std" && key == "process" then some "the class process is not simulated (9.7)"
+        else if (c.stubs.getD []).contains f.name then
+          some "its body cannot be checked for this specialization of a parameterized class (8.25)"
+        else none
+      let f := match why with
+        | some w => { f with body := [.expr (.sysCall (Ann.same .void)
+            s!"$unsupported:the method '{key}::{f.name}': {w}" []) false] }
+        | none => f
+      let f' ← (staticSubr fuel) csid true f
+      meths := meths.insert f.name { f := f', quals := q }
+      declareIn csid f.name (.subr f' csid)
+    | .proto q f =>
+      meths := meths.insert f.name { f, quals := { q with isPure := true } }
+      declareIn csid f.name (.subr f csid)
+    | .constraint .. => pure ()
+    | .cls icd => (declClass fuel) csid (key ++ "::" ++ icd.name) icd
+  let cr : ClassR :=
+    { name := key, base, ifaces := c.implements.map (·.1), isAbstract := c.isVirtual,
+      isInterface := c.isInterface, scope := csid, baseArgs := c.baseArgs, ownProps := own,
+      methods := meths }
+  modifyThe State fun s => { s with classes := s.classes.insert key cr }
+termination_by structural fuel
+
 /-- Phase 1: declarations, generate blocks, subroutines. -/
 def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) (is : List (Item Ann))
     (dflt : Bool := node.module.lifetime == some .automatic)
@@ -401,7 +468,8 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
     | .svaDecl d =>
       if !d.isProperty && d.ports.isEmpty then
         modify fun b => { b with seqDecls := ((sid, d.name), d) :: b.seqDecls }
-    | .defaultClocking _ | .defaultDisable _ | .modport .. | .classDecl _
+    | .classDecl c => (declClass fuel) sid c.name c
+    | .defaultClocking _ | .defaultDisable _ | .modport ..
     | .elabTask .. | .dpiImport .. | .dpiExport .. => pure ()
     | it => modify fun b => { b with deferred := b.deferred.push { sid, instSid, node, kids, pre, item := it } }
 
@@ -816,10 +884,62 @@ end
 
 end BFuel
 
+/-- Link the classes (8.13, 8.15): the layout of the properties of the
+objects (base class first), the static members and methods inherited by
+the scope of a derived class, and the constructors with the initializers
+of the properties and the call of the constructor of the base class.  A
+class whose base class is not simulated stays unlinked. -/
+def linkClasses : SimM Unit := do
+  let names := (← get).classes.toList.map (·.1)
+  for _ in [0:names.length + 1] do
+    for n in names do
+      let st ← get
+      let ci := st.classes[n]!
+      if ci.linked then continue
+      let bi? := ci.base.map (st.classes.get? ·)
+      -- the base class must be linked first
+      let baseReady := match bi? with
+        | none => true
+        | some none => false
+        | some (some bi) => bi.linked
+      if !baseReady then continue
+      let bi := bi?.bind id
+      let layout := (bi.map (·.layout)).getD #[] ++ ci.ownProps
+      let vis := (ci.ownProps.zipIdx.foldl (fun m (p, j) =>
+        m.insert p.name ((bi.map (·.layout.size)).getD 0 + j)) ((bi.map (·.vis)).getD {}))
+      -- the constructor (8.7, 8.15): the call of the constructor of the
+      -- base class, with the arguments of `extends B(args)` unless the first
+      -- statement is `super.new(...)`; then the initializers of the
+      -- properties; then the rest of the body
+      let inits := ci.ownProps.toList.filterMap fun p =>
+        p.init.map fun i => Stmt.blocking (.ident (Ann.same p.ty) none p.name) .eq none i
+      let superNew (args : List (Expr Ann)) (b : String) : Stmt Ann :=
+        .expr (.methodCall (Ann.same .void) (.ident (Ann.same (.cls b)) none "super") "new" args) false
+      let explicit := ci.methods.get? "new"
+      let body := match explicit.map (·.f.body), ci.base with
+        | some (s@(.expr (.methodCall _ (.ident _ none "super") "new" _) _) :: rest), _ =>
+          s :: inits ++ rest
+        | some b, some bn => superNew ci.baseArgs bn :: inits ++ b
+        | some b, none => inits ++ b
+        | none, some bn => superNew ci.baseArgs bn :: inits
+        | none, none => inits
+      let ctor : Subroutine Ann := match explicit with
+        | some m => { m.f with body }
+        | none => { isTask := false, lifetime := some .automatic, ret := .void, name := "new",
+                    ports := [], decls := [], body, ann := Ann.same .void }
+      -- the scope of a derived class has the names of the base class
+      if let some bi := bi then
+        let bnames := st.scopes[bi.scope]!.names
+        modify fun s => { s with scopes := s.scopes.modify ci.scope fun sc =>
+          { sc with names := bnames.fold (fun m k v => if m.contains k then m else m.insert k v) sc.names } }
+      let ci' : ClassR := { ci with layout, vis, ctor := some ctor, linked := true }
+      modify fun s => { s with classes := s.classes.insert n ci' }
+
 set_option maxHeartbeats 200000
 
 @[inline] def staticStmt := BFuel.staticStmt topFuel
 @[inline] def staticSubr := BFuel.staticSubr topFuel
+@[inline] def declClass := BFuel.declClass topFuel
 @[inline] def predeclare := BFuel.predeclare topFuel
 @[inline] def declItems (node : InstNode) (instSid sid : Nat) (pre : String) (is : List (Item Ann))
     (dflt : Bool := node.module.lifetime == some .automatic) : BM Unit :=

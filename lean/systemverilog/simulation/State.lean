@@ -44,6 +44,8 @@ structure ScopeR where
   uSteps  : Nat := 1
   pSteps  : Nat := 1
   uPrec   : Float := 1
+  /-- for the scope of a class (8.5): its name, a key of `State.classes` -/
+  cls     : Option String := none
   deriving Inhabited
 
 structure SigInfo where
@@ -53,6 +55,62 @@ structure SigInfo where
   /-- a static variable of a subroutine or block (6.21): never freed when
   its subroutine or block is left -/
   persistent : Bool := false
+  deriving Inhabited
+
+/-! ### Classes (Clause 8) -/
+
+/-- A non-static property of a class: the class that declares it, its
+name, type and initializer. -/
+structure PropR where
+  owner : String
+  name  : String
+  ty    : Ty
+  init  : Option (Expr Ann) := none
+  deriving Inhabited
+
+/-- A method of a class with its qualifiers. -/
+structure MethR where
+  f      : Subroutine Ann
+  quals  : Quals
+  deriving Inhabited
+
+/-- A class (8.2) as it is simulated.  The non-static properties of an
+object are laid out base class first (8.13), so the properties visible in
+class `K` are a prefix of the properties of an object of a class derived
+from `K`. -/
+structure ClassR where
+  name      : String
+  base      : Option String
+  /-- the implemented (or, for an interface class, extended) interface
+  classes (8.26) -/
+  ifaces    : List String := []
+  isAbstract : Bool := false
+  isInterface : Bool := false
+  /-- the scope of the class: its static properties and its methods; its
+parent is the scope in which the class is declared -/
+  scope     : Nat
+  /-- the arguments of `extends B(args)` (8.17) -/
+  baseArgs  : List (Expr Ann) := []
+  ownProps  : Array PropR := #[]
+  methods   : Std.HashMap String MethR := {}
+  /-- the constructor, with the property initializers and the call of
+the constructor of the base class (8.7, 8.15), once `Sim.linkClasses` has
+run -/
+  ctor      : Option (Subroutine Ann) := none
+  /-- all non-static properties, base class first, and the index of the
+visible property of each name (a derived class may hide a property of its
+base class, 8.14) -/
+  layout    : Array PropR := #[]
+  vis       : Std.HashMap String Nat := {}
+  linked    : Bool := false
+  deriving Inhabited
+
+/-- A class object: its class, the signals of its properties (in the order
+of `ClassR.layout`) and the signal that holds its handle (`this`). -/
+structure ObjR where
+  cls    : String
+  fields : Array Nat
+  self   : Nat
   deriving Inhabited
 
 /-- Selection inside a stored value, for writes (lvalues). -/
@@ -469,6 +527,12 @@ structure State where
   asserts  : Array CAssert := #[]
   forks    : Array Fork := #[]
   finals   : Array (Stmt Ann × Nat) := #[]
+  /-- the classes by name, and the objects (8) -/
+  classes  : Std.HashMap String ClassR := {}
+  objs     : Array ObjR := #[]
+  /-- classes whose static initializers could not be run (an `unsupported`
+  error), with the message: using the class is that error -/
+  brokenClasses : Std.HashMap String String := {}
   -- the running activation
   cur      : Nat := 0
   stack    : List K := []

@@ -826,11 +826,17 @@ structure ClassDecl (α : Type) where
   /-- `implements I1, I2` of a class, or `extends I1, I2` of an
   interface class (8.26) -/
   implements : List (String × List (ParamConn α)) := []
+  /-- the elaborator, in an annotated declaration: `some names` if methods
+  may keep only their signatures (8.25), with the names of those whose
+  bodies could not be checked; in a declaration to be checked, `some _`
+  asks for this tolerance (for the bodies of specializations,
+  `specializationBody`) -/
+  stubs : Option (List String) := none
 end
 
 instance : Inhabited (ClassItem α) := ⟨.constraint {} "" none []⟩
 instance : Inhabited (ClassDecl α) where
-  default := ClassDecl.mk default false "" [] none [] [] false []
+  default := ClassDecl.mk default false "" [] none [] [] false [] none
 
 /-! ## Module items (A.1.4, A.4, A.6.1) -/
 
