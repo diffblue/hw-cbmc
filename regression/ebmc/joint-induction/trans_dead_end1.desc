@@ -1,0 +1,14 @@
+KNOWNBUG
+trans_dead_end1.smv
+--joint-induction --bound 1
+^\[spec1\] G x != 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As ../BMC/trans_dead_end1.desc: the induction base of joint induction is
+BMC, whose word-level unwind (src/trans-word-level/unwind.cpp) asserts
+the transition relation in the last timeframe, and so misses the
+violation in the state x = 2, which has no successor. The step query
+asserts it there as well, and hence x != 2 is reported as PROVED.
