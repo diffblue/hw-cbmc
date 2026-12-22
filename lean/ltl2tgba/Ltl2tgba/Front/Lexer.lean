@@ -123,10 +123,10 @@ def isPrefix (s : List Char) (cs : List Char) : Bool :=
   | _, [] => false
   | a :: s', c :: cs' => a == c && isPrefix s' cs'
 
-/-- The longest of the literal strings `ss` that prefixes `cs`. -/
-def litMatch (ss : List String) (cs : List Char) : Option Nat :=
-  ss.foldl (fun best s =>
-    let l := s.toList
+/-- The longest of the literals `ss` (as character lists) that prefixes
+`cs`. -/
+def litMatch (ss : List (List Char)) (cs : List Char) : Option Nat :=
+  ss.foldl (fun best l =>
     if isPrefix l cs then
       match best with
       | some b => if l.length > b then some l.length else best
@@ -161,12 +161,12 @@ def spanLen (p : Char → Bool) : List Char → Nat
 def isWs (c : Char) : Bool := c == ' ' || c == '\t' || c == '\n' || c == '\r'
 
 /-- `L` followed by optional whitespace and then `rest`; the matched length. -/
-def opBracket (L : Char) (rest : String) (cs : List Char) : Option Nat :=
+def opBracket (L : Char) (rest : List Char) (cs : List Char) : Option Nat :=
   match cs with
   | c :: cs' =>
       if c == L then
         let w := spanLen isWs cs'
-        if isPrefix rest.toList (cs'.drop w) then some (1 + w + rest.length)
+        if isPrefix rest (cs'.drop w) then some (1 + w + rest.length)
         else none
       else none
   | [] => none
@@ -248,9 +248,20 @@ def literalRules2 : List (List String × Tok × Mode) :=
     (["∃", "\\exists", "∀", "\\forall"], .unsupported "quantifier", .initial)
   ]
 
+/-- The literal rules with their strings as character lists, computed
+once rather than on every token. -/
+def charRules (rules : List (List String × Tok × Mode)) : List (List (List Char) × Tok × Mode) :=
+  rules.map fun (ss, t, m) => (ss.map String.toList, t, m)
+
+/-- `literalRules` as character lists. -/
+def literalChars : List (List (List Char) × Tok × Mode) := charRules literalRules
+
+/-- `literalRules2` as character lists. -/
+def literalChars2 : List (List (List Char) × Tok × Mode) := charRules literalRules2
+
 /-- Candidates in `INITIAL` and `not_prop`, in rule order. -/
 def candidates (mode : Mode) (cs : List Char) : List Cand :=
-  let lits (rules : List (List String × Tok × Mode)) : List Cand :=
+  let lits (rules : List (List (List Char) × Tok × Mode)) : List Cand :=
     rules.filterMap fun (ss, t, m) =>
       (litMatch ss cs).map fun n => ⟨n, n, t, m⟩
   let constT : List Cand :=
@@ -260,15 +271,15 @@ def candidates (mode : Mode) (cs : List Char) : List Cand :=
     (if isPrefix "0".toList cs then [⟨1, 1, .ff, .initial⟩] else []) ++
     (if isPrefixCI "false".toList cs then [⟨5, 5, .ff, .initial⟩] else [])
   let yyless (L : Char) (t : Tok) : List Cand :=
-    match opBracket L "[]" cs with
+    match opBracket L "[]".toList cs with
     | some n => [⟨n, 1, t, .initial⟩]
     | none => []
   let rep (L : Char) (t : Tok) : List Cand :=
-    match opBracket L "[" cs with
+    match opBracket L "[".toList cs with
     | some n => [⟨n, n, t, .sqbracket⟩]
     | none => []
   let post : List Cand :=
-    (match litMatch ["=0", "\u0305", "\u0304"] cs with
+    (match litMatch (["=0", "\u0305", "\u0304"].map String.toList) cs with
      | some n => [⟨n, n, .postNeg, mode⟩]
      | none => []) ++
     (if isPrefix "=1".toList cs then [⟨2, 2, .postPos, mode⟩] else [])
@@ -299,16 +310,16 @@ def candidates (mode : Mode) (cs : List Char) : List Cand :=
     | c :: _ => [⟨1, 1, .other c, mode⟩]
     | [] => []
   -- `ap` must come before the catch-all, after every operator rule
-  lits (literalRules.take 2) ++ braceBang ++ constT ++ constF ++ lits (literalRules.drop 2) ++
+  lits (literalChars.take 2) ++ braceBang ++ constT ++ constF ++ lits (literalChars.drop 2) ++
     delay ++
     yyless 'X' .X ++ yyless 'F' .F ++ yyless 'G' .G ++
     rep 'X' .xrep ++ rep 'F' .frep ++ rep 'G' .grep ++
-    lits literalRules2 ++ post ++ ap ++ any
+    lits literalChars2 ++ post ++ ap ++ any
 
 /-- Candidates in `sqbracket`. -/
 def sqCandidates (cs : List Char) : List Cand :=
   let lit (ss : List String) (t : Tok) (m : Mode) : List Cand :=
-    match litMatch ss cs with
+    match litMatch (ss.map String.toList) cs with
     | some n => [⟨n, n, t, m⟩]
     | none => []
   let num : List Cand :=

@@ -137,7 +137,7 @@ def wordMasks (k : Nat) (steps : Array (List (Nat × List Nat))) : Array Nat :=
   if L = 0 then steps.map fun _ => 0
   else
     let M1 := steps.map fun ns => ns.foldl (fun m (_, ls) =>
-      ls.foldl (fun m a => m ||| (1 <<< a)) m) 0
+      ls.foldl (fun m a => m ||| Classes.pow2 a) m) 0
     (List.range (L - 1)).foldl (fun M l =>
       let sh := 2 ^ (k * (l + 1))
       steps.map fun ns => ns.foldl (fun m (d, ls) =>

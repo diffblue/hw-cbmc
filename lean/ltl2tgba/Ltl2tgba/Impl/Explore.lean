@@ -73,8 +73,11 @@ def numberEdges {σ : Type} [BEq σ] [Hashable σ]
           let r := numberEdges rest sts idx
           (r.1, r.2.1, ⟨n, lab, m⟩ :: r.2.2)
       | none =>
-          let r := numberEdges rest (sts.push s) (idx.insert s sts.size)
-          (r.1, r.2.1, ⟨sts.size, lab, m⟩ :: r.2.2)
+          -- `n` is read before the push, so that `sts` stays unshared and
+          -- the push does not copy it
+          let n := sts.size
+          let r := numberEdges rest (sts.push s) (idx.insert s n)
+          (r.1, r.2.1, ⟨n, lab, m⟩ :: r.2.2)
 
 /-- Breadth-first exploration: `out` holds the numbered edges of the first
 `out.size` states of `sts`.  Gives up after `fuel` states. -/

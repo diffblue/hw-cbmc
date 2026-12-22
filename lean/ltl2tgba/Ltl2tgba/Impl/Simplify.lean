@@ -80,38 +80,38 @@ def neg : Nnf → Nnf
 abbrev BTest := Nat → Bool × Nat
 
 /-- `x || y`, with `y` only run when `x` fails. -/
-def orT (x y : BTest) : BTest := fun n =>
+@[inline] def orT (x y : BTest) : BTest := fun n =>
   let r := x n
   if r.1 then r else y r.2
 
 /-- `x && y`, with `y` only run when `x` succeeds. -/
-def andT (x y : BTest) : BTest := fun n =>
+@[inline] def andT (x y : BTest) : BTest := fun n =>
   let r := x n
   if r.1 then y r.2 else r
 
 /-- A constant test. -/
-def constT (b : Bool) : BTest := fun n => (b, n)
+@[inline] def constT (b : Bool) : BTest := fun n => (b, n)
 
 /-- `X a ⇒ X b` when `a ⇒ b`. -/
-def implNextNext (rec : Nnf → Nnf → BTest) (a : Nnf) : Nnf → BTest
+@[inline] def implNextNext (rec : Nnf → Nnf → BTest) (a : Nnf) : Nnf → BTest
   | .next b => rec a b
   | _ => constT false
 
 /-- `a U b ⇒ c U d` when `a ⇒ c` and `b ⇒ d`; `a U b ⇒ c R d` when
 `a ⇒ d`, `b ⇒ c` and `b ⇒ d`. -/
-def implUntilTemp (rec : Nnf → Nnf → BTest) (a b : Nnf) : Nnf → BTest
+@[inline] def implUntilTemp (rec : Nnf → Nnf → BTest) (a b : Nnf) : Nnf → BTest
   | .U c d => andT (rec a c) (rec b d)
   | .R c d => andT (rec a d) (andT (rec b c) (rec b d))
   | _ => constT false
 
 /-- `a R b ⇒ c R d` when `a ⇒ c` and `b ⇒ d`. -/
-def implReleaseRelease (rec : Nnf → Nnf → BTest) (a b : Nnf) : Nnf → BTest
+@[inline] def implReleaseRelease (rec : Nnf → Nnf → BTest) (a b : Nnf) : Nnf → BTest
   | .R c d => andT (rec a c) (rec b d)
   | _ => constT false
 
 /-- The rules of the implication table that follow the operator of the
 left formula. -/
-def implLeft (rec : Nnf → Nnf → BTest) (f g : Nnf) : BTest :=
+@[inline] def implLeft (rec : Nnf → Nnf → BTest) (f g : Nnf) : BTest :=
   match f with
   | .next a => orT (andT (constT (isEv g)) (rec a g)) (implNextNext rec a g)
   | .U a b =>
@@ -124,7 +124,7 @@ def implLeft (rec : Nnf → Nnf → BTest) (f g : Nnf) : BTest :=
 
 /-- The rules of the implication table that follow the operator of the
 right formula. -/
-def implRight (rec : Nnf → Nnf → BTest) (f g : Nnf) : BTest :=
+@[inline] def implRight (rec : Nnf → Nnf → BTest) (f g : Nnf) : BTest :=
   match g with
   | .U _ d => rec f d
   | .R c d => orT (andT (rec f c) (rec f d)) (andT (constT (isUn f)) (rec f d))
@@ -135,7 +135,7 @@ def implRight (rec : Nnf → Nnf → BTest) (f g : Nnf) : BTest :=
 
 /-- The rules of the implication table, with `rec` for the recursive
 queries. -/
-def implStep (rec : Nnf → Nnf → BTest) (f g : Nnf) : BTest :=
+@[inline] def implStep (rec : Nnf → Nnf → BTest) (f g : Nnf) : BTest :=
   orT (implLeft rec f g) (implRight rec f g)
 
 /-- Whether the implication is decided without recursion. -/
