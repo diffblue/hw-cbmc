@@ -132,17 +132,52 @@ def pairOk (B A : GAut) (pb pa : Array (List (Nat × IEdge))) (R : Rel) (c q : N
       else acc) .ff
     f.label.andNot cov = .ff
 
+/-- The incoming edges of each state as source, label and marks, the
+label as a mask over the classes of the labels of both automata and the
+marks (the edge's and the source's) as a bit mask
+(`Impl/Classes.lean`). -/
+abbrev MPreds := Array (Array (Nat × Nat × Nat))
+
+/-- `pb` and `pa` as masks, unless the labels have too many classes; the
+marks of `pb` are those below `A.numSets`, which `dom` compares. -/
+def maskPreds (B A : GAut) (pb pa : Array (List (Nat × IEdge))) : Option (MPreds × MPreds) :=
+  let labels := fun (C : GAut) => C.edges.toList.flatMap fun es => es.map (·.label)
+  match Classes.Masks.of (labels B ++ labels A) with
+  | some M =>
+      let conv := fun (C : GAut) (keep : Nat → Bool) (ps : Array (List (Nat × IEdge))) =>
+        ps.map fun l => (l.map fun (x, e) =>
+          (x, M.get e.label, Classes.bits ((e.marks ++ C.marksOf x).filter keep))).toArray
+      some (conv B (fun j => decide (j < A.numSets)) pb, conv A (fun _ => true) pa)
+  | none => none
+
+/-- `pairOk` on masks. -/
+def pairOkM (P : MPreds × MPreds) (R : Rel) (c q : Nat) : Bool :=
+  let ins := P.2.getD q #[]
+  (P.1.getD c #[]).all fun (x, l, m) =>
+    let cov := ins.foldl (fun acc (p, l', m') =>
+      if rel R x p && m &&& m' == m then acc ||| l' else acc) 0
+    l &&& cov == l
+
+/-- `pairOk`, on masks when there are masks. -/
+def pairOkE (B A : GAut) (pb pa : Array (List (Nat × IEdge))) (P : Option (MPreds × MPreds))
+    (R : Rel) (c q : Nat) : Bool :=
+  match P with
+  | some P => pairOkM P R c q
+  | none => pairOk B A pb pa R c q
+
 /-- One refinement step over all pairs. -/
-def refineStep (B A : GAut) (pb pa : Array (List (Nat × IEdge))) (R : Rel) : Rel :=
+def refineStep (B A : GAut) (pb pa : Array (List (Nat × IEdge))) (P : Option (MPreds × MPreds))
+    (R : Rel) : Rel :=
   (Array.range B.numStates).map fun c =>
-    (Array.range A.numStates).map fun q => rel R c q && pairOk B A pb pa R c q
+    (Array.range A.numStates).map fun q => rel R c q && pairOkE B A pb pa P R c q
 
 /-- Refine to a fixpoint by rounds. -/
-def loop (B A : GAut) (pb pa : Array (List (Nat × IEdge))) : Nat → Rel → Rel
+def loop (B A : GAut) (pb pa : Array (List (Nat × IEdge))) (P : Option (MPreds × MPreds)) :
+    Nat → Rel → Rel
   | 0, R => R
   | fuel + 1, R =>
-      let R' := refineStep B A pb pa R
-      if R' == R then R else loop B A pb pa fuel R'
+      let R' := refineStep B A pb pa P R
+      if R' == R then R else loop B A pb pa P fuel R'
 
 /-- The words of `Sim.wordLen k` letters read by paths ending in each
 state (the last letter as most significant digit). -/
@@ -171,17 +206,19 @@ its edges. -/
 def deps (B : GAut) : Array (List Nat) := (Array.range B.numStates).map fun x => (B.out x).map (·.dst)
 
 /-- The greatest reverse simulation between `B` and `A`: by rounds over
-all pairs for small automata, by the worklist from `initRel` otherwise. -/
+all pairs for small automata, by the worklist from `initRel` otherwise;
+labels are read as masks when there are few classes (`maskPreds`). -/
 def relation (B A : GAut) : Rel :=
   let pb := preds B
   let pa := preds A
+  let P := maskPreds B A pb pa
   if B.numStates ≤ Sim.smallAut && A.numStates ≤ Sim.smallAut then
     let R0 : Rel := (Array.range B.numStates).map fun c =>
       (Array.range A.numStates).map fun q =>
         (c != B.start || q == A.start) && dom A.numSets (B.marksOf c) (A.marksOf q)
-    loop B A pb pa (B.numStates * A.numStates + 1) R0
+    loop B A pb pa P (B.numStates * A.numStates + 1) R0
   else
-    Sim.gfp B.numStates A.numStates (initRel B A pb pa) (fun R c q => pairOk B A pb pa R c q)
+    Sim.gfp B.numStates A.numStates (initRel B A pb pa) (fun R c q => pairOkE B A pb pa P R c q)
       (deps B)
 
 /-- The certificate of a relation. -/

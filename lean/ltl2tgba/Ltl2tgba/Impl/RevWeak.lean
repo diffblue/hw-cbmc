@@ -109,9 +109,11 @@ def transient (A : GAut) : Array Bool :=
     size.getD (C.getD q 0) 0 == 1 && !(A.out q).any (·.dst == q)
 
 /-- Representatives: each transient state goes to the first state on a
-cycle that reverse-simulates it both ways without marks. -/
+cycle that reverse-simulates it both ways without marks.  Without
+transient states, every state is its own representative. -/
 def rep (A : GAut) : Array Nat :=
   let T := transient A
+  if !T.any id then Array.range A.numStates else
   let pa := preds A
   let M := inMasks (Sim.numVars A) pa
   let L := pa.map fun ps => ps.foldl (fun acc (_, e) => acc.or e.label) Bdd.ff

@@ -18,6 +18,7 @@ only on the check.
 -/
 
 import Ltl2tgba.Impl.Post
+import Ltl2tgba.Impl.Classes
 
 namespace Ltl2tgba
 
@@ -42,6 +43,33 @@ def matching (A : GAut) (R : Rel) (e : IEdge) (q' : Nat) : Bdd :=
 /-- Every edge of `q` is matched by edges of `q'`. -/
 def covered (A : GAut) (R : Rel) (q q' : Nat) : Bool :=
   (A.out q).all fun e => e.label.and (matching A R e q').not = .ff
+
+/-- The edges of each state as destination, label and marks, the label
+as a mask over the classes of the labels of the automaton and the marks
+as a bit mask (`Impl/Classes.lean`). -/
+abbrev MEdges := Array (Array (Nat × Nat × Nat))
+
+/-- The edges of `A` as masks, unless its labels have too many classes. -/
+def maskEdges (A : GAut) : Option MEdges :=
+  match Classes.Masks.of (A.edges.toList.flatMap fun es => es.map (·.label)) with
+  | some M => some (A.edges.map fun es =>
+      (es.map fun e => (e.dst, M.get e.label, Classes.bits e.marks)).toArray)
+  | none => none
+
+/-- `covered` on masks: the union of the masks of the matching edges
+contains the mask of each edge. -/
+def coveredM (E : MEdges) (R : Rel) (q q' : Nat) : Bool :=
+  let es' := E.getD q' #[]
+  (E.getD q #[]).all fun (d, l, m) =>
+    let cov := es'.foldl (fun acc (d', l', m') =>
+      if m &&& m' == m && rel R d d' then acc ||| l' else acc) 0
+    l &&& cov == l
+
+/-- `covered`, on masks when there are masks. -/
+def coveredE (A : GAut) (E : Option MEdges) (R : Rel) (q q' : Nat) : Bool :=
+  match E with
+  | some E => coveredM E R q q'
+  | none => covered A R q q'
 
 /-- The state of the worklist computation of a greatest fixpoint: the
 relation, and for each row the columns still related. -/
@@ -130,22 +158,22 @@ def outMasks (A : GAut) : Array Nat :=
     (A.out q).map fun e => (e.dst, letters k e.label))
 
 /-- One refinement step on the rows of the states marked in `dirty`. -/
-def refineStep (A : GAut) (R : Rel) (dirty : Array Bool) : Rel :=
+def refineStep (A : GAut) (E : Option MEdges) (R : Rel) (dirty : Array Bool) : Rel :=
   (List.range A.numStates).toArray.map fun q =>
     if dirty.getD q false then
-      (List.range A.numStates).toArray.map fun q' => rel R q q' && covered A R q q'
+      (List.range A.numStates).toArray.map fun q' => rel R q q' && coveredE A E R q q'
     else R.getD q #[]
 
 /-- Refine to a fixpoint by rounds.  The row of a state depends only on
 the rows of its successors, so it is recomputed only when one of those
 changed in the previous round. -/
-def loop (A : GAut) : Nat → Rel → Array Bool → Rel
+def loop (A : GAut) (E : Option MEdges) : Nat → Rel → Array Bool → Rel
   | 0, R, _ => R
   | fuel + 1, R, dirty =>
-      let R' := refineStep A R dirty
+      let R' := refineStep A E R dirty
       let changed := (List.range A.numStates).toArray.map fun q => R'.getD q #[] != R.getD q #[]
       if changed.any id then
-        loop A fuel R' ((List.range A.numStates).toArray.map fun q =>
+        loop A E fuel R' ((List.range A.numStates).toArray.map fun q =>
           (A.out q).any fun e => changed.getD e.dst false)
       else R
 
@@ -156,13 +184,15 @@ def smallAut : Nat := 48
 /-- The simulation relation candidate.  For larger automata, a state can
 only be simulated by one that reads at least its letters and from which
 at least its words of `wordLen` letters can be read, which the initial
-relation checks on label unions and word masks. -/
+relation checks on label unions and word masks.  The refinement reads the
+labels as masks when there are few classes (`maskEdges`). -/
 def relation (A : GAut) : Rel :=
   let n := A.numStates
+  let E := maskEdges A
   if n ≤ smallAut then
     let R0 : Rel := (List.range n).toArray.map fun q =>
       (List.range n).toArray.map fun q' => subMarks (A.marksOf q) (A.marksOf q')
-    loop A (n * n + 1) R0 (Array.replicate n true)
+    loop A E (n * n + 1) R0 (Array.replicate n true)
   else
     let M := outMasks A
     let U := (Array.range n).map fun q => unionOf ((A.out q).map (·.label))
@@ -172,7 +202,7 @@ def relation (A : GAut) : Rel :=
     -- the row of `q` is read by the rows of the states with an edge into `q`
     let deps := (List.range n).foldl (fun acc p => (A.out p).foldl (fun acc e =>
       if e.dst < n then acc.modify e.dst (p :: ·) else acc) acc) (Array.replicate n [])
-    let R := gfp n n R0 (fun R q q' => covered A R q q') deps
+    let R := gfp n n R0 (fun R q q' => coveredE A E R q q') deps
     (List.range n).toArray.map fun q => (List.range n).toArray.map fun q' => rel R q q'
 
 /-- The checked simulation property. -/
