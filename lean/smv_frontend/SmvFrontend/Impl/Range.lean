@@ -10,25 +10,24 @@ of the result of an operator from the ranges of its operands.
     { return {from + other.from, to + other.to}; }
 
     smv_ranget operator-(const smv_ranget &other) const
-    { return {from - other.from, to - other.to}; }
-
-`operator-` is wrong: the smallest difference is `from - other.to`.  This
-is KNOWNBUG `regression/smv/soundness/range_subtraction1`.  `sub` below is
-the correct rule, `cppSub` the C++ one; `Proof/Range.lean` proves the
-former sound and refutes the latter.
+    { return {from - other.to, to - other.from}; }
 
     smv_ranget operator-() const { return {-to, -from}; }
 
     smv_ranget operator*(const smv_ranget &other) const
     { … the minimum and maximum of the four products … }
 
-and, for `abs`,
+and, for `abs`, `from..to` if `from >= 0`, `-to..-from` if `to < 0`, and
+`0..max(-from, to)` otherwise.  These are `add`, `sub`, `neg`, `mul` and
+`abs` below.
 
-    expr.type() =
-      integer_range_typet{abs(range_type.from()), abs(range_type.to())};
-
-which is wrong if `from < 0` (KNOWNBUG
-`regression/smv/soundness/abs_negative_range1`).
+Before https://github.com/diffblue/hw-cbmc/pull/2745, `operator-` returned
+`{from - other.from, to - other.to}` and the type of `abs` was
+`abs(from)..abs(to)`.  Both are wrong: the smallest difference is
+`from - other.to`, and `abs` of `-3..1` is not `3..1`.  `cppSub` and
+`cppAbs` are these old rules; `Proof/Range.lean` refutes them.  The tests
+are `regression/smv/range-type/range_subtraction1` and
+`regression/smv/expressions/abs_negative_range1`.
 -/
 
 namespace Smv
@@ -44,7 +43,7 @@ def Mem (i : Int) (r : Range) : Prop := r.lo ≤ i ∧ i ≤ r.hi
 
 def add (a b : Range) : Range := ⟨a.lo + b.lo, a.hi + b.hi⟩
 
-/-- `smv_ranget::operator-` as in the C++ -/
+/-- `smv_ranget::operator-` before https://github.com/diffblue/hw-cbmc/pull/2745 -/
 def cppSub (a b : Range) : Range := ⟨a.lo - b.lo, a.hi - b.hi⟩
 
 def sub (a b : Range) : Range := ⟨a.lo - b.hi, a.hi - b.lo⟩
@@ -58,7 +57,7 @@ def mul (a b : Range) : Range :=
   let p4 := a.hi * b.hi
   ⟨min p1 (min p2 (min p3 p4)), max p1 (max p2 (max p3 p4))⟩
 
-/-- the type of `abs` in the C++ -/
+/-- the type of `abs` before https://github.com/diffblue/hw-cbmc/pull/2745 -/
 def cppAbs (a : Range) : Range := ⟨a.lo.natAbs, a.hi.natAbs⟩
 
 def abs (a : Range) : Range :=

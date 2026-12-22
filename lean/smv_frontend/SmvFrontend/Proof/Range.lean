@@ -6,7 +6,8 @@ computes the range of `a + b`, `a - b`, `a * b`, `-a` and `abs(a)` from
 those of the operands (`Impl/Range.lean`).  The type is sound if the value
 lies in the range whenever the operands lie in theirs.  This is proved for
 the rules used here, connected to the evaluator (`Spec/Eval.lean`), and
-refuted for two of the rules in `smv_range.h` and `smv_typecheck.cpp`.
+refuted for the rules for `-` and `abs` that `smv_range.h` and
+`smv_typecheck.cpp` used before https://github.com/diffblue/hw-cbmc/pull/2745.
 -/
 
 import SmvFrontend.Impl.Range
@@ -23,7 +24,7 @@ theorem sub_sound {a b : Int} {r s : Range} (ha : Mem a r) (hb : Mem b s) :
     Mem (a - b) (sub r s) := by
   simp only [Mem, sub] at *; omega
 
-/-- The C++ `smv_ranget::operator-` is unsound: `0 - 5` with `0 ∈ 0..3`
+/-- The old C++ `smv_ranget::operator-` is unsound: `0 - 5` with `0 ∈ 0..3`
 and `5 ∈ 0..5` is not in `0..-2`. -/
 theorem cppSub_unsound :
     ∃ a b r s, Mem a r ∧ Mem b s ∧ ¬ Mem (a - b) (cppSub r s) :=
@@ -83,7 +84,7 @@ theorem abs_sound {a : Int} {r : Range} (ha : Mem a r) :
     · simp only [h1, h2, ite_true, ite_false]; omega
     · simp only [h1, h2, ite_false]; omega
 
-/-- The C++ type of `abs` is unsound: `abs(-3)` with `-3 ∈ -3..1` is not
+/-- The old C++ type of `abs` is unsound: `abs(-3)` with `-3 ∈ -3..1` is not
 in `3..1`. -/
 theorem cppAbs_unsound : ∃ a r, Mem a r ∧ ¬ Mem (a.natAbs : Int) (cppAbs r) :=
   ⟨-3, ⟨-3, 1⟩, by unfold Mem cppAbs; decide⟩
