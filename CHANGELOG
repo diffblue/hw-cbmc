@@ -41,6 +41,8 @@
 * SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
+* liveness-to-safety: F G p properties, including the output of --buechi,
+  and conjunctions with G p; fairness assumptions now work with --ic3
 
 # EBMC 6.4
 

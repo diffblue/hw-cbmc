@@ -1,0 +1,10 @@
+CORE
+nested_temporal2.sv
+--liveness-to-safety --bound 3
+^file .*: error: no liveness-to-safety translation for always s_eventually always s_eventually main\.c == 2$
+^EXIT=6$
+^SIGNAL=0$
+--
+--
+The operand of 'always' in s_eventually always φ must be a state
+predicate.
