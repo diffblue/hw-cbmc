@@ -1,0 +1,19 @@
+set clk 0
+set we 1
+set wa 10
+set wd 10100101
+set ra 10
+init
+print rd
+set clk 1
+settle
+print rd mem[2]
+set clk 0
+set wa 01
+set wd 00001111
+settle
+set clk 1
+settle
+set ra 01
+settle
+print rd mem[1] mem[2]

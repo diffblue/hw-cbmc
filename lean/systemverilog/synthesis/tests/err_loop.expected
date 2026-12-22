@@ -1,0 +1,12 @@
+design err_loop
+  input a : 1
+  output y : 1
+  signal t : 1
+  %0 : 1 = sig a
+  %1 : 1 = sig y
+  %2 : 1 = and %0 %1
+  %3 : 1 = sig t
+  %4 : 1 = not %3
+  assign t = %2
+  assign y = %4
+end

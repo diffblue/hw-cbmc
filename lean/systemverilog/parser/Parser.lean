@@ -3573,6 +3573,18 @@ def item (rem lvl : Nat) : P (List (Item Pos)) := do
         let ds ← declarators
         expectOp ";"
         return [.decl (.net nt {} (.implicit none []) delay ds)]
+      -- `I.mp x, y;`: an interface port declaration of a non-ANSI module
+      -- (A.2.1.2, 25.5); like the virtual interface type `I.mp`, resolved
+      -- by elaboration
+      if let .ident i := t then
+        if (← peekN 1) == .op "." then
+          if let .ident _ := ← peekN 2 then
+            if let .ident _ := ← peekN 3 then
+              advance; advance
+              let mp ← ident
+              let ds ← declarators
+              expectOp ";"
+              return [.intfPortDecl p i mp ds]
       if ← startsDataDecl then return [.decl (← dataDecl)]
       match t with
       | .ident m =>

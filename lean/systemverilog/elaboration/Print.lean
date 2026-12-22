@@ -338,6 +338,8 @@ def item (n : Nat) (it : Item Ann) : Doc :=
   | .decl d => decl n d
   | .portDecl dir nt _ _ ds =>
     (ds.map (declarator n s!"port {dir.text}{(nt.map (" " ++ NetType.text ·)).getD ""}")).joinDoc
+  | .intfPortDecl _ i mp ds =>
+    (ds.map fun d => line n s!"interface port {d.name} : {i}.{mp}").joinDoc
   | .contAssign st delay as =>
     line n "continuous assignment" ++
       (if st.isDefault then Doc.nil else line (n + 1) s!"strength {st.text}") ++

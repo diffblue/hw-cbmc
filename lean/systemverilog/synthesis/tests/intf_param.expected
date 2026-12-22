@@ -1,0 +1,85 @@
+design top
+  input clk : 1
+  input rst : 1
+  input e1 : 1
+  input e2 : 1
+  output o1 : 5
+  output o2 : 5
+  output an : 2
+  signal p.clk : 1
+  signal p.rst : 1
+  signal p.a.clk : 1
+  signal p.a.rst : 1
+  signal p.a.n : 2
+  signal p.a.en : 1
+  signal p.a.g : 2
+  signal p.b.clk : 1
+  signal p.b.rst : 1
+  signal p.b.n : 5
+  signal p.b.en : 1
+  signal p.b.g : 5
+  signal u1.e : 1
+  signal u1.o : 5
+  signal u2.e : 1
+  signal u2.o : 5
+  %0 : 1 = sig clk
+  %1 : 1 = sig rst
+  %2 : 1 = sig p.clk
+  %3 : 1 = sig p.rst
+  %4 : 1 = sig p.a.clk
+  %5 : 1 = sig p.a.rst
+  %6 : 1 = sig p.a.en
+  %7 : 2 = sig p.a.n
+  %8 : 2 = const 2'h1
+  %9 : 2 = add %7 %8
+  %10 : 2 = const 2'h0
+  %11 : 2 = mux %6 %9 %7
+  %12 : 1 = extract %7 1
+  %13 : 1 = extract %7 0
+  %14 : 1 = sig p.b.clk
+  %15 : 1 = sig p.b.rst
+  %16 : 1 = sig p.b.en
+  %17 : 5 = sig p.b.n
+  %18 : 5 = const 5'h1
+  %19 : 5 = add %17 %18
+  %20 : 5 = const 5'h0
+  %21 : 5 = mux %16 %19 %17
+  %22 : 1 = extract %17 4
+  %23 : 1 = extract %17 3
+  %24 : 1 = extract %17 2
+  %25 : 1 = extract %17 1
+  %26 : 1 = extract %17 0
+  %27 : 1 = sig e1
+  %28 : 5 = sig u1.o
+  %29 : 1 = sig u1.e
+  %30 : 2 = sig p.a.g
+  %31 : 5 = zext %30
+  %32 : 1 = sig e2
+  %33 : 5 = sig u2.o
+  %34 : 1 = sig u2.e
+  %35 : 5 = sig p.b.g
+  assign p.clk = %0
+  assign p.rst = %1
+  assign p.a.clk = %2
+  assign p.a.rst = %3
+  dff p.a.n = %11 @(posedge %4) arst(%5=1: %10)
+  assign p.a.g[0:0] = %12
+  assign p.a.g[1:1] = %13
+  assign p.b.clk = %2
+  assign p.b.rst = %3
+  dff p.b.n = %21 @(posedge %14) arst(%15=1: %20)
+  assign p.b.g[0:0] = %22
+  assign p.b.g[1:1] = %23
+  assign p.b.g[2:2] = %24
+  assign p.b.g[3:3] = %25
+  assign p.b.g[4:4] = %26
+  assign u1.e = %27
+  assign o1 = %28
+  assign p.a.en = %29
+  assign u1.o = %31
+  assign u2.e = %32
+  assign o2 = %33
+  assign p.b.en = %34
+  assign u2.o = %35
+  assign an = %7
+end

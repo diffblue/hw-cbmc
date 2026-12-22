@@ -1,0 +1,11 @@
+design err_nonconst
+  input n : 4
+  input a : 8
+  output y : 8
+  output z : 1
+  %0 : 8 = const 8'h0
+  %1 : 8 = sig a
+  %2 : 1 = extract %1 0
+  assign y = %0
+  assign z = %2
+end

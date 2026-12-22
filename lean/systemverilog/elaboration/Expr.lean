@@ -571,7 +571,12 @@ def memberSym (t : Ty) (f : String) : TC (Option Sym) := do
           let some ports := u.modports.lookup m | error s!"interface '{unitBase i}' has no modport '{m}'"
           -- a subroutine of the interface only if the modport imports it
           -- (25.5, 25.7)
-          if !(ports.any (·.2 == f)) then
+          -- parameters, types and enum constants of the interface are not
+          -- restricted by a modport (25.5 lists the ports and subroutines)
+          let restricted := match sc.get? f with
+            | some (.param ..) | some (.typedef _) | some (.enumConst ..) | some (.constVar _) => false
+            | _ => true
+          if restricted && !(ports.any (·.2 == f)) then
             error s!"'{f}' is not in modport '{unitBase i}.{m}' (25.5)"
         return sc.get? f
       | none => error s!"interface '{unitBase i}' is not elaborated yet"

@@ -54,7 +54,13 @@ inductive ParamVal where
 
 def ParamVal.key : ParamVal → String
   | .value v t => valKey v t
-  | .type t => toString t
+  | .type t =>
+    -- a named structure, union or enum type is printed by its name; two
+    -- such types of different scopes (typedefs of different modules, or of
+    -- different specializations) may have the same name, so that the key
+    -- of a type with a named part also has its structure (6.22.1)
+    let r := reprStr t
+    if (r.splitOn "(some \"").length > 1 then s!"{t}~{r}" else toString t
 
 /-- Symbols. -/
 inductive Sym where

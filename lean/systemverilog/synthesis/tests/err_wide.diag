@@ -1,0 +1,2 @@
+synthesis/tests/err_wide.sv:4:1: synthesis error: err_wide.u: 'a': variables wider than 1048576 bits are not synthesized (4294967296 bits); the instance is not synthesized
+synthesis/tests/err_wide.sv:8:1: synthesis warning: err_wide: 'y' is not driven: tied to 0

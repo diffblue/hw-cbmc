@@ -1,0 +1,21 @@
+set clk 0
+set d 0011
+set bi.data 0000
+set bi.valid 0
+set m.c.q 0000
+init
+print q n bi.valid
+set clk 1
+settle
+print q n bi.valid
+set clk 0
+set d 1001
+settle
+set clk 1
+settle
+print q n bi.valid
+set clk 0
+settle
+set clk 1
+settle
+print q n bi.valid

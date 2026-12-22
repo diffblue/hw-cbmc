@@ -1,0 +1,4 @@
+synthesis/tests/err_reset.sv:5:1: synthesis error: err_reset: the condition of the if is not one of the asynchronous control signals of the event list (1364.1 5.2.2)
+synthesis/tests/err_reset.sv:5:1: synthesis error: err_reset: 'r' is assigned on some paths of an asynchronous reset branch only: not synthesized as an asynchronous reset
+synthesis/tests/err_reset.sv:5:1: synthesis warning: err_reset: 'q' is not driven: tied to 0
+synthesis/tests/err_reset.sv:5:1: synthesis warning: err_reset: 'r' is not driven: tied to 0

@@ -92,3 +92,10 @@ interface-based typedef (6.18).
 
 `deferred_action.sv` checks that the actions of deferred assertions are
 subroutine calls (16.4).
+
+`intf_port_not_in_list.sv` checks that an interface port declaration
+`I.mp x;` of a non-ANSI module names a port of the port list (23.2.2.1).
+`intf_port_array_nonansi.sv` checks that an array of interface ports in
+the body of a non-ANSI module is reported as not supported (25.5), like
+the arrays of interface instances, and not as a port that is missing from
+the port list.

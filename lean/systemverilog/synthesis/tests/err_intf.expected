@@ -1,0 +1,24 @@
+design top
+  input clk : 1
+  input x : 4
+  output y : 4
+  output z : 4
+  output v : 4
+  signal si.clk : 1
+  signal si.a : 4
+  signal s1.o : 4
+  signal s2.o : 4
+  %0 : 1 = sig clk
+  %1 : 4 = sig s1.o
+  %2 : 4 = sig si.a
+  %3 : 4 = sig s2.o
+  %4 : 4 = const 4'h0
+  %5 : 4 = sig x
+  assign si.clk = %0
+  assign y = %1
+  assign s1.o = %2
+  assign z = %3
+  assign s2.o = %4
+  assign si.a = %5
+  assign v = %4
+end

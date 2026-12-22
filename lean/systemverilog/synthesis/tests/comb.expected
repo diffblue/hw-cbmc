@@ -1,0 +1,78 @@
+design comb
+  input a : 8
+  input b : 8
+  input sa : 8
+  input sb : 8
+  input s : 3
+  input c : 1
+  output sum : 9
+  output diff : 8
+  output prod : 8
+  output sshr : 8
+  output shl : 8
+  output shr : 8
+  output lt : 1
+  output slt : 1
+  output eq : 1
+  output red_and : 1
+  output red_or : 1
+  output red_xor : 1
+  output cat : 16
+  output sel : 8
+  output part : 4
+  output dv : 8
+  output md : 8
+  output ext : 10
+  %0 : 8 = sig a
+  %1 : 9 = zext %0
+  %2 : 8 = sig b
+  %3 : 9 = zext %2
+  %4 : 9 = add %1 %3
+  %5 : 8 = sub %0 %2
+  %6 : 8 = mul %0 %2
+  %7 : 8 = sig sa
+  %8 : 3 = sig s
+  %9 : 8 = ashr %7 %8
+  %10 : 8 = shl %0 %8
+  %11 : 8 = lshr %0 %2
+  %12 : 1 = ult %0 %2
+  %13 : 8 = sig sb
+  %14 : 1 = slt %7 %13
+  %15 : 1 = eq %0 %2
+  %16 : 1 = redand %0
+  %17 : 1 = redor %0
+  %18 : 1 = redxor %0
+  %19 : 4 = extract %0 0
+  %20 : 2 = extract %2 0
+  %21 : 4 = repl 2 %20
+  %22 : 4 = const 4'h5
+  %23 : 12 = concat %19 %21 %22
+  %24 : 16 = zext %23
+  %25 : 1 = sig c
+  %26 : 8 = not %2
+  %27 : 8 = mux %25 %0 %26
+  %28 : 5 = zext %8
+  %29 : 8 = lshr %0 %28
+  %30 : 4 = extract %29 0
+  %31 : 8 = udiv %0 %2
+  %32 : 8 = umod %0 %2
+  %33 : 10 = sext %7
+  assign sum = %4
+  assign diff = %5
+  assign prod = %6
+  assign sshr = %9
+  assign shl = %10
+  assign shr = %11
+  assign lt = %12
+  assign slt = %14
+  assign eq = %15
+  assign red_and = %16
+  assign red_or = %17
+  assign red_xor = %18
+  assign cat = %24
+  assign sel = %27
+  assign part = %30
+  assign dv = %31
+  assign md = %32
+  assign ext = %33
+end

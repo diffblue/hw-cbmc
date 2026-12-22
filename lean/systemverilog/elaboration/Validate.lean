@@ -250,6 +250,7 @@ def subroutine (acc : Acc) (f : Subroutine Ann) : Acc :=
 def item (acc : Acc) : Item Ann → Acc
   | .decl d => decl acc d
   | .portDecl _ _ _ dt ds => declarators (dataType acc dt) ds
+  | .intfPortDecl _ _ _ ds => declarators acc ds
   | .contAssign _ d as => as.foldl (fun acc a => (acc.push a.lhs).push a.rhs) (pushAll acc d)
   | .initial s | .final s | .always _ s => stmt acc s
   | .subroutine f => subroutine acc f

@@ -1,0 +1,6 @@
+set a 01101000
+init
+print n r first
+set a 10000000
+settle
+print n r first
