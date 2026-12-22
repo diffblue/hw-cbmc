@@ -140,7 +140,6 @@ Each is marked `DIFFERENCE` in the source.
 | What | C++ | here | KNOWNBUG |
 |---|---|---|---|
 | bare `TRANS`, `INIT`, `SPEC`, … | an empty section | syntax error | `syntax-errors/bare_section_headers1` |
-| arguments of a nested instance | resolved in the top module | resolved in the instantiating module | `modules/nested_parameter_scope1` |
 | enumeration constant named like a variable of another module | captures the variable | error | `soundness/enum_name_shadowing1` |
 | array index of non-integer type | not checked | error | `typecheck-errors/array_index_type1` |
 | bit-select beyond the width | not checked | error | `typecheck-errors/bit_select_out_of_range1` |

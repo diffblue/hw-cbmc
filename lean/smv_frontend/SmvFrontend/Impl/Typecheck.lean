@@ -888,10 +888,11 @@ termination_by cs => (sizeOf cs, 0)
 end
 
 def renameElement (r : Expr → Expr) : Element → Element
-  -- DIFFERENCE: the C++ renames `element.expr` only, which does not
-  -- include the arguments of a nested instance, which are in its type;
-  -- these are then resolved in the scope of the top module (KNOWNBUG
-  -- modules/nested_parameter_scope1)
+  -- The arguments of a nested instance are in its type, not in
+  -- `element.expr`; as in the C++, they are renamed too, and are hence
+  -- resolved in the scope of the instantiating module
+  -- (modules/nested_parameter_scope1 to 4).  The C++ leaves the type of a
+  -- process instance alone; processes are rejected by `flatten` anyway.
   | .var i n (.inst m args) => .var i (r n) (.inst m (args.map r))
   | .var i n (.process m args) => .var i (r n) (.process m (args.map r))
   | .var i n t => .var i (r n) t
