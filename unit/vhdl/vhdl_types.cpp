@@ -70,6 +70,44 @@ SCENARIO("VHDL types")
     REQUIRE(std_logic.base_name() == "std_ulogic");
     REQUIRE(std_logic.elements().size() == 9);
     REQUIRE(std_logic.position("'H'") == 7);
+
+    // IEEE 1076-2008 16.3: character has the 256 characters of
+    // ISO 8859-1, and the position of a character is its code; the
+    // non-graphic characters are identifiers
+    auto character = vhdl_character_type();
+    REQUIRE(character.name() == "character");
+    REQUIRE(character.elements().size() == 256);
+    REQUIRE(character.position("nul") == 0);
+    REQUIRE(character.position("lf") == 10);
+    REQUIRE(character.position("cr") == 13);
+    REQUIRE(character.position("usp") == 31);
+    REQUIRE(character.position("' '") == 32);
+    REQUIRE(character.position("'A'") == 65);
+    REQUIRE(character.position("'a'") == 97);
+    REQUIRE(character.position("'~'") == 126);
+    REQUIRE(character.position("del") == 127);
+    REQUIRE(character.position("c128") == 128);
+    REQUIRE(character.position("c159") == 159);
+    REQUIRE(
+      character.position(vhdl_enumeration_typet::character_literal('\xa0')) ==
+      160);
+    REQUIRE(
+      character.position(vhdl_enumeration_typet::character_literal('\xff')) ==
+      255);
+    REQUIRE(!character.position("A").has_value());
+    REQUIRE(!character.position("'\x7f'").has_value());
+    REQUIRE(character.literal(0) == "nul");
+    REQUIRE(character.literal(255) == "'\xff'");
+    REQUIRE(!is_vhdl_scalar_bit_type(character));
+
+    // string is array (positive range <>) of character
+    auto string_type = vhdl_string_type();
+    REQUIRE(string_type.name() == "string");
+    REQUIRE(!string_type.is_constrained());
+    REQUIRE(string_type.element_type() == character);
+    REQUIRE(string_type.index_type() == vhdl_positive_type());
+    REQUIRE(string_type.range_for_length(3).left == 1);
+    REQUIRE(string_type.range_for_length(3).right == 3);
   }
 
   GIVEN("The integer types")

@@ -169,6 +169,44 @@ vhdl_enumeration_typet vhdl_std_logic_type()
   return result;
 }
 
+vhdl_enumeration_typet vhdl_character_type()
+{
+  // IEEE 1076-2008 16.3: the 256 characters of ISO 8859-1, in the order
+  // of their codes, so that the position number of a character is its
+  // code. The non-graphic characters (codes 0 to 31, 127 to 159) are
+  // identifiers; the graphic characters are character literals, kept as
+  // the single byte of ISO 8859-1.
+  static const char *const names[32] = {
+    "nul", "soh", "stx", "etx", "eot", "enq", "ack", "bel", "bs",  "ht",  "lf",
+    "vt",  "ff",  "cr",  "so",  "si",  "dle", "dc1", "dc2", "dc3", "dc4", "nak",
+    "syn", "etb", "can", "em",  "sub", "esc", "fsp", "gsp", "rsp", "usp"};
+
+  irept::subt elements;
+  elements.reserve(256);
+
+  for(unsigned code = 0; code < 256; code++)
+  {
+    if(code < 32)
+      elements.push_back(irept{names[code]});
+    else if(code == 127)
+      elements.push_back(irept{"del"});
+    else if(code >= 128 && code < 160)
+      elements.push_back(irept{"c" + std::to_string(code)});
+    else
+      elements.push_back(irept{
+        vhdl_enumeration_typet::character_literal(static_cast<char>(code))});
+  }
+
+  return vhdl_enumeration_typet{"character", std::move(elements)};
+}
+
+vhdl_array_typet vhdl_string_type()
+{
+  // IEEE 1076-2008 16.3: array (positive range <>) of character
+  return vhdl_array_typet{
+    "string", vhdl_character_type(), vhdl_positive_type()};
+}
+
 vhdl_integer_typet vhdl_integer_type()
 {
   return vhdl_integer_typet{
