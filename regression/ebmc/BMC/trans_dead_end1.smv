@@ -1,0 +1,12 @@
+MODULE main
+
+VAR x : 0..2;
+
+INIT x = 1
+
+-- x = 1 is followed by x = 2, and x = 2 has no successor.
+TRANS (x = 0 & next(x) = 0) | (x = 1 & next(x) = 2)
+
+-- Refuted by the path x = 1, x = 2: safety is finite reachability, and
+-- the violation need not have a successor.
+LTLSPEC G x != 2
