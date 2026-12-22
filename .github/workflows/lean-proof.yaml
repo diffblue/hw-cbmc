@@ -25,6 +25,7 @@ jobs:
         lean/aiger_backend
         lean/btor2_frontend
         lean/buechi
+        lean/completeness_threshold
         lean/systemverilog
         lean/ic3
         lean/smv_frontend

@@ -25,6 +25,10 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <unordered_set>
 
+// Lean model, in lean/completeness_threshold/CompletenessThreshold:
+//   Impl/Engine.lean: recurrenceDiameter (given total_bits)
+// Lean theorems:
+//   Proof/Engine.lean: recurrenceDiameter_isBound
 /// An upper bound on the recurrence diameter of the state space.
 /// A purely combinational circuit (no state variables) has diameter 0.
 /// A sequential circuit with n state bits has diameter at most 2^n - 1.
@@ -80,6 +84,10 @@ recurrence_diameter(const transition_systemt &transition_system)
   return power(mp_integer{2}, total_bits) - 1;
 }
 
+// Lean model, in lean/completeness_threshold/CompletenessThreshold:
+//   Impl/Engine.lean: ct, ctSeq
+// Lean theorems:
+//   Proof/Engine.lean: covers_formula, ct_exact, ct_proved_sound
 /// Completeness threshold for given property.
 /// Counting number of transitions.
 /// May use recurrence diameter if available.
@@ -201,6 +209,10 @@ std::optional<mp_integer> completeness_threshold(
   return completeness_threshold(property.normalized_expr, rd);
 }
 
+// Lean model, in lean/completeness_threshold/CompletenessThreshold:
+//   Impl/Engine.lean: maxCT
+// Lean theorems:
+//   Proof/Engine.lean: maxCT_ge, ctProves_of_maxCT
 std::optional<mp_integer> max_completeness_threshold(
   const ebmc_propertiest &properties,
   const std::optional<mp_integer> &rd)
@@ -217,6 +229,10 @@ std::optional<mp_integer> max_completeness_threshold(
   return max_ct;
 }
 
+// Lean model, in lean/completeness_threshold/CompletenessThreshold:
+//   Impl/Engine.lean: ctProves
+// Lean theorems:
+//   Proof/Engine.lean: engine_sound
 property_checker_resultt completeness_threshold(
   const cmdlinet &cmdline,
   const transition_systemt &transition_system,
