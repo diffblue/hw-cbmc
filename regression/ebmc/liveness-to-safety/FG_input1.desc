@@ -1,0 +1,9 @@
+CORE
+FG_input1.sv
+--bound 10 --liveness-to-safety
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p0\] always s_eventually always main\.r \|\| main\.i: PROVED up to bound 10$
+^\[main\.p1\] always s_eventually always main\.r && main\.i: REFUTED$
+^\[main\.p2\] always s_eventually always !main\.i: REFUTED$
+--

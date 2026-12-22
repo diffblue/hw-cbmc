@@ -1,0 +1,8 @@
+CORE
+FG1.sv
+--bound 12 --liveness-to-safety
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p0\] always s_eventually always main\.counter == 10: PROVED up to bound 12$
+^\[main\.p1\] always s_eventually always main\.counter == 9: REFUTED$
+--

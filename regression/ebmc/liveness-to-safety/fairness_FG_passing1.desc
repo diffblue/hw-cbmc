@@ -1,0 +1,9 @@
+CORE
+fairness_FG_passing1.sv
+--bound 10 --liveness-to-safety
+^EXIT=0$
+^SIGNAL=0$
+^\[main\.p0\] always s_eventually always main\.x: PROVED up to bound 10$
+--
+--
+The property only holds owing to the fairness assumption.

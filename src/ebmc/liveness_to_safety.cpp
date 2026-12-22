@@ -14,11 +14,15 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/invariant.h>
 #include <util/namespace.h>
 
+#include <temporal-logic/ctl.h>
+#include <temporal-logic/ltl.h>
 #include <temporal-logic/temporal_logic.h>
 #include <trans-word-level/next_symbol.h>
 #include <verilog/sva_expr.h>
 
 #include "ebmc_error.h"
+
+#include <optional>
 
 // Using terminology from
 // https://fmv.jku.at/papers/BiereArthoSchuppan-FMICS02.pdf
@@ -43,9 +47,10 @@ protected:
 
   using propertyt = ebmc_propertiest::propertyt;
 
-  void translate_GFp(propertyt &);
+  void translate_property(propertyt &);
   void translate_fairness(propertyt &);
-  void create_live_variable(const propertyt &);
+  symbol_exprt create_live_variable(irep_idt identifier, const exprt &found);
+  symbol_exprt create_bad_variable(irep_idt identifier, const exprt &q);
 
   // The 'live' variables of the fairness assumptions.
   exprt::operandst fairness_conditions;
@@ -106,33 +111,140 @@ protected:
     return expr;
   }
 
-  static symbol_exprt live_symbol(irep_idt property_identifier)
+  static symbol_exprt live_symbol(irep_idt identifier)
   {
-    return symbol_exprt(id2string(property_identifier) + "#live", bool_typet());
+    return symbol_exprt(id2string(identifier) + "#live", bool_typet());
   }
 
-  exprt safety_replacement(irep_idt property_identifier) const
+  static symbol_exprt bad_symbol(irep_idt identifier)
   {
-    // G (looped ∧ fair → live)
-    // The fairness conjuncts restrict the check to loops on which
-    // all fairness assumptions were observed.
-    exprt::operandst premise_conjuncts = {looped_symbol()};
+    return symbol_exprt(id2string(identifier) + "#bad", bool_typet());
+  }
+
+  /// looped ∧ fair, i.e., the current state closes a loop
+  /// on which all fairness assumptions were observed.
+  exprt fair_loop() const
+  {
+    exprt::operandst conjuncts = {looped_symbol()};
 
     for(auto &fairness_condition : fairness_conditions)
-      premise_conjuncts.push_back(fairness_condition);
+      conjuncts.push_back(fairness_condition);
 
-    return sva_always_exprt(implies_exprt(
-      conjunction(premise_conjuncts), live_symbol(property_identifier)));
+    return conjunction(conjuncts);
   }
 };
 
-/// returns true iff the given property is supported
-/// by the liveness-to-safety translation
-static bool property_supported(const exprt &expr)
+/// The parts of a property that the translation handles.
+struct obligationt
 {
-  return expr.id() == ID_sva_always &&
-         (to_sva_always_expr(expr).op().id() == ID_sva_eventually ||
-          to_sva_always_expr(expr).op().id() == ID_sva_s_eventually);
+  enum class kindt
+  {
+    GF,    // G F p, i.e., p holds infinitely often
+    FG,    // F G p, i.e., p holds from some point onwards
+    SAFETY // G p
+  } kind;
+  exprt p; // a state predicate
+};
+
+static bool is_always(const exprt &expr)
+{
+  return expr.id() == ID_sva_always || expr.id() == ID_G;
+}
+
+static bool is_eventually(const exprt &expr)
+{
+  return expr.id() == ID_sva_s_eventually || expr.id() == ID_F;
+}
+
+static const exprt &unary_op(const exprt &expr)
+{
+  return to_unary_expr(expr).op();
+}
+
+/// Matches G F p, F G p, G F G p and G p, for a state predicate p,
+/// in their LTL and SVA forms, and the CTL AG p.
+static std::optional<obligationt> obligation(const exprt &expr)
+{
+  using kindt = obligationt::kindt;
+
+  auto state_predicate = [](const exprt &p) -> std::optional<exprt>
+  {
+    if(has_temporal_operator(p))
+      return {};
+    else
+      return p;
+  };
+
+  if(is_always(expr))
+  {
+    auto &op = unary_op(expr);
+
+    if(is_eventually(op))
+    {
+      auto &op_op = unary_op(op);
+
+      // G F G p is equivalent to F G p
+      if(is_always(op_op))
+      {
+        if(auto p = state_predicate(unary_op(op_op)))
+          return obligationt{kindt::FG, *p};
+      }
+      else if(auto p = state_predicate(op_op))
+        return obligationt{kindt::GF, *p};
+    }
+    else if(auto p = state_predicate(op))
+      return obligationt{kindt::SAFETY, *p};
+  }
+  else if(is_eventually(expr) && is_always(unary_op(expr)))
+  {
+    if(auto p = state_predicate(unary_op(unary_op(expr))))
+      return obligationt{kindt::FG, *p};
+  }
+  else if(expr.id() == ID_AG)
+  {
+    if(auto p = state_predicate(to_AG_expr(expr).op()))
+      return obligationt{kindt::SAFETY, *p};
+  }
+
+  return {};
+}
+
+/// Splits the property into a conjunction of obligations,
+/// or returns {} if one of the conjuncts is not supported.
+static std::optional<std::vector<obligationt>> obligations(const exprt &expr)
+{
+  if(expr.id() == ID_and || expr.id() == ID_sva_and)
+  {
+    std::vector<obligationt> result;
+    for(auto &op : expr.operands())
+    {
+      auto op_obligations = obligations(op);
+      if(!op_obligations.has_value())
+        return {};
+      result.insert(
+        result.end(), op_obligations->begin(), op_obligations->end());
+    }
+    return result;
+  }
+  else if(auto o = obligation(expr))
+    return std::vector<obligationt>{*o};
+  else
+    return {};
+}
+
+static bool is_liveness(const std::vector<obligationt> &obligations)
+{
+  for(auto &o : obligations)
+    if(o.kind != obligationt::kindt::SAFETY)
+      return true;
+  return false;
+}
+
+/// returns true iff the given property is a fairness assumption G F p
+static bool is_fairness(const exprt &expr)
+{
+  auto o = obligation(expr);
+  return o.has_value() && o->kind == obligationt::kindt::GF;
 }
 
 /// returns true iff the given assumption can be used as-is,
@@ -155,9 +267,12 @@ static bool assumption_supported_natively(const exprt &expr)
 static bool have_supported_property(const ebmc_propertiest &properties)
 {
   for(auto &property : properties.properties)
-    if(!property.is_disabled() && !property.is_assumed())
-      if(property_supported(property.normalized_expr))
+    if(property.is_unknown())
+    {
+      auto o = obligations(property.normalized_expr);
+      if(o.has_value() && is_liveness(*o))
         return true;
+    }
 
   return false;
 }
@@ -285,7 +400,7 @@ void liveness_to_safetyt::operator()()
     if(property.is_disabled() || !property.is_assumed())
       continue;
 
-    if(property_supported(property.normalized_expr))
+    if(is_fairness(property.normalized_expr))
     {
       // A fairness assumption GFp.
       translate_fairness(property);
@@ -299,34 +414,26 @@ void liveness_to_safetyt::operator()()
   }
 
   // Now translate the asserted properties.
+  // Properties that are already marked as unsupported are skipped.
   for(auto &property : properties.properties)
   {
-    if(property.is_disabled() || property.is_assumed())
+    if(!property.is_unknown())
       continue;
 
-    // We want GFp.
-    if(property_supported(property.normalized_expr))
-    {
-      translate_GFp(property);
-    }
-    else
-    {
-      throw ebmc_errort().with_location(property.location)
-        << "no liveness-to-safety translation for " << property.description;
-    }
+    translate_property(property);
   }
 }
 
-void liveness_to_safetyt::create_live_variable(const propertyt &property)
+symbol_exprt liveness_to_safetyt::create_live_variable(
+  irep_idt identifier,
+  const exprt &found)
 {
-  auto &p = to_unary_expr(to_unary_expr(property.normalized_expr).op()).op();
+  auto live = live_symbol(identifier);
 
-  // create the 'live' symbol, one for each liveness property
+  // create the 'live' symbol, one for each liveness obligation
   {
     auxiliary_symbolt live_symbol{
-      this->live_symbol(property.name).identifier(),
-      this->live_symbol(property.name).type(),
-      transition_system.main_symbol->mode};
+      live.identifier(), live.type(), transition_system.main_symbol->mode};
 
     live_symbol.is_state_var = true;
     live_symbol.module = transition_system.main_symbol->module;
@@ -336,7 +443,7 @@ void liveness_to_safetyt::create_live_variable(const propertyt &property)
   }
 
   // Initial-state constraint for 'live' variable.
-  auto live_init = equal_exprt{live_symbol(property.name), false_exprt()};
+  auto live_init = equal_exprt{live, false_exprt()};
 
   transition_system.trans_expr.init() =
     conjunction({transition_system.trans_expr.init(), std::move(live_init)});
@@ -344,36 +451,134 @@ void liveness_to_safetyt::create_live_variable(const propertyt &property)
   // Next-state constraint for 'live' variable.
   // The paper uses live' := live ∨ found, which is for F found,
   // but we use (live ∧ ¬save) ∨ found, to get GF found.
+  // Hence, 'live' holds in a state t after the saved state s iff
+  // 'found' holds in one of the states s, ..., t-1, which are the
+  // states on the loop when t closes it.
   auto live_trans = equal_exprt{
-    next_symbol_exprt{live_symbol(property.name)},
-    or_exprt{
-      and_exprt{live_symbol(property.name), not_exprt{save_symbol()}}, p}};
+    next_symbol_exprt{live},
+    or_exprt{and_exprt{live, not_exprt{save_symbol()}}, found}};
 
   transition_system.trans_expr.trans() =
     conjunction({transition_system.trans_expr.trans(), std::move(live_trans)});
+
+  return live;
+}
+
+symbol_exprt
+liveness_to_safetyt::create_bad_variable(irep_idt identifier, const exprt &q)
+{
+  auto bad = bad_symbol(identifier);
+
+  // create the 'bad' symbol
+  {
+    auxiliary_symbolt bad_symbol{
+      bad.identifier(), bad.type(), transition_system.main_symbol->mode};
+
+    bad_symbol.is_state_var = true;
+    bad_symbol.module = transition_system.main_symbol->module;
+
+    auto result = transition_system.symbol_table.insert(std::move(bad_symbol));
+    CHECK_RETURN(result.second);
+  }
+
+  // 'bad' holds in state t iff ¬q holds in one of the states 0, ..., t-1.
+  // bad := false, bad' := bad ∨ ¬q
+  auto bad_init = equal_exprt{bad, false_exprt()};
+
+  transition_system.trans_expr.init() =
+    conjunction({transition_system.trans_expr.init(), std::move(bad_init)});
+
+  auto bad_trans =
+    equal_exprt{next_symbol_exprt{bad}, or_exprt{bad, not_exprt{q}}};
+
+  transition_system.trans_expr.trans() =
+    conjunction({transition_system.trans_expr.trans(), std::move(bad_trans)});
+
+  return bad;
 }
 
 void liveness_to_safetyt::translate_fairness(propertyt &property)
 {
-  create_live_variable(property);
+  auto &p = unary_op(unary_op(property.normalized_expr));
 
   // The 'live' variable is added as a premise to the translation
-  // of the asserted properties, via safety_replacement(...).
-  fairness_conditions.push_back(live_symbol(property.name));
+  // of the asserted properties, via fair_loop().
+  fairness_conditions.push_back(create_live_variable(property.name, p));
 
   // The assumption is now folded into the asserted properties,
   // and must not constrain the translated model itself: enforcing
   // G (looped → live) at every step would exclude loops that are
   // revisited before all fairness conditions have been observed.
-  property.normalized_expr = true_exprt{};
+  // We use G true, which is a safety assumption that all engines,
+  // including IC3, accept.
+  property.normalized_expr = sva_always_exprt{true_exprt{}};
 }
 
-void liveness_to_safetyt::translate_GFp(propertyt &property)
+void liveness_to_safetyt::translate_property(propertyt &property)
 {
-  create_live_variable(property);
+  auto obligations = ::obligations(property.normalized_expr);
 
-  // replace the liveness property
-  property.normalized_expr = safety_replacement(property.name);
+  if(!obligations.has_value())
+  {
+    throw ebmc_errort().with_location(property.location)
+      << "no liveness-to-safety translation for " << property.description;
+  }
+
+  // The obligations become the conjuncts of a single safety property
+  // G (c_1 ∧ ... ∧ c_n).
+  exprt::operandst conjuncts;
+
+  for(std::size_t i = 0; i < obligations->size(); i++)
+  {
+    auto &o = (*obligations)[i];
+
+    // a name for the auxiliary variables of this obligation
+    const irep_idt identifier =
+      obligations->size() == 1
+        ? property.name
+        : irep_idt{id2string(property.name) + "#" + std::to_string(i + 1)};
+
+    switch(o.kind)
+    {
+    case obligationt::kindt::GF:
+    {
+      // A counterexample to G F p is a fair loop on which p
+      // does not hold.
+      // G (looped ∧ fair → live), where live tracks p.
+      auto live = create_live_variable(identifier, o.p);
+      conjuncts.push_back(implies_exprt{fair_loop(), live});
+      break;
+    }
+
+    case obligationt::kindt::FG:
+    {
+      // A counterexample to F G p is a fair loop on which ¬p
+      // holds in some state.
+      // G (looped ∧ fair → ¬live), where live tracks ¬p.
+      auto live = create_live_variable(identifier, not_exprt{o.p});
+      conjuncts.push_back(implies_exprt{fair_loop(), not_exprt{live}});
+      break;
+    }
+
+    case obligationt::kindt::SAFETY:
+      if(fairness_conditions.empty())
+      {
+        // G p is kept as is.
+        conjuncts.push_back(o.p);
+      }
+      else
+      {
+        // A counterexample to G p must be a fair path: a state with ¬p,
+        // followed by a fair loop.
+        // G (looped ∧ fair → ¬bad), where 'bad' records ¬p.
+        auto bad = create_bad_variable(identifier, o.p);
+        conjuncts.push_back(implies_exprt{fair_loop(), not_exprt{bad}});
+      }
+      break;
+    }
+  }
+
+  property.normalized_expr = sva_always_exprt{conjunction(conjuncts)};
 }
 
 void liveness_to_safety(
