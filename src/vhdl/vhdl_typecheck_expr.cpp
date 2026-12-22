@@ -1558,7 +1558,9 @@ typet vhdl_typecheckt::numeric_type_of(const typet &type) const
 
 /// IEEE 1076-2008 9.2.5: concatenation of arrays and elements.
 /// The operands are two arrays of the same type, an array and an element
-/// of its element type, or two elements of the same type.
+/// of its element type, or two elements of the same type. The
+/// concatenation of two string, character or bit string literals is a
+/// string literal, typed by the context (9.3.2).
 exprt vhdl_typecheckt::typecheck_concatenation(
   exprt lhs,
   exprt rhs,
@@ -1617,6 +1619,38 @@ exprt vhdl_typecheckt::typecheck_concatenation(
 
   if(lhs_literal && rhs_literal)
   {
+    // IEEE 1076-2008 9.3.2: the type of a string or character literal
+    // comes from the context. When both operands are such literals, the
+    // concatenation is a literal as well, and gets its type when the
+    // context is known, in convert_to: "ab" & 'c' is "abc", and
+    // `constant s : string := "a" & "b"` is a string. A bit string
+    // literal contributes its digits (15.8).
+    auto literal_characters =
+      [](const exprt &literal) -> std::optional<std::string>
+    {
+      auto id = literal.type().id();
+      if(id == ID_string || id == ID_char)
+        return id2string(to_constant_expr(literal).get_value());
+      else if(id == ID_vhdl_bit_string)
+        return bit_string_digits(
+          id2string(to_constant_expr(literal).get_value()));
+      else
+        return {};
+    };
+
+    auto lhs_characters = literal_characters(lhs);
+    auto rhs_characters = literal_characters(rhs);
+
+    if(lhs_characters.has_value() && rhs_characters.has_value())
+    {
+      constant_exprt result{
+        *lhs_characters + *rhs_characters, typet{ID_string}};
+      result.add_source_location() = source_location;
+      return std::move(result);
+    }
+
+    // Otherwise, e.g., for an overloaded enumeration literal, there is
+    // no context, and the left operand gets the default type.
     lhs = literal_with_default_type(std::move(lhs));
     lhs_literal = false;
   }
