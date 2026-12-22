@@ -46,6 +46,9 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* netlist conversion: writes to a member of a struct that are not a
+  constant slice, e.g., s.m[i] = e with a variable index i, no longer
+  fail an invariant
 
 # EBMC 6.4
 
