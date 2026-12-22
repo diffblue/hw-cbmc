@@ -28,6 +28,8 @@
   when the index is out of range
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
+* Verilog: subterms that expressions share stay shared when they are
+  lowered, which speeds up designs with loops that end in break
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned

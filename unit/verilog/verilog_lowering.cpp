@@ -17,6 +17,9 @@ Author: Daniel Kroening, Amazon, dkr@amazon.com
 #include <verilog/verilog_lowering.h>
 #include <verilog/verilog_types.h>
 
+#include <unordered_set>
+#include <vector>
+
 /// helper: a constant of the given Verilog real type, with the value
 /// encoded as for the back-ends
 static constant_exprt real_constant(double value, const typet &type)
@@ -254,6 +257,46 @@ SCENARIO("verilog_lowering replaces enum types by their base type")
       auto &component = to_struct_type(lowered).components().front();
       REQUIRE(component.type() == signedbv_typet{32});
       REQUIRE(component.type().get(ID_C_verilog_type) == ID_verilog_enum);
+    }
+  }
+}
+
+/// helper: the number of distinct nodes of \p root, counting a node that
+/// several operands share once
+static std::size_t distinct_nodes(const exprt &root)
+{
+  std::unordered_set<const void *> seen{&root.read()};
+  std::vector<const exprt *> todo{&root};
+  while(!todo.empty())
+  {
+    const exprt &expr = *todo.back();
+    todo.pop_back();
+    for(const auto &op : expr.operands())
+    {
+      if(seen.insert(&op.read()).second)
+        todo.push_back(&op);
+    }
+  }
+  return seen.size();
+}
+
+SCENARIO("verilog_lowering keeps shared subterms shared")
+{
+  GIVEN("an expression in which each subterm is both operands of the next")
+  {
+    // e_0 = a, e_{k+1} = e_k + e_k: one new node per level, but 2^depth
+    // paths to a
+    const std::size_t depth = 16;
+    exprt expr = symbol_exprt{"a", unsignedbv_typet{8}};
+    for(std::size_t k = 0; k < depth; k++)
+      expr = plus_exprt{expr, expr};
+    REQUIRE(distinct_nodes(expr) == depth + 1);
+
+    THEN("the lowered expression has a number of nodes linear in the depth")
+    {
+      auto lowered = verilog_lowering(expr);
+      // At most one copy of a lowered subterm for each operand that uses it.
+      REQUIRE(distinct_nodes(lowered) <= 3 * depth + 1);
     }
   }
 }
