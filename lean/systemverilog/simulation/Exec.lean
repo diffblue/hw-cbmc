@@ -66,6 +66,23 @@ def arrPos (d : UDim) (i : Int) : Int :=
   | .range r => if r.msb ≤ r.lsb then i - r.msb else r.msb - i
   | _ => i
 
+/-- Do `x` and `y` match as case labels of kind `kind` (12.5, 12.5.1)? -/
+def caseEqBV (kind : CaseKind) (x y : BV) : Bool :=
+  let w := max x.w y.w
+  let x := x.resize w false
+  let y := y.resize w false
+  match kind with
+  | .case => x.caseEq y
+  | .casez =>
+    -- z bits (a = 0, b = 1) in either operand are don't-care
+    let zx := x.b &&& (mask w ^^^ x.a)
+    let zy := y.b &&& (mask w ^^^ y.a)
+    let care := mask w ^^^ (zx ||| zy)
+    (x.a &&& care) == (y.a &&& care) && (x.b &&& care) == (y.b &&& care)
+  | .casex =>
+    let care := mask w ^^^ (x.b ||| y.b)
+    (x.a &&& care) == (y.a &&& care)
+
 /-- Offset, width and type of a member of a packed structure or union;
 index and type of a member of an unpacked structure. -/
 def memberLayout (t : Ty) (f : String) : Option (Int × Nat × Ty) :=
@@ -1099,6 +1116,13 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       return toFinal (.bv (BV.ofB3 r)) a.self f
   | .binary _ op l r => (evalBinary fuel) op l r a
   | .cond _ c t f =>
+    if c.hasMatch then
+      -- the pattern identifiers of the predicate are visible in `t` (12.6.3)
+      pushLocals
+      let ok ← (matchPred fuel .case none c)
+      let r ← (eval fuel) (if ok then t else f)
+      popLocalsM true
+      return condBranch r (if ok then t else f).ann.final a.final
     match truthOf (← (eval fuel) c) with
     | .t => return condBranch (← (eval fuel) t) t.ann.final a.final
     | .f => return condBranch (← (eval fuel) f) f.ann.final a.final
@@ -1196,7 +1220,9 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       | _ => simError s!"cannot resolve the prefix of the call of '{n}'"
     return toFinal (← (builtinMethod fuel) o n args a.self) a.self a.final
   | .withCall _ _ _ "{}" _ => unsupported "randomize with inline constraints (18.7)"
-  | .patVar .. | .patWild _ | .matchPat .. | .guarded .. => unsupported "pattern matching (12.6)"
+  | .matchPat .. | .guarded .. =>
+    return .bv (BV.ofB3 (if ← (matchPred fuel .case none e) then .t else .f))
+  | .patVar .. | .patWild _ => simError "pattern used as a value"
   | .newCopy .. => unsupported "shallow copy new (8.12)"
   | .withCall _ o n it w =>
     let .unpacked et d := o.ann.self | simError s!"method '{n}' with a 'with' clause on a non-array"
@@ -2780,6 +2806,70 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
       suspendOn [] #[]
 termination_by (fuel, 9)
 
+/-- Does value `v` match the pattern `pat` (12.6)?  The pattern
+identifiers are bound as local variables of the innermost frame.  `kind`
+makes `x` and `z` bits of constant patterns wildcards for `casex` and
+`casez` (12.6.1). -/
+def patMatch (fuel : Nat) (kind : CaseKind) (v : Val) (pat : Expr Ann) : SimM Bool := do
+  let fuel + 1 := fuel | outOfFuel
+  let a := pat.ann
+  match pat with
+  | .patWild _ => return true
+  | .patVar _ n =>
+    let id ← allocSig n a.self false v
+    addLocal n id
+    return true
+  | .tagged .. => unsupported "tagged patterns"
+  | .pattern _ items =>
+    let t := a.self
+    let member (f : String) : SimM (Val × Ty) := do
+      match t, v with
+      | .struct _ _ true _ _, _ =>
+        match memberLayout t f with
+        | some (off, w, mt) => return (.bv ((v.toBV t.width).extract off w), mt)
+        | none => simError s!"no member '{f}'"
+      | .struct _ _ false _ _, .strct fs =>
+        match memberIndex t f with
+        | some (i, mt) => return (fs[i]!, mt)
+        | none => simError s!"no member '{f}'"
+      | _, _ => simError "structure pattern matched against a non-structure"
+    let .struct _ _ _ _ ms := t | simError "structure pattern matched against a non-structure"
+    let names := ms.toList.map (·.1)
+    let mut ok := true
+    let mut i := 0
+    for it in items do
+      if !ok then break
+      let (f, p) := match it with
+        | .keyMember _ n p => (n, p)
+        | p => (names[i]!, p)
+      i := i + 1
+      let (mv, _) ← member f
+      ok ← (patMatch fuel kind mv p)
+    return ok
+  | _ =>
+    -- a constant expression pattern
+    let pv ← (eval fuel) pat
+    match v, pv with
+    | .bv x, .bv y => return caseEqBV kind x y
+    | x, y => return x == y
+termination_by (fuel, 1)
+
+/-- Evaluate a predicate (12.6.2) or a pattern-matching case item label
+(12.6.1): the clauses `e` and `e matches p` joined by `&&&`, from left to
+right.  The value of `e` is `v` in a case item. -/
+def matchPred (fuel : Nat) (kind : CaseKind) (v : Option Val) (c : Expr Ann) : SimM Bool := do
+  let fuel + 1 := fuel | outOfFuel
+  match c with
+  | .guarded _ l r =>
+    if ← (matchPred fuel kind v l) then (matchPred fuel kind none r) else return false
+  | .matchPat _ x pat =>
+    let val ← match x, v with
+      | .empty _, some v => pure v
+      | x, _ => (eval fuel) x
+    (patMatch fuel kind val pat)
+  | e => return isTrue (← (eval fuel) e)
+termination_by (fuel, 1)
+
 /-- Does case item label `l` match value `v` (12.5, 12.5.1)? -/
 def caseMatch (fuel : Nat) (kind : CaseKind) (inside : Bool) (v : Val) (l : Expr Ann) : SimM Bool := do
   if inside then
@@ -2798,21 +2888,7 @@ def caseMatch (fuel : Nat) (kind : CaseKind) (inside : Bool) (v : Val) (l : Expr
       | x, y => return x == y
   let lv ← (eval fuel) l
   match v, lv with
-  | .bv x, .bv y =>
-    let w := max x.w y.w
-    let x := x.resize w false
-    let y := y.resize w false
-    match kind with
-    | .case => return x.caseEq y
-    | .casez =>
-      -- z bits (a = 0, b = 1) in either operand are don't-care
-      let zx := x.b &&& (mask w ^^^ x.a)
-      let zy := y.b &&& (mask w ^^^ y.a)
-      let care := mask w ^^^ (zx ||| zy)
-      return (x.a &&& care) == (y.a &&& care) && (x.b &&& care) == (y.b &&& care)
-    | .casex =>
-      let care := mask w ^^^ (x.b ||| y.b)
-      return (x.a &&& care) == (y.a &&& care)
+  | .bv x, .bv y => return caseEqBV kind x y
   | x, y => return x == y
 termination_by (fuel, 1)
 
@@ -2950,7 +3026,14 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     | _ => for e in ← (nbaEvents fuel) lhs v rhs.ann.final do pushNBA e
   | .expr e _ => (execExprStmt fuel) e
   | .ifStmt _ c t e =>
-    if isTrue (← (eval fuel) c) then pushK [.stmt t]
+    if c.hasMatch then
+      -- the pattern identifiers are visible in the true branch (12.6.2)
+      pushLocals
+      if ← (matchPred fuel .case none c) then pushK [.stmt t, .popLocals true]
+      else
+        popLocalsM true
+        if let some e := e then pushK [.stmt e]
+    else if isTrue (← (eval fuel) c) then pushK [.stmt t]
     else if let some e := e then pushK [.stmt e]
   | .randcase items =>
     -- a branch with probability weight / (sum of the weights) (18.16);
@@ -2971,6 +3054,24 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
         r := r - w
   | .randsequence .. => unsupported "randsequence"
   | .caseStmt _ k ins e items =>
+    if items.any (fun | .mk ls _ => ls.any (·.hasMatch)) then
+      -- pattern-matching case statement (12.6.1): the pattern identifiers
+      -- of an item are visible in its statement
+      let v ← (eval fuel) e
+      for it in items do
+        match it with
+        | .mk ls b =>
+          pushLocals
+          let mut ok := false
+          for l in ls do
+            if !ok then ok ← (matchPred fuel k (some v) l)
+          if ok then
+            pushK [.stmt b, .popLocals true]
+            return
+          popLocalsM true
+      if let some b := items.findSome? fun | .mk [] b => some b | _ => none then
+        pushK [.stmt b]
+      return
     let v ← (eval fuel) e
     let mut chosen : Option (Stmt Ann) := none
     for it in items do
@@ -3591,6 +3692,8 @@ set_option maxHeartbeats 200000
 @[inline] def foreachTuples := Fuel.foreachTuples topFuel
 @[inline] def execK := Fuel.execK topFuel
 @[inline] def caseMatch := Fuel.caseMatch topFuel
+@[inline] def matchPred := Fuel.matchPred topFuel
+@[inline] def patMatch := Fuel.patMatch topFuel
 @[inline] def stmtReads := Fuel.stmtReads topFuel
 @[inline] def combSens := Fuel.combSens topFuel
 @[inline] def execStmt := Fuel.execStmt topFuel

@@ -99,6 +99,13 @@ are woken in the order in which they started waiting).
   Non-ANSI ports with port expressions (`.x(e)`, `{a, b}`, `a[i:j]`) are a
   port signal with continuous assignments to and from the expression inside
   the instance; empty ports connect nothing.
+* Pattern matching (12.6): `case`/`casez`/`casex ... matches`, `if (e matches
+  p)`, `&&&` and conditional expressions with predicates.  Constant
+  patterns compare with `===`; for `casez`/`casex` the `z` (and `x`) bits of
+  either side are wildcards, as in 12.5.1.  `.name` binds a local constant
+  that lives for the branch; `.*` and structure patterns (positional or
+  named, packed or unpacked) are supported.  `tagged` patterns report
+  `unsupported`.
 * Event controls `@(e)`, `@(posedge e)`, `@(negedge e)`, `@(edge e)`, `or`/`,`
   lists, `iff`, `@*`, named events (`->`), `#delay`, `wait (c)`,
   intra-assignment delays, event controls and `repeat (n) @(e)` (also of
@@ -339,7 +346,7 @@ appended in place (`schedAt`).
 * These constructs are type-checked but reported as `unsupported` (exit
   code 3) when executed: calls of DPI imported subroutines, `wait fork`,
   `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
-  event triggers `->>`, tagged unions and pattern matching, shallow copies
+  event triggers `->>`, tagged unions and tagged patterns, shallow copies
   `new obj`, enum names with x/z values, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
   nettypes with a resolution function, and `interconnect` nets and ports
