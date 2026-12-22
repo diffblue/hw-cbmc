@@ -25,6 +25,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "vhdl_synthesis.h"
 #include "vhdl_typecheck.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 
@@ -73,11 +74,19 @@ vhdl_ebmc_languaget::top_level_entity(const vhdl_parse_treet &parse_tree)
   if(top.has_value())
     top = vhdl_parse_treet::itemt::to_lower(*top);
 
+  // the distinct entity names; a second entity with the same name is
+  // reported by the type checker
   std::vector<irep_idt> entities;
 
   for(auto &item : parse_tree.items)
     if(item.is_entity())
-      entities.push_back(item.get_identifier());
+    {
+      auto identifier = item.get_identifier();
+      if(
+        std::find(entities.begin(), entities.end(), identifier) ==
+        entities.end())
+        entities.push_back(identifier);
+    }
 
   if(top.has_value())
   {
