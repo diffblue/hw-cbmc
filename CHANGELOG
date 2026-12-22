@@ -6,9 +6,9 @@
   default SAT solver; CBMC no longer supports CVC3 and CVC4
 * EBMC: experimental --lean-frontend, which uses the SystemVerilog front end
   written in Lean (lean/systemverilog) for elaboration and synthesis instead
-  of the built-in Verilog front end; the design's assertions are checked,
-  and further properties can be given with -p; requires building with
-  LEAN_FRONTEND=1 (see COMPILING.md)
+  of the built-in Verilog front end
+* BDD: counterexamples satisfy the assumptions, and a conjunction of AG p
+  properties gets a counterexample
 * IC3: counterexample traces
 * BDD engine: xor, xnor, != and ?: with temporal operands in CTL
   properties are supported; properties with atomic propositions that
@@ -78,8 +78,6 @@
   (Emerson-Lei EG true with fairness)
 * BDD: LTL properties of the form F G p and G F G p, with a state
   predicate p
-* BDD: counterexamples satisfy the assumptions, and a conjunction of AG p
-  properties gets a counterexample
 * EBMC: experimental --joint-induction engine, which does the inductive step
   for all properties together and drops properties that are not inductive
   jointly with the others
