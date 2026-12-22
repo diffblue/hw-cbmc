@@ -422,7 +422,7 @@ def buildDeferred (fuel : Nat) (d : Deferred) : BM Unit := do
   | .final s =>
     let s ← (staticStmt fuel) sid auto s
     modifyThe State fun st => { st with finals := st.finals.push (s, sid) }
-  | .always k s =>
+  | .always _ k s =>
     (procAsserts fuel) sid s
     let s ← (staticStmt fuel) sid auto s
     match k with

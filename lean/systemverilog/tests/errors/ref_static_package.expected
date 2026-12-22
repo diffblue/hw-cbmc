@@ -1,0 +1,1 @@
+tests/errors/ref_static_package.sv:3:40: type error in package 'p', function 'f': 'x' is passed by reference, which is illegal in a function with a static lifetime (13.5.2)
