@@ -88,7 +88,9 @@ def pairEdges (A B : GAut) (admit : Nat → Nat → Bool) (p q : Nat) (sts : Arr
     let ms := if mb.isEmpty then ma else ma ++ mb
     match idx[key]? with
     | some n => (sts, idx, ⟨n, l, ms⟩ :: es)
-    | none => (sts.push key, idx.insert key sts.size, ⟨sts.size, l, ms⟩ :: es))
+    | none =>
+        let n := sts.size
+        (sts.push key, idx.insert key n, ⟨n, l, ms⟩ :: es))
     acc) (sts, idx, [])
 
 /-- Breadth-first exploration of the product; `none` after `fuel` states. -/

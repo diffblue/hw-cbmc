@@ -77,7 +77,10 @@ def smallerPattern (br : Array Int) (a b : Int) : Bool :=
 /-- Follow an edge to `dst` from a node with brace `b`; `acc` when the
 edge is accepting (step A1, A2). -/
 def updateSucc (s : Build) (b : Int) (dst : Nat) (acc : Bool) : Build :=
-  let (br, newb) := if acc then (s.braces.push b, (s.braces.size : Int)) else (s.braces, b)
+  let (br, newb) := if acc then
+      let n : Int := s.braces.size
+      (s.braces.push b, n)
+    else (s.braces, b)
   match lookup dst s.nodes with
   | none => ⟨br, setNode dst newb s.nodes⟩
   | some old =>
@@ -195,7 +198,9 @@ def explore (I : Input) : Nat → Nat → Array Tree → Std.HashMap Tree Nat �
           let ms := c.toList
           match idx[d]? with
           | some n => (sts, idx, ⟨n, l, ms⟩ :: es')
-          | none => (sts.push d, idx.insert d sts.size, ⟨sts.size, l, ms⟩ :: es')) (sts, idx, [])
+          | none =>
+              let n := sts.size
+              (sts.push d, idx.insert d n, ⟨n, l, ms⟩ :: es')) (sts, idx, [])
         explore I fuel budget sts idx (out.push es'.reverse)
       else some (sts, out)
 
@@ -233,7 +238,9 @@ def toStateBased (E : EAut) (limit : Nat) : Option EAut := do
             let d := (e.dst, e.marks)
             match idx[d]? with
             | some n => (sts, idx, ⟨n, e.label, []⟩ :: es)
-            | none => (sts.push d, idx.insert d sts.size, ⟨sts.size, e.label, []⟩ :: es))
+            | none =>
+                let n := sts.size
+                (sts.push d, idx.insert d n, ⟨n, e.label, []⟩ :: es))
             (sts, idx, [])
           go fuel sts idx (out.push es.reverse)
         else some (sts, out)
