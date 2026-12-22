@@ -348,8 +348,9 @@ def predeclare (fuel : Nat) (sid : Nat) (dflt : Bool) (is : List (Item Ann)) : B
     match it with
     | .subroutine f => declareIn sid f.name (.subr (← (staticSubr fuel) sid dflt f) sid)
     -- an imported subroutine has no SystemVerilog body; a call is
-    -- unsupported (35.5)
-    | .dpiImport _ _ _ _ f => declareIn sid f.name (.subr { f with name := "DPI:" ++ f.name } sid)
+    -- unsupported unless it has a built-in implementation (35.5)
+    -- (named by the C name, which selects a built-in implementation)
+    | .dpiImport _ _ _ cname f => declareIn sid f.name (.subr { f with name := "DPI:" ++ cname.getD f.name } sid)
     | .genRegion is => (predeclare fuel) sid dflt is
     | _ => pure ()
 termination_by structural fuel
