@@ -36,6 +36,9 @@ inductive Val where
   /-- associative array: key/value pairs, in insertion order -/
   | assoc (kvs : Array (Val × Val))
   | null
+  /-- handle of the class object with this index in `State.objs` (8.4);
+  `null` is the null handle -/
+  | obj (id : Nat)
   deriving Inhabited
 
 theorem Val.sizeOf_lt_arr {x : Val} {xs : Array Val} (h : x ∈ xs.toList) :
@@ -65,6 +68,7 @@ def Val.beq : Val → Val → Bool
     xs.size == ys.size && (xs.toList.attach.zip ys.toList).all fun (⟨(k, v), _⟩, (k', v')) =>
       Val.beq k k' && Val.beq v v'
   | .null, .null => true
+  | .obj x, .obj y => x == y
   | _, _ => false
 termination_by x => sizeOf x
 decreasing_by

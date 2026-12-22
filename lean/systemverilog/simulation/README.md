@@ -36,7 +36,7 @@ All simulation output goes to stdout, diagnostics to stderr.
 | `Exec.lean` | expression evaluation, lvalues, subroutines, system tasks, statement machine |
 | `Assert.lean` | evaluation of sequences and properties over sampled traces |
 | `Build.lean` | runtime model: scopes, signals, port connections, processes, assertions |
-| `Sim.lean` | the scheduler |
+| `Sim.lean` | the scheduler, `runDesign` |
 | `Main.lean` | the `svsim` executable |
 
 ## Elaboration
@@ -190,6 +190,50 @@ are woken in the order in which they started waiting).
   `$onehot0`, `$isunknown`, `$itor`, `$rtoi`, `$realtobits`, `$bitstoreal`,
   the math functions, `$sampled`, `$sformatf`, `$typename`.
 
+## Classes
+
+Classes (Clause 8) are simulated from their annotated declarations
+(`Build.declClass`, `Sim.linkClasses`).  An object is a `Val.obj` handle
+of an entry of `State.objs`: its class and one signal per non-static
+property, laid out base class first, so a method of class `K` sees the
+properties of `K` as a prefix of those of an object of a derived class.
+A method runs as a subroutine with a frame of local names (`objFrame`)
+that binds the property names, `this` and `super` to the signals of the
+object, below the frame of its arguments; so reads, writes, selects,
+event controls and `wait` on properties need no special case, and a
+property may hide a property of a base class (8.14).  Static properties
+and the methods of a class are in the runtime scope of the class (a
+child of the scope that declares it), which also holds the parameters of
+the class and, for a derived class, the names of its base class; `C::x`
+resolves in it (`resolve`).
+
+* Handles: `null`, `==`, `!=`, `===`, `!==`, assignment between handles
+  (the type checker admits only derived-to-base and `null`), handles as
+  arguments, in arrays, queues and associative arrays; a null handle
+  dereference is a runtime error (8.4).  `$cast` between class handles
+  checks the class of the object (8.16, 8.26.5).
+* Construction (8.7): `new(args)`, `C::new`, `C#(...)::new`, default
+  arguments, `new` for a class without a constructor; the constructor
+  runs `super.new(...)` first (explicit, or implicit with the arguments of
+  `extends B(args)`, 8.15, 8.17), then the property initializers of the
+  class, then its body.  Shallow copy `new obj` (8.12) copies the
+  properties of the object into a new object of the class of the handle
+  (not run through a constructor).
+* Methods: functions and tasks (a task method may contain timing
+  controls), `static` methods (8.10), `virtual` methods dispatched on the
+  class of the object (8.20; also `pure virtual` and interface classes,
+  8.21, 8.26), `super.m()`, calls without parentheses, `extern` methods
+  (merged by the parser, 8.24), `local` and `protected` (checked by the
+  type checker, 8.18).
+* Parameterized classes (8.25): the type checker checks the body of each
+  specialization (`specializationBodies` in `Items.lean`, with the
+  parameter values of `classFacts`), and `Sim.runDesign` declares them
+  under their class keys (`C#(5)`).  Nested classes (8.23, `C::D`),
+  typedefs of class types as class scopes (`T::f()`, `super_type::f()`),
+  enums declared in classes.
+* The package `std` (`StdPkg.lean`): `semaphore` and `mailbox` are
+  classes written in SystemVerilog that block with `wait` (15.3, 15.4).
+
 ## Assertions
 
 Immediate assertions (`assert`, `assume`, `cover`): a false or unknown
@@ -332,15 +376,32 @@ appended in place (`schedAt`).
 
 ## Limitations
 
-* Classes, constraints, randomization, clocking blocks, program semantics
-  (reactive regions), `$readmem*`, file I/O, VPI, and arrays of module
-  instances are not supported; using a class object or calling a static
-  method of a class (also in a parameter value) is a runtime error.
+* Constraints and randomization (`rand`, `randc`, `randomize`, `constraint`
+  blocks, `srandom` of objects, `rand_mode`, `constraint_mode`, 18), the
+  `process` class (9.7: `self`, `status`, `kill`, `await`, `suspend`,
+  `resume`), clocking blocks, program semantics (reactive regions),
+  `$readmem*`, file I/O, VPI, and arrays of module instances are not
+  supported; a call of a built-in method of a class that is not simulated
+  is `unsupported` (exit code 3).
+* Classes (see "Classes" above): a specialization of a parameterized class
+  whose method bodies cannot be checked by the type checker for the actual
+  parameters is simulated except for those methods, which are reported as
+  `unsupported` when called, and a class whose static initializers hit
+  such a method is `unsupported` when it is used.  The classes of the
+  UVM library need DPI imports (35.5) and are not simulated.  A class
+  declared in several instances of a module is the class of the first
+  instance (static properties are shared), and two classes of the same
+  name in different scopes are not distinguished.  Objects are never
+  freed (there is no garbage collection; a destructor does not exist in
+  SystemVerilog).  A mailbox or semaphore waiter is woken when the
+  condition holds, in the order in which the waiters started waiting; a
+  semaphore request for several keys does not block later requests for
+  fewer keys (15.3 requires FIFO order of the requests).  The format of
+  a handle printed with `%p` is `@N`, where `N` numbers the objects.
 * These constructs are type-checked but reported as `unsupported` (exit
   code 3) when executed: calls of DPI imported subroutines, `wait fork`,
   `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
-  event triggers `->>`, tagged unions and pattern matching, shallow copies
-  `new obj`, enum names with x/z values, `randsequence`, bidirectional
+  event triggers `->>`, tagged unions and pattern matching, enum names with x/z values, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
   nettypes with a resolution function, and `interconnect` nets and ports
   (6.6.7, 6.6.8).  A net of a nettype without a resolution function (it

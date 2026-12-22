@@ -1660,6 +1660,12 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
   let baseArgsA ← cd.baseArgs.mapM annSelf
   let implA ← cd.implements.mapM fun (i, ps) => do pure (i, ← ps.mapM paramConnAnn)
   let mut itemsA := []
+  -- methods of a class with type parameters are checked as far as the
+  -- default types allow (8.25), as are those of a specialization when
+  -- asked for (`ClassDecl.stubs`); the names of those kept with their
+  -- signatures only are recorded
+  let lenient := cd.params.any (· matches .typeParam ..) || cd.stubs.isSome
+  let mut stubNames : List String := []
   for it in cd.items do
     match it with
     | .prop q d =>
@@ -1717,8 +1723,12 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       -- depend on the actual types, such as `T::f()` or `m.f()` for a
       -- property `T m` with the default `T = int` (8.25); a method that
       -- does not check with the defaults is kept with its signature only
-      let fa ← if cd.params.any (· matches .typeParam ..) then
-          tryCatch (subroutine f) fun _ => subroutineStub f
+      let fa ← if lenient then
+          match ← tryCatch (some <$> subroutine f) fun _ => pure none with
+          | some fa => pure fa
+          | none =>
+            stubNames := stubNames ++ [f.name]
+            subroutineStub f
         else subroutine f
       modify fun e => { e with ctorConsts := [] }
       itemsA := itemsA ++ [ClassItem.method q fa]
@@ -1738,7 +1748,7 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       -- far as the default types allow (as for methods)
       let check := withWhere s!"constraint '{n}'" do
         consItems (some (cd.name, (← get).scopes.length)) body
-      let bodyA ← if cd.params.any (· matches .typeParam ..) then
+      let bodyA ← if lenient then
           tryCatch check fun _ => pure []
         else check
       itemsA := itemsA ++ [ClassItem.constraint q n p bodyA]
@@ -1759,14 +1769,15 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       itemsA := itemsA ++ [ClassItem.cls { ia with name := icd.name }]
   -- no circular `solve ... before` orderings among the constraints of the
   -- class (18.5.9)
-  unless cd.params.any (· matches .typeParam ..) do
+  unless lenient do
     checkSolveOrder (cd.items.flatMap fun | .constraint _ _ _ b => b | _ => [])
   modify fun e => { e with scopes := savedScopes, scopeIds := env.scopeIds, curClass := savedClass,
                            redeclarable := savedRedecl, genericTypes := savedGeneric }
   checkImplemented cd.name (cd.isVirtual || cd.isInterface)
   return { pos := cd.pos, isVirtual := cd.isVirtual, name := cd.name, params := paramsA,
            base := baseA, baseArgs := baseArgsA, items := itemsA,
-           isInterface := cd.isInterface, implements := implA }
+           isInterface := cd.isInterface, implements := implA,
+           stubs := if lenient then some stubNames else none }
 
 def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false) :
     TC (List (Item Ann)) := do
@@ -2000,6 +2011,72 @@ def classDeclBodyOrStub (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
 
 /-- The checking part of a class declaration (see `classDeclBodyF`). -/
 def classDeclBody (cd : ClassDecl Pos) : TC (ClassDecl Ann) := classDeclBodyF elabDepthLimit cd
+
+/-- The body of the class specialization `key` (8.25), checked in the
+scopes of the declaration of its class with the parameter values of the
+specialization (`Env.classes` has its members), for the simulator: a
+specialization has no annotated body otherwise.  The generic class `C`
+of a class with type parameters is the specialization with the default
+values; its body checked with the declaration may keep only the
+signatures of methods that depend on the types (8.25), so it is checked
+again here. -/
+def specializationBody (key : String) : TC (ClassDecl Ann) := do
+  let g := (key.splitOn "#(").headD key
+  let some (cd, declScopes) := (← get).classDecls.get? g | error s!"unknown class '{g}'"
+  let env ← get
+  modify fun e => { e with scopes := declScopes, scopeIds := [], redeclarable := {},
+                           genericTypes := false, curClass := none }
+  let r ← classDeclBody { cd with name := key, params := [], stubs := some [] }
+  modify fun e => { e with scopes := env.scopes, scopeIds := env.scopeIds,
+                           redeclarable := env.redeclarable, genericTypes := env.genericTypes,
+                           curClass := env.curClass }
+  return r
+
+/-- What the simulator needs to know about a class beyond its annotated
+declaration: the key of its base class (a specialization `B#(...)` has
+its own key) and the values of its parameters (8.25). -/
+structure ClassFacts where
+  base   : Option String := none
+  consts : List (String × Sim.Val × Ty) := []
+  deriving Inhabited
+
+/-- The facts of the classes of `env`, by class key. -/
+def classFacts (env : Env) : Std.HashMap String ClassFacts :=
+  env.classes.fold (fun m k ci =>
+    m.insert k { base := ci.base,
+                 consts := ci.members.toList.filterMap fun
+                   | (n, .param t (some v)) => some (n, v, t)
+                   | _ => none }) {}
+
+/-- The annotated bodies of the specializations of the classes of `env`,
+and of the generic classes with type parameters (`specializationBody`),
+by class key.  A specialization may request others; a specialization
+whose body does not check is left out. -/
+def specializationBodies (env : Env) : List (String × ClassDecl Ann) := Id.run do
+  let mut env := env
+  let mut done : Std.HashSet String := {}
+  let mut out : Array (String × ClassDecl Ann) := #[]
+  for _ in [0:1000] do
+    -- nested classes are checked with their enclosing class
+    let nested (k : String) := (k.splitOn ")::").length > 1 || (!k.contains '#' && k.contains ':')
+    let generic := env.classDecls.toList.filterMap fun (k, (cd, _)) =>
+      if !nested k && !classNoDefault cd && cd.params.any (· matches .typeParam ..) then some k else none
+    let specs := env.classes.toList.filterMap fun (k, _) =>
+      if k.contains '#' && !nested k then some k else none
+    let todo := (generic ++ specs).filter (!done.contains ·)
+    if todo.isEmpty then break
+    for k in todo do
+      done := done.insert k
+      match (specializationBody k).run env with
+      | .ok (d, env') =>
+        env := env'
+        out := out.push (k, d)
+      | .error _ => pure ()
+  -- keys that denote the same specialization (8.25)
+  for (a, b) in env.classSame.toList do
+    if let some (_, d) := out.find? (·.1 == b) then
+      if !out.any (·.1 == a) then out := out.push (a, d)
+  return out.toList
 
 /-- The annotated items of a scope (see `itemsF`). -/
 def items (is : List (Item Pos)) (deferSubroutines : Bool := false) : TC (List (Item Ann)) :=

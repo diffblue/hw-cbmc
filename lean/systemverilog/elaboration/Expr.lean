@@ -73,6 +73,21 @@ def scopeMembers (env : Env) (id : String) : Option Scope :=
     | sc, none => sc
   else env.blockScopes.get? id
 
+/-- The class that a scope prefix `p::` of a name denotes if `p` is a type
+name of a class type (8.25.1): the key of the class, so that the
+annotated tree names the class itself (for the simulator). -/
+def canonScope (scope : Option String) : TC (Option String) := do
+  let env ← get
+  match scope with
+  | some p =>
+    -- inside a class, its name denotes the current specialization (8.25)
+    if let some c := env.curClass then
+      if c != p && (c.splitOn "#(").headD c == p then return some c
+    if p == "$unit" || p == "local" || (env.packages.lookup p).isSome || (env.classes.get? p).isSome then
+      return scope
+    return (resolveScope? env p).orElse fun _ => scope
+  | none => return none
+
 /-- Look up the callee of a subroutine call: inside a function, the
 function name denotes the implicit result variable (13.4.1), except in a
 call, where it denotes the function itself (recursion, 13.4.2). -/
@@ -2277,7 +2292,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     match ← lookup s n with
     | some (.letActual x) => return x
     | some (.letDecl k) => letExpand fuel k []
-    | some sym => return .ident (← symTy n sym) s n
+    | some sym => return .ident (← symTy n sym) (← canonScope s) n
     | none =>
       -- a non-static member of the class containing a nested class (8.23)
       if let (none, some k) := (s, (← get).curClass) then
@@ -2468,7 +2483,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     match ← lookupSubr s n with
     | some (.letDecl k) => letExpand fuel k as
     | some (.subr false ret fs nreq nms) =>
-      return .call ret s n (← callArgs fuel s!"function '{n}'" fs nreq true as nms)
+      return .call ret (← canonScope s) n (← callArgs fuel s!"function '{n}'" fs nreq true as nms)
     | some (.subr true _ _ _ _) => error s!"task '{n}' called as a function"
     | some (.svaDecl _) => error s!"sequence or property '{n}' used in an expression"
     | some _ => error s!"'{n}' is not a function"

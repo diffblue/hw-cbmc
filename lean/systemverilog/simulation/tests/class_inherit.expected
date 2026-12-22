@@ -1,0 +1,14 @@
+rect area=12 | shape | rect
+[square area=25] | shape | rect
+rect [square area=25]
+Base::new x=1
+Derived::new x=1 y=2
+Derived2::new x=7 super.x=1
+1 7 1
+Base::new x=1
+WithArgs 42
+Implicit
+cast to Square ok 25
+cast to Square fails
+cast to Rect ok 2
+null cast ok 1
