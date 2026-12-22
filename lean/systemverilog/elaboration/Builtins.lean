@@ -24,10 +24,12 @@ def sysFunTy (n : String) (args : List Ty) : Option Ty :=
   | "$unsigned", [t] => t.intInfo?.map fun i => .bv i.width false i.fs
   | "$bits", [_] => some integer
   | "$clog2", [t] => if t.isNumeric then some integer else none
-  -- array query functions (20.7): an array, integral or string argument
-  | "$size", t :: _ | "$left", t :: _ | "$right", t :: _ | "$low", t :: _ | "$high", t :: _
-  | "$increment", t :: _ | "$dimensions", t :: _ | "$unpacked_dimensions", t :: _ =>
-    if t.isIntegral || t matches .unpacked .. || t matches .string then some integer else none
+  -- array query functions (20.7): for an argument of a type that is
+  -- neither an array nor equivalent to a simple bit vector (nor a
+  -- string), `$dimensions` and `$unpacked_dimensions` are 0, the others 'x
+  | "$size", _ :: _ | "$left", _ :: _ | "$right", _ :: _ | "$low", _ :: _ | "$high", _ :: _
+  | "$increment", _ :: _ | "$dimensions", _ :: _ | "$unpacked_dimensions", _ :: _ =>
+    some integer
   | "$countones", [_] | "$countbits", _ => some Ty.int
   | "$onehot", [_] | "$onehot0", [_] | "$isunknown", [_] => some (.bit1 false)
   | "$time", [] => some (.atom .time false)

@@ -336,12 +336,12 @@ theorem condTyC_dom {c t e a : Ty} (h : condTyC c t e = some a) : Dom a t ∧ Do
     · exact hd
 
 theorem insideCtx_dom : ∀ (es : List (Expr Ty)) (x : Ty),
-    Dom (insideCtx x es) x ∧ ∀ e ∈ es, Dom (insideCtx x es) e.ann
+    Dom (insideCtx x es) x ∧ ∀ e ∈ es, Dom (insideCtx x es) e.ann.leafElem
   | [], x => ⟨Dom.refl x, fun _ h => nomatch h⟩
   | e :: es, x => by
-    have ih := insideCtx_dom es (cmpCtx x e.ann)
-    have hc := cmpCtx_dom x e.ann
-    have hdef : insideCtx x (e :: es) = insideCtx (cmpCtx x e.ann) es := rfl
+    have ih := insideCtx_dom es (cmpCtx x e.ann.leafElem)
+    have hc := cmpCtx_dom x e.ann.leafElem
+    have hdef : insideCtx x (e :: es) = insideCtx (cmpCtx x e.ann.leafElem) es := rfl
     rw [hdef]
     refine ⟨Dom.trans ih.1 hc.1, fun y hy => ?_⟩
     cases hy with
@@ -430,6 +430,18 @@ theorem ctxOperand_noTrunc {f p c : Ty} (hf : NoTrunc f p) (hd : Dom p c) :
         subst hfp
         exfalso; apply h2
         simp [Ty.ws?, Ty.intInfo_none hp, Ty.intInfo_none hc]
+
+/-- An element of an `inside` set is not truncated: an unpacked array is
+evaluated at its own type, any other element at the common type. -/
+theorem insideOperand_noTrunc {c t : Ty} (hd : Dom c t.leafElem) :
+    NoTrunc (insideOperand c t) t := by
+  unfold insideOperand
+  split
+  · exact NoTrunc.refl _
+  · have ht : t.leafElem = t := by
+      cases t <;> first | rfl | (rename_i h; simp at h)
+    rw [ht] at hd
+    exact ctxOperand_noTrunc (NoTrunc.refl c) hd
 
 theorem assignCtx_noTrunc (l r : Ty) : NoTrunc (assignCtx l r) r := by
   unfold assignCtx
@@ -642,11 +654,11 @@ theorem no_truncation_args (fm : Formals) : ∀ (ts : List Ty) (es : List (Expr 
     ⟨no_truncation fm _ e hs.1 (NoTrunc.refl _), no_truncation_args fm [] es hs.2⟩
 
 theorem no_truncation_inside (fm : Formals) (c : Ty) : ∀ (es : List (Expr Ty)),
-    Expr.ForallList SelfRule es → (∀ e ∈ es, Dom c e.ann) →
+    Expr.ForallList SelfRule es → (∀ e ∈ es, Dom c e.ann.leafElem) →
     Expr.ForallList NT (propInside fm c es)
   | [], _, _ => trivial
   | e :: es, hs, hd =>
-    ⟨no_truncation fm _ e hs.1 (ctxOperand_noTrunc (NoTrunc.refl c) (hd e (.head _))),
+    ⟨no_truncation fm _ e hs.1 (insideOperand_noTrunc (hd e (.head _))),
      no_truncation_inside fm c es hs.2 (fun y hy => hd y (.tail _ hy))⟩
 
 theorem no_truncation_pattern (fm : Formals) (t : Ty) : ∀ (i : Nat) (es : List (Expr Ty)),

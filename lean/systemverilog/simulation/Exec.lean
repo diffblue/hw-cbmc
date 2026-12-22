@@ -991,12 +991,6 @@ set_option maxRecDepth 8192
 
 namespace Fuel
 
-/-- A type key `T: x` of an assignment pattern (10.9.1, 10.9.2): the
-annotation of the type and `x` (see `typePattern`). -/
-def typeKey? : Expr Ann → Option (Ann × Expr Ann)
-  | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x => some (kt, x)
-  | _ => none
-
 mutual
 
 /-- Resolve a hierarchical name. -/
@@ -1237,6 +1231,8 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         (condBranch (← (eval fuel) f) f.ann.final a.final)
   | .inside _ x set =>
     let v ← (eval fuel) x
+    -- the common type, for the elements of unpacked arrays in the set
+    let c := insideCtxTys x.ann.self (set.map (·.ann.self))
     let mut res : B3 := .f
     for it in set do
       let r ← match it with
@@ -1259,10 +1255,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
             let hv ← (eval fuel) hi
             let rv := v.toReal false
             pure (.ofBool (lv.toReal false ≤ rv && rv ≤ hv.toReal false))
-        | it =>
-          match v, ← (eval fuel) it with
-          | .bv xv, .bv iv => pure (BV.wildEq xv (iv.resize xv.w false))
-          | v, iv => pure (.ofBool (v == iv))
+        | it => do pure (insideItem c v (← (eval fuel) it) it.ann.final)
       res := res.or r
     return toFinal (.bv (BV.ofB3 res)) a.self a.final
   | .concat _ es =>
@@ -1544,23 +1537,24 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
   let itemVal (x : Expr Ann) (et : Ty) : SimM Val := do
     let v ← (eval fuel) x
     return convert v x.ann.final et
+  -- the type keys and the `default` (10.9.1, 10.9.2), for `patternFill`
+  let mut keys : List (Ty × Val × Ty) := []
+  let mut dflt : Option (Val × Ty) := none
+  for it in items do
+    match it with
+    | .keyDefault _ x => dflt := some (← (eval fuel) x, x.ann.final)
+    -- a simple type or a type name (`$type`) as the key
+    | .keyIndex _ (.typeArg kt _) x | .keyIndex _ (.sysCall kt "$type" []) x =>
+      keys := keys ++ [(kt.self, ← (eval fuel) x, x.ann.final)]
+    | _ => pure ()
   match t with
   | .unpacked et (.range r) =>
-    let mut es := Array.replicate r.width (defaultVal et)
+    let mut es := Array.replicate r.width (patternFill keys dflt et)
     let mut i := 0
     for it in items do
       match it with
-      | .keyDefault _ x =>
-        let v ← itemVal x et
-        es := Array.replicate r.width v
-      | _ => pure ()
-    -- type keys (10.9.1): after `default`, before index keys
-    for it in items do
-      if let some (kt, x) := typeKey? it then
-        if decide (kt.self = et) then es := Array.replicate r.width (← itemVal x et)
-    for it in items do
-      match it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ =>
+        pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← (eval fuel) k) k.ann.final.signed | pure ()
         let p := arrPos (.range r) ki
@@ -1587,24 +1581,12 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
     return .arr es
   | .struct _ _ packed _ ms =>
     let l := ms.toList
-    let mut vals : Array Val := l.toArray.map fun (_, mt) => defaultVal mt
-    for it in items do
-      if let .keyDefault _ x := it then
-        let mut j := 0
-        for (_, mt) in l do
-          vals := vals.set! j (← itemVal x mt)
-          j := j + 1
-    -- type keys (10.9.2): the members of that type, before member keys
-    for it in items do
-      if let some (kt, x) := typeKey? it then
-        let mut j := 0
-        for (_, mt) in l do
-          if decide (mt = kt.self) then vals := vals.set! j (← itemVal x mt)
-          j := j + 1
+    let mut vals : Array Val := l.toArray.map fun (_, mt) => patternFill keys dflt mt
     let mut i := 0
     for it in items do
       match it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ =>
+        pure ()
       | .keyMember _ n x =>
         match l.findIdx? (·.1 == n) with
         | some j => vals := vals.set! j (← itemVal x (l[j]!).2)
@@ -1620,22 +1602,24 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
     -- a packed array or vector: items from the left
     let (r, ew) := leadDim t
     let n := r.width
-    let et := Ty.bv ew false t.fs
-    let mut es : Array BV := Array.replicate n (BV.zero ew)
-    for it in items do
-      if let .keyDefault _ x := it then
-        es := Array.replicate n ((← itemVal x et).toBV ew)
-    for it in items do
-      if let some (kt, x) := typeKey? it then
-        if decide (kt.self = et) then es := Array.replicate n ((← itemVal x et).toBV ew)
+    let et := packedElemTy t ew
+    let mut es : Array BV := Array.replicate n
+      (if keys.isEmpty && dflt.isNone then BV.zero ew else (patternFill keys dflt et).toBV ew)
     let mut i := 0
     for it in items do
       match it with
-      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ =>
+        pure ()
       | .keyIndex _ k x =>
         let some ki := valInt? (← (eval fuel) k) k.ann.final.signed | pure ()
         let p := if r.msb ≥ r.lsb then r.msb - ki else ki - r.msb
         if p ≥ 0 && p.toNat < n then es := es.set! p.toNat ((← itemVal x et).toBV ew)
+      | .repl _ k xs =>
+        let some c := valInt? (← (eval fuel) k) k.ann.final.signed | pure ()
+        for _ in [0:c.toNat] do
+          for x in xs do
+            if i < n then es := es.set! i ((← itemVal x et).toBV ew)
+            i := i + 1
       | x =>
         if i < n then es := es.set! i ((← itemVal x et).toBV ew)
         i := i + 1
@@ -2046,9 +2030,11 @@ def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics
     | none => {}
   for p in f.ports do
     let ty := p.d.ann.self
-    -- an omitted argument (`.empty`) takes the default (13.5.3)
+    -- an omitted argument (`.empty`) takes the default (13.5.3): for an
+    -- `output`, `inout` or `ref` formal, the default is the actual,
+    -- written by an output and aliased by a `ref` formal (13.5.2)
     let arg? : Option (Expr Ann) := match args[i]? with
-      | some (Expr.empty _) => none
+      | some (Expr.empty _) | none => if p.dir == .input then none else p.d.init
       | a => a
     -- `ref` and `const ref` (13.5.2): the formal is an alias of the actual
     -- (a variable, a member of an unpacked structure, an element of an
@@ -2711,25 +2697,25 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
   | "$unpacked_dimensions" =>
     let some x := args[0]? | simError s!"{n} without an argument"
     let t := x.ann.self
-    let r ← match t with
-      | .unpacked _ (.range r) => pure r
-      | .unpacked _ _ => do
-        match ← (eval fuel) x with
-        | .arr es => pure ⟨0, (es.size : Int) - 1⟩
-        | .assoc kvs => pure ⟨0, (kvs.size : Int) - 1⟩
-        | _ => pure ⟨0, -1⟩
-      | .string => do
-        match ← (eval fuel) x with
-        | .str s => pure ⟨0, (s.length : Int) - 1⟩
-        | _ => pure ⟨0, -1⟩
-      | t => pure (leadDim t).1
-    let res : Int :=
-      if n == "$size" then (r.width : Int)
-      else if n == "$left" then r.msb else if n == "$right" then r.lsb
-      else if n == "$low" then min r.msb r.lsb else if n == "$high" then max r.msb r.lsb
-      else if n == "$increment" then (if r.msb ≥ r.lsb then 1 else -1)
-      else 1
-    let res := if n == "$size" && r.msb == 0 && r.lsb == -1 then 0 else res
+    if n == "$dimensions" then return .bv (BV.ofNat 32 (dimensionCount t))
+    if n == "$unpacked_dimensions" then return .bv (BV.ofNat 32 (unpackedDimCount t))
+    -- the dimension (20.7): 1 by default
+    let dim? ← match args[1]? with
+      | some d => do pure (valInt? (← (eval fuel) d) d.ann.final.signed)
+      | none => pure (some 1)
+    let some dim := dim? | return .bv (BV.allX 32)
+    let ds := if dim < 1 then [] else queryDims t
+    let res? ← match ds[(dim - 1).toNat]?, t with
+      | some (some r), _ => pure (some (queryValue n r))
+      -- a dynamically sized dimension: the current state of the array
+      | some none, .unpacked _ d =>
+        if dim == 1 then pure (queryDynamic n d (← (eval fuel) x))
+        else simError s!"'{n}' of the dynamically sized dimension {dim} (20.7.1)"
+      | none, .string =>
+        if dim == 1 then pure (queryDynamic n .dynamic (← (eval fuel) x)) else pure none
+      | _, _ => pure none
+    -- a dimension that does not exist: 'x (20.7)
+    let some res := res? | return .bv (BV.allX 32)
     return .bv (BV.ofInt 32 res)
   | "$itor" =>
     let some x := args[0]? | simError "$itor"
@@ -3043,8 +3029,9 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
       suspendOn [] #[]
 termination_by (fuel, 9)
 
-/-- Does case item label `l` match value `v` (12.5, 12.5.1)? -/
-def caseMatch (fuel : Nat) (kind : CaseKind) (inside : Bool) (v : Val) (l : Expr Ann) : SimM Bool := do
+/-- Does case item label `l` match value `v` of type `c` (12.5, 12.5.1)? -/
+def caseMatch (fuel : Nat) (kind : CaseKind) (inside : Bool) (c : Ty) (v : Val) (l : Expr Ann) :
+    SimM Bool := do
   if inside then
     match l with
     | .rangeItem _ lo hi =>
@@ -3055,10 +3042,7 @@ def caseMatch (fuel : Nat) (kind : CaseKind) (inside : Bool) (v : Val) (l : Expr
         let sg := l.ann.final.signed
         return (BV.lt x a sg).not == .t && (BV.lt b x sg).not == .t
       | _, _, _ => return false
-    | _ =>
-      match v, ← (eval fuel) l with
-      | .bv x, .bv y => return x.wildEq (y.resize x.w false) == .t
-      | x, y => return x == y
+    | _ => return insideItem c v (← (eval fuel) l) l.ann.final == .t
   let lv ← (eval fuel) l
   match v, lv with
   | .bv x, .bv y =>
@@ -3242,7 +3226,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
       | .mk ls b =>
         for l in ls do
           if chosen.isNone then
-            if ← (caseMatch fuel) k ins v l then chosen := some b
+            if ← (caseMatch fuel) k ins e.ann.final v l then chosen := some b
     if chosen.isNone then
       chosen := items.findSome? fun | .mk [] b => some b | _ => none
     if let some b := chosen then pushK [.stmt b]

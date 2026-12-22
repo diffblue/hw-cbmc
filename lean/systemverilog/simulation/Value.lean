@@ -551,6 +551,149 @@ def convert (v : Val) (src dst : Ty) : Val :=
       | v, _ => v
     | _ => v
 
+/-! ## Array query functions (20.7) -/
+
+/-- The dimensions of a type for the array query functions (20.7),
+dimension 1 (the slowest varying, unpacked before packed) first, with the
+type definitions expanded; `none` for a dimension that is not fixed-size.
+A type without packed dimensions that is equivalent to a simple bit
+vector (an integer type, a packed structure, an enum) has the one
+dimension `[n-1:0]`. -/
+def queryDims : Ty → List (Option Rng)
+  | .unpacked e (.range r) => some r :: queryDims e
+  | .unpacked e _ => none :: queryDims e
+  | .logic _ _ [] => [some ⟨0, 0⟩]
+  | .logic _ _ ds => ds.map some
+  | .packedArr e ds => ds.map some ++ queryDims e
+  | t => if t.isIntegral then [some ⟨(t.width : Int) - 1, 0⟩] else []
+
+def unpackedDimCount : Ty → Nat
+  | .unpacked e _ => unpackedDimCount e + 1
+  | _ => 0
+
+/-- `$dimensions` (20.7): the number of packed and unpacked dimensions;
+1 for `string`; 0 for the other types that are not equivalent to a simple
+bit vector. -/
+def dimensionCount (t : Ty) : Nat :=
+  if t matches .string then 1 else (queryDims t).length
+
+/-- The value of the array query function `n` (20.7) for a fixed-size
+dimension with range `r`. -/
+def queryValue (n : String) (r : Rng) : Int :=
+  if n == "$size" then (r.width : Int)
+  else if n == "$left" then r.msb else if n == "$right" then r.lsb
+  else if n == "$low" then min r.msb r.lsb else if n == "$high" then max r.msb r.lsb
+  else if r.msb ≥ r.lsb then 1 else -1
+
+/-- The value of the array query function `n` (20.7) for the dynamically
+sized dimension `d` of the value `v`, `none` for `'x`.  A queue, a
+dynamic array (and a string) of size `s` has `$left` 0, `$right` and
+`$high` `s-1`, `$low` 0 and `$increment` -1, also when it is empty.  An
+associative array with an integral index type has `$left` 0, `$right`
+the highest index value of the type, `$low` and `$high` the lowest and
+highest allocated index (`'x` if there is none), `$increment` -1; with
+another index type, the result is `'x`. -/
+def queryDynamic (n : String) (d : UDim) (v : Val) : Option Int :=
+  match d, v with
+  | .assoc k, v =>
+    match k.intInfo? with
+    | none => none
+    | some ki =>
+      let kvs := match v with
+        | .assoc kvs => kvs.toList
+        | _ => []
+      let ks := kvs.map fun (key, _) => (key.toBV ki.width).toIntS ki.signed
+      match n with
+      | "$left" => some 0
+      | "$right" => some (if ki.signed then 2 ^ (ki.width - 1) - 1 else 2 ^ ki.width - 1)
+      | "$low" => ks.min?
+      | "$high" => ks.max?
+      | "$size" => some kvs.length
+      | _ => some (-1)
+  | _, v =>
+    let s : Int := match v with
+      | .arr es => es.size
+      | .str s => s.length
+      | _ => 0
+    match n with
+    | "$left" | "$low" => some 0
+    | "$right" | "$high" => some (s - 1)
+    | "$size" => some s
+    | _ => some (-1)
+
+/-! ## Set membership (11.4.13) -/
+
+/-- Does the value `v` of the left operand of `inside` match the value
+`iv` of a set element of type `t`, where `c` is the common type of the
+comparisons?  Integral values are compared with `==?`, other values with
+`==`.  An unpacked array element is traversed (11.4.13): it matches if
+one of its elements does, which are converted to `c` first. -/
+def insideItem (c : Ty) (v iv : Val) (t : Ty) (top : Bool := true) : B3 :=
+  match t, iv with
+  | .unpacked e _, .arr es =>
+    es.foldl (fun r x => r.or (insideItem c v x e false)) .f
+  | .unpacked e _, .assoc kvs =>
+    kvs.foldl (fun r kv => r.or (insideItem c v kv.2 e false)) .f
+  | t, iv =>
+    -- an element of an array is at its own type
+    let iv := if top then iv else convert iv t (if c.isReal && !t.isReal then t else c)
+    match v, iv with
+    | .bv xv, .bv y => BV.wildEq xv (y.resize xv.w false)
+    | v, iv => .ofBool (v == iv)
+
+/-! ## Assignment patterns (10.9) -/
+
+/-- The type of the elements of the leading dimension of a packed array
+type `t` whose elements have `ew` bits. -/
+def packedElemTy (t : Ty) (ew : Nat) : Ty :=
+  match t with
+  | .logic fs _ (_ :: d :: ds) => .logic fs false (d :: ds)
+  | .packedArr e [_] => e
+  | .packedArr e (_ :: d :: ds) => .packedArr e (d :: ds)
+  | t => Ty.bv ew false t.fs
+
+/-- The value of an element or member of type `t` of an assignment
+pattern that no index or member key sets (10.9.1, 10.9.2): the value of
+the last type key `(type, value, type of the value)` for `t`; else, if
+`t` is an unpacked array or unpacked structure and is not the type of
+the `default` value, the keys are applied recursively to its elements or
+members, also of packed structures and of packed arrays with more than
+one dimension, which are not simple bit vector types (6.11.1); else the
+`default` value `(value, type)` converted to `t`. -/
+def patternFill (keys : List (Ty × Val × Ty)) (dflt : Option (Val × Ty)) (t : Ty) : Val :=
+  match keys.reverse.find? (fun k => decide (k.1 = t)) with
+  | some (_, v, vt) => convert v vt t
+  | none =>
+    let leaf := match dflt with
+      | some (v, vt) => convert v vt t
+      | none => defaultVal t
+    if dflt.any (fun d => decide (d.2 = t)) then leaf
+    else
+      match t with
+      | .unpacked e (.range r) => .arr (Array.replicate r.width (patternFill keys dflt e))
+      -- a dynamically sized array: empty
+      | .unpacked _ _ => defaultVal t
+      | .struct _ _ false _ ms =>
+        .strct (ms.toList.attach.map fun ⟨(_, mt), _⟩ => patternFill keys dflt mt).toArray
+      | .struct _ .struct true _ ms =>
+        .bv ((ms.toList.attach.map fun ⟨(_, mt), _⟩ =>
+          (patternFill keys dflt mt).toBV mt.width).foldl BV.concat (BV.zero 0))
+      | .logic fs _ (r :: d :: ds) =>
+        let e := patternFill keys dflt (.logic fs false (d :: ds))
+        .bv ((List.replicate r.width (e.toBV (dimsWidth (d :: ds)))).foldl BV.concat (BV.zero 0))
+      | .packedArr el [r] =>
+        let e := patternFill keys dflt el
+        .bv ((List.replicate r.width (e.toBV el.width)).foldl BV.concat (BV.zero 0))
+      | .packedArr el (r :: d :: ds) =>
+        let e := patternFill keys dflt (.packedArr el (d :: ds))
+        .bv ((List.replicate r.width (e.toBV (el.width * dimsWidth (d :: ds)))).foldl BV.concat
+          (BV.zero 0))
+      | _ => leaf
+decreasing_by
+  all_goals first
+    | decreasing_tactic
+    | (have := Members.sizeOf_lt_of_mem_toList ‹_›; simp_all; omega)
+
 /-! ## Bit streams (6.24.3, 11.4.14) -/
 
 /-- Order of the keys of an associative array with index type `k`

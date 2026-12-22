@@ -293,7 +293,7 @@ def PropRule (fm : Formals) : Expr Ann → Prop
     c.SelfDet ∧ t.fin = ctxOperand a.final t.slf ∧ e.fin = ctxOperand a.final e.slf
   | .inside _ x s =>
     let c := insideCtx x.slf (Expr.mapList Ann.self s)
-    x.fin = ctxOperand c x.slf ∧ ∀ y ∈ s, y.fin = ctxOperand c y.slf
+    x.fin = ctxOperand c x.slf ∧ ∀ y ∈ s, y.fin = insideOperand c y.slf
   | .concat _ es | .sysCall _ _ es => ∀ y ∈ es, y.SelfDet
   | .repl _ n es => n.SelfDet ∧ ∀ y ∈ es, y.SelfDet
   | .call _ s n es => ArgsRule (fm s n) es
@@ -329,7 +329,7 @@ theorem propSelfList_selfDet (fm : Formals) (es : List (Expr Ty)) :
     · exact ih y h
 
 theorem propInside_rule (fm : Formals) (c : Ty) (es : List (Expr Ty)) :
-    ∀ y ∈ propInside fm c es, y.fin = ctxOperand c y.slf := by
+    ∀ y ∈ propInside fm c es, y.fin = insideOperand c y.slf := by
   induction es with
   | nil => simp [propInside]
   | cons e es ih =>

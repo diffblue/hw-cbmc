@@ -117,6 +117,13 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   `cond_states.sv`: the 2- or 4-state type of the conditional operator
   (11.4.11); each check is a type comparison (6.23) in an unpacked
   dimension that is negative if it fails.
+- `const_queries.sv`: constant evaluation, checked with the values that
+  `--show-types` prints (`run.sh`): the array query functions for several
+  packed and unpacked dimensions and type definitions, `'x` for a
+  dimension that does not exist (20.7), type keys and `default` applied
+  recursively to nested arrays and structures (10.9.1, 10.9.2), and an
+  unpacked array parameter in the set of `inside` (11.4.13), which is
+  evaluated at its own type.
 - `port_types.sv`: port connections of compatible types (23.3.3, 6.22):
   converted integral and real types, unpacked arrays with other ranges and
   the number of elements of the specialization, `ref` and inout ports,
