@@ -47,6 +47,25 @@ import BddEngine
 #print axioms BddEngine.agpLoop_saturated_sound
 #print axioms BddEngine.agpLoop_refuted_sound
 #print axioms BddEngine.agpLoop_saturated_iff
+-- compute_counterexample
+#print axioms BddEngine.agpLoop_refuted_min
+#print axioms BddEngine.agpLoop_refuted_path
+#print axioms BddEngine.unwinds_of_netlistR_path
+#print axioms BddEngine.cex_of_unwinding_sound
+#print axioms BddEngine.unwinding_sat_of_refuted
+#print axioms BddEngine.computeCex_sound
+#print axioms BddEngine.computeCex_trace_of_refuted
+#print axioms BddEngine.check_AGp_counterexample
+#print axioms BddEngine.unwinding_ignores_assumptions
+#print axioms BddEngine.transition_counterexample1_unsat
+-- lasso counterexamples to F G p
+#print axioms BddEngine.exists_repeat
+#print axioms BddEngine.lassoPath_isPath
+#print axioms BddEngine.lassoPath_infinitely_often
+#print axioms BddEngine.not_satAFG_of_lasso
+#print axioms BddEngine.lasso_of_not_satAFG
+#print axioms BddEngine.engineFG_refuted_lasso
+#print axioms BddEngine.netlist_engineFG_refuted_lasso
 -- reject_dead_ends and the whole engine
 #print axioms BddEngine.deadEndReachableCode_iff
 #print axioms BddEngine.leftTotalOn_reachable

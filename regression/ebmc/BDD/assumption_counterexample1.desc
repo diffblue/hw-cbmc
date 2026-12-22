@@ -1,0 +1,18 @@
+KNOWNBUG
+assumption_counterexample1.sv
+--bdd --numbered-trace
+^\[main\.p0\] always !main\.r: REFUTED$
+^Counterexample with 2 states:$
+^main\.a@0 = 1$
+^main\.a@1 = 1$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The BDD engine adds an 'always p' assumption to the in-state constraints
+of its transition relation (build_BDDs), but compute_counterexample
+unwinds only netlist.constraints, which do not contain the assumption.
+The trace that it returns therefore violates the assumption: it has
+a = 0 in the second state.  The verdict is right; the trace is not a
+counterexample of the property under the assumption.

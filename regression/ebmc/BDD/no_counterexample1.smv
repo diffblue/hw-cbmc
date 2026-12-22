@@ -1,0 +1,12 @@
+MODULE main
+
+VAR x : boolean;
+VAR y : boolean;
+
+ASSIGN init(x) := TRUE;
+ASSIGN init(y) := TRUE;
+ASSIGN next(x) := !x;
+ASSIGN next(y) := y;
+
+-- refuted by the first two states
+SPEC AG x & AG y
