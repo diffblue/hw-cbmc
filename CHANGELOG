@@ -46,6 +46,8 @@
 * SystemVerilog: associative arrays with the wildcard index type written
   with white space, e.g., [ * ]
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* Verilog: the bits of a net that a driver drives with z are left to the
+  other drivers of the net, when the net is connected to an inout port
 
 # EBMC 6.4
 
