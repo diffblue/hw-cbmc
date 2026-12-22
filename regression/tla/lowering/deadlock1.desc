@@ -1,0 +1,12 @@
+CORE
+deadlock1.tla
+--bound 5
+^\[Inv\] invariant Inv: PROVED up to bound 5$
+^\[deadlock\] no deadlock: REFUTED$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 5$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC's default: a state without successors is a deadlock.

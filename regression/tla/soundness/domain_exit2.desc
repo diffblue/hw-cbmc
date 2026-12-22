@@ -1,0 +1,14 @@
+CORE
+domain_exit2.tla
+--k-induction --bound 3
+^\[TypeOK\] invariant TypeOK: REFUTED$
+^\[NonEmpty\] invariant NonEmpty: INCONCLUSIVE: proved if TypeOK holds$
+^\[well_defined\] no TLC evaluation errors: INCONCLUSIVE: proved if TypeOK holds$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC reports only TypeOK, for the step from {1} to {3}.  The successor of
+that step is outside the domain of x, so NonEmpty must not be refuted in
+it (it would be refuted with {3} encoded as {}).

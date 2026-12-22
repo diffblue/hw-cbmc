@@ -1,0 +1,13 @@
+CORE
+annotation_domain1.tla
+--k-induction
+^\[P\] invariant P: INCONCLUSIVE: proved if within_limits holds$
+^\[well_defined\] no TLC evaluation errors: INCONCLUSIVE: proved if within_limits holds$
+^\[within_limits\] within the limits of the translation: INCONCLUSIVE$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^\[P\] invariant P: PROVED$
+--
+Leaving the annotated domain is beyond the limits of the translation; P is proved only for the behaviours within them, so it is not PROVED while within_limits is not.

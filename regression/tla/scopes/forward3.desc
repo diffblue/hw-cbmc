@@ -1,0 +1,10 @@
+CORE
+forward3.tla
+
+^file forward3\.tla line 3 column 6: error: unknown identifier Ax \(defined or declared later, in line 4\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The hint also for named assumptions used before their declaration.

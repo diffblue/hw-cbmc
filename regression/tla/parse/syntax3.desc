@@ -1,0 +1,10 @@
+CORE
+syntax3.tla
+--show-parse
+^file syntax3\.tla line 4 column 6: error: unterminated comment$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Unterminated comment.

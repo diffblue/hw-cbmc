@@ -1,0 +1,10 @@
+CORE
+substitution1.tla
+
+^file substitution1\.tla line 4 column 1: error: missing INSTANCE substitution for iv \(declared by the module substitution_inner\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An INSTANCE without WITH needs a symbol of the same name for each variable and constant (SANY: substitution missing).

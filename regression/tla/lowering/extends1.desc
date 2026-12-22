@@ -1,0 +1,12 @@
+CORE
+extends1.tla
+--k-induction
+^\[Inv\] invariant Inv: PROVED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+EXTENDS of a module in the same directory.

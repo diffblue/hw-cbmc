@@ -2,6 +2,7 @@
 
 # generated files
 src/smvlang/lex.yy.cpp
+src/tlalang/tla_lex.yy.cpp
 src/smvlang/smv_y.output
 src/smvlang/smv_y.tab.cpp
 src/smvlang/smv_y.tab.h

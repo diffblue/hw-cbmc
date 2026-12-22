@@ -10,6 +10,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <btor/btor_language.h>
 #include <langapi/mode.h>
 #include <smvlang/smv_language.h>
+#include <tlalang/tla_language.h>
 #include <verilog/verilog_language.h>
 #include <vhdl/vhdl_language.h>
 
@@ -38,5 +39,7 @@ void ebmc_parse_optionst::register_languages()
   register_language(new_aiger_language);
 
   register_language(new_btor_language);
+
+  register_language(new_tla_language);
 }
 

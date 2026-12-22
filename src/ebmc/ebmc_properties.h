@@ -34,6 +34,10 @@ public:
     bvt timeframe_literals;             // bit level
     exprt::operandst timeframe_handles; // word level
     std::string description;
+    // the identifiers of the properties that a proof of this property
+    // relies on (for example, a front-end may prove properties only for
+    // the behaviours that do not violate another property)
+    std::vector<irep_idt> required_properties;
 
     // results
     enum class statust
@@ -230,6 +234,14 @@ public:
       cti_trace = std::move(cti);
     }
 
+    void inconclusive(std::string reason)
+    {
+      status = statust::INCONCLUSIVE;
+      cti_trace.reset();
+      failure_reason = std::move(reason);
+      proof_via = {};
+    }
+
     std::string status_as_string() const;
 
     propertyt() = default;
@@ -273,6 +285,11 @@ public:
 
   static ebmc_propertiest
   from_transition_system(const transition_systemt &, message_handlert &);
+
+  /// A proof of a property that requires other properties is only
+  /// reported as PROVED when the required properties are PROVED (or
+  /// assumed); otherwise the property becomes INCONCLUSIVE.
+  static void apply_requirements(propertiest &);
 
   /// Implements --property ID.
   /// Throws when given an unknown identifier.

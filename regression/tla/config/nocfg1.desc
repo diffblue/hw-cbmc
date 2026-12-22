@@ -1,0 +1,10 @@
+CORE
+nocfg1.tla
+--bound 1
+^error: TLC configuration nocfg1\.cfg not found \(use --tla-config\)$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The sibling .cfg is required.

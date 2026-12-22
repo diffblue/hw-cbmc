@@ -1,0 +1,10 @@
+CORE
+axiom1.tla
+--bound 1
+^\[Inv\] invariant Inv: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As TLC, ebmc does not check an AXIOM.

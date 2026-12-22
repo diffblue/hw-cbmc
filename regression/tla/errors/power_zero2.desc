@@ -1,0 +1,10 @@
+CORE
+power_zero2.tla
+
+^file power_zero2\.tla line 3 column 8: error: evaluation error: 0\^0 is undefined$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC reports 0^0 as undefined.

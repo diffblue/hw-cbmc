@@ -1,0 +1,13 @@
+CORE
+overflow2.tla
+--bound 2
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^\[within_limits\] within the limits of the translation: PROVED up to bound 2$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An overflow of TLC's 32-bit integers, the default width, is a TLC error.
+The value of x' then is outside of the domain of x as well, which is not
+a limit of the translation, as TLC stops at the error.

@@ -1,0 +1,12 @@
+CORE
+int_width_min1.tla
+--bound 1 --tla-int-width 4
+^\[Inv\] invariant Inv: PROVED up to bound 1$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 1$
+^\[within_limits\] within the limits of the translation: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The literal -8 fits into 4 bits; -x overflows for x = -8.

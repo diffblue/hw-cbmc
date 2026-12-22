@@ -1,0 +1,10 @@
+CORE
+domain1.tla
+--bound 5
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+f[x] with x outside DOMAIN f is a TLC error, reported by well_defined.

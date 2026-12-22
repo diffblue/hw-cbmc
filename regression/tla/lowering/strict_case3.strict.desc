@@ -1,0 +1,14 @@
+CORE
+strict_case3.tla
+--bound 4 --tla-strict
+^\[NotTwo\] invariant NotTwo: REFUTED$
+^\[Live\] property Live: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+With --tla-strict, a CASE action with several arms that apply is their
+disjunction or their conjunction, by the choice between FALSE and TRUE:
+x' \in {1, 2} refutes NotTwo, and x' = 1 /\ x' = 2 has no successor,
+which refutes Live.
