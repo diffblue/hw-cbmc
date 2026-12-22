@@ -6,11 +6,9 @@ Author: Daniel Kroening, kroening@kroening.com
 
 \*******************************************************************/
 
-#include <ctime>
-#include <cassert>
-#include <string>
-#include <iostream>
+#include "trans_trace_netlist.h"
 
+#include <util/c_types.h>
 #include <util/ebmc_util.h>
 #include <util/expr_util.h>
 #include <util/pointer_offset_size.h>
@@ -19,9 +17,14 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/xml.h>
 
 #include <langapi/language_util.h>
+#include <solvers/flattening/boolbv_width.h>
 
 #include "instantiate_netlist.h"
-#include "trans_trace_netlist.h"
+
+#include <cassert>
+#include <ctime>
+#include <iostream>
+#include <string>
 
 /*******************************************************************\
 
@@ -35,7 +38,10 @@ Function: bitstring_to_expr
 
 \*******************************************************************/
 
-exprt bitstring_to_expr(const std::string &src, const typet &type)
+exprt bitstring_to_expr(
+  const std::string &src,
+  const typet &type,
+  const namespacet &ns)
 {
   if(type.id() == ID_unsignedbv)
   {
@@ -96,9 +102,47 @@ exprt bitstring_to_expr(const std::string &src, const typet &type)
 
     for(std::size_t i=0; i<size_int; i++)
       elements[size_int - i - 1] = bitstring_to_expr(
-        std::string(src, i * op_width, op_width), array_type.element_type());
+        std::string(src, i * op_width, op_width),
+        array_type.element_type(),
+        ns);
 
     return array_exprt(std::move(elements), array_type);
+  }
+  else if(type.id() == ID_struct)
+  {
+    // As in boolbvt, the first component has the least significant
+    // bits, i.e., the last characters of src.
+    const auto &components = to_struct_type(type).components();
+    boolbv_widtht boolbv_width{ns};
+    exprt::operandst operands;
+    operands.reserve(components.size());
+    std::size_t end = src.size();
+
+    for(const auto &component : components)
+    {
+      const std::size_t width = boolbv_width(component.type());
+      PRECONDITION(width <= end);
+      operands.push_back(bitstring_to_expr(
+        std::string(src, end - width, width), component.type(), ns));
+      end -= width;
+    }
+
+    return struct_exprt{std::move(operands), type};
+  }
+  else if(type.id() == ID_union)
+  {
+    // All components start at the least significant bit. As boolbvt does,
+    // give the value as the first component.
+    const auto &components = to_union_type(type).components();
+    PRECONDITION(!components.empty());
+    const auto &component = components.front();
+    const std::size_t width = boolbv_widtht{ns}(component.type());
+    PRECONDITION(width <= src.size());
+    return union_exprt{
+      component.get_name(),
+      bitstring_to_expr(
+        std::string(src, src.size() - width, width), component.type(), ns),
+      type};
   }
   else
     PRECONDITION(false);
@@ -167,7 +211,7 @@ trans_tracet compute_trans_trace(
       }
 
       state.assignments.emplace_back(
-        symbol.symbol_expr(), bitstring_to_expr(value, var.type));
+        symbol.symbol_expr(), bitstring_to_expr(value, var.type, ns));
     }
 
     // check the property
