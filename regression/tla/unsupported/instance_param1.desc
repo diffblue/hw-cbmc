@@ -1,0 +1,10 @@
+CORE
+instance_param1.tla
+--bound 2
+^file instance_param1\.tla line 4 column 9: error: unsupported: INSTANCE with parameters$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A parameterized instance is rejected.

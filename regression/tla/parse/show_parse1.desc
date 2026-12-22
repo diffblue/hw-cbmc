@@ -1,0 +1,18 @@
+CORE
+show_parse1.tla
+--show-parse
+^  \(def A \(bullets /\\ \(infix = x 1\) \(bullets \\/ \(infix = y 2\) \(infix = y 3\)\) \(infix = \(postfix ' x\) \(infix \+ x 1\)\)\)\)$
+^  \(def B \(bullets /\\ \(infix /\\ \(infix = x 1\) \(infix = y 2\)\) \(quant \\E \(bound i \(infix \.\. 1 3\)\) \(infix /\\ \(infix = \(postfix ' x\) i\) \(infix = \(postfix ' y\) y\)\)\)\)\)$
+^  \(def C \(infix \+ x \(infix - y \(infix \* 1 \(infix \^ 2 3\)\)\)\)\)$
+^  \(def D \(infix => \(prefix ~ \(infix = x 1\)\) \(infix <=> \(infix = y 2\) TRUE\)\)\)$
+^  \(def E \(infix /\\ \(prefix \[\] \(action-box A \(tuple x y\)\)\) \(fairness WF x A\) \(fairness SF \(tuple x\) B\)\)\)$
+^  \(def F \(except f \(update \(index 1\) \(infix \+ \(at @\) 1\)\) \(update \(dot a\) \(index 2\) 3\)\)\)$
+^  \(def J \(case \(arm \(infix = x 1\) 2\) \(arm \(infix = x 2\) 3\) \(other 4\)\)\)$
+^  \(def K \(let \(def z \(infix \+ x 1\)\) \(def w \(a\) \(infix \* a 2\)\) \(ident w z\)\)\)$
+^  \(def \\prec \(a b\) \(infix < a b\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Bulleted lists, precedence, and the main expression forms.

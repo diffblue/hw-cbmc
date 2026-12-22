@@ -15,6 +15,7 @@
   the engine cannot convert are rejected instead of aborting
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
+* TLA+: new front-end for a finite subset of TLA+
 * Verilog: event triggers (-> e) in Verilog 1364 files
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
   are 0 and 1, respectively, instead of unconstrained

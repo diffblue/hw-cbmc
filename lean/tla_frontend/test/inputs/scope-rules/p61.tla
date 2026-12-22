@@ -1,0 +1,4 @@
+---- MODULE p61 ----
+EXTENDS CA
+CONSTANT X
+====

@@ -66,6 +66,7 @@ OBJ+= $(CPROVER_DIR)/util/util$(LIBEXT) \
       ../lean-frontend/lean_bridge_link$(OBJEXT) \
       $(CPROVER_DIR)/json/json$(LIBEXT) \
       ../smvlang/smvlang$(LIBEXT) \
+      ../tlalang/tlalang$(LIBEXT) \
       ../verilog/verilog$(LIBEXT) \
       ../vhdl/vhdl$(LIBEXT)
 

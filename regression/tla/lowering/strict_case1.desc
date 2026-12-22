@@ -1,0 +1,12 @@
+CORE
+strict_case1.tla
+--k-induction --bound 2
+^\[Same\] invariant Same: REFUTED$
+^\[First\] invariant First: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC takes the first arm of CASE whose guard is true, and reports the
+violation of Same.

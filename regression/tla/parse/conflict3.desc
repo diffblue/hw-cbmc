@@ -1,0 +1,10 @@
+CORE
+conflict3.tla
+--show-parse
+^file conflict3\.tla line 4 column 10: error: precedence conflict between `\[\]. and `>.$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The precedence range of [] overlaps with that of >.

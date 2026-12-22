@@ -1,0 +1,10 @@
+CORE
+instance_capture1.tla
+--bound 2
+^file instance_capture1_base\.tla line 6 column 24: error: unsupported: INSTANCE substitution for v captured by the bound variable p$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The expression for v mentions p, which the instantiated module binds.

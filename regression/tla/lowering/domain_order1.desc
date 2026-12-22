@@ -1,0 +1,12 @@
+CORE
+domain_order1.tla
+--k-induction
+^\[TypeNat\] invariant TypeNat: PROVED$
+^\[TypeRange\] invariant TypeRange: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The domain of x is the smallest of the configured invariants x \in S, independent of their order (x \in Nat is listed first).

@@ -1,0 +1,4 @@
+---- MODULE q05 ----
+ASSUME A == TRUE
+CONSTANT A
+====

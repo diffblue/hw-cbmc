@@ -1,0 +1,11 @@
+CORE
+constraint1.tla
+--bound 3 --tla-strict
+^file constraint1\.cfg: error: unsupported: CONSTRAINT with --tla-strict$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A CONSTRAINT restricts the behaviours that TLC explores, which is not
+part of the meaning of the specification.

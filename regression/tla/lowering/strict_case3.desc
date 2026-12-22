@@ -1,0 +1,11 @@
+CORE
+strict_case3.tla
+--bound 4
+^\[NotTwo\] invariant NotTwo: PROVED up to bound 4$
+^\[Live\] property Live: PROVED up to bound 4$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC takes the first arm, x' = 1, and reports no error.

@@ -1,0 +1,12 @@
+CORE
+constraint_error1.tla
+--k-induction --bound 6
+^\[TypeOK\] invariant TypeOK: PROVED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC does not evaluate Next in states that violate the CONSTRAINT, so the out-of-domain step there is not an error.

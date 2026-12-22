@@ -1,0 +1,12 @@
+CORE
+strict_choose1.tla
+--k-induction --bound 3
+^\[Same\] invariant Same: PROVED$
+^\[Least\] invariant Least: PROVED$
+^\[Above\] property Above: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC's CHOOSE takes the least integer; TLC reports no error.

@@ -1,0 +1,4 @@
+---- MODULE q31 ----
+EXTENDS CA
+ASSUME X == TRUE
+====

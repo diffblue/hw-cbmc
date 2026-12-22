@@ -1,0 +1,12 @@
+CORE
+filter1.tla
+--k-induction
+^\[TypeOK\] invariant TypeOK: PROVED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+x' = x - 1 is outside TypeOK when x = 0, but the later conjunct filters it; this is not an evaluation error.  Found in the Moving_Cat_Puzzle example of the corpus.

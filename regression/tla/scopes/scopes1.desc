@@ -1,0 +1,10 @@
+CORE
+scopes1.tla
+--bound 3
+^\[Inv\] invariant Inv: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Names from extended modules (also their extended standard modules), instances, LET, bound variables, user-defined infix operators and named assumptions are in scope.

@@ -1,0 +1,12 @@
+CORE
+strict_choose2.tla
+--k-induction --bound 3 --tla-strict
+^\[InProc\] invariant InProc: PROVED$
+^\[IsP1\] invariant IsP1: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+With --tla-strict, a constant CHOOSE among strings is a choice that the
+specification does not determine; TLC chooses "p1" and reports no error.

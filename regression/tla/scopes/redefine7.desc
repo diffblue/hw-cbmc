@@ -1,0 +1,10 @@
+CORE
+redefine7.tla
+
+^file redefine7\.tla line 1 column 1: error: multiple definitions of X by EXTENDS redefine7_def \(declared by the module redefine7_const\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Two EXTENDS modules cannot import a declaration and a definition of one name.

@@ -1,0 +1,10 @@
+CORE
+substitution5.tla
+--bound 3
+^\[Inv\] invariant Inv: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A nested INSTANCE substitutes the constant K of substitution5_k implicitly by the definition K of substitution5_mid, not by the constant K of the root module.

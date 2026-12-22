@@ -1,0 +1,13 @@
+CORE
+domain_invariant2.tla
+--k-induction
+^\[TypeOK\] invariant TypeOK: INCONCLUSIVE$
+^\[P\] invariant P: INCONCLUSIVE: proved if TypeOK holds$
+^\[well_defined\] no TLC evaluation errors: INCONCLUSIVE: proved if TypeOK holds$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^\[P\] invariant P: PROVED$
+--
+TypeOK gives the domain of x.  k-induction proves P for the behaviours within the domain, but the spec violates P after it violates TypeOK; as TypeOK is not proved, neither is P (found with InVeil's laws).

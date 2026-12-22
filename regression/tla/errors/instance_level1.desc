@@ -1,0 +1,11 @@
+CORE
+instance_level1.tla
+--bound 2
+^file instance_level1\.tla line 7 column 43: error: level error in INSTANCE of instance_level1_N: the constant c is substituted by an expression that is not constant, and instance_level1_N is not a constant module$
+^EXIT=2$
+^SIGNAL=0$
+--
+^\[P\]
+^warning: ignoring
+--
+SANY reports a level error, too.

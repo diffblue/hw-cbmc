@@ -1,0 +1,10 @@
+CORE
+shadow3.tla
+
+^file shadow3\.tla line 4 column 10: error: multiple definitions of v \(declared in line 3\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A LET definition cannot have the name of a variable.
