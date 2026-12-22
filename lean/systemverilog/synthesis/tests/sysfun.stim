@@ -1,0 +1,12 @@
+set a 00000000
+set s 1010
+init
+print cl bt q0 q1 q2 q3 q4 q5 q6 q7 q8 q9
+print se us co oh oh0 unk
+set a 00100000
+set s 0101
+settle
+print se us co oh oh0 unk
+set a 10110111
+settle
+print co oh oh0 unk

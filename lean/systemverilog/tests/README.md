@@ -132,6 +132,19 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   --show-parse` must print the parse trees listed in `run.sh` (timing
   controls without parentheses, a generate `if` with one item, unary
   operators, `let`, local variables and match items, `expect`).
+- `parse/NAME.sv` with a `parse/NAME.expected`: must be accepted, and the
+  whole output of `svtype --show-parse` must equal `NAME.expected` (each
+  checked by hand against the source and the encoding of
+  `parser/Show.lean`): `class.sv` (class parameters, qualifiers,
+  prototypes, nested classes, constraint blocks and inline constraints of
+  `randomize() with` with `dist`, `soft`, `unique`, implication, `if`,
+  `foreach`, `disable soft`, `solve before`), `randseq.sv` (`randcase`,
+  `randsequence` with weights, code blocks, `rand join`, `if`, `case` and
+  `repeat` productions, production values), `subroutines.sv` (all argument
+  directions, defaults, DPI imports and exports), `nets.sv` (all net
+  types, strengths, delays, nettypes, structures and unions, gates,
+  instances with parameter and port connections, `case` items, generate
+  `case`, casts), `sva_ranges.sv` (ranges of `always`, `eventually`).
 - `errors/*.sv` and `errors/*.v` must be rejected (exit code 1) with
   exactly the message in the matching `.expected` file, including the
   source position. Two of the tests check positions through a macro and an

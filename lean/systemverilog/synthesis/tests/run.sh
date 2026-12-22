@@ -1,14 +1,18 @@
 #!/bin/sh
-# Regression tests for svsynth.  Run from lean/systemverilog after `lake build`.
+# Regression tests for svsynth.  Run after `lake build` (from any directory).
 # Each synthesis/tests/NAME.sv is synthesized with the options in NAME.args
 # (if any): the standard output must equal NAME.expected, the diagnostics
 # (standard error) NAME.diag (empty if there is none), and the exit code
 # must be 0, or the number in NAME.exit.  With a stimulus NAME.stim, the
 # output of `svsynth --sim NAME.stim` must also equal NAME.simout.
+cd "$(dirname "$0")/../.." || exit 2
 B=.lake/build/bin/svsynth
 D=synthesis/tests
-out=/tmp/svsynth_out.$$
-err=/tmp/svsynth_err.$$
+[ -x $B ] || { echo "$B not found: run lake build first"; exit 2; }
+tmp=$(mktemp -d) || exit 2
+trap 'rm -rf "$tmp"' EXIT
+out=$tmp/out
+err=$tmp/err
 fail=0
 for f in $D/*.sv; do
   n=${f%.sv}
@@ -34,6 +38,5 @@ for f in $D/*.sv; do
     fi
   fi
 done
-rm -f $out $err
-[ $fail -eq 0 ] && echo "all tests passed"
+if [ $fail -eq 0 ]; then echo "all tests passed"; else echo "some tests FAILED"; fi
 exit $fail

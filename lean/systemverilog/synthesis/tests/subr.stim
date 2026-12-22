@@ -1,0 +1,8 @@
+set a 00010010
+set b 00110100
+init
+print s1 s2 s3 t lo hi sm r0 r3
+set a 11111110
+set b 10000001
+settle
+print s1 s2 s3 t lo hi sm r0 r3

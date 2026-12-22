@@ -1,0 +1,26 @@
+set rst 1
+set clk 0
+set a 00101100
+set k 000
+init
+set clk 1
+settle
+set clk 0
+set rst 0
+settle
+print ones rev lead rows order pw acc
+set clk 1
+settle
+print acc
+set clk 0
+set a 00000000
+set k 101
+settle
+print ones rev lead rows acc
+set clk 1
+settle
+print acc
+set clk 0
+set a 11000011
+settle
+print ones rev lead rows

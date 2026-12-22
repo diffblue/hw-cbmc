@@ -1,0 +1,1 @@
+synthesis/tests/gates.sv:15:3: synthesis warning: gates: gate delays are ignored by synthesis

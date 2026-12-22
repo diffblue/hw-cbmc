@@ -1,0 +1,1 @@
+tests/errors/dpi_struct_class.sv:8:47: type error in module 'top', DPI import 'take': argument 'x' of an imported subroutine has type 'struct s_t', which DPI cannot pass (35.5.6)

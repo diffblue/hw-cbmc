@@ -113,11 +113,15 @@ on a failure; `--no-validate` skips the check).  See
 ## Testing
 
 ```
-tests/run.sh               # svtype: accepted inputs and expected error messages
+tests/run.sh               # svtype: accepted inputs, parse trees, error messages
 simulation/tests/run.sh    # svsim: expected output and exit codes
 synthesis/tests/run.sh     # svsynth: expected netlists, diagnostics, evaluator output
-preprocessor/tests/README.md
+preprocessor/tests/run.sh  # the preprocessor, see preprocessor/tests/README.md
 ```
+
+Each script can be run from any directory after `lake build` and exits
+non-zero if a test fails; `run-tests.sh` runs all four, and CI
+(`.github/workflows/lean-proof.yaml`) runs it after the build.
 
 On the EBMC regression corpus (`regression/verilog` and `regression/ebmc`,
 1354 files, each run with the standard, `-I` and `-D` options of its

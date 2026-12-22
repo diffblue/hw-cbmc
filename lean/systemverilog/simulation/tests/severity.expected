@@ -1,0 +1,8 @@
+Info at time 0: v is 3
+Warning at time 0: v is 3, not 4
+Info at time 0: assume failed
+covered at 0
+Error at time 5: 
+Warning at time 5: 
+Info at time 5: plain info
+Fatal at time 10: fatal: v=3

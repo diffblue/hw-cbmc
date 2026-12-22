@@ -38,4 +38,7 @@ for f in $files; do
     echo "FAIL: $f"; diff -u "$f.expected" "$tmp/$f.actual"; fail=1
   fi
 done
+if [ $update = 0 ]; then
+  if [ $fail -eq 0 ]; then echo "all tests passed"; else echo "some tests FAILED"; fi
+fi
 exit $fail

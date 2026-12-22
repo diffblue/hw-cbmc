@@ -1,0 +1,45 @@
+design partdrv
+  input clk : 1
+  input en : 1
+  input a : 8
+  output y : 8
+  output r : 8
+  signal u.i : 2
+  signal u.o : 2
+  %0 : 8 = sig a
+  %1 : 2 = extract %0 2
+  %2 : 2 = sig u.o
+  %3 : 2 = sig u.i
+  %4 : 2 = not %3
+  %5 : 2 = extract %0 0
+  %6 : 3 = extract %0 5
+  %7 : 3 = const 3'h1
+  %8 : 3 = add %6 %7
+  %9 : 1 = extract %0 4
+  %10 : 1 = extract %0 0
+  %11 : 1 = xor %9 %10
+  %12 : 1 = sig clk
+  %13 : 4 = extract %0 0
+  %14 : 8 = sig r
+  %15 : 8 = const 8'h0
+  %16 : 4 = extract %14 0
+  %17 : 2 = extract %0 6
+  %18 : 2 = extract %14 6
+  %19 : 1 = sig en
+  %20 : 2 = extract %0 4
+  %21 : 8 = concat %18 %20 %16
+  %22 : 8 = const 8'h30
+  %23 : 8 = mux %19 %21 %14
+  %24 : 8 = mux %19 %22 %15
+  %25 : 2 = extract %23 4
+  %26 : 2 = extract %24 4
+  assign u.i = %1
+  assign y[3:2] = %2
+  assign u.o = %4
+  assign y[1:0] = %5
+  assign y[7:5] = %8
+  assign y[4:4] = %11
+  dff r[3:0] = %13 @(posedge %12)
+  dff r[7:6] = %17 @(negedge %12)
+  latch r[5:4] = %25 en %26
+end

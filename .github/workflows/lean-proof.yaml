@@ -12,7 +12,8 @@ on:
       - '.github/workflows/lean-proof.yaml'
 
 jobs:
-  # The proofs use Lean core only; each builds in well under a minute.
+  # The proofs use Lean core only.  Most build in well under a minute;
+  # lean/systemverilog takes longer from an empty cache.
   check-lean-proofs:
     name: Check Lean proofs
     runs-on: ubuntu-24.04
@@ -89,6 +90,12 @@ jobs:
                  "$RUNNER_TEMP/axioms.log" ; then
               echo "$proof: unexpected axiom dependency, see the lines above"
               return 1
+            fi
+
+            # A proof directory may have test suites, run by its run-tests.sh
+            # after the build.
+            if [ -f run-tests.sh ] ; then
+              bash run-tests.sh || return 1
             fi
           }
 

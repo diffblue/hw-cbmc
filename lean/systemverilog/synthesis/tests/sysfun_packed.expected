@@ -1,0 +1,90 @@
+design sysfun_packed
+  input a : 8
+  input s : 4
+  output o1 : 8
+  output o2 : 8
+  output o3 : 8
+  output o4 : 8
+  output o5 : 8
+  output o6 : 8
+  output o7 : 8
+  output o8 : 8
+  output c1 : 1
+  output c2 : 1
+  signal pa : 16
+  %0 : 1 = const 1'h0
+  %1 : 8 = sig a
+  %2 : 8 = not %1
+  %3 : 16 = concat %1 %2
+  %4 : 8 = const 8'h8
+  %5 : 8 = const 8'h2
+  %6 : 8 = const 8'h7
+  %7 : 16 = sig pa
+  %8 : 1 = extract %7 0
+  %9 : 5 = zext %8
+  %10 : 1 = extract %7 1
+  %11 : 5 = zext %10
+  %12 : 5 = add %9 %11
+  %13 : 1 = extract %7 2
+  %14 : 5 = zext %13
+  %15 : 5 = add %12 %14
+  %16 : 1 = extract %7 3
+  %17 : 5 = zext %16
+  %18 : 5 = add %15 %17
+  %19 : 1 = extract %7 4
+  %20 : 5 = zext %19
+  %21 : 5 = add %18 %20
+  %22 : 1 = extract %7 5
+  %23 : 5 = zext %22
+  %24 : 5 = add %21 %23
+  %25 : 1 = extract %7 6
+  %26 : 5 = zext %25
+  %27 : 5 = add %24 %26
+  %28 : 1 = extract %7 7
+  %29 : 5 = zext %28
+  %30 : 5 = add %27 %29
+  %31 : 1 = extract %7 8
+  %32 : 5 = zext %31
+  %33 : 5 = add %30 %32
+  %34 : 1 = extract %7 9
+  %35 : 5 = zext %34
+  %36 : 5 = add %33 %35
+  %37 : 1 = extract %7 10
+  %38 : 5 = zext %37
+  %39 : 5 = add %36 %38
+  %40 : 1 = extract %7 11
+  %41 : 5 = zext %40
+  %42 : 5 = add %39 %41
+  %43 : 1 = extract %7 12
+  %44 : 5 = zext %43
+  %45 : 5 = add %42 %44
+  %46 : 1 = extract %7 13
+  %47 : 5 = zext %46
+  %48 : 5 = add %45 %47
+  %49 : 1 = extract %7 14
+  %50 : 5 = zext %49
+  %51 : 5 = add %48 %50
+  %52 : 1 = extract %7 15
+  %53 : 5 = zext %52
+  %54 : 5 = add %51 %53
+  %55 : 8 = zext %54
+  %56 : 4 = sig s
+  %57 : 8 = sext %56
+  %58 : 3 = extract %56 1
+  %59 : 7 = zext %58
+  %60 : 8 = concat %0 %59
+  %61 : 32 = sext %56
+  %62 : 32 = const 32'h0
+  %63 : 1 = slt %61 %62
+  assign pa = %3
+  assign o1 = %4
+  assign o2 = %5
+  assign o3 = %5
+  assign o4 = %6
+  assign o5 = %55
+  assign o6 = %57
+  assign o7 = %60
+  assign o8 = %6
+  assign c1 = %63
+  assign c2 = %0
+end

@@ -1,0 +1,21 @@
+design err_gate_array
+  input a : 2
+  input b : 2
+  input en : 1
+  output y : 2
+  output z : 1
+  output t : 1
+  output s : 1
+  %0 : 1 = const 1'h0
+  %1 : 2 = sig a
+  %2 : 1 = extract %1 0
+  %3 : 2 = sig b
+  %4 : 1 = extract %3 0
+  %5 : 1 = or %2 %4
+  %6 : 1 = not %5
+  %7 : 2 = const 2'h0
+  assign s = %6
+  assign y = %7
+  assign z = %0
+  assign t = %0
+end

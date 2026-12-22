@@ -89,4 +89,37 @@ structures, `inside`, arrays of UDP instances, the UDP tables).
 | `inertial.sv` | inertial delays (10.3.3, 28.16): filtered pulses, a pulse as long as the delay, rise/fall/turn-off delays of assignments, gates, three-state gates and UDPs, the delay for x of scalars and vectors, drivers that are x until their first propagation, two delayed drivers of a `wor` net, `#0` |
 | `net_delays.sv` | net delays (6.6, 10.3.3): added to the delays of continuous assignments, gates and output ports, rise/fall net delays, the delay of a net declaration assignment |
 | `ivtest_fixes.sv` | behaviour found with the Icarus Verilog test suite: `` `timescale `` with delays, time literals, `$time`/`$realtime`, `$timeformat` and `%t`, `$printtimescale` (3.14, 20.4); delayed drivers start at x; x/z bits convert to 0 in reals (6.12.2); an ANSI `output reg o = 1` initializer; `$random` with and without a seed (Annex N); `%g`/`%e`/`%f` with precision (21.2.1.1); a function port redeclared as `real`; `always_comb` sensitive to what called functions read (9.2.2.2.1); `disable` of a task (9.6.2); `$monitor` with empty arguments |
+| `sys_functions.sv` | system functions at run time: bit counting with x and z (20.9), `$clog2`, array query functions of queues and dynamic arrays (20.7), `$bits` of a string (20.6.2), conversions (20.5), real math functions (20.8), `$sformatf`, `$urandom_range` |
+| `builtin_methods.sv` | string (6.16), enumeration (6.19.5), queue (7.10.2), reduction (7.12.3) and associative array methods (7.8), signed `int` indices ordered as signed values (7.8.4) |
+| `assign_patterns.sv` | assignment patterns (10.9): index, type and default keys and their priority, replication, nested patterns, queues, dynamic arrays, unpacked and packed structures, vectors, packed arrays |
+| `op_assign.sv` | assignment operators (11.4.1) with the operand types of `a = a op b`, shifts, x bits, real operands rounded to integer targets (6.12.2), selects, elements and members as targets, assignment operators in expressions (11.3.6) |
+| `case_kinds.sv` | `case`, `casez`, `casex` and `case inside` (12.5, 12.5.4) for all 4-bit values and with x and z bits in the case expression; `case` of strings and reals, `case (1'b1)`, `unique`/`priority` |
+| `pca_concat.sv` | `force`/`release` of a concatenation of a net part-select and a variable, `assign`/`deassign` of a concatenation, `force` over `assign` (10.6); nonblocking assignments to concatenations of selects, intra-assignment delay |
+| `comb_sensitivity.sv` | implicit sensitivity of `always_comb` (9.2.2.2.1) and `@*` (9.4.2.2) through loops, `case`, variable selects, `foreach` and assertions, without the variables the block writes |
+| `streaming.sv` | streaming concatenations (11.4.14): slice sizes that do not divide the stream, constant and type slice sizes, packing from and to queues and unpacked arrays, unpacking into several targets and a queue that takes the rest |
+| `processes.sv` | `fork` with `join_any` and `join_none` (9.3.2), `disable` of named blocks (9.6.2), `do`-`while`, `return` from a task, events (15.5), `@(posedge clk iff en)`, the edge of a vector (9.4.2) |
+| `severity.sv` | severity tasks in assertion action blocks (16.3, 20.10), immediate `assume` and `cover`, `$fatal` ends the simulation (exit code 4) |
+| `expressions.sv` | `inside` with `$` bounds, real ranges and wildcards (11.4.13), `new[]` with an initializer (7.5.1), unpacked array concatenation (10.10), `with` clauses (7.12), casts (6.24.1), string operators (6.16), out-of-range selects of 2-state variables (11.5.1) |
+| `net_parts.sv` | several drivers of parts of vector nets with different strengths, `wor`/`wand`/`tri0`/`tri1` vectors with partial drivers, a weak output port against a gate (6.6, 28.11, `%v`) |
+| `sva_operators.sv` | the sequence and property operators of 16.9 and 16.12 (`and`, `or`, `intersect`, `within`, `throughout`, `first_match`, `[->]`, `[=]`, `[*m:n]` with 0, `not`, `implies`, `iff`, `#-#`, `#=#`, `nexttime [n]`, `always [m:n]`, `eventually [m:n]`, `s_eventually [m:n]`, `until`, `until_with`, `s_until_with`, `if`-`else`) on a fixed ten-tick trace, each failure reported at the tick where the attempt fails |
+| `sva_sampled.sv` | `$changed`, `$fell`, `$stable`, `$rose` and `$past` with a delay (16.9.3) on selects, part-selects, members, conditional expressions, calls, casts, concatenations, `inside` and array elements; `disable iff`, concurrent `assume` and `cover` with a pass action (16.14) |
 | `*_unsupported.sv` | constructs that are type-checked but not simulated stop with `unsupported` (exit code 3) after the output before them: clocking variables, a `tran` terminal that is not a net, `randsequence`, pattern matching, `->>`, DPI calls, nets of a nettype with a resolution function, interconnect nets; assertions with local variables or sequence match items are ignored (16.10, 16.11) |
+
+The tests in the table from `sys_functions.sv` to `sva_sampled.sv` were
+checked against Verilator 5.054 (`--binary`, with `--assert
+--coverage-user` for the assertions) and, where it accepts them, Icarus
+Verilog 13.0; Verilator is a 2-state simulator, so the lines with x and z
+were checked with Icarus Verilog or by hand.  Where they differ from the
+expected outputs, these follow the standard:
+the associative array with `int` indices is ordered by signed value
+(7.8.4; Verilator orders -3 last); `q.size()` after the `pop` methods is
+evaluated in order (Verilator hoists the pops); `str.compare` is only
+checked for its sign (6.16.8); `i -= 2.5` rounds 7.5 to 8 (6.12.2;
+Icarus Verilog truncates); in `sva_operators.sv` Verilator does not
+accept `intersect`, `within`, `first_match` with a range, `[=]`, `#-#`
+and `#=#` with a sequence, nor the ranged `nexttime`, `eventually` and
+`s_eventually`, and it does not report the failures of a property `or`
+(even `(p) or (p)` for a failing `p`) nor of `[->2] ##1`; the expected
+failures of every assertion of that file were derived by hand from 16.9
+and 16.12 and are listed next to it.  The queue cases of `streaming.sv`
+(not compiled by Verilator) were derived from 11.4.14.2/3.

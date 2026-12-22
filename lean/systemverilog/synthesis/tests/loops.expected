@@ -1,0 +1,147 @@
+design loops
+  input clk : 1
+  input rst : 1
+  input a : 8
+  input k : 3
+  output ones : 4
+  output rev : 8
+  output lead : 8
+  output rows : 4
+  output order : 12
+  output pw : 8
+  output acc : 8
+  signal m : 8
+  signal u[1][0] : 3
+  signal u[1][1] : 3
+  signal u[0][0] : 3
+  signal u[0][1] : 3
+  array u : 4 x 3
+  %0 : 1 = const 1'h1
+  %1 : 8 = sig a
+  %2 : 4 = const 4'h0
+  %3 : 1 = extract %1 7
+  %4 : 4 = zext %3
+  %5 : 1 = extract %1 6
+  %6 : 4 = zext %5
+  %7 : 4 = add %4 %6
+  %8 : 1 = extract %1 5
+  %9 : 4 = zext %8
+  %10 : 4 = add %7 %9
+  %11 : 1 = extract %1 4
+  %12 : 4 = zext %11
+  %13 : 4 = add %10 %12
+  %14 : 1 = extract %1 3
+  %15 : 4 = zext %14
+  %16 : 4 = add %13 %15
+  %17 : 1 = extract %1 2
+  %18 : 4 = zext %17
+  %19 : 4 = add %16 %18
+  %20 : 1 = extract %1 1
+  %21 : 4 = zext %20
+  %22 : 4 = add %19 %21
+  %23 : 1 = extract %1 0
+  %24 : 4 = zext %23
+  %25 : 4 = add %22 %24
+  %26 : 8 = const 8'h0
+  %27 : 8 = const 8'h1
+  %28 : 8 = const 8'h2
+  %29 : 8 = const 8'h3
+  %30 : 8 = const 8'h4
+  %31 : 8 = const 8'h7
+  %32 : 8 = const 8'h8
+  %33 : 8 = concat %23 %20 %17 %14 %11 %8 %5 %3
+  %34 : 8 = mux %3 %31 %32
+  %35 : 1 = not %3
+  %36 : 8 = const 8'h6
+  %37 : 8 = mux %3 %31 %36
+  %38 : 8 = mux %5 %37 %34
+  %39 : 1 = and %5 %35
+  %40 : 1 = not %39
+  %41 : 1 = and %35 %40
+  %42 : 8 = const 8'h5
+  %43 : 8 = mux %41 %42 %38
+  %44 : 8 = mux %8 %43 %38
+  %45 : 1 = and %8 %41
+  %46 : 1 = not %45
+  %47 : 1 = and %41 %46
+  %48 : 8 = mux %47 %30 %44
+  %49 : 8 = mux %11 %48 %44
+  %50 : 1 = and %11 %47
+  %51 : 1 = not %50
+  %52 : 1 = and %47 %51
+  %53 : 8 = mux %52 %29 %49
+  %54 : 8 = mux %14 %53 %49
+  %55 : 1 = and %14 %52
+  %56 : 1 = not %55
+  %57 : 1 = and %52 %56
+  %58 : 8 = mux %57 %28 %54
+  %59 : 8 = mux %17 %58 %54
+  %60 : 1 = and %17 %57
+  %61 : 1 = not %60
+  %62 : 1 = and %57 %61
+  %63 : 8 = mux %62 %27 %59
+  %64 : 8 = mux %20 %63 %59
+  %65 : 1 = and %20 %62
+  %66 : 1 = not %65
+  %67 : 1 = and %62 %66
+  %68 : 8 = mux %67 %26 %64
+  %69 : 8 = mux %23 %68 %64
+  %70 : 8 = sig m
+  %71 : 2 = extract %70 6
+  %72 : 2 = const 2'h0
+  %73 : 1 = eq %71 %72
+  %74 : 3 = const 3'h0
+  %75 : 4 = const 4'h1
+  %76 : 4 = mux %73 %75 %2
+  %77 : 2 = extract %70 4
+  %78 : 1 = eq %77 %72
+  %79 : 2 = extract %76 2
+  %80 : 1 = extract %76 0
+  %81 : 4 = concat %79 %0 %80
+  %82 : 4 = mux %78 %81 %76
+  %83 : 2 = extract %70 2
+  %84 : 1 = eq %83 %72
+  %85 : 1 = extract %82 3
+  %86 : 2 = extract %82 0
+  %87 : 4 = concat %85 %0 %86
+  %88 : 4 = mux %84 %87 %82
+  %89 : 2 = extract %70 0
+  %90 : 1 = eq %89 %72
+  %91 : 3 = extract %88 0
+  %92 : 4 = concat %0 %91
+  %93 : 4 = mux %90 %92 %88
+  %94 : 3 = const 3'h1
+  %95 : 3 = const 3'h2
+  %96 : 3 = const 3'h3
+  %97 : 12 = const 12'h53
+  %98 : 8 = const 8'h51
+  %99 : 1 = sig clk
+  %100 : 1 = sig rst
+  %101 : 8 = sig acc
+  %102 : 8 = add %101 %1
+  %103 : 3 = sig k
+  %104 : 1 = eq %103 %74
+  %105 : 1 = not %104
+  %106 : 5 = const 5'h0
+  %107 : 8 = concat %106 %103
+  %108 : 8 = add %101 %107
+  %109 : 8 = mux %104 %102 %108
+  %110 : 1 = and %104 %105
+  %111 : 1 = not %110
+  %112 : 1 = and %105 %111
+  %113 : 1 = and %105 %112
+  %114 : 8 = mux %113 %108 %109
+  %115 : 8 = mux %100 %26 %114
+  assign m = %1
+  assign ones = %25
+  assign rev = %33
+  assign lead = %69
+  assign rows = %93
+  assign order = %97
+  assign u[1][0] = %74
+  assign u[1][1] = %94
+  assign u[0][0] = %95
+  assign u[0][1] = %96
+  assign pw = %98
+  dff acc = %115 @(posedge %99)
+end

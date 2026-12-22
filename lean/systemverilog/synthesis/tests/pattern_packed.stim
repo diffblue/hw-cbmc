@@ -1,0 +1,8 @@
+set x 1001
+set y 110
+init
+print s0 s1 s2 d0 d1 u0 w
+set x 0111
+set y 011
+settle
+print s0 s1 s2 d0 d1 u0 w

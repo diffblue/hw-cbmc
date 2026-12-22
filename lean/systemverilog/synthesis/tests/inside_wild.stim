@@ -1,0 +1,37 @@
+set b 0001
+set a 0000
+init
+print a m1 m2 m3 w1 w2
+set a 0001
+settle
+print a m1 m2 m3 w1 w2
+set a 0011
+settle
+print a m1 m2 m3 w1 w2
+set a 0101
+settle
+print a m1 m2 m3 w1 w2
+set a 0111
+settle
+print a m1 m2 m3 w1 w2
+set a 1000
+settle
+print a m1 m2 m3 w1 w2
+set a 1010
+settle
+print a m1 m2 m3 w1 w2
+set a 1011
+settle
+print a m1 m2 m3 w1 w2
+set a 1100
+settle
+print a m1 m2 m3 w1 w2
+set a 1101
+settle
+print a m1 m2 m3 w1 w2
+set a 1110
+settle
+print a m1 m2 m3 w1 w2
+set a 1111
+settle
+print a m1 m2 m3 w1 w2

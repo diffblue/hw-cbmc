@@ -1,0 +1,4 @@
+synthesis/tests/err_overlap.sv:6:1: synthesis error: err_overlap: 'w' has several drivers (continuous assignment and continuous assignment): only the first one is synthesized
+synthesis/tests/err_overlap.sv:6:1: synthesis error: err_overlap: 'q' has several drivers (always and always): only the first one is synthesized
+synthesis/tests/err_overlap.sv:6:1: synthesis error: err_overlap: 'r' has several drivers (always and always): only the first one is synthesized
+synthesis/tests/err_overlap.sv:6:1: synthesis error: err_overlap: 'l' has several drivers (always_latch and always_latch): only the first one is synthesized

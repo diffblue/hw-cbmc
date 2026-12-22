@@ -1,0 +1,18 @@
+1 b
+1 after join_any
+2 c
+3 a
+6 later
+6 after join_none
+7 d
+10 e
+11 later
+16 n=4
+n=8
+n=12
+r=4
+17 e1
+17 e2
+29 v or n
+39 posedge v=0011
+45 clk with en

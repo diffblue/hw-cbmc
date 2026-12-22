@@ -28,13 +28,17 @@ Create `lean/<name>/` containing
   the headline theorems with `#print axioms`, so that a proof cannot silently
   come to rest on `sorryAx`;
 * `README.md` — what is proved, and, prominently, the assumptions and the
-  parts of the code that are *not* modelled.
+  parts of the code that are *not* modelled;
+* optionally `run-tests.sh` — runs the directory's test suites (for
+  executables built by `lake build`); it is run from the proof directory
+  after the build and must exit non-zero if a test fails.
 
 and add the directory to the `PROOFS` list of
 `.github/workflows/lean-proof.yaml`. That one CI job checks each proof in
 turn: it builds it and fails on any warning, rejects `sorry`, `axiom`, `opaque`,
 `partial def` and `native_decide`, and checks that `Axioms.lean` reports no
-axiom beyond `propext`, `Classical.choice` and `Quot.sound`.
+axiom beyond `propext`, `Classical.choice` and `Quot.sound`, and then runs
+`run-tests.sh` if there is one.
 
 The job caches the `.lake` directories of all proofs across runs. The cache
 key hashes the `lean-toolchain` and `lakefile.toml` files and the `.lean`

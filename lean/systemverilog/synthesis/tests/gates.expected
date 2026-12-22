@@ -1,0 +1,47 @@
+design gates
+  input a : 1
+  input b : 1
+  input c : 1
+  input v : 4
+  output g : 10
+  output n1 : 1
+  output n2 : 1
+  output b1 : 1
+  output b2 : 1
+  %0 : 1 = sig a
+  %1 : 1 = sig b
+  %2 : 1 = and %0 %1
+  %3 : 1 = sig c
+  %4 : 1 = and %2 %3
+  %5 : 1 = not %4
+  %6 : 1 = or %0 %1
+  %7 : 1 = or %6 %3
+  %8 : 1 = not %7
+  %9 : 1 = xor %0 %1
+  %10 : 1 = xor %9 %3
+  %11 : 1 = not %9
+  %12 : 4 = sig v
+  %13 : 1 = extract %12 0
+  %14 : 1 = and %13 %0
+  %15 : 1 = extract %12 3
+  %16 : 1 = extract %12 2
+  %17 : 1 = extract %12 1
+  %18 : 1 = xor %15 %16
+  %19 : 1 = xor %18 %17
+  %20 : 1 = xor %19 %13
+  %21 : 1 = not %0
+  %22 : 2 = concat %0 %21
+  assign g[0:0] = %2
+  assign g[1:1] = %5
+  assign g[2:2] = %6
+  assign g[3:3] = %8
+  assign g[4:4] = %10
+  assign g[5:5] = %11
+  assign g[6:6] = %14
+  assign g[7:7] = %20
+  assign g[9:8] = %22
+  assign n1 = %21
+  assign n2 = %21
+  assign b1 = %13
+  assign b2 = %13
+end
