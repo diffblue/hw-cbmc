@@ -151,6 +151,13 @@ Rules of thumb:
   directories. The only proof obligations that cannot leave the
   implementation modules are the ones Lean requires with a definition, such
   as `decreasing_by`.
+* **Safety properties are finite reachability.** In ebmc, a safety
+  property (`AG p`, `G p`, an invariant) is refuted iff a violation is
+  reachable along a finite path that satisfies the constraints and
+  assumptions; the path need not extend to an infinite one (see
+  `AGENTS.md`). Write the specification of a safety verdict that way. An
+  infinite-path specification is weaker when dead ends are reachable: it
+  accepts `PROVED` for a property with a reachable violation in a dead end.
 * **Statements readable without the proofs.** Abbreviations like
   `abbrev StateSet S := S → Prop` and named invariants do more for a human
   reader than any amount of proof tidying.

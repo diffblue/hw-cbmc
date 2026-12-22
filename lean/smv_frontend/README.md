@@ -82,6 +82,12 @@ parse error, 2 for a type error.  `Axioms.lean` must report only
   checked in the initial states from which an infinite path starts, which
   is what NuSMV does ("fair initial states") and what ebmc's BDD engine
   agrees with on the regression suite.
+* This differs from ebmc's semantics for safety properties, `AG p` and
+  `G p` with a state formula `p`, which is finite reachability (see
+  `AGENTS.md`): such a property is refuted iff a state that violates `p`
+  is reachable, also when no infinite path continues from it.  The two
+  agree when no dead end is reachable.  `Property.Proved` and the
+  explicit-state checker do not follow the convention yet.
 
 ## What is proved
 
