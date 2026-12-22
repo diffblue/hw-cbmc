@@ -14,7 +14,8 @@ fams=$("$SPOT_BIN/genltl" --help | grep -oE '^\s+--[a-z0-9-]+=RANGE' | sed 's/=R
 args=()
 for f in $fams; do args+=("$f=1..$max"); done
 "$SPOT_BIN/genltl" "${args[@]}" --format='%F,%L,%f' > "$out/genltl.txt"
-cut -d, -f3- "$out/genltl.txt" > "$out/genltl.ltl"
+# not `cut` on genltl.txt: %L has a comma for families with two parameters
+"$SPOT_BIN/genltl" "${args[@]}" --format='%f' > "$out/genltl.ltl"
 cd "$out" && ulimit -v 8000000 && "$SPOT_BIN/ltlcross" -F genltl.ltl --no-checks --timeout=60 \
   --csv=genltl.csv "$SPOT_BIN/ltl2tgba $opts -H %f >%O" "$OURS $opts -H %f >%O" > genltl.log 2>&1
 echo "done: $(wc -l < genltl.ltl) formulas"
