@@ -47,6 +47,8 @@
   range [-2:1]
 * Verilog: hexadecimal literals with an upper-case H and a digit e, and
   real literals with an upper-case E, are no longer given a wrong value
+* Verilog: lowering visits shared subterms once, which speeds up designs
+  with loops that end in break
 * SystemVerilog: a packed struct, packed union or packed array that is used
   as a condition is true when it is nonzero, instead of when its least
   significant bit is set
