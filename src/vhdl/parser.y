@@ -205,6 +205,153 @@ inline static void make_subtype_indication(YYSTYPE &dest, YYSTYPE &name)
   stack(dest).add_source_location() = source_location;
 }
 
+/*******************************************************************\
+
+Function: make_generate_body
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Build the body of a generate statement (IEEE 1076-2008 11.8)
+          from the declarations and the list of concurrent statements.
+
+\*******************************************************************/
+
+inline static void
+make_generate_body(YYSTYPE &dest, irept declarations, irept &statements)
+{
+  init(dest);
+  exprt::operandst operands;
+  operands.reserve(statements.get_sub().size());
+  for(auto &statement : statements.get_sub())
+    operands.push_back(std::move(static_cast<exprt &>(statement)));
+  stack(dest) =
+    vhdl_generate_bodyt{std::move(declarations), std::move(operands)};
+}
+
+/*******************************************************************\
+
+Function: close_generate_bodies
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Build the list of alternatives of an if or case generate
+          statement (IEEE 1076-2008 11.8) from the parsed items, which
+          are the alternatives and the optional "end [alternative_label];"
+          of their bodies, the latter given as the label or nil. The
+          items are appended to the alternatives given, which may hold
+          the first alternative of an if generate statement.
+          Checks that a body is ended at most once, and that an end
+          label repeats the alternative label. Returns true on error.
+
+\*******************************************************************/
+
+static bool
+close_generate_bodies(irept::subt &items, exprt::operandst &alternatives)
+{
+  // the first alternative of an if generate statement is given
+  bool body_open = !alternatives.empty();
+
+  for(auto &item : items)
+  {
+    if(item.id() == ID_vhdl_generate_alternative)
+    {
+      alternatives.push_back(std::move(static_cast<exprt &>(item)));
+      body_open = true;
+    }
+    else // the end of the body of the preceding alternative
+    {
+      auto &end = static_cast<const exprt &>(item);
+
+      if(!body_open)
+      {
+        PARSER.error(
+          end.source_location(),
+          "unexpected end of a generate statement body");
+        return true;
+      }
+
+      if(end.is_not_nil())
+      {
+        // IEEE 1076-2008 11.8: "If a label appears at the end of a
+        // generate statement body, it shall repeat the alternative label."
+        auto &alternative = to_vhdl_generate_alternative(alternatives.back());
+        auto end_label = to_symbol_expr(end).get_identifier();
+
+        if(
+          !alternative.has_label() ||
+          vhdl_parse_treet::itemt::to_lower(end_label) !=
+            vhdl_parse_treet::itemt::to_lower(alternative.label()))
+        {
+          PARSER.error(
+            end.source_location(),
+            "the label at the end of a generate statement body must "
+            "repeat the alternative label");
+          return true;
+        }
+      }
+
+      body_open = false;
+    }
+  }
+
+  return false;
+}
+
+/*******************************************************************\
+
+Function: make_if_generate
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Build an if generate statement (IEEE 1076-2008 11.8) from
+          the alternatives and body ends. Returns true on error.
+
+\*******************************************************************/
+
+inline static bool
+make_if_generate(YYSTYPE &dest, YYSTYPE &first_alternative, YYSTYPE &items)
+{
+  exprt::operandst alternatives;
+  alternatives.push_back(std::move(stack(first_alternative)));
+  if(close_generate_bodies(stack(items).get_sub(), alternatives))
+    return true;
+
+  init(dest);
+  stack(dest) = vhdl_if_generatet{std::move(alternatives)};
+  return false;
+}
+
+/*******************************************************************\
+
+Function: make_for_generate
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Build a for generate statement (IEEE 1076-2008 11.8).
+
+\*******************************************************************/
+
+inline static void make_for_generate(
+  YYSTYPE &dest,
+  YYSTYPE &loop_variable,
+  YYSTYPE &range,
+  YYSTYPE &body)
+{
+  init(dest);
+  stack(dest) = vhdl_for_generatet{
+    to_symbol_expr(stack(loop_variable)),
+    std::move(stack(range)),
+    std::move(to_vhdl_generate_body(stack(body)))};
+}
+
 %}
 
 %{
@@ -622,7 +769,17 @@ declarative_part:
        {
          init($$);
        }
-       | declarative_part declarative_item
+       | declarative_items
+       ;
+
+declarative_items:
+         declarative_item
+       {
+         init($$);
+         if(stack($1).is_not_nil())
+           mts($$, $1);
+       }
+       | declarative_items declarative_item
        {
          $$=$1;
          if(stack($2).is_not_nil())
@@ -1100,7 +1257,16 @@ concurrent_statement_list:
        {
          init($$);
        }
-       | concurrent_statement_list concurrent_statement
+       | concurrent_statements
+       ;
+
+concurrent_statements:
+         concurrent_statement
+       {
+         init($$);
+         mts($$, $1);
+       }
+       | concurrent_statements concurrent_statement
        {
          $$=$1;
          mts($$, $2);
@@ -1118,8 +1284,9 @@ concurrent_statement:
          // IEEE 1076-2008 11.7, 11.8: instantiations and generate
          // statements must be labelled
          if(stack($$).id() == ID_inst ||
-            stack($$).id() == ID_generate_for ||
-            stack($$).id() == ID_generate_if)
+            stack($$).id() == ID_vhdl_generate_for ||
+            stack($$).id() == ID_vhdl_generate_if ||
+            stack($$).id() == ID_vhdl_generate_case)
          {
            PARSER.syntax_error("label required", "");
            YYERROR;
@@ -1414,35 +1581,242 @@ actual:
 
 /* IEEE 1076-2008 11.8 */
 generate_statement:
+         for_generate_statement
+       | if_generate_statement
+       | case_generate_statement
+       ;
+
+/* The body may end with "end [alternative_label];", which the parser
+   cannot tell apart from the "end generate" of the statement with one
+   token of lookahead. The rules below hence have the body end as a
+   separate item that follows the body, and the checks on it are done
+   in close_generate_bodies. */
+
+for_generate_statement:
          TOK_FOR identifier TOK_IN discrete_range TOK_GENERATE
          generate_statement_body
          TOK_END TOK_GENERATE name_opt ';'
        {
-         init($$, ID_generate_for);
+         make_for_generate($$, $2, $4, $6);
          $1.set_location(stack($$));
-         stack($$).add(ID_vhdl_loop_variable) = stack($2);
-         stack($$).add(ID_range) = stack($4);
-         stack($$).add(ID_body) = stack($6);
        }
-       | TOK_IF expr TOK_GENERATE
-         generate_statement_body
+       | TOK_FOR identifier TOK_IN discrete_range TOK_GENERATE
+         generate_statement_body generate_body_end
          TOK_END TOK_GENERATE name_opt ';'
        {
-         init($$, ID_generate_if);
+         // IEEE 1076-2008 11.8: an end label repeats the alternative label;
+         // the body of a for generate statement has none
+         if(stack($7).is_not_nil())
+         {
+           PARSER.error(
+             stack($7).source_location(),
+             "the body of a for generate statement has no alternative label");
+           YYERROR;
+         }
+
+         make_for_generate($$, $2, $4, $6);
          $1.set_location(stack($$));
-         mto($$, $2);
-         stack($$).add(ID_body) = stack($4);
        }
        ;
 
-/* The optional declarative part of a generate statement body is not
-   supported; it conflicts with component instantiations and
-   configuration specifications. */
-generate_statement_body:
-         concurrent_statement_list
+/* IEEE 1076-2008 11.8: if [ alternative_label : ] condition generate ...
+   { elsif [ alternative_label : ] condition generate ... }
+   [ else [ alternative_label : ] generate ... ] end generate ;
+   The else alternative is the last one, and all but the else alternative
+   are in if_generate_items. */
+if_generate_statement:
+         TOK_IF if_generate_alternative if_generate_items
+         TOK_END TOK_GENERATE name_opt ';'
        {
-         init($$, ID_generate_block);
-         stack($$).add(ID_body).get_sub().swap(stack($1).get_sub());
+         $1.set_location(stack($2));
+         if(make_if_generate($$, $2, $3))
+           YYERROR;
+         $1.set_location(stack($$));
+       }
+       | TOK_IF if_generate_alternative if_generate_items
+         TOK_ELSE else_generate_alternative
+         TOK_END TOK_GENERATE name_opt ';'
+       {
+         $1.set_location(stack($2));
+         $4.set_location(stack($5));
+         mts($3, $5);
+         if(make_if_generate($$, $2, $3))
+           YYERROR;
+         $1.set_location(stack($$));
+       }
+       | TOK_IF if_generate_alternative if_generate_items
+         TOK_ELSE else_generate_alternative generate_body_end
+         TOK_END TOK_GENERATE name_opt ';'
+       {
+         $1.set_location(stack($2));
+         $4.set_location(stack($5));
+         mts($3, $5);
+         mts($3, $6);
+         if(make_if_generate($$, $2, $3))
+           YYERROR;
+         $1.set_location(stack($$));
+       }
+       ;
+
+/* the elsif alternatives, and the ends of the bodies before them */
+if_generate_items:
+         /* Empty */
+       {
+         init($$);
+       }
+       | if_generate_items generate_body_end
+       {
+         $$=$1;
+         mts($$, $2);
+       }
+       | if_generate_items TOK_ELSIF if_generate_alternative
+       {
+         $$=$1;
+         $2.set_location(stack($3));
+         mts($$, $3);
+       }
+       ;
+
+/* The location is set by the enclosing rule. The optional label is
+   spelled out, as the parser cannot otherwise tell an alternative label
+   from a condition that starts with an identifier. */
+if_generate_alternative:
+         expr TOK_GENERATE generate_statement_body
+       {
+         init($$);
+         stack($$) = vhdl_generate_alternativet{
+           std::move(stack($1)),
+           std::move(to_vhdl_generate_body(stack($3)))};
+       }
+       | identifier ':' expr TOK_GENERATE generate_statement_body
+       {
+         init($$);
+         vhdl_generate_alternativet alternative{
+           std::move(stack($3)),
+           std::move(to_vhdl_generate_body(stack($5)))};
+         alternative.set_label(to_symbol_expr(stack($1)).get_identifier());
+         stack($$) = std::move(alternative);
+       }
+       ;
+
+else_generate_alternative:
+         TOK_GENERATE generate_statement_body
+       {
+         init($$);
+         stack($$) = vhdl_generate_alternativet{
+           nil_exprt{},
+           std::move(to_vhdl_generate_body(stack($2)))};
+       }
+       | identifier ':' TOK_GENERATE generate_statement_body
+       {
+         init($$);
+         vhdl_generate_alternativet alternative{
+           nil_exprt{},
+           std::move(to_vhdl_generate_body(stack($4)))};
+         alternative.set_label(to_symbol_expr(stack($1)).get_identifier());
+         stack($$) = std::move(alternative);
+       }
+       ;
+
+/* IEEE 1076-2008 11.8: case expression generate
+   when [ alternative_label : ] choices => ... end generate ; */
+case_generate_statement:
+         TOK_CASE expr TOK_GENERATE case_generate_items
+         TOK_END TOK_GENERATE name_opt ';'
+       {
+         exprt::operandst alternatives;
+         if(close_generate_bodies(stack($4).get_sub(), alternatives))
+           YYERROR;
+
+         init($$);
+         stack($$) =
+           vhdl_case_generatet{std::move(stack($2)), std::move(alternatives)};
+         $1.set_location(stack($$));
+       }
+       ;
+
+/* the alternatives, and the ends of their bodies */
+case_generate_items:
+         case_generate_alternative
+       {
+         init($$);
+         mts($$, $1);
+       }
+       | case_generate_items case_generate_alternative
+       {
+         $$=$1;
+         mts($$, $2);
+       }
+       | case_generate_items generate_body_end
+       {
+         $$=$1;
+         mts($$, $2);
+       }
+       ;
+
+case_generate_alternative:
+         TOK_WHEN choices TOK_ARROW generate_statement_body
+       {
+         init($$);
+         vhdl_generate_alternativet alternative{
+           nil_exprt{},
+           std::move(to_vhdl_generate_body(stack($4)))};
+         alternative.choices().swap(stack($2).get_sub());
+         stack($$) = std::move(alternative);
+         $1.set_location(stack($$));
+       }
+       | TOK_WHEN identifier ':' choices TOK_ARROW generate_statement_body
+       {
+         init($$);
+         vhdl_generate_alternativet alternative{
+           nil_exprt{},
+           std::move(to_vhdl_generate_body(stack($6)))};
+         alternative.choices().swap(stack($4).get_sub());
+         alternative.set_label(to_symbol_expr(stack($2)).get_identifier());
+         stack($$) = std::move(alternative);
+         $1.set_location(stack($$));
+       }
+       ;
+
+/* IEEE 1076-2008 11.8:
+   generate_statement_body ::=
+     [ block_declarative_part begin ] { concurrent_statement }
+     [ end [ alternative_label ] ; ]
+   The optional end is generate_body_end, parsed by the enclosing rules.
+   The lists must not start empty: a configuration specification and a
+   for generate statement both start with "for". */
+generate_statement_body:
+         /* Empty */
+       {
+         init($$);
+         stack($$) = vhdl_generate_bodyt{irept{}, {}};
+       }
+       | concurrent_statements
+       {
+         make_generate_body($$, irept{}, stack($1));
+       }
+       | TOK_BEGIN concurrent_statement_list
+       {
+         make_generate_body($$, irept{}, stack($2));
+       }
+       | declarative_items TOK_BEGIN concurrent_statement_list
+       {
+         irept declarations;
+         declarations.get_sub().swap(stack($1).get_sub());
+         make_generate_body($$, std::move(declarations), stack($3));
+       }
+       ;
+
+/* the end of a generate statement body: the label, or nil */
+generate_body_end:
+         TOK_END ';'
+       {
+         init($$, ID_nil);
+         $1.set_location(stack($$));
+       }
+       | TOK_END identifier ';'
+       {
+         $$=$2;
        }
        ;
 

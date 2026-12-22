@@ -1,0 +1,20 @@
+CORE
+case_generate1.vhd
+--show-parse
+^EXIT=0$
+^SIGNAL=0$
+^ARCHITECTURE rtl OF case_generate1$
+^  gen: CASE GENERATE$
+^    WHEN$
+^      ASSIGN y$
+^    WHEN$
+^      ASSIGN y$
+^    WHEN$
+^      SIGNAL t$
+^      ASSIGN t$
+^      ASSIGN y$
+^    WHEN$
+^      ASSIGN y$
+--
+^warning: ignoring
+^syntax error

@@ -1,0 +1,9 @@
+CORE
+if_generate_elsif1.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file if_generate_elsif1\.vhd line 12 column \d+: generate statements are not supported yet$
+^CONVERSION ERROR$
+--
+^warning: ignoring

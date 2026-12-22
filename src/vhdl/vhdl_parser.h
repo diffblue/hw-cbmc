@@ -151,6 +151,13 @@ public:
     log.error() << messaget::eom;
   }
 
+  /// an error found in a grammar action, at the given location
+  void error(const source_locationt &location, const std::string &message)
+  {
+    log.error().source_location = location;
+    log.error() << message << messaget::eom;
+  }
+
   // for escaped identifiers and string literals
   std::string scanner_buffer;
 
