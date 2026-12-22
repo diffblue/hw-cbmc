@@ -15,6 +15,7 @@ import Ltl2tgba.SpotContract.Options
 import Ltl2tgba.Impl.Sere
 import Ltl2tgba.Impl.Nnf
 import Ltl2tgba.Impl.Bdd
+import Ltl2tgba.Impl.Classes
 import Ltl2tgba.Impl.Tableau
 import Ltl2tgba.Impl.Succs
 import Ltl2tgba.Impl.SuccsG
