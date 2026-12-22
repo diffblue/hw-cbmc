@@ -230,8 +230,12 @@ static transition_systemt build_transition_system(const struct aiger &model)
 
   // Outputs and properties.
   // In AIGER 1.0, outputs are bad-state signals (output=1 means bad).
-  // In AIGER 1.9+, explicit 'bad' signals are used instead.
-  bool outputs_are_properties = (model.num_bad == 0 && model.num_outputs > 0);
+  // In AIGER 1.9+, explicit 'bad' and 'justice' properties are used
+  // instead, and outputs are mere observables. As in aigsim, outputs
+  // are properties only when there is neither a bad nor a justice
+  // property.
+  bool outputs_are_properties =
+    model.num_bad == 0 && model.num_justice == 0 && model.num_outputs > 0;
 
   for(std::size_t i = 0; i < model.num_outputs; i++)
   {

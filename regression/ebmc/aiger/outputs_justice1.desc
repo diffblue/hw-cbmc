@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 outputs_justice1.aag
 --bound 5
 ^\[justice0\] : REFUTED$
@@ -10,6 +10,4 @@ outputs_justice1.aag
 --
 In AIGER 1.9, outputs are observables when the file contains justice
 properties; only the output-only AIGER 1.0 format uses outputs as
-bad-state signals. EBMC currently treats outputs as bad whenever there
-is no 'bad' entry, even if justice entries exist, and fabricates an
-"observed" property (aiger_ebmc_language.cpp).
+bad-state signals.
