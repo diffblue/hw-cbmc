@@ -1,0 +1,13 @@
+CORE
+counter.sv
+--lean-frontend --bound 9 -p "main.q != 9" --numbered-trace
+^\[command-line assertion\] always main\.q != 9: REFUTED$
+^main\.u1\.q@0 = 4'b0000$
+^main\.u1\.q@9 = 4'b1001$
+^main\.q@9 = 4'b1001$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The names in the trace are those of the Verilog front end.

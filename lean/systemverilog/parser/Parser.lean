@@ -2215,6 +2215,9 @@ def stmt (rem lvl : Nat) : P (Stmt Pos) := do
       match s with
       | .block none par ds b => return .block (some n) par ds b
       | .concurrent (.mk p k none c d pr pa fa) => return .concurrent (.mk p k (some n) c d pr pa fa)
+      -- the label of an immediate assertion names it (16.3): kept as a
+      -- named block around the assertion
+      | s@(.assertion ..) => return .block (some n) none [] [s]
       | s => return s
   let _ ← rc% attrs
   match ← peek with

@@ -49,6 +49,11 @@
   with white space, e.g., [ * ]
 * SystemVerilog: functions and tasks imported with a wildcard import
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* EBMC: experimental --lean-frontend, which uses the SystemVerilog front end
+  written in Lean (lean/systemverilog) for elaboration and synthesis instead
+  of the built-in Verilog front end; the design's assertions are checked,
+  and further properties can be given with -p; requires building with
+  LEAN_FRONTEND=1 (see COMPILING.md)
 
 # EBMC 6.4
 

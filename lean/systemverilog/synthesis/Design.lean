@@ -4,6 +4,7 @@
   (`synthesize`).
 -/
 import synthesis.Lower
+import synthesis.Assertions
 
 namespace SV.Synth
 
@@ -226,6 +227,14 @@ def eventNode (e : Expr Ann) : SM Nat := do
   if (← wOf n) == 1 then return n
   mk (.extract n 0) 1
 
+/-- Run `m` with the enabling condition `g` of the assertions. -/
+def withPropGuard (g : Option Nat) (m : SM α) : SM α := do
+  let old := (← get).propGuard
+  modify fun s => { s with propGuard := g }
+  let r ← m
+  modify fun s => { s with propGuard := old }
+  return r
+
 /-- An edge-triggered procedure with the events `evs` (9.4.2), with the
 asynchronous controls recognized as in 1364.1 5.2.2: the body is an `if`
 whose condition is an event signal (active high for `posedge`, low for
@@ -270,10 +279,21 @@ def synthFF (evs : List (EventExpr Ann)) (body : Stmt Ann) : SM Unit := do
       break
   if !ok then return
   let some (clk, pos) := rest.head? | serr "no clock in the event list"; return
-  let (_, st) ← inContext true (Lower.exec synFuel cur)
+  -- the enabling conditions of the assertions in the branches
+  let asserts := (← get).mc.asserts
+  let mut inactive ← if asserts then one1 else pure 0
+  let mut guards : List (Option Nat) := []
+  for (n, high, _) in resets do
+    if asserts then
+      let act ← activeOf n high
+      guards := guards ++ [some (← andN inactive act)]
+      inactive ← andN inactive (← notN act)
+    else guards := guards ++ [none]
+  let (_, st) ← withPropGuard (if asserts then some inactive else none)
+    (inContext true (Lower.exec synFuel cur))
   let mut rs : List (Nat × Bool × PSt) := []
-  for (n, high, t) in resets do
-    let (_, sk) ← inContext true (Lower.exec synFuel t)
+  for ((n, high, t), g) in resets.zip guards do
+    let (_, sk) ← withPropGuard g (inContext true (Lower.exec synFuel t))
     rs := rs ++ [(n, high, sk)]
   finishProc (.ff clk pos rs) st
 
@@ -322,7 +342,9 @@ def synthAlways (k : AlwaysKind) (s : Stmt Ann) : SM Unit := do
     | .timed (.delay _) _ =>
       withWhat kw do serr "an always procedure with a delay (a clock generator?) is not synthesized"
     | .assertion .. | .concurrent _ =>
-      withWhat kw do swarn "assertions are not synthesized (ignored)"
+      withWhat kw do
+        if (← get).mc.asserts then discard (inContext true (Lower.exec synFuel s))
+        else swarn "assertions are not synthesized (ignored)"
     | _ =>
       withWhat kw do serr "an always procedure without an event control at the start is not synthesized"
 
@@ -331,7 +353,10 @@ at its end. -/
 def runInit (w : InitWork) : SM PSt := do
   match w with
   | .proc s =>
+    let init0 := (← get).propInitial
+    modify fun s => { s with propInitial := true }
     let (_, st) ← inContext true (Lower.exec synFuel s)
+    modify fun s => { s with propInitial := init0 }
     return st
   | .decl ag init =>
     let (_, st) ← inContext true do
@@ -420,12 +445,15 @@ def initWork (w : InitWork) : SM Unit := do
     modify fun s => { s with initJobs := s.initJobs.push job }
     return
   let nd := s0.diags.size
+  let np := s0.props.size
   let st ← runInit w
   let vals ← initValues st
   if vals.all (·.2.2.2.isSome) then recordInits st
   else
-    -- undo the diagnostics of this run: the work is synthesized again
+    -- undo the diagnostics and the assertions of this run: the work is
+    -- synthesized again
     modify fun s =>
+      let s := { s with props := s.props.extract 0 np }
       let ds := s.diags
       let s := { s with diags := #[] }
       let seen := (ds.extract nd ds.size).foldl (fun m d => m.erase s!"{d.err}|{d.ctx}|{d.msg}") s.seen
@@ -565,7 +593,10 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
         if !init.ann.final.isIntegral && !(init.ann.final matches .unpacked ..) then
           declare x.name (.bad s!"parameters of type '{ty}' are not synthesized")
           continue
+        let noFree0 := (← get).noFree
+        modify fun s => { s with noFree := true }
         let (v, _) ← inContext false (Lower.cA synFuel init)
+        modify fun s => { s with noFree := noFree0 }
         let v ← match v with
           | .leaf n => pure (Agg.leaf (← resize n (max ty.width 1) init.ann.final.signed))
           | v => pure v
@@ -752,7 +783,17 @@ def buildItem1 (it : Item Ann) : SM Unit := do
   | .udpInst p u .. =>
     modify fun s => { s with pos := p }
     serr s!"instances of the user-defined primitive '{u}' are not synthesized (29)"
-  | .assertion .. | .concurrent _ => swarn "assertions are not synthesized (ignored)"
+  | .assertion l s =>
+    if (← get).mc.asserts then
+      -- a deferred immediate assertion (16.4): checked in every state
+      let s := match l with
+        | some n => Stmt.block (some n) none [] [s]
+        | none => s
+      discard (inContext true (Lower.exec synFuel s))
+    else swarn "assertions are not synthesized (ignored)"
+  | .concurrent c =>
+    if (← get).mc.asserts then recordConc (fun e => Lower.constIntOf synFuel e) c true
+    else swarn "assertions are not synthesized (ignored)"
   | .inst .. => pure ()
   | _ => pure ()
 
@@ -925,9 +966,10 @@ def mergeDrivers : SM (Array Rtl.Driver) := do
     srcOf := srcOf.modify pd.sig (·.push (pd.src, m, pd.temp, pd.what))
   -- undriven bits
   let net := (← get).net
+  let freeSet : Std.HashSet Nat := (← get).free.foldl (·.insert ·) {}
   for i in [0:nsig] do
     let sg := net.sigs[i]!
-    if sg.dir == .input then continue
+    if sg.dir == .input || freeSet.contains i then continue
     let free := Rtl.mask sg.width &&& (Rtl.mask sg.width ^^^ cover[i]!)
     if free == 0 then continue
     -- a variable that is only initialized is a constant (a ROM)
@@ -937,11 +979,20 @@ def mergeDrivers : SM (Array Rtl.Driver) := do
         out := out.push ({ sig := i, lo, width := w, kind := .comb (← cnst ((iv >>> lo) &&& Rtl.mask w) w) } : Rtl.Driver)
       continue
     let read := net.memo.contains { op := .sig i, width := sg.width }
+    let nondet := s.mc.nondet
     if read || sg.dir == .output then
       let part := free != Rtl.mask sg.width
       let (oi, op) := s.origin[i]?.getD ("", {})
       modify fun s => { s with inst := oi, pos := op }
-      swarn s!"'{elemPattern sg.name}' is {if part then "partly " else ""}not driven: tied to 0"
+      swarn s!"'{elemPattern sg.name}' is {if part then "partly " else ""}not driven: {if nondet then "nondeterministic" else "tied to 0"}"
+    if nondet then
+      -- for model checking: the undriven bits are free
+      if free == Rtl.mask sg.width then
+        modify fun s => { s with free := s.free.push i }
+      else
+        for (lo, w) in runs free sg.width do
+          out := out.push ({ sig := i, lo, width := w, kind := .comb (← freeNode w) } : Rtl.Driver)
+      continue
     for (lo, w) in runs free sg.width do
       out := out.push ({ sig := i, lo, width := w, kind := .comb (← zero w) } : Rtl.Driver)
   return out
@@ -1023,6 +1074,7 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
   for d in uds do withScope d.sid (buildItem d.item)
   buildInst synFuel top "" none
   resolveInits
+  if (← get).mc.asserts then processProps
   let drivers ← mergeDrivers
   let s ← get
   -- initial values of registers and latches
@@ -1034,13 +1086,29 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
         { d with init := some ((v >>> d.lo) &&& Rtl.mask d.width) }
       else d
   let (nodes, drivers) := compact s.net.nodes drivers
-  return { name := top.unit, nodes, sigs := s.net.sigs, drivers, arrays := s.net.arrays }
+  return { name := top.unit, nodes, sigs := s.net.sigs, drivers, arrays := s.net.arrays,
+           free := s.free }
 
 /-- Synthesize the design with top-level instance `top`: the netlist and
 the diagnostics. -/
 def synthesize (src : SourceText Ann) (top : InstNode) : Except String (Design × Array Diag) :=
   match (synthesizeM src top).run {} with
   | .ok (d, s) => .ok (d, s.diags)
+  | .error e => .error e
+
+/-- The result of the synthesis for model checking. -/
+structure McResult where
+  design : Design
+  diags  : Array Diag
+  props  : Array PropOut
+  /-- the auxiliary signals -/
+  hidden : Array Nat
+
+/-- Synthesize the design for model checking (`McOpts`): also the
+properties of the assertions and the auxiliary signals. -/
+def synthesizeMc (opts : McOpts) (src : SourceText Ann) (top : InstNode) : Except String McResult :=
+  match (synthesizeM src top).run { mc := opts, topName := top.unit } with
+  | .ok (d, s) => .ok { design := d, diags := s.diags, props := s.propOuts, hidden := s.hidden }
   | .error e => .error e
 
 end SV.Synth

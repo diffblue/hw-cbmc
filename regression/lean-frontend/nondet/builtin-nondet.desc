@@ -1,0 +1,15 @@
+CORE
+nondet.sv
+--bound 3
+^\[main\.p0\] always main\.y\[3:2\] == 0: PROVED up to bound 3$
+^\[main\.p1\] always main\.y\[1:0\] == 1: PROVED up to bound 3$
+^\[main\.p2\] always main\.u == 0: REFUTED$
+^\[main\.p3\] always main\.z == 0: REFUTED$
+^\[main\.p4\] always main\.v\[3:2\] == 0: REFUTED$
+^\[main\.p5\] always main\.o == 0: REFUTED$
+^\[main\.p6\] always main\.i != 1 \|\| main\.c == 0: PROVED up to bound 3$
+^\[main\.p7\] always main\.r == 0: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring

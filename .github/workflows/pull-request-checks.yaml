@@ -90,6 +90,89 @@ jobs:
         run: make -C regression/hw-cbmc test
       - name: Print ccache stats
         run: ccache -s
+  # ebmc with the SystemVerilog front end written in Lean (--lean-frontend,
+  # see lean/systemverilog/bridge/README.md)
+  check-ubuntu-24_04-make-gcc-lean-frontend:
+    name: Build+test ebmc with the Lean front end (Ubuntu/gcc)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Fetch dependencies
+        env:
+          # This is needed in addition to -yq to prevent apt-get from asking for
+          # user input
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get remove --purge man-db
+          packages_to_install="ccache z3"
+          if ! sudo apt-get install --no-install-recommends -yq $packages_to_install ; then
+            # retry after updating package indices
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -yq $packages_to_install
+          fi
+      - name: Install elan
+        # The Lean version is pinned by lean/systemverilog/lean-toolchain,
+        # which elan then installs on demand.
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Restore the elan toolchain and lake caches
+        id: restore-lean-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.elan/toolchains
+            lean/systemverilog/.lake
+          key: ${{ runner.os }}-lean-frontend-${{ hashFiles('lean/systemverilog/lean-toolchain') }}-${{ hashFiles('lean/systemverilog/lakefile.toml') }}-${{ hashFiles('lean/systemverilog/**/*.lean') }}
+          restore-keys: |
+            ${{ runner.os }}-lean-frontend-${{ hashFiles('lean/systemverilog/lean-toolchain') }}-${{ hashFiles('lean/systemverilog/lakefile.toml') }}
+            ${{ runner.os }}-lean-frontend-${{ hashFiles('lean/systemverilog/lean-toolchain') }}
+      - name: Prepare ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-24.04-make-gcc-lean-${{ github.ref }}-${{ github.sha }}-PR
+          restore-keys: |
+            ${{ runner.os }}-24.04-make-gcc-lean-${{ github.ref }}
+            ${{ runner.os }}-24.04-make-gcc-lean
+            ${{ runner.os }}-24.04-make-gcc
+      - name: ccache environment
+        run: |
+          echo "CCACHE_BASEDIR=$PWD" >> $GITHUB_ENV
+          echo "CCACHE_DIR=$PWD/.ccache" >> $GITHUB_ENV
+      - name: Zero ccache stats and limit in size
+        run: ccache -z --max-size=500M
+      - name: Get cadical and minisat
+        run: make -C lib/cbmc/src cadical-download minisat2-download
+      - name: Build with make
+        run: make -C src -j4 CXX="ccache g++" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical LEAN_FRONTEND=1
+      - name: Save ccache
+        uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-24.04-make-gcc-lean-${{ github.ref }}-${{ github.sha }}-PR
+      - name: Save the elan toolchain and lake caches
+        uses: actions/cache/save@v6
+        # Skip on an exact hit, which would collide with the restored cache.
+        if: always() && steps.restore-lean-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.elan/toolchains
+            lean/systemverilog/.lake
+          key: ${{ runner.os }}-lean-frontend-${{ hashFiles('lean/systemverilog/lean-toolchain') }}-${{ hashFiles('lean/systemverilog/lakefile.toml') }}-${{ hashFiles('lean/systemverilog/**/*.lean') }}
+      - name: Run the lean-frontend tests with SAT
+        run: make -C regression/lean-frontend test
+      - name: Run the lean-frontend tests with Z3
+        run: make -C regression/lean-frontend test-z3
+      - name: Run the ebmc tests with SAT
+        # the Verilog front end is unaffected by linking the Lean front end
+        run: make -C regression/ebmc test
+      - name: Print ccache stats
+        run: ccache -s
+
   # This job takes approximately 1 minute
   sv-tests:
     name: Run sv-tests with vlsim

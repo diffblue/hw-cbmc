@@ -140,6 +140,64 @@ structure InitJob where
   inst : String
   pos  : Pos
   what : String
+
+/-- Options of the synthesis for model checking (the EBMC bridge,
+`bridge/README.md`): the assertions are synthesized (`Assertions.lean`),
+and x and z bits of constants and undriven bits are free signals
+(nondeterministic) instead of 0. -/
+structure McOpts where
+  asserts : Bool := false
+  nondet  : Bool := false
+  deriving Inhabited
+
+/-- The source of an assertion recorded during the synthesis. -/
+inductive PropSrc where
+  /-- an immediate assertion (16.3, 16.4): its condition and the 1-bit
+  node of it, lowered where the statement is executed -/
+  | imm (c : Expr Ann) (cond : Nat)
+  /-- a concurrent assertion (16.14), lowered after the synthesis of the
+  items in the recorded context: the values of the temporaries of the
+  procedure (loop variables) and its local scopes -/
+  | conc (c : ConcAssert Ann) (env : Std.HashMap Nat Entry)
+      (frames : List (Std.HashMap String Ent))
+  /-- a construct that is not supported (the reason) -/
+  | bad (why : String)
+  deriving Inhabited
+
+/-- An assertion, assumption or cover statement found during the
+synthesis. -/
+structure PropRec where
+  /-- the name relative to the top-level module, as by the Verilog front
+  end of EBMC: `[scopes.]label` or `[scopes.]assert.N` -/
+  name    : String
+  kind    : AssertKind
+  pos     : Pos
+  inst    : String
+  scope   : Nat
+  /-- in an `initial` procedure: checked in the initial state only -/
+  initial : Bool
+  /-- a module item (not procedural) -/
+  moduleLevel : Bool
+  /-- the 1-bit enabling condition (the path to the statement) -/
+  guard   : Nat
+  /-- the names of the named blocks around it, innermost first -/
+  blocks  : List String
+  /-- the description: the property in source form -/
+  desc    : String
+  src     : PropSrc
+  deriving Inhabited
+
+/-- A property for the model checker: the name relative to the top-level
+module, the kind (`assert`, `assume` or `cover`), whether it holds in
+the initial state only, the description, and the property as JSON
+(`Assertions.lean`). -/
+structure PropOut where
+  name    : String
+  kind    : String
+  initial : Bool
+  desc    : String
+  json    : String
+  pos     : Pos
   deriving Inhabited
 
 structure SynSt where
@@ -182,6 +240,47 @@ structure SynSt where
   initMode : Bool := false
   /-- in `initMode`: the drivers (indices into `pdrvs`) of each signal -/
   drvIndex : Std.HashMap Nat (Array Nat) := {}
+
+  /-- the options for model checking -/
+  mc       : McOpts := {}
+  /-- the name of the top-level module -/
+  topName  : String := ""
+  /-- the properties of the assertions (after the synthesis) -/
+  propOuts : Array PropOut := #[]
+  /-- the assertions found so far, in the order of the source -/
+  props    : Array PropRec := #[]
+  /-- the number of each unlabeled assertion (by instance and position),
+  and the number of unlabeled assertions of each instance -/
+  propNums : Std.HashMap String Nat := {}
+  propCounts : Std.HashMap String Nat := {}
+  /-- the names of the named blocks around the statement, innermost
+  first -/
+  blocks   : List String := []
+  /-- the label of the immediate assertion that is executed next -/
+  propLabel : Option String := none
+  /-- an enabling condition of assertions besides `p.alive` (the branch
+  of an asynchronous control) -/
+  propGuard : Option Nat := none
+  /-- the conditions of the branches around the statement (with their
+  polarity), innermost first: they enable the immediate assertions -/
+  propPath : List (Nat × Bool) := []
+  /-- in an `initial` procedure -/
+  propInitial : Bool := false
+  /-- in the condition of an assertion: the sampled value functions are
+  synthesized (16.9.3) -/
+  inAssert : Bool := false
+  /-- the clock of the assertion (the clock of the registers of `$past`) -/
+  propClock : Option Nat := none
+  /-- the registers of `$past`: (node, ticks) ↦ node of the register -/
+  pasts    : Std.HashMap (Nat × Nat) Nat := {}
+  /-- free signals: not driven, nondeterministic in every state -/
+  free     : Array Nat := #[]
+  /-- auxiliary signals (not shown in traces) -/
+  hidden   : Array Nat := #[]
+  freeCount : Nat := 0
+  /-- a context whose values must be constants (parameters): x and z bits
+  are 0 -/
+  noFree   : Bool := false
   deriving Inhabited
 
 abbrev SM := StateT SynSt (Except String)
@@ -814,10 +913,15 @@ def branch (c : Nat) (t e : SM Unit) : SM Unit := do
   | some v => if v != 0 then t else e
   | none =>
     let st0 := (← get).p
+    let path := (← get).propPath
+    let track := (← get).mc.asserts
+    if track then modify fun s => { s with propPath := (c, true) :: path }
     t
     let stT := (← get).p
     modify fun s => { s with p := st0 }
+    if track then modify fun s => { s with propPath := (c, false) :: path }
     e
+    if track then modify fun s => { s with propPath := path }
     let stE := (← get).p
     let m ← mergeStates c st0 stT stE
     modify fun s => { s with p := m }

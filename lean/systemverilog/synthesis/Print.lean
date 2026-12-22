@@ -132,7 +132,8 @@ def Design.writeJson (d : Design) (write : String → IO Unit) : IO Unit := do
     let sep := if first then "  " else " ,"
     first := false
     write (sep ++ Design.driverJson dr ++ "\n")
-  write " ]}\n"
+  if d.free.isEmpty then write " ]}\n"
+  else write s!" ],\n \"nondet\": {jsonList (d.free.toList.map toString)}}\n"
 
 def Stats.lines (s : Stats) : List String :=
   [s!"inputs: {s.inputs} ({s.inputBits} bits)",
