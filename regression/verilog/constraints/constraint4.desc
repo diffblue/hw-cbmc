@@ -1,0 +1,8 @@
+CORE
+constraint4.sv
+
+^file constraint4\.sv line 3: error: extern constraint c has no constraint block$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
