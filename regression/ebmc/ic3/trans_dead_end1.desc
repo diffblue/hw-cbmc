@@ -1,0 +1,16 @@
+KNOWNBUG
+trans_dead_end1.smv
+--ic3
+^\[spec1\] G x != 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The path x = 1, x = 2 reaches a violation of the property, and safety is
+decided by finite reachability; the state x = 2 need not have a
+successor. ic3_solvert::initialize_base_cnf weakens the property under
+the transition constraints, so a bad state is a violation under an input
+that satisfies them, and x = 2, which has no successor for any input, is
+not bad. The engine therefore reports PROVED. ebmc --bdd and NuSMV's
+check_invar report the violation.
