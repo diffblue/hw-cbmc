@@ -30,6 +30,8 @@ import Buechi
 #print axioms Buechi.Hoa.encodedPath_iff
 #print axioms Buechi.Hoa.cleanup_accepts_iff
 #print axioms Buechi.Hoa.instrumentation_correct_hoa
+#print axioms Buechi.Hoa.toAutomaton_complete
+#print axioms Buechi.Hoa.valid_lift_hoa_product_iff
 
 -- Anti-vacuity and the branching-time applicability boundary.
 #print axioms Buechi.Sanity.acceptingLoop_errorStatesSound
@@ -37,3 +39,5 @@ import Buechi
 #print axioms Buechi.Sanity.pathFGNotLive_holds
 #print axioms Buechi.Sanity.branchingAFAGNotLive_fails
 #print axioms Buechi.Sanity.path_FG_does_not_imply_branching_AFAG
+#print axioms Buechi.Sanity.loopHoa_not_complete_on_all_numbers
+#print axioms Buechi.Sanity.loopHoa_toAutomaton_complete

@@ -27,9 +27,21 @@ structure Automaton (Letter State : Type) where
   step : State → Letter → State → Prop
   accepting : State → Prop
 
-/-- Every automaton state has a successor for every input letter. -/
+/-- `states` contains the initial states, and every state in it has, for
+every input letter, a successor that is again in `states`. -/
+def CompleteOn (automaton : Automaton Letter State)
+    (states : State → Prop) : Prop :=
+  (∀ state, automaton.init state → states state) ∧
+    ∀ state, states state → ∀ letter,
+      ∃ next, states next ∧ automaton.step state letter next
+
+/-- The automaton is complete: the states it can reach from its initial
+states have a successor for every input letter.  The states are not
+required to be all inhabitants of `State`: an automaton whose states are
+numbers, such as the HOA automaton, has no transitions from numbers that
+are not states. -/
 def Complete (automaton : Automaton Letter State) : Prop :=
-  ∀ state letter, ∃ next, automaton.step state letter next
+  ∃ states, CompleteOn automaton states
 
 /-- The automaton has an initial state. -/
 def HasInitial (automaton : Automaton Letter State) : Prop :=

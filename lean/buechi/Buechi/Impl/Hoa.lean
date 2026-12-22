@@ -183,8 +183,9 @@ def errorSignal (atom : Nat → S → Prop) (q : Nat) (s : S) : Prop :=
     ∃ e ∈ st.edges, e.label.eval atom s ∧ ErrorNumber h e.dest
 
 /-- The path condition that `instrument_buechi` emits for the automaton
-`ltl_to_buechi` returns: `AF AG !liveness_signal` and `AG !error_signal`,
-read on paths. -/
+`ltl_to_buechi` returns: `F G !liveness_signal` and `G !error_signal` (the
+latter as `AG !error_signal` when there is no liveness component, which is
+`G` on a single path). -/
 def EncodedPath (atom : Nat → S → Prop) (path : Path (S × Nat)) : Prop :=
   EventuallyAlways (fun n => ¬ livenessSignal h (path n).2) ∧
     ∀ n, ¬ errorSignal h atom (path n).2 (path n).1
@@ -192,6 +193,19 @@ def EncodedPath (atom : Nat → S → Prop) (path : Path (S × Nat)) : Prop :=
 /-- The HOA state numbers are distinct. -/
 def WellFormed : Prop :=
   ∀ a ∈ h.body, ∀ b ∈ h.body, a.number = b.number → a = b
+
+/-- `n` is the number of a state in the body. -/
+def IsState (n : Nat) : Prop := ∃ st ∈ h.body, st.number = n
+
+/-- What `ltl2tgba --complete` provides, read on model states: the start
+states and all edge destinations are states of the body (as in any valid HOA
+automaton), and every state has, for every model state, an edge whose label
+holds.  Unlike `Buechi.Complete` for all of `Nat`, this can hold: numbers
+that are not states have no edges. -/
+def Complete (atom : Nat → S → Prop) : Prop :=
+  (∀ q ∈ h.start, IsState h q) ∧
+    ∀ st ∈ h.body, (∀ e ∈ st.edges, IsState h e.dest) ∧
+      ∀ s, ∃ e ∈ st.edges, e.label.eval atom s
 
 end Hoa
 end Buechi
