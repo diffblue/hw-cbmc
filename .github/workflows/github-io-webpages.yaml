@@ -1,7 +1,8 @@
 name: github-io-webpages
 
 # Runs ebmc over the LogikBench, HWMCC08 and HWMCC17 benchmark suites,
-# vlsim over the chipsalliance/sv-tests SystemVerilog conformance suite,
+# vlsim and the Lean simulator over the chipsalliance/sv-tests
+# SystemVerilog conformance suite,
 # and publishes
 # a small benchmark index plus per-suite HTML reports to GitHub Pages.
 # Each suite runs as its own job; the publishing job collates the
@@ -258,11 +259,40 @@ jobs:
           path: _site/sv-tests
           retention-days: 1
 
+  # Run the chipsalliance/sv-tests SystemVerilog conformance suite with the
+  # Lean simulator (lean/systemverilog) and upload its report as an artifact.
+  sv-tests-lean:
+    name: Run sv-tests with the Lean simulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build svsim
+        working-directory: lean/systemverilog
+        run: lake build svsim
+      - name: Try the svsim binary
+        run: lean/systemverilog/.lake/build/bin/svsim --help
+      - name: Run svsim on the sv-tests suite
+        run: |
+          mkdir -p _site/sv-tests-lean
+          RUNNER=svsim PATH=$PATH:$PWD/lean/systemverilog/.lake/build/bin examples/chipsalliance-sv-tests/sv-tests.sh
+          cp -r sv-tests/out/report/. _site/sv-tests-lean/
+      - name: Upload the sv-tests report
+        uses: actions/upload-artifact@v7
+        with:
+          name: report-sv-tests-lean
+          path: _site/sv-tests-lean
+          retention-days: 1
+
   # Collate the per-suite reports and upload them as a single Pages artifact.
   # This job takes less than 1 minute.
   collate:
     name: Collate benchmark reports
-    needs: [ logikbench, hwmcc-2008, hwmcc-2017, sv-tests ]
+    needs: [ logikbench, hwmcc-2008, hwmcc-2017, sv-tests, sv-tests-lean ]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -286,6 +316,11 @@ jobs:
         with:
           name: report-sv-tests
           path: _site/sv-tests
+      - name: Download the sv-tests report for the Lean simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: report-sv-tests-lean
+          path: _site/sv-tests-lean
       - name: Generate the benchmark landing page
         run: cp benchmarking/index.html _site/index.html
       - name: Upload the report as a Pages artifact
