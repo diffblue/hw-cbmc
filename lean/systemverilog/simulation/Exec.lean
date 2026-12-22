@@ -644,6 +644,14 @@ def fmtDefault (v : Val) (t : Ty) (radix : Char) : String :=
       | _ => .void
     "'{" ++ String.intercalate ", " (es.toList.attach.map fun ⟨e, _⟩ => fmtElem e et radix) ++ "}"
   | .strct es =>
+   match t, es.toList.attach with
+   | .struct _ .taggedUnion _ _ ms, [⟨.bv tag, _⟩, ⟨x, _⟩] =>
+      -- a tagged union is shown as `'{member:value}`
+      match ms.toList[tag.a]? with
+      | some (n, .void) => "'{" ++ n ++ "}"
+      | some (n, mt) => "'{" ++ n ++ ":" ++ fmtElem x mt radix ++ "}"
+      | none => "'{}"
+   | _, _ =>
     let ts := match t with
       | .struct _ _ _ _ ms => ms.toList.map (·.2)
       | _ => []
@@ -1062,13 +1070,28 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       return toFinal (← (hierValue fuel) e) a.self a.final
     let bv ← (eval fuel) b
     match b.ann.self with
-    | t@(.struct _ _ true _ _) =>
+    | t@(.struct _ k true _ ms) =>
       match memberLayout t f with
-      | some (off, w, _) => return toFinal (.bv ((bv.toBV t.width).extract off w)) a.self a.final
+      | some (off, w, mt) =>
+        if k == .taggedUnion then
+          -- the member must be the current one (11.9.3)
+          let tb := tagBits ms.count
+          let tag := (bv.toBV t.width).extract (t.width - tb : Nat) tb
+          if mt == .void || tag.a != ((memberIndex t f).map (·.1)).getD 0 then
+            simError s!"tagged union member '{f}' accessed while it is not the current member"
+        return toFinal (.bv ((bv.toBV t.width).extract off w)) a.self a.final
       | none => simError s!"no member '{f}'"
-    | t@(.struct _ _ false _ _) =>
+    | t@(.struct _ k false _ _) =>
       match memberIndex t f, bv with
-      | some (i, _), .strct fs => return toFinal fs[i]! a.self a.final
+      | some (i, _), .strct fs =>
+        if k == .taggedUnion then
+          match fs[0]!, fs[1]! with
+          | .bv tag, x =>
+            if tag.a != i then
+              simError s!"tagged union member '{f}' accessed while it is not the current member"
+            return toFinal x a.self a.final
+          | _, _ => simError s!"no member '{f}'"
+        else return toFinal fs[i]! a.self a.final
       | _, _ => simError s!"no member '{f}'"
     | t => simError s!"member '{f}' of type '{t}'"
   | .unary _ op x =>
@@ -1262,7 +1285,24 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         Val.bv (if i.fs then x else x.to2)
       | none => (unpackBits a.self bits 0).1
     return toFinal v a.self a.final
-  | .tagged .. => unsupported "tagged unions"
+  | .tagged a m x =>
+    -- tagged union expression (11.9)
+    let t := a.self
+    let some (i, mt) := memberIndex t m | simError s!"no member '{m}'"
+    let v ← match mt with
+      | .void => pure Val.null
+      | _ => do pure (convert (← (eval fuel) x) x.ann.final mt)
+    let r : Val :=
+      match t with
+      | .struct _ _ true _ ms =>
+        let tb := tagBits ms.count
+        let dw := t.width - tb
+        let d := match mt with
+          | .void => BV.zero dw
+          | _ => (v.toBV mt.width).resize dw false
+        .bv ((BV.ofNat tb i).concat d)
+      | _ => .strct #[.bv (BV.ofNat 32 i), v]
+    return toFinal r a.self a.final
 termination_by (fuel, 7)
 
 /-- Value of a hierarchical reference (23.6). -/
@@ -1527,9 +1567,10 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
       match memberLayout t f with
       | some (off, w, mt) => return addBits r off w mt
       | none => simError s!"no member '{f}'"
-    | t@(.struct _ _ false _ _) =>
+    | t@(.struct _ k false _ _) =>
       match memberIndex t f with
-      | some (i, mt) => return { r with path := r.path ++ [.field i], ty := mt }
+      -- the value of a tagged union member is stored after the tag
+      | some (i, mt) => return { r with path := r.path ++ [.field (if k == .taggedUnion then 1 else i)], ty := mt }
       | none => simError s!"no member '{f}'"
     | _ => return { r with ty := a.self }
   | .select a b i =>
