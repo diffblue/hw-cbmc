@@ -1,7 +1,7 @@
 name = "smv-frontend"
 defaultTargets = ["SmvFrontend", "smv-lean"]
 
-# No external dependencies: the development uses Lean core only, so that it
+# No external packages: the development uses Lean core only, so that it
 # builds without network access.
 
 [[lean_lib]]
@@ -10,3 +10,9 @@ name = "SmvFrontend"
 [[lean_exe]]
 name = "smv-lean"
 root = "Main"
+
+# The LTL-to-Büchi translator in ../ltl2tgba, also Lean core only, for
+# deciding LTL properties (`Impl/Product.lean`).
+[[require]]
+name = "ltl2tgba"
+path = "../ltl2tgba"

@@ -1,4 +1,4 @@
-CORE broken-smv-lean
+CORE
 smv_ltlspec_F4.smv
 --bound 2
 ^\[spec1\] F \(some_input <-> X some_input\): REFUTED$

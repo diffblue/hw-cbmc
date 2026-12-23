@@ -1,4 +1,4 @@
-CORE broken-smv-lean
+CORE
 smv_ltlspec_FG2.smv
 --bdd
 ^\[spec1\] F G !\(x & !y\): PROVED$

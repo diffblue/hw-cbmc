@@ -13,9 +13,10 @@ It is written to follow the specification as directly as possible:
   fixed point), so that the path quantifiers range over infinite paths
   even when there are dead ends;
 * CTL is computed by the usual fixed points, restricted to live states;
-* LTL is decided only for the formulas that `universal` translates into a
-  CTL formula (with `A φ` for an LTL formula `φ`); others are reported as
-  unsupported.  The CTL formula implies the LTL one (`universal_sound`); it
+* in `verdict`, LTL is decided only for the formulas that `universal`
+  translates into a CTL formula (with `A φ` for an LTL formula `φ`); others
+  are reported as unsupported.  `smv-lean` decides LTL with the product of
+  `Impl/Product.lean` instead.  The CTL formula implies the LTL one (`universal_sound`); it
   is stronger when `INIT` or `TRANS` constrain the inputs, because CTL's
   path quantifiers also choose the inputs of the state they start in.
 -/

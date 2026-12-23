@@ -1,4 +1,4 @@
-CORE broken-smv-lean
+CORE
 smv_ltlspec_F6.smv
 --bound 1 --numbered-trace
 ^\[spec1\] F X some_input: REFUTED$

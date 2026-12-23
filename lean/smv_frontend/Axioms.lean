@@ -36,3 +36,10 @@ import SmvFrontend
 #print axioms Smv.verdict_proved_sound
 #print axioms Smv.verdict_refuted_sound
 #print axioms Smv.counterexample_refutes
+#print axioms Smv.fair_complete
+#print axioms Smv.lasso_path
+#print axioms Smv.toSpot_sat
+#print axioms Smv.ltl_product_proved
+#print axioms Smv.ltl_product_refuted
+#print axioms Smv.verdictOf_proved_sound
+#print axioms Smv.verdictOf_refuted_sound

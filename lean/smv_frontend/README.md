@@ -2,7 +2,9 @@
 
 An executable SMV front end — lexer, parser, type checker — written in
 Lean 4 (core only, no Mathlib), together with a formal semantics of the
-type-checked models and an explicit-state model checker, in the style
+type-checked models and an explicit-state model checker, which decides LTL
+with the verified LTL-to-Büchi translator of [`../ltl2tgba`](../ltl2tgba)
+(a lake dependency), in the style
 described in [`doc/LEAN-FOR-EBMC.md`](../../doc/LEAN-FOR-EBMC.md).
 
 It is a reference implementation of `src/smvlang`: it follows the C++
@@ -32,13 +34,15 @@ function has not changed since, use for example
 | `SmvFrontend/Impl/Typecheck.lean` | the type checker (`smv_typecheckt`), with a table mapping C++ functions to Lean ones |
 | `SmvFrontend/Impl/Range.lean` | the range arithmetic (`smv_ranget`, and the type of `abs`) |
 | `SmvFrontend/Impl/Explicit.lean` | an explicit-state checker for `Property.Proved` |
+| `SmvFrontend/Impl/Product.lean` | LTL by the product of the graph with a Büchi automaton |
 | `SmvFrontend/Impl/Trace.lean` | counterexamples for the explicit-state checker |
 | `SmvFrontend/Impl/Print.lean` | printing of typed expressions |
 | `SmvFrontend/Proof/Range.lean` | soundness of the range arithmetic |
 | `SmvFrontend/Proof/Trace.lean` | soundness of the counterexamples on the graph |
 | `SmvFrontend/Proof/Explicit.lean` | the checker computes CTL on the graph (`check_iff`) |
 | `SmvFrontend/Proof/Model.lean` | the graph is the model's (`graphOf_ok`, `gsat_iff`) |
-| `SmvFrontend/Proof/Verdict.lean` | soundness of `PROVED` and `REFUTED` |
+| `SmvFrontend/Proof/Verdict.lean` | soundness of `PROVED` and `REFUTED` for CTL |
+| `SmvFrontend/Proof/Product.lean` | soundness of `PROVED` and `REFUTED` for LTL, and of `smv-lean`'s verdicts |
 | `Main.lean` | the `smv-lean` executable |
 | `differential.sh` | the comparison with ebmc |
 
@@ -53,7 +57,7 @@ function has not changed since, use for example
     .lake/build/bin/smv-lean --typecheck file.smv  # front end only
     make -C ../../regression/smv smv-lean          # the tests not tagged broken-smv-lean
     ./differential.sh                              # compare with ebmc
-    LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
+    lake env lean Axioms.lean
 
 `--trace` and `--numbered-trace` print a counterexample for a refuted
 property, in ebmc's two formats.  It is the shortest path of at most 30
@@ -74,32 +78,44 @@ shortest.
 
 ## Soundness of the verdicts
 
-`Proof/Verdict.lean` proves, for a model that `build` turns into a graph,
+`smv-lean` decides a CTL property with the fixed points of `check`
+(`Impl/Explicit.lean`) and an LTL property with the product of the graph
+with a Büchi automaton for the negation (`Impl/Product.lean`).
+`Proof/Product.lean` proves, for a model that `build` turns into a graph,
 that is well formed (`Model.WellFormed`: the variables have distinct names,
 and `INVAR`, `INIT` and `TRANS` read only variables of the model), and for
 a property whose formula reads only variables of the model:
 
-* `verdict_proved_sound`: `PROVED` implies `Property.Proved`, for CTL and
-  LTL;
-* `verdict_refuted_sound`: `REFUTED` of a CTL property implies that it is
-  not proved;
-* `counterexample_refutes`: a counterexample that `--trace` prints for an
-  LTL property implies that it is not proved.
+* `verdictOf_proved_sound`: `PROVED` implies `Property.Proved`;
+* `verdictOf_refuted_sound`: `REFUTED` implies that it is not proved.
 
-`REFUTED` of an LTL property without a counterexample is not proved sound:
-the LTL formula is checked through the CTL formula `universal` makes of it,
-which implies it (`universal_sound`) but is not equivalent in general,
-because CTL's path quantifiers also choose the inputs of the state they
-start in.
+CTL (`Proof/Verdict.lean`) has three layers.  `check_iff`
+(`Proof/Explicit.lean`): `check` computes `GSat`, the semantics of CTL read
+on the graph; the fixed points are exact because a monotone function on
+subsets of `n` states reaches its fixed point within `n + 1` iterations.
+`gsat_iff` (`Proof/Model.lean`): `GSat` on the graph is `CTL.Sat` on the
+model, because the graph's states are the model's states that satisfy
+`INVAR`, with the model's initial states, transitions and inputs
+(`exists_rep`, `lift_initial`, `trans_iff`, `mem_cls`).  The verdict
+theorems combine the two.
 
-The proof has three layers.  `check_iff` (`Proof/Explicit.lean`): `check`
-computes `GSat`, the semantics of CTL read on the graph; the fixed points
-are exact because a monotone function on subsets of `n` states reaches its
-fixed point within `n + 1` iterations.  `gsat_iff` (`Proof/Model.lean`):
-`GSat` on the graph is `CTL.Sat` on the model, because the graph's states
-are the model's states that satisfy `INVAR`, with the model's initial
-states, transitions and inputs (`exists_rep`, `lift_initial`, `trans_iff`,
-`mem_cls`).  The verdict theorems combine the two.
+LTL: the atoms of the formula become atomic propositions (`toSpot_sat`), and
+`Ltl2tgba.translate` gives a state-based Büchi automaton that accepts
+exactly the words that violate the formula (`Ltl2tgba.translate_correct`,
+the only fact about the translator that is used).  The product runs it in
+lockstep with the graph.  `PROVED` means that no initial product state is
+in `fair`, which contains every state from which an accepting path starts
+(`fair_complete`); `REFUTED` needs a lasso of the product that
+`checkLasso` accepts (`lasso_path`).  Unlike CTL's, the path quantifier is
+exact: a path starts in the initial state with its inputs, so an input
+constrained by `INIT` is handled right (`ivar/ivar_init_ltl1`).  Past
+operators are not supported.
+
+`verdict` (`Impl/Explicit.lean`) also decides LTL, through the CTL formula
+`universal` makes of it; its `PROVED` is sound (`verdict_proved_sound`),
+but it is no longer what `smv-lean` uses.  `counterexample_refutes`: a
+counterexample that `--trace` prints for an LTL property implies that it is
+not proved.
 
 Options: `--top M` (the top module, default `main`), `--property P` (check
 only the property named `P`), `--limit N` (the
