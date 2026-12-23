@@ -194,6 +194,7 @@ literalt convert_trans_to_netlistt::new_input()
 
   var_mapt::vart &var=dest.var_map.map[id];
   var.vartype=var_mapt::vart::vartypet::INPUT;
+  var.is_choice = true;
   var.type=bool_typet();
   var.bits.push_back(var_mapt::vart::bitt());
   var_mapt::vart::bitt &bit=var.bits.back();

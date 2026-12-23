@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 AF_input1.smv
 --bdd
 ^\[spec1\] F !\(i & !x\): PROVED$
@@ -8,10 +8,6 @@ AF_input1.smv
 --
 ^warning: ignoring
 --
-The BDD engine reports REFUTED for both.  The unassigned variable i is an
-input.  bdd_model_checkert::EX existentially quantifies the current-state
-copies of the inputs, so in AF f = !EG !f the fixpoint for EG (i & !x)
-stays at i & !x: a state with x = 0 has a successor that satisfies
-i & !x when the input is 0, although the state itself carries i = 1.
-BMC proves both properties, and NuSMV reports both as true.  This is the
-same defect as in AX_input1.
+The unassigned variable i is part of the state.  EG (i & !x) must not
+quantify the value of i in the state at hand.  NuSMV reports both
+specifications as true.

@@ -52,9 +52,12 @@ static bdd_transition_relationt make_counter_system(mini_bdd_mgrt &mgr)
 
 /// Build a system with one Boolean input i and one Boolean state s.
 /// Transition: next(s) = i.
-/// The input is unconstrained, so every current state has a successor with
-/// s=1 and a successor with s=0.
-static bdd_transition_relationt make_input_driven_system(mini_bdd_mgrt &mgr)
+/// When the input is a choice variable, it is not part of the state, and
+/// every current state has a successor with s=1 and a successor with s=0.
+/// Otherwise, the input is part of the state, and the current value of i
+/// determines the successor.
+static bdd_transition_relationt
+make_input_driven_system(mini_bdd_mgrt &mgr, bool is_choice = true)
 {
   auto i = mgr.Var("i");
   auto i_next = mgr.Var("i'");
@@ -62,7 +65,7 @@ static bdd_transition_relationt make_input_driven_system(mini_bdd_mgrt &mgr)
   auto s_next = mgr.Var("s'");
 
   bdd_transition_relationt tr;
-  tr.variables.push_back({i, i_next, true});
+  tr.variables.push_back({i, i_next, true, is_choice});
   tr.variables.push_back({s, s_next});
   tr.transition_conjuncts.push_back(s_next == i);
 
@@ -128,6 +131,34 @@ SCENARIO("BDD model checker EX projects current inputs")
     THEN("EX(!s) is also true for all current states")
     {
       REQUIRE(mc.EX(!s).is_true());
+    }
+  }
+}
+
+SCENARIO("BDD model checker EX keeps inputs that are part of the state")
+{
+  mini_bdd_mgrt mgr;
+  auto tr = make_input_driven_system(mgr, false);
+  auto i = tr.variables[0].current;
+  auto s = tr.variables[1].current;
+  bdd_model_checkert mc(tr);
+
+  GIVEN("A current input that is part of the state")
+  {
+    THEN("EX(s) is exactly the states with i=1")
+    {
+      REQUIRE((mc.EX(s) == i).is_true());
+    }
+
+    THEN("EX(!s) is exactly the states with i=0")
+    {
+      REQUIRE((mc.EX(!s) == !i).is_true());
+    }
+
+    THEN("EX agrees with EX_monolithic")
+    {
+      REQUIRE((mc.EX(s) == mc.EX_monolithic(s)).is_true());
+      REQUIRE((mc.EX(!s) == mc.EX_monolithic(!s)).is_true());
     }
   }
 }

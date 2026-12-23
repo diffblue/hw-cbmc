@@ -1,0 +1,11 @@
+CORE
+deadend_input1.smv
+--bdd
+^\[spec1\] AG EX TRUE: FAILURE: dead-end state is reachable$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The input i is part of the state, and the states with i have no
+successor. These are dead ends, which the engine must reject.

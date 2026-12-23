@@ -110,6 +110,7 @@ protected:
   {
   public:
     bool is_input;
+    bool is_choice;
     BDD current_bdd, next_bdd;
     literalt current_aig;
   };
@@ -432,6 +433,7 @@ void bdd_enginet::allocate_vars(const var_mapt &var_map)
         bv_varidt bv_varid{it.first, bit_nr};
         auto &var = vars[bv_varid];
         var.is_input = it.second.is_input() || it.second.is_nondet();
+        var.is_choice = it.second.is_choice || it.second.is_nondet();
         var.current_aig = it.second.bits[bit_nr].current;
       }
     }
@@ -766,8 +768,9 @@ Function: bdd_enginet::reject_dead_ends
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Engine.lean: deadEndReachableCode
 // Lean theorems:
-//   Proof/Engine.lean: deadEndReachableCode_iff, leftTotalOn_reachable,
-//     engine_failure_iff
+//   Proof/Engine.lean: deadEndReachableCode_iff, deadEndReachable_iff_of,
+//     leftTotalOn_reachable, engine_failure_iff
+//   Proof/Netlist.lean: netlist_engine_failure_iff
 void bdd_enginet::reject_dead_ends()
 {
   std::vector<propertyt *> affected;
@@ -829,7 +832,8 @@ Function: bdd_enginet::check_property
 // Lean theorems:
 //   Proof/Engine.lean: engine_proved_iff, engine_refuted_iff,
 //     engine_AGp_proved_iff, engine_AGp_cover_proved_iff
-//   Proof/Netlist.lean: netlist_engine_proved_iff, netlist_engine_refuted_iff
+//   Proof/Netlist.lean: netlist_engine_proved_iff, netlist_engine_refuted_iff,
+//     netlist_engine_proved_iff_designR
 // The branch for is_FGp_conjunction is modelled by engineFG; see
 // check_FGp_conjunction.
 void bdd_enginet::check_property(propertyt &property)
@@ -997,7 +1001,7 @@ Function: bdd_enginet::check_FGp_conjunction
 
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Liveness.lean: engineFGnet (the check, after reject_dead_ends)
-//   Impl/Engine.lean: engineFG (the same, when no F G p reads an input)
+//   Impl/Engine.lean: engineFG (the same, when no F G p reads a choice)
 // Lean theorems:
 //   Proof/Liveness.lean: netlist_engineFGnet_proved_iff,
 //     netlist_engineFGnet_refuted_iff, checkStates_conjunction_proved_iff
@@ -1247,7 +1251,7 @@ Function: bdd_enginet::FGp
 
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Liveness.lean: FGcode
-//   Impl/Engine.lean: FGsym (the same, when p does not read an input)
+//   Impl/Engine.lean: FGsym (the same, when p does not read a choice)
 // Lean theorems:
 //   Proof/Liveness.lean: FGcode_holds_iff, FGcode_eq, FGcode_eq_FGsym
 //   Proof/FairEG.lean: FGsym_eq_satAFG
@@ -1272,7 +1276,7 @@ Function: bdd_enginet::FGp_conjunction
 
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Liveness.lean: evalItemNet
-//   Impl/Engine.lean: evalItem, evalItems (when no F G p reads an input)
+//   Impl/Engine.lean: evalItem, evalItems (when no F G p reads a choice)
 // Lean theorems:
 //   Proof/Liveness.lean: netlist_engineFGnet_proved_iff
 //   Proof/FGEngine.lean: evalItem_fg, engineFG_agree
@@ -1427,7 +1431,10 @@ void bdd_enginet::build_BDDs()
   for(const auto &v : vars)
   {
     transition_relation.variables.push_back(
-      {v.second.current_bdd, v.second.next_bdd, v.second.is_input});
+      {v.second.current_bdd,
+       v.second.next_bdd,
+       v.second.is_input,
+       v.second.is_choice});
   }
 
   // Add the next-state variable constraints for

@@ -83,7 +83,7 @@ theorem checkCTL_eq_checkStates [Enumerated S] (R : S → S → Prop) (L : A →
 section Engine
 
 variable [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
-  (initial constraints : List (StateSet S)) (valid : StateSet S)
+  (initial constraints : List (StateSet S)) (dead : StateSet S)
   (items : List (FGItem A))
 
 /-- `FGp` agrees with the semantics of `F G p` for a state predicate `p`. -/
@@ -93,35 +93,35 @@ theorem evalItem_fg (p : Formula A) (hp : temporalFree p = true) :
   rw [eval_eq_sat_of_needsRec R L p (needsRec_of_temporalFree p hp), FGsym_eq_satAFG]
 
 /-- **The engine fails exactly when it has to**: a CTL conjunct needs
-left-totality and a dead end is reachable from a constrained initial state. -/
+left-totality and a state of `dead` is reachable from a constrained initial
+state. -/
 theorem engineFG_failure_iff :
-    engineFG R L initial constraints valid items = Verdict.failure ↔
+    engineFG R L initial constraints dead items = Verdict.failure ↔
       needsLeftTotalItems items = true ∧
-        DeadEndReachable R valid (StateSet.allOf (initial ++ constraints)) := by
+        ∃ z, Reachable R (StateSet.allOf (initial ++ constraints)) z ∧ dead z := by
   rw [← deadEndReachableCode_iff, engineFG]
   by_cases hc : needsLeftTotalItems items = true ∧
-      deadEndReachableCode R valid initial constraints
+      deadEndReachableCode R dead initial constraints
   · rw [ite_yes hc]
     exact ⟨fun _ => hc, fun _ => rfl⟩
   · rw [ite_no hc]
     exact ⟨fun h => absurd h (checkStates_ne_failure _ _ _), fun h => absurd h hc⟩
 
 theorem engineFG_eq_checkStates
-    (hv : engineFG R L initial constraints valid items ≠ Verdict.failure) :
-    engineFG R L initial constraints valid items =
+    (hv : engineFG R L initial constraints dead items ≠ Verdict.failure) :
+    engineFG R L initial constraints dead items =
       checkStates initial constraints (evalItems R L items) := by
   have hc : ¬ (needsLeftTotalItems items = true ∧
-      deadEndReachableCode R valid initial constraints) :=
+      deadEndReachableCode R dead initial constraints) :=
     fun hc => hv (by rw [engineFG, ite_yes hc])
   rw [engineFG, ite_no hc]
 
 /-- Unless the engine fails, every conjunct's BDD agrees with its semantics
 on the constrained initial states. -/
 theorem engineFG_agree
-    (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
-    (hsucc : ∀ s s', R s s' → valid s')
+    (hdead : DeadComplete R (StateSet.allOf (initial ++ constraints)) dead)
     (hok : ∀ it ∈ items, it.WellFormed)
-    (hv : engineFG R L initial constraints valid items ≠ Verdict.failure) :
+    (hv : engineFG R L initial constraints dead items ≠ Verdict.failure) :
     ∀ s, StateSet.allOf (initial ++ constraints) s →
       ∀ it ∈ items, (evalItem R L it s ↔ it.sat R L s) := by
   intro s hI it hit
@@ -133,26 +133,25 @@ theorem engineFG_agree
     cases hn : needsRec f with
     | false => rw [eval_eq_sat_of_needsRec R L f hn]
     | true =>
-      have hno : ¬ DeadEndReachable R valid (StateSet.allOf (initial ++ constraints)) :=
-        fun hd => hv ((engineFG_failure_iff R L initial constraints valid items).2
+      have hno : ¬ ∃ z, Reachable R (StateSet.allOf (initial ++ constraints)) z ∧ dead z :=
+        fun hd => hv ((engineFG_failure_iff R L initial constraints dead items).2
           ⟨by
             simp only [needsLeftTotalItems, List.any_eq_true]
             exact ⟨_, hit, hn⟩, hd⟩)
       exact eval_iff_sat_on R L (forwardClosed_reachable R _)
-        (leftTotalOn_reachable R valid _ hvalid hsucc hno) f s (Reachable.init hI)
+        (leftTotalOn_reachable R _ dead hdead hno) f s (Reachable.init hI)
 
 /-- **Soundness and completeness of `proved`** for `F G p`, and conjunctions
 of `F G p` with CTL: if the engine does not fail, it reports `proved`
 exactly when every conjunct holds in every constrained initial state. -/
 theorem engineFG_proved_iff
-    (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
-    (hsucc : ∀ s s', R s s' → valid s')
+    (hdead : DeadComplete R (StateSet.allOf (initial ++ constraints)) dead)
     (hok : ∀ it ∈ items, it.WellFormed)
-    (hv : engineFG R L initial constraints valid items ≠ Verdict.failure) :
-    engineFG R L initial constraints valid items = Verdict.proved ↔
+    (hv : engineFG R L initial constraints dead items ≠ Verdict.failure) :
+    engineFG R L initial constraints dead items = Verdict.proved ↔
       HoldsFG R L (StateSet.allOf (initial ++ constraints)) items := by
-  have hagree := engineFG_agree R L initial constraints valid items hvalid hsucc hok hv
-  rw [engineFG_eq_checkStates R L initial constraints valid items hv,
+  have hagree := engineFG_agree R L initial constraints dead items hdead hok hv
+  rw [engineFG_eq_checkStates R L initial constraints dead items hv,
     checkStates_proved_iff]
   constructor
   · intro h s hI it hit
@@ -168,23 +167,22 @@ theorem engineFG_proved_iff
 
 /-- **Soundness and completeness of `refuted`**, likewise. -/
 theorem engineFG_refuted_iff
-    (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
-    (hsucc : ∀ s s', R s s' → valid s')
+    (hdead : DeadComplete R (StateSet.allOf (initial ++ constraints)) dead)
     (hok : ∀ it ∈ items, it.WellFormed)
-    (hv : engineFG R L initial constraints valid items ≠ Verdict.failure) :
-    engineFG R L initial constraints valid items = Verdict.refuted ↔
+    (hv : engineFG R L initial constraints dead items ≠ Verdict.failure) :
+    engineFG R L initial constraints dead items = Verdict.refuted ↔
       ¬ HoldsFG R L (StateSet.allOf (initial ++ constraints)) items := by
-  rw [← engineFG_proved_iff R L initial constraints valid items hvalid hsucc hok hv,
-    engineFG_eq_checkStates R L initial constraints valid items hv]
+  rw [← engineFG_proved_iff R L initial constraints dead items hdead hok hv,
+    engineFG_eq_checkStates R L initial constraints dead items hv]
   exact checkStates_refuted_iff initial constraints _
 
 /-- If every conjunct is `F G p`, the engine never fails: such a property
 needs no left-totality. -/
 theorem engineFG_ne_failure_of_fg
     (hall : ∀ it ∈ items, ∃ p, it = FGItem.fg p ∧ temporalFree p = true) :
-    engineFG R L initial constraints valid items ≠ Verdict.failure := by
+    engineFG R L initial constraints dead items ≠ Verdict.failure := by
   intro h
-  obtain ⟨hl, _⟩ := (engineFG_failure_iff R L initial constraints valid items).1 h
+  obtain ⟨hl, _⟩ := (engineFG_failure_iff R L initial constraints dead items).1 h
   simp only [needsLeftTotalItems, List.any_eq_true] at hl
   obtain ⟨it, hit, hn⟩ := hl
   obtain ⟨p, rfl, hp⟩ := hall it hit
@@ -206,21 +204,21 @@ include hC
 
 /-- **The engine on a netlist**, `proved`, for `F G p`. -/
 theorem netlist_engineFG_proved_iff (hok : ∀ it ∈ items, it.WellFormed)
-    (hv : engineFG (netlistR N) L initial constraints (validCode N) items ≠
+    (hv : engineFG (netlistR N) L initial constraints (deadEndsNetCode N) items ≠
       Verdict.failure) :
-    engineFG (netlistR N) L initial constraints (validCode N) items = Verdict.proved ↔
+    engineFG (netlistR N) L initial constraints (deadEndsNetCode N) items = Verdict.proved ↔
       HoldsFG (netlistR N) L (StateSet.allOf (initial ++ constraints)) items :=
-  engineFG_proved_iff (netlistR N) L initial constraints (validCode N) items
-    (validCode_init N initial constraints hC) (validCode_succ N) hok hv
+  engineFG_proved_iff (netlistR N) L initial constraints (deadEndsNetCode N) items
+    (deadComplete_deadEndsNetCode N initial constraints hC) hok hv
 
 /-- **The engine on a netlist**, `refuted`, for `F G p`. -/
 theorem netlist_engineFG_refuted_iff (hok : ∀ it ∈ items, it.WellFormed)
-    (hv : engineFG (netlistR N) L initial constraints (validCode N) items ≠
+    (hv : engineFG (netlistR N) L initial constraints (deadEndsNetCode N) items ≠
       Verdict.failure) :
-    engineFG (netlistR N) L initial constraints (validCode N) items = Verdict.refuted ↔
+    engineFG (netlistR N) L initial constraints (deadEndsNetCode N) items = Verdict.refuted ↔
       ¬ HoldsFG (netlistR N) L (StateSet.allOf (initial ++ constraints)) items :=
-  engineFG_refuted_iff (netlistR N) L initial constraints (validCode N) items
-    (validCode_init N initial constraints hC) (validCode_succ N) hok hv
+  engineFG_refuted_iff (netlistR N) L initial constraints (deadEndsNetCode N) items
+    (deadComplete_deadEndsNetCode N initial constraints hC) hok hv
 
 end NetlistEngine
 

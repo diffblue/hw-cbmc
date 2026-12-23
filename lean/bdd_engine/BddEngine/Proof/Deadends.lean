@@ -16,9 +16,16 @@ the smallest system with a dead end: one state, no transitions.
 
 A dead end can come from `TRANS` (`trans` need not be left-total), from an
 INVAR or from an `always p` assumption (`constraint`).
+
+* `stateInput_deadEnd`: a regression lemma for a dead end caused by an
+  input that is part of the state (`regression/ebmc/BDD/deadend_input1`).
+  An earlier `dead_ends`, `valid & !project_inputs(EX(true))`
+  (`deadEndsOldCode`), quantified all inputs and missed it, so the engine
+  proved `EF true`, which does not hold there; the current `dead_ends`,
+  `valid & !EX(true)`, finds it and the engine reports `failure`.
 -/
 
-import BddEngine.Proof.Netlist
+import BddEngine.Proof.FGEngine
 
 namespace BddEngine
 
@@ -98,10 +105,10 @@ theorem not_sat_EF_true :
 
 /-- With the dead-end check, the engine declines to decide `EF true`. -/
 theorem engine_rejects_EF_true :
-    engine R (fun (_ : Unit) => StateSet.univ) [StateSet.univ] [] StateSet.univ false
-      (Formula.EF Formula.tru) = Verdict.failure := by
+    engine R (fun (_ : Unit) => StateSet.univ) [StateSet.univ] []
+      (deadEndsCode R StateSet.univ) false (Formula.EF Formula.tru) = Verdict.failure := by
   rw [engine_failure_iff]
-  refine ⟨rfl, (), Reachable.init ?_, trivial, fun ⟨_, h⟩ => h⟩
+  refine ⟨rfl, (), Reachable.init ?_, trivial, fun ⟨_, h, _⟩ => h⟩
   intro p hp
   simp at hp
   rw [hp]
@@ -185,6 +192,87 @@ theorem AFmax_eq_auntil {S : Type} (R' : S → S → Prop) (f : StateSet S) :
 theorem AFmax_eq_satAF {S : Type} (R' : S → S → Prop) (hR : LeftTotal R')
     (f : StateSet S) : AFmax R' f = satAF R' f := by
   rw [AFmax_eq_auntil, hasSucc_eq_univ hR, auntil_eq_satAU R' hR, satAU_univ]
+
+/-! ### A dead end caused by an input that is part of the state -/
+
+/-- `VAR i : boolean; TRANS !i`, `i` unassigned: an input that is part of
+the state (not a choice), and the state `i = true` has no successor. -/
+def inputDE : NetlistSystem Bool where
+  trans := fun s _ => s = false
+  constraint := fun _ => True
+  init := fun _ => True
+  inputEq := fun _ _ => True
+  inputEq_refl := fun _ => trivial
+  choiceEq := fun s t => s = t
+  choiceEq_refl := fun _ => rfl
+
+instance : Enumerated Bool where
+  elems := [false, true]
+  complete := fun s => by cases s <;> simp
+
+/-- The earlier `dead_ends`, `valid & !project_inputs(EX(mgr.True()))` with
+`valid = project_inputs(constraints)`: it quantifies all inputs, also those
+that are part of the state. -/
+def deadEndsOldCode {S : Type} (N : NetlistSystem S) : StateSet S :=
+  fun s => (∃ s₀, N.inputEq s s₀ ∧ N.constraint s₀) ∧
+    ¬ ∃ s₀, N.inputEq s s₀ ∧ EXcode N StateSet.univ s₀
+
+/-- The earlier `dead_ends` is empty: every state has an input-variant
+(`i = false`) with a successor. -/
+theorem deadEndsOldCode_inputDE : deadEndsOldCode inputDE = StateSet.empty := by
+  apply StateSet.ext
+  intro s
+  refine ⟨fun ⟨_, hno⟩ => hno ⟨false, trivial, false, rfl, trivial, false, rfl, trivial,
+    trivial⟩, fun h => h.elim⟩
+
+theorem not_netlistR_inputDE_true (s' : Bool) : ¬ netlistR inputDE true s' := by
+  intro ⟨s₀, he, _, ht, _⟩
+  have h1 : s₀ = true := he.symm
+  have h2 : s₀ = false := ht
+  rw [h1] at h2
+  cases h2
+
+/-- **A dead end caused by an input of the state**: the initial state
+`i = true` is a reachable dead end of `netlistR`.  With the earlier
+`dead_ends` the engine did not fail and proved `EF true`, which does not
+hold in `i = true`; with the current one it reports `failure`. -/
+theorem stateInput_deadEnd :
+    DeadEndReachable (netlistR inputDE) (validCode inputDE)
+        (StateSet.allOf [StateSet.univ]) ∧
+      engine (netlistR inputDE) (fun (_ : Unit) => StateSet.univ) [StateSet.univ] []
+        (deadEndsOldCode inputDE) false (Formula.EF Formula.tru) = Verdict.proved ∧
+      engine (netlistR inputDE) (fun (_ : Unit) => StateSet.univ) [StateSet.univ] []
+        (deadEndsNetCode inputDE) false (Formula.EF Formula.tru) = Verdict.failure ∧
+      ¬ Holds (netlistR inputDE) (fun (_ : Unit) => StateSet.univ)
+        (StateSet.allOf ([StateSet.univ] ++ [])) (Formula.EF Formula.tru) := by
+  have hI : StateSet.allOf [StateSet.univ] true := by
+    intro p hp
+    simp at hp
+    rw [hp]
+    trivial
+  have hdead : DeadEnd (netlistR inputDE) (validCode inputDE) true :=
+    ⟨⟨true, rfl, trivial⟩, fun ⟨s', h⟩ => not_netlistR_inputDE_true s' h⟩
+  refine ⟨⟨true, Reachable.init hI, hdead⟩, ?_, ?_, ?_⟩
+  · have hv : engine (netlistR inputDE) (fun (_ : Unit) => StateSet.univ) [StateSet.univ] []
+        (deadEndsOldCode inputDE) false (Formula.EF Formula.tru) ≠ Verdict.failure := by
+      intro h
+      obtain ⟨_, _, _, hd⟩ := (engine_failure_iff _ _ _ _ _ _ _).1 h
+      rw [deadEndsOldCode_inputDE] at hd
+      exact hd
+    rw [engine_eq_checkCTL _ _ _ _ _ _ _ rfl hv, checkCTL_eq_checkStates,
+      checkStates_proved_iff]
+    intro s _
+    rw [eval, eval, EFsym_eq_reach]
+    exact Reach.base trivial
+  · rw [engine_failure_iff]
+    refine ⟨rfl, true, Reachable.init hI, ?_⟩
+    rw [deadEnds_netlist]
+    exact hdead
+  · intro h
+    obtain ⟨π, hπ, h0, _⟩ := h true hI
+    have := hπ 0
+    rw [h0] at this
+    exact not_netlistR_inputDE_true _ this
 
 end Deadends
 

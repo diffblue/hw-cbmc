@@ -156,8 +156,8 @@ theorem unwinds_of_netlistR_path (hF : UnwindingFaithful N initial)
         N.constraint (σ (i + 1))) := by
     intro i
     by_cases hi : i < m
-    · obtain ⟨s₀, h⟩ := hpath i hi
-      exact ⟨s₀, fun _ => h⟩
+    · obtain ⟨s₀, hc, h⟩ := hpath i hi
+      exact ⟨s₀, fun _ => ⟨hF.choice_input _ _ hc, h⟩⟩
     · exact ⟨σ i, fun h => absurd h hi⟩
   obtain ⟨v, hv⟩ : ∃ v : Nat → S, ∀ i, i < m →
       (N.inputEq (σ i) (v i) ∧ N.constraint (v i) ∧ N.trans (v i) (σ (i + 1)) ∧
@@ -228,7 +228,7 @@ theorem cex_of_unwinding_sound (hF : UnwindingFaithful N initial)
   have hcN : ∀ i, i < k → N.constraint (σ i) := fun i hi =>
     (hcons _).2 (hU.2.1 i hi)
   have hpath : IsFinitePath (netlistR N) t0 σ := fun i hi =>
-    ⟨σ i, hF.equiv.refl _, hcN i (by omega), trans_of_unwinds N initial (netC ++ assumptions) hF hU i
+    ⟨σ i, N.choiceEq_refl _, hcN i (by omega), trans_of_unwinds N initial (netC ++ assumptions) hF hU i
       (by omega), hcN (i + 1) (by omega)⟩
   have hT : StateSet.allOf ((sat (netlistR N) L p).compl :: (netC ++ assumptions))
       (σ t0) := by
@@ -359,6 +359,8 @@ def deadEndSystem : NetlistSystem Bool where
   init := fun s => s = true
   inputEq := Eq
   inputEq_refl := fun _ => rfl
+  choiceEq := Eq
+  choiceEq_refl := fun _ => rfl
 
 theorem transition_counterexample1_path :
     IsFinitePath (netlistR deadEndSystem) 1 (fun i => decide (i = 0)) ∧

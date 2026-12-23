@@ -70,6 +70,9 @@
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* BDD: inputs are part of the state, which fixes false refutations of CTL
+  properties that read an input; an SMV IVAR is still quantified
+  existentially
 
 # EBMC 6.4
 
