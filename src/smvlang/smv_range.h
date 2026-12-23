@@ -15,8 +15,10 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <iosfwd>
 
 // Modelled in Lean: lean/smv_frontend/SmvFrontend/Impl/Range.lean
-// Theorems: Range.add_sound, Range.mul_sound, Range.neg_sound,
-//   Range.cppSub_unsound (lean/smv_frontend/SmvFrontend/Proof/Range.lean)
+// Theorems: Range.add_sound, Range.sub_sound, Range.mul_sound,
+//   Range.neg_sound, Range.cppSub_unsound, and Range.add_valid etc. for
+//   the precondition of the constructor
+//   (lean/smv_frontend/SmvFrontend/Proof/Range.lean)
 class smv_ranget
 {
 public:
@@ -27,7 +29,8 @@ public:
   smv_ranget(mp_integer _from, mp_integer _to)
     : from(std::move(_from)), to(std::move(_to))
   {
-    PRECONDITION(_from <= _to);
+    // _from and _to have been moved from
+    PRECONDITION(from <= to);
   }
 
   mp_integer from, to;

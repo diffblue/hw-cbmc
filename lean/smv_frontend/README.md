@@ -94,9 +94,13 @@ parse error, 2 for a type error.  `Axioms.lean` must report only
   for the typed expression;
 * `cppSub_unsound`, `cppAbs_unsound`: the rules of the C++ for `-`
   (`smv_ranget::operator-`) and for `abs` before
-  https://github.com/diffblue/hw-cbmc/pull/2745 are unsound.  The
+  https://github.com/diffblue/hw-cbmc/pull/2566 are unsound.  The
   tests are `range-type/range_subtraction1` and
-  `expressions/abs_negative_range1`.
+  `expressions/abs_negative_range1`;
+* `add_valid`, `sub_valid`, `neg_valid`, `mul_valid`, `abs_valid`: for
+  operands with `lo <= hi`, the result has `lo <= hi`, so the precondition
+  of the constructor `smv_ranget(from, to)` does not fail;
+  `cppSub_invalid`: the old rule for `-` violates it.
 
 The lexer, parser, type checker and explicit-state checker are not proved
 correct.  They are total functions (no `partial def`), which the CI job
@@ -162,13 +166,6 @@ range type (`range-type/range_type10`), sets on the left of `in`
 Found while writing and testing the model, and not covered by an existing
 test:
 
-* `smv_ranget(mp_integer _from, mp_integer _to)` (`smv_range.h`) moves
-  its arguments into the members and then checks
-  `PRECONDITION(_from <= _to)` on the moved-from parameters, which
-  `BigInt`'s move constructor leaves as `0`.  The precondition can never
-  fail, which is why the empty ranges that `operator-` produces go
-  unnoticed.  Fixed, together with `operator-`, in
-  https://github.com/diffblue/hw-cbmc/pull/2745.
 * `set_to_predicate` lowers `case … esac` via `cond_exprt::lower()`, which
   drops the condition of the last case: `next(x) := case c : {1, 2};
   esac` is the same as `next(x) := {1, 2}`, where NuSMV reports an error
