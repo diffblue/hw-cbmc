@@ -16,6 +16,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <langapi/language.h>
 #include <langapi/mode.h>
 #include <temporal-logic/ctl.h>
+#include <temporal-logic/ltl.h>
+#include <temporal-logic/temporal_logic.h>
 #include <trans-word-level/instantiate_word_level.h>
 #include <trans-word-level/trans_trace_word_level.h>
 #include <trans-word-level/unwind.h>
@@ -62,10 +64,14 @@ exprt parse_ranking_function(
 
 ebmc_propertiest::propertyt &find_property(ebmc_propertiest &properties)
 {
+  // Assumptions are not checked; they constrain the paths.
+  const auto is_candidate = [](const ebmc_propertiest::propertyt &p)
+  { return !p.is_disabled() && !p.is_assumed(); };
+
   std::size_t count = 0;
   for(auto &p : properties.properties)
   {
-    if(!p.is_disabled())
+    if(is_candidate(p))
       count++;
   }
 
@@ -77,13 +83,51 @@ ebmc_propertiest::propertyt &find_property(ebmc_propertiest &properties)
 
   for(auto &p : properties.properties)
   {
-    if(!p.is_disabled())
+    if(is_candidate(p))
       return p;
   }
 
   UNREACHABLE;
 }
 
+/// \return q if \p expr is an invariant assumption 'always q' or 'G q'
+/// with a state predicate q
+static std::optional<exprt> invariant_assumption(const exprt &expr)
+{
+  if(expr.id() == ID_sva_always || expr.id() == ID_G)
+  {
+    auto &q = to_unary_expr(expr).op();
+    if(!has_temporal_operator(q))
+      return q;
+  }
+
+  return {};
+}
+
+/// \return q if \p expr is a fairness assumption 'always s_eventually q'
+/// or 'G F q' with a state predicate q
+static std::optional<exprt> fairness_assumption(const exprt &expr)
+{
+  if(expr.id() == ID_sva_always || expr.id() == ID_G)
+  {
+    auto &op = to_unary_expr(expr).op();
+    if(op.id() == ID_sva_s_eventually || op.id() == ID_F)
+    {
+      auto &q = to_unary_expr(op).op();
+      if(!has_temporal_operator(q))
+        return q;
+    }
+  }
+
+  return {};
+}
+
+// Lean model, in lean/ranking_function/RankingFunction:
+//   Impl/Assumptions.lean: invariants, fairnessConditions
+//   Impl/Engine.lean: choices, rankingCheck, engine
+// Lean theorems:
+//   Proof/Engine.lean: engine_sound, engine_sound_AF,
+//     rankingCheck_inconclusive_iff
 int do_ranking_function(
   const transition_systemt &transition_system,
   const cmdlinet &cmdline,
@@ -102,14 +146,52 @@ int do_ranking_function(
 
   auto &property = find_property(properties);
 
+  // Collect the assumptions. Ignoring an assumption is sound, as the
+  // check never refutes: a ranking function that is valid on more paths
+  // remains valid on fewer.
+  exprt::operandst invariants, fairness_conditions;
+
+  for(auto &p : properties.properties)
+  {
+    if(!p.is_assumed())
+      continue;
+
+    if(auto q = fairness_assumption(p.normalized_expr))
+      fairness_conditions.push_back(*q);
+    else if(auto q = invariant_assumption(p.normalized_expr))
+      invariants.push_back(*q);
+    else
+      p.unsupported("assumption not supported by ranking function check");
+  }
+
   auto solver_factory = ebmc_solver_factory(cmdline);
 
-  auto result = is_ranking_function(
-    transition_system,
-    property.normalized_expr,
-    ranking_function,
-    solver_factory,
-    message_handler);
+  // Without fairness assumption, the ranking function must decrease on
+  // every step. Otherwise, it suffices that it decreases whenever one of
+  // the fairness conditions holds, and we try each one in turn.
+  std::vector<std::optional<exprt>> choices;
+  if(fairness_conditions.empty())
+    choices.push_back(std::nullopt);
+  else
+    for(auto &q : fairness_conditions)
+      choices.push_back(q);
+
+  std::pair<tvt, std::optional<trans_tracet>> result;
+
+  for(auto &choice : choices)
+  {
+    result = is_ranking_function(
+      transition_system,
+      property.normalized_expr,
+      ranking_function,
+      invariants,
+      choice,
+      solver_factory,
+      message_handler);
+
+    if(result.first.is_true())
+      break;
+  }
 
   property.witness_trace = std::move(result.second);
 
@@ -132,6 +214,30 @@ std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
   const transition_systemt &transition_system,
   const exprt &property,
   const exprt &ranking_function,
+  const ebmc_solver_factoryt &solver_factory,
+  message_handlert &message_handler)
+{
+  return is_ranking_function(
+    transition_system,
+    property,
+    ranking_function,
+    {},
+    std::nullopt,
+    solver_factory,
+    message_handler);
+}
+
+// Lean model, in lean/ranking_function/RankingFunction:
+//   Impl/Query.lean: Violates, QueryCex, QueryUnsat
+// Lean theorems:
+//   Proof/Ranking.lean: ranking_sound, ranking_sound_AF,
+//     queryUnsat_some_of_none
+std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
+  const transition_systemt &transition_system,
+  const exprt &property,
+  const exprt &ranking_function,
+  const exprt::operandst &invariants,
+  const std::optional<exprt> &fairness_condition,
   const ebmc_solver_factoryt &solver_factory,
   message_handlert &message_handler)
 {
@@ -169,14 +275,39 @@ std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
     }
   }();
 
-  // AF p holds if
-  // a) either the ranking function decreases from timeframe 0 to 1, or
-  // b) p holds in timeframe 0 or
-  // c) p holds in timeframe 1
+  // The invariant assumptions hold in both timeframes.
+  for(auto &invariant : invariants)
+  {
+    solver.set_to_true(instantiate(invariant, 0, 2));
+    solver.set_to_true(instantiate(invariant, 1, 2));
+  }
 
-  exprt ranking_function_decreases = less_than_exprt(
-    instantiate(ranking_function, 1, 2), instantiate(ranking_function, 0, 2));
-  solver.set_to_false(ranking_function_decreases);
+  // AF p holds if, for every transition from timeframe 0 to 1,
+  // a) p holds in timeframe 0, or
+  // b) p holds in timeframe 1, or
+  // c) the ranking function decreases from timeframe 0 to 1.
+  //
+  // With a fairness condition q, c) is replaced by
+  // c') the ranking function does not increase, and decreases
+  //     if q holds in timeframe 0.
+  // On a path on which q holds infinitely often, the ranking function
+  // then decreases infinitely often, and never increases.
+
+  exprt r_at_0 = instantiate(ranking_function, 0, 2);
+  exprt r_at_1 = instantiate(ranking_function, 1, 2);
+
+  exprt ranking_function_decreases = less_than_exprt(r_at_1, r_at_0);
+
+  if(fairness_condition.has_value())
+  {
+    exprt ranking_function_increases = less_than_exprt(r_at_0, r_at_1);
+    exprt q_at_0 = instantiate(*fairness_condition, 0, 2);
+    solver.set_to_true(or_exprt{
+      ranking_function_increases,
+      and_exprt{q_at_0, not_exprt{ranking_function_decreases}}});
+  }
+  else
+    solver.set_to_false(ranking_function_decreases);
 
   exprt p_at_0 = instantiate(p, 0, 2);
   solver.set_to_false(p_at_0);
