@@ -36,6 +36,9 @@
   is unwound
 * Verilog: taking a slice of an array no longer lists all its elements,
   which speeds up designs that assign array elements in loops
+* EBMC: --smt2-share-subterms gives a subterm that the SMT 2 formula uses
+  more than once a name (define-fun share.<k>), which makes the formula
+  of designs with loops that end in break much smaller
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned

@@ -1,0 +1,11 @@
+CORE broken-smt-backend
+first_pending1.sv
+--smt2-share-subterms --bound 3
+^error: --smt2-share-subterms requires an SMT 2 solver option, e.g., --smt2$
+^EXIT=6$
+^SIGNAL=0$
+--
+--
+The option only applies to the SMT 2 back ends. With the solver option
+that test-z3 and test-bitwuzla add, there is no error, hence the tag
+broken-smt-backend.
