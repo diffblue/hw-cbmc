@@ -49,7 +49,8 @@ function has not changed since, use for example
     ./differential.sh                              # compare with ebmc
     LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
 
-Options: `--top M` (the top module, default `main`), `--limit N` (the
+Options: `--top M` (the top module, default `main`), `--property P` (check
+only the property named `P`), `--limit N` (the
 largest state space the checker enumerates, default 4096).  The exit status
 is ebmc's: 0 if nothing is refuted, 10 if a property is refuted, 1 for a
 parse error, 2 for a type error.  `Axioms.lean` must report only

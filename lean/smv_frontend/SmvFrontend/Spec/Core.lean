@@ -12,8 +12,12 @@ Specification: the language the type checker produces, and to which
   bit-select bounds, bounds of `EBF` and friends) are parameters of the
   operator.
 
-`a <-> b` on Booleans is `eq`, as in the C++ (`ID_equal` with
-`ID_C_smv_iff`).
+`a <-> b` is `iff` on Booleans and `bitiff` on words.  The C++ keeps
+`ID_equal` and `ID_bitxnor` with the flag `ID_C_smv_iff`; here the flag is
+an operator of its own, so that printing can tell `<->` from `=` and `xnor`.
+`a in S` is `setin`, which keeps the text of `a in S` for printing; its only
+operand is the predicate that `set_to_predicate` makes of it.  The three
+operators evaluate as `eq`, `bitxnor` and their operand, respectively.
 -/
 
 import SmvFrontend.Spec.Types
@@ -26,6 +30,12 @@ inductive Op where
   -- bit-wise, on words
   | bitnot | bitand | bitor | bitxor | bitxnor | bitimplies
   | eq | ne | lt | le | gt | ge
+  /-- display only: `a <-> b`, which means the same as `eq` -/
+  | iff
+  /-- display only: `a <-> b` on words, which means the same as `bitxnor` -/
+  | bitiff
+  /-- display only: `a in S`; `shown` is its text, the operand the predicate -/
+  | setin (shown : String)
   -- arithmetic on integers or on words, as the result type says
   | neg | add | sub | mul | div | mod
   | ite
