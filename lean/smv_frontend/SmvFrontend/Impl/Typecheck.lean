@@ -496,9 +496,8 @@ def tc (fuel : Nat) (next : Bool) (e : Expr) : TcM TExpr :=
         let a ← tc fuel next a
         match a.ty with
         | .range lo hi =>
-          -- DIFFERENCE: the C++ uses `Range.cppAbs`, which is wrong when
-          -- `lo < 0`, e.g. `-3..1` becomes `3..1` (KNOWNBUG
-          -- soundness/abs_negative_range1)
+          -- as in the C++ since https://github.com/diffblue/hw-cbmc/pull/2745;
+          -- before, it used `Range.cppAbs` (expressions/abs_negative_range1)
           let r := Range.abs ⟨lo, hi⟩
           return .app .abs [a] (.range r.lo r.hi)
         | _ => err "abs expects integer"
@@ -613,8 +612,8 @@ def tcArith (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
         let (r0, r1) : Range × Range := (⟨lo0, hi0⟩, ⟨lo1, hi1⟩)
         let r ← match op' with
           | .add => pure (r0.add r1)
-          -- DIFFERENCE: the C++ uses `Range.cppSub` (KNOWNBUG
-          -- soundness/range_subtraction1)
+          -- as in the C++ since https://github.com/diffblue/hw-cbmc/pull/2745;
+          -- before, it used `Range.cppSub` (range-type/range_subtraction1)
           | .sub => pure (r0.sub r1)
           | .mul => pure (r0.mul r1)
           | .div => err "no support for / on integer operands"

@@ -71,8 +71,8 @@ for p in json.load(open(sys.argv[1]))["properties"]:
   else
     : > "$tmp/ev"
   fi
-  # [name] ...: VERDICT
-  sed -n 's/^\[\([^]]*\)\] .*: \(PROVED\|REFUTED\)$/\1 \2/p' "$tmp/l" | sort > "$tmp/lv"
+  # [name] ...: VERDICT; -E, as BSD sed has no \| in basic regexps
+  sed -n -E 's/^\[([^]]*)\] .*: (PROVED|REFUTED)$/\1 \2/p' "$tmp/l" | sort > "$tmp/lv"
   while read -r name verdict; do
     other=$(awk -v n="$name" '$1 == n { print $2 }' "$tmp/ev")
     if [ -z "$other" ]; then

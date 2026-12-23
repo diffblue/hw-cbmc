@@ -93,10 +93,10 @@ parse error, 2 for a type error.  `Axioms.lean` must report only
 * `add_typed_sound` and friends: the same, for the value `eval` computes
   for the typed expression;
 * `cppSub_unsound`, `cppAbs_unsound`: the rules of the C++ for `-`
-  (`smv_ranget::operator-`, before
-  https://github.com/diffblue/hw-cbmc/pull/2745) and for `abs` are unsound.  These are the
-  KNOWNBUGs `soundness/range_subtraction1` and
-  `soundness/abs_negative_range1`.
+  (`smv_ranget::operator-`) and for `abs` before
+  https://github.com/diffblue/hw-cbmc/pull/2745 are unsound.  The
+  tests are `range-type/range_subtraction1` and
+  `expressions/abs_negative_range1`.
 
 The lexer, parser, type checker and explicit-state checker are not proved
 correct.  They are total functions (no `partial def`), which the CI job
@@ -140,8 +140,6 @@ Each is marked `DIFFERENCE` in the source.
 | What | C++ | here | KNOWNBUG |
 |---|---|---|---|
 | bare `TRANS`, `INIT`, `SPEC`, … | an empty section | syntax error | `syntax-errors/bare_section_headers1` |
-| type of `a - b` | `smv_ranget::operator-` | correct range | `soundness/range_subtraction1` |
-| type of `abs(a)` | `abs(lo)..abs(hi)` | correct range | `soundness/abs_negative_range1` |
 | arguments of a nested instance | resolved in the top module | resolved in the instantiating module | `modules/nested_parameter_scope1` |
 | enumeration constant named like a variable of another module | captures the variable | error | `soundness/enum_name_shadowing1` |
 | array index of non-integer type | not checked | error | `typecheck-errors/array_index_type1` |
