@@ -8,6 +8,9 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "verilog_scope.h"
 
+#include <util/source_location.h>
+#include <util/typecheck.h>
+
 #include "verilog_y.tab.h"
 
 #include <ostream>
@@ -137,6 +140,17 @@ void verilog_scopest::import(irep_idt package, irep_idt base_name)
   auto name_it = package_it->second.scope_map.find(base_name);
   if(name_it != package_it->second.scope_map.end())
   {
+    // Check if the identifier already exists in the current scope.
+    // Importing the same declaration again (e.g., via export) is fine.
+    auto existing = current_scope().scope_map.find(base_name);
+    if(
+      existing != current_scope().scope_map.end() &&
+      existing->second.import != name_it->second.identifier())
+    {
+      throw typecheckt::errort().with_location(source_locationt())
+        << "identifier '" << base_name
+        << "' conflicts with earlier declaration";
+    }
     auto &identifier = add_identifier(base_name, name_it->second.kind);
     identifier.import = name_it->second.identifier();
   }
