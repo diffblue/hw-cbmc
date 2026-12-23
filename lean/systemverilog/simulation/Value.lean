@@ -488,6 +488,22 @@ def Val.toBV (v : Val) (w : Nat) : BV :=
   | .str s => BV.ofStr s
   | _ => BV.allX w
 
+/-- The packed value of an assignment pattern (10.9.2) of the packed
+structure or union `t` with the member values `vals`, where `ord` lists
+the members in the order in which the pattern sets them.  A structure is
+the concatenation of its members (7.2.1).  The members of a union share
+the bits from the LSB (7.3.1), so a member set later overrides the ones
+set before it. -/
+def packedStructVal (t : Ty) (vals : Array Val) (ord : List Nat) : Val :=
+  match t with
+  | .struct _ .struct _ _ _ =>
+    .bv (vals.foldl (fun acc v => acc.concat (v.toBV 0)) (BV.zero 0))
+  | .struct _ _ _ _ ms =>
+    let ws := ms.toList.map (·.2.width)
+    let init := (defaultVal t).toBV t.width
+    .bv (ord.foldl (fun acc j => acc.insert 0 ((vals.getD j .null).toBV (ws.getD j 0))) init)
+  | _ => .bv (BV.zero 0)
+
 def Val.toReal (v : Val) (signed : Bool) : Float :=
   match v with
   | .real r => r

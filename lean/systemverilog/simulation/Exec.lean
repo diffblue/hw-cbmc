@@ -1588,18 +1588,23 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
   | .struct _ _ packed _ ms =>
     let l := ms.toList
     let mut vals : Array Val := l.toArray.map fun (_, mt) => defaultVal mt
+    -- the members in the order in which they are set
+    let mut ord : Array Nat := #[]
     for it in items do
       if let .keyDefault _ x := it then
         let mut j := 0
         for (_, mt) in l do
           vals := vals.set! j (← itemVal x mt)
+          ord := ord.push j
           j := j + 1
     -- type keys (10.9.2): the members of that type, before member keys
     for it in items do
       if let some (kt, x) := typeKey? it then
         let mut j := 0
         for (_, mt) in l do
-          if decide (mt = kt.self) then vals := vals.set! j (← itemVal x mt)
+          if decide (mt = kt.self) then
+            vals := vals.set! j (← itemVal x mt)
+            ord := ord.push j
           j := j + 1
     let mut i := 0
     for it in items do
@@ -1607,14 +1612,16 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
       | .keyDefault .. | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ => pure ()
       | .keyMember _ n x =>
         match l.findIdx? (·.1 == n) with
-        | some j => vals := vals.set! j (← itemVal x (l[j]!).2)
+        | some j =>
+          vals := vals.set! j (← itemVal x (l[j]!).2)
+          ord := ord.push j
         | none => pure ()
       | x =>
-        if h : i < l.length then vals := vals.set! i (← itemVal x (l[i]).2)
+        if h : i < l.length then
+          vals := vals.set! i (← itemVal x (l[i]).2)
+          ord := ord.push i
         i := i + 1
-    if packed then
-      let r := vals.foldl (fun acc v => acc.concat (v.toBV 0)) (BV.zero 0)
-      return .bv r
+    if packed then return packedStructVal t vals ord.toList
     return .strct vals
   | t =>
     -- a packed array or vector: items from the left
