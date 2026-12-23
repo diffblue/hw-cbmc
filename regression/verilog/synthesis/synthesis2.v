@@ -21,6 +21,9 @@ module main(input clk);
   always assert p0: var0[0]==0;
   always assert p1: var1[0]==0;
 
+  // should fail, since var2 counts up from 0
+  always assert n0: var2!=5;
+
 endmodule
 
 module main_testbench;

@@ -1,3 +1,9 @@
+# EBMC 6.6
+
+* SystemVerilog: always_latch
+* Verilog: latch inference for level-sensitive always blocks with
+  incomplete assignments
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the
