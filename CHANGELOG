@@ -70,6 +70,8 @@
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* SMV: swconst, uwconst, resize and extend diagnose non-constant and non-word
+  operands
 
 # EBMC 6.4
 
