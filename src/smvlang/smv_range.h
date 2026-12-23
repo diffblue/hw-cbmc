@@ -27,7 +27,8 @@ public:
   smv_ranget(mp_integer _from, mp_integer _to)
     : from(std::move(_from)), to(std::move(_to))
   {
-    PRECONDITION(_from <= _to);
+    // _from and _to have been moved from
+    PRECONDITION(from <= to);
   }
 
   mp_integer from, to;
