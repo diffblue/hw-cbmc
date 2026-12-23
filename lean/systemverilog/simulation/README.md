@@ -34,6 +34,8 @@ All simulation output goes to stdout, diagnostics to stderr.
 | `Strength.lean` | strengths (28.11-28.15), `%v`, gate and switch truth tables, UDP tables (29) |
 | `Net.lean` | resolution of nets with several drivers, strengths, switches and `trireg` charge |
 | `State.lean` | simulator state: signals, scopes, processes, events, assertions |
+| `Regex.lean` | matcher for POSIX extended regular expressions (for `uvm_re_match`) |
+| `Dpi.lean` | built-in implementations of DPI imports (see "DPI imports") |
 | `Exec.lean` | expression evaluation, lvalues, subroutines, system tasks, statement machine |
 | `Assert.lean` | evaluation of sequences and properties over sampled traces |
 | `Build.lean` | runtime model: scopes, signals, port connections, processes, assertions |
@@ -56,6 +58,38 @@ The values of defparams with hierarchical targets (23.10.1), which
 `checkSourceEnv` resolves to instance paths (`DefparamState.vals`), are
 merged into the parameter values of the instance with that path; they take
 precedence over its parameter value assignments (23.10.3).
+
+## DPI imports
+
+svsim cannot call C code.  A call of an `import "DPI-C"` function is
+simulated if its C name (`import "DPI-C" cname = function ...`, else the
+SystemVerilog name) is in the table of `Dpi.lean`; the call of any other
+imported function or task is `unsupported` (35.5), exit code 3.  The
+table has the DPI functions of the UVM library:
+
+* `uvm_re_match`, `uvm_glob_to_re` (as `uvm_regex.cc`), `uvm_dpi_regcomp`,
+  `uvm_dpi_regexec`, `uvm_dpi_regfree`.  Regular expressions are POSIX
+  extended (`Regex.lean`: literals, `.`, brackets with ranges and
+  `[:class:]`, `^ $`, groups, `|`, `* + ? {m,n}`, `\w \W \s \S \b \B \< \>`;
+  no back-references, no equivalence classes or collating symbols).  As in
+  glibc, a leading repetition is an error and an unmatched `)` is
+  ordinary.  Only the existence of a match is computed.  A compile error
+  prints a `UVM_ERROR` line to stderr (not through the UVM report
+  system) and returns the glibc error code.  A `chandle` from
+  `uvm_dpi_regcomp` is an index into `State.regexes`.
+* `uvm_dpi_get_next_arg_c`, `uvm_dpi_get_tool_name_c`,
+  `uvm_dpi_get_tool_version_c`: svsim has no `+plusargs`, so the argument
+  list is empty (the result is `""`); the tool is `svsim` and the version
+  is that of the Lean toolchain it is built with.
+* `uvm_hdl_check_path`, `uvm_hdl_read`, `uvm_hdl_deposit`: the path is a
+  dot-separated hierarchical name from a top-level instance (optionally
+  `$root.`), looked up at run time in the scopes; generate blocks are
+  `g[0]`.  A path with a bit/part select or a path that does not name a
+  variable or net is not found (result 0).  `read` zero-extends the value
+  to the width of the argument; `deposit` truncates or zero-extends to the
+  width of the signal, and fails (0) for a net.  `uvm_hdl_force`,
+  `uvm_hdl_release` and `uvm_hdl_release_and_read` always return 0
+  (failure).
 
 ## Scheduling model (4.4)
 
@@ -389,7 +423,8 @@ appended in place (`schedAt`).
   parameters is simulated except for those methods, which are reported as
   `unsupported` when called, and a class whose static initializers hit
   such a method is `unsupported` when it is used.  The classes of the
-  UVM library need DPI imports (35.5) and are not simulated.  A class
+  UVM library need DPI imports (35.5); only those listed under "DPI imports"
+  are simulated.  A class
   declared in several instances of a module is the class of the first
   instance (static properties are shared), and two classes of the same
   name in different scopes are not distinguished.  Objects are never
@@ -400,7 +435,7 @@ appended in place (`schedAt`).
   fewer keys (15.3 requires FIFO order of the requests).  The format of
   a handle printed with `%p` is `@N`, where `N` numbers the objects.
 * These constructs are type-checked but reported as `unsupported` (exit
-  code 3) when executed: calls of DPI imported subroutines, `wait fork`,
+  code 3) when executed: calls of DPI imported subroutines other than the built-in ones, `wait fork`,
   `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
   event triggers `->>`, tagged unions and pattern matching, enum names with x/z values, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
