@@ -759,12 +759,14 @@ Function: verilog_typecheckt::convert_block
 
 void verilog_typecheckt::convert_block(verilog_blockt &statement)
 {
-  enter_named_block(statement.block_id());
+  if(statement.has_scope())
+    enter_named_block(statement.block_id());
 
   for(auto &block_statement : statement.statements())
     convert_statement(block_statement);
 
-  named_blocks.pop_back();
+  if(statement.has_scope())
+    named_blocks.pop_back();
 }
 
 /*******************************************************************\
@@ -1087,6 +1089,24 @@ void verilog_typecheckt::convert_continuous_assign(
   }
 }
 
+/// The system tasks whose arguments are type checked: the display tasks
+/// (1800-2017 21.2) and the severity tasks (20.10).
+static bool is_display_or_severity_task(const std::string &name)
+{
+  for(const char *prefix : {"$display", "$write", "$strobe", "$monitor"})
+  {
+    if(
+      name == prefix || name == std::string{prefix} + 'b' ||
+      name == std::string{prefix} + 'h' || name == std::string{prefix} + 'o')
+    {
+      return true;
+    }
+  }
+
+  return name == "$fatal" || name == "$error" || name == "$warning" ||
+         name == "$info";
+}
+
 /*******************************************************************\
 
 Function: verilog_typecheckt::convert_function_call_or_task_enable
@@ -1104,7 +1124,27 @@ void verilog_typecheckt::convert_function_call_or_task_enable(
 {
   if(statement.is_system_function_call())
   {
-    // we ignore all of these
+    // The arguments of the display and severity tasks are expressions
+    // (1800-2017 20.10, 21.2), with the exception of string literals,
+    // which are format specifications, and are kept as they are.
+    // The arguments of the other system tasks are ignored.
+    if(statement.function().id() == ID_verilog_identifier)
+    {
+      const std::string base_name =
+        id2string(to_verilog_identifier_expr(statement.function()).base_name());
+
+      if(is_display_or_severity_task(base_name))
+      {
+        for(auto &argument : statement.arguments())
+        {
+          if(argument.id() == ID_constant && argument.type().id() == ID_string)
+            continue;
+          if(argument.is_nil())
+            continue; // empty argument
+          convert_expr(argument);
+        }
+      }
+    }
   }
   else
   {

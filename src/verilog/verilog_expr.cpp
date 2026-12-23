@@ -572,6 +572,23 @@ exprt verilog_past_exprt::default_value() const
   return *value_opt;
 }
 
+bool verilog_blockt::has_scope() const
+{
+  if(is_named())
+    return true;
+
+  // block item declarations, 1800-2017 A.2.8
+  return std::any_of(
+    operands().begin(),
+    operands().end(),
+    [](const exprt &item)
+    {
+      return item.id() == ID_decl || item.id() == ID_local_parameter_decl ||
+             item.id() == ID_parameter_decl || item.id() == ID_verilog_let ||
+             item.id() == ID_verilog_package_import;
+    });
+}
+
 bool verilog_fort::has_scope() const
 {
   return std::any_of(

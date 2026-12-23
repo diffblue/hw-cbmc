@@ -1144,7 +1144,8 @@ void verilog_typecheckt::interface_block(const verilog_blockt &statement)
   if(statement.is_named())
     add_named_block_symbol(statement.base_name(), statement.source_location());
 
-  enter_named_block(statement.block_id());
+  if(statement.has_scope())
+    enter_named_block(statement.block_id());
 
   // do decl
   const exprt &decl=static_cast<const exprt &>(
@@ -1159,5 +1160,6 @@ void verilog_typecheckt::interface_block(const verilog_blockt &statement)
   for(auto &block_statement : statement.statements())
     interface_statement(block_statement);
 
-  named_blocks.pop_back();
+  if(statement.has_scope())
+    named_blocks.pop_back();
 }
