@@ -1,0 +1,12 @@
+CORE
+declarations1.sv
+--smv-word-level
+activate-multi-line-match
+^MODULE main\n\nVAR clk : boolean;\nVAR d : unsigned word\[8\];\nVAR r : unsigned word\[8\];\nVAR q : boolean;\n\nTRANS
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The declarations end with a blank line, which is where a reader that wants
+only the declarations stops.  The listing is flushed there, which this test
+cannot observe.
