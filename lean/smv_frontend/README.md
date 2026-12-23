@@ -32,9 +32,13 @@ function has not changed since, use for example
 | `SmvFrontend/Impl/Typecheck.lean` | the type checker (`smv_typecheckt`), with a table mapping C++ functions to Lean ones |
 | `SmvFrontend/Impl/Range.lean` | the range arithmetic (`smv_ranget`, and the type of `abs`) |
 | `SmvFrontend/Impl/Explicit.lean` | an explicit-state checker for `Property.Proved` |
-| `SmvFrontend/Impl/Trace.lean` | counterexamples for the explicit-state checker (not proved) |
+| `SmvFrontend/Impl/Trace.lean` | counterexamples for the explicit-state checker |
 | `SmvFrontend/Impl/Print.lean` | printing of typed expressions |
 | `SmvFrontend/Proof/Range.lean` | soundness of the range arithmetic |
+| `SmvFrontend/Proof/Trace.lean` | soundness of the counterexamples on the graph |
+| `SmvFrontend/Proof/Explicit.lean` | the checker computes CTL on the graph (`check_iff`) |
+| `SmvFrontend/Proof/Model.lean` | the graph is the model's (`graphOf_ok`, `gsat_iff`) |
+| `SmvFrontend/Proof/Verdict.lean` | soundness of `PROVED` and `REFUTED` |
 | `Main.lean` | the `smv-lean` executable |
 | `differential.sh` | the comparison with ebmc |
 
@@ -56,6 +60,45 @@ states, found by enumerating at most 200000 paths, that is a bad prefix of
 the formula or a lasso (`Impl/Trace.lean`).  It is printed only for LTL
 formulas and for `AG`, `AF`, `AX`, `A[. U .]` and `A[. R .]` of state
 formulas, and the verdict does not depend on it.
+
+`Proof/Trace.lean` proves `counterexample_sound`: the path is a path of the
+explicit graph, through live states from a live initial state, and the LTL
+formula is false either on every infinite continuation of the path or on
+the lasso that the path closes.  It builds on `nnf_sat` (negation normal
+form preserves the meaning, with `U` and `R` dual), `weakAt_sound` and
+`lassoAt_sound`.  `counterexample_refutes` (`Proof/Verdict.lean`) turns
+it into a refutation on the model.  Not proved: that a CTL property and its
+LTL formula have the same counterexamples, and that the path is the
+shortest.
+
+## Soundness of the verdicts
+
+`Proof/Verdict.lean` proves, for a model that `build` turns into a graph,
+that is well formed (`Model.WellFormed`: the variables have distinct names,
+and `INVAR`, `INIT` and `TRANS` read only variables of the model), and for
+a property whose formula reads only variables of the model:
+
+* `verdict_proved_sound`: `PROVED` implies `Property.Proved`, for CTL and
+  LTL;
+* `verdict_refuted_sound`: `REFUTED` of a CTL property implies that it is
+  not proved;
+* `counterexample_refutes`: a counterexample that `--trace` prints for an
+  LTL property implies that it is not proved.
+
+`REFUTED` of an LTL property without a counterexample is not proved sound:
+the LTL formula is checked through the CTL formula `universal` makes of it,
+which implies it (`universal_sound`) but is not equivalent in general,
+because CTL's path quantifiers also choose the inputs of the state they
+start in.
+
+The proof has three layers.  `check_iff` (`Proof/Explicit.lean`): `check`
+computes `GSat`, the semantics of CTL read on the graph; the fixed points
+are exact because a monotone function on subsets of `n` states reaches its
+fixed point within `n + 1` iterations.  `gsat_iff` (`Proof/Model.lean`):
+`GSat` on the graph is `CTL.Sat` on the model, because the graph's states
+are the model's states that satisfy `INVAR`, with the model's initial
+states, transitions and inputs (`exists_rep`, `lift_initial`, `trans_iff`,
+`mem_cls`).  The verdict theorems combine the two.
 
 Options: `--top M` (the top module, default `main`), `--property P` (check
 only the property named `P`), `--limit N` (the
@@ -107,8 +150,8 @@ parse error, 2 for a type error.  `Axioms.lean` must report only
   tests are `range-type/range_subtraction1` and
   `expressions/abs_negative_range1`.
 
-The lexer, parser, type checker and explicit-state checker are not proved
-correct.  They are total functions (no `partial def`), which the CI job
+The lexer, parser and type checker are not proved correct; the
+explicit-state checker is (see above).  They are total functions (no `partial def`), which the CI job
 for the Lean proofs requires: structural or well-founded recursion where the
 recursion is over a term (`shiftNext`, `rename`, `convertExpr`, …) and fuel
 where it is not.  The fuel is the size of the input for the lexer (one unit
@@ -117,7 +160,8 @@ per character) and the parser (four per token), the number of defines for
 (`exprDepthLimit`, 10000) and the size of an instantiated model
 (`flattenLimit`, 100000 elements); running out is an error, not a wrong
 answer.  The fixed points of the explicit-state checker take at most
-`n + 1` iterations on `n` states.  They are tested by `differential.sh`.
+`n + 1` iterations on `n` states, which `iterate_up` and `iterate_down`
+prove.  The front end is tested by `differential.sh`.
 
 ## Differential testing
 

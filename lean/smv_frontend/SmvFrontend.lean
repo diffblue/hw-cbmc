@@ -10,3 +10,7 @@ import SmvFrontend.Impl.Typecheck
 import SmvFrontend.Impl.Explicit
 import SmvFrontend.Impl.Trace
 import SmvFrontend.Proof.Range
+import SmvFrontend.Proof.Trace
+import SmvFrontend.Proof.Explicit
+import SmvFrontend.Proof.Model
+import SmvFrontend.Proof.Verdict
