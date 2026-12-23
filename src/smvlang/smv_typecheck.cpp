@@ -209,6 +209,18 @@ irep_idt merge_complex_identifier(const exprt &expr)
 {
   if(expr.id() == ID_smv_identifier)
     return to_smv_identifier_expr(expr).identifier();
+  else if(expr.id() == ID_symbol)
+  {
+    // A module parameter, which was replaced by its (already converted)
+    // argument when the module was instantiated. Recover the identifier
+    // relative to the module.
+    const auto &identifier = id2string(to_symbol_expr(expr).identifier());
+    const std::string var_marker = "::var::";
+    auto pos = identifier.find(var_marker);
+    DATA_INVARIANT_WITH_DIAGNOSTICS(
+      pos != std::string::npos, "unexpected complex_identifier", expr.pretty());
+    return identifier.substr(pos + var_marker.size());
+  }
   else if(expr.id() == ID_member)
   {
     auto &member_expr = to_member_expr(expr);
