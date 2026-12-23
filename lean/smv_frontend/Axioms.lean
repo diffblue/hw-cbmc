@@ -24,3 +24,8 @@ import SmvFrontend
 #print axioms Smv.sub_typed_sound
 #print axioms Smv.mul_typed_sound
 #print axioms Smv.abs_typed_sound
+#print axioms Smv.Lasso.path_isPath
+#print axioms Smv.Lasso.idx_eq
+#print axioms Smv.refutes_AG
+#print axioms Smv.refutes_G
+#print axioms Smv.checkRefutes_sound

@@ -129,7 +129,10 @@ def toString : Value → String
   | .bool false => "FALSE"
   | .int i => s!"{i}"
   | .enum s => s
-  | .word s w b => s!"0{if s then "s" else "u"}d{w}_{b}"
+  -- as `expr2smv`: the sign, then the absolute value
+  | .word s w b =>
+    let i := wordToInt s w b
+    s!"{if i < 0 then "-" else ""}0{if s then "s" else "u"}d{w}_{i.natAbs}"
   | .array _ vs => "[" ++ ", ".intercalate (vs.map toString) ++ "]"
 
 instance : ToString Value := ⟨Value.toString⟩

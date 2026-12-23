@@ -2,11 +2,12 @@
 Module: command-line driver
 
     smv-lean [--top M] [--show-parse | --show-model | --typecheck]
-             [--limit N] file.smv
+             [--limit N] [--trace | --numbered-trace] file.smv
 
 Without an option, the properties are checked with the explicit-state
 checker, and reported as ebmc does, `[name] formula: PROVED` or
-`REFUTED`.  The exit status follows ebmc: 0 when nothing is refuted,
+`REFUTED`.  With `--trace` or `--numbered-trace`, a refuted invariant
+(`AG p`, `G p`) is followed by a counterexample in ebmc's format.  The exit status follows ebmc: 0 when nothing is refuted,
 10 when a property is refuted, 1 for a parse error, 2 for a type error.
 -/
 
@@ -18,6 +19,8 @@ structure Options where
   top : String := "main"
   mode : String := "check"
   limit : Nat := 4096
+  /-- "", "trace" or "numbered" -/
+  trace : String := ""
   file : Option String := none
 
 def parseArgs : List String → Options → Except String Options
@@ -25,6 +28,8 @@ def parseArgs : List String → Options → Except String Options
   | "--top" :: m :: rest, o | "--module" :: m :: rest, o =>
     parseArgs rest { o with top := m }
   | "--limit" :: n :: rest, o => parseArgs rest { o with limit := n.toNat! }
+  | "--trace" :: rest, o => parseArgs rest { o with trace := "trace" }
+  | "--numbered-trace" :: rest, o => parseArgs rest { o with trace := "numbered" }
   | "--show-parse" :: rest, o => parseArgs rest { o with mode := "parse" }
   | "--show-model" :: rest, o => parseArgs rest { o with mode := "model" }
   | "--typecheck" :: rest, o => parseArgs rest { o with mode := "typecheck" }
@@ -80,4 +85,12 @@ def main (args : List String) : IO UInt32 := do
         | .unsupported why => s!"UNSUPPORTED ({why})"
       if v == "REFUTED" then refuted := true
       IO.println s!"[{p.name}] {p.formula.toSmv}: {v}"
+      if v == "REFUTED" && o.trace != "" then
+        if let some e := Trace.invariant p then
+          match Trace.counterexample M g e with
+          | .ok states =>
+            let lines := if o.trace == "numbered" then Trace.numbered g states
+              else Trace.full g states
+            for l in lines do IO.println l
+          | .error why => IO.println s!"no counterexample: {why}"
     return if refuted then 10 else 0

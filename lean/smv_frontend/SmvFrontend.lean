@@ -5,7 +5,10 @@ import SmvFrontend.Spec.Types
 import SmvFrontend.Spec.Core
 import SmvFrontend.Spec.Eval
 import SmvFrontend.Spec.Logic
+import SmvFrontend.Spec.Trace
 import SmvFrontend.Impl.Print
 import SmvFrontend.Impl.Typecheck
 import SmvFrontend.Impl.Explicit
+import SmvFrontend.Impl.Trace
 import SmvFrontend.Proof.Range
+import SmvFrontend.Proof.Trace

@@ -29,11 +29,14 @@ function has not changed since, use for example
 | `SmvFrontend/Spec/Core.lean` | typed expressions, the output of the type checker |
 | `SmvFrontend/Spec/Eval.lean` | what a typed expression evaluates to |
 | `SmvFrontend/Spec/Logic.lean` | models, CTL and LTL over infinite paths, and what `PROVED` means |
+| `SmvFrontend/Spec/Trace.lean` | lassos, and what a counterexample for an invariant is |
 | `SmvFrontend/Impl/Typecheck.lean` | the type checker (`smv_typecheckt`), with a table mapping C++ functions to Lean ones |
 | `SmvFrontend/Impl/Range.lean` | the range arithmetic (`smv_ranget`, and the type of `abs`) |
 | `SmvFrontend/Impl/Explicit.lean` | an explicit-state checker for `Property.Proved` |
+| `SmvFrontend/Impl/Trace.lean` | counterexamples for refuted invariants, printed as ebmc's `--trace` and `--numbered-trace` |
 | `SmvFrontend/Impl/Print.lean` | printing of typed expressions |
 | `SmvFrontend/Proof/Range.lean` | soundness of the range arithmetic |
+| `SmvFrontend/Proof/Trace.lean` | the printed counterexamples refute the property |
 | `Main.lean` | the `smv-lean` executable |
 | `differential.sh` | the comparison with ebmc |
 
@@ -44,13 +47,17 @@ function has not changed since, use for example
 
     lake build
     .lake/build/bin/smv-lean file.smv              # check the properties
+    .lake/build/bin/smv-lean --numbered-trace file.smv # … with counterexamples
     .lake/build/bin/smv-lean --show-model file.smv # the type-checked model
     .lake/build/bin/smv-lean --typecheck file.smv  # front end only
     ./differential.sh                              # compare with ebmc
     LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
 
 Options: `--top M` (the top module, default `main`), `--limit N` (the
-largest state space the checker enumerates, default 4096).  The exit status
+largest state space the checker enumerates, default 4096), `--trace` and
+`--numbered-trace` (print a counterexample for each refuted invariant,
+`AG p` or `G p` with a state formula `p`, in the format of the same
+options of ebmc).  The exit status
 is ebmc's: 0 if nothing is refuted, 10 if a property is refuted, 1 for a
 parse error, 2 for a type error.  `Axioms.lean` must report only
 `propext`, `Classical.choice` and `Quot.sound`.
@@ -110,6 +117,22 @@ per character) and the parser (four per token), the number of defines for
 answer.  The fixed points of the explicit-state checker take at most
 `n + 1` iterations on `n` states.  They are tested by `differential.sh`.
 
+`Proof/Trace.lean`, about counterexamples:
+
+* `Lasso.path_isPath`: a lasso whose steps are transitions of the model is
+  an infinite path; `Lasso.idx_eq`: the path starts with the states of the
+  list, in order, so the states that are printed are a prefix of it;
+* `refutes_AG`, `refutes_G`: a counterexample for `e` (`Refutes`: a lasso
+  from an initial state on which `e` fails) refutes `AG e` and `G e` in the
+  sense of `Property.Proved`;
+* `checkRefutes_sound`: `checkRefutes` accepts only counterexamples.
+
+The search for a counterexample (`Impl/Trace.lean`) is not proved
+correct; `smv-lean` checks each counterexample with `checkRefutes` before
+it prints it, so a printed one is a counterexample.  The search may fail,
+which is then reported as `no counterexample: …`; this does not happen
+on the regression suite.
+
 ## Differential testing
 
 `differential.sh` compares, for every `.smv` file under `regression/smv`
@@ -118,7 +141,11 @@ and `examples` (214 files):
 1. whether the file is accepted, or rejected with a parse error (exit 1) or
    a type error (exit 2), against `ebmc --show-properties`;
 2. for files both accept, the verdict of every property that both decide,
-   against `ebmc --bdd`.
+   against `ebmc --bdd`;
+3. for the invariants that both refute with a counterexample, the number
+   of its states, against `ebmc --bdd --numbered-trace`.  Both search for
+   a shortest one.  The values are not compared, as a shortest
+   counterexample need not be unique.
 
 At commit `ebf2adbb`:
 
@@ -132,6 +159,9 @@ the answer the test expects.  Of the 59 properties decided by one side
 only, most are LTL formulas that neither the BDD engine nor `universal`
 (`Impl/Explicit.lean`) handles; two are in models with more than 4096
 states.
+
+The comparison of counterexamples was added later: at commit
+`23d54df7`, all 20 that both print have the same number of states.
 
 ## Deliberate differences from the C++
 
@@ -149,6 +179,7 @@ Each is marked `DIFFERENCE` in the source.
 | `a.b` on a non-identifier, `a[i]:=` on an array element, … | `PRECONDITION`/`DATA_INVARIANT` fails | error | — |
 | `next(d)` for a define `d` that uses `next` | accepted (two states ahead) | error | — |
 | `case` with sets on the right of an assignment | `cond_exprt::lower` ignores the last condition | no branch applying is undefined | — |
+| `DEFINE`s in a trace | printed, as they are state variables | not printed | — |
 
 Not implemented, as in the C++: `FAIRNESS`, `process`, `self`,
 `FROZENVAR`, `CONSTANTS`, `COMPUTE`, `ISA`, bounded `H`/`O`, numbers as
@@ -187,7 +218,10 @@ test:
   ebmc (BDD and BMC) and the Lean checker report `PROVED`.
 * `enums/enum6` (KNOWNBUG, "crashes when generating the trace") no longer
   crashes with BMC, but expects `EXIT=0` for a property that is refuted.
-  `ebmc --bdd` still aborts on it.
+  `ebmc --bdd` still aborts on it.  Fixed in a2a06059, which also makes
+  `expr2smv` print the values of an enumeration type in traces.
+* `expr2smv` cannot print array values: in a trace (`--trace`,
+  `--numbered-trace`), an array variable is printed as an irep dump.
 * `CTL/smv_ctlspec_AFAG1.bdd.desc` and `expressions/smv_set3.desc` name
   input files that do not exist.
 * `ebmc --bdd` aborts with "non-AND BDD already done" (`build_BDDs`) on
