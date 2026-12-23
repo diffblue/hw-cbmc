@@ -32,6 +32,7 @@ function has not changed since, use for example
 | `SmvFrontend/Impl/Typecheck.lean` | the type checker (`smv_typecheckt`), with a table mapping C++ functions to Lean ones |
 | `SmvFrontend/Impl/Range.lean` | the range arithmetic (`smv_ranget`, and the type of `abs`) |
 | `SmvFrontend/Impl/Explicit.lean` | an explicit-state checker for `Property.Proved` |
+| `SmvFrontend/Impl/Trace.lean` | counterexamples for the explicit-state checker (not proved) |
 | `SmvFrontend/Impl/Print.lean` | printing of typed expressions |
 | `SmvFrontend/Proof/Range.lean` | soundness of the range arithmetic |
 | `Main.lean` | the `smv-lean` executable |
@@ -48,6 +49,13 @@ function has not changed since, use for example
     .lake/build/bin/smv-lean --typecheck file.smv  # front end only
     ./differential.sh                              # compare with ebmc
     LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
+
+`--trace` and `--numbered-trace` print a counterexample for a refuted
+property, in ebmc's two formats.  It is the shortest path of at most 30
+states, found by enumerating at most 200000 paths, that is a bad prefix of
+the formula or a lasso (`Impl/Trace.lean`).  It is printed only for LTL
+formulas and for `AG`, `AF`, `AX`, `A[. U .]` and `A[. R .]` of state
+formulas, and the verdict does not depend on it.
 
 Options: `--top M` (the top module, default `main`), `--property P` (check
 only the property named `P`), `--limit N` (the

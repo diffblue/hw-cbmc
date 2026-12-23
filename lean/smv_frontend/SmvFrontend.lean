@@ -8,4 +8,5 @@ import SmvFrontend.Spec.Logic
 import SmvFrontend.Impl.Print
 import SmvFrontend.Impl.Typecheck
 import SmvFrontend.Impl.Explicit
+import SmvFrontend.Impl.Trace
 import SmvFrontend.Proof.Range
