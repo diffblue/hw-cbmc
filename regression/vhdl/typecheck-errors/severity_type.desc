@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 severity_type.vhd
 --show-symbol-table
 ^EXIT=2$
@@ -7,5 +7,3 @@ severity_type.vhd
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-The type checker currently accepts this; the severity clause is ignored.
