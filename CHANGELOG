@@ -70,6 +70,8 @@
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* IC3: clause propagation skips the SAT query for a clause for as long as
+  the state that prevented pushing the clause is still in the frame
 
 # EBMC 6.4
 

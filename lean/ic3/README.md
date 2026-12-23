@@ -25,8 +25,11 @@ solver has since changed by
   it is after that change.
 
 Four changes of the IC3 engine, #2698 to #2701, are covered as well.
-They are not part of `162c44de`; the model follows them as of `00a99722`,
-the head of #2701:
+They are not part of `162c44de`.  #2698 to #2700 are in `main` as
+`58d6df0c`, `abdab2ab` and `2f882107`; #2701 is the commit "IC3: skip push
+queries whose counterexample is still in the frame", which also updates
+this text.  #2701 was first modelled as of `00a99722` and re-audited after
+its rebases onto this proof and onto the counterexample trace (#2694):
 
 * #2698, the conflict budget of `solve_query` and the fall-back to branching
   on all variables.  It changes how the SAT solver searches and nothing
