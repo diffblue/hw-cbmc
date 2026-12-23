@@ -289,10 +289,10 @@ theorem replay_append (ok : LogEntry S → Prop) (L L' : List (LogEntry S)) :
 /-- An entry of `cti_pool`, modelling `ctit`.
 
 The engine stores the values that the model of a satisfiable query gives to
-the latches (`s_val`, `s_known`), to the inputs (`i_val`, `i_known`) and to
-the next-state functions (`t_val`, `t_known`).  A value can be missing, so
-each of the three is modelled by the set of its completions: the states, or
-inputs, that agree with the known values. -/
+the latches (`s`), to the inputs (`inputs`) and to the next-state functions
+(`t`), each a `partial_assignmentt`.  A value can be missing, so each of the
+three is modelled by the set of its completions: the states, or inputs, that
+agree with the known values. -/
 structure Stored (S I : Type) where
   /-- The completions of the stored state `s`. -/
   src : Pred S
@@ -330,12 +330,14 @@ theorem inFrames_of_subset (h : e.src ⊆ f.F ts e.vlevel) : e.InFrames ts f :=
   fun _ hi s hs => Frames.F_mono hi s (h s hs)
 
 /-- The stored state is known to satisfy a logged clause: all its
-completions do.  The engine's test reads the known values only,
+completions do.  The engine's test, `known_values_satisfy`, reads the known
+values only,
 
-    if((e.s_known[i >> 6] & bit) &&
-       (((e.s_val[i >> 6] & bit) != 0) != l.sign()))
+    if(s.is_known(i) && s.value(i) != l.sign())
+      return true;
 
-and so establishes this, never more. -/
+and so establishes this, never more.  The witness check of `propagate()` uses
+the same test. -/
 def Satisfies (e : Stored S I) (le : LogEntry S) : Prop := e.src ⊆ le.2
 
 /-- The entry after replaying a piece of the log. -/
@@ -493,7 +495,7 @@ state of `F_i`.  The push query `F_i ∧ T ∧ ¬cl'` is satisfiable, so the
 hypothesis `hquery` of `Step.propagate` does not hold, and `propagate()`
 skips no step when it skips the SAT call:
 
-    if(valid)
+    if(fc.witness && push_witness_is_valid(fc, i))
     {
       ...
       continue;
@@ -510,16 +512,17 @@ theorem not_pushable_of_witness {i : Nat} {cl src : Pred S}
 /-- **The witness check of `propagate()` is correct.**  If a completion of
 the witness was in `F_i` when the witness was taken, or when it was last
 checked (`log_pos`), then a completion is in `F_i` now, provided all
-completions satisfy every clause logged since at a level `≥ i`:
+completions satisfy every clause logged since at a level `≥ i`
+(`push_witness_is_valid`):
 
-    for(; valid && pos < lemma_log.size(); pos++)
-    {
-      if(lemma_log[pos].first < i)
-        continue;
-      ... // a literal that the known values make true
-      if(!satisfied)
-        valid = false;
-    } -/
+    for(std::size_t pos = fc.log_pos; pos < lemma_log.size(); pos++)
+      if(
+        lemma_log[pos].first >= level &&
+        !known_values_satisfy(*fc.witness, lemma_log[pos].second))
+      {
+        return false;
+      }
+    return true; -/
 theorem witness_valid_of_log {f' : Frames S} {L : List (LogEntry S)}
     (hadd : f.AddsOnly f' L) {i : Nat} {src : Pred S}
     (hin : ∃ s, src s ∧ f.F ts i s)
@@ -534,8 +537,21 @@ Every completion of the witness is a state of `F_m` before the clause is
 added, and at least one satisfies the clause; that one is in `F_m` of the
 *updated* frames, since the only logged clause is the new one.
 
-    frame_clauses[push_to].back().witness = std::move(witness);
-    frame_clauses[push_to].back().log_pos = lemma_log.size();
+    std::shared_ptr<const partial_assignmentt> witness;
+    while(push_to < k && relative_induction(
+                           push_to, generalized, nullptr, false,
+                           WITH_NEGATED_CUBE ? &witness : nullptr))
+      push_to++;
+    add_clause(push_to, negate_cube(generalized), std::move(witness));
+
+and, in `add_clause`, after the clause has been logged:
+
+    new_clause.witness = std::move(witness);
+    new_clause.log_pos = lemma_log.size();
+
+`relative_induction` sets `witness` only when it returns `false`, which ends
+the loop, from the SAT model or from the pool entry; the theorem needs only
+what both give, `hin` and `hcl`.
 
 `hcl` holds for both sources of the witness: for the model of a SAT call,
 every completion satisfies the clause (`witness_of_model`); for a pool
@@ -564,7 +580,7 @@ the eager push loop, the witness is the stored state of the entry:
     if(witness != nullptr)
     {
       ...
-      *witness = std::move(w);
+      *witness = std::make_shared<partial_assignmentt>(e->s);
     }
 
 Every completion is a state of `F_m` and has a successor in the cube, which
