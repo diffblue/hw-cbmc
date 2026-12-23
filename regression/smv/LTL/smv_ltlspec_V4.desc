@@ -1,7 +1,7 @@
 CORE
 smv_ltlspec_V4.smv
---bound 10
-^\[.*\] FALSE V x != 0: PROVED up to bound 10$
+--bdd
+^\[.*\] FALSE V x != 0: PROVED$
 ^EXIT=0$
 ^SIGNAL=0$
 --
