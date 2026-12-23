@@ -5,7 +5,9 @@
 # 1..MAXPARAM (default 8), plus the ltl2tgba options OPTIONS, through
 # ltlcross --no-checks (timeout 60 s each), and writes OUTDIR/genltl.csv.
 here=$(cd "$(dirname "$0")/.." && pwd)
-SPOT_BIN=${SPOT_BIN:-/local/home/dkr/spot-build/install/bin}
+# Spot's tools: $SPOT_BIN, else the directory of ltlcross (only Spot has it).
+SPOT_BIN=${SPOT_BIN:-$(command -v ltlcross > /dev/null && dirname "$(command -v ltlcross)")}
+[ -n "$SPOT_BIN" ] || { echo "$0: Spot not found: set SPOT_BIN or put ltlcross on PATH" >&2; exit 2; }
 OURS=${OURS:-$here/.lake/build/bin/ltl2tgba}
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-$SPOT_BIN/../lib}
 out=$1 max=${2:-8} opts=${3:-}

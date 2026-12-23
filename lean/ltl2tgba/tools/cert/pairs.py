@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """pairs.py FORMULAS OUTDIR [--opts "-B"]: for each formula where ours has
 more states than Spot, write OUTDIR/<n>/{formula,ours.hoa,spot.hoa,sizes}."""
-import argparse, os, re, resource, subprocess
+import argparse, os, re, resource, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
-SPOT = os.environ.get("SPOT_BIN", "/local/home/dkr/spot-build/install/bin")
+def spot_bin():
+    """Spot's tools: $SPOT_BIN, else the directory of ltlcross (only Spot has it)."""
+    d = os.environ.get("SPOT_BIN") or (
+        shutil.which("ltlcross") and os.path.dirname(os.path.abspath(shutil.which("ltlcross"))))
+    if not d:
+        sys.exit("Spot not found: set SPOT_BIN or put ltlcross on PATH")
+    return d
+
+
+SPOT = spot_bin()
 ENV = dict(os.environ, LD_LIBRARY_PATH=SPOT + "/../lib")
 
 
