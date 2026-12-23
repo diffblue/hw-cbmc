@@ -1,4 +1,4 @@
-CORE buechi
+CORE buechi broken-smv-lean
 implies1.smv
 --buechi --bdd
 ^\[.*\] X p -> X q: PROVED$

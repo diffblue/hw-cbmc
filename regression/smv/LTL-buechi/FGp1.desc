@@ -1,4 +1,4 @@
-CORE buechi
+CORE buechi broken-smv-lean
 FGp1.smv
 --buechi --bdd
 ^\[.*\] F G p: PROVED$

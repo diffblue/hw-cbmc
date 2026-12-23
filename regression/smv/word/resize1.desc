@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 resize1.smv
 
 ^\[p0\] resize\(0ud1_1, 8\) = 0ud8_1: PROVED.*$

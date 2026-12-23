@@ -51,6 +51,7 @@ function has not changed since, use for example
     .lake/build/bin/smv-lean file.smv              # check the properties
     .lake/build/bin/smv-lean --show-model file.smv # the type-checked model
     .lake/build/bin/smv-lean --typecheck file.smv  # front end only
+    make -C ../../regression/smv smv-lean          # the tests not tagged broken-smv-lean
     ./differential.sh                              # compare with ebmc
     LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
 

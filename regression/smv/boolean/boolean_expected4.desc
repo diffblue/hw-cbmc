@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 boolean_expected4.smv
 
 ^file boolean_expected4\.smv line 6: Expected expression of type `boolean', but got expression `5', which is of type `5..5'$

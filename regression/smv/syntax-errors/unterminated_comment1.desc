@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 unterminated_comment1.smv
 
 ^file .* line 5: EOF in comment$

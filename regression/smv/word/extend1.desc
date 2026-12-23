@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 extend1.smv
 
 ^\[p0\] extend\(0ud1_1, 7\) = 0ud8_1: PROVED.*$

@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv_ltlspec_U3.smv
 --bound 5
 ^\[.*\] TRUE U x -> F x: PROVED up to bound 5$

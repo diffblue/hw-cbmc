@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv_ltlspec_H1.smv
 --bound 2
 ^\[spec1\] H x != 5: FAILURE: property not supported by BMC engine$

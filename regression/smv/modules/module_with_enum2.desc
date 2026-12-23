@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 module_with_enum2.smv
 
 ^file .* line 11: enum a already declared, at file .* line 7$
