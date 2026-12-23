@@ -760,8 +760,14 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
       }
       else
       {
-        // an additional constraint
-        transition_constraints.push_back(aig_prop.lequal(lhs.l, rhs_value));
+        // An additional definition. For a latch, it constrains the
+        // next state. Otherwise, it constrains the current state, e.g.,
+        // the second driver of a net, and needs to hold in every state,
+        // including the last one of a path.
+        if(lhs.var->is_latch())
+          transition_constraints.push_back(aig_prop.lequal(lhs.l, rhs_value));
+        else
+          invar_constraints.push_back(aig_prop.lequal(lhs.l, rhs_value));
       }
 
       if(++frame.equal_to_it() == lhs.equal_to.end())
