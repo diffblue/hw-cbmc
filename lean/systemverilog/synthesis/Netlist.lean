@@ -67,9 +67,22 @@ def oneRun (c w : Nat) : Option (Nat × Nat) :=
   let k := (r + 1).log2
   if r + 1 == 2 ^ k then some (lo, k) else none
 
+/-- Append a node (without hash-consing): the fallback of `Net.ensure`. -/
+def Net.push (n : Net) (op : Op) (w : Nat) : Net × Nat :=
+  ({ n with nodes := n.nodes.push { op, width := w } }, n.nodes.size)
+
+/-- The result `r` of a simplification of node `op` of width `w` if it has
+width `w`, else the node `op` itself.  So `Net.node` returns a node of the
+requested width by construction (`Net.node_width`); for operands with the
+widths required by `OpWF` the simplifications preserve the width and the
+fallback is not taken. -/
+@[inline] def Net.ensure (op : Op) (w : Nat) (r : Net × Nat) : Net × Nat :=
+  if r.1.width r.2 == w then r else r.1.push op w
+
 /-- Simplify and add a node.  The operands must be existing nodes with
 the widths required by `OpWF`. -/
 def Net.node (fuel : Nat) (n : Net) (op : Op) (w : Nat) : Net × Nat :=
+  Net.ensure op w <|
   match fuel with
   | 0 => n.raw op w
   | fuel + 1 =>
@@ -228,21 +241,17 @@ def Net.node (fuel : Nat) (n : Net) (op : Op) (w : Nat) : Net × Nat :=
       match find parts.reverse 0 with
       | some (p, l) => n.node fuel (.extract p l) w
       | none =>
-        -- the slice spans several parts: the concatenation of their slices
-        Id.run do
-          let mut net := n
-          let mut acc : List Nat := []
-          let mut off := 0
-          for p in parts.reverse do
+        -- the slice spans several parts: the concatenation of their
+        -- slices, from the least significant part (`off` is its offset)
+        let (net, acc, _) := parts.reverse.foldl (fun (net, acc, off) p =>
             let wp := wd p
             let l := max lo off
             let h := min (lo + w) (off + wp)
             if l < h then
               let (n', x) := net.node fuel (.extract p (l - off)) (h - l)
-              net := n'
-              acc := x :: acc
-            off := off + wp
-          return net.node fuel (.concat acc) w
+              (n', x :: acc, off + wp)
+            else (net, acc, off + wp)) (n, ([] : List Nat), 0)
+        net.node fuel (.concat acc) w
     | some (.repl _ b) =>
       let wb := wd b
       if wb > 0 && lo % wb + w ≤ wb then n.node fuel (.extract b (lo % wb)) w else n.raw op w

@@ -341,16 +341,26 @@ def withWhat (w : String) (m : SM α) : SM α := do
 
 /-! ## Nodes -/
 
+/-- The run-time width checks of `mk`: a description of the error if node
+`op` of width `w` has no bits, or is a concatenation or extraction whose
+width does not fit its operands.  The constructors `concatN`, `buildSegs`
+and the pattern lowering only build nodes that pass them (theorems in
+`synthesis/WidthProofs.lean`). -/
+def Net.checkOp (net : Net) (op : Op) (w : Nat) : Option String :=
+  if w == 0 then some s!"a node of width 0 ({repr op})" else
+  match op with
+  | .concat ps =>
+    let tot := (ps.map net.width).sum
+    if tot != w then some s!"concat of width {tot} as {w}" else none
+  | .extract a lo =>
+    if lo + w > net.width a then
+      some s!"extract of bits [{lo}, {lo + w}) of a node of width {net.width a}"
+    else none
+  | _ => none
+
 def mk (op : Op) (w : Nat) : SM Nat := do
-  if w == 0 then throw s!"internal error: a node of width 0 ({repr op})"
-  if let .concat ps := op then
-    let net := (← get).net
-    let tot := ps.foldl (fun t x => t + net.width x) 0
-    if tot != w then
-      throw s!"internal error: concat of width {tot} as {w} ({(← get).what})"
-  if let .extract a lo := op then
-    if lo + w > (← get).net.width a then
-      throw s!"internal error: extract of bits [{lo}, {lo + w}) of a node of width {(← get).net.width a} ({(← get).what})"
+  if let some e := (← get).net.checkOp op w then
+    throw s!"internal error: {e} ({(← get).what})"
   modifyGet fun s =>
     let net := s.net
     let s := { s with net := {} }
@@ -445,28 +455,92 @@ def truth (n : Nat) : SM Nat := do
 def isConst1 (n : Nat) : SM Bool := return (← constOf? n) == some 1
 def isConst0 (n : Nat) : SM Bool := return (← constOf? n) == some 0
 
+/-- The concatenation of the nodes `ps` (most significant first), at the
+sum of their widths, so that the width check of `mk` passes
+(`concatN_builds`); a node without bits gives a 1-bit 0. -/
+def concatN (ps : List Nat) : SM Nat := do
+  let w := (ps.map (← get).net.width).sum
+  if w == 0 then zero 1 else mk (.concat ps) w
+
+/-- A segment of a vector: `len` bits from bit `lo` of node `a`
+(`some (a, lo)`), or `len` zero bits (`none`). -/
+abbrev Seg := Option (Nat × Nat) × Nat
+
+/-- Build the nodes of segments, in order.  For segments of at least one
+bit inside their nodes, the width checks of `mk` pass and the nodes have
+the lengths of the segments (`buildSegs_ok`). -/
+def buildSegs : List Seg → SM (List Nat)
+  | [] => return []
+  | seg :: rest => do
+    let x ← buildSeg seg
+    return x :: (← buildSegs rest)
+where
+  buildSeg : Seg → SM Nat
+    | (some (a, lo), len) => mk (.extract a lo) len
+    | (none, len) => zero len
+
+/-- The runs of bits `[off, off + w)` of a vector of width `wn` (see
+`extractPad`), from bit `off + k`, the least significant first: `some i`
+takes `len` bits from bit `i` of the vector, `none` gives `len` zeros for
+the bits outside of it.  Each run has at least one bit, so `fuel = w + 1`
+suffices; the runs have `w` bits in all and stay inside the vector
+(`padRuns_sum`, `padRuns_inside`). -/
+def padRuns (off : Int) (w wn : Nat) : Nat → Nat → List (Option Nat × Nat)
+  | 0, _ => []
+  | fuel + 1, k =>
+    if k < w then
+      let i := off + k
+      if i < 0 || i ≥ wn then
+        -- a run of bits outside of the vector
+        let len := if i < 0 then min (w - k) (-i).toNat else w - k
+        (none, len) :: padRuns off w wn fuel (k + len)
+      else
+        let len := min (w - k) (wn - i.toNat)
+        (some i.toNat, len) :: padRuns off w wn fuel (k + len)
+    else []
+
 /-- Bits `[off, off+w)` of `n`; bits outside of `n` are 0. -/
 def extractPad (n : Nat) (off : Int) (w : Nat) : SM Nat := do
   let wn ← wOf n
   if w == 0 then throw "internal error: extraction of width 0"
   if off ≥ 0 && off.toNat + w ≤ wn then return ← mk (.extract n off.toNat) w
-  -- the bits from the least significant one; each step takes at least
-  -- one bit
-  let mut parts : List Nat := []
-  let mut k : Nat := 0
-  for _ in [0:w + 1] do
-    if k < w then
-      let i := off + k
-      if i < 0 || i ≥ wn then
-        -- a run of bits outside of `n`
-        let len := if i < 0 then min (w - k) (-i).toNat else w - k
-        parts := (← zero len) :: parts
-        k := k + len
-      else
-        let len := min (w - k) (wn - i.toNat)
-        parts := (← mk (.extract n i.toNat) len) :: parts
-        k := k + len
-  mk (.concat parts) w
+  -- the runs from the least significant one
+  let parts ← buildSegs ((padRuns off w wn (w + 1) 0).map fun (src, len) => (src.map (n, ·), len))
+  concatN parts.reverse
+
+/-- The slices of `k` bits of a vector of width `total`, from bit `pos`
+up (the last, most significant slice may be shorter), as `(lo, len)`: bits
+`[lo, lo + len)`.  Each slice has at least one bit for `k > 0`, so
+`fuel = total + 1` suffices; the slices have `total` bits in all and stay
+inside the vector (`sliceRuns_sum`, `sliceRuns_inside`). -/
+def sliceRuns (total k : Nat) : Nat → Nat → List (Nat × Nat)
+  | 0, _ => []
+  | fuel + 1, pos =>
+    if pos < total then
+      let len := min k (total - pos)
+      (pos, len) :: sliceRuns total k fuel (pos + len)
+    else []
+
+/-- The value of a streaming concatenation (11.4.14) of the vector `bits`
+with slices of `k` bits, at the width `tw` of its type: right-to-left
+streaming (`left`) takes the slices from the right, so that the rightmost
+slice comes first and the last one may be shorter (11.4.14.2:
+`{<< 4 {6'b11_0101}}` is `6'b0101_11`); a value
+narrower than `tw` is extended with zeros at the right, a wider one keeps
+its leftmost bits (as `svsim`).  The width checks of `mk` pass
+(`streamValue_builds`). -/
+def streamValue (bits : Nat) (left : Bool) (k tw : Nat) : SM Nat := do
+  let total ← wOf bits
+  fitWidth (← reorder total) total
+where
+  reorder (total : Nat) : SM Nat :=
+    if left && k > 0 then do
+      let parts ← buildSegs ((sliceRuns total k (total + 1) 0).map fun (lo, len) => (some (bits, lo), len))
+      concatN parts
+    else pure bits
+  fitWidth (bits total : Nat) : SM Nat :=
+    if total < tw then do concatN [bits, ← zero (tw - total)]
+    else if total > tw then mk (.extract bits (total - tw)) tw else pure bits
 
 /-! ## Aggregates -/
 

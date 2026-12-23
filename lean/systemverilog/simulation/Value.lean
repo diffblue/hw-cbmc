@@ -9,6 +9,7 @@
   signedness from the type annotations (11.8.1).
 -/
 import elaboration.Types
+import elaboration.Layout
 
 namespace SV.Sim
 
@@ -488,21 +489,56 @@ def Val.toBV (v : Val) (w : Nat) : BV :=
   | .str s => BV.ofStr s
   | _ => BV.allX w
 
+/-- The value of the pieces `ps` (`patternPieces`, most significant
+first) of an assignment pattern: a piece of member `j` takes bits of
+`vals[j]` (at the member width `ws[j]`), a piece of the default value bits
+of `dflt`. -/
+def assemblePieces (ws : List Nat) (vals : Array Val) (dflt : BV) (ps : List Piece) : BV :=
+  ps.foldl (fun acc p => acc.concat (piece p)) (BV.zero 0)
+where
+  piece (p : Piece) : BV :=
+    let src := match p.src with
+      | some j => (vals.getD j .null).toBV (ws.getD j 0)
+      | none => dflt
+    src.extract p.lo p.width
+
 /-- The packed value of an assignment pattern (10.9.2) of the packed
 structure or union `t` with the member values `vals`, where `ord` lists
-the members in the order in which the pattern sets them.  A structure is
-the concatenation of its members (7.2.1).  The members of a union share
-the bits from the LSB (7.3.1), so a member set later overrides the ones
-set before it. -/
+the members in the order in which the pattern sets them, laid out by
+`patternPieces` (`elaboration/Layout.lean`).  A structure is the
+concatenation of its members (7.2.1).  The members of a union share the
+bits from the LSB (7.3.1), so a member set later overrides the ones set
+before it; the bits that no member set has keep the default value. -/
 def packedStructVal (t : Ty) (vals : Array Val) (ord : List Nat) : Val :=
   match t with
-  | .struct _ .struct _ _ _ =>
-    .bv (vals.foldl (fun acc v => acc.concat (v.toBV 0)) (BV.zero 0))
-  | .struct _ _ _ _ ms =>
-    let ws := ms.toList.map (·.2.width)
-    let init := (defaultVal t).toBV t.width
-    .bv (ord.foldl (fun acc j => acc.insert 0 ((vals.getD j .null).toBV (ws.getD j 0))) init)
+  | .struct _ k _ _ ms =>
+    let ws := memberWidths ms
+    .bv (assemblePieces ws vals ((defaultVal t).toBV t.width) (patternPieces (k == .struct) ws ord))
   | _ => .bv (BV.zero 0)
+
+theorem BV.extract_w (v : BV) (off : Int) (w : Nat) : (v.extract off w).w = w := by
+  unfold BV.extract; split <;> rfl
+
+theorem assemblePieces_w (ws : List Nat) (vals : Array Val) (dflt : BV) (ps : List Piece) :
+    (assemblePieces ws vals dflt ps).w = (ps.map (·.width)).sum := by
+  suffices ∀ acc : BV, (ps.foldl (fun acc p => acc.concat (assemblePieces.piece ws vals dflt p)) acc).w =
+      acc.w + (ps.map (·.width)).sum by
+    simpa [assemblePieces, BV.zero] using this (BV.zero 0)
+  induction ps with
+  | nil => simp
+  | cons p ps ih =>
+    intro acc
+    simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih]
+    simp only [BV.concat, assemblePieces.piece, BV.extract_w]
+    omega
+
+/-- The value of an assignment pattern of an integral packed structure or
+union has the width of the type. -/
+theorem packedStructVal_width (n : Option String) (k : StructKind) (s : Bool) (ms : Members)
+    (vals : Array Val) (ord : List Nat) (h : (Ty.struct n k true s ms).isIntegral) :
+    ∃ x, packedStructVal (.struct n k true s ms) vals ord = .bv x ∧
+      x.w = (Ty.struct n k true s ms).width :=
+  ⟨_, rfl, by rw [assemblePieces_w, patternPieces_width, Ty.width_struct n k s ms h]⟩
 
 def Val.toReal (v : Val) (signed : Bool) : Float :=
   match v with
