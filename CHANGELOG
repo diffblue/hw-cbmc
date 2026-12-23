@@ -28,6 +28,17 @@
   when the index is out of range
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
+* Verilog: subterms that expressions share stay shared when they are
+  lowered, which speeds up designs with loops that end in break
+* Verilog: subterms that expressions share stay shared when system
+  functions are rewritten
+* BMC: subterms that the transition relation shares stay shared when it
+  is unwound
+* Verilog: taking a slice of an array no longer lists all its elements,
+  which speeds up designs that assign array elements in loops
+* EBMC: --smt2-share-subterms gives a subterm that the SMT 2 formula uses
+  more than once a name (define-fun share.<k>), which makes the formula
+  of designs with loops that end in break much smaller
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned

@@ -8,6 +8,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/cout_message.h>
 #include <util/expr_util.h>
+#include <util/mathematical_expr.h>
 #include <util/std_expr.h>
 #include <util/symbol_table.h>
 
@@ -15,10 +16,14 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <verilog/verilog_elaborate_compilation_unit.h>
 #include <verilog/verilog_parser.h>
 #include <verilog/verilog_rtl.h>
+#include <verilog/verilog_transition_relation.h>
 #include <verilog/verilog_typecheck.h>
 #include <verilog/verilog_types.h>
 
+#include <set>
 #include <sstream>
+#include <unordered_set>
+#include <vector>
 
 /// parse, elaborate and type check the given module source,
 /// which is expected to contain a module 'main'
@@ -814,6 +819,117 @@ SCENARIO("RTL construction with blocking assignments")
       auto t_it = rtl.identifier_map.find("Verilog::$root.main.t");
       REQUIRE(t_it != rtl.identifier_map.end());
       REQUIRE(t_it->second.begin()->second.is_state_holding());
+    }
+  }
+}
+
+SCENARIO("RTL takes a slice of an array without listing its elements")
+{
+  GIVEN("a conditional write to one element of an array with 2^24 elements")
+  {
+    // Merging the two branches of the if takes the slice of mem[3] from mem.
+    // Listing all elements to find the one that holds the slice would take
+    // seconds and gigabytes here.
+    auto rtl = rtl_of(
+      "module main(input clk, input c, input [7:0] d);\n"
+      "  reg [7:0] mem [1 << 24];\n"
+      "  always_ff @(posedge clk) if(c) mem[3] <= d;\n"
+      "endmodule\n");
+
+    THEN("the slice of mem[3] is defined, and holds mem[3] when c is false")
+    {
+      auto mem_it = rtl.identifier_map.find("Verilog::$root.main.mem");
+      REQUIRE(mem_it != rtl.identifier_map.end());
+      REQUIRE(mem_it->second.size() == 1);
+      auto &definition = mem_it->second.begin()->second;
+      REQUIRE(definition.is_state_holding());
+      const auto &value = peel_typecasts(definition.value);
+      REQUIRE(value.id() == ID_if);
+      const auto &false_case = peel_typecasts(to_if_expr(value).false_case());
+      REQUIRE(false_case.id() == ID_index);
+      REQUIRE(to_index_expr(false_case).array().id() == ID_symbol);
+    }
+  }
+}
+
+/// the number of distinct nodes of \p root, counting a node that several
+/// operands share once
+static std::size_t distinct_nodes(const exprt &root)
+{
+  std::unordered_set<const void *> seen{&root.read()};
+  std::vector<const exprt *> todo{&root};
+  while(!todo.empty())
+  {
+    const exprt &expr = *todo.back();
+    todo.pop_back();
+    for(const auto &op : expr.operands())
+    {
+      if(seen.insert(&op.read()).second)
+        todo.push_back(&op);
+    }
+  }
+  return seen.size();
+}
+
+/// the transition relation of module 'main'
+static transt trans_of(const std::string &source)
+{
+  auto symbol_table = compile(source);
+  console_message_handlert message_handler;
+  return verilog_transition_relation(
+    symbol_table,
+    "Verilog::main",
+    verilog_standardt::SV2023,
+    false,
+    false,
+    message_handler);
+}
+
+SCENARIO("the transition relation keeps shared subterms shared")
+{
+  GIVEN("a value that each iteration of a loop uses twice")
+  {
+    // After k iterations, v is e_k, where e_{k+1} = e_k + e_k: one new node
+    // per iteration, but 2^k paths to i.
+    auto trans = trans_of(
+      "module main(input [7:0] i, output [7:0] o);\n"
+      "  logic [7:0] v;\n"
+      "  always_comb begin\n"
+      "    v = i;\n"
+      "    for(integer k = 0; k < 16; k++)\n"
+      "      v = v + v;\n"
+      "  end\n"
+      "  assign o = v;\n"
+      "endmodule\n");
+
+    THEN("the constraints have a number of nodes linear in the iterations")
+    {
+      REQUIRE(distinct_nodes(trans.invar()) < 200);
+    }
+  }
+
+  GIVEN("a nondeterministic choice that is used twice")
+  {
+    auto trans = trans_of(
+      "module main(output [7:0] o);\n"
+      "  logic [7:0] v;\n"
+      "  always_comb begin\n"
+      "    v = $ND(8'd1, 8'd2);\n"
+      "    v = v + v;\n"
+      "  end\n"
+      "  assign o = v;\n"
+      "endmodule\n");
+
+    THEN("each use is a choice of its own, as before")
+    {
+      std::set<irep_idt> choices;
+      trans.invar().visit_pre(
+        [&choices](const exprt &expr)
+        {
+          if(expr.id() == ID_constraint_select_one)
+            choices.insert(expr.get(ID_identifier));
+        });
+      REQUIRE(choices.size() == 2);
     }
   }
 }

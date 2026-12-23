@@ -1716,16 +1716,41 @@ extract_bits(const exprt &value, const mp_integer &offset, std::size_t width)
     // the most significant; otherwise, the least significant
     bool element_zero_first = verilog_array_element_zero_is_msb(array_type);
 
-    for(std::size_t i = 0; i < size; i++)
+    // Only the elements that hold bits of the slice are made parts. A part
+    // for every element would make taking a slice of an array linear in the
+    // size of the array.
+    auto element_width_opt = verilog_bits_opt(array_type.element_type());
+    if(!element_width_opt.has_value())
+      opaque = size != 0;
+    else
     {
-      auto index = element_zero_first ? i : size - 1 - i;
-      exprt part =
-        value.id() == ID_array
-          ? value.operands()[index]
-          : exprt{index_exprt{
-              value,
-              from_integer(index, verilog_array_index_type(array_type))}};
-      add_part(std::move(part), array_type.element_type());
+      const mp_integer element_width = *element_width_opt;
+      position -= element_width * size;
+      const mp_integer top = offset + width - 1;
+
+      if(position == 0 && element_width != 0 && top >= 0)
+      {
+        // the elements by significance, from the most significant one
+        // that holds a bit of the slice to the least significant one
+        const mp_integer least =
+          std::max(offset, mp_integer{0}) / element_width;
+        const mp_integer most =
+          std::min(top / element_width, mp_integer{size} - 1);
+
+        for(mp_integer j = most; j >= least; --j)
+        {
+          auto significance = numeric_cast_v<std::size_t>(j);
+          auto index =
+            element_zero_first ? size - 1 - significance : significance;
+          exprt part =
+            value.id() == ID_array
+              ? value.operands()[index]
+              : exprt{index_exprt{
+                  value,
+                  from_integer(index, verilog_array_index_type(array_type))}};
+          parts.push_back({std::move(part), j * element_width, element_width});
+        }
+      }
     }
   }
 

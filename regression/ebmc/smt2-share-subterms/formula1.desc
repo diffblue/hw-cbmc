@@ -1,0 +1,14 @@
+CORE broken-smt-backend
+first_pending1.sv
+--smt2 --smt2-share-subterms --bound 3
+^\(define-fun share\.0 \(\) .*\)$
+^\(define-fun \|Verilog::\$root\.main\.first@0\| .* share\.[0-9]+ .*\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+With --smt2-share-subterms, a subterm that the formula uses again is
+defined once as share.<k> and used by that name. The test checks the
+formula that --smt2 prints; with the solver option that test-z3 and
+test-bitwuzla add, the solver runs instead, hence the tag
+broken-smt-backend.

@@ -1,0 +1,11 @@
+CORE
+first_pending1.sv
+--bound 3 --z3 --smt2-share-subterms
+^\[main\.p0\] always .*: PROVED up to bound 3$
+^\[main\.p1\] always .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+The verdicts are those without --smt2-share-subterms, and those of the
+SAT back end.

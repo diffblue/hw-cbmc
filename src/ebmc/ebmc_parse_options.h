@@ -43,6 +43,7 @@ public:
         "(interpolation-word)(interpolator):(bdd)"
         "(ranking-function):"
         "(smt2)(bitwuzla)(boolector)(cvc5)(mathsat)(yices)(z3)"
+        "(smt2-share-subterms)"
         "(minisat)(cadical)"
         "(aig)(stop-induction)(stop-minimize)(start):(coverage)(naive)"
         "(simple-netlist)"
