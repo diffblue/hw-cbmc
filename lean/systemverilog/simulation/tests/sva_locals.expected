@@ -1,0 +1,11 @@
+item d=0
+item d=1
+FAIL a_or t=15
+item d=2
+FAIL a_bad t=25
+FAIL a_bad t=35
+FAIL a_cnt4 t=35
+FAIL a_cnt4 t=45
+FAIL a_cnt4 t=55
+FAIL a_cnt4 t=65
+done

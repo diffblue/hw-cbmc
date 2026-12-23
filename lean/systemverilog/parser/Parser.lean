@@ -2751,8 +2751,9 @@ def svaPorts : P (List (SvaPort Pos)) := do
   if !(← acceptOp "(") then return []
   if ← acceptOp ")" then return []
   let ps ← top% sepBy1 (do
-    let _ ← acceptKw "local"
-    if (dirOf (← peek)).isSome then advance
+    let isLocal ← acceptKw "local"
+    let dir? := dirOf (← peek)
+    if dir?.isSome then advance
     let kind ← match ← peek with
       | .kw "untyped" => advance; pure SvaPortKind.untyped
       | .kw "sequence" => advance; pure .sequence
@@ -2762,7 +2763,8 @@ def svaPorts : P (List (SvaPort Pos)) := do
       | _ => if ← startsDataType then pure (.data (← top% dataType)) else pure .untyped
     let name ← ident
     let dflt ← if ← acceptOp "=" then pure (some (← top% sva)) else pure none
-    return { kind, name, dflt : SvaPort Pos }) ","
+    let localIn := isLocal && (dir?.all (· == .input)) && kind matches .data _
+    return { kind, name, dflt, localIn : SvaPort Pos }) ","
   expectOp ")"
   return ps
 

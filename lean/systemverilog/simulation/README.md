@@ -36,6 +36,7 @@ All simulation output goes to stdout, diagnostics to stderr.
 | `State.lean` | simulator state: signals, scopes, processes, events, assertions |
 | `Exec.lean` | expression evaluation, lvalues, subroutines, system tasks, statement machine |
 | `Assert.lean` | evaluation of sequences and properties over sampled traces |
+| `AssertLv.lean` | the same with local variables and match items (16.10) |
 | `Build.lean` | runtime model: scopes, signals, port connections, processes, assertions |
 | `Sim.lean` | the scheduler, `runDesign` |
 | `Main.lean` | the `svsim` executable |
@@ -276,10 +277,33 @@ weak in `assert` and `assume` (16.12.2).  A failure prints the message or
 runs the `else` statement; the pass statement of an attempt that holds
 only because it is unfinished is not run, and pending `cover` attempts are
 not covered.  Unsupported constructs (multiple clocks, `accept_on`/`reject_on`,
-`$past` with gating, sampled value functions outside of assertions, local
-variables of sequences and properties and sequence match items, 16.10,
-16.11) are reported as `unsupported` and the assertion is ignored (exit
-code 3).
+`$past` with gating, sampled value functions outside of assertions) are
+reported as `unsupported` and the assertion is ignored (exit code 3).
+
+Local variables of sequences and properties and sequence match items
+(16.10, 16.11): each thread of an attempt (a match of a sequence with its
+own copy of the variables, `AssertLv.lean`) carries the values of the
+local variables, which flow through the sequence operators as in 16.10:
+`##`, repetition and the consequent of `|->`/`|=>` get the values at the
+end of the left operand, `or` branches start with the same values, `and`,
+`intersect` and `within` combine the assignments of both operands, and
+each match of the antecedent is checked on its own.  `(s, v = e, v++,
+f(...))` runs its items at the end tick of each match of `s`; variables are
+initialized at the start of their sequence or property (declaration with
+an initial value, or the default value of the type), and `local input`
+formal arguments with a data type are initialized with the actual
+argument (an untyped formal, or `local output`, stands for the actual
+variable).  Expressions with local variables are evaluated at the end
+tick of the thread with the sampled values of their other operands.
+Limitations: a sampled value function (`$past`, `$rose`, ...) in such an
+expression is `unsupported`; the condition of `c throughout s` sees the
+variables at the start of the attempt of `s`; subroutines called by an
+expression with local variables read current, not sampled, values; a
+subroutine call as a match item runs for the matches that end at the
+current tick only (attempts are evaluated again at every tick), so it runs
+once for each match, but not again if the match is found again by another
+operand of the same attempt; tasks that consume time are not supported as
+match items.
 
 `expect` statements (16.17) in `initial` and `always` procedures block the
 process; the single attempt starts at the first clocking event after the

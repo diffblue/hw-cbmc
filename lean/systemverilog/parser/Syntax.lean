@@ -530,6 +530,10 @@ structure SvaPort (α : Type) where
   kind : SvaPortKind α
   name : String
   dflt : Option (Sva α)
+  /-- `local input` (or `local` without a direction) with a data type:
+  the formal is a local variable initialized with the actual (16.8.2,
+  16.10) -/
+  localIn : Bool := false
   deriving Inhabited
 
 /-- `sequence_declaration` / `property_declaration` (16.8, 16.12). -/
