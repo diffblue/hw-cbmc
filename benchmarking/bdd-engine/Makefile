@@ -11,6 +11,7 @@ CXXFLAGS += -D'LOCAL_IREP_IDS=<hw_cbmc_irep_ids.h>'
 CLEANFILES = benchmark$(EXEEXT)
 
 OBJ += ../../src/ebmc/bdd_model_checker$(OBJEXT) \
+       ../../src/ebmc/hw_bdd$(OBJEXT) \
        $(CPROVER_DIR)/src/solvers/solvers$(LIBEXT) \
        $(CPROVER_DIR)/src/util/util$(LIBEXT) \
        $(CPROVER_DIR)/src/big-int/big-int$(LIBEXT)

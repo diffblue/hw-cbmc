@@ -14,7 +14,6 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 
 #include <ebmc/liveness_to_safety.h>
 #include <ebmc/transition_system.h>
-#include <solvers/bdd/miniBDD/miniBDD.h>
 #include <solvers/prop/literal_expr.h>
 #include <solvers/sat/satcheck.h>
 #include <temporal-logic/ctl.h>
@@ -32,6 +31,9 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 #include <algorithm>
 #include <functional>
 #include <iostream>
+#include <limits>
+#include <set>
+#include <unordered_map>
 
 /*******************************************************************\
 
@@ -85,10 +87,12 @@ protected:
 
   // the Manager must appear before any BDDs
   // to do the cleanup in the right order
-  mini_bdd_mgrt mgr;
-  
-  typedef mini_bddt BDD;
-  
+  hw_bdd_mgrt mgr;
+
+  typedef hw_bddt BDD;
+
+  bdd_optionst bdd_options;
+
   struct atomic_propositiont
   {
     literalt l;
@@ -113,34 +117,54 @@ protected:
     BDD current_bdd, next_bdd;
     literalt current_aig;
   };
-  
+
   // this is our BDD variable ordering
   class ordering
   {
   public:
     bool operator()(const bv_varidt &a, const bv_varidt &b) const
     {
-      if(a.bit_nr==b.bit_nr) return a.id<b.id;
-      return a.bit_nr<b.bit_nr;
+      if(a.bit_nr == b.bit_nr)
+        return a.id < b.id;
+      return a.bit_nr < b.bit_nr;
     }
   };
-  
+
   typedef std::map<bv_varidt, vart, ordering> varst;
   varst vars;
-  
+
+  void set_options();
   void allocate_vars(const var_mapt &);
-  void build_BDDs();
-  
-  inline BDD aig2bdd(
-    literalt l,
-    const std::vector<BDD> &BDDs) const
+  std::vector<literalt> bdd_roots() const;
+  bool dfs_order = true;
+
+  // Cone of influence: remove the variables that neither the properties
+  // nor the constraints depend on.
+  bool coi = true;
+  void cone_of_influence();
+  // the initial-state literals that are kept
+  std::vector<literalt> initial_literals;
+
+  enum class directiont
   {
-    if(l.is_true()) return mgr.True();
-    if(l.is_false()) return mgr.False();
-    assert(l.var_no()<BDDs.size());
-    BDD result=BDDs[l.var_no()];
+    FORWARD,
+    BACKWARD,
+    BIDIRECTIONAL
+  };
+  directiont direction = directiont::BIDIRECTIONAL;
+  void build_BDDs();
+
+  inline BDD aig2bdd(literalt l, const std::vector<BDD> &BDDs)
+  {
+    if(l.is_true())
+      return mgr.True();
+    if(l.is_false())
+      return mgr.False();
+    assert(l.var_no() < BDDs.size());
+    BDD result = BDDs[l.var_no()];
     assert(result.is_initialized());
-    if(l.sign()) result=!result;
+    if(l.sign())
+      result = !result;
     return result;
   }
 
@@ -171,6 +195,21 @@ protected:
   void check_AGp(propertyt &);
   void check_CTL(propertyt &);
   void check_FGp_conjunction(propertyt &);
+
+  // !(G F p1 & ... & G F pn), with state predicates p_i: no path visits
+  // each p_i infinitely often. Returns the p_i, or nothing.
+  static std::optional<std::vector<exprt>> fair_cycle_free(const exprt &);
+  void check_fair_cycle_free(propertyt &);
+
+  // whether FGp may compute the fair EG within the reachable states
+  bool FGp_within_reachable = false;
+  bool reach_restrict = true;
+  bool early_exit = true;
+  std::optional<BDD> reachable_states;
+  // the state of the forward reachability, kept across abandoned steps
+  std::optional<BDD> reach_reached, reach_frontier;
+  std::optional<BDD> reach_step(bdd_model_checkert &);
+  std::function<std::optional<BDD>()> fair_reach_step(bdd_model_checkert &);
   void check_states(propertyt &, const BDD &);
   BDD CTL(const exprt &, bdd_model_checkert &);
   BDD FGp(const F_exprt &, bdd_model_checkert &);
@@ -312,6 +351,8 @@ property_checker_resultt bdd_enginet::operator()()
 
     message.status() << "Building BDD for netlist" << messaget::eom;
 
+    set_options();
+    initial_literals = netlist.initial;
     allocate_vars(netlist.var_map);
     build_BDDs();
 
@@ -320,9 +361,6 @@ property_checker_resultt bdd_enginet::operator()()
 
     if(cmdline.isset("show-bdds"))
     {
-      mgr.DumpTable(std::cout);
-      std::cout << '\n';
-
       std::cout << "Variables:\n";
       for(const auto &[id, var] : vars)
       {
@@ -348,7 +386,7 @@ property_checker_resultt bdd_enginet::operator()()
         std::cout << '`' << format(a.first) << "':\n"
                   << cubes(a.second.bdd) << '\n';
 
-      bdd_model_checkert model_checker(transition_relation);
+      bdd_model_checkert model_checker(mgr, transition_relation, bdd_options);
 
       std::cout << "Properties:\n";
       for(const auto &property : properties.properties)
@@ -360,10 +398,19 @@ property_checker_resultt bdd_enginet::operator()()
         }
         else
         {
-          auto result =
-            is_FGp_conjunction(property.normalized_expr)
-              ? FGp_conjunction(property.normalized_expr, model_checker)
-              : CTL(property.normalized_expr, model_checker);
+          auto fair = fair_cycle_free(property.normalized_expr);
+          BDD result;
+          if(is_FGp_conjunction(property.normalized_expr))
+            result = FGp_conjunction(property.normalized_expr, model_checker);
+          else if(fair.has_value())
+          {
+            std::vector<BDD> fairness;
+            for(const auto &p : *fair)
+              fairness.push_back(CTL(p, model_checker));
+            result = !model_checker.EG_fair(mgr.True(), fairness);
+          }
+          else
+            result = CTL(property.normalized_expr, model_checker);
           std::cout << property.name << ":\n" << cubes(result) << '\n';
         }
       }
@@ -381,6 +428,11 @@ property_checker_resultt bdd_enginet::operator()()
 
     for(propertyt &p : properties.properties)
       check_property(p);
+
+    message.statistics() << "BDD peak nodes: " << mgr.peak_nodes()
+                         << ", garbage collections: " << mgr.number_of_gcs()
+                         << ", reorderings: " << mgr.number_of_reorderings()
+                         << " (" << mgr.reorder_time() << "s)" << messaget::eom;
 
     // Any refuted property is really inconclusive if there are unsupported
     // assumptions, as the assumption might have proven the property.
@@ -421,13 +473,9 @@ void bdd_enginet::allocate_vars(const var_mapt &var_map)
   // gather variables according to variable ordering
   for(auto &it : var_map.map)
   {
-    if(it.second.is_latch() ||
-       it.second.is_input() ||
-       it.second.is_nondet())
+    if(it.second.is_latch() || it.second.is_input() || it.second.is_nondet())
     {
-      for(std::size_t bit_nr=0;
-          bit_nr<it.second.bits.size();
-          bit_nr++)
+      for(std::size_t bit_nr = 0; bit_nr < it.second.bits.size(); bit_nr++)
       {
         bv_varidt bv_varid{it.first, bit_nr};
         auto &var = vars[bv_varid];
@@ -436,13 +484,357 @@ void bdd_enginet::allocate_vars(const var_mapt &var_map)
       }
     }
   }
-  
-  // now allocate BBD variables
-  for(auto &it : vars)
+
+  if(coi)
+    cone_of_influence();
+
+  // The order of the BDD variables: by default, the order in which a
+  // depth-first traversal of the AIG reaches them, starting from the
+  // properties and the constraints, and then from the next-state functions
+  // of the latches in the order in which the latches are reached. The
+  // variables that are not reached come last, in the order of 'vars'.
+  std::vector<varst::iterator> order;
+  order.reserve(vars.size());
+
+  if(dfs_order)
   {
-    std::string s=it.first.as_string();
-    it.second.current_bdd = mgr.Var(s);
-    it.second.next_bdd = mgr.Var(s + "'");
+    std::unordered_map<unsigned, varst::iterator> aig_to_var;
+    for(auto it = vars.begin(); it != vars.end(); it++)
+      aig_to_var.emplace(it->second.current_aig.var_no(), it);
+
+    std::vector<char> visited(netlist.nodes.size(), 0);
+    std::set<bv_varidt, ordering> placed;
+    std::vector<literalt> roots = bdd_roots();
+    std::size_t next_root = 0;
+    std::vector<unsigned> stack;
+
+    auto place = [&](varst::iterator it)
+    {
+      if(placed.insert(it->first).second)
+      {
+        order.push_back(it);
+        if(!it->second.is_input)
+          roots.push_back(netlist.var_map.get_next(it->first));
+      }
+    };
+
+    auto traverse = [&](literalt root)
+    {
+      if(root.is_constant())
+        return;
+      stack.push_back(root.var_no());
+      while(!stack.empty())
+      {
+        unsigned n = stack.back();
+        stack.pop_back();
+        if(visited[n])
+          continue;
+        visited[n] = 1;
+        const auto &node = netlist.nodes[n];
+        if(node.is_and())
+        {
+          // b is pushed first, so a is visited first
+          if(!node.b.is_constant())
+            stack.push_back(node.b.var_no());
+          if(!node.a.is_constant())
+            stack.push_back(node.a.var_no());
+        }
+        else
+        {
+          auto v_it = aig_to_var.find(n);
+          if(v_it != aig_to_var.end())
+            place(v_it->second);
+        }
+      }
+    };
+
+    while(true)
+    {
+      while(next_root < roots.size())
+        traverse(roots[next_root++]);
+
+      // a latch that is not reached yet, and its cone
+      auto it = std::find_if(
+        vars.begin(),
+        vars.end(),
+        [&](const auto &v) { return placed.count(v.first) == 0; });
+
+      if(it == vars.end())
+        break;
+
+      place(it);
+    }
+  }
+  else
+  {
+    for(auto it = vars.begin(); it != vars.end(); it++)
+      order.push_back(it);
+  }
+
+  // now allocate BBD variables
+  for(auto it : order)
+  {
+    std::string s = it->first.as_string();
+    it->second.current_bdd = mgr.Var(s);
+    it->second.next_bdd = mgr.Var(s + "'");
+    // reordering keeps the current and next copy of a variable adjacent
+    mgr.make_group(it->second.current_bdd.var(), 2);
+  }
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::cone_of_influence
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Remove from 'vars' the variables outside the cone of
+          influence of the properties, the assumptions and the
+          constraints, and the initial-state literals on them.
+          A removed latch has no constraint, and its next state is a
+          function of removed variables only, so every state of the
+          remaining variables has the same successors and satisfies the
+          same formulas, whatever the values of the removed variables.
+          An initial-state literal is only removed when it is a single
+          variable or its negation, so that the removed ones are
+          satisfiable together; other initial-state constraints are kept,
+          with their variables.
+
+\*******************************************************************/
+
+// The AIG traversal is not modelled: assumption M14 (CoiOK).
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Coi.lean: VarNetlist.reduce, CoiOK, coiProj
+// Lean theorems:
+//   Proof/CoiNetlist.lean: coi_netlist_engine_eq, coi_netlist_engineFG_eq,
+//     coi_netlist_checkAGp_eq, coi_netlist_deadEndReachable_iff
+void bdd_enginet::cone_of_influence()
+{
+  std::unordered_map<unsigned, varst::iterator> aig_to_var;
+  for(auto it = vars.begin(); it != vars.end(); it++)
+    aig_to_var.emplace(it->second.current_aig.var_no(), it);
+
+  std::vector<char> visited(netlist.nodes.size(), 0);
+  std::set<bv_varidt, ordering> in_cone;
+  std::vector<unsigned> stack;
+
+  auto traverse = [&](literalt root)
+  {
+    if(root.is_constant())
+      return;
+    stack.push_back(root.var_no());
+    while(!stack.empty())
+    {
+      unsigned n = stack.back();
+      stack.pop_back();
+      if(visited[n])
+        continue;
+      visited[n] = 1;
+      const auto &node = netlist.nodes[n];
+      if(node.is_and())
+      {
+        if(!node.a.is_constant())
+          stack.push_back(node.a.var_no());
+        if(!node.b.is_constant())
+          stack.push_back(node.b.var_no());
+      }
+      else
+      {
+        auto v_it = aig_to_var.find(n);
+        if(
+          v_it != aig_to_var.end() &&
+          in_cone.insert(v_it->second->first).second)
+        {
+          if(!v_it->second->second.is_input)
+          {
+            literalt next = netlist.var_map.get_next(v_it->second->first);
+            if(!next.is_constant())
+              stack.push_back(next.var_no());
+          }
+        }
+      }
+    }
+  };
+
+  // the roots other than the initial states
+  initial_literals.clear();
+  for(auto l : bdd_roots())
+    traverse(l);
+
+  // Initial-state literals: a literal on a single variable is kept iff the
+  // variable is in the cone; any other one is kept, with its cone.
+  std::vector<char> kept(netlist.initial.size(), 0);
+  std::map<unsigned, bool> single_values; // AIG node -> value
+  bool consistent = true;
+
+  for(std::size_t i = 0; i < netlist.initial.size(); i++)
+  {
+    literalt l = netlist.initial[i];
+    if(l.is_constant() || !netlist.nodes[l.var_no()].is_var())
+    {
+      kept[i] = 1;
+      traverse(l);
+    }
+    else
+    {
+      auto ins = single_values.emplace(l.var_no(), !l.sign());
+      if(!ins.second && ins.first->second != !l.sign())
+        consistent = false;
+    }
+  }
+
+  // Keeping the single-variable literals on the cone variables may not add
+  // variables, so one pass suffices.
+  for(std::size_t i = 0; i < netlist.initial.size(); i++)
+  {
+    literalt l = netlist.initial[i];
+    if(!kept[i])
+    {
+      auto v_it = aig_to_var.find(l.var_no());
+      if(
+        !consistent || v_it == aig_to_var.end() ||
+        in_cone.count(v_it->second->first) != 0)
+      {
+        kept[i] = 1;
+        traverse(l);
+      }
+    }
+  }
+
+  for(std::size_t i = 0; i < netlist.initial.size(); i++)
+    if(kept[i])
+      initial_literals.push_back(netlist.initial[i]);
+
+  std::size_t removed = 0;
+  for(auto it = vars.begin(); it != vars.end();)
+  {
+    if(in_cone.count(it->first) == 0)
+    {
+      it = vars.erase(it);
+      removed++;
+    }
+    else
+      it++;
+  }
+
+  message.statistics() << "Cone of influence: " << vars.size() << " variables, "
+                       << removed << " removed" << messaget::eom;
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::bdd_roots
+
+  Inputs:
+
+ Outputs: the AIG literals that the BDD engine needs BDDs for, other
+          than the next-state functions
+
+ Purpose:
+
+\*******************************************************************/
+
+std::vector<literalt> bdd_enginet::bdd_roots() const
+{
+  std::vector<literalt> roots;
+
+  for(const auto &p : atomic_propositions)
+    roots.push_back(p.second.l);
+
+  for(auto l : netlist.constraints)
+    roots.push_back(l);
+
+  for(auto l : initial_literals)
+    roots.push_back(l);
+
+  for(auto l : netlist.transition)
+    roots.push_back(l);
+
+  for(auto &property : properties.properties)
+    if(property.is_assumed())
+    {
+      auto netlist_property = netlist.properties.find(property.identifier);
+      if(
+        netlist_property != netlist.properties.end() &&
+        netlist_property->second.has_value() &&
+        netlist_property->second.value().id() == ID_G)
+      {
+        auto &p = to_G_expr(netlist_property->second.value()).op();
+        if(p.id() == ID_literal)
+          roots.push_back(to_literal_expr(p).get_literal());
+      }
+    }
+
+  return roots;
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::set_options
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: read the options of the BDD engine from the command line
+
+\*******************************************************************/
+
+void bdd_enginet::set_options()
+{
+  if(cmdline.isset("bdd-no-frontier"))
+    bdd_options.frontier = false;
+  if(cmdline.isset("bdd-no-restrict"))
+    bdd_options.frontier_restrict = false;
+  if(cmdline.isset("bdd-no-and-exists"))
+    bdd_options.and_exists = false;
+  if(cmdline.isset("bdd-no-order-conjuncts"))
+    bdd_options.order_conjuncts = false;
+  if(cmdline.isset("bdd-no-early-quantification"))
+    bdd_options.early_quantification = false;
+  if(cmdline.isset("bdd-cluster-threshold"))
+    bdd_options.cluster_threshold =
+      std::stoul(cmdline.get_value("bdd-cluster-threshold"));
+
+  if(cmdline.isset("bdd-no-dfs-order"))
+    dfs_order = false;
+
+  if(cmdline.isset("bdd-no-coi"))
+    coi = false;
+
+  if(cmdline.isset("bdd-no-reach-restrict"))
+    reach_restrict = false;
+
+  if(cmdline.isset("bdd-fair-el"))
+    bdd_options.fair_until_within_iterate = false;
+
+  if(cmdline.isset("bdd-no-fair-transitions"))
+    bdd_options.fair_on_transitions = false;
+
+  if(cmdline.isset("bdd-no-early-exit"))
+    early_exit = false;
+
+  if(cmdline.isset("bdd-direction"))
+  {
+    auto d = cmdline.get_value("bdd-direction");
+    if(d == "forward")
+      direction = directiont::FORWARD;
+    else if(d == "backward")
+      direction = directiont::BACKWARD;
+    else if(d == "bidirectional")
+      direction = directiont::BIDIRECTIONAL;
+    else
+      throw "unknown --bdd-direction";
+  }
+
+  if(!cmdline.isset("bdd-no-reorder"))
+  {
+    std::size_t threshold = 20000;
+    if(cmdline.isset("bdd-reorder-threshold"))
+      threshold = std::stoul(cmdline.get_value("bdd-reorder-threshold"));
+    mgr.enable_reordering(true, threshold);
   }
 }
 
@@ -501,17 +893,18 @@ void bdd_enginet::compute_counterexample(
     property.timeframe_literals.push_back(bmc_map.translate(t, p_literal));
 
   // we need the propertyt to fail in one of the timeframes
-  bvt clause=property.timeframe_literals;
-  for(auto & l : clause) l=!l;
+  bvt clause = property.timeframe_literals;
+  for(auto &l : clause)
+    l = !l;
   solver.lcnf(clause);
-  
-  propt::resultt prop_result=
-    solver.prop_solve();
+
+  propt::resultt prop_result = solver.prop_solve();
 
   switch(prop_result)
   {
-  case propt::resultt::P_SATISFIABLE: break; // this is what we want
-  
+  case propt::resultt::P_SATISFIABLE:
+    break; // this is what we want
+
   case propt::resultt::P_UNSATISFIABLE:
     throw "SAT solver says UNSAT!";
   case propt::resultt::P_ERROR:
@@ -618,6 +1011,9 @@ std::optional<exprt> bdd_enginet::property_supported(const exprt &expr)
 
     // F G p, with a state predicate p, is not expressible in CTL.
     // The engine checks it with a fair-cycle computation.
+    if(fair_cycle_free(expr).has_value())
+      return expr;
+
     return LTL_with_FG(expr);
   }
 
@@ -786,9 +1182,9 @@ void bdd_enginet::reject_dead_ends()
 
   message.status() << "Checking for reachable dead ends" << messaget::eom;
 
-  bdd_model_checkert model_checker(transition_relation);
+  bdd_model_checkert model_checker(mgr, transition_relation, bdd_options);
 
-  BDD dead_ends = model_checker.dead_ends(mgr);
+  BDD dead_ends = model_checker.dead_ends();
 
   if(dead_ends.is_false())
     return;
@@ -847,7 +1243,7 @@ void bdd_enginet::check_property(propertyt &property)
     return;
 
   message.status() << "Checking " << property.name << messaget::eom;
-  property.status=propertyt::statust::UNKNOWN;
+  property.status = propertyt::statust::UNKNOWN;
 
   if(is_AGp(property.normalized_expr))
   {
@@ -860,6 +1256,10 @@ void bdd_enginet::check_property(propertyt &property)
   else if(is_FGp_conjunction(property.normalized_expr))
   {
     check_FGp_conjunction(property);
+  }
+  else if(fair_cycle_free(property.normalized_expr).has_value())
+  {
+    check_fair_cycle_free(property);
   }
   else
     DATA_INVARIANT(false, "unexpected normalized property");
@@ -878,84 +1278,161 @@ Function: bdd_enginet::check_AGp
 \*******************************************************************/
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Engine.lean: agpLoop, checkAGp, agpVerdict
+//   Impl/Engine.lean: checkAGp, agpLoop, agpFrontier, AGpChoices,
+//     agpVerdict (the direction choice is an arbitrary AGpChoices)
 // Lean theorems:
 //   Proof/Engine.lean: checkAGp_proved_iff, checkAGp_cover_proved_iff,
-//     agpLoop_refuted_sound
-//   Proof/Counterexample.lean: agpLoop_refuted_min, agpLoop_refuted_path,
+//     checkAGp_found_shortest
+//   Proof/Bidirectional.lean: agpLoop_spec, agpLoop_abandon,
+//     agpStart_saturated_iff, agpStart_found
+//   Proof/Counterexample.lean: agpStart_found_min, agpStart_found_path,
 //     check_AGp_counterexample (with compute_counterexample)
+// An abandoned (over-budget) step is the a + 1 case of agpLoop; that
+// finitely many steps are abandoned in a row is assumption A12.
 void bdd_enginet::check_AGp(propertyt &property)
 {
-  bdd_model_checkert model_checker(transition_relation);
+  bdd_model_checkert model_checker(mgr, transition_relation, bdd_options);
 
   const exprt &sub_expr = to_unary_expr(property.normalized_expr).op();
   BDD p = CTL(sub_expr, model_checker);
 
-  // Start with !p, and go backwards until saturation or we hit an
-  // initial state.
+  // The bad states: !p, within the constraints. We search for a path
+  // from an initial state to a bad state, forwards from the initial
+  // states, backwards from the bad states, or alternating between the
+  // two. A path of length k is found when the states reached forwards
+  // in a steps intersect with those reached backwards in b steps, with
+  // a+b=k; as the sets grow by one step at a time, the first such
+  // intersection gives the shortest path.
+  BDD bad = (!p) & model_checker.constraints();
 
-  BDD states = !p;
-  unsigned iteration = 0;
+  BDD initial = mgr.True();
+  for(const auto &i : initial_BDDs)
+    initial = initial & i;
 
-  for(const auto &c : transition_relation.constraint_conjuncts)
-    states = states & c;
+  // forward: the states reachable in at most 'forward_steps' steps
+  BDD forward = initial, forward_frontier = initial;
+  // backward: the states that reach a bad state in at most
+  // 'backward_steps' steps
+  BDD backward = bad, backward_frontier = bad;
+  unsigned forward_steps = 0, backward_steps = 0;
+  std::size_t forward_work = 0, backward_work = 0;
 
-  std::size_t peak_bdd_nodes = 0;
+  auto image = [&](const BDD &frontier, const BDD &reached, bool is_forward)
+  {
+    BDD from = bdd_options.frontier_restrict
+                 ? mgr.restrict_care(frontier, frontier | !reached)
+                 : frontier;
+    return is_forward ? model_checker.post(from) : model_checker.EX(from);
+  };
+
+  // Does the path exist? Then the property is refuted (or proved, for a
+  // path-exists property), with a counterexample with the given
+  // number of states.
+  auto found = [&](unsigned states)
+  {
+    if(property.is_exists_path())
+    {
+      property.proved("BDD");
+      message.status() << "Path-exists property proved" << messaget::eom;
+    }
+    else
+    {
+      property.refuted("BDD");
+      message.status() << "Property refuted" << messaget::eom;
+    }
+    compute_counterexample(property, sub_expr, states);
+  };
+
+  auto saturated = [&]()
+  {
+    if(property.is_exists_path())
+    {
+      property.refuted("BDD");
+      message.status() << "Path-exists property refuted" << messaget::eom;
+    }
+    else
+    {
+      property.proved("BDD");
+      message.status() << "Property proved" << messaget::eom;
+    }
+  };
+
+  if(!(initial & bad).is_false())
+    return found(1);
 
   while(true)
   {
-    iteration++;
-    message.statistics() << "Iteration " << iteration << messaget::eom;
+    message.statistics() << "Iteration " << forward_steps + backward_steps + 1
+                         << ", BDD nodes: " << mgr.number_of_nodes()
+                         << messaget::eom;
 
-    // do we have an initial state?
-    BDD intersection = states;
-
-    for(const auto &i : initial_BDDs)
-      intersection = intersection & i;
-
-    peak_bdd_nodes = std::max(peak_bdd_nodes, mgr.number_of_nodes());
-
-    if(!intersection.is_false())
+    bool step_forward;
+    switch(direction)
     {
-      if(property.is_exists_path())
-      {
-        property.proved("BDD");
-        message.status() << "Path-exists property proved" << messaget::eom;
-      }
-      else
-      {
-        property.refuted("BDD");
-        message.status() << "Property refuted" << messaget::eom;
-      }
-      compute_counterexample(property, sub_expr, iteration);
+    case directiont::FORWARD:
+      step_forward = true;
       break;
+    case directiont::BACKWARD:
+      step_forward = false;
+      break;
+    case directiont::BIDIRECTIONAL:
+    default:
+      // Step in the direction that has done less work so far. The total
+      // work is then at most about twice that of the better direction.
+      step_forward = forward_work <= backward_work;
     }
 
-    // EX(states) gives us the pre-image
-    BDD pre_image = model_checker.EX(states);
+    // In the bidirectional search, a step may use at most about twice the
+    // work done in the other direction so far; a step that needs more is
+    // abandoned, leaving the state unchanged, and its direction is charged
+    // the budget. The budgets grow geometrically, so a step that is
+    // needed is eventually completed.
+    std::size_t &work = step_forward ? forward_work : backward_work;
+    const std::size_t other_work = step_forward ? backward_work : forward_work;
+    const std::size_t steps_before = mgr.number_of_steps();
+    const std::size_t budget = std::max(other_work, std::size_t(100000)) * 2;
+    bool bounded = direction == directiont::BIDIRECTIONAL;
 
-    // compute union
-    BDD set_union = states | pre_image;
-
-    // have we saturated?
-    if((set_union == states).is_true())
+    BDD next;
+    try
     {
-      if(property.is_exists_path())
-      {
-        property.refuted("BDD");
-        message.status() << "Path-exists property refuted" << messaget::eom;
-      }
-      else
-      {
-        property.proved("BDD");
-        message.status() << "Property proved" << messaget::eom;
-      }
-      break;
+      if(bounded)
+        mgr.set_step_limit(steps_before + budget);
+      next = step_forward ? image(forward_frontier, forward, true)
+                          : image(backward_frontier, backward, false);
+      mgr.set_step_limit(std::numeric_limits<std::size_t>::max());
+    }
+    catch(const hw_bdd_mgrt::budget_exceededt &)
+    {
+      mgr.set_step_limit(std::numeric_limits<std::size_t>::max());
+      work = std::max(work, other_work) + budget;
+      message.statistics() << (step_forward ? "Forward" : "Backward")
+                           << " step abandoned" << messaget::eom;
+      continue;
     }
 
-    states = set_union;
+    work += mgr.number_of_steps() - steps_before;
 
-    peak_bdd_nodes = std::max(peak_bdd_nodes, mgr.number_of_nodes());
+    if(step_forward)
+    {
+      forward_frontier = next & !forward;
+      forward_steps++;
+      if(forward_frontier.is_false())
+        return saturated();
+      forward = forward | forward_frontier;
+      if(!(forward_frontier & backward).is_false())
+        return found(forward_steps + backward_steps + 1);
+    }
+    else
+    {
+      backward_frontier = next & !backward;
+      backward_steps++;
+      if(backward_frontier.is_false())
+        return saturated();
+      backward = backward | backward_frontier;
+      if(!(backward_frontier & forward).is_false())
+        return found(forward_steps + backward_steps + 1);
+    }
   }
 }
 
@@ -978,7 +1455,7 @@ Function: bdd_enginet::check_CTL
 //   Proof/FGEngine.lean: checkCTL_eq_checkStates
 void bdd_enginet::check_CTL(propertyt &property)
 {
-  bdd_model_checkert model_checker(transition_relation);
+  bdd_model_checkert model_checker(mgr, transition_relation, bdd_options);
 
   check_states(property, CTL(property.normalized_expr, model_checker));
 }
@@ -996,20 +1473,209 @@ Function: bdd_enginet::check_FGp_conjunction
 \*******************************************************************/
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Liveness.lean: engineFGnet (the check, after reject_dead_ends)
-//   Impl/Engine.lean: engineFG (the same, when no F G p reads an input)
+//   Impl/Engine.lean: engineFG (the check, after reject_dead_ends; with
+//     the earlier FGp, which agrees for input-free p: FGcode_eq_FGsym)
+//   Impl/Liveness.lean: FGcode (with reach_step, FGp_within_reachable)
 // Lean theorems:
-//   Proof/Liveness.lean: netlist_engineFGnet_proved_iff,
-//     netlist_engineFGnet_refuted_iff, checkStates_conjunction_proved_iff
 //   Proof/FGEngine.lean: engineFG_proved_iff, engineFG_refuted_iff,
 //     engineFG_failure_iff, engineFG_ne_failure_of_fg,
 //     netlist_engineFG_proved_iff, netlist_engineFG_refuted_iff
+//   Proof/LivenessEngine.lean: checkStates_conjunction_proved_iff,
+//     FGcode_holds_iff
 void bdd_enginet::check_FGp_conjunction(propertyt &property)
 {
-  bdd_model_checkert model_checker(transition_relation);
+  bdd_model_checkert model_checker(mgr, transition_relation, bdd_options);
+
+  // only the initial states matter for check_states
+  FGp_within_reachable = true;
+  BDD states = FGp_conjunction(property.normalized_expr, model_checker);
+  FGp_within_reachable = false;
+  check_states(property, states);
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::fair_cycle_free
+
+  Inputs: an LTL formula
+
+ Outputs: the p_i if the formula is !(G F p1 & ... & G F pn), or
+          !G F p, with state predicates p_i
+
+ Purpose: This is the shape of an AIGER justice property: it fails iff
+          a path visits each p_i infinitely often.
+
+\*******************************************************************/
+
+// Not modelled in Lean: the recogniser of the property shape; the Lean
+// model of the check (Impl/Liveness.lean: checkFairCycleFree) takes the
+// BDDs of the p_i.
+std::optional<std::vector<exprt>>
+bdd_enginet::fair_cycle_free(const exprt &expr)
+{
+  if(expr.id() != ID_not)
+    return {};
+
+  const exprt &op = to_not_expr(expr).op();
+
+  auto GFp = [](const exprt &e) -> std::optional<exprt>
+  {
+    if(
+      e.id() == ID_G && to_G_expr(e).op().id() == ID_F &&
+      !has_temporal_operator(to_F_expr(to_G_expr(e).op()).op()))
+    {
+      return to_F_expr(to_G_expr(e).op()).op();
+    }
+    return {};
+  };
+
+  std::vector<exprt> result;
+
+  if(auto p = GFp(op))
+    result.push_back(*p);
+  else if(op.id() == ID_and)
+  {
+    for(const auto &conjunct : op.operands())
+    {
+      auto p = GFp(conjunct);
+      if(!p.has_value())
+        return {};
+      result.push_back(*p);
+    }
+  }
+  else
+    return {};
+
+  return result;
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::reach_step
+
+  Inputs:
+
+ Outputs: the states reachable from the initial states that satisfy
+          the constraints, once complete
+
+ Purpose: one step of forward reachability with frontier sets. A step
+          that is abandoned by a step limit leaves the state unchanged,
+          so that it can be resumed.
+
+\*******************************************************************/
+
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Liveness.lean: reachNext (abandoned calls: A12)
+// Lean theorems:
+//   Proof/Liveness.lean: reachNext_inv, reachNext_complete,
+//     reachable_netlistR_closed
+std::optional<bdd_enginet::BDD> bdd_enginet::reach_step(bdd_model_checkert &mc)
+{
+  if(reachable_states.has_value())
+    return reachable_states;
+
+  if(!reach_reached.has_value())
+  {
+    BDD init = mc.constraints();
+    for(const auto &i : initial_BDDs)
+      init = init & i;
+    reach_reached = init;
+    reach_frontier = init;
+  }
+
+  if(!reach_frontier->is_false())
+  {
+    BDD reached = *reach_reached, frontier = *reach_frontier;
+    BDD from = bdd_options.frontier_restrict
+                 ? mgr.restrict_care(frontier, frontier | !reached)
+                 : frontier;
+    BDD new_frontier = mc.post(from) & !reached;
+    // commit only once complete
+    reach_reached = reached | new_frontier;
+    reach_frontier = new_frontier;
+  }
+
+  if(reach_frontier->is_false())
+  {
+    message.statistics() << "Liveness: reachable states complete"
+                         << messaget::eom;
+    reachable_states = *reach_reached;
+  }
+
+  return reachable_states;
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::fair_reach_step
+
+  Inputs:
+
+ Outputs: the reach_step to pass to EG_fair, or none
+
+ Purpose: The verdict of check_states only depends on the initial
+          states that satisfy the constraints, all of which are
+          reachable. As the reachable states are closed under
+          successors, a fair path from a reachable state stays within
+          them, so the fair EG can be computed within the reachable
+          states. Computing them may cost more than it saves, so
+          EG_fair interleaves their computation with its iterations.
+
+\*******************************************************************/
+
+// Lean model, in lean/bdd_engine/BddEngine: the argument reach of
+//   Impl/Liveness.lean: EGfairCode (none if !reach_restrict)
+std::function<std::optional<bdd_enginet::BDD>()>
+bdd_enginet::fair_reach_step(bdd_model_checkert &mc)
+{
+  if(!reach_restrict)
+    return nullptr;
+  return [this, &mc]() { return reach_step(mc); };
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::check_fair_cycle_free
+
+  Inputs: a property !(G F p1 & ... & G F pn)
+
+ Outputs:
+
+ Purpose: The property holds in the states without a path on which
+          each p_i holds infinitely often: the complement of the fair
+          EG true with the fairness sets p_i.
+
+\*******************************************************************/
+
+// Lean model, in lean/bdd_engine/BddEngine:
+//   Impl/Liveness.lean: checkFairCycleFree
+//   Spec/Liveness.lean: FairCycleFree (the AIGER justice semantics)
+// Lean theorems:
+//   Proof/LivenessEngine.lean: checkFairCycleFree_proved_iff,
+//     checkFairCycleFree_refuted_iff
+void bdd_enginet::check_fair_cycle_free(propertyt &property)
+{
+  bdd_model_checkert model_checker(mgr, transition_relation, bdd_options);
+
+  const auto fair = fair_cycle_free(property.normalized_expr);
+  std::vector<BDD> fairness;
+  for(const auto &p : *fair)
+    fairness.push_back(CTL(p, model_checker));
+
+  // Only the initial states that satisfy the constraints matter for
+  // check_states, so the fair EG may stop early once it has none of them.
+  BDD care;
+  if(early_exit)
+  {
+    care = model_checker.constraints();
+    for(const auto &i : initial_BDDs)
+      care = care & i;
+  }
 
   check_states(
-    property, FGp_conjunction(property.normalized_expr, model_checker));
+    property,
+    !model_checker.EG_fair(
+      mgr.True(), fairness, care, fair_reach_step(model_checker)));
 }
 
 /*******************************************************************\
@@ -1082,7 +1748,7 @@ bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
     return mgr.True();
   else if(expr == false)
     return mgr.False();
-  else if(expr.id()==ID_not)
+  else if(expr.id() == ID_not)
   {
     return !CTL(to_not_expr(expr).op(), mc);
   }
@@ -1091,17 +1757,17 @@ bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
     return (!CTL(to_binary_expr(expr).lhs(), mc)) |
            CTL(to_binary_expr(expr).rhs(), mc);
   }
-  else if(expr.id()==ID_and)
+  else if(expr.id() == ID_and)
   {
-    BDD result=mgr.True();
-    for(const auto & op : expr.operands())
+    BDD result = mgr.True();
+    for(const auto &op : expr.operands())
       result = result & CTL(op, mc);
     return result;
   }
-  else if(expr.id()==ID_or)
+  else if(expr.id() == ID_or)
   {
-    BDD result=mgr.False();
-    for(const auto & op : expr.operands())
+    BDD result = mgr.False();
+    for(const auto &op : expr.operands())
       result = result | CTL(op, mc);
     return result;
   }
@@ -1219,10 +1885,9 @@ bdd_enginet::BDD bdd_enginet::CTL(const exprt &expr, bdd_model_checkert &mc)
   }
   else
   {
-    atomic_propositionst::const_iterator it=
-      atomic_propositions.find(expr);
-    
-    if(it!=atomic_propositions.end())
+    atomic_propositionst::const_iterator it = atomic_propositions.find(expr);
+
+    if(it != atomic_propositions.end())
       return it->second.bdd;
   }
 
@@ -1247,15 +1912,20 @@ Function: bdd_enginet::FGp
 
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Liveness.lean: FGcode
-//   Impl/Engine.lean: FGsym (the same, when p does not read an input)
+//   (the earlier version: Impl/Engine.lean: FGsym)
 // Lean theorems:
-//   Proof/Liveness.lean: FGcode_holds_iff, FGcode_eq, FGcode_eq_FGsym
+//   Proof/LivenessEngine.lean: FGcode_holds_iff, FGcode_eq_satAFG,
+//     FGcode_eq_FGsym
 //   Proof/FairEG.lean: FGsym_eq_satAFG
 bdd_enginet::BDD bdd_enginet::FGp(const F_exprt &expr, bdd_model_checkert &mc)
 {
   PRECONDITION(is_FGp(expr));
   auto &p = to_G_expr(expr.op()).op();
-  return !mc.EG_fair(mgr.True(), {!CTL(p, mc)});
+  return !mc.EG_fair(
+    mgr.True(),
+    {!CTL(p, mc)},
+    BDD(),
+    FGp_within_reachable ? fair_reach_step(mc) : nullptr);
 }
 
 /*******************************************************************\
@@ -1271,10 +1941,8 @@ Function: bdd_enginet::FGp_conjunction
 \*******************************************************************/
 
 // Lean model, in lean/bdd_engine/BddEngine:
-//   Impl/Liveness.lean: evalItemNet
-//   Impl/Engine.lean: evalItem, evalItems (when no F G p reads an input)
+//   Impl/Engine.lean: evalItem, evalItems
 // Lean theorems:
-//   Proof/Liveness.lean: netlist_engineFGnet_proved_iff
 //   Proof/FGEngine.lean: evalItem_fg, engineFG_agree
 bdd_enginet::BDD
 bdd_enginet::FGp_conjunction(const exprt &expr, bdd_model_checkert &mc)
@@ -1308,7 +1976,7 @@ bool bdd_enginet::get_atomic_propositions(const exprt &expr)
 {
   if(is_boolean_connective(expr) || is_temporal_operator(expr))
   {
-    for(const auto & op : expr.operands())
+    for(const auto &op : expr.operands())
       if(op.type().id() == ID_bool && !get_atomic_propositions(op))
         return false;
 
@@ -1317,11 +1985,10 @@ bool bdd_enginet::get_atomic_propositions(const exprt &expr)
   else
   {
     // do we have it already?
-    if(atomic_propositions.find(expr)!=
-       atomic_propositions.end())
+    if(atomic_propositions.find(expr) != atomic_propositions.end())
       return true; // yes
 
-    assert(expr.type().id()==ID_bool);
+    assert(expr.type().id() == ID_bool);
 
     // The netlist is built with knowledge of all the properties, and
     // therefore has already converted this predicate -- unless
@@ -1367,10 +2034,10 @@ bool bdd_enginet::get_atomic_propositions(const exprt &expr)
       }
     }
 
-    atomic_propositiont &a=atomic_propositions[expr];
-    
-    a.l=l;
-    a.bdd=mgr.False();
+    atomic_propositiont &a = atomic_propositions[expr];
+
+    a.l = l;
+    a.bdd = mgr.False();
 
     return true;
   }
@@ -1403,18 +2070,59 @@ void bdd_enginet::build_BDDs()
     BDDs[l.var_no()] = result;
   }
 
-  for(std::size_t i=0; i<netlist.nodes.size(); i++)
+  // Only the nodes in the cone of the roots are needed. The BDD of a node
+  // is released once all the nodes that use it have been built.
+  std::vector<literalt> roots = bdd_roots();
+  for(const auto &v : vars)
+    if(!v.second.is_input)
+      roots.push_back(netlist.var_map.get_next(v.first));
+
+  std::vector<std::size_t> uses(netlist.nodes.size(), 0);
+  std::vector<char> needed(netlist.nodes.size(), 0);
   {
-    const netlistt::nodet &n=netlist.nodes[i];
-  
+    std::vector<unsigned> stack;
+    for(auto l : roots)
+      if(!l.is_constant())
+      {
+        uses[l.var_no()]++; // a root is never released
+        stack.push_back(l.var_no());
+      }
+    while(!stack.empty())
+    {
+      unsigned i = stack.back();
+      stack.pop_back();
+      if(needed[i])
+        continue;
+      needed[i] = 1;
+      const netlistt::nodet &n = netlist.nodes[i];
+      if(n.is_and())
+      {
+        for(auto l : {n.a, n.b})
+          if(!l.is_constant())
+          {
+            uses[l.var_no()]++;
+            stack.push_back(l.var_no());
+          }
+      }
+    }
+  }
+
+  for(std::size_t i = 0; i < netlist.nodes.size(); i++)
+  {
+    const netlistt::nodet &n = netlist.nodes[i];
+
+    if(!needed[i])
+      continue;
+
     // A node is either an 'and' or a variable/nondet
     if(n.is_and())
     {
       // This relies on the dependency ordering of the AIG
-      BDD a=aig2bdd(n.a, BDDs);
-      BDD b=aig2bdd(n.b, BDDs);
-    
-      BDDs[i]=a & b;
+      BDDs[i] = aig2bdd(n.a, BDDs) & aig2bdd(n.b, BDDs);
+
+      for(auto l : {n.a, n.b})
+        if(!l.is_constant() && --uses[l.var_no()] == 0)
+          BDDs[l.var_no()].clear();
     }
     else
     {
@@ -1435,26 +2143,26 @@ void bdd_enginet::build_BDDs()
   for(const auto &v : vars)
     if(!v.second.is_input)
     {
-      literalt next=netlist.var_map.get_next(v.first);
+      literalt next = netlist.var_map.get_next(v.first);
       transition_relation.transition_conjuncts.push_back(
         aig2bdd(next, BDDs) == v.second.next_bdd);
     }
-  
+
   // general AIG conditions
   for(literalt l : netlist.constraints)
     transition_relation.constraint_conjuncts.push_back(aig2bdd(l, BDDs));
 
   // initial state conditions
-  for(literalt l : netlist.initial)
+  for(literalt l : initial_literals)
     initial_BDDs.push_back(aig2bdd(l, BDDs));
-    
+
   // transition conditions
   for(literalt l : netlist.transition)
     transition_relation.transition_conjuncts.push_back(aig2bdd(l, BDDs));
 
   // atomic propositions
-  for(auto & p : atomic_propositions)
-    p.second.bdd=aig2bdd(p.second.l, BDDs);
+  for(auto &p : atomic_propositions)
+    p.second.bdd = aig2bdd(p.second.l, BDDs);
 
   // assumptions
   for(auto &property : properties.properties)

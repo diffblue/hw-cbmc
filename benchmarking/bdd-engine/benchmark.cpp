@@ -32,7 +32,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 /// Count the number of nodes in a single BDD.
 static std::size_t
-bdd_node_count(const mini_bddt &bdd, std::set<unsigned> &visited)
+bdd_node_count(const hw_bddt &bdd, std::set<unsigned> &visited)
 {
   if(bdd.is_constant())
     return 0;
@@ -42,14 +42,14 @@ bdd_node_count(const mini_bddt &bdd, std::set<unsigned> &visited)
          bdd_node_count(bdd.high(), visited);
 }
 
-static std::size_t bdd_node_count(const mini_bddt &bdd)
+static std::size_t bdd_node_count(const hw_bddt &bdd)
 {
   std::set<unsigned> visited;
   return bdd_node_count(bdd, visited);
 }
 
 static void bdd_support(
-  const mini_bddt &bdd,
+  const hw_bddt &bdd,
   std::set<unsigned> &visited,
   std::set<unsigned> &vars)
 {
@@ -62,7 +62,7 @@ static void bdd_support(
   bdd_support(bdd.high(), visited, vars);
 }
 
-static void bdd_support(const mini_bddt &bdd, std::set<unsigned> &vars)
+static void bdd_support(const hw_bddt &bdd, std::set<unsigned> &vars)
 {
   std::set<unsigned> visited;
   bdd_support(bdd, visited, vars);
@@ -80,18 +80,17 @@ static void bdd_support(const mini_bddt &bdd, std::set<unsigned> &vars)
 /// Early quantification eliminates each s_i' right after conjunct i
 /// (no later conjunct mentions s_i'), collapsing the intermediate
 /// BDD back to constant size.
-static bdd_transition_relationt
-make_identity(mini_bdd_mgrt &mgr, unsigned n_bits)
+static bdd_transition_relationt make_identity(hw_bdd_mgrt &mgr, unsigned n_bits)
 {
   bdd_transition_relationt tr;
 
   // All current-state variables first.
-  std::vector<mini_bddt> current(n_bits);
+  std::vector<hw_bddt> current(n_bits);
   for(unsigned i = 0; i < n_bits; i++)
     current[i] = mgr.Var("s" + std::to_string(i));
 
   // All next-state variables after.
-  std::vector<mini_bddt> next(n_bits);
+  std::vector<hw_bddt> next(n_bits);
   for(unsigned i = 0; i < n_bits; i++)
     next[i] = mgr.Var("s" + std::to_string(i) + "'");
 
@@ -107,13 +106,13 @@ make_identity(mini_bdd_mgrt &mgr, unsigned n_bits)
 /// Monolithic EX: conjoin all, then quantify. Track peak BDD size.
 static void monolithic_EX(
   const bdd_transition_relationt &tr,
-  const mini_bddt &property_next,
+  const hw_bddt &property_next,
   std::size_t &peak_nodes,
   double &seconds)
 {
   auto start = std::chrono::steady_clock::now();
 
-  mini_bddt conjunction = property_next;
+  hw_bddt conjunction = property_next;
   peak_nodes = bdd_node_count(conjunction);
 
   for(const auto &t : tr.transition_conjuncts)
@@ -124,7 +123,7 @@ static void monolithic_EX(
       peak_nodes = n;
   }
 
-  mini_bddt result = conjunction;
+  hw_bddt result = conjunction;
   conjunction.clear();
 
   for(const auto &v : tr.variables)
@@ -143,7 +142,7 @@ static void monolithic_EX(
 /// Track peak BDD size.
 static void early_EX(
   const bdd_transition_relationt &tr,
-  const mini_bddt &property_next,
+  const hw_bddt &property_next,
   std::size_t &peak_nodes,
   double &seconds)
 {
@@ -159,7 +158,7 @@ static void early_EX(
   for(std::size_t i = 0; i < conjuncts.size(); i++)
     bdd_support(conjuncts[i], supports[i]);
 
-  mini_bddt result = property_next;
+  hw_bddt result = property_next;
   peak_nodes = bdd_node_count(result);
 
   for(std::size_t i = 0; i < conjuncts.size(); i++)
@@ -213,14 +212,14 @@ int main(int argc, char *argv[])
 
   for(unsigned n = 2; n <= max_bits; n++)
   {
-    mini_bdd_mgrt mgr_mono;
+    hw_bdd_mgrt mgr_mono;
     auto tr_mono = make_identity(mgr_mono, n);
 
     std::size_t mono_peak;
     double mono_sec;
     monolithic_EX(tr_mono, mgr_mono.True(), mono_peak, mono_sec);
 
-    mini_bdd_mgrt mgr_early;
+    hw_bdd_mgrt mgr_early;
     auto tr_early = make_identity(mgr_early, n);
 
     std::size_t early_peak;

@@ -34,6 +34,7 @@ jobs:
         lean/ic3
         lean/smv_frontend
         lean/ltl2tgba
+        lean/hw_bdd
     steps:
       - uses: actions/checkout@v7
       - name: Install elan

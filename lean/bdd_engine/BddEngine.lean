@@ -15,18 +15,22 @@ import BddEngine.Spec.Liveness
 -- Implementation: models of the C++ functions
 import BddEngine.Impl.Fixedpoint
 import BddEngine.Impl.ModelChecker
+import BddEngine.Impl.Frontier
 import BddEngine.Impl.Engine
 import BddEngine.Impl.Netlist
 import BddEngine.Impl.EarlyQuantification
 import BddEngine.Impl.EX
 import BddEngine.Impl.Counterexample
+import BddEngine.Impl.Coi
 import BddEngine.Impl.Liveness
 -- Proofs: the implementation meets the specification
 import BddEngine.Proof.TransitionSystem
 import BddEngine.Proof.Fixedpoint
 import BddEngine.Proof.CTL
 import BddEngine.Proof.ModelChecker
+import BddEngine.Proof.Frontier
 import BddEngine.Proof.FairEG
+import BddEngine.Proof.Bidirectional
 import BddEngine.Proof.Engine
 import BddEngine.Proof.FGEngine
 import BddEngine.Proof.Netlist
@@ -35,4 +39,7 @@ import BddEngine.Proof.EX
 import BddEngine.Proof.Counterexample
 import BddEngine.Proof.Lasso
 import BddEngine.Proof.Deadends
+import BddEngine.Proof.Coi
+import BddEngine.Proof.CoiNetlist
 import BddEngine.Proof.Liveness
+import BddEngine.Proof.LivenessEngine

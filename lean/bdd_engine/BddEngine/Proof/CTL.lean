@@ -17,10 +17,10 @@ variable {S : Type}
 These four lemmas justify the one-line definitions in
 `bdd_model_checkert` (bdd_model_checker.h):
 
-    mini_bddt AF(mini_bddt f)             { return !EG(!f); }
-    mini_bddt AG(mini_bddt f)             { return !EF(!f); }
-    mini_bddt ER(mini_bddt f1, mini_bddt f2) { return !AU(!f1, !f2); }
-    mini_bddt AR(mini_bddt f1, mini_bddt f2) { return !EU(!f1, !f2); }
+    hw_bddt AF(hw_bddt f) { return !EG(!f); }
+    hw_bddt AG(hw_bddt f) { return !EF(!f); }
+    hw_bddt ER(hw_bddt f1, hw_bddt f2) { return !AU(!f1, !f2); }
+    hw_bddt AR(hw_bddt f1, hw_bddt f2) { return !EU(!f1, !f2); }
 
 They are classical tautologies about the path quantifiers and need no
 assumption on `R`. -/

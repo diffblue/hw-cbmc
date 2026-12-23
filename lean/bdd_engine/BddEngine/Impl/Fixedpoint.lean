@@ -3,27 +3,31 @@ Module: Implementation — fixed-point iteration
 
 Models `bdd_model_checkert::fixedpoint`:
 
-    mini_bddt bdd_model_checkert::fixedpoint(
-      std::function<mini_bddt(mini_bddt)> tau, mini_bddt x)
+    hw_bddt bdd_model_checkert::fixedpoint(
+      std::function<hw_bddt(hw_bddt)> tau,
+      hw_bddt x)
     {
       while(true)
       {
-        mini_bddt image = tau(x);
-        if((image == x).is_true())
+        hw_bddt image = tau(x);
+
+        if(image.e == x.e)
           return x;
+
         x = image;
       }
     }
 
 The C++ function is partial: whether it terminates depends on the `tau`
-supplied by the caller.  Four of its five callers (EF, EG, EU, AU) pass a
-`tau` that is either inflationary (`x ⊆ tau x`) or deflationary
-(`tau x ⊆ x`); the fifth, the Emerson-Lei step of `EG_fair`, is deflationary
-only on the sets the loop actually visits (see `gfpPost` below). That is
-what makes each loop terminate on a finite state space.  We therefore
-provide three total Lean functions: `lfpFrom` (inflationary callers: EF, EU,
-AU), `gfpFrom` (deflationary caller: EG) and `gfpPost` (the `EG_fair`
-caller).  Lean accepts them only with a proof that the cardinality measure
+supplied by the caller.  Three of its four callers (`backward_lfp` with
+`options.frontier` off, on behalf of EF and EU; EG; AU) pass a `tau` that is
+either inflationary (`x ⊆ tau x`) or deflationary (`tau x ⊆ x`); the fourth,
+the Emerson-Lei step of `EG_fair`, is deflationary only on the sets the loop
+actually visits (see `gfpPost` below). That is what makes each loop
+terminate on a finite state space.  We therefore provide three total Lean
+functions: `lfpFrom` (inflationary callers: `backward_lfp`, AU), `gfpFrom`
+(deflationary caller: EG) and `gfpPost` (the `EG_fair` caller).  The
+frontier loop of `backward_lfp` is `Impl.Frontier.frontierLoop`.  Lean accepts them only with a proof that the cardinality measure
 of `Basic.Cardinality` decreases, which is the termination proof.
 -/
 
@@ -32,7 +36,7 @@ import BddEngine.Basic.Lemmas
 
 namespace BddEngine
 
--- The loop's test `(image == x).is_true()` is decided by the BDD package;
+-- The loop's test `image.e == x.e` is decided by the BDD package;
 -- in the model it is an arbitrary proposition, decided classically.
 attribute [local instance] Classical.propDecidable
 

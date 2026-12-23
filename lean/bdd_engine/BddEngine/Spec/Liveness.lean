@@ -1,22 +1,20 @@
 /-
-Module: Specification — inputs and the liveness properties of a netlist
+Module: Specification — the liveness properties of a netlist
 
-The fair `EG` that `bdd_model_checkert::EG_fair` is meant to compute, and
-hence `F G p`, is about the transition system `designR` of the netlist: a
-path is a sequence of states *with their inputs*, and the inputs of a state
-are those of its outgoing transition.
+What `bdd_enginet::check_fair_cycle_free` and the `F G p` checks are meant
+to decide, for the transition system `designR` of the netlist: a path is a
+sequence of states *with their inputs*, and the inputs of a state are those
+of its outgoing transition.
 
-This module names the notions about inputs that the proofs use:
+  * `FairCycleFree`: no constrained initial state starts an infinite
+    `designR` path on which each `p_i` holds infinitely often.  This is the
+    AIGER semantics of a justice property `!(G F p1 & ... & G F pn)`.
+
+The module also names the notions about inputs that the proofs use:
 input-invariant sets (`InputInv`), the projection that quantifies the
-current-state inputs (`projInputs`), sets of initial states that are closed
-under changing the inputs (`IClosed`), and the two properties of the
-netlist that relate `netlistR` to `designR` (`InputEquiv`, `NextInputFree`,
+current-state inputs (`projInputs`), and the two properties of the netlist
+that the input-free fixed points rely on (`InputEquiv`, `NextInputFree`,
 assumption M11 in README.md).
-
-`HoldsFGdesign` is what an `F G p` conjunction is meant to mean on a
-netlist: the `F G p` conjuncts on the infinite paths of `designR`, and the
-CTL conjuncts over a relation `R` (the engine's CTL is over `netlistR`,
-M7).
 -/
 
 import BddEngine.Spec.Netlist
@@ -53,16 +51,11 @@ where only latches have reset values). -/
 def IClosed (N : NetlistSystem S) (I : StateSet S) : Prop :=
   ∀ s t, I s → N.inputEq s t → N.constraint t → I t
 
-/-- The semantics of a conjunct of an `F G p` conjunction on the netlist
-`N`: `F G p` on every infinite `designR` path, a CTL formula over `R`. -/
-def FGItem.satDesign {A : Type} (N : NetlistSystem S) (R : S → S → Prop)
-    (L : A → StateSet S) : FGItem A → StateSet S
-  | .fg p => satAFG (designR N) (BddEngine.sat R L p)
-  | .ctl f => BddEngine.sat R L f
-
-/-- Every state in `I` satisfies every conjunct. -/
-def HoldsFGdesign {A : Type} (N : NetlistSystem S) (R : S → S → Prop)
-    (L : A → StateSet S) (I : StateSet S) (items : List (FGItem A)) : Prop :=
-  ∀ s, I s → ∀ it ∈ items, it.satDesign N R L s
+/-- **The justice property `!(G F p1 & ... & G F pn)` holds** in the
+initial states `I`: none of them starts an infinite `designR` path on which
+every `p_i` holds infinitely often. -/
+def FairCycleFree (N : NetlistSystem S) (I : StateSet S)
+    (fair : List (StateSet S)) : Prop :=
+  ∀ s, I s → ¬ satEGfair (designR N) StateSet.univ fair s
 
 end BddEngine

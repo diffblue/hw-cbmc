@@ -97,8 +97,8 @@ theorem not_sat_EF_true :
   exact hpath 0
 
 /-- With the dead-end check, the engine declines to decide `EF true`. -/
-theorem engine_rejects_EF_true :
-    engine R (fun (_ : Unit) => StateSet.univ) [StateSet.univ] [] StateSet.univ false
+theorem engine_rejects_EF_true (ch : AGpChoices Unit) :
+    engine R (fun (_ : Unit) => StateSet.univ) [StateSet.univ] [] StateSet.univ ch false
       (Formula.EF Formula.tru) = Verdict.failure := by
   rw [engine_failure_iff]
   refine ⟨rfl, (), Reachable.init ?_, trivial, fun ⟨_, h⟩ => h⟩

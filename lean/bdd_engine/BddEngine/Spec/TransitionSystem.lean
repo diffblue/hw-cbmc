@@ -24,6 +24,10 @@ def pre (R : S → S → Prop) (p : StateSet S) : StateSet S :=
 def preAll (R : S → S → Prop) (p : StateSet S) : StateSet S :=
   fun s => ∀ s', R s s' → p s'
 
+/-- Image (post-image): the successors of the states in `p`. -/
+def post (R : S → S → Prop) (p : StateSet S) : StateSet S :=
+  fun s' => ∃ s, p s ∧ R s s'
+
 /-! ### Paths -/
 
 /-- An infinite path. -/
@@ -41,6 +45,19 @@ along a finite path. -/
 inductive Reach (R : S → S → Prop) (p : StateSet S) : S → Prop
   | base {s : S} : p s → Reach R p s
   | step {s s' : S} : R s s' → Reach R p s' → Reach R p s
+
+/-- A path of exactly `n` steps from `s` to `t`. -/
+inductive PathN (R : S → S → Prop) : Nat → S → S → Prop
+  | refl (s : S) : PathN R 0 s s
+  | step {n : Nat} {s s' t : S} : R s s' → PathN R n s' t → PathN R (n + 1) s t
+
+/-- Some state in `I` reaches some state in `T` in exactly `n` steps. -/
+def PathOfLength (R : S → S → Prop) (I T : StateSet S) (n : Nat) : Prop :=
+  ∃ s t, I s ∧ T t ∧ PathN R n s t
+
+/-- The shortest path from `I` to `T` has exactly `n` steps. -/
+def ShortestPath (R : S → S → Prop) (I T : StateSet S) (n : Nat) : Prop :=
+  PathOfLength R I T n ∧ ∀ m, m < n → ¬ PathOfLength R I T m
 
 /-- The states that can reach `p` in at most `n` steps. -/
 def reachWithin (R : S → S → Prop) (p : StateSet S) : Nat → StateSet S

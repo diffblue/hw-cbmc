@@ -70,6 +70,12 @@
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* BDD: a new BDD package with complement edges, a computed table,
+  garbage collection and dynamic reordering by group sifting
+* BDD: invariants are checked with bidirectional reachability, frontier
+  sets, early quantification and clustering
+* BDD: LTL properties of the form !(G F p1 & ... & G F pn), the shape of
+  AIGER justice properties
 
 # EBMC 6.4
 
