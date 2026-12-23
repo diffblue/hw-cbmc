@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 netlist-conversion6.sv
 --ic3
 ^\[main\.p0\] .*: REFUTED$
@@ -7,9 +7,8 @@ netlist-conversion6.sv
 --
 ^warning: ignoring
 --
-The netlist conversion converts all operands of a concatenation of which
-a select with a constant index takes only some, here the next state of
-m[1] as part of the next state of m[0]. The bits of the wire n that only
-the unused operand reads are not set yet, and the conversion of that
-operand, with these bits as 0, is cached and reused for the next state of
-m[1]. The word-level engine refutes the property.
+The next state of m[0] is a select of a concatenation that also holds the
+next state of m[1]. The netlist conversion must convert only the operands
+that the select takes: the next state of m[1] reads bits of the wire n
+that are not set yet at that point, and its conversion would be cached
+and reused for the next state of m[1].

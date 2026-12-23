@@ -64,6 +64,10 @@
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* EBMC: the netlist conversion for --aig, --bdd and --ic3 no longer reads
+  bits of wires before they are set when a select with a constant index
+  takes only some operands of a concatenation, e.g., in the next state of
+  a packed array that is reset element by element
 
 # EBMC 6.4
 

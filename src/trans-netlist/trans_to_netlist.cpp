@@ -839,130 +839,24 @@ void convert_trans_to_netlistt::collect_lhs_rec(
 
     return;
   }
-  else if(expr.id()==ID_extractbit)
+
+  boolbv_widtht boolbv_width(ns);
+
+  // An expression that rearranges the bits of its operands, e.g., a select
+  // with a constant index, depends on the bits of the operands that it
+  // takes. The conversion converts only these (netlist_boolbvt).
+  auto slices = netlist_rearranged_bits(expr, from, to, boolbv_width);
+
+  if(slices.has_value())
   {
-    mp_integer i;
-    if(!to_integer_non_constant(
-         to_extractbit_expr(expr).index(), i)) // constant?
+    for(auto &slice : *slices)
     {
-      from = i.to_ulong();
-      collect_lhs_rec(to_extractbit_expr(expr).src(), from, from, dependencies);
-      return;
-    }
-  }
-  else if(expr.id()==ID_extractbits)
-  {
-    mp_integer new_from;
-
-    if(!to_integer_non_constant(to_extractbits_expr(expr).index(), new_from))
-    {
-      boolbv_widtht boolbv_width(ns);
-      const auto width = boolbv_width(expr.type());
-      DATA_INVARIANT(
-        width != 0, "trans_to_netlist got extractbits with zero-width operand");
-      mp_integer new_to = new_from + width - 1;
-
-      from = new_from.to_ulong();
-      to = new_to.to_ulong();
-
-      collect_lhs_rec(to_extractbits_expr(expr).src(), from, to, dependencies);
-      return;
-    }
-  }
-  else if(
-    (expr.id() == ID_concatenation || expr.id() == ID_array) &&
-    std::all_of(
-      expr.operands().begin(),
-      expr.operands().end(),
-      [](const exprt &op)
-      {
-        return can_cast_type<bitvector_typet>(op.type()) ||
-               op.type().id() == ID_bool;
-      }))
-  {
-    // Distribute [from, to] over the operands. The operands of a
-    // concatenation are most significant first; the elements of an
-    // array constructor are element 0 first.
-    const bool is_concat = expr.id() == ID_concatenation;
-    boolbv_widtht boolbv_width(ns);
-    std::size_t offset = is_concat ? boolbv_width(expr.type()) : 0;
-
-    for(auto &op : expr.operands())
-    {
-      const std::size_t op_width = boolbv_width(op.type());
-      if(op_width == 0)
-        continue;
-
-      if(is_concat)
-        offset -= op_width;
-
-      const std::size_t lo = std::max(from, offset);
-      const std::size_t hi = std::min(to, offset + op_width - 1);
-
-      if(lo <= hi)
-        collect_lhs_rec(op, lo - offset, hi - offset, dependencies);
-
-      if(!is_concat)
-        offset += op_width;
+      if(slice.expr != nullptr)
+        collect_lhs_rec(*slice.expr, slice.from, slice.to, dependencies);
     }
 
     return;
   }
-  else if(expr.id() == ID_index)
-  {
-    // An element of an array with a constant index reads the bits
-    // [i*w, (i+1)*w) of the array, where w is the element width.
-    auto &index_expr = to_index_expr(expr);
-    mp_integer i;
-
-    // Only for one-dimensional arrays of bitvector or Boolean elements;
-    // the bit layout of nested arrays and arrays of structs is left to
-    // the default case.
-    const bool simple_element = can_cast_type<bitvector_typet>(expr.type()) ||
-                                expr.type().id() == ID_bool;
-
-    if(
-      simple_element && index_expr.array().type().id() == ID_array &&
-      !to_integer_non_constant(index_expr.index(), i) && i >= 0)
-    {
-      boolbv_widtht boolbv_width(ns);
-      const std::size_t element_width = boolbv_width(expr.type());
-      const std::size_t array_width = boolbv_width(index_expr.array().type());
-      const auto offset = numeric_cast_v<std::size_t>(i) * element_width;
-
-      if(element_width != 0 && to + offset < array_width)
-      {
-        collect_lhs_rec(
-          index_expr.array(), from + offset, to + offset, dependencies);
-        return;
-      }
-    }
-  }
-  else if(expr.id() == ID_lshr)
-  {
-    // Bits [from, to] of a logical right shift by a constant are the bits
-    // [from + distance, to + distance] of the shifted operand, as far as
-    // these exist; the remaining bits are zero.
-    auto &shift = to_shift_expr(expr);
-    mp_integer distance;
-
-    if(!to_integer_non_constant(shift.distance(), distance) && distance >= 0)
-    {
-      boolbv_widtht boolbv_width(ns);
-      const std::size_t op_width = boolbv_width(shift.op().type());
-      const auto d = numeric_cast_v<std::size_t>(distance);
-
-      if(op_width != 0 && from + d < op_width)
-      {
-        collect_lhs_rec(
-          shift.op(), from + d, std::min(to + d, op_width - 1), dependencies);
-      }
-
-      return;
-    }
-  }
-
-  boolbv_widtht boolbv_width(ns);
 
   // default
   forall_operands(it, expr)
