@@ -34,6 +34,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_typecheck_expr.h"
 
 #include <algorithm>
+#include <unordered_map>
+#include <utility>
 
 /*******************************************************************\
 
@@ -131,6 +133,15 @@ protected:
   exprt lower_to(exprt, const typet &lowered_type);
 
   exprt lower_system_functions(exprt);
+
+  /// The result of lower_system_functions for each expression that one call
+  /// has rewritten, keyed by the address of its node. Each entry holds a copy
+  /// of the expression, which keeps the node alive, so that its address is
+  /// not reused for another expression.
+  using lower_system_functions_cachet =
+    std::unordered_map<const void *, std::pair<exprt, exprt>>;
+  exprt lower_system_functions_cached(exprt, lower_system_functions_cachet &);
+  exprt lower_system_functions_rec(exprt, lower_system_functions_cachet &);
 
   /// the symbol, with lowered type
   exprt symbol_expr(const symbolt &, bool next) const;
@@ -362,8 +373,38 @@ Function: verilog_transition_relationt::lower_system_functions
 
 exprt verilog_transition_relationt::lower_system_functions(exprt expr)
 {
+  lower_system_functions_cachet cache;
+  return lower_system_functions_cached(std::move(expr), cache);
+}
+
+/// Rewrite \p expr, or return its rewritten form from \p cache. A node that
+/// is met again, e.g. a subterm that several operands share, is rewritten
+/// once, and the result stays shared. The exception are the subterms that
+/// make a nondeterministic choice ($ND, $time), which stand for a new choice
+/// at each use, as before, and hence are not cached.
+exprt verilog_transition_relationt::lower_system_functions_cached(
+  exprt expr,
+  lower_system_functions_cachet &cache)
+{
+  const void *key = &expr.read();
+  auto found = cache.find(key);
+  if(found != cache.end())
+    return found->second.second;
+
+  const auto nondet_count_before = nondet_count;
+  exprt input = expr;
+  exprt result = lower_system_functions_rec(std::move(expr), cache);
+  if(nondet_count == nondet_count_before)
+    cache.emplace(key, std::make_pair(std::move(input), result));
+  return result;
+}
+
+exprt verilog_transition_relationt::lower_system_functions_rec(
+  exprt expr,
+  lower_system_functions_cachet &cache)
+{
   for(auto &op : expr.operands())
-    op = lower_system_functions(std::move(op));
+    op = lower_system_functions_cached(std::move(op), cache);
 
   if(expr.id() == ID_function_call)
   {
