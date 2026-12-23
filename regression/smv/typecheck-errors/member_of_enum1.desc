@@ -1,0 +1,7 @@
+CORE
+member_of_enum1.smv
+--bound 1
+^file .* line 3: operand to member operator must be a module instance$
+^EXIT=2$
+^SIGNAL=0$
+--
