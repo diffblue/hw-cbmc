@@ -1081,6 +1081,41 @@ cubet ic3_solvert::lift(
   return result.empty() ? full_state : result;
 }
 
+// Lean model, in lean/ic3/IC3: none, a heuristic of the SAT oracle.
+// The hint sets MiniSat's preferred polarity of a variable, nothing else:
+// it does not change the clauses, the assumptions or the decision
+// variables of the query. So it can change which model or which conflict
+// the solver returns, but not that it is a model of the query or a
+// conflict of its assumptions, and the hypotheses of the step
+// constructors (assumption 1 of lean/ic3/README.md) and
+// Domain.completion_is_model hold as without it; see lean/ic3/AUDIT.md.
+// The hinted variables are those of the assumptions cube' of the query
+// that relative_induction runs next, and MiniSat assigns an assumption
+// before it picks a polarity; the hint is consulted in later queries of
+// the same solver, until get_solver recycles it.
+void ic3_solvert::set_target_polarity(IctMinisat::Solver &S, const cubet &cube)
+{
+  for(auto l : cube)
+  {
+    auto it = current_to_latch.find(l.var_no());
+    if(it != current_to_latch.end())
+    {
+      const auto &latch = latches[it->second];
+      literalt nl = latch.next;
+      if(nl.is_constant())
+        continue;
+      // The cube asserts latch.current with the polarity of l.
+      // want_lit_true: should the next-state literal be true?
+      bool want_lit_true = (l.sign() == latch.current.sign());
+      // The variable should be true when literal and sign agree.
+      bool want_var_true = (want_lit_true != nl.sign());
+      // MiniSAT: l_False means prefer TRUE, l_True means prefer FALSE.
+      S.setPolarity(
+        nl.var_no(), want_var_true ? IctMinisat::l_False : IctMinisat::l_True);
+    }
+  }
+}
+
 // Lean model, in lean/ic3/IC3:
 //   Frames.lean: Justified, what an unsatisfiable query establishes for
 //     the clause that blocks the core
@@ -1156,6 +1191,10 @@ bool ic3_solvert::relative_induction(
 
   auto &S = get_solver(level);
   using namespace IctMinisat;
+
+  // Hint polarity toward the target cube to find predecessors faster
+  if(predecessor != nullptr)
+    set_target_polarity(S, cube);
 
   bvt assumptions;
   Lit act = lit_Undef;
