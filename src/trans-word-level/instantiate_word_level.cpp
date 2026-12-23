@@ -19,6 +19,10 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "sequence.h"
 
+#include <map>
+#include <unordered_map>
+#include <utility>
+
 /*******************************************************************\
 
 Function: timeframe_identifier
@@ -87,6 +91,14 @@ protected:
   bool next_symbol_allowed;
 
   [[nodiscard]] exprt instantiate_rec(exprt, const mp_integer &t) const;
+  [[nodiscard]] exprt instantiate_node(exprt, const mp_integer &t) const;
+
+  /// The expressions instantiated so far, by time frame and by the address
+  /// of their node. Each entry holds a copy of the expression, which keeps
+  /// the node alive, so that its address is not reused for another
+  /// expression.
+  using cachet = std::unordered_map<const void *, std::pair<exprt, exprt>>;
+  mutable std::map<mp_integer, cachet> cache;
   [[nodiscard]] typet instantiate_rec(typet, const mp_integer &t) const;
 };
 
@@ -103,6 +115,36 @@ Function: wl_instantiatet::instantiate_rec
 \*******************************************************************/
 
 exprt wl_instantiatet::instantiate_rec(exprt expr, const mp_integer &t) const
+{
+  // The instance of an expression depends on the expression and the time
+  // frame alone. A node that is met again in the same time frame, e.g. a
+  // subterm that several operands share, is instantiated once, and the
+  // result stays shared.
+  auto &cache_t = cache[t];
+  const void *key = &expr.read();
+  auto found = cache_t.find(key);
+  if(found != cache_t.end())
+    return found->second.second;
+
+  exprt input = expr;
+  exprt result = instantiate_node(std::move(expr), t);
+  cache_t.emplace(key, std::make_pair(std::move(input), result));
+  return result;
+}
+
+/*******************************************************************\
+
+Function: wl_instantiatet::instantiate_node
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: instantiate the given expression, whose node is not cached
+
+\*******************************************************************/
+
+exprt wl_instantiatet::instantiate_node(exprt expr, const mp_integer &t) const
 {
   expr.type() = instantiate_rec(expr.type(), t);
 

@@ -32,6 +32,8 @@
   lowered, which speeds up designs with loops that end in break
 * Verilog: subterms that expressions share stay shared when system
   functions are rewritten
+* BMC: subterms that the transition relation shares stay shared when it
+  is unwound
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned
