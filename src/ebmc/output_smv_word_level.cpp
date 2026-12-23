@@ -196,6 +196,8 @@ static void smv_state_variables(
 
   if(found)
     out << '\n';
+  // a reader that wants only the declarations gets them now
+  out << std::flush;
 }
 
 static void smv_initial_states(
