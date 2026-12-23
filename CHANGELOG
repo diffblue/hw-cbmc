@@ -9,6 +9,8 @@
   of the built-in Verilog front end
 * BDD: counterexamples satisfy the assumptions, and a conjunction of AG p
   properties gets a counterexample
+* BDD: nets with more than one definition, e.g., a second driver, no
+  longer give spurious refutations followed by "SAT solver says UNSAT!"
 * BDD: xor, xnor, != and ?: with temporal operands in CTL
   properties are supported; properties with atomic propositions that
   the engine cannot convert are rejected instead of aborting
