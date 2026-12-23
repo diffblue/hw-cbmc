@@ -1,0 +1,9 @@
+CORE
+selected_assignment_in_process.vhd
+--1076-1987 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file selected_assignment_in_process\.vhd line 11 column \d+: a selected signal assignment in a process requires VHDL-2008$
+^CONVERSION ERROR$
+--
+^warning: ignoring

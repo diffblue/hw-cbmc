@@ -1,0 +1,9 @@
+CORE
+write_linkage_port.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file write_linkage_port\.vhd line 9 column \d+: port `l' has mode linkage and cannot be assigned$
+^CONVERSION ERROR$
+--
+^warning: ignoring

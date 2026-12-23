@@ -1,11 +1,9 @@
-KNOWNBUG
+CORE
 array_element_unconstrained.vhd
 --1076-1993 --show-symbol-table
 ^EXIT=2$
 ^SIGNAL=0$
-^file array_element_unconstrained\.vhd line 9 column \d+: array element type a1 requires a constraint$
+^file array_element_unconstrained\.vhd line 9 column \d+: array element type a1 requires a constraint before VHDL-2008$
 ^CONVERSION ERROR$
 --
 ^warning: ignoring
---
-Legal in VHDL-2008 (the default); illegal under --1076-1993, which the type checker does not enforce.

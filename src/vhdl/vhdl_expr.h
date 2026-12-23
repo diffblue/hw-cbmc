@@ -725,10 +725,17 @@ public:
     return static_cast<const exprt &>(find(ID_init));
   }
 
-  /// interface elements: ID_input, ID_output, ID_inout or ID_buffer
+  /// interface elements: ID_input, ID_output, ID_inout, ID_vhdl_buffer
+  /// or ID_linkage
   irep_idt mode() const
   {
     return get(ID_mode);
+  }
+
+  /// variables: a shared variable declaration (IEEE 1076-2008 6.4.2.4)
+  bool is_shared() const
+  {
+    return get_bool(ID_vhdl_shared);
   }
 
   /// interface elements: ID_signal, ID_constant, ID_vhdl_variable,
