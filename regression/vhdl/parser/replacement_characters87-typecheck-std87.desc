@@ -1,0 +1,9 @@
+CORE
+replacement_characters87.vhd
+--1076-1987 --show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::replacement_characters87$
+--
+^warning: ignoring
+^CONVERSION ERROR
