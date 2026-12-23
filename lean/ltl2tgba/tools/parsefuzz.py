@@ -18,12 +18,22 @@ Usage: parsefuzz.py [-n COUNT] [--seed S] [--jobs J] [--out DIR] [--sere]
 import argparse
 import os
 import random
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SPOT_BIN = os.environ.get("SPOT_BIN", "/local/home/dkr/spot-build/install/bin")
+def spot_bin():
+    """Spot's tools: $SPOT_BIN, else the directory of ltlcross (only Spot has it)."""
+    d = os.environ.get("SPOT_BIN") or (
+        shutil.which("ltlcross") and os.path.dirname(os.path.abspath(shutil.which("ltlcross"))))
+    if not d:
+        sys.exit("Spot not found: set SPOT_BIN or put ltlcross on PATH")
+    return d
+
+
+SPOT_BIN = spot_bin()
 OURS = os.environ.get("OURS", os.path.join(HERE, "..", ".lake", "build", "bin", "ltl2tgba"))
 ENV = dict(os.environ, LD_LIBRARY_PATH=os.path.join(SPOT_BIN, "..", "lib"))
 

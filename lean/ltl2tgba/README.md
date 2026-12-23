@@ -571,13 +571,17 @@ tar xzf spot-2.16.3.tar.gz && cd spot-2.16.3
 export SPOT_BIN="$PWD/../spot-install/bin" LD_LIBRARY_PATH="$PWD/../spot-install/lib"
 ```
 
-The scripts find Spot through `SPOT_BIN`.  Then:
+The scripts find Spot through `SPOT_BIN`, or else as the directory of `ltlcross` on `PATH`.  Then:
 
 ```bash
 tools/crosscheck.sh OUT SHARDS PER_SHARD SEED "OPTIONS"   # ltlcross on randltl formulas
 tools/parsefuzz.py -n 5000 --out OUT                      # parser against ltlfilt
 tools/equiv.sh [OPTIONS --] FORMULA...                    # one formula at a time
 tools/sizecmp.py FILE --opts "-B -C" --csv OUT.csv        # sizes and times against Spot
+tools/corpus.sh OUT                                       # the corpora of doc/optimisation.md
+tools/bench.py CORPUS --out OUT NAME=BIN... --opts "-B -C" # binaries against Spot
+tools/spottable.py OUT NAME...                            # the Spot table of the PR description
+tools/attrib.py CORPUS BIN "OPTIONS"                      # which Spot option explains a gap
 tools/spot-suite.sh SPOT_BUILD_DIR OUT                    # Spot's own test scripts
 ```
 

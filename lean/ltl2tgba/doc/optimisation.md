@@ -5,6 +5,22 @@ This note records a follow-up investigation after the reductions,
 It distinguishes measured opportunities from ideas that looked plausible
 but did not pay off. It is not part of the correctness claim.
 
+## Reproducing the measurements
+
+* Corpora: `tools/corpus.sh OUT` writes `rand-ltl.ltl`, `rand-psl.ltl`,
+  `rand-psl-fstar.ltl`, `genltl2.ltl` (with `genltl2-named.txt`) and
+  `named.ltl` with Spot 2.16.3's `randltl` and `genltl`.  The 600-formula
+  corpus of the first rounds is given where it is used.
+* `bench.py`, `attrib.py` and `spottable.py` are in `tools/`.
+* Commit hashes, and the binaries `bins/<name>` built from them (each
+  section names the commit), are those of the development branch before
+  its history was squashed into the commits of this pull request; they are
+  not in the repository.  The size and time columns are relative to them.
+* The SAT and deterministic-candidate studies used prototype scripts
+  (Python, MiniSat 2.2.1 as a process) that are not in the repository; the
+  sections describe the method and give the numbers.  Their outcome is
+  recorded so that the measurement need not be repeated.
+
 ## Plan
 
 1. Establish the current size and speed baseline.
@@ -229,7 +245,7 @@ takes 9.0 to 9.6 s with both versions.
 
 ### Iterated simulation: reverse pruning, transient merging, larger limits (implemented)
 
-The round-2 attribution (`/tmp/opt5-gap-*`) put 42 excess TGBA states on
+The round-2 attribution (`attrib.py`) put 42 excess TGBA states on
 random LTL (28 formulas) and 3,028 on `genltl2` on Spot's `simul`, and 28
 more on `simul-trans-pruning`. Running `autfilt --small --high -x
 wdba-minimize=0` with only some simulation options on *our* output for
@@ -874,7 +890,7 @@ over Spot falls from 23,937 states on 109 formulas to 6,911 on 55 (TGBA)
 and from 23,909 on 128 to 6,938 on 81 (`-B -C`); what `gf-guarantee`
 and `ltl-split` explain drops from 10,623 and 3,687 to 2 and 0 (TGBA) and
 from 10,576 and 3,644 to 1 and 0 (`-B -C`) (`attrib.py` on the
-`opt5-gap` files, with the cached Spot variants). Most of the rest is
+round-2 gap formulas). Most of the rest is
 WDBA minimisation (1,331 on 30 formulas) and simulation (3,028 on 11).
 
 One process over a whole corpus (`-F`, best of 3, loaded host) takes the
@@ -1248,9 +1264,8 @@ would remove the three larger `-B -C` cases.
 Three uses of a SAT solver were measured on the output of the reference
 (`bins/size-greedy`, `6828e701`) with MiniSat 2.2.1 as an external
 process and Spot as the equivalence oracle; none pays under the proof
-boundary, so nothing was added to the translator. Scripts, results and
-the MiniSat build are in `/local/home/dkr/wt/shared/sat/satmin/`
-(`scripts/satmin.py`, `res/`).
+boundary, so nothing was added to the translator (prototype
+`satmin.py`, not in the repository).
 
 *Encoding.* For an automaton `R` (our output) and a size `m`, a CNF asks
 for an automaton `C` with `m` states over `R`'s letter classes (letters
@@ -1347,7 +1362,7 @@ formulas get no smaller automaton from it. The CNFs reach 1.4 M
 variables and 11.8 M clauses for 30- to 40-state automata (the Python
 encoder ran out of its 3 GiB on 0 to 18 formulas per run). MiniSat alone
 takes 3 to 27 times the time of the whole translation of the corpus, and
-the pure-Lean solver of `dkr-ltl2tgba-satlean`, which reproduces
+a pure-Lean solver written for this study (not in the repository), which reproduces
 MiniSat's search, is 2.7 to 4.5 times slower than MiniSat, for under 1%
 of the states.
 
@@ -1363,8 +1378,7 @@ fixed-point or expansion computations with polynomial algorithms, not
 search problems, so a SAT call replaces none of them.
 
 *CNF sample.* 1509 of the queries (all SAT answers and an even spread
-of the UNSAT ones by size) are in `/local/home/dkr/wt/shared/sat/cnf/satmin/`
-with a README and MiniSat's times (`minisat-times.tsv`): 39 SAT
+of the UNSAT ones by size) were kept with MiniSat's times: 39 SAT
 (median 41,202 clauses, 0.06 s, at most 6.4 s) and 1470 UNSAT (median
 1,469 clauses, 0.009 s, at most 23.9 s and 919,557 conflicts).
 
@@ -1389,13 +1403,7 @@ The checkers of `L(R) ⊆ L(C)` (fair simulation `Cert.checkIncl`, bounded
 delay, reverse simulation) validate at most 0.9% of the SAT ceiling above,
 because the exact minima are nondeterministic in ways no simulation
 follows. A complete certificate closes that gap, and it also justifies a
-cheap candidate that needs no SAT solver. Scripts and results are in
-`/local/home/dkr/wt/shared/sat/inclcert/` (`scripts/`, `res/` for the
-minima, `satdown/` for the budgeted SAT search, `res/redirect/` for the
-prototype stage, `var/` for the variants, `final2/` for the result and
-`cc2/` for the crosschecks).
-
-*Measurement on the SAT minima* (`scripts/ramsey.py`, unverified Python,
+cheap candidate that needs no SAT solver. *Measurement on the SAT minima* (prototype `ramsey.py`, unverified Python,
 the 535 `none` minima of `satmin` against our automaton). The
 Ramsey-based test of Fogarty and Vardi with Abdulla et al.'s arcs: the
 graph of a finite word in `C` is the set of triples `(q, q', F)` (a path
@@ -1429,14 +1437,14 @@ are small for automata of this size, and the check is the simplest to
 prove.
 
 What a SAT stage with this checker would gain is bounded by the budgeted
-downward search (`satdown/`, unanchored `none` encoding, 10,000
+downward search (unanchored `none` encoding, 10,000
 conflicts, Spot as the oracle in place of the two checks): 95 / 56 states
 on rand-ltl, 87 / 56 on rand-psl and 53 / 19 on the 600-formula corpus,
 for 548 s / 428 s, 257 s / 162 s and 322 s / 243 s of MiniSat alone (the
 whole translation of rand-ltl takes 10 s). That remains too slow, and the
 TGBA part is beaten by the candidate below.
 
-*Accepting sinks redirected* (`scripts/redirect.py` with Spot as the
+*Accepting sinks redirected* (prototype `redirect.py` with Spot as the
 oracle, then `Impl/Redirect.lean`). Most TGBA minima remove a state that
 accepts every word (a `tt` self-loop with all sets) by sending the edges
 into it to several other states, as in `!c <-> Xc`. The candidate: drop
@@ -1493,7 +1501,7 @@ without the search): sparser candidates have more distinct graphs. With
 before degeneralization) for 12.4 s instead of 2.9 s, so it is not tried
 with state-based acceptance.
 
-*Result* (`final2/summary.txt`, against `bins/size-greedy`, 4 jobs; states
+*Result* (against `bins/size-greedy`, 4 jobs; states
 and edges over the formulas both translate; `-B -C` is unchanged):
 
 | corpus | mode | reference | inclcert | Spot | edges ref / inclcert / Spot | t/ref | time ref / inclcert |
@@ -1556,12 +1564,11 @@ one run, which visits every set infinitely often and never gets stuck, so
 entered after a prefix in the full product, which the jump edges model.
 `inclIn` of the WDBA stage is the weak special case (`flipAcc (complete
 M)`).  The soundness theorems (`complD_rejected`, `incl_of_empty`, axioms
-`propext`, `Classical.choice`, `Quot.sound`) are proved in a separate
-file checked against this library,
-`/local/home/dkr/wt/shared/sat/detcomp/lean/DetCompl.lean`; `-D` (next
+`propext`, `Classical.choice`, `Quot.sound`) were first proved in a separate
+file checked against this library; `-D` (next
 section) now uses them (`Impl/DetCompl.lean`, `Proof/DetCompl.lean`).
 
-*Ceiling.* `detcomp/scripts/detmin.py` (MiniSat 2.2.1 as a process,
+*Ceiling.* The prototype `detmin.py` (MiniSat 2.2.1 as a process,
 satmin's encoder) searches for the smallest deterministic `C` over the
 letter classes of the reference `R`: TGBA with `R`'s number of sets (at
 least 1) and incomplete edges allowed (the missing sink is not counted),
@@ -1615,8 +1622,6 @@ reach 1.0 M variables and 11.6 M clauses.  With the pure-Lean solver (2.7
 to 4.5 times slower than MiniSat) such a stage would multiply the
 translation time of rand-ltl by about 30 to 60 for 0.1% to 0.3% of the
 states, so it was not implemented.
-Results and scripts: `/local/home/dkr/wt/shared/sat/detcomp/` (`res/`,
-`scripts/detmin.py`, `README.md`).
 
 ### `-D`: deterministic candidates (implemented)
 
@@ -1674,7 +1679,7 @@ for the added `deterministic` (on 585, 688, 59 and 1 of the TGBA and
 610, 708, 63 and 1 of the `-B -C` automata).  `-a` and `--small` undo
 `-D`, as in Spot.
 
-Measured (`detstats.py`, one process per formula, 4 jobs, 30 s; "det"
+Measured (prototype `detstats.py`, one process per formula, 4 jobs, 30 s; "det"
 counts deterministic outputs, states summed over formulas all tools
 translate; "Spot tba-det" is `ltl2tgba -D -x tba-det=1`, one process):
 
@@ -1719,8 +1724,6 @@ per-formula times (30 s per timeout) are 1108 s without and 1054 s with
 `-D` (TGBA), 1175 s and 1234 s (`-B`).  SAT-based deterministic minimisation (item (d) of
 the task) was not added: the previous section measured it at 30 to 60
 times the translation time for 0.1% to 0.3% of the states.
-Results and scripts: `/local/home/dkr/wt/shared/feat/det/` (`detstats.py`,
-`run3.sh`, `m7/`).
 
 ### Generic acceptance, `-G` (implemented)
 
