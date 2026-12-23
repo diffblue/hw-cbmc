@@ -34,6 +34,8 @@
   functions are rewritten
 * BMC: subterms that the transition relation shares stay shared when it
   is unwound
+* Verilog: taking a slice of an array no longer lists all its elements,
+  which speeds up designs that assign array elements in loops
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned

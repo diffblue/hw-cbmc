@@ -823,6 +823,35 @@ SCENARIO("RTL construction with blocking assignments")
   }
 }
 
+SCENARIO("RTL takes a slice of an array without listing its elements")
+{
+  GIVEN("a conditional write to one element of an array with 2^24 elements")
+  {
+    // Merging the two branches of the if takes the slice of mem[3] from mem.
+    // Listing all elements to find the one that holds the slice would take
+    // seconds and gigabytes here.
+    auto rtl = rtl_of(
+      "module main(input clk, input c, input [7:0] d);\n"
+      "  reg [7:0] mem [1 << 24];\n"
+      "  always_ff @(posedge clk) if(c) mem[3] <= d;\n"
+      "endmodule\n");
+
+    THEN("the slice of mem[3] is defined, and holds mem[3] when c is false")
+    {
+      auto mem_it = rtl.identifier_map.find("Verilog::$root.main.mem");
+      REQUIRE(mem_it != rtl.identifier_map.end());
+      REQUIRE(mem_it->second.size() == 1);
+      auto &definition = mem_it->second.begin()->second;
+      REQUIRE(definition.is_state_holding());
+      const auto &value = peel_typecasts(definition.value);
+      REQUIRE(value.id() == ID_if);
+      const auto &false_case = peel_typecasts(to_if_expr(value).false_case());
+      REQUIRE(false_case.id() == ID_index);
+      REQUIRE(to_index_expr(false_case).array().id() == ID_symbol);
+    }
+  }
+}
+
 /// the number of distinct nodes of \p root, counting a node that several
 /// operands share once
 static std::size_t distinct_nodes(const exprt &root)
