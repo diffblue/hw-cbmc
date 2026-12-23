@@ -6,6 +6,7 @@ directory per proof:
 | Directory | Subject |
 |---|---|
 | [`joint_induction`](joint_induction) | `--joint-induction`: `src/ebmc/joint_induction.cpp` |
+| [`ranking_function`](ranking_function) | `--ranking-function`, with invariant and fairness assumptions: `src/ebmc/ranking_function.cpp` |
 | [`bdd_engine`](bdd_engine) | the BDD engine: `src/ebmc/bdd_engine.cpp`, `src/ebmc/bdd_model_checker.cpp` |
 | [`aiger_backend`](aiger_backend) | the AIGER exporter and front-end property interpretation |
 | [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
