@@ -1,0 +1,15 @@
+MODULE main
+
+VAR x : 0..2;
+
+INIT x = 1
+
+-- x = 1 is followed by x = 2, and x = 2 has no successor.
+TRANS (x = 0 & next(x) = 0) | (x = 1 & next(x) = 2)
+
+-- Refuted by the path x = 1, x = 2.
+LTLSPEC G x != 2
+
+-- Holds, as x = 0 is not reachable; refuted when the transition
+-- constraint out of the first state is missing.
+LTLSPEC G x != 0

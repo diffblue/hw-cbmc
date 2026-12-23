@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 transition_counterexample1.smv
 --bdd
 ^\[spec1\] AG .*: REFUTED$
@@ -6,10 +6,16 @@ transition_counterexample1.smv
 ^SIGNAL=0$
 --
 ^warning: ignoring
+^SAT solver says UNSAT!$
 --
-The BDD fixpoint finds the two-state counterexample x = TRUE,
-x = FALSE, but then computes the counterexample using the netlist BMC
-unrolling, which asserts the transition constraints at the final
-timeframe as well.  The final state is a deadend, so the SAT instance
-is unsatisfiable and the engine aborts with "SAT solver says UNSAT!"
-instead of reporting the counterexample.
+x = FALSE is reachable in one step, along the path x = TRUE, x = FALSE.
+The state x = FALSE is a dead end: it has no successor that satisfies the
+TRANS constraint.  A safety property is decided by finite reachability:
+it is refuted when a violation is reachable along a finite path, even if
+the path does not extend to an infinite one.  Hence AG x is refuted.
+The counterexample is computed with the netlist unwinding, which does
+not assert the transition constraints in the last timeframe.
+Word-level BMC, k-induction and IC3 prove AG x, as they require the
+state with the violation to have a successor; see #2884 and the KNOWNBUG
+test regression/ebmc/ic3/trans_dead_end1 (#2863).  The semantics is
+documented by #2860.

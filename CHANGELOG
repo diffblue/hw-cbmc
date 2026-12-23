@@ -1,11 +1,20 @@
 # EBMC 6.6
 
-* Verilog: fix exponential blow-up when a variable is read back and
-  conditionally updated in a loop; large intermediate values are now
-  named by auxiliary wires
+* BDD: nets with more than one definition, e.g., a second driver, no
+  longer give spurious refutations followed by "SAT solver says UNSAT!"
+* BDD: counterexamples are no longer required to end in a state with a
+  successor, and are reported instead of failing with "SAT solver says
+  UNSAT!"
+* BMC: the netlist unwinding (--aig) does not assert the transition
+  constraints in the last timeframe, so a counterexample may end in a
+  state without a successor
+* IC3: a counterexample trace may end in a state without a successor
 * EBMC, vlsim: --parameter name=value overrides a parameter of the
   top-level module, also with --lean-frontend
 * vlsim: parameters of the top-level module are evaluated
+* Verilog: fix exponential blow-up when a variable is read back and
+  conditionally updated in a loop; large intermediate values are now
+  named by auxiliary wires
 * SystemVerilog: the conditional operator with a condition that contains
   x/z on reals and on unpacked structs, unions and arrays
 * SystemVerilog: --initial-zero also initializes reals, unions and enums
