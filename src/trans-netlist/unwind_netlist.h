@@ -45,6 +45,14 @@ void unwind(
   unwind_optionst options,
   std::size_t timeframe);
 
+/// Assert the transition constraints (netlist.transition) of timeframe
+/// \p t, which constrain the transition from \p t to \p t + 1
+void unwind_transition_constraints(
+  const netlistt &netlist,
+  const bmc_mapt &bmc_map,
+  cnft &solver,
+  std::size_t t);
+
 /// Join the latches between timeframe \p t and \p t + 1
 void unwind_latches(
   const netlistt &netlist,

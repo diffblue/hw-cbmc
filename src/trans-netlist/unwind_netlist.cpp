@@ -85,12 +85,33 @@ void unwind(
     options.add_transition_constraints &&
     (!last || options.add_transition_constraints_at_last_timeframe))
   {
-    for(const auto &c : netlist.transition)
-      solver.l_set_to(bmc_map.translate(t, c), true);
+    unwind_transition_constraints(netlist, bmc_map, solver, t);
   }
 
   if(!last)
     unwind_latches(netlist, bmc_map, solver, t);
+}
+
+/*******************************************************************\
+
+Function: unwind_transition_constraints
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Assert the transition constraints of timeframe t
+
+\*******************************************************************/
+
+void unwind_transition_constraints(
+  const netlistt &netlist,
+  const bmc_mapt &bmc_map,
+  cnft &solver,
+  std::size_t t)
+{
+  for(const auto &c : netlist.transition)
+    solver.l_set_to(bmc_map.translate(t, c), true);
 }
 
 /*******************************************************************\

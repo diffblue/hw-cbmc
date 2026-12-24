@@ -323,6 +323,13 @@ static property_checker_resultt bit_level_bmc_incremental(
   // We start with one timeframe, i.e., bound 0.
   bmc_mapt bmc_map{netlist, 1, solver};
 
+  // Safety is decided by finite reachability: the last state need not
+  // have a successor, and hence the transition constraints are not
+  // asserted at the last timeframe. Those of timeframe t are added once
+  // timeframe t + 1 exists.
+  unwind_optionst unwind_options;
+  unwind_options.add_transition_constraints_at_last_timeframe = false;
+
   for(std::size_t bound = 0; bound <= max_bound; bound++)
   {
     // stop early once all properties are decided
@@ -340,19 +347,24 @@ static property_checker_resultt bit_level_bmc_incremental(
     {
       bmc_map.add_timeframe(netlist, solver);
       unwind_latches(netlist, bmc_map, solver, bound - 1);
+      unwind_transition_constraints(netlist, bmc_map, solver, bound - 1);
     }
 
-    ::unwind(netlist, bmc_map, message, solver, unwind_optionst{}, bound);
+    ::unwind(netlist, bmc_map, message, solver, unwind_options, bound);
 
     // A SAT solver with preprocessing (e.g., MiniSat's SimpSolver) may
     // eliminate any variable that is not frozen. The next timeframe
-    // refers to the next-state literals of the latches in this timeframe.
+    // refers to the next-state literals of the latches in this timeframe,
+    // and to the transition constraints of this timeframe.
     for(auto &[_, var] : netlist.var_map.map)
     {
       if(var.is_latch())
         for(auto &bit : var.bits)
           solver.set_frozen(bmc_map.translate(bound, bit.next));
     }
+
+    for(const auto &c : netlist.transition)
+      solver.set_frozen(bmc_map.translate(bound, c));
 
     for(auto &property : properties.properties)
     {
@@ -523,7 +535,11 @@ property_checker_resultt bit_level_bmc(
 
     const auto bmc_map = bmc_mapt{netlist, bound + 1, solver};
 
-    ::unwind(netlist, bmc_map, message, solver);
+    // Safety is decided by finite reachability: the last state need not
+    // have a successor.
+    unwind_optionst unwind_options;
+    unwind_options.add_transition_constraints_at_last_timeframe = false;
+    ::unwind(netlist, bmc_map, message, solver, unwind_options);
 
     const namespacet ns(transition_system.symbol_table);
 

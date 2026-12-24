@@ -77,6 +77,9 @@
   transitions of the path
 * SMV: an assignment to the current state (x := e) is an in-state
   constraint, as in NuSMV, and next(...) is not allowed in it
+* BMC: the netlist unwinding (--aig) does not assert the transition
+  constraints in the last timeframe, so a counterexample may end in a
+  state without a successor
 
 # EBMC 6.4
 
