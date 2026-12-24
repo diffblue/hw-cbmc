@@ -69,6 +69,65 @@ with the default tuning.
 `Axioms.lean` shows that the theorem depends only on `propext`,
 `Classical.choice` and `Quot.sound`.
 
+### When the translator does not fail
+
+`translate_correct` says nothing about runs that return an error.
+`translate_total` (`Proof/Total.lean`) gives conditions under which there
+is none: for the automata with acceptance on transitions and a
+generalized Büchi or (`-b`) Büchi condition, with any of `-C`, `-D`,
+`--negate`, `translateWith t o φ` returns an automaton whenever
+`totalFits o φ` holds, and with `translate_total_correct` that automaton
+fulfils the contract.
+
+```lean
+theorem translate_total (t : Tuning) (o : Options) (φ : LTL) (hm : o.monitor = false)
+    (hp : o.parityOut = false) (hg : (o.generic && !o.buchi) = false)
+    (hs : o.stateBased = false) (h : totalFits o φ = true) : ∃ A, translateWith t o φ = .ok A
+```
+
+`totalFits` is computed from the formula the tableau translates (`ψ`, in
+negation normal form, simplified) and follows the split into
+conjunctions; it checks bounds proved for every construction that can
+fail:
+
+* SERE derivatives: the derivatives reachable from a SERE `r` are among
+  the `dcSize r` members of the list `dc r` (`dc_closed`,
+  `Proof/SereFinite.lean`; Antimirov's linear bound for the operators of
+  regular expressions, products for `&`, the bounds of a repetition,
+  lists of derivatives for `first_match`), so the liveness search, which
+  explores one SERE per step, answers when `dcSize r < 200000`
+  (`isLive_isSome_of_dc`) and the error "the liveness test gave up" does
+  not occur;
+* the tableau: its states are lists of obligations from the closure of
+  `ψ`; without SEREs the canonical order of states is a strict total
+  order (`Proof/TableauSorted.lean`), so a state is a set and there are
+  at most `2 ^ n` of them, `n` the number of obligations a state can
+  hold (`stateCands`); with SEREs the order falls back to hash values,
+  and the bound counts lists without duplicates (`arrCount n`, about
+  `e · n!`);
+* exploration does not give up when the reachable states lie in a list
+  shorter than its limit (`explore_ok`, `Proof/ExploreTotal.lean`); the
+  reductions add neither states nor acceptance sets (`reduce_ok`); a
+  product of a split of automata of `n` and `m` states has at most
+  `n * (m + 1)` states; degeneralization multiplies the states by the
+  acceptance sets (`toBuchi_ok`);
+* the other stages fall back to their input when they fail.
+
+For example `G F a` has a tableau bound of 16 states and `G(a -> F b)`
+of 64; `Proof/TotalSanity.lean` checks such values in the kernel and
+derives `∃ A, translate {} (G F a) = .ok A ∧ Fulfils {} (G F a) A`.  On
+the corpora of `tools/corpus.sh`, `totalFits` holds for 961 of the 1000
+formulas of `rand-ltl.ltl` (952 with `-b`) and 856 of the 932 of
+`rand-psl.ltl` (851 with `-b`; 76 of the 145 formulas that still have
+SEREs after simplification).  A tableau stays within `stateLimit` for
+up to 20 possible obligations without SEREs (`2 ^ 20 < stateLimit`), and
+up to 9 with SEREs.
+
+Not covered: `-S` and `-B` (the state-based automaton has a state per
+state and mark set of an entering edge, which the bounds do not follow),
+`-G` without `-b`, `-P`/`-p` and `-M` (their determinizations and checks
+can fail).
+
 ## Assumptions and what is not verified
 
 The trusted part, which the theorem does not cover:
@@ -92,8 +151,12 @@ The trusted part, which the theorem does not cover:
    `<>=>`).
 3. **Termination.** Every construction gives up after `stateLimit` states,
    and the search that decides whether a SERE can still be completed gives
-   up after a fixed number of derivatives, with an error; the theorem says
-   nothing about runs that fail.
+   up after 200000 derivatives, with an error; `translate_correct` says
+   nothing about runs that fail.  `translate_total` (above) proves that
+   no error occurs for formulas within `totalFits`, with acceptance on
+   transitions and a generalized Büchi or Büchi condition; for larger
+   formulas and for `-S`, `-B`, `-G`, `-P`, `-p`, `-M` errors are not
+   excluded.
 4. **Lean's compiler and runtime**, which turn the definitions into the
    executable.
 
@@ -553,6 +616,7 @@ and their proof boundaries.
 | `SpotContract/Options.lean` | what `ltl2tgba` promises for each option |
 | `Impl/` | the translator |
 | `Proof/` | one file per construction (`TableauSound`/`TableauComplete` for the tableau, `Sere` for derivatives), and `Pipeline.lean` for the headline theorem |
+| `Proof/Total.lean` | `translate_total`: no error within `totalFits` (with `Count`, `SereFinite`, `TableauFinite`, `TableauSorted`, `ExploreTotal`; examples in `TotalSanity`) |
 | `Front/` | scanner, parser, printers, command line (trusted, tested) |
 | `Main.lean` | the executable |
 | `tools/` | differential testing against Spot (`fmtcheck.py`: `--name`, `-o`) |
