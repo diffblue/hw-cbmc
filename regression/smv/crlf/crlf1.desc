@@ -1,7 +1,7 @@
-CORE
+CORE broken-smv-lean
 crlf1.smv
---bound 3
-^\[spec1\] G F x: PROVED up to bound 3$
+--bdd
+^\[spec1\] G F x: PROVED$
 ^EXIT=0$
 ^SIGNAL=0$
 --

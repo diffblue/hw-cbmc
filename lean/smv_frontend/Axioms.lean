@@ -24,3 +24,15 @@ import SmvFrontend
 #print axioms Smv.sub_typed_sound
 #print axioms Smv.mul_typed_sound
 #print axioms Smv.abs_typed_sound
+#print axioms Smv.Explicit.nnf_sat
+#print axioms Smv.Explicit.weakAt_sound
+#print axioms Smv.Explicit.lassoAt_sound
+#print axioms Smv.Explicit.counterexample_sound
+#print axioms Smv.Value.eqb_iff
+#print axioms Smv.check_iff
+#print axioms Smv.graphOf_ok
+#print axioms Smv.gsat_iff
+#print axioms Smv.universal_sound
+#print axioms Smv.verdict_proved_sound
+#print axioms Smv.verdict_refuted_sound
+#print axioms Smv.counterexample_refutes

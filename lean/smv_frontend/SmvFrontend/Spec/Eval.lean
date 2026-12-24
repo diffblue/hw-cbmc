@@ -98,11 +98,12 @@ def applyOp (op : Op) (t : Ty) (vs : List Value) : Option Value :=
   | .bitxor, _ => match t with
     | .word s w => bitwise Nat.xor s w vs
     | _ => none
-  | .bitxnor, [.word s w a, .word _ _ b] =>
+  | .bitxnor, [.word s w a, .word _ _ b] | .bitiff, [.word s w a, .word _ _ b] =>
     some (.word s w (mask w - Nat.xor a b))
   | .bitimplies, [.word s w a, .word _ _ b] =>
     some (.word s w (Nat.lor (mask w - a) b))
-  | .eq, [a, b] => some (.bool (a == b))
+  | .eq, [a, b] | .iff, [a, b] => some (.bool (a == b))
+  | .setin _, [v] => some v
   | .ne, [a, b] => some (.bool (a != b))
   | .lt, [a, b] => do some (.bool ((← toInt a) < (← toInt b)))
   | .le, [a, b] => do some (.bool ((← toInt a) ≤ (← toInt b)))

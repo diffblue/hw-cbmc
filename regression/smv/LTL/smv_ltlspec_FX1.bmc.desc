@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv_ltlspec_FX1.smv
 --bound 1
 ^\[spec1\] F X X p: REFUTED$

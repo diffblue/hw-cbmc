@@ -208,7 +208,8 @@ def toCTL : TExpr → Option CTL
     | .and, as => do CTL.foldAnd (← toCTLList as)
     | .or, as => do CTL.foldOr (← toCTLList as)
     | .implies, [a, b] => do some (CTL.implies (← toCTL a) (← toCTL b))
-    | .eq, [a, b] => do some (CTL.iff (← toCTL a) (← toCTL b))
+    | .eq, [a, b] | .iff, [a, b] => do some (CTL.iff (← toCTL a) (← toCTL b))
+    | .setin _, [a] => toCTL a
     | .xnor, [a, b] => do some (CTL.iff (← toCTL a) (← toCTL b))
     | .ne, [a, b] => do some (.not (CTL.iff (← toCTL a) (← toCTL b)))
     | .AX, [a] => (toCTL a).map CTL.AX
@@ -252,7 +253,8 @@ def toLTL : TExpr → Option LTL
       let φs ← toLTLList as
       some (φs.foldl .or (← toLTL a))
     | .implies, [a, b] => do some (LTL.implies (← toLTL a) (← toLTL b))
-    | .eq, [a, b] => do some (LTL.iff (← toLTL a) (← toLTL b))
+    | .eq, [a, b] | .iff, [a, b] => do some (LTL.iff (← toLTL a) (← toLTL b))
+    | .setin _, [a] => toLTL a
     | .xnor, [a, b] => do some (LTL.iff (← toLTL a) (← toLTL b))
     | .ne, [a, b] => do some (.not (LTL.iff (← toLTL a) (← toLTL b)))
     | .X, [a] => (toLTL a).map .X

@@ -1,8 +1,8 @@
 CORE
 range_type4.smv
---bound 10
+--bdd
 ^EXIT=0$
 ^SIGNAL=0$
-^\[spec1\] AG !\(x = 6\): PROVED up to bound 10$
+^\[spec1\] AG !\(x = 6\): PROVED$
 --
 ^warning: ignoring

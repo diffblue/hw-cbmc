@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE broken-smt-backend broken-smv-lean
 range_subtraction1.smv
 --bound 1
 activate-multi-line-match

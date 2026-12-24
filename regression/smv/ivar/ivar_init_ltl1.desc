@@ -1,0 +1,19 @@
+CORE broken-smv-lean
+ivar_init_ltl1.smv
+--bdd
+^\[spec1\] X x: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+INIT fixes the input i of the initial state to TRUE, so x is TRUE in the
+second state of every path from an initial state, and X x holds.
+
+smv-lean answers REFUTED, without a counterexample.  Its explicit-state
+checker decides LTL through the CTL formula universal makes of it
+(lean/smv_frontend/SmvFrontend/Impl/Explicit.lean), here AX x.  The path
+quantifier of AX ranges over all states with the same VARs as the initial
+state, including the one with i = FALSE, which is not initial.  The CTL
+formula implies the LTL formula (universal_sound) but is stronger when
+INIT or TRANS constrain the inputs.

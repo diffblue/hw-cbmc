@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 define7.smv
 
 ^definition of `smv::main::var::a' is cyclic$

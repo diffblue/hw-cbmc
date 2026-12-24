@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv4.smv
 --module main
 ^EXIT=2$

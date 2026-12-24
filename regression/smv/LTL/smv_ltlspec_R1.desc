@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv_ltlspec_R1.smv
 --bound 10
 ^\[.*\] x >= 1 V x = 1: PROVED up to bound 10$

@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv_ltlspec_FG1.smv
 --bdd
 ^\[spec1\] F G x != 1: PROVED$

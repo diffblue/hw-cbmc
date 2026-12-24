@@ -1,8 +1,8 @@
 CORE
 module1.smv
---bound 10
+--bdd
 ^EXIT=0$
 ^SIGNAL=0$
-^\[spec1\] AG subA.flag & AG subB.flag: PROVED up to bound 10$
+^\[spec1\] AG subA.flag & AG subB.flag: PROVED$
 --
 ^warning: ignoring

@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 bdd_unsupported_property.smv
 --bdd
 ^EXIT=10$

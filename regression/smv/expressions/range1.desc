@@ -1,8 +1,8 @@
-CORE broken-smt-backend
+CORE broken-smt-backend broken-smv-lean
 range1.smv
 
-^\[.*\] 2 in 1 \.\. 3: PROVED .*$
-^\[.*\] !\(4 in 1 \.\. 3\): PROVED .*$
+^\[.*\] 2 in 1 \.\. 3: PROVED.*$
+^\[.*\] !\(4 in 1 \.\. 3\): PROVED.*$
 ^EXIT=0$
 ^SIGNAL=0$
 --

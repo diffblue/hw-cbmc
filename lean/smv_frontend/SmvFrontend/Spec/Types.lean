@@ -102,7 +102,7 @@ def domain (limit : Nat) : Ty → Option (List Value)
 def toString : Ty → String
   | .bool => "boolean"
   | .range lo hi => s!"{lo}..{hi}"
-  | .enum es => "{" ++ ", ".intercalate es ++ "}"
+  | .enum es => "{ " ++ ", ".intercalate es ++ " }"
   | .word true w => s!"signed word[{w}]"
   | .word false w => s!"unsigned word[{w}]"
   | .array lo hi t => s!"array {lo}..{hi} of {t.toString}"
@@ -129,7 +129,11 @@ def toString : Value → String
   | .bool false => "FALSE"
   | .int i => s!"{i}"
   | .enum s => s
-  | .word s w b => s!"0{if s then "s" else "u"}d{w}_{b}"
+  | .word true w b =>
+    -- as ebmc prints it: the sign, then the magnitude
+    let v := wordToInt true w b
+    if v < 0 then s!"-0sd{w}_{v.natAbs}" else s!"0sd{w}_{v.natAbs}"
+  | .word false w b => s!"0ud{w}_{b}"
   | .array _ vs => "[" ++ ", ".intercalate (vs.map toString) ++ "]"
 
 instance : ToString Value := ⟨Value.toString⟩

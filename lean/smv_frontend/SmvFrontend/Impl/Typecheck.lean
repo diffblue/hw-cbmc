@@ -180,8 +180,12 @@ def setTypeUnion (ts : List Ty) : TcM Ty := do
 /-! ## Conversions -/
 
 def typeMismatch {α} (dest : Ty) (e : TExpr) : TcM α :=
+  -- ebmc names the element type of a set expression, not `set of ...`
+  let shown := match e.ty with
+    | .set t => t
+    | t => t
   err s!"Expected expression of type `{dest}', but got expression \
-    `{e.toSmv}', which is of type `{e.ty}'"
+    `{e.toSmv}', which is of type `{shown}'"
 
 /-- `convert_expr_to` -/
 def convertTo (e : TExpr) (dest : Ty) : TcM TExpr := do
@@ -400,9 +404,9 @@ def tc (fuel : Nat) (next : Bool) (e : Expr) : TcM TExpr :=
         let a ← tc fuel next a
         let b ← tc fuel next b
         if a.ty.isWord then
-          return .app .bitxnor [a, ← convertTo b a.ty] a.ty
+          return .app .bitiff [a, ← convertTo b a.ty] a.ty
         else
-          return .app .eq [← convertTo a .bool, ← convertTo b .bool] .bool
+          return .app .iff [← convertTo a .bool, ← convertTo b .bool] .bool
       | .bin .eq a b => tcRelation fuel next .eq a b
       | .bin .ne a b => tcRelation fuel next .ne a b
       | .bin .lt a b => tcRelation fuel next .lt a b
@@ -476,8 +480,9 @@ def tc (fuel : Nat) (next : Bool) (e : Expr) : TcM TExpr :=
       | .bin .setin a b => do
         let a ← tc fuel next a
         let b ← tc fuel next b
-        -- the lowering of `smv_setin`
-        setToPredicate a b
+        -- the lowering of `smv_setin`; `setin` remembers the text
+        let shown := (binaryPrinted precIn "in" a.pp b.pp).2
+        return .app (.setin shown) [← setToPredicate a b] .bool
       | .un .neg a => do
         let a ← tc fuel next a
         let t ← match a.ty with

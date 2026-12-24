@@ -1,7 +1,7 @@
 CORE broken-smt-backend
 enum2.smv
-
-^\[.*\] AG x != y: PROVED up to bound \d+$
+--bdd
+^\[.*\] AG x != y: PROVED$
 ^EXIT=0$
 ^SIGNAL=0$
 --
