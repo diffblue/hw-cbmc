@@ -70,6 +70,8 @@
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* SMV: an assignment to the current state (x := e) is an in-state
+  constraint, as in NuSMV, and next(...) is not allowed in it
 
 # EBMC 6.4
 
