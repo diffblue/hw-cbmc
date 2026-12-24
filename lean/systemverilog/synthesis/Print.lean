@@ -23,7 +23,8 @@ def ShK.name : ShK → String
   | .shl => "shl" | .lshr => "lshr" | .ashr => "ashr"
 
 def Op.name : Op → String
-  | .const _ => "const" | .sig _ => "sig" | .not _ => "not" | .neg _ => "neg"
+  | .const _ => "const" | .sig _ => "sig" | .held _ => "held" | .not _ => "not"
+  | .neg _ => "neg"
   | .redAnd _ => "redand" | .redOr _ => "redor" | .redXor _ => "redxor"
   | .bin k .. => k.name | .cmp k .. => k.name | .shift k .. => k.name
   | .pow sa sb .. => s!"pow.{if sa then "s" else "u"}{if sb then "s" else "u"}"
@@ -36,7 +37,7 @@ def ref (i : Nat) : String := s!"%{i}"
 def Design.nodeText (d : Design) (i : Nat) (n : Node) : String :=
   let args := match n.op with
     | .const v => constText v n.width
-    | .sig s => ((d.sigs[s]?).map Signal.name).getD s!"?{s}"
+    | .sig s | .held s => ((d.sigs[s]?).map Signal.name).getD s!"?{s}"
     | .extract a lo => s!"{ref a} {lo}"
     | .repl k a => s!"{k} {ref a}"
     | .amux i as dflt => s!"{ref i} [{", ".intercalate (as.map ref)}] {ref dflt}"
@@ -86,7 +87,7 @@ def Design.nodeJson (n : Node) : String :=
   let base := s!"\"op\": {jsonStr n.op.name}, \"width\": {n.width}"
   let extra := match n.op with
     | .const v => s!", \"value\": {jsonStr (hexDigits v)}"
-    | .sig s => s!", \"signal\": {s}"
+    | .sig s | .held s => s!", \"signal\": {s}"
     | .extract a lo => s!", \"args\": [{a}], \"lo\": {lo}"
     | .repl k a => s!", \"args\": [{a}], \"count\": {k}"
     | .amux i as dflt => s!", \"index\": {i}, \"args\": {jsonList (as.map toString)}, \"default\": {dflt}"

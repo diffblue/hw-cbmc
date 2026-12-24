@@ -19,7 +19,9 @@
     asynchronous resets and sets by the usual template (an `if` on the
     asynchronous signals before the synchronous part); `always_comb` and
     `always @*` give combinational logic, and latches for the variables
-    that are not assigned on all paths; `always_latch` gives latches.
+    that are not assigned on all paths; `always_latch` gives latches,
+    and reads the bits that it writes, before it writes them, with their
+    values in the previous state (`held`, 9.2.2.2.1, 9.2.2.3).
   * Unpacked arrays and structures are flattened into one signal per
     element (`m[3]`, `s.f`); a read with a variable index is an `amux`
     node, a write a conditional write of every element.
@@ -238,6 +240,11 @@ structure SynSt where
   /-- reads of the signals of the design give their values at time 0
   (`time0Value`) -/
   initMode : Bool := false
+  /-- in an `always_latch` procedure: the bits (a mask, per variable) that
+  it writes, whose value from before the procedure is the one in the
+  previous state (`held`), as the procedure does not wake up on its own
+  writes (1800-2017 9.2.2.2.1, 9.2.2.3) -/
+  heldVars : Std.HashMap Nat Nat := {}
   /-- in `initMode`: the drivers (indices into `pdrvs`) of each signal -/
   drvIndex : Std.HashMap Nat (Array Nat) := {}
 
@@ -392,6 +399,8 @@ def Net.constByCases? (net : Net) (i : Nat) : Option Nat := Id.run do
       if cone.size * 2 ^ maxCaseBits > maxCaseWork then return none
       match net.nodes[j]? with
       | some { op := .sig s, width } => sigs := sigs.push (s, width)
+      -- the value in the previous state: not enumerated
+      | some { op := .held _, .. } => return none
       | some nd => stack := nd.op.args ++ stack
       | none => return none
   unless stack.isEmpty do return none
@@ -410,7 +419,7 @@ def Net.constByCases? (net : Net) (i : Nat) : Option Nat := Id.run do
     let mut vals : Std.HashMap Nat Nat := {}
     for j in order do
       let nd := net.nodes[j]!
-      let v := Rtl.evalOp nd.width nd.op (fun k => vals.getD k 0) wd (fun k => sv.getD k 0)
+      let v := Rtl.evalOp nd.width nd.op (fun k => vals.getD k 0) wd (fun k => sv.getD k 0) (fun _ => 0)
       vals := vals.insert j v
     let v := vals.getD i 0
     match result with
@@ -766,12 +775,22 @@ def time0Value (s w : Nat) : SM Nat := do
   if unk == full then return sg
   orN (← andN sg (← cnst unk w)) (← cnst known w)
 
-/-- The value of variable `v` before the procedure (its signal, or its
-value at time 0 in `initMode`), or the initial value 0 of a temporary. -/
+/-- The value of variable `v` before the procedure (its signal, its value
+in the previous state for a variable that an `always_latch` procedure
+writes, or its value at time 0 in `initMode`), or the initial value 0 of a
+temporary. -/
 def oldValue (v : Nat) : SM Nat := do
   let vi ← varInfo v
   match vi.sig with
-  | some s => if (← get).initMode then time0Value s vi.width else mk (.sig s) vi.width
+  | some s =>
+    if (← get).initMode then time0Value s vi.width
+    else
+      let sg ← mk (.sig s) vi.width
+      let m := (← get).heldVars.getD v 0
+      if m == 0 then return sg
+      let hd ← mk (.held s) vi.width
+      if m == mask vi.width then return hd
+      orN (← andN hd (← cnst m vi.width)) (← andN sg (← cnst (mask vi.width ^^^ m) vi.width))
   | none => zero vi.width
 
 def staticReadErr (vi : VarInfo) : SM Unit :=
