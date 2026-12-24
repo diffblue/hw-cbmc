@@ -1,0 +1,13 @@
+CORE
+trans_dead_end1.smv
+--bound 1
+^\[spec1\] G x != 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The path x = 1, x = 2 reaches a violation of the property, and safety is
+decided by finite reachability (#2860); the state x = 2 need not have a
+successor. The word-level unwinding therefore has no transition out of
+the last timeframe.

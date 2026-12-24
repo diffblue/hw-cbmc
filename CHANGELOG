@@ -16,6 +16,8 @@
   transitions of the path
 * SMT: assumptions are given to the solver as assertions, which is faster
   with Z3
+* BMC: the word-level unwinding has no transition out of the last
+  timeframe, so a counterexample may end in a state without a successor
 * IC3: counterexample traces
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
