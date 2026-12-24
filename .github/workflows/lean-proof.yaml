@@ -4,11 +4,15 @@ on:
     branches: [ main ]
     paths:
       - 'lean/**'
+      # run by smv-lean, see below
+      - 'regression/smv/**'
       - '.github/workflows/lean-proof.yaml'
   pull_request:
     branches: [ main ]
     paths:
       - 'lean/**'
+      # run by smv-lean, see below
+      - 'regression/smv/**'
       - '.github/workflows/lean-proof.yaml'
 
 # Cancel the runs of a pull request that a newer push to it supersedes.

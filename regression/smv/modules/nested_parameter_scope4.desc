@@ -1,7 +1,7 @@
 CORE
 nested_parameter_scope4.smv
---bound 1
-^\[spec1\] AG m\.l\.x = FALSE: PROVED up to bound 1$
+--bdd
+^\[spec1\] AG m\.l\.x = FALSE: PROVED$
 ^EXIT=0$
 ^SIGNAL=0$
 --
