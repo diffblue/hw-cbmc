@@ -1,0 +1,8 @@
+CORE
+outfile1.sv
+--max-bound 2 --smt2 --outfile /tmp/ebmc-max-bound-outfile1.smt2
+^Writing SMT2 formula for bound 0 to `/tmp/ebmc-max-bound-outfile1\.0\.smt2.$
+^Writing SMT2 formula for bound 1 to `/tmp/ebmc-max-bound-outfile1\.1\.smt2.$
+^Writing SMT2 formula for bound 2 to `/tmp/ebmc-max-bound-outfile1\.2\.smt2.$
+^EXIT=0$
+^SIGNAL=0$

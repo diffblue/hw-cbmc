@@ -48,7 +48,8 @@ property_checker_resultt word_level_bmc(
   {
     if(cmdline.isset("max-bound"))
     {
-      if(convert_only)
+      // With --outfile, the problem for each bound is written to a file.
+      if(convert_only && !cmdline.isset("outfile"))
         throw ebmc_errort() << "please set a specific bound";
 
       if(cmdline.isset("bound"))
@@ -68,6 +69,7 @@ property_checker_resultt word_level_bmc(
 
       return bmc_incremental(
         *max_bound_opt,
+        convert_only,
         bmc_with_assumptions,
         cone_of_influence,
         transition_system,
