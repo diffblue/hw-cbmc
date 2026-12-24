@@ -102,3 +102,11 @@ import Ltl2tgba.Proof.ParityCond
 import Ltl2tgba.Proof.Parity
 import Ltl2tgba.Proof.Monitor
 import Ltl2tgba.Proof.Pipeline
+-- Termination bounds: the translator does not fail on formulas within them
+import Ltl2tgba.Proof.Count
+import Ltl2tgba.Proof.SereFinite
+import Ltl2tgba.Proof.TableauFinite
+import Ltl2tgba.Proof.TableauSorted
+import Ltl2tgba.Proof.ExploreTotal
+import Ltl2tgba.Proof.Total
+import Ltl2tgba.Proof.TotalSanity
