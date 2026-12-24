@@ -222,10 +222,11 @@ Lean front end.
   read 0 (as in EBMC); unsupported assertions are skipped with a warning.
   Properties can still be given with `-p`.  Unpacked arrays are flattened
   into one signal per element (`main.mem[3]`), which `-p` cannot name.
-- **Latches** keep their value while closed; the Verilog front end makes
-  the value of a closed latch (a combinational `always` that does not
-  assign on all paths) non-deterministic and does not support
-  `always_latch` (`regression/lean-frontend/latch`).
+- **Latches** keep their value while closed.  The Verilog front end does
+  so for `always_latch` and for level-sensitive `always` blocks with an
+  explicit sensitivity list, but makes the value of a closed latch in an
+  `always @(*)` (a combinational `always` that does not assign on all
+  paths) non-deterministic (`regression/lean-frontend/latch`).
 - **x and undriven bits** are non-deterministic (see above), as in the
   Verilog front end for undriven nets and z; the Verilog front end makes
   the x bits of constants 0, the Lean front end makes them free, so that a
