@@ -123,8 +123,9 @@ parse error, 2 for a type error.  `Axioms.lean` must report only
 * `DEFINE`s are not part of the state; a define evaluates to its body.
   The C++ instead makes a define a state variable constrained by an
   `INVAR`.
-* As in the C++, `ASSIGN x := e` is a transition constraint, `ASSIGN
-  init(x)` an initial-state constraint.
+* As in the C++ and in NuSMV, `ASSIGN x := e` is an in-state constraint,
+  and `next(...)` is not allowed in `e`; `ASSIGN init(x)` is an
+  initial-state constraint.
 * Integer arithmetic is exact, word arithmetic modulo `2^width`, with C
   semantics for signed `/` and `mod`.
 * An expression can be *undefined*: an index out of bounds, a `case`
