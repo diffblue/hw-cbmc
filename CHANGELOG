@@ -9,10 +9,12 @@
   of the built-in Verilog front end
 * BDD: counterexamples satisfy the assumptions, and a conjunction of AG p
   properties gets a counterexample
-* IC3: counterexample traces
-* BDD engine: xor, xnor, != and ?: with temporal operands in CTL
+* BDD: xor, xnor, != and ?: with temporal operands in CTL
   properties are supported; properties with atomic propositions that
   the engine cannot convert are rejected instead of aborting
+* BDD: fair-cycle checks evaluate conditions that depend on inputs on the
+  transitions of the path
+* IC3: counterexample traces
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's
@@ -68,8 +70,6 @@
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
-* BDD: fair-cycle checks evaluate conditions that depend on inputs on the
-  transitions of the path
 
 # EBMC 6.4
 
