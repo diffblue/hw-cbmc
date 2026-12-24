@@ -191,6 +191,38 @@ inductive Step (ts : TS S) : Config S → Config S → Prop
       (hmem : ∀ j d, d ∈ f'.lemmas j ↔
         ((d ∈ c.frames.lemmas j ∧ ¬ (j = i ∧ d = cl)) ∨ (j = i + 1 ∧ d = cl))) :
       Step ts c ⟨f', c.queue⟩
+  /-- `propagate()` with the core of its query: the query `F_i ∧ T ∧ cube'`
+  came back unsat with the conflict core `core`, a set of states that
+  contains `cube` (fewer literals).  After `repair_init` has added literals
+  back so that `reduced` has no initial state, the clause `¬reduced` is
+  added at level `i + 1`; `add_clause` removes the clauses it subsumes, the
+  clause of `cube` among them.  Like `block`, the step admits any frame
+  update that adds only this clause and removes no state (`hshrink`). -/
+  | propagateCore {c : Config S} {f' : Frames S} {i : Nat}
+      {core reduced : Pred S}
+      (hinit : ∀ s, ts.init s → ¬ reduced s)
+      (hquery : ∀ s s', c.frames.F ts i s → ts.next s s' → ¬ core s')
+      (hsup : reduced ⊆ core)
+      (hdepth : f'.depth = c.frames.depth)
+      (hprov : ∀ j, ∀ d ∈ f'.lemmas j,
+        d ∈ c.frames.lemmas j ∨ (j = i + 1 ∧ d = fun s => ¬ reduced s))
+      (hshrink : ∀ j, f'.F ts j ⊆ c.frames.F ts j) :
+      Step ts c ⟨f', c.queue⟩
+
+/-- **The clause of `propagateCore` is justified at level `i + 1`.**  The
+query of `propagate()` has no negated-cube assumption, so this needs neither
+`cube` nor the inclusion `cube ⊆ reduced` of `justified_of_core`. -/
+theorem justified_of_propagate_core {f : Frames S} {core reduced : Pred S}
+    {i : Nat}
+    (hinit : ∀ s, ts.init s → ¬ reduced s)
+    (hquery : ∀ s s', f.F ts i s → ts.next s s' → ¬ core s')
+    (hsup : reduced ⊆ core) :
+    Justified ts f (fun s => ¬ reduced s) (i + 1) := by
+  refine ⟨fun s h => hinit s h, ?_⟩
+  intro j' hj' s s' hs _ step hr
+  have hij : j' = i := by omega
+  rw [hij] at hs
+  exact hquery s s' hs step (hsup s' hr)
 
 /-- **Every step preserves validity.**  This is the theorem that connects the
 implementation's actions to the hypotheses of `safe_of_converged` and
@@ -250,6 +282,14 @@ theorem Step.preserves_valid {c c' : Config S} (hv : Valid ts c) (hstep : Step t
         rw [hdcl]
         have hij : j' = i := by omega
         exact hquery s s' (by rw [← hij]; exact hs) step
+  | @propagateCore f' i core reduced hinit hquery hsup hdepth hprov hshrink =>
+    refine ⟨hv.frames_invariant.of_strengthening ?_ hshrink, hv.queue_sound⟩
+    intro j d hd
+    rcases hprov j d hd with hold | ⟨hj, hdcl⟩
+    · exact Or.inl hold
+    · exact Or.inr (by
+        rw [hdcl, hj]
+        exact justified_of_propagate_core hinit hquery hsup)
 
 /-- **Any queued obligation can be popped.**  Whatever order the priority queue
 uses, the obligation `obligations.top()` returns is a member of the queue, and
@@ -272,6 +312,8 @@ theorem Step.depth_le {c c' : Config S} (hstep : Step ts c c') :
   | @block o rest f' cl m level' _ _ _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
   | @blockAtZero o rest f' cl _ _ _ hdepth _ _ => exact Nat.le_of_eq hdepth.symm
   | @propagate f' i cl _ _ hdepth _ => exact Nat.le_of_eq hdepth.symm
+  | @propagateCore f' i core reduced _ _ _ hdepth _ _ =>
+    exact Nat.le_of_eq hdepth.symm
 
 /-- A step that does not append a frame only removes states from the frames.
 
@@ -289,6 +331,7 @@ theorem Step.frames_shrink {c c' : Config S} (hstep : Step ts c c')
   | block _ _ _ _ _ hshrink => exact hshrink
   | blockAtZero _ _ _ _ _ hshrink => exact hshrink
   | @propagate f' i cl _ _ _ hmem => exact fun j => Frames.F_subset_of_push hmem j
+  | propagateCore _ _ _ _ _ hshrink => exact hshrink
 
 /-- Reflexive-transitive closure of `Step`: the configurations the engine can
 be in after any number of actions. -/

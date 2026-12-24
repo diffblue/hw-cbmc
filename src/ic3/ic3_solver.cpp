@@ -1398,11 +1398,11 @@ cubet ic3_solvert::generalize(std::size_t level, cubet cube)
 }
 
 // Lean model, in lean/ic3/IC3:
-//   Algorithm.lean: Step.propagate
+//   Algorithm.lean: Step.propagate, Step.propagateCore
 // Lean theorems:
 //   Soundness.lean: F_succ_subset_of_empty_delta, safe_of_converged,
 //     converged_frame_is_inductive_invariant
-//   Algorithm.lean: Steps.badBlocked
+//   Algorithm.lean: Steps.badBlocked, justified_of_propagate_core
 bool ic3_solvert::propagate()
 {
   for(std::size_t i = 1; i + 1 < frame_clauses.size(); i++)
@@ -1412,6 +1412,11 @@ bool ic3_solvert::propagate()
 
     for(const auto &fc : clauses)
     {
+      // A clause that add_clause below has removed as subsumed.
+      auto &cls = frame_clauses[i];
+      if(std::find(cls.begin(), cls.end(), fc) == cls.end())
+        continue;
+
       // The clause itself is in the level-i solver already, so the
       // query F_i ∧ T ∧ cube' needs no activation literal.
       cubet cube = negate_cube(fc.clause);
@@ -1440,9 +1445,38 @@ bool ic3_solvert::propagate()
 
       if(trivially_unsat || !solve_query(i, cube, {}, assumptions))
       {
+        // The unsatisfiable core k of the query is a subset of the cube
+        // such that F_i ∧ T ∧ k' is unsatisfiable. Once repair_init has
+        // made k disjoint from the initial states, the clause ¬k holds at
+        // F_{i+1}, and it subsumes the clause. add_clause adds it at level
+        // i+1 and removes the clauses it subsumes, the clause among them.
+        if(!trivially_unsat)
+        {
+          cubet core;
+          for(auto l : cube)
+          {
+            literalt nl = to_next(l);
+            if(!nl.is_true() && S.conflict.has(~to_minisat(nl)))
+              core.push_back(l);
+          }
+          if(!core.empty() && core.size() < cube.size())
+          {
+            repair_init(cube, core);
+            if(core.size() < cube.size())
+            {
+              add_clause(i + 1, negate_cube(core));
+              // add_clause adds nothing if a clause at a level >= i+1
+              // subsumes ¬k; that clause subsumes this one as well.
+              auto it = std::find(cls.begin(), cls.end(), fc);
+              if(it != cls.end())
+                cls.erase(it);
+              continue;
+            }
+          }
+        }
+
         // Holds at F_{i+1}: move the delta entry up. The solvers at
         // levels <= i contain the clause already; only level i+1 needs it.
-        auto &cls = frame_clauses[i];
         auto it = std::find(cls.begin(), cls.end(), fc);
         if(it != cls.end())
           cls.erase(it);
