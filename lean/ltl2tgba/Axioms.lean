@@ -164,6 +164,22 @@ import Ltl2tgba
 #print axioms Ltl2tgba.Parity.chain_complete
 #print axioms Ltl2tgba.Parity.valid_sound
 #print axioms Ltl2tgba.Aut.coloredB_spec
+-- The proved determinization (`-D`, the fallback when no determinized
+-- automaton validates): the order on paths, the two directions, the result.
+#print axioms Ltl2tgba.PSafra.stab
+#print axioms Ltl2tgba.PSafra.step_pre
+#print axioms Ltl2tgba.PSafra.step_keep
+#print axioms Ltl2tgba.PSafra.buchi_of_levels
+#print axioms Ltl2tgba.PSafra.sound
+#print axioms Ltl2tgba.PSafra.complete_red
+#print axioms Ltl2tgba.PSafra.complete_none
+#print axioms Ltl2tgba.PSafra.determinize_spec
+#print axioms Ltl2tgba.PSafra.determinize_det
+#print axioms Ltl2tgba.PSafra.determinize_correct
+#print axioms Ltl2tgba.PSafra.toStateBased_det
+#print axioms Ltl2tgba.PSafra.toStateBased_eAut
+#print axioms Ltl2tgba.provedDet_spec
+#print axioms Ltl2tgba.detParity_spec
 #print axioms Ltl2tgba.parityAut_spec
 #print axioms Ltl2tgba.parityWith_correct
 -- Monitors (`-M`): the safety closure, König's lemma and the powerset.
