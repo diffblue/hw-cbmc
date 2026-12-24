@@ -1,6 +1,7 @@
 /-
 The `ltl2tgba` executable: command line, input, translation, HOA output.
-This file is trusted and tested; the translation it calls is verified.
+This file is trusted and tested; the translation it calls is verified, and
+so is the HOA text it writes (`Aut.hoaText`, `Hoa.printed_correct`).
 -/
 
 import Ltl2tgba.Impl.Pipeline
@@ -155,11 +156,8 @@ def processFormula (cfg : Cli.Config) (st : IO.Ref State) (out : IO.FS.Stream)
                 let key ← liftFmt (Fmt.format fmt { inp with name := some name })
                 pure (some (key, ← outputTarget st key))
           unless cfg.quiet do
-            let lines := A.hoaLines name cfg.hoa11 cfg.opts.complete cfg.singleLine
+            let text := A.hoaText name cfg.hoa11 cfg.opts.complete cfg.singleLine
               (cfg.opts.parityOut && cfg.opts.colored)
-            let text :=
-              if cfg.singleLine then " ".intercalate lines ++ "\n"
-              else String.join (lines.map (· ++ "\n"))
             match target with
             | none => out.putStr text
             | some (_, .stdout) =>
