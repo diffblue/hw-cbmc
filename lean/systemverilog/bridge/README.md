@@ -158,7 +158,8 @@ system in the style of the Verilog front end:
 - **Latches** are transparent: `q == (en ? d : q$state)` with a hidden
   state variable `q$state` and `next(q$state) == q`; one enable bit per bit
   is a bitwise multiplexer.  Signals with drivers of several kinds use the
-  same scheme.
+  same scheme.  A `held` node of signal `s` is `s$state`; for a signal that
+  is not a latch, `s$state` is created with `next(s$state) == s`.
 - **Initial values** (`init` of registers and latches) are initial state
   constraints; registers without one are unconstrained, as in the Verilog
   front end.  `--ignore-initial` and `--initial-zero` are honoured.

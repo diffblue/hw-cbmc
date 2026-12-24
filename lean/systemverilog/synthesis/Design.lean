@@ -306,7 +306,14 @@ def synthAlways (k : AlwaysKind) (s : Stmt Ann) : SM Unit := do
       finishProc .comb st
   | .always_latch =>
     withWhat "always_latch" do
+      -- A dry run gives the variables that the procedure writes; it is
+      -- undone. The values of these from before the procedure are those in
+      -- the previous state.
+      let saved ← get
+      let (_, st0) ← inContext true (Lower.exec synFuel s)
+      set { saved with heldVars := st0.touched }
       let (_, st) ← inContext true (Lower.exec synFuel s)
+      modify fun s => { s with heldVars := {} }
       finishProc .latch st
   | _ =>
     let kw := if k == .always_ff then "always_ff" else "always"
@@ -408,7 +415,7 @@ def Net.sigNames (net : Net) (i : Nat) : List String := Id.run do
       if seen.contains j then continue
       seen := seen.insert j
       match net.nodes[j]? with
-      | some { op := .sig s, .. } =>
+      | some { op := .sig s, .. } | some { op := .held s, .. } =>
         let n := (net.sigs[s]?.map (·.name)).getD "?"
         if !out.contains n then out := out.push n
         if out.size ≥ 4 then break
@@ -1025,6 +1032,7 @@ def compact (nodes : Array Node) (drivers : Array Rtl.Driver) : Array Node × Ar
     match op with
     | .const v => .const v
     | .sig s => .sig s
+    | .held s => .held s
     | .not a => .not (r a)
     | .neg a => .neg (r a)
     | .redAnd a => .redAnd (r a)
