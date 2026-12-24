@@ -589,6 +589,21 @@ protected:
 
   void commit(const statet &, kindt, const source_locationt &);
 
+  /// Is the given value of a slice that of a latch? See build_always.
+  bool is_latch_value(
+    const exprt &value,
+    const symbol_exprt &,
+    const verilog_rtl_slicet &slice);
+
+  /// Is the given expression a read of the given slice?
+  bool is_read_of_slice(
+    const exprt &,
+    const symbol_exprt &,
+    const verilog_rtl_slicet &slice);
+
+  /// Removes typecasts that do not change the width.
+  static const exprt &skip_same_width_casts(const exprt &);
+
   /// The width of the entire identifier as a slice. Types without
   /// a fixed number of bits, e.g. chandles, are treated as a single
   /// slice; they are always assigned as a whole.
@@ -4095,6 +4110,23 @@ void verilog_rtl_buildert::commit(
   kindt kind,
   const source_locationt &source_location)
 {
+  // The slices assigned by a latch process, whose reads in the values
+  // refer to their previous values.
+  std::map<irep_idt, std::vector<verilog_rtl_slicet>> previous_slices;
+
+  if(kind == kindt::LATCH)
+  {
+    for(auto &[identifier, slice_values] : state.values)
+    {
+      if(is_cycle_local(identifier))
+        continue;
+
+      auto &slices = previous_slices[identifier];
+      for(auto &slice_entry : slice_values)
+        slices.push_back(slice_entry.first);
+    }
+  }
+
   for(auto &value_entry : state.values)
   {
     auto &identifier = value_entry.first;
@@ -4135,8 +4167,9 @@ void verilog_rtl_buildert::commit(
         }
       }
 
-      slice_map.emplace(
-        slice, verilog_rtl_definitiont{kind, slice_entry.second});
+      verilog_rtl_definitiont definition{kind, slice_entry.second};
+      definition.previous_slices = previous_slices;
+      slice_map.emplace(slice, std::move(definition));
     }
   }
 }
@@ -4167,8 +4200,9 @@ void verilog_rtl_buildert::mark_self_dependent_wires()
     auto &identifier = identifier_entry.first;
     auto &slice_map = identifier_entry.second;
 
-    // only wires are affected
-    if(!slice_map.begin()->second.is_wire())
+    // only wires are affected; the latches of an identifier may
+    // share it with wires
+    if(slice_map.begin()->second.is_state_holding())
       continue;
 
     const symbolt *symbol;
@@ -4185,6 +4219,11 @@ void verilog_rtl_buildert::mark_self_dependent_wires()
 
     for(auto &entry : slice_map)
     {
+      // A latch reads the previous value of the identifier, which
+      // does not close a cycle.
+      if(entry.second.is_latch())
+        continue;
+
       std::vector<verilog_rtl_slicet> reads;
       collect_reads(entry.second.value, identifier, whole, reads);
 
@@ -4329,11 +4368,11 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
   const verilog_statementt *body = &always.statement();
   bool clocked = false;
 
-  if(always.id() == ID_verilog_always_latch)
-  {
-    throw errort().with_location(always.source_location())
-      << "always_latch is not supported by RTL construction";
-  }
+  // An explicit, level-sensitive sensitivity list, e.g. the old-style
+  // `always @(a, b)', infers a latch for a variable that holds its
+  // value on some control path (1800-2017 9.2.2.3). An implicit list
+  // (`always @(*)', always_comb) describes combinational logic.
+  bool infer_latch = false;
 
   if(body->id() == ID_event_guard)
   {
@@ -4367,6 +4406,20 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
           clocked = true;
     }
 
+    // The type checker may wrap the star event in a typecast.
+    auto is_star = [](const exprt &expr)
+    {
+      if(expr.id() == ID_verilog_star_event)
+        return true;
+      for(auto &op : expr.operands())
+        if(op.id() == ID_verilog_star_event)
+          return true;
+      return false;
+    };
+
+    if(!clocked && always.id() == ID_verilog_always && !is_star(guard))
+      infer_latch = true;
+
     body = &event_guard.body();
   }
   else if(always.id() == ID_verilog_always)
@@ -4390,10 +4443,179 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
 
   property_context = old_context;
 
-  commit(
-    state,
-    clocked ? kindt::STATE_HOLDING : kindt::WIRE,
-    always.source_location());
+  if(always.id() == ID_verilog_always_latch)
+  {
+    // always_latch (1800-2017 9.2.2.3) denotes transparent latches: the
+    // variables follow their data inputs while the enable is active, and
+    // hold their previous value otherwise. The merge in build_if yields
+    // the value `en ? d : q' for `if(en) q = d;', where `q' is the
+    // previous value of the variable.
+    commit(state, kindt::LATCH, always.source_location());
+  }
+  else if(clocked)
+    commit(state, kindt::STATE_HOLDING, always.source_location());
+  else if(!infer_latch)
+    commit(state, kindt::WIRE, always.source_location());
+  else
+  {
+    // The slices that hold their value on some path are latches,
+    // the others are wires.
+    statet wire_state, latch_state;
+
+    for(auto &[identifier, slice_values] : state.values)
+    {
+      const symbolt *symbol;
+      bool is_variable =
+        !ns.lookup(identifier, symbol) && !is_cycle_local(identifier);
+
+      for(auto &[slice, value] : slice_values)
+      {
+        if(is_variable && is_latch_value(value, symbol->symbol_expr(), slice))
+        {
+          write_slice(latch_state.values[identifier], slice, value);
+        }
+        else
+          write_slice(wire_state.values[identifier], slice, value);
+      }
+    }
+
+    commit(wire_state, kindt::WIRE, always.source_location());
+    commit(latch_state, kindt::LATCH, always.source_location());
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::is_latch_value
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Does the given value of a slice of the given identifier,
+          assigned in a level-sensitive process, hold the slice's
+          value on some control path, and is the identifier read
+          for that purpose only? This is the value `en ? d : q'
+          that the merge in build_if composes for `if(en) q = d;'.
+          Other reads of the identifier, e.g. `q = q ^ a', are not
+          latches.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::is_latch_value(
+  const exprt &value,
+  const symbol_exprt &symbol,
+  const verilog_rtl_slicet &slice)
+{
+  bool holds = false;
+  auto &identifier = symbol.identifier();
+
+  std::function<bool(const exprt &)> only_holds =
+    [this, &holds, &symbol, &identifier, &slice, &only_holds](const exprt &expr)
+  {
+    if(is_read_of_slice(expr, symbol, slice))
+    {
+      holds = true;
+      return true;
+    }
+    else if(skip_same_width_casts(expr).id() == ID_if)
+    {
+      // the merge may put a cast around a nested if
+      auto &if_expr = to_if_expr(skip_same_width_casts(expr));
+      return !has_symbol_expr(if_expr.cond(), identifier, false) &&
+             only_holds(if_expr.true_case()) &&
+             only_holds(if_expr.false_case());
+    }
+    else
+      return !has_symbol_expr(expr, identifier, false);
+  };
+
+  return only_holds(value) && holds;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::skip_same_width_casts
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+const exprt &verilog_rtl_buildert::skip_same_width_casts(const exprt &expr)
+{
+  const exprt *result = &expr;
+
+  while(result->id() == ID_typecast)
+  {
+    auto &op = to_typecast_expr(*result).op();
+    auto width_opt = verilog_bits_opt(result->type());
+    if(!width_opt.has_value() || width_opt != verilog_bits_opt(op.type()))
+      break;
+    result = &op;
+  }
+
+  return *result;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::is_read_of_slice
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Is the given expression a read of exactly the given slice
+          of the given symbol, e.g., `q', `s.x' or `m[1]'? The merge
+          in build_if may put a typecast around the held value, e.g.
+          when the other branch assigns a two-valued constant to a
+          four-valued variable; casts that keep the width are looked
+          through.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::is_read_of_slice(
+  const exprt &expr,
+  const symbol_exprt &symbol,
+  const verilog_rtl_slicet &slice)
+{
+  auto &read = skip_same_width_casts(expr);
+
+  // The held value of a slice that is not given by a select of the
+  // source, e.g. an element of an unpacked array, is the one given
+  // by slice_of.
+  if(read == skip_same_width_casts(slice_of(symbol, slice)))
+    return true;
+
+  if(
+    read.id() != ID_symbol && read.id() != ID_verilog_bit_select &&
+    read.id() != ID_verilog_non_indexed_part_select &&
+    read.id() != ID_verilog_indexed_part_select_plus &&
+    read.id() != ID_verilog_indexed_part_select_minus && read.id() != ID_member)
+  {
+    return false;
+  }
+
+  std::optional<lhst> read_opt;
+
+  // Out-of-range constant indices are errors for lvalues, but yield
+  // 'x' when reading (1800-2017 11.5.1); such reads are not holds.
+  try
+  {
+    read_opt = decompose(
+      read, [this](const exprt &index) { return constant_index(index); });
+  }
+  catch(const errort &)
+  {
+  }
+
+  return read_opt.has_value() &&
+         read_opt->symbol.identifier() == symbol.identifier() &&
+         read_opt->slice == slice;
 }
 
 /*******************************************************************\
@@ -5948,6 +6170,8 @@ void verilog_rtlt::output(const namespacet &ns, std::ostream &out) const
 
       if(definition.is_state_holding())
         out << "register, next-state value: ";
+      else if(definition.is_latch())
+        out << "latch, value: ";
       else
         out << "wire, value: ";
 

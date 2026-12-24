@@ -3,10 +3,6 @@
 // its previous value otherwise. Here q = d while en is high; when en is low q
 // retains its value. The assertion only observes q while en is high, so q must
 // equal d and the property is expected to be PROVED.
-//
-// EBMC currently rejects the construct outright: verilog_rtl_buildert::build_always
-// in src/verilog/verilog_rtl.cpp throws
-// "always_latch is not supported by RTL construction", so this is a KNOWNBUG.
 module main(input clk, input en, input [3:0] d);
 
   reg [3:0] q;

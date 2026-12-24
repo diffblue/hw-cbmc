@@ -79,6 +79,14 @@ protected:
 
   std::size_t nondet_count = 0;
 
+  /// For identifiers with latch slices, the auxiliary state variable
+  /// that holds the value of the identifier in the previous state.
+  std::map<irep_idt, irep_idt> latch_previous;
+
+  /// Adds the auxiliary state variable for the previous value of the
+  /// given latch, see latch_previous.
+  const symbolt &add_latch_previous(const symbolt &);
+
   using kindt = verilog_rtl_definitiont::kindt;
 
   void convert_definitions(const verilog_rtlt &, transt &);
@@ -686,6 +694,47 @@ void verilog_transition_relationt::post_process_initial(exprt &constraints)
 
 /*******************************************************************\
 
+Function: verilog_transition_relationt::add_latch_previous
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+const symbolt &
+verilog_transition_relationt::add_latch_previous(const symbolt &symbol)
+{
+  // pick a name that is not taken, e.g. by an escaped identifier
+  std::string suffix = "::previous";
+
+  for(std::size_t count = 1;
+      symbol_table.has_symbol(id2string(symbol.name) + suffix);
+      count++)
+  {
+    suffix = "::previous$" + std::to_string(count);
+  }
+
+  auxiliary_symbolt previous{
+    id2string(symbol.name) + suffix, symbol.type, symbol.mode};
+  previous.base_name = id2string(symbol.base_name) + suffix;
+  previous.module = symbol.module;
+  previous.location = symbol.location;
+  previous.is_state_var = true;
+  previous.is_lvalue = true;
+
+  auto result = symbol_table.insert(std::move(previous));
+  CHECK_RETURN(result.second);
+
+  latch_previous.emplace(symbol.name, result.first.name);
+
+  return result.first;
+}
+
+/*******************************************************************\
+
 Function: verilog_transition_relationt::convert_definitions
 
   Inputs:
@@ -700,6 +749,29 @@ void verilog_transition_relationt::convert_definitions(
   const verilog_rtlt &rtl,
   transt &trans)
 {
+  // The values of latches may read the previous values of other
+  // latched variables; hence add these first.
+  for(auto &[identifier, slice_map] : rtl.identifier_map)
+  {
+    for(auto &slice_entry : slice_map)
+    {
+      if(slice_entry.second.is_latch())
+      {
+        auto &symbol = symbol_table.lookup_ref(identifier);
+
+        if(!symbol.is_lvalue)
+        {
+          throw errort().with_location(symbol.location)
+            << "latch assignment to non-variable `" << symbol.display_name()
+            << "'";
+        }
+
+        add_latch_previous(symbol);
+        break;
+      }
+    }
+  }
+
   for(auto &identifier_entry : rtl.identifier_map)
   {
     auto &identifier = identifier_entry.first;
@@ -722,7 +794,25 @@ void verilog_transition_relationt::convert_definitions(
       }
     }
 
-    if(!state_holding && symbol.is_lvalue)
+    // A latch is a wire whose value may read the value of the variable
+    // in the previous state, which is held by an auxiliary state
+    // variable.
+    std::optional<symbol_exprt> previous_raw;
+
+    auto previous_it = latch_previous.find(identifier);
+
+    if(previous_it != latch_previous.end())
+    {
+      auto &previous = symbol_table.lookup_ref(previous_it->second);
+      previous_raw = symbol_exprt{previous.name, symbol.type};
+
+      // next(previous) = current
+      trans.trans().add_to_operands(
+        equal_exprt{symbol_expr(previous, true), symbol_expr(symbol, false)});
+
+      symbol.is_lvalue = false;
+    }
+    else if(!state_holding && symbol.is_lvalue)
     {
       // only assigned combinationally -- make it a wire
       warning().source_location = symbol.location;
@@ -775,7 +865,40 @@ void verilog_transition_relationt::convert_definitions(
         exprt slice_value = slice_entry.second.value;
         auto &cyclic_slices = slice_entry.second.cyclic_slices;
 
-        if(!cyclic_slices.empty())
+        if(slice_entry.second.is_latch())
+        {
+          // A latch reads the previous values of the slices that its
+          // process assigns, and the current values of other slices.
+          for(auto &[read_identifier, read_slices] :
+              slice_entry.second.previous_slices)
+          {
+            auto read_previous_it = latch_previous.find(read_identifier);
+            if(read_previous_it == latch_previous.end())
+              continue;
+
+            auto &read_symbol = symbol_table.lookup_ref(read_identifier);
+            const symbol_exprt read_raw{read_identifier, read_symbol.type};
+            const symbol_exprt read_previous{
+              read_previous_it->second, read_symbol.type};
+            auto read_whole = whole_slice(read_symbol.type);
+
+            std::map<verilog_rtl_slicet, exprt> previous_values;
+
+            for(auto &read_slice : read_slices)
+              previous_values.emplace(
+                read_slice,
+                extract_range(read_previous, read_whole, read_slice));
+
+            auto replacement = compose_values(
+              previous_values,
+              read_raw,
+              [&read_raw, &read_whole](const verilog_rtl_slicet &fragment)
+              { return extract_range(read_raw, read_whole, fragment); });
+
+            replace_symbol(read_identifier, replacement, slice_value);
+          }
+        }
+        else if(!cyclic_slices.empty())
         {
           // the wire, with the bits of the cyclic slices replaced
           // by non-determinism
@@ -797,11 +920,17 @@ void verilog_transition_relationt::convert_definitions(
         slice_values.emplace(slice_entry.first, std::move(slice_value));
       }
 
+      // The slices of a latched variable that are not assigned hold
+      // their value.
+      const exprt &unassigned = previous_raw.has_value()
+                                  ? static_cast<const exprt &>(*previous_raw)
+                                  : nondet;
+
       auto value = compose_values(
         slice_values,
         symbol_expr_raw,
-        [&nondet, &whole](const verilog_rtl_slicet &fragment)
-        { return extract_range(nondet, whole, fragment); });
+        [&unassigned, &whole](const verilog_rtl_slicet &fragment)
+        { return extract_range(unassigned, whole, fragment); });
 
       auto lowered_value = lower_to(std::move(value), lowered_type);
 
@@ -999,7 +1128,12 @@ void verilog_transition_relationt::convert_initial_values(
 
   for(auto &initial_entry : rtl.initial_values)
   {
-    auto &identifier = initial_entry.first;
+    // The initial value of a latch is that of the auxiliary
+    // variable that holds its previous value.
+    auto previous_it = latch_previous.find(initial_entry.first);
+    auto &identifier = previous_it == latch_previous.end()
+                         ? initial_entry.first
+                         : previous_it->second;
 
     const symbolt &symbol = ns.lookup(identifier);
 
@@ -1046,14 +1180,18 @@ void verilog_transition_relationt::convert_initial_values(
   // that do not have an initial value
   if(initial_zero)
   {
-    for(auto &identifier : rtl.variables)
+    for(auto &variable : rtl.variables)
     {
+      if(rtl.initial_values.find(variable) != rtl.initial_values.end())
+        continue;
+
+      auto previous_it = latch_previous.find(variable);
+      auto &identifier =
+        previous_it == latch_previous.end() ? variable : previous_it->second;
+
       const symbolt &symbol = ns.lookup(identifier);
 
       if(!symbol.is_lvalue)
-        continue;
-
-      if(rtl.initial_values.find(identifier) != rtl.initial_values.end())
         continue;
 
       auto initializer_opt = verilog_default_initializer(symbol.type);

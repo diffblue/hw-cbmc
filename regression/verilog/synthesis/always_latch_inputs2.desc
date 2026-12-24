@@ -1,0 +1,11 @@
+CORE
+always_latch_inputs1.sv
+--bdd
+^\[main\.n0\] .*: REFUTED$
+^\[main\.p0\] .*: PROVED$
+^\[main\.p1\] .*: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

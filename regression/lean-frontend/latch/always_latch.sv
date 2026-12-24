@@ -1,4 +1,4 @@
-// always_latch, which the Verilog front end does not support
+// always_latch, with both front ends
 module main(input clk, input en, input [3:0] d);
   logic [3:0] q;
   always_latch
