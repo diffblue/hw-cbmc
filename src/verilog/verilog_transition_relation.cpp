@@ -392,43 +392,10 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
       select_one.set(ID_identifier, identifier);
       return select_one.with_source_location(call);
     }
-    else if(base_name == "$past")
+    else if(auto sampled_value = lower_sampled_value_function(call))
     {
-      auto &what = call.arguments()[0];
-      auto ticks = call.arguments().size() < 2
-                     ? from_integer(1, integer_typet{})
-                     : call.arguments()[1];
-      if(call.arguments().size() >= 3)
-      {
-        // gated, 1800-2017 16.9.3
-        auto &gate = call.arguments()[2];
-        return verilog_past_exprt{what, ticks, gate}.with_source_location(call);
-      }
-      else
-        return verilog_past_exprt{what, ticks}.with_source_location(call);
-    }
-    else if(
-      base_name == "$stable" || base_name == "$rose" || base_name == "$fell" ||
-      base_name == "$changed")
-    {
-      DATA_INVARIANT(call.arguments().size() >= 1, "must have argument");
-      auto &what = call.arguments()[0];
-      auto past = verilog_past_exprt{what, from_integer(1, integer_typet{})}
-                    .with_source_location(call);
-
-      auto lsb = [](exprt expr) {
-        return extractbit_exprt{
-          std::move(expr), from_integer(0, integer_typet{})};
-      };
-
-      if(base_name == "$stable")
-        return equal_exprt{what, past};
-      else if(base_name == "$changed")
-        return notequal_exprt{what, past};
-      else if(base_name == "$rose")
-        return and_exprt{not_exprt{lsb(past)}, lsb(what)};
-      else // $fell
-        return and_exprt{lsb(past), not_exprt{lsb(what)}};
+      // $past, $stable, $rose, $fell, $changed
+      return std::move(*sampled_value);
     }
     else if(base_name == "$countones")
     {

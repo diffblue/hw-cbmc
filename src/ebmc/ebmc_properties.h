@@ -278,10 +278,11 @@ public:
     return false;
   }
 
-  static ebmc_propertiest from_command_line(
-    const cmdlinet &,
-    const transition_systemt &,
-    message_handlert &);
+  /// The properties of the transition system, or the property given
+  /// with -p. $past in the latter adds auxiliary state variables to the
+  /// transition system.
+  static ebmc_propertiest
+  from_command_line(const cmdlinet &, transition_systemt &, message_handlert &);
 
   static ebmc_propertiest
   from_transition_system(const transition_systemt &, message_handlert &);

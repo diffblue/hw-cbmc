@@ -21,6 +21,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <trans-word-level/instantiate_word_level.h>
 #include <trans-word-level/trans_trace_word_level.h>
 #include <trans-word-level/unwind.h>
+#include <verilog/instrument_past.h>
 #include <verilog/sva_expr.h>
 
 #include "ebmc_error.h"
@@ -30,7 +31,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 exprt parse_ranking_function(
   const std::string &string_to_be_parsed,
-  const transition_systemt &transition_system,
+  transition_systemt &transition_system,
   message_handlert &message_handler)
 {
   auto language = get_language_from_mode(transition_system.main_symbol->mode);
@@ -58,6 +59,13 @@ exprt parse_ranking_function(
   message.debug() << "Ranking function: " << expr_as_string << messaget::eom;
   message.debug() << "Mode: " << transition_system.main_symbol->mode
                   << messaget::eom;
+
+  // $past becomes auxiliary state variables, as in the design
+  instrument_past(
+    transition_system.trans_expr,
+    expr,
+    transition_system.main_symbol->name,
+    transition_system.symbol_table);
 
   return expr;
 }
@@ -129,7 +137,7 @@ static std::optional<exprt> fairness_assumption(const exprt &expr)
 //   Proof/Engine.lean: engine_sound, engine_sound_AF,
 //     rankingCheck_inconclusive_iff
 int do_ranking_function(
-  const transition_systemt &transition_system,
+  transition_systemt &transition_system,
   const cmdlinet &cmdline,
   message_handlert &message_handler)
 {

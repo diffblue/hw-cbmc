@@ -14,10 +14,19 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/irep.h>
 
+#include <optional>
 #include <vector>
 
+class exprt;
+class function_call_exprt;
 class symbol_table_baset;
 class transt;
+
+/// The given call to one of the sampled value functions $past, $stable,
+/// $rose, $fell or $changed, 1800-2017 16.9.3, in terms of
+/// verilog_past_exprt. The arguments of the call are lowered already.
+/// Returns {} for a call to any other function.
+std::optional<exprt> lower_sampled_value_function(const function_call_exprt &);
 
 /// Replaces $past in the given transition relation and in the values of
 /// the given property symbols by auxiliary state variables, which are
@@ -29,6 +38,17 @@ class transt;
 void instrument_past(
   transt &,
   const std::vector<irep_idt> &property_identifiers,
+  const irep_idt &module_identifier,
+  symbol_table_baset &);
+
+/// The same for an expression that is not part of the design, e.g., one
+/// that is given on the command line. The expression is the result of
+/// verilog_languaget::to_expr, where the sampled value functions are
+/// still function calls. The auxiliary state variables are added to the
+/// given transition relation and to the symbol table.
+void instrument_past(
+  transt &,
+  exprt &,
   const irep_idt &module_identifier,
   symbol_table_baset &);
 
