@@ -1,0 +1,21 @@
+CORE
+break_merge1.sv
+
+^\[main\.p0\] always main\.low == main\.lowest && main\.skipped == main\.below: PROVED .*$
+^\[main\.p1\] always .*: PROVED .*$
+^\[main\.p2\] always main\.low2 == main\.lowest: PROVED .*$
+^\[main\.p3\] always main\.upto == .*: PROVED .*$
+^\[main\.p4\] always main\.c -> main\.pick == main\.lowest: PROVED .*$
+^\[main\.p5\] always .*: PROVED .*$
+^\[main\.p6\] always .*: PROVED .*$
+^\[main\.p7\] always main\.low == main\.req: REFUTED$
+^\[main\.p8\] always main\.upto == \(main\.req & ~main\.stop\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The values after loops that are left by break or continue: a break in
+the then-branch or in the else-branch of an if, continue and break in
+one loop, and an if/else around two loops that end in break. p7 and p8
+show that the break statements are not ignored.

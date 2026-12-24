@@ -39,6 +39,10 @@
 * EBMC: --smt2-share-subterms gives a subterm that the SMT 2 formula uses
   more than once a name (define-fun share.<k>), which makes the formula
   of designs with loops that end in break much smaller
+* Verilog: the values after an if statement with a branch that ends in
+  break, continue or return, and after a loop that is left by break, no
+  longer repeat the merges of the other paths, which makes the formula of
+  designs with loops that end in break much smaller
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned

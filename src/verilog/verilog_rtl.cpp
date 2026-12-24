@@ -391,11 +391,17 @@ protected:
     const exprt &case_operand,
     statet &);
 
+  /// With \p baseline, a fragment whose value in \p then_state equals its
+  /// value in \p baseline keeps its value in \p else_state. This is sound
+  /// when the paths of \p then_state are disjoint from those on which the
+  /// value in \p else_state differs from the one in \p baseline, e.g. for
+  /// the states of distinct break statements of one loop.
   void merge(
     const exprt &cond,
     const statet &then_state,
     const statet &else_state,
-    statet &dest);
+    statet &dest,
+    const statet *baseline = nullptr);
 
   /// is the path condition of the given state unsatisfiable, i.e.,
   /// has the path been terminated by break, continue or return?
@@ -427,7 +433,8 @@ protected:
     const exprt &cond,
     const statet::value_mapt &then_map,
     const statet::value_mapt &else_map,
-    statet::value_mapt &dest_map);
+    statet::value_mapt &dest_map,
+    const statet::value_mapt *baseline_map);
 
   /// merge the slice values assigned to one identifier
   /// in the two branches
@@ -436,7 +443,8 @@ protected:
     const statet::slice_valuest &then_map,
     const statet::slice_valuest &else_map,
     const symbol_exprt &,
-    statet::slice_valuest &dest_map);
+    statet::slice_valuest &dest_map,
+    const statet::slice_valuest *baseline_map);
 
   /// Decompose an lvalue into its base symbol and the slice selected.
   /// Returns {} if the lvalue does not correspond to a constant slice.
@@ -2769,7 +2777,8 @@ void verilog_rtl_buildert::merge_slices(
   const statet::slice_valuest &then_map,
   const statet::slice_valuest &else_map,
   const symbol_exprt &symbol_expr,
-  statet::slice_valuest &dest_map)
+  statet::slice_valuest &dest_map,
+  const statet::slice_valuest *baseline_map)
 {
   std::set<mp_integer> cut_points;
 
@@ -2805,6 +2814,12 @@ void verilog_rtl_buildert::merge_slices(
 
     if(then_value == else_value)
       merged = then_value;
+    else if(
+      baseline_map != nullptr &&
+      then_value == fragment_value(*baseline_map, fragment, symbol_expr))
+    {
+      merged = else_value;
+    }
     else
     {
       merged = if_exprt{
@@ -2833,7 +2848,8 @@ void verilog_rtl_buildert::merge_maps(
   const exprt &cond,
   const statet::value_mapt &then_map,
   const statet::value_mapt &else_map,
-  statet::value_mapt &dest_map)
+  statet::value_mapt &dest_map,
+  const statet::value_mapt *baseline_map)
 {
   std::set<irep_idt> identifiers;
 
@@ -2855,7 +2871,9 @@ void verilog_rtl_buildert::merge_maps(
       slice_values_of(then_map, identifier),
       slice_values_of(else_map, identifier),
       symbol_expr,
-      dest_map[identifier]);
+      dest_map[identifier],
+      baseline_map == nullptr ? nullptr
+                              : &slice_values_of(*baseline_map, identifier));
   }
 }
 
@@ -2875,15 +2893,22 @@ void verilog_rtl_buildert::merge(
   const exprt &cond,
   const statet &then_state,
   const statet &else_state,
-  statet &dest)
+  statet &dest,
+  const statet *baseline)
 {
-  merge_maps(cond, then_state.values, else_state.values, dest.values);
+  merge_maps(
+    cond,
+    then_state.values,
+    else_state.values,
+    dest.values,
+    baseline == nullptr ? nullptr : &baseline->values);
 
   merge_maps(
     cond,
     then_state.blocking_values,
     else_state.blocking_values,
-    dest.blocking_values);
+    dest.blocking_values,
+    baseline == nullptr ? nullptr : &baseline->blocking_values);
 
   // The nonblocking_values map is only used to detect which bits have
   // been written by a nonblocking assignment, so that a subsequent
@@ -2893,7 +2918,8 @@ void verilog_rtl_buildert::merge(
     cond,
     then_state.nonblocking_values,
     else_state.nonblocking_values,
-    dest.nonblocking_values);
+    dest.nonblocking_values,
+    baseline == nullptr ? nullptr : &baseline->nonblocking_values);
 }
 
 /*******************************************************************\
@@ -3056,7 +3082,26 @@ void verilog_rtl_buildert::build_if(
   if(if_statement.has_else_case())
     build_statement(if_statement.else_case(), else_state, frames);
 
-  merge(cond, then_state, else_state, state);
+  // A branch that ends in break, continue or return does not reach the
+  // end of the if statement; its values are merged where it goes, i.e.,
+  // after the loop or at the end of the loop body or function. The values
+  // after the if statement are those of the other branch.
+  const bool then_dead = is_dead(then_state), else_dead = is_dead(else_state);
+
+  if(then_dead && !else_dead)
+  {
+    state.values = std::move(else_state.values);
+    state.blocking_values = std::move(else_state.blocking_values);
+    state.nonblocking_values = std::move(else_state.nonblocking_values);
+  }
+  else if(else_dead && !then_dead)
+  {
+    state.values = std::move(then_state.values);
+    state.blocking_values = std::move(then_state.blocking_values);
+    state.nonblocking_values = std::move(then_state.nonblocking_values);
+  }
+  else
+    merge(cond, then_state, else_state, state);
 
   // The path condition after the if statement is the disjunction of
   // the path conditions of the two branches. These differ from the
@@ -3650,11 +3695,17 @@ void verilog_rtl_buildert::build_for(
   // in program order, hence process in reverse order.
   auto &break_states = loop_frame.break_states;
 
+  // The paths through distinct break statements are disjoint. Hence a
+  // fragment that a break state does not change against the state after
+  // the last iteration keeps the value merged so far.
+  const statet fall_through = break_states.empty() ? statet{} : state;
+
   for(auto state_it = break_states.rbegin(); state_it != break_states.rend();
       ++state_it)
   {
     statet current(state);
-    merge(conjunction(state_it->guard), *state_it, current, state);
+    merge(
+      conjunction(state_it->guard), *state_it, current, state, &fall_through);
   }
 
   // The path condition after the loop is the disjunction of the path
