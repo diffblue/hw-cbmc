@@ -8,6 +8,8 @@
 * BMC: the netlist unwinding (--aig) does not assert the transition
   constraints in the last timeframe, so a counterexample may end in a
   state without a successor
+* BMC: the word-level unwinding has no transition out of the last
+  timeframe, so a counterexample may end in a state without a successor
 * IC3: a counterexample trace may end in a state without a successor
 * EBMC, vlsim: --parameter name=value overrides a parameter of the
   top-level module, also with --lean-frontend

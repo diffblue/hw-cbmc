@@ -1,0 +1,13 @@
+CORE
+trans_dead_end1.smv
+--joint-induction --bound 1
+^\[spec1\] G x != 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Safety is decided by finite reachability (#2860): the path x = 1, x = 2
+violates the property, and the state x = 2 need not have a successor.
+The base case is BMC, whose word-level unwinding has no transition out of
+the last timeframe, and hence finds the violation.

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 trans_dead_end1.smv
 --bound 1
 ^\[spec1\] G x != 2: REFUTED$
@@ -9,7 +9,5 @@ trans_dead_end1.smv
 --
 The path x = 1, x = 2 reaches a violation of the property, and safety is
 decided by finite reachability (#2860); the state x = 2 need not have a
-successor. The word-level unwinding asserts the transition relation in
-the last timeframe as well, and hence requires x = 2 to have a successor.
-BMC therefore reports PROVED. The netlist BMC engine gets this right
-(trans_dead_end1.aig).
+successor. The word-level unwinding therefore has no transition out of
+the last timeframe.

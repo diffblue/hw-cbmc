@@ -1,9 +1,11 @@
 KNOWNBUG broken-smt-backend
 array-trace1.btor2
---bound 1
+--bound 2
 ^\[bad13\] : REFUTED$
 ^EXIT=10$
 ^SIGNAL=0$
 --
 --
 bv_get_cache invariant failure during counterexample trace extraction for arrays
+With --bound 1, the unwinding has no array of a timeframe after the last
+one, and the failure does not show.

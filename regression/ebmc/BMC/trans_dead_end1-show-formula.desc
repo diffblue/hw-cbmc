@@ -1,0 +1,11 @@
+CORE
+trans_dead_end1.smv
+--bound 1 --show-formula
+^\(2\) smv::main::var::x@0 = 0 ∧ smv::main::var::x@1 = 0$
+^Properties$
+^EXIT=0$
+^SIGNAL=0$
+--
+x@2
+--
+The unwinding for bound 1 has two timeframes, and one transition.
