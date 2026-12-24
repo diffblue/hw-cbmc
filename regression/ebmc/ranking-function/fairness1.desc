@@ -1,0 +1,11 @@
+CORE
+fairness1.sv
+--ranking-function top.cnt --property top.live
+^\[top\.fair\] always s_eventually top\.rdy: ASSUMED$
+^\[top\.live\] always s_eventually top\.cnt == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The ranking function does not decrease when cnt is 1 and rdy does not
+hold; the fairness assumption rules out staying there forever.

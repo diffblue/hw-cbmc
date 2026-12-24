@@ -1,0 +1,11 @@
+CORE
+fairness3.sv
+--ranking-function top.cnt
+^\[top\.fair2\] always s_eventually top\.rdy2: ASSUMED$
+^\[top\.fair1\] always s_eventually top\.rdy1: ASSUMED$
+^\[top\.live\] always s_eventually top\.cnt == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The check with fairness condition rdy2 fails; the one with rdy1 succeeds.
