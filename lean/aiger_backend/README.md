@@ -74,7 +74,8 @@ which are common in EBMC input: `assume property`, SMV `INVAR` and `TRANS`,
 and the port equalities in `netlist.constraints`.  `IsPrefix` (in both
 `Semantics.lean` and `Netlist.lean`) is this finite semantics, and
 `Aiger.BadReachable` and `PropertyViolationReachable` are the corresponding
-safety verdicts.  `CorrectExport` requires the correspondence of finite
+safety verdicts; finite reachability is ebmc's semantics for safety
+properties (see `AGENTS.md`).  `CorrectExport` requires the correspondence of finite
 executions of every length, and additionally that of infinite traces, which is
 the semantics relevant to fairness and justice.
 

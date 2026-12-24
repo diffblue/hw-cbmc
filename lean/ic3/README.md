@@ -108,13 +108,17 @@ assumes that every state, or every reachable state, has a successor: since
 #2642, `lift` proves that the constraints hold for the states it adds to a
 cube instead of assuming it.
 
-That also bounds what `REFUTED` claims. `Counterexample` is a finite trace
-from an initial state to a bad state. A bad state satisfies the transition
-constraints under the input that falsifies the property, so it has a
-successor, but nothing here shows that the trace extends to an infinite
-path (`Denotes.bad_has_successor` is all there is). It does when no dead
-end is reachable, i.e., when every reachable state has a successor; the
-engine does not check that, see the comment in `initialize_base_cnf`.
+`Counterexample` is a finite trace from an initial state to a bad state,
+which is what `REFUTED` means for a safety property in ebmc: safety is
+finite reachability, and the trace need not extend to an infinite path
+(see `AGENTS.md`). A bad state, as the engine finds it, satisfies the
+transition constraints under the input that falsifies the property, so it
+has a successor (`Denotes.bad_has_successor`). `Safe` is finite
+reachability, but of these bad states only (`Denotes.bad`): a violation in
+a dead end is not bad here, so `PROVED` claims less than the convention
+requires. The C++ misses such violations: with `INIT x = 1`, `TRANS (x = 0
+& next(x) = 0) | (x = 1 & next(x) = 2)`, `x = 2` is reachable and is a dead
+end, and `--ic3` reports `G x != 2` as `PROVED`.
 
 Beyond the assumptions, these parts of the implementation are deliberately
 not modelled, because they cannot affect a verdict if the queries they feed
