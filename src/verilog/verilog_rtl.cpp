@@ -2189,6 +2189,25 @@ exprt verilog_rtl_buildert::expand_function_call(
   return result;
 }
 
+/// The first entry of \p slice_values that may overlap \p slice. The
+/// slices in the map are pairwise disjoint and ordered by their lower
+/// bound, hence also by their upper bound. The entries that overlap
+/// \p slice are thus this entry and the ones after it, up to the first
+/// one that starts above \p slice.
+template <typename mapt>
+static auto first_overlap(mapt &slice_values, const verilog_rtl_slicet &slice)
+{
+  auto it =
+    slice_values.lower_bound(verilog_rtl_slicet{slice.lower, slice.lower});
+  if(it != slice_values.begin())
+  {
+    auto previous = std::prev(it);
+    if(previous->first.higher >= slice.lower)
+      return previous;
+  }
+  return it;
+}
+
 /*******************************************************************\
 
 Function: verilog_rtl_buildert::composed_value
@@ -2276,8 +2295,12 @@ exprt verilog_rtl_buildert::sub_slice_value(
   cut_points.insert(slice.lower);
   cut_points.insert(slice.higher + 1);
 
-  for(auto &entry : slice_values)
+  // only the slices that overlap the slice give cut points within it
+  for(auto it = first_overlap(slice_values, slice);
+      it != slice_values.end() && it->first.lower <= slice.higher;
+      ++it)
   {
+    auto &entry = *it;
     if(entry.first.lower > slice.lower && entry.first.lower <= slice.higher)
       cut_points.insert(entry.first.lower);
     if(entry.first.higher >= slice.lower && entry.first.higher < slice.higher)
@@ -2368,7 +2391,8 @@ void verilog_rtl_buildert::write_slice(
   const verilog_rtl_slicet &slice,
   exprt value)
 {
-  for(auto it = slice_values.begin(); it != slice_values.end();)
+  for(auto it = first_overlap(slice_values, slice);
+      it != slice_values.end() && it->first.lower <= slice.higher;)
   {
     if(it->first.overlaps(slice))
     {
@@ -2414,14 +2438,13 @@ exprt verilog_rtl_buildert::fragment_value(
   const verilog_rtl_slicet &fragment,
   const symbol_exprt &symbol)
 {
-  for(auto &entry : slice_values)
+  // only the first slice that overlaps the fragment can contain it
+  auto it = first_overlap(slice_values, fragment);
+  if(
+    it != slice_values.end() && it->first.lower <= fragment.lower &&
+    fragment.higher <= it->first.higher)
   {
-    if(
-      entry.first.lower <= fragment.lower &&
-      fragment.higher <= entry.first.higher)
-    {
-      return extract_range(entry.second, entry.first, fragment);
-    }
+    return extract_range(it->second, it->first, fragment);
   }
 
   // not recorded: the fragment holds its current value
@@ -2722,11 +2745,8 @@ bool verilog_rtl_buildert::covers(
   const statet::slice_valuest &slice_values,
   const verilog_rtl_slicet &fragment)
 {
-  for(auto &entry : slice_values)
-    if(entry.first.overlaps(fragment))
-      return true;
-
-  return false;
+  auto it = first_overlap(slice_values, fragment);
+  return it != slice_values.end() && it->first.overlaps(fragment);
 }
 
 /*******************************************************************\
