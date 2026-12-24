@@ -14,6 +14,8 @@
   the engine cannot convert are rejected instead of aborting
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* SMT: assumptions are given to the solver as assertions, which is faster
+  with Z3
 * IC3: counterexample traces
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
