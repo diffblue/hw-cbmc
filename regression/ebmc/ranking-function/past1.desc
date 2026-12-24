@@ -1,0 +1,15 @@
+CORE
+past1.sv
+--ranking-function top.cnt
+^\[top\.inv\] always \$past\(top\.a\) == top\.b: ASSUMED$
+^\[top\.live\] always s_eventually top\.cnt == 0: INCONCLUSIVE$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[top\.live\] .*: PROVED$
+--
+$past in an invariant assumption. The query of the ranking function
+check has no initial state, so $past(a) in its first timeframe is the
+value of a in the state before, and not the value that $past has before
+the first clock tick. The latter makes b false in the first timeframe,
+and the property was reported as PROVED. BMC refutes it.

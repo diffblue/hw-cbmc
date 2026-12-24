@@ -8,14 +8,12 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "instantiate_word_level.h"
 
-#include <util/ebmc_util.h>
 #include <util/expr_util.h>
 
 #include <ebmc/ebmc_error.h>
 #include <temporal-logic/temporal_expr.h>
 #include <temporal-logic/temporal_logic.h>
 #include <verilog/sva_expr.h>
-#include <verilog/verilog_expr.h>
 
 #include "sequence.h"
 
@@ -145,25 +143,10 @@ exprt wl_instantiatet::instantiate_rec(exprt expr, const mp_integer &t) const
   }
   else if(expr.id() == ID_verilog_past)
   {
-    auto &verilog_past = to_verilog_past_expr(expr);
-
-    mp_integer ticks;
-    if(to_integer_non_constant(verilog_past.ticks(), ticks))
-      throw "failed to convert $past number of ticks";
-
-    // A gated $past must have been instrumented, see instrument_past.
-    if(verilog_past.has_gate())
-      throw ebmc_errort() << "no support for $past with gating expression";
-
-    if(ticks > t)
-    {
-      // return the 'default value' for the type
-      return verilog_past.default_value();
-    }
-    else
-    {
-      return instantiate_rec(verilog_past.what(), t - ticks);
-    }
+    // The Verilog front-end replaces $past by auxiliary state variables,
+    // see instrument_past. A timeframe does not determine the value of
+    // $past: the query may start in a state that is not initial.
+    PRECONDITION(false);
   }
   else if(is_temporal_operator(expr))
   {

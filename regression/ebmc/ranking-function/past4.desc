@@ -1,0 +1,10 @@
+CORE
+past4.sv
+--ranking-function "top.cnt - 3'd1"
+^\[top\.live\] always s_eventually \$past\(top\.cnt\) == 1: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+$past in a property that holds. The ranking function cnt - 1 decreases
+on every step but the one from 1 to 0, after which $past(cnt) is 1.

@@ -1,0 +1,11 @@
+CORE
+past1.sv
+--bound 20 -p '!$stable(main.counter) || main.counter == 0 || main.counter == 10'
+^\[command-line assertion\] always !\$stable\(main\.counter\) \|\| main\.counter == 0 \|\| main\.counter == 10: PROVED up to bound 20$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+$stable in a property given on the command line. The counter only
+keeps its value in the first state, where $past yields 0, and at 10.
