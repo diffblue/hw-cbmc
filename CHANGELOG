@@ -19,6 +19,9 @@
 * BMC: --max-bound works with the SMT solvers
 * BMC: --max-bound together with --outfile writes the SMT2 problem for each
   bound to a separate file, e.g., file.3.smt2
+* BMC: --bound N checks every bound 0..N, as --max-bound N does, and hence
+  finds the violations on paths that end in a dead end of the transition
+  relation or of an assumption
 * IC3: counterexample traces
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition

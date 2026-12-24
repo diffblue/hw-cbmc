@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 dead_end1.sv
 --aig --bound 10
 ^\[main\.p0\] .*: REFUTED$
@@ -7,5 +7,4 @@ dead_end1.sv
 --
 ^warning: ignoring
 --
-As dead_end1.desc, with the netlist-based BMC engine.  --aig --max-bound
-reports p0 as REFUTED; --bound will be implemented by --max-bound.
+As dead_end1.desc, with the netlist-based BMC engine.
