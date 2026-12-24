@@ -67,6 +67,9 @@
   void'(f(1));
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
+* SystemVerilog: the front-end turns $past into auxiliary state variables,
+  for all engines; fixes wrong PROVED verdicts of --ranking-function and
+  spurious counterexamples of --liveness-to-safety when $past is used
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path

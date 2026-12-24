@@ -12,16 +12,12 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <trans-netlist/trans_to_netlist.h>
 #include <trans-netlist/trans_to_netlist_simple.h>
 
-#include "instrument_past.h"
-
 netlistt make_netlist(
   transition_systemt &transition_system,
   ebmc_propertiest &properties,
   const cmdlinet &cmdline,
   message_handlert &message_handler)
 {
-  instrument_past(transition_system, properties);
-
   netlistt netlist;
 
   if(cmdline.isset("simple-netlist"))

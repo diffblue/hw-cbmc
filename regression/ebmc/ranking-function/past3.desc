@@ -1,0 +1,13 @@
+CORE
+past3.sv
+--ranking-function top.d
+^\[top\.live\] always s_eventually \$past\(top\.x\) == 0: INCONCLUSIVE$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[top\.live\] .*: PROVED$
+--
+$past in the property. $past(x) in the first timeframe of the query is
+the value of x in the state before. With the value that $past has
+before the first clock tick, the property holds in the first timeframe,
+and it was reported as PROVED. BMC refutes it.

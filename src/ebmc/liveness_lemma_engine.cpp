@@ -26,7 +26,6 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <temporal-logic/ctl.h>
 #include <temporal-logic/normalize_property.h>
 #include <verilog/sva_expr.h>
-#include <verilog/verilog_expr.h>
 
 #include "ranking_function.h"
 
@@ -36,12 +35,45 @@ struct liveness_lemmat
   exprt live; // this condition is true infinitely often
 };
 
+/// Returns true iff the given transition constraint has the conjunct
+/// next(symbol) = value, i.e., the symbol holds the previous value of
+/// the given expression. The Verilog front-end generates this for
+/// $past(value), see instrument_past.
+static bool holds_previous_value(
+  const exprt &trans,
+  const symbol_exprt &symbol,
+  const exprt &value)
+{
+  if(trans.id() == ID_and)
+  {
+    for(auto &op : trans.operands())
+    {
+      if(holds_previous_value(op, symbol, value))
+        return true;
+    }
+
+    return false;
+  }
+  else if(trans.id() == ID_equal)
+  {
+    auto &equal = to_equal_expr(trans);
+    return equal.lhs().id() == ID_next_symbol &&
+           equal.lhs().get(ID_identifier) == symbol.identifier() &&
+           equal.rhs() == value;
+  }
+  else
+    return false;
+}
+
 /// Try to extract a ranking function-based liveness lemma from a normalized
-/// (but not $past-instrumented) property expression.
+/// property expression.
 /// Matches: always (live ∨ always[1:1](rank < $past(rank)))
-/// which is the normalized form of: always (!live |=> rank < $past(rank))
-static std::optional<liveness_lemmat>
-extract_liveness_lemma(const exprt &normalized)
+/// which is the normalized form of: always (!live |=> rank < $past(rank)),
+/// where $past(rank) is the auxiliary state variable that the Verilog
+/// front-end has introduced for it.
+static std::optional<liveness_lemmat> extract_liveness_lemma(
+  const exprt &normalized,
+  const transition_systemt &transition_system)
 {
   // Must be sva_always p
   if(normalized.id() != ID_sva_always)
@@ -55,7 +87,7 @@ extract_liveness_lemma(const exprt &normalized)
 
   // One operand is the "live" condition (possibly double-negated),
   // the other is sva_ranged_always[1:1](rank < $past(rank)).
-  auto check = [](
+  auto check = [&transition_system](
                  const exprt &live,
                  const exprt &ranged_always) -> std::optional<liveness_lemmat>
   {
@@ -78,19 +110,17 @@ extract_liveness_lemma(const exprt &normalized)
 
     const auto &lt = to_binary_relation_expr(comparison);
 
-    if(lt.rhs().id() != ID_verilog_past)
+    // $past with 1 tick, ungated, of the same rank expression
+    if(lt.rhs().id() != ID_symbol)
       return {};
 
-    const auto &past = to_verilog_past_expr(lt.rhs());
-
-    // $past with 1 tick, ungated
-    auto ticks_opt = numeric_cast<mp_integer>(past.ticks());
-    if(!ticks_opt || *ticks_opt != 1 || past.has_gate())
+    if(!holds_previous_value(
+         transition_system.trans_expr.trans(),
+         to_symbol_expr(lt.rhs()),
+         lt.lhs()))
+    {
       return {};
-
-    // rank < $past(rank) — the two rank expressions must match
-    if(lt.lhs() != past.what())
-      return {};
+    }
 
     return liveness_lemmat{live};
   };
@@ -134,9 +164,9 @@ property_checker_resultt liveness_lemma_engine(
     if(property.is_proved() || property.is_assumption())
     {
       /// Try to extract a ranking function lemma from a normalized
-      /// (but not $past-instrumented) property expression.
+      /// property expression.
       auto normalized = normalize_property(property.original_expr);
-      auto lemma = extract_liveness_lemma(normalized);
+      auto lemma = extract_liveness_lemma(normalized, transition_system);
       if(lemma)
         lemmas.push_back(lemma.value());
     }

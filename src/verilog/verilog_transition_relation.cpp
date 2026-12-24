@@ -24,6 +24,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "aval_bval_encoding.h"
 #include "expr2verilog.h"
+#include "instrument_past.h"
 #include "sva_expr.h"
 #include "verilog_bits.h"
 #include "verilog_expr.h"
@@ -1258,6 +1259,15 @@ transt verilog_transition_relationt::convert()
   trans.invar() = conjunction(trans.invar().operands());
   trans.init() = conjunction(trans.init().operands());
   trans.trans() = conjunction(trans.trans().operands());
+
+  // $past becomes auxiliary state variables, for all back-ends
+  {
+    std::vector<irep_idt> property_identifiers;
+    for(auto &property : rtl.properties)
+      property_identifiers.push_back(property.identifier);
+
+    instrument_past(trans, property_identifiers, module, symbol_table);
+  }
 
   module_symbol.value = trans;
 
