@@ -2804,8 +2804,20 @@ void verilog_rtl_buildert::merge_slices(
     it = next;
 
     // only fragments that are assigned in at least one branch
-    if(!covers(then_map, fragment) && !covers(else_map, fragment))
+    const bool then_covers = covers(then_map, fragment);
+    if(!then_covers && !covers(else_map, fragment))
       continue;
+
+    // Neither the then-state nor the baseline assigns the fragment: both
+    // hold its current value, hence the else-value is kept.
+    if(
+      baseline_map != nullptr && !then_covers &&
+      !covers(*baseline_map, fragment))
+    {
+      write_slice(
+        dest_map, fragment, fragment_value(else_map, fragment, symbol_expr));
+      continue;
+    }
 
     auto then_value = fragment_value(then_map, fragment, symbol_expr);
     auto else_value = fragment_value(else_map, fragment, symbol_expr);
