@@ -33,6 +33,33 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <chrono>
 #include <iostream>
 
+/// Returns the bound given with --bound or --max-bound, or the default
+/// bound 1. Both check the bounds 0, 1, ..., bound; they differ only
+/// when the formula is written instead of solved.
+static std::size_t
+bmc_bound(const cmdlinet &cmdline, message_handlert &message_handler)
+{
+  if(cmdline.isset("bound") && cmdline.isset("max-bound"))
+    throw ebmc_errort() << "cannot use both --bound and --max-bound";
+
+  for(auto option : {"bound", "max-bound"})
+  {
+    if(cmdline.isset(option))
+    {
+      auto bound_opt = string2optional_size_t(cmdline.get_value(option));
+
+      if(!bound_opt.has_value())
+        throw ebmc_errort() << "failed to parse " << option;
+
+      return *bound_opt;
+    }
+  }
+
+  messaget message{message_handler};
+  message.warning() << "using default bound 1" << messaget::eom;
+  return 1;
+}
+
 property_checker_resultt word_level_bmc(
   const cmdlinet &cmdline,
   const transition_systemt &transition_system,
@@ -46,29 +73,24 @@ property_checker_resultt word_level_bmc(
 
   try
   {
-    if(cmdline.isset("max-bound"))
-    {
-      // With --outfile, the problem for each bound is written to a file.
-      if(convert_only && !cmdline.isset("outfile"))
-        throw ebmc_errort() << "please set a specific bound";
+    const std::size_t bound = bmc_bound(cmdline, message_handler);
 
-      if(cmdline.isset("bound"))
-        throw ebmc_errort() << "cannot use both --bound and --max-bound";
-
-      auto max_bound_opt =
-        string2optional_size_t(cmdline.get_value("max-bound"));
-
-      if(!max_bound_opt.has_value())
-        throw ebmc_errort() << "failed to parse max-bound";
-
+    if(!convert_only)
       if(properties.properties.empty())
         throw "no properties";
 
-      bool bmc_with_assumptions = cmdline.isset("bmc-with-assumptions");
-      bool cone_of_influence = cmdline.isset("coi");
+    bool bmc_with_assumptions = cmdline.isset("bmc-with-assumptions");
+    bool cone_of_influence = cmdline.isset("coi");
+
+    // With --max-bound and --outfile, the problem for each bound is
+    // written to a file.
+    if(convert_only && cmdline.isset("max-bound"))
+    {
+      if(!cmdline.isset("outfile"))
+        throw ebmc_errort() << "please set a specific bound";
 
       return bmc_incremental(
-        *max_bound_opt,
+        bound,
         convert_only,
         bmc_with_assumptions,
         cone_of_influence,
@@ -77,29 +99,11 @@ property_checker_resultt word_level_bmc(
         solver_factory,
         message_handler);
     }
-    else
+
+    if(convert_only)
     {
-      std::size_t bound;
-
-      if(cmdline.isset("bound"))
-      {
-        bound = unsafe_string2unsigned(cmdline.get_value("bound"));
-      }
-      else
-      {
-        messaget message{message_handler};
-        message.warning() << "using default bound 1" << messaget::eom;
-        bound = 1;
-      }
-
-      if(!convert_only)
-        if(properties.properties.empty())
-          throw "no properties";
-
-      bool bmc_with_assumptions = cmdline.isset("bmc-with-assumptions");
-      bool cone_of_influence = cmdline.isset("coi");
-
-      auto result = bmc(
+      // The formula for the given bound only.
+      (void)bmc(
         bound,
         convert_only,
         bmc_with_assumptions,
@@ -109,11 +113,22 @@ property_checker_resultt word_level_bmc(
         solver_factory,
         message_handler);
 
-      if(convert_only)
-        return property_checker_resultt::success();
-
-      return result;
+      return property_checker_resultt::success();
     }
+
+    // Check the bounds 0, 1, ..., bound. Checking only the paths
+    // with bound + 1 states misses the violations that cannot be
+    // extended to the bound, e.g., owing to a dead end of the
+    // transition relation or of an assumption.
+    return bmc_incremental(
+      bound,
+      false, // convert_only
+      bmc_with_assumptions,
+      cone_of_influence,
+      transition_system,
+      properties,
+      solver_factory,
+      message_handler);
   }
 
   catch(const char *e)
@@ -134,100 +149,6 @@ property_checker_resultt word_level_bmc(
   {
     return property_checker_resultt::error();
   }
-}
-
-property_checker_resultt finish_bit_level_bmc(
-  std::size_t bound,
-  const bmc_mapt &bmc_map,
-  propt &solver,
-  const transition_systemt &transition_system,
-  ebmc_propertiest &properties,
-  message_handlert &message_handler)
-{
-  auto sat_start_time = std::chrono::steady_clock::now();
-
-  messaget message{message_handler};
-  message.status() << "Solving with " << solver.solver_text() << messaget::eom;
-
-  for(auto &property : properties.properties)
-  {
-    if(property.is_disabled())
-      continue;
-
-    if(property.is_failure())
-      continue;
-
-    if(property.is_unsupported())
-      continue;
-
-    if(property.is_assumed())
-      continue;
-
-    message.status() << "Checking " << property.name << messaget::eom;
-
-    literalt property_literal = !solver.land(property.timeframe_literals);
-
-    bvt assumptions;
-    assumptions.push_back(property_literal);
-
-    propt::resultt prop_result = solver.prop_solve(assumptions);
-
-    switch(prop_result)
-    {
-    case propt::resultt::P_SATISFIABLE:
-    {
-      if(property.is_exists_path())
-      {
-        property.proved();
-        message.result() << "SAT: path found" << messaget::eom;
-      }
-      else // universal path property
-      {
-        property.refuted();
-        message.result() << "SAT: counterexample found" << messaget::eom;
-      }
-
-      namespacet ns{transition_system.symbol_table};
-
-      property.witness_trace =
-        compute_trans_trace(property.timeframe_literals, bmc_map, solver, ns);
-    }
-    break;
-
-    case propt::resultt::P_UNSATISFIABLE:
-      if(property.is_exists_path())
-      {
-        message.result() << "UNSAT: No path found within bound"
-                         << messaget::eom;
-        property.refuted_with_bound(bound);
-      }
-      else // universal path property
-      {
-        message.result() << "UNSAT: No counterexample found within bound"
-                         << messaget::eom;
-        property.proved_with_bound(bound);
-      }
-      break;
-
-    case propt::resultt::P_ERROR:
-      message.error() << "Error from decision procedure" << messaget::eom;
-      return property_checker_resultt::error();
-
-    default:
-      message.error() << "Unexpected result from decision procedure"
-                      << messaget::eom;
-      return property_checker_resultt::error();
-    }
-  }
-
-  auto sat_stop_time = std::chrono::steady_clock::now();
-
-  message.statistics()
-    << "Solver time: "
-    << std::chrono::duration<double>(sat_stop_time - sat_start_time).count()
-    << messaget::eom;
-
-  return property_checker_resultt{properties};
 }
 
 /// Marks the properties that the netlist BMC engine cannot check.
@@ -462,28 +383,18 @@ property_checker_resultt bit_level_bmc(
 {
   messaget message{message_handler};
 
-  if(cmdline.isset("max-bound"))
+  if(convert_only && cmdline.isset("max-bound"))
+    throw ebmc_errort() << "please set a specific bound";
+
+  const std::size_t bound = bmc_bound(cmdline, message_handler);
+
+  if(!convert_only)
   {
-    if(convert_only)
-      throw ebmc_errort() << "please set a specific bound";
-
-    if(cmdline.isset("bound"))
-      throw ebmc_errort() << "cannot use both --bound and --max-bound";
-
-    auto max_bound_opt = string2optional_size_t(cmdline.get_value("max-bound"));
-
-    if(!max_bound_opt.has_value())
-      throw ebmc_errort() << "failed to parse max-bound";
-
+    // Check the bounds 0, 1, ..., bound; see word_level_bmc.
     try
     {
       return bit_level_bmc_incremental(
-        *max_bound_opt,
-        solver,
-        cmdline,
-        transition_system,
-        properties,
-        message_handler);
+        bound, solver, cmdline, transition_system, properties, message_handler);
     }
     catch(const char *e)
     {
@@ -492,24 +403,9 @@ property_checker_resultt bit_level_bmc(
     }
   }
 
-  std::size_t bound;
-
-  if(cmdline.isset("bound"))
-  {
-    bound = unsafe_string2unsigned(cmdline.get_value("bound"));
-  }
-  else
-  {
-    message.warning() << "using default bound 1" << messaget::eom;
-    bound = 1;
-  }
-
+  // Convert the netlist for the given bound only, e.g., for --dimacs.
   try
   {
-    if(!convert_only)
-      if(properties.properties.empty())
-        throw "no properties";
-
     // make net-list
     message.status() << "Generating Netlist" << messaget::eom;
 
@@ -527,11 +423,8 @@ property_checker_resultt bit_level_bmc(
 
     ::unwind(netlist, bmc_map, message, solver);
 
-    const namespacet ns(transition_system.symbol_table);
-
     // convert the properties
-    bool assumption_unsupported =
-      mark_unsupported_netlist_properties(properties);
+    (void)mark_unsupported_netlist_properties(properties);
 
     for(auto &property : properties.properties)
     {
@@ -563,18 +456,7 @@ property_checker_resultt bit_level_bmc(
       }
     }
 
-    if(convert_only)
-      return property_checker_resultt::success();
-    else
-    {
-      auto result = finish_bit_level_bmc(
-        bound, bmc_map, solver, transition_system, properties, message_handler);
-
-      if(assumption_unsupported)
-        refuted_to_inconclusive(result);
-
-      return result;
-    }
+    return property_checker_resultt::success();
   }
 
   catch(const char *e)

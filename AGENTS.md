@@ -215,7 +215,9 @@ This codebase uses CBMC's `irept`/`exprt`/`typet` IR. Key points:
 - **Netlist:** A Boolean gate-level representation. The `aig_` prefix
   indicates And-Inverter Graph nodes.
 - **BMC:** Bounded model checking unrolls the transition relation for
-  `--bound N` steps and hands the formula to a SAT/SMT solver.
+  `--bound N` steps and hands the formula to a SAT/SMT solver. Every
+  bound 0, 1, ..., N is checked, incrementally with a SAT solver, so
+  that violations on paths that end in a dead end are found.
 - **Buechi:** LTL is converted to a Buechi automaton and combined with the
   design for liveness property checking.
 - **IC3/PDR:** Unbounded model checking via `src/ic3/`.
