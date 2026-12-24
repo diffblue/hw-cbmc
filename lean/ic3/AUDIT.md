@@ -59,6 +59,7 @@ Classification used below:
 | `block_frame`: predecessor found → two pushes | `Step.pushPredecessor` | MATCH |
 | `block_frame`: blocked → eager push to `push_to`, `add_clause(push_to, …)`, re-queue at `push_to+1` | `Step.block` (storage level `m`) | MATCH, see 3.7 |
 | `propagate()`: push a clause up | `Step.propagate` | MATCH |
+| `propagate()`: the core `k` of the push query, after `repair_init`, is added as `add_clause(i+1, ¬k)` | `Step.propagateCore`, `justified_of_propagate_core` | MATCH; the removal of the subsumed clauses is `hshrink`, as for `Step.block`, see 3.2 |
 | `propagate()`: `frame_clauses[i].empty()` → converged | `F_succ_subset_of_empty_delta` | MATCH |
 | delta frames (`frame_clauses`, `get_solver`) | `Frames.F` | MATCH |
 | `relative_induction` unsat core → `core` | `justified_of_core` | MATCH |

@@ -17,6 +17,8 @@
 * SMT: assumptions are given to the solver as assertions, which is faster
   with Z3
 * IC3: counterexample traces
+* IC3: a clause that propagation pushes is replaced by the clause of the
+  unsatisfiable core of the push query, which is often shorter
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's

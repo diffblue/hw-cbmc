@@ -172,6 +172,9 @@ theorem Step.addsOnly {c c' : Config S} (hstep : Step ts c c') :
     exact ⟨[(0, cl)], Nat.le_refl _, Frames.AddsOnly.of_block hprov⟩
   | @propagate f' i cl _ _ _ hmem =>
     exact ⟨[(i + 1, cl)], Nat.le_refl _, Frames.AddsOnly.of_push hmem⟩
+  | @propagateCore f' i core reduced _ _ _ _ hprov _ =>
+    exact ⟨[(i + 1, fun s => ¬ reduced s)], Nat.le_refl _,
+      Frames.AddsOnly.of_block hprov⟩
 
 /-- A run of the engine together with a log of it: the log of a run is the
 concatenation of logs of its steps. -/
