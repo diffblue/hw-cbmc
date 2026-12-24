@@ -407,6 +407,18 @@ protected:
   /// has the path been terminated by break, continue or return?
   static bool is_dead(const statet &);
 
+  /// the conjunctions built by \ref chain_conjunction, by the nodes of the
+  /// prefix and of the conjunct, which the entries keep alive
+  using chain_cachet = std::map<
+    std::pair<const void *, const void *>,
+    std::pair<std::pair<exprt, exprt>, exprt>>;
+
+  /// The conjunction of the given path condition, as a chain of binary
+  /// conjunctions, ((c1 && c2) && c3) && ... . Path conditions that start
+  /// with the same conjuncts share the conjunction of these, by means of
+  /// the given cache.
+  static exprt chain_conjunction(const exprt::operandst &, chain_cachet &);
+
   /// The part of the path condition of the given state beyond the
   /// first \p base_size conjuncts, as a single expression.
   /// Yields 'false' if the path is dead.
@@ -2980,6 +2992,33 @@ exprt verilog_rtl_buildert::relative_guard(
     exprt::operandst{state.guard.begin() + base_size, state.guard.end()});
 }
 
+exprt verilog_rtl_buildert::chain_conjunction(
+  const exprt::operandst &guard,
+  chain_cachet &cache)
+{
+  if(guard.empty())
+    return true_exprt{};
+
+  exprt result = guard.front();
+
+  for(auto it = std::next(guard.begin()); it != guard.end(); ++it)
+  {
+    auto key = std::make_pair(&result.read(), &it->read());
+    auto found = cache.find(key);
+    if(found != cache.end())
+      result = found->second.second;
+    else
+    {
+      exprt conjunction = and_exprt{result, *it};
+      cache.emplace(
+        key, std::make_pair(std::make_pair(result, *it), conjunction));
+      result = std::move(conjunction);
+    }
+  }
+
+  return result;
+}
+
 /*******************************************************************\
 
 Function: verilog_rtl_buildert::merge_guards
@@ -3643,6 +3682,9 @@ void verilog_rtl_buildert::build_for(
 
   // the frame for the break and continue statements of this loop
   loop_framet loop_frame;
+
+  // the conditions of the merges of the break and continue states
+  chain_cachet chain_cache;
   framest body_frames{&loop_frame, frames.tf};
 
   // The path condition on entry to the loop. The iterations of the
@@ -3690,7 +3732,10 @@ void verilog_rtl_buildert::build_for(
       {
         statet current(state);
         merge(
-          conjunction(continue_state.guard), continue_state, current, state);
+          chain_conjunction(continue_state.guard, chain_cache),
+          continue_state,
+          current,
+          state);
         joined_states.push_back(&continue_state);
       }
 
@@ -3717,7 +3762,11 @@ void verilog_rtl_buildert::build_for(
   {
     statet current(state);
     merge(
-      conjunction(state_it->guard), *state_it, current, state, &fall_through);
+      chain_conjunction(state_it->guard, chain_cache),
+      *state_it,
+      current,
+      state,
+      &fall_through);
   }
 
   // The path condition after the loop is the disjunction of the path

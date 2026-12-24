@@ -43,6 +43,8 @@
   break, continue or return, and after a loop that is left by break, no
   longer repeat the merges of the other paths, which makes the formula of
   designs with loops that end in break much smaller
+* Verilog: the path conditions of the break and continue statements of a
+  loop share the conjuncts they have in common
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned
