@@ -320,7 +320,11 @@ int ebmc_parse_optionst::doit()
 
     // LTL/SVA to Buechi?
     if(cmdline.isset("buechi"))
-      instrument_buechi(transition_system, properties, ui_message_handler);
+      instrument_buechi(
+        transition_system,
+        properties,
+        cmdline.isset("spot"),
+        ui_message_handler);
 
     // possibly apply liveness-to-safety
     if(cmdline.isset("liveness-to-safety"))
@@ -526,6 +530,8 @@ void ebmc_parse_optionst::help()
     " {y--property} {uid}            \t check the property with given ID; may be given more than once\n"
     " {y--liveness-to-safety}        \t translate liveness properties to safety properties\n"
     " {y--buechi}                    \t translate LTL/SVA properties to Buechi acceptance\n"
+    "                             \t by running lean-ltl2tgba (lean/ltl2tgba)\n"
+    " {y--spot}                      \t with {y--buechi}, run Spot's ltl2tgba instead\n"
     " {y--coi}                       \t reduce the model to the cone of influence of the properties (word-level BMC and k-induction)\n"
     "\n"
     "Methods:\n"

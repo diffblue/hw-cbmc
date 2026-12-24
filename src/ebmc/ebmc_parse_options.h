@@ -52,7 +52,7 @@ public:
         "(random-trace)(random-waveform)"
         "(bmc-with-assumptions)"
         "(coi)"
-        "(liveness-to-safety)(buechi)"
+        "(liveness-to-safety)(buechi)(spot)"
         "f:"
         "I:(incdir):D:(define):"
         "I:(incdir):D:"
