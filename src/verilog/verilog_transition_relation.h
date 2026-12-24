@@ -20,7 +20,8 @@ class transt;
 /// Creates the transition relation for the given module from its
 /// register-transfer level (RTL) representation. The module symbol's
 /// value is set to the resulting trans expression, and the values of
-/// the property symbols are set to the property conditions.
+/// the property symbols are set to the property conditions. $past is
+/// replaced by auxiliary state variables, see instrument_past.
 /// Throws ebmc_errort on failure.
 transt verilog_transition_relation(
   symbol_table_baset &,

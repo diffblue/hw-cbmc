@@ -10,18 +10,20 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/arith_tools.h>
 #include <util/expr_iterator.h>
+#include <util/mathematical_expr.h>
 #include <util/replace_expr.h>
+#include <util/symbol_table_base.h>
 
-#include <verilog/verilog_expr.h>
+#include <ebmc/ebmc_error.h>
 
-#include "ebmc_error.h"
+#include "verilog_expr.h"
 
 #include <set>
 
 // The set is ordered to get a stable numbering
 using past_sett = std::set<verilog_past_exprt>;
 
-void collect_past(const exprt &expr, past_sett &past_set)
+static void collect_past(const exprt &expr, past_sett &past_set)
 {
   for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
   {
@@ -30,23 +32,8 @@ void collect_past(const exprt &expr, past_sett &past_set)
   }
 }
 
-void collect_past(
-  const transition_systemt &transition_system,
-  past_sett &past_set)
-{
-  collect_past(transition_system.trans_expr, past_set);
-}
-
-void collect_past(const ebmc_propertiest &properties, past_sett &past_set)
-{
-  for(auto &property : properties.properties)
-  {
-    collect_past(property.normalized_expr, past_set);
-  }
-}
-
 /// Adds missing $past(x, y) when $past(x, z) with z>y exists.
-void complete_past_set(past_sett &past_set)
+static void complete_past_set(past_sett &past_set)
 {
   past_sett new_entries;
 
@@ -68,9 +55,15 @@ void complete_past_set(past_sett &past_set)
   past_set.insert(new_entries.begin(), new_entries.end());
 }
 
-replace_mapt
-model_past(const past_sett &past_set, transition_systemt &transition_system)
+static replace_mapt model_past(
+  const past_sett &past_set,
+  transt &trans,
+  const irep_idt &module_identifier,
+  symbol_table_baset &symbol_table)
 {
+  const irep_idt mode = symbol_table.lookup_ref(module_identifier).mode;
+  const irep_idt module = symbol_table.lookup_ref(module_identifier).module;
+
   replace_mapt past_map;
   std::size_t number = 0;
 
@@ -94,11 +87,10 @@ model_past(const past_sett &past_set, transition_systemt &transition_system)
 
       // add to symbol table
       {
-        symbolt symbol{
-          identifier, past_expr.type(), transition_system.main_symbol->mode};
+        symbolt symbol{identifier, past_expr.type(), mode};
         symbol.is_state_var = true;
-        symbol.module = transition_system.main_symbol->module;
-        transition_system.symbol_table.add(std::move(symbol));
+        symbol.module = module;
+        symbol_table.add(std::move(symbol));
       }
 
       past_map[past_expr] = symbol_expr;
@@ -125,8 +117,7 @@ model_past(const past_sett &past_set, transition_systemt &transition_system)
   }
 
   if(!init_conjuncts.empty())
-    transition_system.trans_expr.init() = and_exprt{
-      transition_system.trans_expr.init(), conjunction(init_conjuncts)};
+    trans.init() = and_exprt{trans.init(), conjunction(init_conjuncts)};
 
   exprt::operandst trans_conjuncts;
 
@@ -168,52 +159,32 @@ model_past(const past_sett &past_set, transition_systemt &transition_system)
   }
 
   if(!trans_conjuncts.empty())
-    transition_system.trans_expr.trans() = and_exprt{
-      transition_system.trans_expr.trans(), conjunction(trans_conjuncts)};
+    trans.trans() = and_exprt{trans.trans(), conjunction(trans_conjuncts)};
 
   return past_map;
 }
 
-void instrument_past_model(
-  const replace_mapt &past_map,
-  transition_systemt &transition_system)
-{
-  replace_expr(past_map, transition_system.trans_expr);
-}
-
-void instrument_past_model(
-  const replace_mapt &past_map,
-  ebmc_propertiest &properties)
-{
-  for(auto &property : properties.properties)
-  {
-    replace_expr(past_map, property.normalized_expr);
-  }
-}
-
 void instrument_past(
-  transition_systemt &transition_system,
-  ebmc_propertiest &properties)
+  transt &trans,
+  const std::vector<irep_idt> &property_identifiers,
+  const irep_idt &module_identifier,
+  symbol_table_baset &symbol_table)
 {
   past_sett past_set;
-  collect_past(transition_system, past_set);
-  collect_past(properties, past_set);
+  collect_past(trans, past_set);
+
+  for(auto &identifier : property_identifiers)
+    collect_past(symbol_table.lookup_ref(identifier).value, past_set);
+
+  if(past_set.empty())
+    return;
 
   complete_past_set(past_set);
 
-  auto past_map = model_past(past_set, transition_system);
+  auto past_map = model_past(past_set, trans, module_identifier, symbol_table);
 
-  instrument_past_model(past_map, transition_system);
-  instrument_past_model(past_map, properties);
-}
+  replace_expr(past_map, trans);
 
-bool has_past(
-  const transition_systemt &transition_system,
-  const ebmc_propertiest &properties)
-{
-  past_sett past_set;
-  collect_past(transition_system, past_set);
-  collect_past(properties, past_set);
-
-  return !past_set.empty();
+  for(auto &identifier : property_identifiers)
+    replace_expr(past_map, symbol_table.get_writeable_ref(identifier).value);
 }

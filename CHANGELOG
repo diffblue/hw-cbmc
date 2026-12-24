@@ -15,6 +15,9 @@
 * SystemVerilog: assignments to realtime variables are no longer ignored,
   and realtime combined with real or shortreal yields real
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
+* SystemVerilog: the front-end turns $past into auxiliary state variables,
+  for all engines; fixes wrong PROVED verdicts of --ranking-function and
+  spurious counterexamples of --liveness-to-safety when $past is used
 
 # EBMC 6.5
 

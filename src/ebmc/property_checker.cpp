@@ -23,7 +23,6 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "ebmc_error.h"
 #include "ebmc_solver_factory.h"
 #include "engine_heuristic.h"
-#include "instrument_past.h"
 #include "joint_induction.h"
 #include "k_induction.h"
 #include "netlist.h"
@@ -684,14 +683,6 @@ property_checker_resultt property_checker(
     !cmdline.isset("interpolation") && !cmdline.isset("bound") &&
     !cmdline.isset("max-bound");
 
-  if(
-    cmdline.isset("k-induction") || cmdline.isset("joint-induction") ||
-    use_heuristic_engine)
-  {
-    // The step case of k-induction can't do $past
-    instrument_past(transition_system, properties);
-  }
-
   auto result = [&]() -> property_checker_resultt
   {
     if(cmdline.isset("bdd") || cmdline.isset("show-bdds"))
@@ -741,8 +732,6 @@ property_checker_resultt property_checker(
     else if(cmdline.isset("bound") || cmdline.isset("max-bound"))
     {
       // word-level BMC
-      instrument_past(transition_system, properties);
-
       return word_level_bmc(
         cmdline, transition_system, properties, message_handler);
     }
