@@ -77,9 +77,9 @@ def Net.node (fuel : Nat) (n : Net) (op : Op) (w : Nat) : Net × Nat :=
   let cst := n.const?
   let args := op.args
   -- constant folding (no signal reads)
-  let isSig := op matches .sig _
+  let isSig := op matches .sig _ || op matches .held _
   if !isSig && args.all (fun a => (cst a).isSome) && !(op matches .const _) then
-    n.mkConst (evalOp w op (fun a => (cst a).getD 0) wd (fun _ => 0)) w
+    n.mkConst (evalOp w op (fun a => (cst a).getD 0) wd (fun _ => 0) (fun _ => 0)) w
   else
   let ones := mask w
   let isC (a : Nat) (v : Nat) : Bool := cst a == some v

@@ -225,6 +225,9 @@ structure SimState where
   /-- per driver: the previous values of the clock and the asynchronous
   controls (registers only) -/
   prev : Array (List Nat)
+  /-- the values of the signals in the previous state (`held` nodes): those
+  at the start of the evaluation step -/
+  held : Array Nat := #[]
 
 def setSlice (old lo w v : Nat) : Nat :=
   let m := mask w <<< lo
@@ -259,9 +262,9 @@ def Sim.evalVertex (s : Sim) (st : SimState) (v : Nat) : SimState :=
         match ((s.d.nodes[a]?).map Node.op) with
         | some (.sig sg) => getSlice (st.sig[sg]?.getD 0) lo nd.width
         | _ => evalOp nd.width nd.op (fun j => st.node[j]?.getD 0) (widthIn s.d.nodes)
-            (fun sg => st.sig[sg]?.getD 0)
+            (fun sg => st.sig[sg]?.getD 0) (fun sg => st.held[sg]?.getD 0)
       | op => evalOp nd.width op (fun j => st.node[j]?.getD 0) (widthIn s.d.nodes)
-          (fun sg => st.sig[sg]?.getD 0)
+          (fun sg => st.sig[sg]?.getD 0) (fun sg => st.held[sg]?.getD 0)
     { st with node := st.node.set! v val }
   else
     let dr := s.d.drivers[v - n]!
@@ -286,7 +289,7 @@ def maxRounds : Nat := 1000
 
 /-- Evaluate to a stable state; with `edges`, registers fire. -/
 def Sim.settle (s : Sim) (edges : Bool) : Sim × Bool := Id.run do
-  let mut st := s.st
+  let mut st := { s.st with held := s.st.sig }
   let mut stable := false
   for _ in [0:maxRounds] do
     if stable then break

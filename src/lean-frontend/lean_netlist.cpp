@@ -29,6 +29,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <set>
 
 /*******************************************************************\
@@ -155,7 +156,7 @@ lean_netlistt lean_netlistt::from_json(const jsont &json)
 
     if(node.op == "const")
       node.value = hex_value(string_member(n, "value", "a node"), "a constant");
-    else if(node.op == "sig")
+    else if(node.op == "sig" || node.op == "held")
       node.signal = size_member(n, "signal", "a node");
     else
     {
@@ -280,6 +281,15 @@ protected:
   transition_systemt result;
   std::vector<symbol_exprt> signal_symbols;
   std::vector<exprt> node_exprs;
+
+  /// The state variables NAME$state, which hold the value of a signal in
+  /// the previous state: for latches, and for the signals that `held`
+  /// nodes read.
+  std::map<std::size_t, symbol_exprt> state_symbols;
+  /// The signals whose state variable gets its next value in
+  /// convert_signal (latches, and signals with drivers of several kinds).
+  std::set<std::size_t> state_defined;
+  const symbol_exprt &state_symbol(std::size_t s);
   exprt::operandst invar, init, trans;
 
   static unsignedbv_typet bv(std::size_t width)
@@ -592,11 +602,12 @@ exprt lean_netlist_convertert::build_node(
 
   if(op == "const")
     return from_integer(n.value, type);
-  else if(op == "sig")
+  else if(op == "sig" || op == "held")
   {
     if(n.signal >= signal_symbols.size())
       throw ebmc_errort{} << "Lean netlist: unknown signal " << n.signal;
-    const auto &symbol = signal_symbols[n.signal];
+    const auto &symbol =
+      op == "sig" ? signal_symbols[n.signal] : state_symbol(n.signal);
     if(width(symbol) != n.width)
       throw ebmc_errort{} << "Lean netlist: signal read of the wrong width";
     return as_bv(symbol);
@@ -902,6 +913,24 @@ void lean_netlist_convertert::initial_value(
   }
 }
 
+const symbol_exprt &lean_netlist_convertert::state_symbol(std::size_t s)
+{
+  auto entry = state_symbols.find(s);
+  if(entry != state_symbols.end())
+    return entry->second;
+
+  const auto &signal = netlist.signals[s];
+  const auto &symbol_expr = signal_symbols[s];
+  const auto &symbol = result.symbol_table.lookup_ref(symbol_expr.identifier());
+  auto &state_symbol = new_symbol(
+    signal.name + "$state",
+    id2string(symbol.base_name) + "$state",
+    symbol_expr.type());
+  state_symbol.is_state_var = true;
+  state_symbol.is_auxiliary = true;
+  return state_symbols.emplace(s, state_symbol.symbol_expr()).first->second;
+}
+
 void lean_netlist_convertert::convert_signal(
   std::size_t s,
   const std::vector<const lean_netlistt::drivert *> &drivers)
@@ -974,13 +1003,8 @@ void lean_netlist_convertert::convert_signal(
     // that are kept from one transition to the next are in a separate
     // state variable NAME$state. A latch is transparent: while enabled,
     // it has the value of its input in the same state.
-    auto &state_symbol = new_symbol(
-      signal.name + "$state",
-      id2string(symbol.base_name) + "$state",
-      symbol_expr.type());
-    state_symbol.is_state_var = true;
-    state_symbol.is_auxiliary = true;
-    const auto state = state_symbol.symbol_expr();
+    const auto state = state_symbol(s);
+    state_defined.insert(s);
 
     exprt::operandst values, next_values;
     for(auto driver : drivers)
@@ -1085,6 +1109,12 @@ transition_systemt lean_netlist_convertert::operator()()
       { return a->lo < b->lo; });
     convert_signal(s, drivers);
   }
+
+  // The other signals that `held` nodes read: NAME$state is the value of
+  // the signal in the previous state.
+  for(const auto &[s, state] : state_symbols)
+    if(state_defined.count(s) == 0)
+      trans.push_back(define(next_symbol_exprt{state}, signal_symbols[s]));
 
   // the module symbol, with the ports of the top-level module
   module_typet module_type;
