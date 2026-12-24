@@ -1,0 +1,9 @@
+CORE
+past5.sv
+--ranking-function top.cnt
+^\[top\.live\] always s_eventually top\.cnt == 0: INCONCLUSIVE$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+The counter does not decrease on every step.

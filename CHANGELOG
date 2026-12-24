@@ -70,6 +70,8 @@
 * SystemVerilog: the front-end turns $past into auxiliary state variables,
   for all engines; fixes wrong PROVED verdicts of --ranking-function and
   spurious counterexamples of --liveness-to-safety when $past is used
+* SystemVerilog: $past, $stable, $rose, $fell and $changed in expressions
+  given on the command line with -p and --ranking-function
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path

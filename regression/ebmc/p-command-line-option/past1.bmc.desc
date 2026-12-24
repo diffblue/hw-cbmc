@@ -1,0 +1,10 @@
+CORE
+past1.sv
+--bound 20 -p 'main.counter >= $past(main.counter)'
+^\[command-line assertion\] always main\.counter >= \$past\(main\.counter\): PROVED up to bound 20$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+$past in a property given on the command line.

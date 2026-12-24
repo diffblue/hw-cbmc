@@ -1,0 +1,14 @@
+CORE
+past1.sv
+--bound 20 --numbered-trace -p '$past(main.counter) != 3'
+^\[command-line assertion\] always \$past\(main\.counter\) != 3: REFUTED$
+^Counterexample with 5 states:$
+^main\.counter@3 = 4'b0011$
+^main\.counter@4 = 4'b0100$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+$past in a property given on the command line. The counter is 3 in the
+fourth state, and hence $past(counter) is 3 in the fifth.
