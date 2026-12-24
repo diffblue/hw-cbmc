@@ -39,6 +39,7 @@ jobs:
         lean/smv_frontend
         lean/ltl2tgba
         lean/ranking_function
+        lean/ltl2tgba_buechi
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,7 +98,9 @@ jobs:
               echo "dependencies of its headline theorems"
               return 1
             fi
-            LEAN_PATH=.lake/build/lib/lean lean Axioms.lean |
+            # "lake env" puts the modules of path dependencies (other
+            # proofs, see lean/README.md) on LEAN_PATH as well.
+            lake env lean Axioms.lean |
               tee "$RUNNER_TEMP/axioms.log" || return 1
             # Only Lean's three standard axioms are acceptable; anything else,
             # in particular sorryAx, means the proof is incomplete.

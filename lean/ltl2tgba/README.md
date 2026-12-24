@@ -16,6 +16,11 @@ LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
 
 EBMC's `--buechi` runs `ltl2tgba --sba --complete --hoaf=1.1 FORMULA`; put
 `.lake/build/bin` first on `PATH` to use this translator instead of Spot.
+[`lean/ltl2tgba_buechi`](../ltl2tgba_buechi) proves that the contract
+below, for these options, gives the assumptions of EBMC's Büchi product
+encoding ([`lean/buechi`](../buechi)) for the automaton EBMC reads, given
+that the HOA text round-trips and that the formula means the negated
+property.
 
 ## What is proved
 
