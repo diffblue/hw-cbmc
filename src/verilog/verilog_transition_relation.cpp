@@ -707,9 +707,19 @@ Function: verilog_transition_relationt::add_latch_previous
 const symbolt &
 verilog_transition_relationt::add_latch_previous(const symbolt &symbol)
 {
+  // pick a name that is not taken, e.g. by an escaped identifier
+  std::string suffix = "::previous";
+
+  for(std::size_t count = 1;
+      symbol_table.has_symbol(id2string(symbol.name) + suffix);
+      count++)
+  {
+    suffix = "::previous$" + std::to_string(count);
+  }
+
   auxiliary_symbolt previous{
-    id2string(symbol.name) + "::previous", symbol.type, symbol.mode};
-  previous.base_name = id2string(symbol.base_name) + "::previous";
+    id2string(symbol.name) + suffix, symbol.type, symbol.mode};
+  previous.base_name = id2string(symbol.base_name) + suffix;
   previous.module = symbol.module;
   previous.location = symbol.location;
   previous.is_state_var = true;
@@ -739,6 +749,29 @@ void verilog_transition_relationt::convert_definitions(
   const verilog_rtlt &rtl,
   transt &trans)
 {
+  // The values of latches may read the previous values of other
+  // latched variables; hence add these first.
+  for(auto &[identifier, slice_map] : rtl.identifier_map)
+  {
+    for(auto &slice_entry : slice_map)
+    {
+      if(slice_entry.second.is_latch())
+      {
+        auto &symbol = symbol_table.lookup_ref(identifier);
+
+        if(!symbol.is_lvalue)
+        {
+          throw errort().with_location(symbol.location)
+            << "latch assignment to non-variable `" << symbol.display_name()
+            << "'";
+        }
+
+        add_latch_previous(symbol);
+        break;
+      }
+    }
+  }
+
   for(auto &identifier_entry : rtl.identifier_map)
   {
     auto &identifier = identifier_entry.first;
@@ -761,26 +794,16 @@ void verilog_transition_relationt::convert_definitions(
       }
     }
 
-    bool has_latch = false;
-
-    for(auto &slice_entry : slice_map)
-      if(slice_entry.second.is_latch())
-        has_latch = true;
-
-    if(has_latch && !symbol.is_lvalue)
-    {
-      throw errort().with_location(symbol.location)
-        << "latch assignment to non-variable `" << symbol.display_name() << "'";
-    }
-
     // A latch is a wire whose value may read the value of the variable
     // in the previous state, which is held by an auxiliary state
     // variable.
     std::optional<symbol_exprt> previous_raw;
 
-    if(has_latch)
+    auto previous_it = latch_previous.find(identifier);
+
+    if(previous_it != latch_previous.end())
     {
-      auto &previous = add_latch_previous(symbol);
+      auto &previous = symbol_table.lookup_ref(previous_it->second);
       previous_raw = symbol_exprt{previous.name, symbol.type};
 
       // next(previous) = current
@@ -844,8 +867,36 @@ void verilog_transition_relationt::convert_definitions(
 
         if(slice_entry.second.is_latch())
         {
-          // a latch reads the previous value of the variable
-          replace_symbol(identifier, *previous_raw, slice_value);
+          // A latch reads the previous values of the slices that its
+          // process assigns, and the current values of other slices.
+          for(auto &[read_identifier, read_slices] :
+              slice_entry.second.previous_slices)
+          {
+            auto read_previous_it = latch_previous.find(read_identifier);
+            if(read_previous_it == latch_previous.end())
+              continue;
+
+            auto &read_symbol = symbol_table.lookup_ref(read_identifier);
+            const symbol_exprt read_raw{read_identifier, read_symbol.type};
+            const symbol_exprt read_previous{
+              read_previous_it->second, read_symbol.type};
+            auto read_whole = whole_slice(read_symbol.type);
+
+            std::map<verilog_rtl_slicet, exprt> previous_values;
+
+            for(auto &read_slice : read_slices)
+              previous_values.emplace(
+                read_slice,
+                extract_range(read_previous, read_whole, read_slice));
+
+            auto replacement = compose_values(
+              previous_values,
+              read_raw,
+              [&read_raw, &read_whole](const verilog_rtl_slicet &fragment)
+              { return extract_range(read_raw, read_whole, fragment); });
+
+            replace_symbol(read_identifier, replacement, slice_value);
+          }
         }
         else if(!cyclic_slices.empty())
         {

@@ -89,10 +89,16 @@ public:
 
   /// For state-holding slices, the value of the slice in the *next*
   /// state; for wires and latches, the value of the slice in the
-  /// *current* state. In the value of a latch, a read of the identifier
-  /// yields its value in the *previous* state, e.g., `en ? d : q' for
-  /// `if(en) q = d;' (1800-2017 9.2.2.3).
+  /// *current* state. In the value of a latch, a read of a slice listed
+  /// in \ref previous_slices yields its value in the *previous* state,
+  /// e.g., `en ? d : q' for `if(en) q = d;' (1800-2017 9.2.2.3).
   exprt value;
+
+  /// For latches, the slices that the process assigns, by identifier.
+  /// Reads of these in \ref value refer to their value before the
+  /// process executes, which is the value in the previous state; reads
+  /// of other slices refer to their value in the current state.
+  std::map<irep_idt, std::vector<verilog_rtl_slicet>> previous_slices;
 
   /// For wires, the slices of the same identifier whose reads in
   /// \ref value close a combinational cycle back to this slice, i.e.,

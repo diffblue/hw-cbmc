@@ -590,10 +590,19 @@ protected:
   void commit(const statet &, kindt, const source_locationt &);
 
   /// Is the given value of a slice that of a latch? See build_always.
-  static bool is_latch_value(
+  bool is_latch_value(
     const exprt &value,
-    const exprt &hold,
-    const irep_idt &identifier);
+    const symbol_exprt &,
+    const verilog_rtl_slicet &slice);
+
+  /// Is the given expression a read of the given slice?
+  bool is_read_of_slice(
+    const exprt &,
+    const symbol_exprt &,
+    const verilog_rtl_slicet &slice);
+
+  /// Removes typecasts that do not change the width.
+  static const exprt &skip_same_width_casts(const exprt &);
 
   /// The width of the entire identifier as a slice. Types without
   /// a fixed number of bits, e.g. chandles, are treated as a single
@@ -4101,6 +4110,23 @@ void verilog_rtl_buildert::commit(
   kindt kind,
   const source_locationt &source_location)
 {
+  // The slices assigned by a latch process, whose reads in the values
+  // refer to their previous values.
+  std::map<irep_idt, std::vector<verilog_rtl_slicet>> previous_slices;
+
+  if(kind == kindt::LATCH)
+  {
+    for(auto &[identifier, slice_values] : state.values)
+    {
+      if(is_cycle_local(identifier))
+        continue;
+
+      auto &slices = previous_slices[identifier];
+      for(auto &slice_entry : slice_values)
+        slices.push_back(slice_entry.first);
+    }
+  }
+
   for(auto &value_entry : state.values)
   {
     auto &identifier = value_entry.first;
@@ -4141,8 +4167,9 @@ void verilog_rtl_buildert::commit(
         }
       }
 
-      slice_map.emplace(
-        slice, verilog_rtl_definitiont{kind, slice_entry.second});
+      verilog_rtl_definitiont definition{kind, slice_entry.second};
+      definition.previous_slices = previous_slices;
+      slice_map.emplace(slice, std::move(definition));
     }
   }
 }
@@ -4443,10 +4470,7 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
 
       for(auto &[slice, value] : slice_values)
       {
-        if(
-          is_variable &&
-          is_latch_value(
-            value, slice_of(symbol->symbol_expr(), slice), identifier))
+        if(is_variable && is_latch_value(value, symbol->symbol_expr(), slice))
         {
           write_slice(latch_state.values[identifier], slice, value);
         }
@@ -4480,22 +4504,24 @@ Function: verilog_rtl_buildert::is_latch_value
 
 bool verilog_rtl_buildert::is_latch_value(
   const exprt &value,
-  const exprt &hold,
-  const irep_idt &identifier)
+  const symbol_exprt &symbol,
+  const verilog_rtl_slicet &slice)
 {
   bool holds = false;
+  auto &identifier = symbol.identifier();
 
   std::function<bool(const exprt &)> only_holds =
-    [&holds, &hold, &identifier, &only_holds](const exprt &expr)
+    [this, &holds, &symbol, &identifier, &slice, &only_holds](const exprt &expr)
   {
-    if(expr == hold)
+    if(is_read_of_slice(expr, symbol, slice))
     {
       holds = true;
       return true;
     }
-    else if(expr.id() == ID_if)
+    else if(skip_same_width_casts(expr).id() == ID_if)
     {
-      auto &if_expr = to_if_expr(expr);
+      // the merge may put a cast around a nested if
+      auto &if_expr = to_if_expr(skip_same_width_casts(expr));
       return !has_symbol_expr(if_expr.cond(), identifier, false) &&
              only_holds(if_expr.true_case()) &&
              only_holds(if_expr.false_case());
@@ -4505,6 +4531,91 @@ bool verilog_rtl_buildert::is_latch_value(
   };
 
   return only_holds(value) && holds;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::skip_same_width_casts
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+const exprt &verilog_rtl_buildert::skip_same_width_casts(const exprt &expr)
+{
+  const exprt *result = &expr;
+
+  while(result->id() == ID_typecast)
+  {
+    auto &op = to_typecast_expr(*result).op();
+    auto width_opt = verilog_bits_opt(result->type());
+    if(!width_opt.has_value() || width_opt != verilog_bits_opt(op.type()))
+      break;
+    result = &op;
+  }
+
+  return *result;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::is_read_of_slice
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Is the given expression a read of exactly the given slice
+          of the given symbol, e.g., `q', `s.x' or `m[1]'? The merge
+          in build_if may put a typecast around the held value, e.g.
+          when the other branch assigns a two-valued constant to a
+          four-valued variable; casts that keep the width are looked
+          through.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::is_read_of_slice(
+  const exprt &expr,
+  const symbol_exprt &symbol,
+  const verilog_rtl_slicet &slice)
+{
+  auto &read = skip_same_width_casts(expr);
+
+  // The held value of a slice that is not given by a select of the
+  // source, e.g. an element of an unpacked array, is the one given
+  // by slice_of.
+  if(read == skip_same_width_casts(slice_of(symbol, slice)))
+    return true;
+
+  if(
+    read.id() != ID_symbol && read.id() != ID_verilog_bit_select &&
+    read.id() != ID_verilog_non_indexed_part_select &&
+    read.id() != ID_verilog_indexed_part_select_plus &&
+    read.id() != ID_verilog_indexed_part_select_minus && read.id() != ID_member)
+  {
+    return false;
+  }
+
+  std::optional<lhst> read_opt;
+
+  // Out-of-range constant indices are errors for lvalues, but yield
+  // 'x' when reading (1800-2017 11.5.1); such reads are not holds.
+  try
+  {
+    read_opt = decompose(
+      read, [this](const exprt &index) { return constant_index(index); });
+  }
+  catch(const errort &)
+  {
+  }
+
+  return read_opt.has_value() &&
+         read_opt->symbol.identifier() == symbol.identifier() &&
+         read_opt->slice == slice;
 }
 
 /*******************************************************************\
