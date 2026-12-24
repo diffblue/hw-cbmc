@@ -175,3 +175,14 @@ import Ltl2tgba
 #print axioms Ltl2tgba.Monitor.detMonitor_spec
 #print axioms Ltl2tgba.monitorG_spec
 #print axioms Ltl2tgba.monitorWith_correct
+-- The HOA printer: the text the executable prints, read by the HOA reader
+-- of `Spec/Hoa.lean`, is the automaton (up to reassociating `&` and `|`).
+#print axioms Ltl2tgba.Hoa.printed_correct
+#print axioms Ltl2tgba.Hoa.read_hoaText
+#print axioms Ltl2tgba.Hoa.lex_hoaText
+#print axioms Ltl2tgba.Hoa.printedProps_hold
+#print axioms Ltl2tgba.Hoa.parseExpr_toks
+#print axioms Ltl2tgba.Label.eval_reread
+#print axioms Ltl2tgba.AccCond.holds_reread
+#print axioms Ltl2tgba.Aut.reread_accepts
+#print axioms Ltl2tgba.Aut.reread_wellFormed
