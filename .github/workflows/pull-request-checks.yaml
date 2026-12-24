@@ -71,32 +71,46 @@ jobs:
           path: .ccache
           key: ${{ runner.os }}-24.04-make-gcc-${{ github.ref }}-${{ github.sha }}-PR
       - name: Run the ebmc tests with SAT
+        if: github.event_name == 'pull_request'
         run: make -C regression/ebmc test
       - name: Run the ebmc tests with bitwuzla
+        if: github.event_name == 'pull_request'
         run: make -C regression/ebmc test-bitwuzla
       - name: Run the ebmc tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/ebmc test-z3
       - name: Run the verilog tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/verilog test
       - name: Run the verilog tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/verilog test-z3
       - name: Run the verilog tests with bitwuzla
+        if: github.event_name == 'pull_request'
         run: make -C regression/verilog test-bitwuzla
       - name: Run the smv tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/smv test
       - name: Run the TLA+ tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/tla test
       - name: Run the smv tests with bitwuzla
+        if: github.event_name == 'pull_request'
         run: make -C regression/smv test-bitwuzla
       - name: Run the smv tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/smv test-z3
       - name: Run the TLA+ tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/tla test-z3
       - name: Run the vhdl tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/vhdl test
       - name: Run the vlindex tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/vlindex test
       - name: Run the hw-cbmc tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/hw-cbmc test
       - name: Print ccache stats
         run: ccache -s
@@ -174,10 +188,13 @@ jobs:
             lean/systemverilog/.lake
           key: ${{ runner.os }}-lean-frontend-${{ hashFiles('lean/systemverilog/lean-toolchain') }}-${{ hashFiles('lean/systemverilog/lakefile.toml') }}-${{ hashFiles('lean/systemverilog/**/*.lean') }}
       - name: Run the lean-frontend tests with SAT
+        if: github.event_name == 'pull_request'
         run: make -C regression/lean-frontend test
       - name: Run the lean-frontend tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/lean-frontend test-z3
       - name: Run the ebmc tests with SAT
+        if: github.event_name == 'pull_request'
         # the Verilog front end is unaffected by linking the Lean front end
         run: make -C regression/ebmc test
       - name: Print ccache stats
@@ -185,6 +202,7 @@ jobs:
 
   # This job takes approximately 1 minute
   sv-tests:
+    if: github.event_name == 'pull_request'
     name: Run sv-tests with vlsim
     runs-on: ubuntu-24.04
     needs: check-ubuntu-24_04-make-clang
@@ -256,26 +274,37 @@ jobs:
           path: .ccache
           key: ${{ runner.os }}-24.04-make-clang-${{ github.ref }}-${{ github.sha }}-PR
       - name: Run the ebmc tests with SAT
+        if: github.event_name == 'pull_request'
         run: make -C regression/ebmc test
       - name: Run the ebmc tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/ebmc test-z3
       - name: Run the verilog tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/verilog test
       - name: Run the verilog tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/verilog test-z3
       - name: Run the smv tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/smv test
       - name: Run the TLA+ tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/tla test
       - name: Run the smv tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/smv test-z3
       - name: Run the TLA+ tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/tla test-z3
       - name: Run the vhdl tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/vhdl test
       - name: Run the vlindex tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/vlindex test
       - name: Run the hw-cbmc tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/hw-cbmc test
       - name: Print ccache stats
         run: ccache -s
@@ -306,6 +335,7 @@ jobs:
 
   # This job takes approximately 4 minutes
   benchmarking:
+    if: github.event_name == 'pull_request'
     name: ebmc Benchmarking
     runs-on: ubuntu-24.04
     needs: check-ubuntu-24_04-make-clang
@@ -340,6 +370,7 @@ jobs:
 
   # This job takes approximately 1 minute
   ebmc-spot:
+    if: github.event_name == 'pull_request'
     name: Run ebmc/Spot tests
     runs-on: ubuntu-24.04
     needs: check-ubuntu-24_04-make-clang
@@ -381,6 +412,7 @@ jobs:
 
   # This job takes approximately 1 minute
   examples:
+    if: github.event_name == 'pull_request'
     name: Run ebmc examples
     runs-on: ubuntu-24.04
     needs: check-ubuntu-24_04-make-clang
@@ -443,6 +475,7 @@ jobs:
       - name: Build fastppa
         run: make CXX="ccache clang++" -C src/fastppa -j4 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run the fastppa tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/fastppa test
 
   check-vlsim:
@@ -482,6 +515,7 @@ jobs:
       - name: Build vlsim
         run: make CXX="ccache clang++" -C src/vlsim -j4 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run the vlsim tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/vlsim test
 
   # This job takes approximately 15 minutes
@@ -528,16 +562,21 @@ jobs:
           path: /github/home/.cache/ccache
           key: ${{ runner.os }}-centos8-make-gcc-${{ github.ref }}-${{ github.sha }}-PR
       - name: Run the ebmc tests with SAT
+        if: github.event_name == 'pull_request'
         run: |
           rm regression/ebmc/neural-liveness/counter1.desc
           make -C regression/ebmc test
       - name: Run the verilog tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/verilog test
       - name: Run the smv tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/smv test
       - name: Run the TLA+ tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/tla test
       - name: Run the vlindex tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/vlindex test
       - name: Print ccache stats
         run: ccache -s
@@ -581,22 +620,31 @@ jobs:
           path: .ccache
           key: ${{ runner.os }}-make-${{ github.ref }}-${{ github.sha }}-PR
       - name: Run the ebmc tests with SAT
+        if: github.event_name == 'pull_request'
         run: make -C regression/ebmc test
       - name: Run the ebmc tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/ebmc test-z3
       - name: Run the verilog tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/verilog test
       - name: Run the verilog tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/verilog test-z3
       - name: Run the smv tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/smv test
       - name: Run the TLA+ tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/tla test
       - name: Run the smv tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/smv test-z3
       - name: Run the TLA+ tests with Z3
+        if: github.event_name == 'pull_request'
         run: make -C regression/tla test-z3
       - name: Run the vlindex tests
+        if: github.event_name == 'pull_request'
         run: make -C regression/vlindex test
       - name: Print ccache stats
         run: ccache -s
@@ -666,6 +714,7 @@ jobs:
                HOSTCXX="ccache g++" \
                HOSTLINKFLAGS=""
       - name: print version number via node.js
+        if: github.event_name == 'pull_request'
         run:  node --experimental-wasm-exnref src/ebmc/ebmc.js --version
       - name: Compile unit tests
         run: |
@@ -758,6 +807,7 @@ jobs:
 
   # This job takes approximately 2 minutes
   check-ubuntu-24_04-make-clang-KNOWNBUG:
+    if: github.event_name == 'pull_request'
     name: KNOWNBUG checks
     runs-on: ubuntu-24.04
     needs: check-ubuntu-24_04-make-clang
