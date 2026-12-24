@@ -1,0 +1,16 @@
+name = "ltl2tgba-buechi"
+defaultTargets = ["Ltl2tgbaBuechi"]
+
+# Path dependencies on the two proofs this one connects; both use Lean core
+# only, so the build needs no network access.
+
+[[require]]
+name = "ltl2tgba"
+path = "../ltl2tgba"
+
+[[require]]
+name = "buechi-proof"
+path = "../buechi"
+
+[[lean_lib]]
+name = "Ltl2tgbaBuechi"

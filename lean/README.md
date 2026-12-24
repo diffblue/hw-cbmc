@@ -13,6 +13,7 @@ directory per proof:
 | [`ic3`](ic3) | the IC3 engine (`--ic3`): `src/ic3/ic3_solver.cpp` |
 | [`smv_frontend`](smv_frontend) | the SMV front end: `src/smvlang`; an executable model with a formal semantics, tested against ebmc, and proofs about the range arithmetic |
 | [`ltl2tgba`](ltl2tgba) | a verified LTL-to-automata translator, a drop-in replacement for the subset of Spot's `ltl2tgba` that `src/temporal-logic/ltl_to_buechi.cpp` uses |
+| [`ltl2tgba_buechi`](ltl2tgba_buechi) | the bridge between the two above: the verified `ltl2tgba`'s output, as `ltl_to_buechi` reads it, meets the assumptions of `buechi` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
 semantics of C++ here, and the step from the code to the Lean definitions is
@@ -52,7 +53,15 @@ Prefer Lean core over Mathlib: a model of one engine rarely needs it, and
 without it the proof builds offline in seconds. If a proof does need a
 dependency, commit its `lake-manifest.json` so that its build stays
 reproducible; the manifest of a dependency-free proof is generated noise and
-is ignored (see `.gitignore`).
+is ignored (see `.gitignore`).  A proof may build on other proofs in this
+directory as lake path dependencies (`[[require]]` with
+`path = "../<name>"`, as `ltl2tgba_buechi` does); their manifest only
+records the relative paths and is ignored too.  A proof that others
+depend on commits its `lake-manifest.json` (as `ltl2tgba` and `buechi`
+do): otherwise lake warns that the dependency has no manifest, which fails
+the job's no-warnings check, whatever the order in `PROOFS`.  The CI job
+runs `lake env lean Axioms.lean`, so that the dependencies' modules are
+found.
 
 Keep the specification (what is claimed), the models of the code and the
 proofs in separate modules, so that the specification and the faithfulness

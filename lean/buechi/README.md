@@ -31,6 +31,10 @@ LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
    read as `Hoa.toAutomaton`, accepts exactly the model paths that violate the
    source property.  Spot, its PSL parser and `ltl_sva_to_string.cpp` are not
    verified here.
+   For the verified `ltl2tgba` of [`lean/ltl2tgba`](../ltl2tgba),
+   [`lean/ltl2tgba_buechi`](../ltl2tgba_buechi) derives this assumption, and
+   assumptions 3 and 5, from its correctness theorem, given that the HOA
+   text round-trips and that `ltl_sva_to_string` is faithful.
 2. **The HOA automaton and the C++ expressions match the model.** The parsed
    `hoat` is a `Hoa.Automaton`, `hoa_label_to_expr` denotes `Hoa.Label.eval`,
    and the expressions that `ltl_to_buechi` builds (`init`, `trans`,
