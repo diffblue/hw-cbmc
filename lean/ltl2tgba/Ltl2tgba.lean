@@ -49,6 +49,7 @@ import Ltl2tgba.Impl.Det
 import Ltl2tgba.Impl.Generic
 import Ltl2tgba.Impl.Parity
 import Ltl2tgba.Impl.Safra
+import Ltl2tgba.Impl.PSafra
 import Ltl2tgba.Impl.Monitor
 import Ltl2tgba.Impl.Pipeline
 -- Front end: scanner, parser, printers, command line (trusted, tested)
@@ -100,5 +101,11 @@ import Ltl2tgba.Proof.RamseyCert
 import Ltl2tgba.Proof.Generic
 import Ltl2tgba.Proof.ParityCond
 import Ltl2tgba.Proof.Parity
+import Ltl2tgba.Proof.PSafraOrder
+import Ltl2tgba.Proof.PSafraStep
+import Ltl2tgba.Proof.PSafraBraces
+import Ltl2tgba.Proof.PSafraSound
+import Ltl2tgba.Proof.PSafraComplete
+import Ltl2tgba.Proof.PSafra
 import Ltl2tgba.Proof.Monitor
 import Ltl2tgba.Proof.Pipeline
