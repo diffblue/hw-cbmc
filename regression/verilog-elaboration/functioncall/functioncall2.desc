@@ -3,6 +3,7 @@ functioncall2.v
 --module main --bound 1
 ^EXIT=0$
 ^SIGNAL=0$
-^UNSAT: .*$
+^\[main\.property\.test1\] .*: PROVED up to bound 1$
+^\[main\.property\.test2\] .*: PROVED up to bound 1$
 --
 ^warning: ignoring
