@@ -24,7 +24,8 @@ Author: Daniel Kroening, dkr@amazon.com
 
 /// Inserts the bound before the file name extension,
 /// e.g., "foo.smt2" becomes "foo.3.smt2".
-static std::string bound_file_name(const std::string &filename, std::size_t bound)
+static std::string
+bound_file_name(const std::string &filename, std::size_t bound)
 {
   if(filename == "-")
     return filename;
