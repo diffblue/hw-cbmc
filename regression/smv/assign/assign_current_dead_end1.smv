@@ -1,0 +1,15 @@
+MODULE main
+
+VAR x : 0..2;
+    z : boolean;
+
+INIT x = 0
+
+-- x = 1 is a dead end
+TRANS x = 0 & next(x) = 1
+
+-- An assignment to the current state is an in-state constraint,
+-- and hence also holds in the dead-end state x = 1.
+ASSIGN z := x = 0;
+
+LTLSPEC G !(x = 1 & z)

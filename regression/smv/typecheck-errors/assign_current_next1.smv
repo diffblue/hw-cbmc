@@ -1,0 +1,7 @@
+MODULE main
+
+VAR x : boolean;
+    z : boolean;
+
+-- next(...) is not allowed in an assignment to the current state
+ASSIGN z := next(x);
