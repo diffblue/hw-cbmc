@@ -71,6 +71,8 @@ OBJ+= $(CPROVER_DIR)/util/util$(LIBEXT) \
       ../vhdl/vhdl$(LIBEXT)
 
 ifneq ($(BUILD_ENV),MSVC)
+# main.cpp runs EBMC on a thread with a large stack
+LIBS += -lpthread
 OBJ += ../ic3/ic3$(LIBEXT)
 OBJ += ../old-ic3/libold-ic3$(LIBEXT)
 OBJ += ../old-ic3/minisat/build/release/lib/libminisat.a
