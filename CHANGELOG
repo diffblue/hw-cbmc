@@ -16,6 +16,9 @@
   transitions of the path
 * SMT: assumptions are given to the solver as assertions, which is faster
   with Z3
+* BMC: --max-bound works with the SMT solvers
+* BMC: --max-bound together with --outfile writes the SMT2 problem for each
+  bound to a separate file, e.g., file.3.smt2
 * IC3: counterexample traces
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition

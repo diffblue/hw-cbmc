@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE
 assumption1.sv
 --max-bound 20 --numbered-trace
 ^\[main\.a0\] always main\.in <= 1: ASSUMED$
