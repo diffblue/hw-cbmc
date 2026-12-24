@@ -27,6 +27,8 @@
 * SMV: an assignment to the current state (x := e) is an in-state
   constraint, as in NuSMV, and next(...) is not allowed in it
 * BMC: --max-bound works with the SMT solvers
+* BMC: --max-bound together with --outfile writes the SMT2 problem for each
+  bound to a separate file, e.g., file.3.smt2
 
 # EBMC 6.5
 

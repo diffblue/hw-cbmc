@@ -38,6 +38,7 @@ class transition_systemt;
 /// proved up to \p max_bound.
 [[nodiscard]] property_checker_resultt bmc_incremental(
   std::size_t max_bound,
+  bool convert_only,
   bool bmc_with_assumptions,
   bool cone_of_influence,
   const transition_systemt &,

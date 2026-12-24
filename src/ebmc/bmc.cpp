@@ -528,6 +528,7 @@ static bool bmc_incremental_solve(
 
 property_checker_resultt bmc_incremental(
   std::size_t max_bound,
+  bool convert_only,
   bool bmc_with_assumptions,
   bool cone_of_influence,
   const transition_systemt &transition_system,
@@ -554,6 +555,10 @@ property_checker_resultt bmc_incremental(
 
   auto solver_wrapper = solver_factory(ns, message_handler);
   auto &solver = solver_wrapper.decision_procedure();
+
+  if(convert_only && !solver_wrapper.write_bound_file)
+    throw ebmc_errort() << "--max-bound with an output file requires an SMT "
+                           "solver or format option";
 
   // We add clauses to the SAT solver after it has been run.
   // A SAT solver with preprocessing (e.g., MiniSat's SimpSolver)
@@ -664,6 +669,24 @@ property_checker_resultt bmc_incremental(
     if(bound != 0 && prop_conv_solver != nullptr)
       prop_conv_solver->finish_eager_conversion();
 
+    if(convert_only)
+    {
+      // Write the problem for this bound to a file, instead of solving it.
+      exprt::operandst disjuncts;
+
+      for(auto &property : properties.properties)
+        if(property.is_unknown())
+          for(auto &h : property.timeframe_handles)
+            disjuncts.push_back(not_exprt{h});
+
+      if(!disjuncts.empty())
+        (void)solver(and_exprt{activation, disjunction(disjuncts)});
+
+      solver_wrapper.write_bound_file(bound);
+      solver.set_to_true(not_exprt{activation});
+      continue;
+    }
+
     auto sat_start_time = std::chrono::steady_clock::now();
 
     bool ok = bmc_incremental_solve(
@@ -683,6 +706,9 @@ property_checker_resultt bmc_incremental(
     // retire the obligations of this bound
     solver.set_to_true(not_exprt{activation});
   }
+
+  if(convert_only)
+    return property_checker_resultt::success();
 
   // The properties that remain unknown hold up to the maximum bound.
   for(auto &property : properties.properties)
