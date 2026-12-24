@@ -17,16 +17,26 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "ebmc_error.h"
 
 #include <set>
+#include <unordered_set>
+#include <vector>
 
 // The set is ordered to get a stable numbering
 using past_sett = std::set<verilog_past_exprt>;
 
 void collect_past(const exprt &expr, past_sett &past_set)
 {
-  for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
+  // each shared node once
+  std::vector<const exprt *> todo{&expr};
+  std::unordered_set<const void *> seen{&expr.read()};
+  while(!todo.empty())
   {
-    if(it->id() == ID_verilog_past)
-      past_set.insert(to_verilog_past_expr(*it));
+    const exprt &e = *todo.back();
+    todo.pop_back();
+    if(e.id() == ID_verilog_past)
+      past_set.insert(to_verilog_past_expr(e));
+    for(const auto &op : e.operands())
+      if(seen.insert(&op.read()).second)
+        todo.push_back(&op);
   }
 }
 
@@ -202,6 +212,8 @@ void instrument_past(
   complete_past_set(past_set);
 
   auto past_map = model_past(past_set, transition_system);
+  if(past_map.empty())
+    return; // nothing to replace
 
   instrument_past_model(past_map, transition_system);
   instrument_past_model(past_map, properties);
