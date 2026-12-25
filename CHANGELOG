@@ -1,7 +1,8 @@
 # EBMC 6.6
 
-* EBMC: --compute-ct reports a sound completeness threshold; the threshold
-  computed from the latch dependency graph was too small for some designs
+* EBMC: --compute-ct reports a sound completeness threshold, computed from
+  the numbers of reachable states of the SCCs of the latch dependency graph;
+  the previous threshold was too small for some designs
 
 # EBMC 6.5
 
