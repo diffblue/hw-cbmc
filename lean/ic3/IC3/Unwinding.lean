@@ -15,10 +15,16 @@ one from a SAT query on the netlist unwound for that number of timeframes:
     solver.l_set_to(prop_bv.back(), false);
 
 `::unwind` asserts the initial-state constraint in timeframe 0, the
-invariant and the transition constraints in every timeframe, the last one
-included, and joins the latches of consecutive timeframes by the
-next-state functions.  That is `Unwinding`, and with the property failing
-in the last timeframe `ExactQuery`.
+invariant constraints in every timeframe, and the transition constraints
+in every timeframe but the last one, and joins the latches of consecutive
+timeframes by the next-state functions.  That is `Unwinding`, and with the
+property failing in the last timeframe `ExactQuery`.
+
+There is no transition out of the last timeframe: safety is decided by
+finite reachability (#2860), and the last state of a trace need not have a
+successor.  The solver asks for more: its bad states satisfy the transition
+constraints as well (`Denotes.bad`), so every counterexample of the solver
+is an answer of the query, but not the other way round.
 
 * `exactQuery_of_run` — the query is satisfiable when the solver has
   reached its `REFUTED` exit, with the length that it reports, `depth + 1`.
@@ -37,15 +43,26 @@ in the last timeframe `ExactQuery`.
   and `compute_counterexample` cuts the trace after the first state in which
   the property fails.  The cut trace is an answer of `ExactQuery` for its
   own length.
-* `counterexample_of_exactQuery` — the converse of the first item: under
-  the converse of `InitInputFree`, an answer of the query is a
-  `Counterexample` of `ts`.  For the design, the trace is a counterexample
+* `path_of_exactQuery` — the converse of the first item: an answer of the
+  query is a path of `ts` from a state that satisfies the initial-state
+  constraint to a state that satisfies the invariant constraints and
+  falsifies the property.  For the design, the trace is a counterexample
   by construction of the unwinding, which this module does not model.
+* `counterexample_of_exactQuery` — under the converse of `InitInputFree`,
+  the answer is a `Counterexample` of `ts` when its last timeframe
+  satisfies the transition constraints as well, i.e., when the last state
+  has a successor under its input.
 * Section `Sanity`: `regression/ebmc/ic3/reset_trace1` in miniature.  The
   solver's counterexample with one state exists in `ts`, but the
   initial-state constraint fixes the input that the property is about, so
   `ExactQuery` has no answer of length 1, and `AnyFrameQuery` has one of
   length 2.  `InitInputFree` carries weight.
+  `dead_end_trace_shape` is `regression/ebmc/ic3/trans_dead_end1` in
+  miniature: the query has an answer that ends in a state without
+  successor, and `ts` has no counterexample.  The premise about the last
+  timeframe carries weight.  The engine does not get there: the query is
+  issued after `REFUTED` only, and the solver reports `PROVED` for this
+  design, which is the KNOWNBUG test.
 
 So the fallback search of `check_property` and the `FAILURE` of
 `ic3_engine` ("IC3 counterexample cannot be reproduced") are reached only
@@ -66,19 +83,34 @@ variable {S I : Type}
 
 /-! ## The unwinding -/
 
+/-- `inv` are the invariant constraints of the netlist,
+`netlist.constraints`, on their own.  `Netlist.con` is `constraint_lit`,
+their conjunction with the transition constraints `netlist.transition`;
+this is the half of that which the theorems below use. -/
+def InState (n : Netlist S I) (inv : S → I → Prop) : Prop :=
+  ∀ s i, n.con s i → inv s i
+
 /-- The values that the trace query assigns, `st t` and `inp t` being the
 latches and the inputs of timeframe `t`, satisfy the unwinding of the
-netlist for `k` timeframes with the initial-state constraint `init`.
+netlist for `k` timeframes with the invariant constraints `inv` and the
+initial-state constraint `init`.
+
+The transition from timeframe `t` to `t + 1` is constrained for every
+timeframe but the last one: `unwind` asserts `netlist.transition` and
+joins the latches under `if(!last)`.
 
 `init` takes the inputs of timeframe 0 as well: `netlist.initial` is a list
 of literals over the variables of timeframe 0, and `--reset` puts an input
 in it. -/
-structure Unwinding (n : Netlist S I) (init : S → I → Prop) (k : Nat)
+structure Unwinding (n : Netlist S I) (inv init : S → I → Prop) (k : Nat)
     (st : Nat → S) (inp : Nat → I) : Prop where
   /-- `netlist.initial`, in timeframe 0. -/
   init : init (st 0) (inp 0)
-  /-- `netlist.constraints` and `netlist.transition`, in every timeframe. -/
-  con : ∀ t, t < k → n.con (st t) (inp t)
+  /-- `netlist.constraints`, in every timeframe. -/
+  inv : ∀ t, t < k → inv (st t) (inp t)
+  /-- `netlist.transition`, in every timeframe but the last one.  With
+  `netlist.constraints` in the same timeframe, that is `Netlist.con`. -/
+  con : ∀ t, t + 1 < k → n.con (st t) (inp t)
   /-- `unwind_latches`: the latches of timeframe `t + 1` are the next
   state of timeframe `t`. -/
   step : ∀ t, t + 1 < k → st (t + 1) = n.step (st t) (inp t)
@@ -86,15 +118,15 @@ structure Unwinding (n : Netlist S I) (init : S → I → Prop) (k : Nat)
 /-- The first trace query, for `k = number_of_states` timeframes: the
 property fails in the last timeframe. `PRECONDITION(number_of_states >= 1)`
 is `0 < k`. -/
-def ExactQuery (n : Netlist S I) (init : S → I → Prop) (k : Nat)
+def ExactQuery (n : Netlist S I) (inv init : S → I → Prop) (k : Nat)
     (st : Nat → S) (inp : Nat → I) : Prop :=
-  0 < k ∧ Unwinding n init k st inp ∧ n.viol (st (k - 1)) (inp (k - 1))
+  0 < k ∧ Unwinding n inv init k st inp ∧ n.viol (st (k - 1)) (inp (k - 1))
 
 /-- The second trace query, with `any_frame` set: the property fails in some
 timeframe. -/
-def AnyFrameQuery (n : Netlist S I) (init : S → I → Prop) (k : Nat)
+def AnyFrameQuery (n : Netlist S I) (inv init : S → I → Prop) (k : Nat)
     (st : Nat → S) (inp : Nat → I) : Prop :=
-  Unwinding n init k st inp ∧ ∃ t, t < k ∧ n.viol (st t) (inp t)
+  Unwinding n inv init k st inp ∧ ∃ t, t < k ∧ n.viol (st t) (inp t)
 
 /-- The initial-state constraint of the netlist does not restrict the inputs
 beyond the constraints: an initial state of `ts`, with any input that
@@ -166,16 +198,19 @@ theorem unwinding_of_trace {ts : TS S} {n : Netlist S I} (hn : Denotes ts n)
       simpa using hviol
 
 /-- **A counterexample of `ts` is an answer of the trace query** of the same
-length. -/
+length.  The counterexample satisfies the transition constraints in its
+last state as well, which the query does not ask for. -/
 theorem exactQuery_of_counterexample {ts : TS S} {n : Netlist S I}
-    {init : S → I → Prop} (hn : Denotes ts n) (hinit : InitInputFree ts n init)
-    {k : Nat} (h : Counterexample ts k) :
-    ∃ (st : Nat → S) (inp : Nat → I), ExactQuery n init k st inp := by
+    {inv init : S → I → Prop} (hn : Denotes ts n) (hinv : InState n inv)
+    (hinit : InitInputFree ts n init) {k : Nat} (h : Counterexample ts k) :
+    ∃ (st : Nat → S) (inp : Nat → I), ExactQuery n inv init k st inp := by
   obtain ⟨s, t, l, hs, hbad, htrace, hlen⟩ := h
   obtain ⟨st, inp, h0, hcon, hstep, hviol⟩ := unwinding_of_trace hn htrace hbad
   have hpos := htrace.length_pos
   subst hlen
-  refine ⟨st, inp, hpos, ⟨?_, hcon, hstep⟩, hviol⟩
+  refine ⟨st, inp, hpos,
+    ⟨?_, fun t ht => hinv _ _ (hcon t ht), fun t ht => hcon t (by omega), hstep⟩,
+    hviol⟩
   have hc0 := hcon 0 hpos
   rw [h0] at hc0 ⊢
   exact hinit s (inp 0) hs hc0
@@ -187,29 +222,36 @@ restrict the inputs.
 
 The premises of the exit are those of `counterexample_of_run`:
 `init_intersects(cube)` for a queued obligation of a run. -/
-theorem exactQuery_of_run {ts : TS S} {n : Netlist S I} {init : S → I → Prop}
-    (hn : Denotes ts n) (hinit : InitInputFree ts n init)
+theorem exactQuery_of_run {ts : TS S} {n : Netlist S I}
+    {inv init : S → I → Prop} (hn : Denotes ts n) (hinv : InState n inv)
+    (hinit : InitInputFree ts n init)
     {c : Config S} (hrun : Steps ts (Config.start S) c)
     {o : Obligation S} (ho : o ∈ c.queue) {s : S} (hs : o.cube s)
     (hs0 : ts.init s) :
-    ∃ (st : Nat → S) (inp : Nat → I), ExactQuery n init (o.depth + 1) st inp :=
-  exactQuery_of_counterexample hn hinit (counterexample_of_run hrun ho hs hs0)
+    ∃ (st : Nat → S) (inp : Nat → I),
+      ExactQuery n inv init (o.depth + 1) st inp :=
+  exactQuery_of_counterexample hn hinv hinit
+    (counterexample_of_run hrun ho hs hs0)
 
 /-- The same for the `initial_state_is_bad()` exit of `solve`, which reports
 one state. -/
 theorem exactQuery_of_bad_initial_state {ts : TS S} {n : Netlist S I}
-    {init : S → I → Prop} (hn : Denotes ts n) (hinit : InitInputFree ts n init)
+    {inv init : S → I → Prop} (hn : Denotes ts n) (hinv : InState n inv)
+    (hinit : InitInputFree ts n init)
     {s : S} (hs : ts.init s) (hbad : ts.bad s) :
-    ∃ (st : Nat → S) (inp : Nat → I), ExactQuery n init 1 st inp :=
-  exactQuery_of_counterexample hn hinit (counterexample_of_bad_initial_state hs hbad)
+    ∃ (st : Nat → S) (inp : Nat → I), ExactQuery n inv init 1 st inp :=
+  exactQuery_of_counterexample hn hinv hinit
+    (counterexample_of_bad_initial_state hs hbad)
 
 /-! ## The fallback query, and the trace it gives -/
 
 /-- A prefix of an unwinding is an unwinding. -/
-theorem Unwinding.prefix {n : Netlist S I} {init : S → I → Prop} {k k' : Nat}
-    {st : Nat → S} {inp : Nat → I} (h : Unwinding n init k st inp)
-    (hk : k' ≤ k) : Unwinding n init k' st inp :=
-  ⟨h.init, fun t ht => h.con t (by omega), fun t ht => h.step t (by omega)⟩
+theorem Unwinding.prefix {n : Netlist S I} {inv init : S → I → Prop}
+    {k k' : Nat} {st : Nat → S} {inp : Nat → I}
+    (h : Unwinding n inv init k st inp) (hk : k' ≤ k) :
+    Unwinding n inv init k' st inp :=
+  ⟨h.init, fun t ht => h.inv t (by omega), fun t ht => h.con t (by omega),
+    fun t ht => h.step t (by omega)⟩
 
 /-- The least witness of a predicate on `Nat`. -/
 private theorem exists_least {p : Nat → Prop} :
@@ -231,24 +273,34 @@ private theorem exists_least {p : Nat → Prop} :
 /-- **The fallback trace, cut after the first failure, is an answer of the
 exact query for its own length**, and the property holds in every state
 before the last. -/
-theorem exactQuery_of_anyFrameQuery {n : Netlist S I} {init : S → I → Prop}
-    {k : Nat} {st : Nat → S} {inp : Nat → I} (h : AnyFrameQuery n init k st inp) :
-    ∃ t, t < k ∧ ExactQuery n init (t + 1) st inp ∧
+theorem exactQuery_of_anyFrameQuery {n : Netlist S I}
+    {inv init : S → I → Prop} {k : Nat} {st : Nat → S} {inp : Nat → I}
+    (h : AnyFrameQuery n inv init k st inp) :
+    ∃ t, t < k ∧ ExactQuery n inv init (t + 1) st inp ∧
       ∀ t', t' < t → ¬ n.viol (st t') (inp t') := by
   obtain ⟨hunw, t, ht, hviol⟩ := h
   obtain ⟨t₀, hle, hviol₀, hmin⟩ :=
     exists_least (p := fun t => n.viol (st t) (inp t)) t hviol
   exact ⟨t₀, by omega, ⟨by omega, hunw.prefix (by omega), by simpa using hviol₀⟩, hmin⟩
 
-/-! ## From an answer of the query to a counterexample of `ts` -/
+/-! ## From an answer of the query to a counterexample -/
 
-/-- **An answer of the trace query is a counterexample of `ts`** of its
-length, when the initial-state constraint describes initial states of
-`ts`. -/
-theorem counterexample_of_exactQuery {ts : TS S} {n : Netlist S I}
-    {init : S → I → Prop} (hn : Denotes ts n) (hinit : InitSound ts n init)
-    {k : Nat} {st : Nat → S} {inp : Nat → I} (h : ExactQuery n init k st inp) :
-    Counterexample ts k := by
+/-- **An answer of the trace query is a path of `ts` to a state in which
+the property fails.**  The path starts in a state that satisfies the
+initial-state and the invariant constraints, and each of its steps is a
+transition of `ts`.  Its last state satisfies the invariant constraints
+and falsifies the property under the input of the last timeframe.
+
+That state need not satisfy the transition constraints, i.e., it need not
+have a successor, and then it is not a bad state of `ts`
+(`Denotes.bad`).  This is a counterexample by finite reachability. -/
+theorem path_of_exactQuery {ts : TS S} {n : Netlist S I}
+    {inv init : S → I → Prop} (hn : Denotes ts n)
+    {k : Nat} {st : Nat → S} {inp : Nat → I}
+    (h : ExactQuery n inv init k st inp) :
+    ∃ l, Trace ts (st 0) l (st (k - 1)) ∧ l.length = k ∧
+      init (st 0) (inp 0) ∧ inv (st 0) (inp 0) ∧
+      inv (st (k - 1)) (inp (k - 1)) ∧ n.viol (st (k - 1)) (inp (k - 1)) := by
   obtain ⟨hpos, hunw, hviol⟩ := h
   -- the trace from timeframe `j` to the last one
   have key : ∀ d j, j + d + 1 = k →
@@ -267,9 +319,32 @@ theorem counterexample_of_exactQuery {ts : TS S} {n : Netlist S I}
         (hn.next _ _).2 ⟨inp j, hunw.con j (by omega), hunw.step j (by omega)⟩
       exact ⟨st j :: l, Trace.cons hnext htr, by simp [hlen]⟩
   obtain ⟨l, htr, hlen⟩ := key (k - 1) 0 (by omega)
-  refine ⟨st 0, st (k - 1), l, ?_, ?_, htr, by omega⟩
-  · exact hinit _ _ hunw.init (hunw.con 0 hpos)
-  · exact (hn.bad _).2 ⟨inp (k - 1), hunw.con (k - 1) (by omega), hviol⟩
+  exact ⟨l, htr, by omega, hunw.init, hunw.inv 0 hpos,
+    hunw.inv (k - 1) (by omega), hviol⟩
+
+/-- **An answer of the trace query is a counterexample of `ts`** of its
+length, when the initial-state constraint describes initial states of `ts`
+and the last timeframe satisfies the transition constraints as well
+(`hlast`), i.e., the last state has a successor under its input.  The
+query does not ask for `hlast`; `dead_end_trace_shape` is an answer
+without it. -/
+theorem counterexample_of_exactQuery {ts : TS S} {n : Netlist S I}
+    {inv init : S → I → Prop} (hn : Denotes ts n) (hinit : InitSound ts n init)
+    {k : Nat} {st : Nat → S} {inp : Nat → I}
+    (h : ExactQuery n inv init k st inp)
+    (hlast : n.con (st (k - 1)) (inp (k - 1))) :
+    Counterexample ts k := by
+  obtain ⟨l, htr, hlen, hi, -, -, hviol⟩ := path_of_exactQuery hn h
+  obtain ⟨hpos, hunw, -⟩ := h
+  -- the constraints of timeframe 0, which is the last one when `k = 1`
+  have hcon0 : n.con (st 0) (inp 0) := by
+    by_cases hk : 0 + 1 < k
+    · exact hunw.con 0 hk
+    · have : k - 1 = 0 := by omega
+      rw [this] at hlast
+      exact hlast
+  exact ⟨st 0, st (k - 1), l, hinit _ _ hi hcon0,
+    (hn.bad _).2 ⟨inp (k - 1), hlast, hviol⟩, htr, hlen⟩
 
 /-! ## Sanity: `regression/ebmc/ic3/reset_trace1` in miniature -/
 
@@ -308,8 +383,9 @@ theorem reset_trace_shape :
     Counterexample resetTS 1 ∧
     ¬ InitInputFree resetTS resetNetlist resetInit ∧
     (¬ ∃ (st : Nat → Nat) (inp : Nat → Bool),
-        ExactQuery resetNetlist resetInit 1 st inp) ∧
-    AnyFrameQuery resetNetlist resetInit 2 (fun t => t) (fun t => t == 0) := by
+        ExactQuery resetNetlist (fun _ _ => True) resetInit 1 st inp) ∧
+    AnyFrameQuery resetNetlist (fun _ _ => True) resetInit 2
+      (fun t => t) (fun t => t == 0) := by
   refine ⟨counterexample_of_bad_initial_state (ts := resetTS) rfl trivial, ?_, ?_, ?_⟩
   · intro h
     have := (h 0 false rfl trivial).2
@@ -319,8 +395,69 @@ theorem reset_trace_shape :
     have h2 : inp 0 = false := hviol
     rw [h1] at h2
     cases h2
-  · refine ⟨⟨⟨rfl, rfl⟩, fun _ _ => trivial, fun t ht => ?_⟩, 1, by omega, rfl⟩
+  · refine ⟨⟨⟨rfl, rfl⟩, fun _ _ => trivial, fun _ _ => trivial, fun t ht => ?_⟩,
+      1, by omega, rfl⟩
     rfl
+
+/-! ### `regression/ebmc/ic3/trans_dead_end1` in miniature -/
+
+/-- A latch `x` that is initially 1 and becomes 0, with the transition
+constraint `x` and the property `x`: the state `x = 0` falsifies the
+property and has no successor.  There are no invariant constraints and no
+inputs. -/
+def deadEndTraceNetlist : Netlist Bool Unit where
+  step := fun _ _ => false
+  con := fun s _ => s = true
+  viol := fun s _ => s = false
+
+/-- What the solver sees: a state is bad when it falsifies the property
+and satisfies the transition constraint, which no state does. -/
+def deadEndTraceTS : TS Bool where
+  init := fun s => s = true
+  next := fun s s' => s = true ∧ s' = false
+  bad := fun _ => False
+
+/-- The initial-state constraint: `x` is 1. -/
+def deadEndTraceInit : Bool → Unit → Prop := fun s _ => s = true
+
+theorem deadEndTrace_denotes : Denotes deadEndTraceTS deadEndTraceNetlist where
+  next := by
+    intro s s'
+    constructor
+    · intro ⟨hs, hs'⟩; exact ⟨(), hs, hs'⟩
+    · intro ⟨_, hcon, h⟩; exact ⟨hcon, h⟩
+  bad := by
+    intro s
+    constructor
+    · intro h; exact h.elim
+    · intro ⟨_, hcon, hviol⟩
+      have hcon' : s = true := hcon
+      have hviol' : s = false := hviol
+      rw [hcon'] at hviol'
+      exact Bool.noConfusion hviol'
+
+/-- **The premise of `counterexample_of_exactQuery` about the last timeframe
+carries weight.**  The other premises hold: the netlist denotes `ts`, and
+the initial-state constraint describes the initial states of `ts`.  The
+trace query has the answer `x = 1, x = 0`, which is a violation of the
+property by finite reachability.  And `ts` has no counterexample of any
+length, since a bad state of the solver has a successor. -/
+theorem dead_end_trace_shape :
+    Denotes deadEndTraceTS deadEndTraceNetlist ∧
+    InitSound deadEndTraceTS deadEndTraceNetlist deadEndTraceInit ∧
+    ExactQuery deadEndTraceNetlist (fun _ _ => True) deadEndTraceInit 2
+      (fun t => t == 0) (fun _ => ()) ∧
+    ¬ ∃ k, Counterexample deadEndTraceTS k := by
+  refine ⟨deadEndTrace_denotes, fun _ _ h _ => h,
+    ⟨by omega, ⟨rfl, fun _ _ => trivial, fun t ht => ?_, fun t ht => ?_⟩, rfl⟩, ?_⟩
+  · have : t = 0 := by omega
+    subst this
+    rfl
+  · have : t = 0 := by omega
+    subst this
+    rfl
+  · rintro ⟨k, _, _, _, _, hbad, _⟩
+    exact hbad
 
 end Sanity
 

@@ -108,14 +108,17 @@ import IC3
 
 -- The counterexample trace of ic3_engine.cpp: the trace query is satisfiable
 -- for the length that the solver reports, the fallback trace is cut to an
--- answer of the exact query, and an answer is a counterexample.
+-- answer of the exact query, and an answer is a path to a violation of the
+-- property, whose last state need not have a successor.
 #print axioms IC3.unwinding_of_trace
 #print axioms IC3.exactQuery_of_counterexample
 #print axioms IC3.exactQuery_of_run
 #print axioms IC3.exactQuery_of_bad_initial_state
 #print axioms IC3.exactQuery_of_anyFrameQuery
+#print axioms IC3.path_of_exactQuery
 #print axioms IC3.counterexample_of_exactQuery
 #print axioms IC3.reset_trace_shape
+#print axioms IC3.dead_end_trace_shape
 
 -- The anti-vacuity obligations: both verdicts are reached by real runs, and
 -- two hypotheses are shown to be indispensable.
