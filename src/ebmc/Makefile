@@ -61,6 +61,7 @@ OBJ+= $(CPROVER_DIR)/util/util$(LIBEXT) \
       ../trans-netlist/trans-netlist$(LIBEXT) \
       ../trans-word-level/trans-word-level$(LIBEXT) \
       ../aiger/aiger$(LIBEXT) \
+      ../interpolation/interpolation$(LIBEXT) \
       ../btor/btor$(LIBEXT) \
       ../lean-frontend/lean-frontend$(LIBEXT) \
       ../lean-frontend/lean_bridge_link$(OBJEXT) \
@@ -79,18 +80,6 @@ endif
 # the Lean front end (../lean-frontend/Makefile)
 ifdef LEAN_FRONTEND
 LIBS += -lpthread -ldl -lrt -lm
-endif
-
-ifdef MODULE_INTERPOLATION
-  CXXFLAGS += -DHAVE_INTERPOLATION
-  OBJ += ../interpolation/interpolation$(LIBEXT)
-  SRC += interpolation/interpolation_expr.cpp \
-	 interpolation/interpolation_netlist.cpp \
-	 interpolation/interpolation_netlist_vmcai.cpp \
-         interpolation/compute-interpolant.cpp \
-         coverage/coverage.cpp coverage/interpolation_coverage.cpp \
-         coverage/assumptions.cpp coverage/induction_coverage.cpp \
-         coverage/core.cpp
 endif
 
 include ../config.inc
@@ -114,10 +103,6 @@ endif
 CLEANFILES = $(GIT_INFO_FILE) ebmc$(EXEEXT)
 
 all: ebmc$(EXEEXT)
-
-ifdef HYPER_RESOLUTION
-CXXFLAGS += -DHYPER
-endif
 
 ifdef DEBUG
 CXXFLAGS += -DDEBUG

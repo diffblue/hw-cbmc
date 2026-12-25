@@ -45,15 +45,6 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "cegar/bmc_cegar.h"
 
-#ifdef HAVE_INTERPOLATION
-#include "interpolation/interpolation_expr.h"
-#include "interpolation/interpolation_netlist.h"
-#include "interpolation/interpolation_netlist_vmcai.h"
-#include "interpolation/interpolation_word.h"
-#include "interpolation/compute-interpolant.h"
-#include "coverage/coverage.h"
-#endif
-
 /*******************************************************************\
 
 Function: ebmc_parse_optionst::log_version_and_architecture
@@ -207,71 +198,6 @@ int ebmc_parse_optionst::doit()
 
       return 0;
     }
-
-    if(cmdline.isset("coverage"))
-    {
-      throw ebmc_errort() << "This option is currently disabled";
-
-#if 0
-      std::cout << "found coverage\n";
-      //    return do_coverage(cmdline);
-      //    if(do_coverage)
-      //    {
-        coveraget coverage(cmdline);
-        return coverage.measure_coverage();
-      //    }
-#endif
-    }
-
-    if(cmdline.isset("interpolation-word"))
-    {
-      throw ebmc_errort() << "This option is currently disabled";
-      //#ifdef HAVE_INTERPOLATION
-      //    return do_interpolation_word(cmdline);
-      //#else
-      //    language_uit language_ui("EBMC " EBMC_VERSION, cmdline);
-      //    language_ui.error("No support for interpolation linked in");
-      //    return 1;
-      //#endif
-    }
-
-    if(cmdline.isset("interpolation-vmcai"))
-    {
-      throw ebmc_errort() << "This option is currently disabled";
-
-      /*    #ifdef HAVE_INTERPOLATION
-      return do_interpolation_netlist_vmcai(cmdline);
-      #else
-      language_uit language_ui(cmdline);
-      language_ui.error("No support for interpolation linked in");
-      return 1;
-      #endif
-      */
-    }
-
-    if(cmdline.isset("interpolation"))
-    {
-#ifdef HAVE_INTERPOLATION
-      //  if(cmdline.isset("no-netlist"))
-      //      return do_interpolation(cmdline);
-      //    else
-      return do_interpolation_netlist(cmdline);
-#else
-      throw ebmc_errort() << "No support for interpolation linked in";
-#endif
-    }
-
-    /*  if(cmdline.isset("compute-interpolant"))
-    {
-      #ifdef HAVE_INTERPOLATION
-      return compute_interpolant(cmdline);
-      #else
-      language_uit language_ui(cmdline);
-      language_ui.error("No support for interpolation linked in");
-      return 1;
-      #endif
-    }
-    */
 
     if(cmdline.isset("2pi"))
     {
@@ -533,6 +459,7 @@ void ebmc_parse_optionst::help()
     " {y--joint-induction}           \t do k-induction with k=bound, with a joint inductive step for all properties (experimental)\n"
     " {y--bdd}                       \t use (unbounded) BDD engine\n"
     " {y--ic3}                       \t use IC3 engine (bit-level, AIG-based)\n"
+    " {y--interpolation}             \t use interpolation engine (bit-level, AIG-based)\n"
     " {y--old-ic3}                   \t use old IC3 engine with options described below\n"
     "    {y--constr}                 \t use constraints specified in 'file.cnstr'\n"
     "    {y--new-mode}               \t new mode is switched on\n"
@@ -552,8 +479,6 @@ void ebmc_parse_optionst::help()
                                        "inference (experimental)\n"
     "    {y--neural-engine} {ucmd}   \t the neural engine to use\n"
 
-    //" --interpolation                \t use bit-level interpolants\n"
-    //" --interpolation-word           \t use word-level interpolants\n"
     //" --diameter                     \t perform recurrence diameter test\n"
     "\n"
     "Solvers:\n"
