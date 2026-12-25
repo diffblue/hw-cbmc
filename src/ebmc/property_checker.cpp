@@ -334,25 +334,34 @@ static property_checker_resultt bit_level_bmc_incremental(
 
     message.status() << "Doing BMC with bound " << bound << messaget::eom;
 
-    // Add the new timeframe, and join its latches with the previous one.
+    // Add the new timeframe, and the transition into it from the previous
+    // one. Safety is decided by finite reachability: the last state need
+    // not have a successor, and hence unwind() adds no transition out of
+    // the last timeframe. The transition from bound - 1 to bound is added
+    // here, now that timeframe bound exists.
     // The constraints for the earlier timeframes are reused.
     if(bound != 0)
     {
       bmc_map.add_timeframe(netlist, solver);
       unwind_latches(netlist, bmc_map, solver, bound - 1);
+      unwind_transition_constraints(netlist, bmc_map, solver, bound - 1);
     }
 
     ::unwind(netlist, bmc_map, message, solver, unwind_optionst{}, bound);
 
     // A SAT solver with preprocessing (e.g., MiniSat's SimpSolver) may
     // eliminate any variable that is not frozen. The next timeframe
-    // refers to the next-state literals of the latches in this timeframe.
+    // refers to the next-state literals of the latches in this timeframe,
+    // and to the transition constraints of this timeframe.
     for(auto &[_, var] : netlist.var_map.map)
     {
       if(var.is_latch())
         for(auto &bit : var.bits)
           solver.set_frozen(bmc_map.translate(bound, bit.next));
     }
+
+    for(const auto &c : netlist.transition)
+      solver.set_frozen(bmc_map.translate(bound, c));
 
     for(auto &property : properties.properties)
     {
@@ -523,6 +532,9 @@ property_checker_resultt bit_level_bmc(
 
     const auto bmc_map = bmc_mapt{netlist, bound + 1, solver};
 
+    // Safety is decided by finite reachability: the last state need not
+    // have a successor, and the unwinding has no transition out of the
+    // last timeframe.
     ::unwind(netlist, bmc_map, message, solver);
 
     const namespacet ns(transition_system.symbol_table);
