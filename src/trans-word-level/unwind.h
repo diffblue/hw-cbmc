@@ -33,9 +33,13 @@ void unwind(
   word_level_unwind_optionst options = {});
 
 /// Adds the constraints for the timeframes
-/// from_timeframe, ..., to_timeframe-1, i.e., the in-state constraints
-/// for these timeframes and the transitions from each of them to its
-/// successor, for an unwinding with no_timeframes timeframes. Requires
+/// from_timeframe, ..., to_timeframe-1 of an unwinding with
+/// no_timeframes timeframes: the in-state constraints of these
+/// timeframes and the transitions into them. The transition into
+/// timeframe t + 1 is the one from timeframe t to t + 1; timeframe 0
+/// has none.
+/// There is no transition out of the last timeframe: the last state
+/// need not have a successor. Requires
 /// 0 <= from_timeframe <= to_timeframe <= no_timeframes. The
 /// initial-state constraint is added if from_timeframe is zero.
 /// Calling this with 0..a and then a..b yields the same constraints as

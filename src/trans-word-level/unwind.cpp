@@ -72,20 +72,25 @@ void unwind(
 
   message.progress() << "Transition relation" << messaget::eom;
 
+  // The transitions into the timeframes from_timeframe, ...,
+  // to_timeframe-1. The transition into timeframe t + 1 is the one from
+  // t to t + 1; timeframe 0 has none.
+  // There is no transition out of the last timeframe, no_timeframes-1:
+  // safety is decided by finite reachability, and the last state of a
+  // path need not have a successor.
   if(op_trans != true)
-    for(mp_integer t = from_timeframe; t < to_timeframe; ++t)
-    {
-      // do transitions
-      bool last = (t == no_timeframes - 1);
+  {
+    const mp_integer first_transition =
+      from_timeframe == 0 ? mp_integer{0} : from_timeframe - 1;
 
-      if(last)
-        message.progress() << "Transition " << t << messaget::eom;
-      else
-        message.progress() << "Transition " << t << "->" << t + 1
-                           << messaget::eom;
+    for(mp_integer t = first_transition; t + 1 < to_timeframe; ++t)
+    {
+      message.progress() << "Transition " << t << "->" << t + 1
+                         << messaget::eom;
 
       decision_procedure.set_to_true(instantiate(op_trans, t, no_timeframes));
     }
+  }
 }
 
 /*******************************************************************\
