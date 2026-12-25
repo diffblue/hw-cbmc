@@ -55,6 +55,8 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <unordered_map>
 
+#ifdef HAVE_CADICAL
+
 static bool interpolation_supports_property(const exprt &expr)
 {
   if(!is_temporal_operator(expr))
@@ -121,8 +123,6 @@ static bool netlist_trace_supported(const netlistt &netlist)
   }
   return true;
 }
-
-#ifdef HAVE_CADICAL
 
 namespace
 {
