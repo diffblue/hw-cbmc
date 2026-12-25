@@ -18,6 +18,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "bdd_engine.h"
 #include "bmc.h"
+#include "cegar/bmc_cegar.h"
 #include "dimacs_writer.h"
 #include "ebmc_error.h"
 #include "ebmc_solver_factory.h"
@@ -670,10 +671,11 @@ property_checker_resultt property_checker(
   }
 
   bool use_heuristic_engine =
-    !cmdline.isset("joint-induction") && !cmdline.isset("bdd") &&
-    !cmdline.isset("aig") && !cmdline.isset("k-induction") &&
-    !cmdline.isset("ic3") && !cmdline.isset("old-ic3") &&
-    !cmdline.isset("bound") && !cmdline.isset("max-bound");
+    !cmdline.isset("cegar") && !cmdline.isset("joint-induction") &&
+    !cmdline.isset("bdd") && !cmdline.isset("aig") &&
+    !cmdline.isset("k-induction") && !cmdline.isset("ic3") &&
+    !cmdline.isset("old-ic3") && !cmdline.isset("bound") &&
+    !cmdline.isset("max-bound");
 
   if(
     cmdline.isset("k-induction") || cmdline.isset("joint-induction") ||
@@ -685,7 +687,11 @@ property_checker_resultt property_checker(
 
   auto result = [&]() -> property_checker_resultt
   {
-    if(cmdline.isset("bdd") || cmdline.isset("show-bdds"))
+    if(cmdline.isset("cegar"))
+    {
+      return bmc_cegar(cmdline, transition_system, properties, message_handler);
+    }
+    else if(cmdline.isset("bdd") || cmdline.isset("show-bdds"))
     {
       return bdd_engine(
         cmdline, transition_system, properties, message_handler);

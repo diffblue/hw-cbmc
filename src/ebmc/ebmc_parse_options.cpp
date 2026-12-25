@@ -43,8 +43,6 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <climits>
 #include <iostream>
 
-#include "cegar/bmc_cegar.h"
-
 #ifdef HAVE_INTERPOLATION
 #include "interpolation/interpolation_expr.h"
 #include "interpolation/interpolation_netlist.h"
@@ -433,14 +431,6 @@ int ebmc_parse_optionst::doit()
 #endif
     }
 
-    if(cmdline.isset("cegar"))
-    {
-      auto netlist = make_netlist(
-        transition_system, properties, cmdline, ui_message_handler);
-      const namespacet ns(transition_system.symbol_table);
-      return do_bmc_cegar(netlist, properties, ns, ui_message_handler);
-    }
-
     if(cmdline.isset("compute-ct"))
     {
       auto netlist = make_netlist(
@@ -532,6 +522,7 @@ void ebmc_parse_optionst::help()
     " {y--k-induction}               \t do k-induction with k=bound\n"
     " {y--joint-induction}           \t do k-induction with k=bound, with a joint inductive step for all properties (experimental)\n"
     " {y--bdd}                       \t use (unbounded) BDD engine\n"
+    " {y--cegar}                     \t use localization-abstraction CEGAR engine (bit-level)\n"
     " {y--ic3}                       \t use IC3 engine (bit-level, AIG-based)\n"
     " {y--old-ic3}                   \t use old IC3 engine with options described below\n"
     "    {y--constr}                 \t use constraints specified in 'file.cnstr'\n"
