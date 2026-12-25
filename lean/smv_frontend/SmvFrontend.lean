@@ -9,8 +9,10 @@ import SmvFrontend.Impl.Print
 import SmvFrontend.Impl.Typecheck
 import SmvFrontend.Impl.Explicit
 import SmvFrontend.Impl.Trace
+import SmvFrontend.Impl.Product
 import SmvFrontend.Proof.Range
 import SmvFrontend.Proof.Trace
 import SmvFrontend.Proof.Explicit
 import SmvFrontend.Proof.Model
 import SmvFrontend.Proof.Verdict
+import SmvFrontend.Proof.Product

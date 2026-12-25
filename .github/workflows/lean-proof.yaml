@@ -28,7 +28,10 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       # Add further proofs to this list. lean/README.md says what a proof
-      # directory must contain.
+      # directory must contain.  A proof comes after the proofs it requires
+      # (lean/smv_frontend requires lean/ltl2tgba): lake warns about a
+      # required package without lake-manifest.json, which only its own
+      # build creates.
       PROOFS: >-
         lean/joint_induction
         lean/bdd_engine
@@ -36,9 +39,9 @@ jobs:
         lean/buechi
         lean/systemverilog
         lean/ic3
-        lean/smv_frontend
         lean/ltl2tgba
         lean/ranking_function
+        lean/smv_frontend
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,7 +100,8 @@ jobs:
               echo "dependencies of its headline theorems"
               return 1
             fi
-            LEAN_PATH=.lake/build/lib/lean lean Axioms.lean |
+            # lake env puts the packages a proof requires on the path
+            lake env lean Axioms.lean |
               tee "$RUNNER_TEMP/axioms.log" || return 1
             # Only Lean's three standard axioms are acceptable; anything else,
             # in particular sorryAx, means the proof is incomplete.

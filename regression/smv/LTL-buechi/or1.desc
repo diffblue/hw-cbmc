@@ -1,4 +1,4 @@
-CORE buechi broken-smv-lean
+CORE buechi
 or1.smv
 --buechi --bdd
 ^\[.*\] X p \| X q: PROVED$

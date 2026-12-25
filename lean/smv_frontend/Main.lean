@@ -107,7 +107,7 @@ def main (args : List String) : IO UInt32 := do
   | .ok g =>
     let mut refuted := false
     for p in M.properties do
-      let v := match Explicit.verdict g p with
+      let v := match Explicit.verdictOf g p with
         | .proved => "PROVED"
         | .refuted => "REFUTED"
         | .unsupported why => s!"UNSUPPORTED ({why})"
