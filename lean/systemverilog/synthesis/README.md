@@ -133,7 +133,11 @@ right widths and partition the bits of every signal that is not an input.
   (5.1, 5.2); `===`/`!==` are `==`/`!=`; in `casez`, `casex`, `case ...
   inside` and `==?`/`!=?`, z (and `?`) bits of the labels, x bits of `casex`
   labels, and x/z bits of the right operand of `==?` are wildcards
-  (12.5.1, 11.4.6); a `case` label with x or z bits never matches.
+  (12.5.1, 11.4.6); a `case` label with x or z bits never matches; a
+  `repeat` statement whose count is a constant with x or z bits (a
+  literal, a parameter whose initializer is one, an expression of
+  literals) does not execute its body (12.7.2, warning;
+  `synthesis/tests/repeat_xz.sv`).
   Uninitialized registers start at 0 in the evaluator.
 - **Multiple drivers.** Each bit has one driver.  A bit with two drivers
   (two continuous assignments, two procedures, an assignment and a port)

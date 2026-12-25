@@ -1476,6 +1476,10 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
   | .whileLoop c body => loopN fuel (some c) body [] false
   | .doWhile body c => loopN fuel (some c) body [] true
   | .repeatLoop n body =>
+    -- a count with x or z bits: the body is not executed (12.7.2)
+    if constXZ n || (← labelBV fuel n).any (·.b != 0) then
+      swarn "a repeat statement whose count has x or z bits is not executed"
+      return
     let some k ← constIntOf fuel n | serr "repeat with a non-constant count is not synthesized"
     repeatN fuel k.toNat body
   | .forever body => loopN fuel none body [] false

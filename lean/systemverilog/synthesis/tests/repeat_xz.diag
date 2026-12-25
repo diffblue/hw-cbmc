@@ -1,0 +1,2 @@
+synthesis/tests/repeat_xz.sv:3:1: synthesis warning: repeat_xz: x and z bits of constants are don't-care values, synthesized as 0
+synthesis/tests/repeat_xz.sv:3:1: synthesis warning: repeat_xz: a repeat statement whose count has x or z bits is not executed

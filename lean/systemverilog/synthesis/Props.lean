@@ -185,6 +185,14 @@ def constFold4 (e : Expr Ann) : Option Nat :=
   | .ok (.bv v) => if v.b == 0 then some v.a else none
   | _ => none
 
+/-- An expression without identifiers and calls whose 4-state value (at
+its final type) has x or z bits. -/
+def constXZ (e : Expr Ann) : Bool :=
+  let hooks : CEval.Hooks := { call := fun _ _ _ => throw "a call" }
+  match (CEval.evalA hooks e).run' {} with
+  | .ok (.bv v) => v.b != 0
+  | _ => false
+
 /-- The hierarchical name of an identifier, as shown by EBMC. -/
 def identText (pkg : Option String) (n : String) : SM String := do
   match pkg with

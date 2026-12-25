@@ -1,0 +1,16 @@
+design repeat_xz
+  output a : 8
+  output b : 8
+  output c : 8
+  output d : 8
+  output e : 8
+  output f : 8
+  %0 : 8 = const 8'h0
+  %1 : 8 = const 8'h2
+  assign a = %0
+  assign b = %0
+  assign c = %0
+  assign d = %0
+  assign e = %1
+  assign f = %1
+end
