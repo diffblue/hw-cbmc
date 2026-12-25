@@ -799,32 +799,46 @@ that `number_of_frames()` becomes public in `ic3_solver.h` (line 99); it has
 no side effect.  No step of `Algorithm.lean` changes.  The model is
 `IC3/Unwinding.lean`.
 
+#2575 changes `::unwind` (`src/trans-netlist/unwind_netlist.cpp`): it no
+longer asserts `netlist.transition` in the last timeframe.
+`compute_counterexample` changes in its comment only.  §8.1, §8.3 and §8.4 describe
+the query as of #2575; the line numbers are those of #2694.
+
 | C++ | Lean | Class |
 |---|---|---|
-| `compute_counterexample`, `::unwind` on `bmc_mapt` (line 122) | `Unwinding` | MATCH |
+| `compute_counterexample`, `::unwind` on `bmc_mapt` (line 122) | `Unwinding` | MATCH, with `netlist.constraints` as `inv` (`InState`) |
 | the property fails in the last timeframe (line 141) | `ExactQuery` | MATCH |
 | the first query, with `result.counterexample_length` (line 230) | `exactQuery_of_run`, `exactQuery_of_bad_initial_state` | MATCH, with assumption 2 and `InitInputFree` |
 | the second query, `any_frame` (lines 130–137, 243–249) | `AnyFrameQuery` | MATCH |
 | the cut after the first failure (lines 149–158) | `exactQuery_of_anyFrameQuery` | MATCH |
 | the length of the second query, `std::max(…, number_of_frames() + 1)` (line 246) | — | UNMODELLED, completeness only |
 | `property.failure("IC3 counterexample cannot be reproduced")` (line 377) | — | MATCH: not a verdict |
-| a trace as the witness of a cover property (`apply_result`, line 256) | `counterexample_of_exactQuery` | MATCH |
+| a trace as the witness of a cover property (`apply_result`, line 256) | `path_of_exactQuery`, `counterexample_of_exactQuery` | MATCH |
 | `trace_requested` (line 68), `netlist_trace_supported` (line 185) | — | UNMODELLED, choose whether a trace is computed |
 | `bmc_mapt`, `::unwind`, `satcheckt`, `compute_trans_trace` | — | UNMODELLED, those of bounded model checking |
 
 ### 8.1 What the trace query asks for
 
 `::unwind` (`src/trans-netlist/unwind_netlist.cpp`) asserts
-`netlist.initial` in timeframe 0, `netlist.constraints` and
-`netlist.transition` in every timeframe, the last one included, and joins
-the latches of consecutive timeframes (`unwind_latches`).  `Unwinding` has
-these three fields; `Netlist.con` is the conjunction of the two kinds of
-constraints, as for `constraint_lit`, and `Netlist.step` the next-state
-functions.  The initial-state constraint `init` takes the inputs of
-timeframe 0, since `netlist.initial` can mention them.  The property
-literal is `prop_lit` itself, not the weakened `prop_current`; the
-constraints of the last timeframe are asserted, so that is the same, and it
-is what `Netlist.viol` and `Denotes.bad` say.
+`netlist.initial` in timeframe 0 and `netlist.constraints` in every
+timeframe.  For every timeframe but the last one, it asserts
+`netlist.transition` and joins the latches with those of the next
+timeframe (`unwind_latches`); both are under `if(!last)`.  `Unwinding` has
+these four fields.  `Netlist.con` is the conjunction of the two kinds of
+constraints, as for `constraint_lit`, `inv` is `netlist.constraints` on
+its own (`InState`), and `Netlist.step` the next-state functions.  The
+initial-state constraint `init` takes the inputs of timeframe 0, since
+`netlist.initial` can mention them.
+
+The property literal is `prop_lit` itself, not the weakened
+`prop_current`.  Until #2575 the transition constraints of the last
+timeframe were asserted, so the two were the same there.  Now the last
+state of an answer satisfies `netlist.constraints` and falsifies the
+property, but need not satisfy `netlist.transition`: it need not have a
+successor, and then it is not a bad state of the solver (`Denotes.bad`).
+This is the reading of #2860, by which safety is decided by finite
+reachability.  The solver itself still has the stricter reading;
+`regression/ebmc/ic3/trans_dead_end1` is the KNOWNBUG test.
 
 ### 8.2 Why the first query is satisfiable
 
@@ -835,7 +849,10 @@ answer.  `exactQuery_of_bad_initial_state` is the exit at line 1577.  Both
 need `Denotes`, i.e., assumption 2 of `README.md`, and `InitInputFree`:
 every initial state of `ts`, with any input that satisfies the
 constraints, satisfies `netlist.initial`.  The comment on
-`compute_counterexample` says so.
+`compute_counterexample` says so.  The solver's counterexample satisfies
+the transition constraints in its last state as well, which is more than
+the query asks for, so dropping them from the last timeframe (#2575) keeps
+the query satisfiable.
 
 Hence the first query is unsatisfiable only when an assumption fails:
 
@@ -852,10 +869,15 @@ The second query asks for the property to fail in some timeframe of an
 unwinding of `max(depth + 1, number_of_frames() + 1)` timeframes, and the
 trace is cut after the first failure.  `exactQuery_of_anyFrameQuery` shows
 that the cut trace is an answer of `ExactQuery` for its own length, with
-the property holding before; `counterexample_of_exactQuery` that such an
-answer is a counterexample of `ts` when the converse of `InitInputFree`
-holds (`InitSound`).  For the design, it is a counterexample by
-construction of the unwinding.
+the property holding before.  `path_of_exactQuery` shows that such an
+answer is a path of `ts` from a state that satisfies `netlist.initial` to
+a state that satisfies `netlist.constraints` and falsifies the property.
+`counterexample_of_exactQuery` shows that it is a counterexample of `ts`
+when the converse of `InitInputFree` holds (`InitSound`) and the last
+timeframe satisfies `netlist.transition`; `dead_end_trace_shape` is an
+answer whose last state has no successor, on a system without a
+counterexample of `ts`.  For the design, the answer is a counterexample
+by construction of the unwinding, in the reading of #2860.
 
 The length of the window is a heuristic.  Nothing is claimed about
 it: if it is too short, the engine reports `FAILURE` instead of `REFUTED`,
@@ -866,7 +888,8 @@ help, since the property holds.
 
 When a trace is computed, `REFUTED` (and, for a cover property, `PROVED`)
 is reported only with an answer of a trace query, which is a
-counterexample of the design whatever the IC3 solver did.  It then rests on
+counterexample of the design by finite reachability (#2860) whatever the
+IC3 solver did.  It then rests on
 bounded model checking, not on assumptions 1 and 2.  When no trace is
 computed, because none is asked for or because `netlist_trace_supported`
 fails, the engine behaves as before, and `reset1` is still a wrong
