@@ -6,8 +6,6 @@ SRC = \
       command_file.cpp \
       cegar/abstract.cpp \
       cegar/bmc_cegar.cpp \
-      cegar/latch_ordering.cpp \
-      cegar/refine.cpp \
       cegar/simulate.cpp \
       cegar/verify.cpp \
       completeness_threshold.cpp \

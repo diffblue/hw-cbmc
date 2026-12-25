@@ -1,0 +1,12 @@
+CORE
+refine1.sv
+--cegar
+^CEGAR iteration 1: 8 of 88 latch bits visible$
+^CEGAR iteration 3: 24 of 88 latch bits visible$
+^\[top\.p0\] always top\.c == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^CEGAR iteration 4:
+--
+The latches big1 and big2 are never made visible.
