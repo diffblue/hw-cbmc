@@ -1,0 +1,11 @@
+CORE
+counter1.sv
+--compute-ct
+^CT = 7$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The state 111 is reached after seven transitions. The CT used to be
+computed as the length of the longest path through the latch dependency
+graph, weighted with the number of states of each SCC, which gave 6.

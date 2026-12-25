@@ -13,7 +13,9 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #define MAX_CT 1000
 
-// returns a CT for a given LDG
+/// Returns a completeness threshold, i.e., a bound on the number of
+/// transitions needed to reach any reachable state, for a given LDG.
+/// Returns MAX_CT when the threshold is MAX_CT or larger.
 unsigned compute_ct(const ldgt &ldg);
 
 #endif

@@ -1,5 +1,7 @@
 # EBMC 6.5
 
+* EBMC: --compute-ct reports a sound completeness threshold; the threshold
+  computed from the latch dependency graph was too small for some designs
 * EBMC: --aiger writes the state invariant constraints, e.g., the
   connections between the ports of module instances, which were dropped
 * EBMC: --cvc3 and --cvc4 are rejected instead of silently using the
