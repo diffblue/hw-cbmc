@@ -1,0 +1,11 @@
+CORE
+repeat_xz.sv
+--lean-frontend --bound 2
+^file repeat_xz\.sv line 3 column 1: synthesis warning: main: a repeat statement whose count has x or z bits is not executed$
+^\[main\.p0\] always main\.x == 0: PROVED up to bound 2$
+^\[main\.p1\] always main\.y == 0: PROVED up to bound 2$
+^\[main\.p2\] always main\.z == 2: PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
