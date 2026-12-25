@@ -456,7 +456,11 @@ int ebmc_parse_optionst::doit()
 
       ldgt ldg;
       ldg.compute(netlist);
-      std::cout << "CT = " << compute_ct(ldg) << '\n';
+      auto ct = compute_ct(ldg);
+      if(ct >= MAX_CT)
+        std::cout << "CT >= " << MAX_CT << '\n';
+      else
+        std::cout << "CT = " << ct << '\n';
       return 0;
     }
 
