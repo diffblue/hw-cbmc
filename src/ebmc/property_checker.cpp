@@ -18,7 +18,6 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "bdd_engine.h"
 #include "bmc.h"
-#include "cegar/bmc_cegar.h"
 #include "dimacs_writer.h"
 #include "ebmc_error.h"
 #include "ebmc_solver_factory.h"
@@ -33,6 +32,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+
+#include "cegar/bmc_cegar.h"
 
 property_checker_resultt word_level_bmc(
   const cmdlinet &cmdline,
