@@ -25,6 +25,10 @@ itp_aigt::litt itp_aigt::leaf(unsigned id)
   return l;
 }
 
+// Lean model, in lean/interpolation/Interpolation:
+//   Impl/Aig.lean: Formula.not, Formula.land, Formula.lor
+// Lean theorems:
+//   Proof/Aig.lean: eval_land, eval_lor, leaves_land, leaves_lor
 itp_aigt::litt itp_aigt::land(litt a, litt b)
 {
   // constant propagation and trivial cases

@@ -236,6 +236,12 @@ propt::resultt cadical_itpt::do_prop_solve(const bvt &assumptions)
   }
 }
 
+// Lean model, in lean/interpolation/Interpolation:
+//   Impl/McMillan.lean: Labels, originalItp, combine, unitOf, forward,
+//     backward, replayItp, stepItp, run, interpolant
+// Lean theorems:
+//   Proof/McMillan.lean: interpolant_sound, Inv.resolve, replay_inv,
+//     forward_falsified, inv_originalA, inv_originalB
 itp_aigt::litt cadical_itpt::interpolant(itp_aigt &dest)
 {
   PRECONDITION(status == statust::UNSAT);
@@ -392,6 +398,10 @@ itp_aigt::litt cadical_itpt::interpolant(itp_aigt &dest)
     return result;
   };
 
+  INVARIANT(
+    clauses.at(tracer->empty_clause_id).literals.empty(),
+    "the refutation must end in the empty clause");
+
   // depth-first, post-order traversal of the cone of the empty clause
   std::vector<std::pair<int64_t, bool>> stack{{tracer->empty_clause_id, false}};
 
@@ -418,9 +428,10 @@ itp_aigt::litt cadical_itpt::interpolant(itp_aigt &dest)
     }
     else
     {
-      // A tautology has no chain. It is never an antecedent.
-      itp[id] = clause.chain.empty() ? itp_aigt::const_true
-                                     : derived_interpolant(clause);
+      // Only a tautology has no chain, and a tautology is never an
+      // antecedent: no partial interpolant would be sound for it.
+      INVARIANT(!clause.chain.empty(), "antecedent must have a chain");
+      itp[id] = derived_interpolant(clause);
     }
   }
 

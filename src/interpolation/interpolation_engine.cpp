@@ -325,6 +325,13 @@ bool imct::is_contained(itp_aigt::litt J)
   return solver.prop_solve() == propt::resultt::P_UNSATISFIABLE;
 }
 
+// Lean model, in lean/interpolation/Interpolation:
+//   Impl/Imc.lean: Reach, QueryA, badLoop, QueryB, ItpAnswer, QuerySat,
+//     InitialOk, Contained, Iterates, ProvedRun, TraceQuery
+// Lean theorems:
+//   Proof/Imc.lean: safe_of_proved, counterexample_of_initial_bad,
+//     counterexample_of_querySat, trace_of_querySat, badLoop_snd
+//   Sanity.lean: excl_is_needed
 resultt imct::operator()(std::optional<std::size_t> max_k)
 {
   if(initial_state_is_bad())
