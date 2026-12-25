@@ -36,6 +36,7 @@ jobs:
         lean/buechi
         lean/systemverilog
         lean/ic3
+        lean/interpolation
         lean/smv_frontend
         lean/ltl2tgba
         lean/ranking_function
