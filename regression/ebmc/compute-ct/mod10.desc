@@ -1,0 +1,7 @@
+CORE
+mod10.sv
+--compute-ct
+^CT = 9$
+^EXIT=0$
+^SIGNAL=0$
+--
