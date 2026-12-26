@@ -1,0 +1,17 @@
+KNOWNBUG
+sequence_repetition12.sv
+--bound 10
+^\[main\.p0\] always .*: PROVED up to bound 10$
+^\[main\.p1\] always .*: PROVED up to bound 10$
+^\[main\.p2\] always .*: REFUTED$
+^\[main\.p3\] always .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+EBMC aborts, with a failed precondition in sva_expr.cpp for [*N+1], and with
+"number of repetitions must be interval" for [*1:N+1].  The type checker
+does not evaluate the number of repetitions, and the expression N+1 is then
+read as if it was the constant 0.  The same properties are decided correctly
+when using [*3] and [*1:3].
