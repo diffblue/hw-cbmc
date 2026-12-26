@@ -36,6 +36,9 @@ the head of #2701:
   from the model of an earlier one: `IC3/Reuse.lean`;
 * #2700, the per-query restriction of the decision variables, after which
   the models of the frame solvers are partial: `IC3/Domain.lean`;
+* the domain-restricting SAT solver `ic3_domain_satt`
+  (`src/ic3/ic3_domain_sat.h`, `--ic3-sat-solver domain`), which also restricts
+  propagation to the domain of the query: `IC3/DomainSat.lean`;
 * #2701, the push witness, which skips a push query of `propagate()`:
   `IC3/Reuse.lean`.
 
