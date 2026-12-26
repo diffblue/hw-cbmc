@@ -1,0 +1,17 @@
+KNOWNBUG
+nested_member_write1.sv
+--show-trans
+activate-multi-line-match
+^  main\.s == \S
+^EXIT=0$
+^SIGNAL=0$
+--
+(?:nondet\(main\.s\)(?:(?!nondet)[\s\S])*+){100}
+--
+The size of the expression for s must not be exponential in the number of
+writes.  A write to a member of a nested struct is turned into
+s = s WITH [i := s.i WITH [f := e]], which contains the previous value of s
+twice, and lowering adds a further copy: every write to s.i.f multiplies the
+number of occurrences of nondet(main.s) by three.  There are 324 for the
+four writes; the test allows fewer than 100.  With twelve such writes, BMC
+needs more than 2 GB.
