@@ -76,6 +76,8 @@ jobs:
         run: make -C regression/ebmc test-bitwuzla
       - name: Run the ebmc tests with Z3
         run: make -C regression/ebmc test-z3
+      - name: Check that there are no tests in regression/verilog
+        run: test -z "$(git ls-files regression/verilog)"
       - name: Run the verilog tests (preprocessing)
         run: make -C regression/verilog-preprocessing test
       - name: Run the verilog tests (elaboration)

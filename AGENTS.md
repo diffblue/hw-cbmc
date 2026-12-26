@@ -315,7 +315,7 @@ The CI uses `ccache` for faster incremental builds.
 4. Add lowering/elaboration in `src/verilog/verilog_lowering.cpp`
 5. Add a regression test in `regression/verilog-elaboration/` (or
    `regression/verilog-preprocessing/`, `regression/verilog-rtl/`,
-   `regression/verilog-fv/`; see "Regression test directories" below)
+   `regression/verilog-fv/`; see "Regression test directories" above)
 
 ### Add a new temporal logic operator
 
