@@ -183,7 +183,9 @@ void output_aiger(
     PRECONDITION(it != netlist.var_map.reverse_map.end());
     literalt next = netlist.var_map.get_next(it->second);
     unsigned next_lit = to_aiger_lit(next);
-    aiger_add_latch(aig, lit, next_lit, nullptr);
+    const auto name = aiger_symbol_name(
+      id2string(it->second.id) + '[' + std::to_string(it->second.bit_nr) + ']');
+    aiger_add_latch(aig, lit, next_lit, name.c_str());
 
     // Latches without reset value are uninitialised, which AIGER 1.9
     // denotes by using the latch literal as reset value.
