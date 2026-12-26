@@ -1,0 +1,16 @@
+KNOWNBUG
+cover_sequence6.sv
+--bound 10
+^\[main\.p0\] cover .*: PROVED$
+^\[main\.p1\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+EBMC aborts with a failed precondition in rewrite_sva_sequence, which
+requires an expression of type verilog_sva_sequence.  The default disable
+condition is added with sva_disable_iff, which is a property, whereas the
+operand of cover sequence is a sequence.  The same properties are decided
+correctly when "disable iff (x < 10)" is written in the cover sequence
+statements.
