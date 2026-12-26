@@ -131,3 +131,14 @@ import IC3
 #print axioms IC3.Sanity.replay_retires_stale_entry
 #print axioms IC3.Sanity.push_witness_is_reachable
 #print axioms IC3.Sanity.pool_witness_is_partial
+
+-- The domain-restricting SAT solver (src/ic3/ic3_domain_sat.h).
+#print axioms IC3.DomainSat.val_eq_eval_of_dom
+#print axioms IC3.DomainSat.completion_is_model
+#print axioms IC3.DomainSat.exists_model
+#print axioms IC3.DomainSat.free_assumption_holds
+#print axioms IC3.DomainSat.level0_holds
+#print axioms IC3.DomainSat.unsat_of_core
+#print axioms IC3.DomainSat.other_clauses_must_be_inside
+#print axioms IC3.DomainSat.domain_must_be_closed
+#print axioms IC3.DomainSat.domainSat_andGate
