@@ -9,6 +9,7 @@ SRC = aig.cpp \
       instantiate_netlist.cpp \
       ldg.cpp \
       netlist.cpp \
+      netlist_coi.cpp \
       netlist_boolbv.cpp \
       smv_netlist.cpp \
       trans_to_netlist.cpp \

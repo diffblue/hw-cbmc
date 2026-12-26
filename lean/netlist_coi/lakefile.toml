@@ -1,0 +1,8 @@
+name = "netlist-coi-proof"
+defaultTargets = ["NetlistCoi"]
+
+# No external dependencies: the development uses Lean core only, so that it
+# builds without network access.
+
+[[lean_lib]]
+name = "NetlistCoi"
