@@ -33,11 +33,20 @@ class bmc_mapt;
 class bmc_cegart
 {
 public:
+  /// the engine that checks the abstract model
+  enum class abstract_checkert
+  {
+    BMC, // SAT-based BMC with simple-path and induction checks
+    IC3,
+    BDD
+  };
+
   /// \param _assumptions netlist literals that hold in every timeframe
   /// \param _max_bound optional bound for the abstract BMC
   bmc_cegart(
     const netlistt &_netlist,
     bvt _assumptions,
+    abstract_checkert _abstract_checker,
     std::optional<std::size_t> _max_bound,
     const namespacet &_ns,
     message_handlert &_message_handler);
@@ -49,6 +58,7 @@ public:
 protected:
   const netlistt &netlist;
   const bvt assumptions;
+  const abstract_checkert abstract_checker;
   const std::optional<std::size_t> max_bound;
   const namespacet &ns;
   messaget message;
@@ -86,8 +96,22 @@ protected:
     std::size_t bound;
   };
 
+  /// checks the abstract model with the selected engine
+  abstract_resultt check_abstraction(literalt p);
+
   /// BMC on the abstract model
   abstract_resultt verify(literalt p);
+
+  /// IC3 on the abstract model
+  abstract_resultt verify_ic3(literalt p);
+
+  /// BDD-based backward reachability on the abstract model
+  abstract_resultt verify_bdd(literalt p);
+
+  /// The abstract model as a netlist: the next-state function of each
+  /// latch that is not visible is a fresh nondeterministic input, and the
+  /// assumptions are in-state constraints.
+  netlistt abstract_netlist() const;
 
   enum class concrete_resultt
   {

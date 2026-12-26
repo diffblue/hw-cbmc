@@ -1,0 +1,7 @@
+CORE
+assume1.sv
+--cegar --bdd
+^\[top\.p0\] always top\.x != 5: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--

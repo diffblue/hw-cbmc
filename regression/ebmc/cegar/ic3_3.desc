@@ -1,0 +1,8 @@
+CORE
+basic2.sv
+--cegar --ic3 --trace
+^\[top\.assert\.1\] always top\.important == 1: REFUTED$
+^  top\.important = 0$
+^EXIT=10$
+^SIGNAL=0$
+--

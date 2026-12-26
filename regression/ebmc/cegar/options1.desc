@@ -1,0 +1,7 @@
+CORE
+basic1.sv
+--cegar --ic3 --bdd
+^error: --cegar takes one of --ic3 and --bdd$
+^EXIT=6$
+^SIGNAL=0$
+--
