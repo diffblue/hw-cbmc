@@ -1614,6 +1614,14 @@ exprt verilog_lowering(exprt expr)
       else
         return aval_bval(to_verilog_logical_inequality_expr(expr));
     }
+    else if(expr.operands().front().type().id() == ID_floatbv)
+    {
+      const auto &operands = expr.operands();
+      exprt equal = ieee_float_equal_exprt{operands[0], operands[1]};
+      return expr.id() == ID_verilog_logical_equality
+               ? equal
+               : static_cast<exprt>(not_exprt{std::move(equal)});
+    }
     else
     {
       // On two-valued operands, it's the same as proper equality.
