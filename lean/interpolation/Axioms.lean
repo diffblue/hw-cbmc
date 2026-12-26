@@ -24,6 +24,12 @@ import Interpolation
 #print axioms Interpolation.forward_falsified
 #print axioms Interpolation.inv_originalA
 #print axioms Interpolation.inv_originalB
+#print axioms Interpolation.forward_sound
+#print axioms Interpolation.entails_of_forward
+#print axioms Interpolation.inv_coloredA
+#print axioms Interpolation.inv_coloredB
+#print axioms Interpolation.stepItp_ok
+#print axioms Interpolation.run_ok
 #print axioms Interpolation.IsInterpolant.unsat
 
 -- The interpolant AIG.
@@ -42,6 +48,8 @@ import Interpolation
 -- Anti-vacuity.
 #print axioms Interpolation.Sanity.interpolant_example
 #print axioms Interpolation.Sanity.interpolant_example_sound
+#print axioms Interpolation.Sanity.interpolant_colored
+#print axioms Interpolation.Sanity.interpolant_bad_chain
 #print axioms Interpolation.Sanity.stuck_safe
 #print axioms Interpolation.Sanity.flip_refuted
 #print axioms Interpolation.Sanity.flip_unsafe
