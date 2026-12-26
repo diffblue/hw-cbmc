@@ -5246,13 +5246,39 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
     if(!is_four_valued(expr.op0().type()))
       make_boolean(expr.op0());
 
-    if(
-      expr.op1().type().id() == ID_verilog_enum &&
-      expr.op1().type() == expr.op2().type())
+    // A nested ?: on unpacked unions has decayed to a vector, see below.
+    // Undo this, so that the nested ?: is combined as a union as well.
+    for(auto op : {&expr.op1(), &expr.op2()})
+    {
+      if(op->id() == ID_typecast)
+      {
+        auto &cast_op = to_typecast_expr(*op).op();
+        if(cast_op.id() == ID_if && cast_op.type().id() == ID_union)
+          *op = exprt{cast_op};
+      }
+    }
+
+    auto &op1_type = expr.op1().type();
+
+    if(op1_type.id() == ID_verilog_enum && op1_type == expr.op2().type())
     {
       // When both operands have the same enum type, so does the result,
       // which can then be assigned to a variable of that enum type.
-      expr.type() = expr.op1().type();
+      expr.type() = op1_type;
+    }
+    else if(
+      op1_type.id() == ID_union && !op1_type.get_bool(ID_packed) &&
+      op1_type == expr.op2().type())
+    {
+      // Unpacked unions are not integral (1800-2017 7.3.1), and are
+      // hence not combined bit by bit when the condition is ambiguous
+      // (11.4.11): the operands are combined as unions. The result
+      // then decays to a vector, as the operands do otherwise, so that
+      // it can be used as, e.g., a condition or an index.
+      expr.type() = op1_type;
+      exprt result = std::move(expr);
+      union_decay(result);
+      return result;
     }
     else
     {

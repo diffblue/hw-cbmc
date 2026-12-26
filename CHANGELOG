@@ -71,6 +71,10 @@
   void'(f(1));
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
+* SystemVerilog: the conditional operator with a condition that contains
+  x/z on reals and on unpacked structs, unions and arrays
+* SystemVerilog: --initial-zero also initializes reals, unions and enums
+* SystemVerilog: == on unpacked arrays whose elements contain shifts
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 
 # EBMC 6.4
