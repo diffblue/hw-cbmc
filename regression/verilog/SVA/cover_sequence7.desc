@@ -1,0 +1,14 @@
+KNOWNBUG
+cover_sequence7.sv
+--bound 10
+^\[main\.p0\] cover \(disable iff \(0\) main\.x == 3 ##1 main\.x == 4\): PROVED$
+^\[main\.p1\] cover \(disable iff \(main\.x < 10\) 1\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+EBMC aborts with a failed precondition in rewrite_sva_sequence.  The check
+whether the assertion has its own disable iff only considers
+sva_disable_iff, but cover sequence uses sva_sequence_disable_iff.  Hence,
+the default disable condition is added, although it is overridden.
