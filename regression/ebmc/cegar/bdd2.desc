@@ -1,0 +1,7 @@
+CORE
+counter1.sv
+--cegar --bdd
+^\[top\.assert\.1\] always !\(top\.b0 && top\.b1 && top\.b2\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

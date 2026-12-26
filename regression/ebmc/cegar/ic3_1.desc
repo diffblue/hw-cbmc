@@ -1,0 +1,10 @@
+CORE
+bound1.sv
+--cegar --ic3
+^\[top\.p0\] always top\.x <= top\.y: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The property is not k-inductive for small k, and hence, --cegar with BMC
+does not terminate quickly; IC3 proves it on the abstraction.

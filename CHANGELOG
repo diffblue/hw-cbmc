@@ -18,6 +18,8 @@
 * EBMC: --cegar is now a localization-abstraction CEGAR engine, which
   reports property results and exit codes like the other engines;
   previously, it reported failing properties as proved
+* EBMC: --cegar --ic3 and --cegar --bdd check the abstract model with IC3 or
+  BDDs instead of BMC
 
 # EBMC 6.5
 

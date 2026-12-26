@@ -21,11 +21,13 @@ Author: Daniel Kroening, kroening@kroening.com
 bmc_cegart::bmc_cegart(
   const netlistt &_netlist,
   bvt _assumptions,
+  abstract_checkert _abstract_checker,
   std::optional<std::size_t> _max_bound,
   const namespacet &_ns,
   message_handlert &_message_handler)
   : netlist(_netlist),
     assumptions(std::move(_assumptions)),
+    abstract_checker(_abstract_checker),
     max_bound(_max_bound),
     ns(_ns),
     message(_message_handler)
@@ -55,7 +57,7 @@ void bmc_cegart::operator()(ebmc_propertiest::propertyt &property, literalt p)
                      << visible.size() << " of " << latch_bits.size()
                      << " latch bits visible" << messaget::eom;
 
-    auto abstract_result = verify(p);
+    auto abstract_result = check_abstraction(p);
 
     switch(abstract_result.status)
     {
@@ -159,10 +161,39 @@ property_checker_resultt bmc_cegar(
   if(properties.properties.empty())
     throw ebmc_errort{} << "no properties";
 
+  // the engine for the abstract model
+  for(auto option :
+      {"k-induction",
+       "joint-induction",
+       "old-ic3",
+       "aig",
+       "dimacs",
+       "show-bdds",
+       "max-bound",
+       "liveness-to-safety"})
+  {
+    if(cmdline.isset(option))
+      throw ebmc_errort{} << "--cegar cannot be combined with --" << option;
+  }
+
+  if(cmdline.isset("ic3") && cmdline.isset("bdd"))
+    throw ebmc_errort{} << "--cegar takes one of --ic3 and --bdd";
+
+  auto abstract_checker =
+    cmdline.isset("ic3")   ? bmc_cegart::abstract_checkert::IC3
+    : cmdline.isset("bdd") ? bmc_cegart::abstract_checkert::BDD
+                           : bmc_cegart::abstract_checkert::BMC;
+
   std::optional<std::size_t> max_bound;
 
   if(cmdline.isset("bound"))
   {
+    if(abstract_checker != bmc_cegart::abstract_checkert::BMC)
+    {
+      throw ebmc_errort{} << "--bound cannot be combined with --cegar and --"
+                          << (cmdline.isset("ic3") ? "ic3" : "bdd");
+    }
+
     max_bound = string2optional_size_t(cmdline.get_value("bound"));
     if(!max_bound.has_value())
       throw ebmc_errort{} << "failed to parse bound";
@@ -201,7 +232,8 @@ property_checker_resultt bmc_cegar(
     if(!property.is_unknown())
       continue;
 
-    bmc_cegart bmc_cegar{netlist, assumptions, max_bound, ns, message_handler};
+    bmc_cegart bmc_cegar{
+      netlist, assumptions, abstract_checker, max_bound, ns, message_handler};
     bmc_cegar(property, netlist_literal(netlist, property));
   }
 

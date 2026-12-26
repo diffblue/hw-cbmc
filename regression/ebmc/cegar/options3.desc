@@ -1,0 +1,7 @@
+CORE
+basic1.sv
+--cegar --ic3 --bound 5
+^error: --bound cannot be combined with --cegar and --ic3$
+^EXIT=6$
+^SIGNAL=0$
+--
