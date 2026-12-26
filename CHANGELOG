@@ -72,6 +72,9 @@
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+* Verilog: elements of unpacked arrays with negative indices no longer
+  share their storage with other elements, e.g., t[0] and t[-2] for the
+  range [-2:1]
 
 # EBMC 6.4
 
