@@ -1,0 +1,23 @@
+-- The latches a and b are equal in all reachable states, and the
+-- INVAR constraint forces them to be FALSE when k = 4. The property
+-- is violated when k = 6, after setting both a and b with i = TRUE
+-- when k = 4 or k = 5. The counterexample has 7 states.
+
+MODULE main
+
+VAR a : boolean;
+VAR b : boolean;
+VAR i : boolean;
+VAR k : 0..7;
+
+INVAR k = 4 -> !a
+
+ASSIGN
+  init(a) := FALSE;
+  init(b) := FALSE;
+  init(k) := 0;
+  next(a) := a | i;
+  next(b) := b | i;
+  next(k) := case k = 7 : 0; TRUE : k + 1; esac;
+
+SPEC AG !(b & k = 6)

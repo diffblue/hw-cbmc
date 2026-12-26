@@ -20,6 +20,9 @@
 * IC3: --ic3-sat-solver domain selects a SAT solver for the IC3 engine
   that restricts the decisions and the propagation of each query to its
   cone of influence
+* IC3: --ic3-preprocess simplifies the design before IC3: cone of
+  influence, structural hashing, and removal of constant and equivalent
+  latches
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's

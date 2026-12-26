@@ -1,0 +1,7 @@
+CORE
+preprocess_constraint1.smv
+--ic3 --ic3-preprocess
+^\[spec1\] AG !c: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
