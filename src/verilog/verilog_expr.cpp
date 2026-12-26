@@ -16,6 +16,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/prefix.h>
 
 #include "verilog_initializer.h"
+#include "verilog_lowering.h"
 #include "verilog_typecheck_base.h"
 #include "verilog_types.h"
 
@@ -569,7 +570,8 @@ exprt verilog_past_exprt::default_value() const
 {
   auto value_opt = verilog_default_initializer(type());
   CHECK_RETURN(value_opt.has_value());
-  return *value_opt;
+  // Lowered, e.g., to zero the bits of a union above its first member.
+  return verilog_lowering(std::move(*value_opt));
 }
 
 bool verilog_fort::has_scope() const

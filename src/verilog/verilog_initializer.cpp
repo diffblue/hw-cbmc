@@ -9,6 +9,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "verilog_initializer.h"
 
 #include <util/arith_tools.h>
+#include <util/c_types.h>
 #include <util/std_expr.h>
 
 #include "verilog_types.h"
@@ -45,6 +46,34 @@ std::optional<exprt> verilog_default_initializer(const typet &type)
       member_values.push_back(*member_value_opt);
     }
     return struct_exprt{std::move(member_values), struct_type};
+  }
+  else if(type.id() == ID_union)
+  {
+    // the default of the first member
+    auto &union_type = to_union_type(type);
+    if(union_type.components().empty())
+      return {};
+    auto &component = union_type.components().front();
+    auto member_value_opt = verilog_default_initializer(component.type());
+    if(!member_value_opt.has_value())
+      return {};
+    return union_exprt{component.get_name(), *member_value_opt, union_type};
+  }
+  else if(
+    type.id() == ID_verilog_real || type.id() == ID_verilog_shortreal ||
+    type.id() == ID_verilog_realtime)
+  {
+    // 0.0, whose IEEE 754 encoding is all zeros
+    std::size_t width = type.id() == ID_verilog_shortreal ? 32 : 64;
+    return constant_exprt{integer2bvrep(0, width), type};
+  }
+  else if(type.id() == ID_verilog_enum)
+  {
+    // the default of the base type
+    auto &enum_type = to_verilog_enum_type(type);
+    if(!enum_type.is_elaborated())
+      return {};
+    return verilog_default_initializer(enum_type.annotated_base_type());
   }
   else if(type.id() == ID_verilog_chandle)
   {
