@@ -6,6 +6,10 @@
 * EBMC, vlsim: --parameter name=value overrides a parameter of the
   top-level module, also with --lean-frontend
 * vlsim: parameters of the top-level module are evaluated
+* SystemVerilog: the conditional operator with a condition that contains
+  x/z on reals and on unpacked structs, unions and arrays
+* SystemVerilog: --initial-zero also initializes reals, unions and enums
+* SystemVerilog: == on unpacked arrays whose elements contain shifts
 
 # EBMC 6.5
 
