@@ -2,10 +2,6 @@
 // When the repeat count is an elaboration-time constant the loop should be
 // unrolled during RTL construction, just like a for loop. Here the body runs
 // exactly three times, so x becomes 3.
-//
-// KNOWNBUG: verilog_rtl_buildert::build_statement in
-// src/verilog/verilog_rtl.cpp has no case for ID_repeat and reports
-// "statement `repeat' is not supported by RTL construction" (CONVERSION ERROR).
 module main(input clk);
   reg [7:0] x;
   always @(posedge clk) begin

@@ -32,6 +32,7 @@
   when the index is out of range
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
+* Verilog: while and repeat loops with constant bounds in procedural blocks
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned
