@@ -63,7 +63,7 @@ jobs:
       - name: Build with make
         run: make -C src -j4 CXX="ccache g++" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run unit tests
-        run: make -C unit -j4 CXX="ccache g++"
+        run: make -C unit -j4 CXX="ccache g++" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Save ccache
         uses: actions/cache/save@v6
         if: always()
@@ -248,7 +248,7 @@ jobs:
       - name: Build with make
         run: make CXX="ccache clang++" -C src -j4 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run unit tests
-        run: make -C unit -j4 CXX="ccache clang++"
+        run: make -C unit -j4 CXX="ccache clang++" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Save ccache
         uses: actions/cache/save@v6
         if: always()
@@ -520,7 +520,7 @@ jobs:
       - name: Build with make
         run: make CXX="ccache g++ -Wno-class-memaccess" -C src -j4 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run unit tests
-        run: make -C unit -j4 CXX="ccache g++ -Wno-class-memaccess"
+        run: make -C unit -j4 CXX="ccache g++ -Wno-class-memaccess" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Save ccache
         uses: actions/cache/save@v6
         if: always()
@@ -573,7 +573,7 @@ jobs:
       - name: Build with make
         run: make YACC="/opt/homebrew/opt/bison/bin/bison" CXX="ccache clang++" -C src -j3 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run unit tests
-        run: make -C unit -j3 CXX="ccache g++"
+        run: make -C unit -j3 CXX="ccache g++" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Save ccache
         uses: actions/cache/save@v6
         if: always()

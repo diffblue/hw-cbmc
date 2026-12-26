@@ -1,0 +1,23 @@
+-- The liveness-to-safety translation of G F r, for a model where r is
+-- TRUE from the second state on.  The TRANS constraint gives next(rloop)
+-- as a constraint, not as a function, so the netlist uses a fresh input
+-- for the next state of rloop, tied to the current state by a
+-- transition constraint.
+
+MODULE main
+
+VAR r : boolean;
+VAR rloop : boolean;
+VAR saved : boolean;
+VAR live : boolean;
+IVAR save : boolean;
+
+ASSIGN next(r) := TRUE;
+ASSIGN next(saved) := saved | save;
+ASSIGN next(live) := (live & !save) | r;
+
+INIT !live & !saved
+
+TRANS (save & !saved) ? (next(rloop) = r) : (next(rloop) = rloop)
+
+LTLSPEC G !(saved & r = rloop & !live)
