@@ -7,7 +7,10 @@ Author: Daniel Kroening, kroening@kroening.com
 \*******************************************************************/
 
 #include <ebmc/bdd_model_checker.h>
-#include <ic3/ic3_solver.h>
+#include <ebmc/ebmc_error.h>
+#ifndef _WIN32
+#  include <ic3/ic3_solver.h>
+#endif
 #include <solvers/bdd/miniBDD/miniBDD.h>
 
 #include "bmc_cegar.h"
@@ -74,6 +77,11 @@ netlistt bmc_cegart::abstract_netlist() const
 
 bmc_cegart::abstract_resultt bmc_cegart::verify_ic3(literalt p)
 {
+#ifdef _WIN32
+  // The IC3 engine is not built on Windows.
+  (void)p;
+  throw ebmc_errort{} << "No support for IC3 on Windows";
+#else
   message.status() << "Checking abstract model with IC3" << messaget::eom;
 
   const auto abstract = abstract_netlist();
@@ -101,6 +109,7 @@ bmc_cegart::abstract_resultt bmc_cegart::verify_ic3(literalt p)
   }
 
   UNREACHABLE;
+#endif
 }
 
 namespace
