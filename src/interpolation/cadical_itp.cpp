@@ -15,9 +15,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #  include <util/narrow.h>
 #  include <util/threeval.h>
 
-#  include <algorithm>
 #  include <cadical.hpp>
-#  include <map>
 #  include <tracer.hpp>
 #  include <unordered_map>
 
@@ -54,22 +52,13 @@ public:
     const std::vector<int> &literals,
     bool restored) override
   {
-    if(restored)
-    {
-      // A clause that was removed by, e.g., variable elimination and
-      // is now needed again. It keeps what it was before.
-      auto entry = weakened.find(sorted(literals));
-      INVARIANT(
-        entry != weakened.end(), "restored clause must have been weakened");
-      clauses[id] = entry->second;
-    }
-    else
-    {
-      auto kind = owner.get_partition() == cadical_itpt::partitiont::A
-                    ? kindt::A
-                    : kindt::B;
-      clauses[id] = clauset{kind, literals, {}};
-    }
+    // CaDiCaL restores clauses that it weakened only when solving
+    // incrementally, and cadical_itpt solves once.
+    INVARIANT(!restored, "proof must not restore clauses");
+
+    auto kind = owner.get_partition() == cadical_itpt::partitiont::A ? kindt::A
+                                                                     : kindt::B;
+    clauses[id] = clauset{kind, literals, {}};
 
     if(literals.empty() && empty_clause_id == 0)
       empty_clause_id = id;
@@ -94,13 +83,6 @@ public:
       empty_clause_id = id;
   }
 
-  void weaken_minus(int64_t id, const std::vector<int> &literals) override
-  {
-    auto entry = clauses.find(id);
-    if(entry != clauses.end())
-      weakened[sorted(literals)] = entry->second;
-  }
-
   void report_status(int status, int64_t id) override
   {
     if(status == 20 && id != 0)
@@ -117,13 +99,6 @@ public:
 
 protected:
   const cadical_itpt &owner;
-  std::map<std::vector<int>, clauset> weakened;
-
-  static std::vector<int> sorted(std::vector<int> literals)
-  {
-    std::sort(literals.begin(), literals.end());
-    return literals;
-  }
 };
 
 cadical_itpt::cadical_itpt(message_handlert &message_handler)

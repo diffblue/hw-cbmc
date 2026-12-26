@@ -19,10 +19,13 @@ Author: Daniel Kroening, dkr@amazon.com
 ///
 /// where C are the invariant constraints (including the assumptions),
 /// and TC are the transition constraints. Constraints are required only
-/// up to the state in which the property fails, as for the other netlist
-/// engines. If A ∧ B is unsatisfiable, the interpolant J over the latches
-/// of s1 contains the image of R and has no path to a bad state within
-/// k-1 steps. If J ⇒ R, then R is an inductive invariant that implies
+/// up to the state in which the property fails; the transition
+/// constraints are not required in that state. This differs from netlist
+/// BMC and IC3, which also require the transition constraints in the last
+/// state (see the KNOWNBUG tests BMC/trans_dead_end1.aig and
+/// ic3/trans_dead_end1). If A ∧ B is unsatisfiable, the interpolant J
+/// over the latches of s1 contains the image of R and has no path to a
+/// bad state within k-1 steps. If J ⇒ R, then R is an inductive invariant that implies
 /// the property. Otherwise, R := R ∨ J. If A ∧ B is satisfiable and R
 /// are the initial states, there is a counterexample; otherwise, the
 /// bound k is increased, and R is reset to the initial states.
