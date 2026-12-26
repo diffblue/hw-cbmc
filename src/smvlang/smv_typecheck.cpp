@@ -2514,6 +2514,7 @@ void smv_typecheckt::typecheck(smv_parse_treet::modulet::elementt &element)
     typecheck(element.lhs(), OTHER);
     typecheck(element.rhs(), OTHER);
     assignment_lhs_checks(element.lhs(), element.element_type);
+    no_next_allowed(element.rhs());
     typecheck_assignment(element.expr);
     no_CTL_allowed(element.expr);
     no_LTL_allowed(element.expr);
@@ -3199,7 +3200,7 @@ void smv_typecheckt::convert(smv_parse_treet::modulet &smv_module)
       else if(element.is_assign_init())
         trans_init.push_back(element.expr);
       else if(element.is_assign_current())
-        trans_trans.push_back(element.expr);
+        trans_invar.push_back(element.expr); // an in-state constraint
       else if(element.is_assign_next())
         trans_trans.push_back(element.expr);
       else if(element.is_trans())

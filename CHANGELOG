@@ -22,6 +22,8 @@
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's
   ltl2tgba that --buechi uses (lean/ltl2tgba)
 * TLA+: new front-end for a finite subset of TLA+
+* SMV: an assignment to the current state (x := e) is an in-state
+  constraint, as in NuSMV, and next(...) is not allowed in it
 * Verilog: event triggers (-> e) in Verilog 1364 files
 * Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
   are 0 and 1, respectively, instead of unconstrained

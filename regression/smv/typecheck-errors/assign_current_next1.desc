@@ -1,0 +1,9 @@
+CORE
+assign_current_next1.smv
+
+^file .* line 7: next\(\.\.\.\) is not allowed here$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+NuSMV rejects next(...) in an assignment to the current state.

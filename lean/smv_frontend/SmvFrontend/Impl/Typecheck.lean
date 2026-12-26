@@ -1113,10 +1113,12 @@ def typecheckElement (c : Collected) (le : LElement) : TcM Collected := do
     let l ← tc exprDepthLimit false l
     let r ← tc exprDepthLimit false r
     discard <| assignmentLhsChecks l "current"
+    noNextAllowed r
     let a ← typecheckAssignment l r
     noCTLAllowed a
     noLTLAllowed a
-    return { c with trans := c.trans.push a }
+    -- an in-state constraint, as in NuSMV
+    return { c with invar := c.invar.push a }
   | .assignInit l r => do
     let l ← tc exprDepthLimit false l
     let r ← tc exprDepthLimit false r
