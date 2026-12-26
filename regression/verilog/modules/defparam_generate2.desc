@@ -1,0 +1,10 @@
+KNOWNBUG
+defparam_generate2.sv
+
+^file defparam_generate2\.sv line 13: .*$
+^EXIT=2$
+^SIGNAL=0$
+--
+^\[main\.p0\]
+--
+The defparam is ignored without a diagnostic, and p0 is proved.
