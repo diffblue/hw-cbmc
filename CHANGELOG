@@ -40,6 +40,8 @@
   exponential in the number of writes
 * Verilog: a write to a bit or an array element with a constant index that
   is out of range no longer changes the adjacent member or element
+* Verilog: a write to a part-select that extends below the lowest bit of a
+  vector now writes the bits that are in range
 * SystemVerilog: a packed struct, packed union or packed array that is used
   as a condition is true when it is nonzero, instead of when its least
   significant bit is set

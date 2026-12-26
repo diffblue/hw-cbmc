@@ -1368,7 +1368,10 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
     //   base = (base & ~(mask << lsb)) | ((e & mask) << lsb)
     // where lsb is the lowest internal bit of the selection, mask is a
     // width-bit all-ones value, and the operations are performed on the
-    // bit-level representation of the base. This mirrors the read side
+    // bit-level representation of the base. If the selection may extend
+    // below the lowest bit of the base, then the shifts are done with
+    // width-1 additional low bits, which are then dropped, so that the
+    // shift distance is not negative. This mirrors the read side
     // (verilog_non_indexed_part_select_exprt::lower and
     // verilog_indexed_part_select_plus_or_minus_exprt::lower in
     // verilog_expr.cpp).
@@ -1475,16 +1478,11 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
 
     unsignedbv_typet bv_type{src_width_int};
 
-    // The shift amount is kept in a bit-vector type (not an unbounded
-    // integer) so that the shifts below are handled by the bit-vector
-    // backend. The base width is wide enough to hold any in-range
-    // internal position.
-    auto index_type = bv_type;
-
-    // The width of the selection (a constant) and the lowest internal
-    // bit of the selection (an expression, since the index may be
-    // non-constant).
+    // The width of the selection (a constant), the number of additional
+    // low bits, and the lowest internal bit of the selection, counting the
+    // additional bits (an expression, since the index may be non-constant).
     mp_integer sel_width;
+    mp_integer padding = 0;
     exprt lsb_internal;
 
     if(lhs.id() == ID_verilog_non_indexed_part_select)
@@ -1507,7 +1505,23 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
       mp_integer lsb_const =
         increasing ? (src_width - 1) - (to - offset) : from - offset;
 
-      lsb_internal = from_integer(lsb_const, index_type);
+      if(lsb_const < 0)
+        padding = sel_width - 1;
+
+      // The shift amount is kept in a bit-vector type (not an unbounded
+      // integer) so that the shifts below are handled by the bit-vector
+      // backend.
+      if(lsb_const + padding < 0)
+      {
+        // none of the selected bits exist
+        return lower_lhs(src, read_lhs(src, state, blocking), state, blocking);
+      }
+
+      lsb_internal = from_integer(
+        lsb_const + padding,
+        unsignedbv_typet{std::max(
+          numeric_cast_v<std::size_t>(src_width + padding),
+          address_bits(lsb_const + padding + 1))});
     }
     else // indexed part select, +: or -:
     {
@@ -1537,12 +1551,26 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
       else // ID_verilog_indexed_part_select_minus
         delta = increasing ? 0 : -(sel_width - 1);
 
+      // Is there a value of the index for which the position is negative?
+      bool is_unsigned = index.type().id() == ID_unsignedbv ||
+                         index.type().id() == ID_verilog_unsignedbv ||
+                         index.type().id() == ID_bool;
+
+      if(increasing || !is_unsigned || delta < offset)
+        padding = sel_width - 1;
+
+      // the declared range, extended by the additional low bits
       lsb_internal = verilog_vector_bit_position(
-        std::move(index), delta, src_width, offset, increasing);
+        std::move(index),
+        delta,
+        src_width + padding,
+        increasing ? offset : offset - padding,
+        increasing);
 
       // The position is not truncated to the width of the base, which
       // would map a position outside of the base onto one of its bits.
-      std::size_t position_width = src_width_int;
+      std::size_t position_width =
+        numeric_cast_v<std::size_t>(src_width + padding);
       if(can_cast_type<bitvector_typet>(lsb_internal.type()))
       {
         position_width = std::max(
@@ -1559,16 +1587,29 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
     auto old_value =
       typecast_exprt::conditional_cast(read_lhs(src, state, blocking), bv_type);
 
-    // A width-bit all-ones mask, extended to the base width and shifted
-    // to the internal position of the selection.
-    auto mask = from_integer(power(2, sel_width_int) - 1, bv_type);
-    auto shifted_mask = verilog_lshl_exprt{mask, lsb_internal};
+    // the type of the base with the additional low bits
+    unsignedbv_typet padded_type{
+      numeric_cast_v<std::size_t>(src_width + padding)};
 
-    // The right-hand side, truncated/zero-extended to the width of the
-    // base and shifted into position.
-    auto rhs_bv = typecast_exprt::conditional_cast(std::move(rhs), bv_type);
-    auto rhs_masked = bitand_exprt{std::move(rhs_bv), mask};
-    auto rhs_shifted = verilog_lshl_exprt{std::move(rhs_masked), lsb_internal};
+    // shift the given value into position, and drop the additional bits
+    auto shift = [&](exprt value) -> exprt
+    {
+      exprt shifted = verilog_lshl_exprt{std::move(value), lsb_internal};
+      if(padding != 0)
+        shifted = verilog_lshr_exprt{
+          std::move(shifted), from_integer(padding, padded_type)};
+      return typecast_exprt::conditional_cast(std::move(shifted), bv_type);
+    };
+
+    // A width-bit all-ones mask, extended to the padded width and shifted
+    // to the internal position of the selection.
+    auto mask = from_integer(power(2, sel_width_int) - 1, padded_type);
+    auto shifted_mask = shift(mask);
+
+    // The right-hand side, truncated/zero-extended to the padded width
+    // and shifted into position.
+    auto rhs_bv = typecast_exprt::conditional_cast(std::move(rhs), padded_type);
+    auto rhs_shifted = shift(bitand_exprt{std::move(rhs_bv), mask});
 
     // base = (base & ~(mask << lsb)) | (rhs << lsb)
     auto cleared =
