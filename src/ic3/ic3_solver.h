@@ -17,6 +17,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <solvers/sat/satcheck.h>
 #include <trans-netlist/netlist.h>
 
+#include "ic3_sat.h"
+
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -36,11 +38,6 @@ clauset negate_cube(const cubet &cube);
 class cnft;
 class recording_cnft;
 class bmc_mapt;
-
-namespace IctMinisat
-{
-class Solver;
-}
 
 struct ic3_resultt
 {
@@ -87,7 +84,8 @@ public:
   ic3_solvert(
     const netlistt &,
     literalt property_literal,
-    message_handlert &message_handler);
+    message_handlert &message_handler,
+    ic3_sat_solver_kindt = ic3_sat_solver_kindt::MINISAT);
 
   ~ic3_solvert();
 
@@ -170,11 +168,19 @@ private:
   std::vector<tvt> init_values;
   bool init_is_unique_state = false;
 
-  std::unique_ptr<IctMinisat::Solver> lift_minisat;
+  std::unique_ptr<ic3_satt> lift_minisat;
 
   bvt input_lits;
 
-  std::vector<std::unique_ptr<IctMinisat::Solver>> frame_solvers;
+  std::vector<std::unique_ptr<ic3_satt>> frame_solvers;
+
+  /// Use ic3_domain_satt instead of IC3's MiniSAT for the frame and
+  /// lifting solvers (--ic3-sat-solver domain).
+  bool use_domain_sat = false;
+  /// The verified gates of the base CNF, and which base clauses define
+  /// them; for ic3_domain_satt.
+  std::shared_ptr<ic3_gatest> gates;
+  std::vector<bool> base_gate_clause;
   std::vector<std::size_t> frame_solver_queries;
 
   /// Per frame-solver bookkeeping of the decision variables; parallel to
@@ -298,7 +304,7 @@ private:
   /// Stores the transition given by the model of \p S, which must be
   /// the frame solver for \p level and must have just returned
   /// "satisfiable". Overwrites the oldest entry when the pool is full.
-  void pool_insert(const IctMinisat::Solver &S, std::size_t level);
+  void pool_insert(const ic3_satt &S, std::size_t level);
 
   /// Returns a stored transition s -> t with t in \p cube, s not in
   /// \p cube and s in F_level, or nullptr if there is none.
@@ -364,14 +370,13 @@ private:
   /// Returns a solver with the base CNF. The solver branches on all
   /// latches and inputs if \p decide_latches_and_inputs is set, and has
   /// no decision variables otherwise.
-  std::unique_ptr<IctMinisat::Solver>
-  new_minisat_solver(bool decide_latches_and_inputs);
+  std::unique_ptr<ic3_satt> new_minisat_solver(bool decide_latches_and_inputs);
 
   /// Returns the solver of frame \p level, creating it if necessary.
   /// After SOLVER_RECYCLE_LIMIT queries the solver is replaced by a fresh
   /// one, so the returned reference is only valid until the next call of
   /// get_solver for the same level; do not keep it across such a call.
-  IctMinisat::Solver &get_solver(std::size_t level);
+  ic3_satt &get_solver(std::size_t level);
 
   literalt prop_current;
 
@@ -404,10 +409,10 @@ private:
 
   literalt to_next(literalt l) const;
 
-  cubet extract_state(const IctMinisat::Solver &);
+  cubet extract_state(const ic3_satt &);
 
   cubet lift(
-    const IctMinisat::Solver &query_solver,
+    const ic3_satt &query_solver,
     const cubet &full_state,
     const bvt &target_clause);
 

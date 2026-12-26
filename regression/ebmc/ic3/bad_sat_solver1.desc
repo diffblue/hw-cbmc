@@ -1,0 +1,7 @@
+CORE
+proved1.sv
+--ic3 --ic3-sat-solver bogus
+^error: unknown IC3 SAT solver `bogus', expected `minisat' or `domain'$
+^EXIT=6$
+^SIGNAL=0$
+--
