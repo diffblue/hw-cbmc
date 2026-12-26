@@ -3131,6 +3131,8 @@ exprt verilog_typecheck_exprt::elaborate_constant_expression_rec(exprt expr)
       source_locationt source_location = expr.source_location();
       exprt tmp = value;
       tmp.add_source_location() = source_location;
+      // the value may be selected from, using the declared range
+      set_declared_range(tmp.type(), expr.type());
       return tmp;
     }
     else

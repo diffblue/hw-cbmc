@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 select_after_blocking_assignment3.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -8,7 +8,3 @@ select_after_blocking_assignment3.sv
 ^SIGNAL=0$
 --
 ^warning: ignoring
---
-As select_after_blocking_assignment1.sv: the argument of the function is
-replaced by the value that is passed, and the read in the clocked block by
-the value that is assigned.  p0 and p1 are refuted.

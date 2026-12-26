@@ -519,8 +519,19 @@ protected:
   /// assignments, which are rarely constants.
   exprt fold_and_simplify(const exprt &, bool thorough = false) const;
 
+  /// Equality of expressions, including the declared ranges, which
+  /// determine the bits that a select yields
+  struct equal_with_rangest
+  {
+    bool operator()(const exprt &a, const exprt &b) const
+    {
+      return verilog_equal_with_ranges(a, b);
+    }
+  };
+
   /// the results of fold_and_simplify, for both values of 'thorough'
-  mutable std::unordered_map<exprt, exprt, irep_hash> fold_cache[2];
+  mutable std::unordered_map<exprt, exprt, irep_hash, equal_with_rangest>
+    fold_cache[2];
 
   /// the current value of the given slice of the given symbol
   exprt slice_of(const symbol_exprt &, const verilog_rtl_slicet &);
@@ -1794,6 +1805,23 @@ exprt verilog_rtl_buildert::slice_of(
     symbol, slice.lower, numeric_cast_v<std::size_t>(slice.width()));
 }
 
+/// Like typecast_exprt::conditional_cast, but the result also has the
+/// declared range of the given type, which == ignores
+static exprt cast_with_range(exprt expr, const typet &type)
+{
+  if(verilog_equal_with_ranges(expr.type(), type))
+    return expr;
+
+  if(expr.is_constant() && expr.type() == type)
+  {
+    // same value, but different range
+    expr.type() = type;
+    return expr;
+  }
+
+  return typecast_exprt{std::move(expr), type};
+}
+
 /*******************************************************************\
 
 Function: verilog_rtl_buildert::substitute
@@ -1884,8 +1912,9 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
         if(whole.lower <= slice.lower && slice.higher <= whole.higher)
         {
           auto slice_value = sub_slice_value(value_it->second, slice, symbol);
-          return typecast_exprt::conditional_cast(
-            std::move(slice_value), expr.type());
+
+          // The range of a member is needed when selecting from it.
+          return cast_with_range(std::move(slice_value), expr.type());
         }
       }
     }
@@ -2758,7 +2787,7 @@ void verilog_rtl_buildert::merge_slices(
 
     exprt merged;
 
-    if(then_value == else_value)
+    if(verilog_equal_with_ranges(then_value, else_value))
       merged = then_value;
     else
     {

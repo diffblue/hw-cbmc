@@ -93,6 +93,92 @@ typet verilog_array_index_type(const array_typet &array_type)
   return unsignedbv_typet{numeric_cast_v<std::size_t>(address_bits(size))};
 }
 
+/// Whether two irepts that are equal have the same declared ranges
+static bool same_ranges(const irept &a, const irept &b)
+{
+  // shared?
+  if(&a.read() == &b.read())
+    return true;
+
+  if(a.get_bool(ID_C_increasing) != b.get_bool(ID_C_increasing))
+    return false;
+
+  // no offset is the same as offset zero
+  auto offset = [](const irept &src) -> irep_idt
+  {
+    auto &value = src.get(ID_C_offset);
+    return value.empty() ? irep_idt{ID_0} : value;
+  };
+
+  if(offset(a) != offset(b))
+    return false;
+
+  auto &a_sub = a.get_sub();
+  auto &b_sub = b.get_sub();
+
+  for(std::size_t i = 0; i < a_sub.size(); i++)
+    if(!same_ranges(a_sub[i], b_sub[i])) // recursive call
+      return false;
+
+  for(auto &entry : a.get_named_sub())
+  {
+    if(
+      !irept::is_comment(entry.first) &&
+      !same_ranges(entry.second, b.find(entry.first))) // recursive call
+    {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool verilog_equal_with_ranges(const irept &a, const irept &b)
+{
+  return a == b && same_ranges(a, b);
+}
+
+void set_declared_range(typet &dest, const typet &declared)
+{
+  if(declared.id() == ID_verilog_enum)
+  {
+    set_declared_range(dest, to_verilog_enum_type(declared).base_type());
+    return;
+  }
+
+  if(dest.id() == ID_verilog_enum)
+  {
+    set_declared_range(to_verilog_enum_type(dest).base_type(), declared);
+    return;
+  }
+
+  auto is_vector = [](const typet &type)
+  {
+    return is_four_valued(type) || type.id() == ID_unsignedbv ||
+           type.id() == ID_signedbv || type.id() == ID_bv;
+  };
+
+  if(!is_vector(dest))
+    return;
+
+  mp_integer offset = 0;
+  bool increasing = false;
+
+  if(is_vector(declared))
+  {
+    offset = to_verilog_vector_type(declared).offset();
+    increasing = to_verilog_vector_type(declared).increasing();
+  }
+
+  // avoid touching the type if there is no change
+  auto &dest_vector = to_verilog_vector_type(dest);
+  if(dest_vector.offset() != offset || dest_vector.increasing() != increasing)
+  {
+    dest_vector.offset(offset);
+    dest_vector.increasing(increasing);
+  }
+}
+
 bool is_interface_array_type(const typet &type)
 {
   if(type.id() != ID_array)

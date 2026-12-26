@@ -976,6 +976,20 @@ static typet two_valued_operand_type(const typet &verilog_type)
     return verilog_type;
 }
 
+/// Prepare the lowered, two-valued source \p src of a bit-select or
+/// part-select of a vector: it becomes a bit-vector, and its type is given
+/// the declared range of \p verilog_type, the type of the source before
+/// lowering. The indices of the select refer to that range (1800-2017
+/// 11.5.1). The lowering may drop it, e.g., with a cast that only changes
+/// the range, since the range is ignored when comparing types.
+static void set_select_source_range(exprt &src, const typet &verilog_type)
+{
+  if(src.type().id() == ID_bool)
+    src = typecast_exprt{src, unsignedbv_typet{1}};
+
+  set_declared_range(src.type(), verilog_type);
+}
+
 /// Cast the lowered expression \p op to the lowered type \p type, if both
 /// are Booleans or two-valued vectors of the same width. A cast that
 /// undoes a cast of the same width is dropped.
@@ -1494,8 +1508,7 @@ exprt verilog_lowering(exprt expr)
 
     // The source must be a vector.
     src = coerce_two_valued(src, verilog_operand_type(0));
-    if(src.type().id() == ID_bool)
-      src = typecast_exprt{src, unsignedbv_typet{1}};
+    set_select_source_range(src, verilog_operand_type(0));
 
     return part_select.lower();
   }
@@ -1543,8 +1556,7 @@ exprt verilog_lowering(exprt expr)
 
     // The source must be a vector, and so must be the index.
     coerce_operands();
-    if(src.type().id() == ID_bool)
-      src = typecast_exprt{src, unsignedbv_typet{1}};
+    set_select_source_range(src, verilog_operand_type(0));
 
     return part_select.lower();
   }
@@ -2162,8 +2174,7 @@ exprt verilog_lowering(exprt expr)
     {
       // Lower to extractbit. The source and the index must be vectors.
       coerce_operands();
-      if(src.type().id() == ID_bool)
-        src = typecast_exprt{src, unsignedbv_typet{1}};
+      set_select_source_range(src, verilog_operand_type(0));
 
       auto width = verilog_bits(src.type());
       auto offset = to_verilog_vector_type(src.type()).offset();
