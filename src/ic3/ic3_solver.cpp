@@ -14,7 +14,6 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/invariant.h>
 
-#include <old-ic3/minisat/minisat/core/Solver.h>
 #include <solvers/sat/cnf_clause_list.h>
 #include <solvers/sat/satcheck.h>
 #include <trans-netlist/bmc_map.h>
@@ -97,25 +96,11 @@ bool ic3_solvert::subsumes(
     [](literalt x, literalt y) { return x.get() < y.get(); });
 }
 
-/// Translate a (non-constant) CBMC literal to an IC3-MiniSAT literal.
-static inline IctMinisat::Lit to_minisat(literalt l)
-{
-  return IctMinisat::mkLit(l.var_no(), l.sign());
-}
-
-/// Add a clause of CBMC literals to an IC3-MiniSAT solver.
+/// Add a clause of CBMC literals to a solver.
 /// Tautologies are skipped; false literals are dropped.
-static void add_minisat_clause(IctMinisat::Solver &S, const bvt &clause)
+static void add_minisat_clause(ic3_satt &S, const bvt &clause)
 {
-  IctMinisat::vec<IctMinisat::Lit> mc;
-  for(auto l : clause)
-  {
-    if(l.is_true())
-      return;
-    if(!l.is_false())
-      mc.push(to_minisat(l));
-  }
-  S.addClause(mc);
+  S.add_clause(clause);
 }
 
 // ============================================================
@@ -234,22 +219,16 @@ bool ic3_solvert::solve_query(
   const bvt &roots,
   const bvt &assumption_lits)
 {
-  using namespace IctMinisat;
   prepare_query(level, cube, roots);
   auto &S = *frame_solvers[level];
   auto &st = solver_states[level];
-
-  vec<Lit> assumptions;
-  for(auto l : assumption_lits)
-    assumptions.push(to_minisat(l));
+  const bvt &assumptions = assumption_lits;
 
   bool sat;
   if(!st.all)
   {
-    S.setConfBudget(fallback_conflict_budget);
-    lbool r = S.solveLimited(assumptions);
-    S.budgetOff();
-    if(r == l_Undef)
+    auto r = S.solve(assumptions, fallback_conflict_budget);
+    if(r == ic3_satt::resultt::UNKNOWN)
     {
       // The query is hard when branching on latches and inputs only:
       // let this solver branch on the gates as well. Nothing of the
@@ -257,20 +236,19 @@ bool ic3_solvert::solve_query(
       // solver; they are implied by the solver's clauses.
       st.all = true;
       num_fallbacks++;
-      for(Var v = 0; v < S.nVars(); v++)
-        S.setDecisionVar(v, true);
-      sat = S.solve(assumptions);
+      S.decide_all();
+      sat = S.solve(assumptions) == ic3_satt::resultt::SAT;
     }
     else
-      sat = (r == l_True);
+      sat = (r == ic3_satt::resultt::SAT);
   }
   else
-    sat = S.solve(assumptions);
+    sat = S.solve(assumptions) == ic3_satt::resultt::SAT;
   num_queries++;
   return sat;
 }
 
-void ic3_solvert::pool_insert(const IctMinisat::Solver &S, std::size_t level)
+void ic3_solvert::pool_insert(const ic3_satt &S, std::size_t level)
 {
   const std::size_t words = (latches.size() + 63) / 64;
   if(cti_pool.size() < pool_capacity)
@@ -292,11 +270,11 @@ void ic3_solvert::pool_insert(const IctMinisat::Solver &S, std::size_t level)
   e.i_known.assign(iwords, 0);
   for(std::size_t i = 0; i < input_lits.size(); i++)
   {
-    auto val = S.modelValue(to_minisat(input_lits[i]));
-    if(val != IctMinisat::l_Undef)
+    auto val = S.model_value(input_lits[i]);
+    if(!val.is_unknown())
     {
       e.i_known[i >> 6] |= uint64_t(1) << (i & 63);
-      if(val == IctMinisat::l_True)
+      if(val.is_true())
         e.i_val[i >> 6] |= uint64_t(1) << (i & 63);
     }
   }
@@ -306,11 +284,11 @@ void ic3_solvert::pool_insert(const IctMinisat::Solver &S, std::size_t level)
     const uint64_t bit = uint64_t(1) << (i & 63);
     const auto &latch = latches[i];
     // the value of the latch variable in the state s
-    auto val = S.modelValue((IctMinisat::Var)latch.current.var_no());
-    if(val != IctMinisat::l_Undef)
+    auto val = S.model_value(literalt(latch.current.var_no(), false));
+    if(!val.is_unknown())
     {
       e.s_known[i >> 6] |= bit;
-      if(val == IctMinisat::l_True)
+      if(val.is_true())
         e.s_val[i >> 6] |= bit;
     }
     // The value of the latch variable in the successor state t.
@@ -325,11 +303,11 @@ void ic3_solvert::pool_insert(const IctMinisat::Solver &S, std::size_t level)
     }
     else
     {
-      auto nval = S.modelValue(to_minisat(nl));
-      if(nval != IctMinisat::l_Undef)
+      auto nval = S.model_value(nl);
+      if(!nval.is_unknown())
       {
         e.t_known[i >> 6] |= bit;
-        if(nval == IctMinisat::l_True)
+        if(nval.is_true())
           e.t_val[i >> 6] |= bit;
       }
     }
@@ -484,7 +462,7 @@ void ic3_solvert::add_lemma_to_solver(std::size_t level, const clauset &clause)
   // cleared. After the fallback of solve_query the solver branches on
   // all variables, and there is nothing to record.
   auto &st = solver_states[level];
-  if(st.all)
+  if(st.all || S.computes_domain())
     return;
   for(auto l : clause)
   {
@@ -495,7 +473,7 @@ void ic3_solvert::add_lemma_to_solver(std::size_t level, const clauset &clause)
       if(!st.dec[v])
       {
         st.dec[v] = true;
-        S.setDecisionVar(v, true);
+        S.set_decision_var(v, true);
       }
     }
   }
@@ -565,7 +543,7 @@ void ic3_solvert::prepare_query(
 
   // After the fallback of solve_query the solver branches on all
   // variables, which makes every model total; nothing to restrict.
-  if(st.all)
+  if(st.all || S.computes_domain())
     return;
 
   cone_begin();
@@ -589,14 +567,14 @@ void ic3_solvert::prepare_query(
     else
     {
       st.dec[v] = false;
-      S.setDecisionVar(v, false);
+      S.set_decision_var(v, false);
     }
   }
   for(auto v : cone_leaves)
     if(!st.dec[v])
     {
       st.dec[v] = true;
-      S.setDecisionVar(v, true);
+      S.set_decision_var(v, true);
       new_temp.push_back(v);
     }
   st.temp.swap(new_temp);
@@ -704,8 +682,10 @@ void ic3_solvert::analyze_initial_state()
 ic3_solvert::ic3_solvert(
   const netlistt &netlist,
   literalt prop_netlist_lit,
-  message_handlert &message_handler)
-  : message_handler(message_handler)
+  message_handlert &message_handler,
+  ic3_sat_solver_kindt sat_solver_kind)
+  : message_handler(message_handler),
+    use_domain_sat(sat_solver_kind == ic3_sat_solver_kindt::DOMAIN)
 {
   // Encode the netlist into CNF: one timeframe only — the next-state
   // functions are nodes in the same variable space.
@@ -714,6 +694,18 @@ ic3_solvert::ic3_solvert(
   initialize_base_cnf(netlist, bmc_map, prop_netlist_lit);
   collect_latches_and_inputs(netlist, bmc_map);
   compute_permanent_cones();
+
+  if(use_domain_sat)
+  {
+    gates = std::make_shared<ic3_gatest>();
+    gates->analyze(
+      base_cnf->no_variables(),
+      base_cnf->get_clauses(),
+      fanin,
+      has_fanin,
+      base_gate_clause);
+  }
+
   initialize_init_solver();
   analyze_initial_state();
 
@@ -726,7 +718,17 @@ ic3_solvert::ic3_solvert(
                        << base_cnf->no_clauses() << " clauses" << messaget::eom;
 }
 
-ic3_solvert::~ic3_solvert() = default;
+ic3_solvert::~ic3_solvert()
+{
+  messaget message{message_handler};
+  if(lift_minisat)
+    message.statistics() << "IC3 lift solver: " << lift_minisat->statistics()
+                         << messaget::eom;
+  for(std::size_t i = 0; i < frame_solvers.size(); i++)
+    if(frame_solvers[i])
+      message.statistics() << "IC3 frame solver " << i << ": "
+                           << frame_solvers[i]->statistics() << messaget::eom;
+}
 
 std::size_t ic3_solvert::number_of_frames() const
 {
@@ -772,16 +774,16 @@ literalt ic3_solvert::to_next(literalt l) const
   return latch.next ^ (l.sign() != latch.current.sign());
 }
 
-cubet ic3_solvert::extract_state(const IctMinisat::Solver &S)
+cubet ic3_solvert::extract_state(const ic3_satt &S)
 {
   cubet cube;
   cube.reserve(latches.size());
   for(const auto &latch : latches)
   {
-    auto val = S.modelValue(to_minisat(latch.current));
-    if(val == IctMinisat::l_True)
+    auto val = S.model_value(latch.current);
+    if(val.is_true())
       cube.push_back(latch.current);
-    else if(val == IctMinisat::l_False)
+    else if(val.is_false())
       cube.push_back(!latch.current);
     // skip don't-care (unknown) bits — smaller cubes
   }
@@ -793,27 +795,42 @@ void ic3_solvert::new_frame()
   frame_clauses.emplace_back();
 }
 
-std::unique_ptr<IctMinisat::Solver>
+std::unique_ptr<ic3_satt>
 ic3_solvert::new_minisat_solver(bool decide_latches_and_inputs)
 {
-  auto S = std::make_unique<IctMinisat::Solver>();
   auto nv = base_cnf->no_variables();
-  while(S->nVars() < (int)nv)
-    S->newVar();
+  if(use_domain_sat)
+  {
+    // The domain solver decides the leaves of the domain of each query;
+    // see ic3_domain_sat.h.
+    auto S = new_ic3_domain_sat(gates);
+    S->set_no_variables(nv);
+    std::size_t i = 0;
+    for(const auto &clause : base_cnf->get_clauses())
+    {
+      if(base_gate_clause[i++])
+        S->add_gate_clause(clause);
+      else
+        S->add_clause(clause);
+    }
+    return S;
+  }
+  auto S = new_ic3_minisat();
+  S->set_no_variables(nv);
   for(const auto &clause : base_cnf->get_clauses())
     add_minisat_clause(*S, clause);
   // Restrict decisions to latch and input variables. AIG gates use
   // full Tseitin encoding, so BCP totalizes any latch+input assignment.
   // solve_query lifts the restriction for a solver on which a query
   // exceeds its conflict budget.
-  for(IctMinisat::Var v = 0; v < S->nVars(); v++)
-    S->setDecisionVar(v, false);
+  for(unsigned v = 0; v < nv; v++)
+    S->set_decision_var(v, false);
   if(decide_latches_and_inputs)
   {
     for(const auto &latch : latches)
-      S->setDecisionVar(latch.current.var_no(), true);
+      S->set_decision_var(latch.current.var_no(), true);
     for(auto l : input_lits)
-      S->setDecisionVar(l.var_no(), true);
+      S->set_decision_var(l.var_no(), true);
   }
   return S;
 }
@@ -822,7 +839,7 @@ ic3_solvert::new_minisat_solver(bool decide_latches_and_inputs)
 //   Frames.lean: Frames, Frames.F, the frame F_level in the delta encoding
 // Lean theorems:
 //   Frames.lean: Frames.F_mono, Invariant.next_mem_succ
-IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
+ic3_satt &ic3_solvert::get_solver(std::size_t level)
 {
   while(frame_solvers.size() <= level)
   {
@@ -845,7 +862,7 @@ IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
     for(auto v : perm_base)
     {
       st.dec[v] = st.perm[v] = true;
-      fs->setDecisionVar(v, true);
+      fs->set_decision_var(v, true);
     }
     if(!constraint_lit.is_true())
       add_minisat_clause(*fs, {constraint_lit});
@@ -858,10 +875,10 @@ IctMinisat::Solver &ic3_solvert::get_solver(std::size_t level)
       // decision variables, so that the unit is satisfied by every
       // completion of a model, see prepare_query.
       for(auto v : perm_init)
-        if(fs->value(v) == IctMinisat::l_Undef && !st.perm[v])
+        if(fs->fixed_value(v).is_unknown() && !st.perm[v])
         {
           st.dec[v] = st.perm[v] = true;
-          fs->setDecisionVar(v, true);
+          fs->set_decision_var(v, true);
         }
     }
     for(std::size_t j = level; j < frame_clauses.size(); j++)
@@ -1006,12 +1023,11 @@ void ic3_solvert::repair_init(const cubet &cube, cubet &reduced)
 //     asserted_dead_end_unsound are the reason why the transition
 //     constraints are not asserted in the lifting solver.
 cubet ic3_solvert::lift(
-  const IctMinisat::Solver &query_solver,
+  const ic3_satt &query_solver,
   const cubet &full_state,
   const bvt &target_clause)
 {
   auto &S = *lift_minisat;
-  using namespace IctMinisat;
 
   // A tautological target cannot be lifted against.
   for(auto l : target_clause)
@@ -1023,60 +1039,58 @@ cubet ic3_solvert::lift(
   // unsatisfiable core also proves that the lifted cube satisfies the
   // invariant and the transition constraints under the fixed input
   // values — see initialize_base_cnf.
-  Var act_var = S.newVar();
-  Lit act = mkLit(act_var, false);
+  literalt act;
   {
-    vec<Lit> clause;
-    clause.push(~act);
+    bvt clause;
     for(auto l : target_clause)
       if(!l.is_false())
-        clause.push(to_minisat(l));
+        clause.push_back(l);
     if(!constraint_lit.is_true())
-      clause.push(to_minisat(!constraint_lit));
-    S.addClause(clause);
+      clause.push_back(!constraint_lit);
+    act = S.add_temporary_clause(clause);
   }
 
   // Solve with act + inputs + state as assumptions. The solver has the
   // AIG only, so the query cannot be unsatisfiable for want of a
   // successor; see initialize_base_cnf.
-  vec<Lit> assumptions;
-  assumptions.push(act);
+  bvt assumptions;
+  assumptions.push_back(act);
   if(lift_inputs_override != nullptr)
   {
     // The input values of a transition from the pool; query_solver is
     // not consulted. The unsatisfiable core below proves the implication
     // for these input values, wherever they come from.
     for(auto l : *lift_inputs_override)
-      assumptions.push(to_minisat(l));
+      assumptions.push_back(l);
   }
   else
   {
     for(auto l : input_lits)
     {
-      auto val = query_solver.modelValue(to_minisat(l));
-      if(val == l_True)
-        assumptions.push(to_minisat(l));
-      else if(val == l_False)
-        assumptions.push(to_minisat(!l));
+      auto val = query_solver.model_value(l);
+      if(val.is_true())
+        assumptions.push_back(l);
+      else if(val.is_false())
+        assumptions.push_back(!l);
     }
   }
   for(auto l : full_state)
-    assumptions.push(to_minisat(l));
+    assumptions.push_back(l);
 
   num_lifts++;
   cubet result;
-  if(!S.solve(assumptions))
+  if(S.solve(assumptions) == ic3_satt::resultt::UNSAT)
   {
     // UNSAT — extract minimal state from conflict
     for(auto l : full_state)
     {
-      if(S.conflict.has(~to_minisat(l)))
+      if(S.failed(l))
         result.push_back(l);
     }
   }
 
-  // Release activation literal (permanently set ~act, freeing the variable)
-  S.releaseVar(~act);
+  // Release the activation literal
+  S.release_temporary(act);
 
   return result.empty() ? full_state : result;
 }
@@ -1155,21 +1169,15 @@ bool ic3_solvert::relative_induction(
   }
 
   auto &S = get_solver(level);
-  using namespace IctMinisat;
 
   bvt assumptions;
-  Lit act = lit_Undef;
+  literalt act;
 
   if(WITH_NEGATED_CUBE)
   {
     // Activation literal for ¬cube at timeframe 0
-    act = mkLit(S.newVar());
-    vec<Lit> act_clause;
-    act_clause.push(~act);
-    for(auto l : cube)
-      act_clause.push(to_minisat(!l));
-    S.addClause(act_clause);
-    assumptions.push_back(literalt(var(act), false));
+    act = S.add_temporary_clause(negate_cube(cube));
+    assumptions.push_back(act);
   }
 
   for(auto l : cube)
@@ -1190,7 +1198,7 @@ bool ic3_solvert::relative_induction(
     for(auto l : cube)
     {
       literalt nl = to_next(l);
-      if(!nl.is_true() && S.conflict.has(~to_minisat(nl)))
+      if(!nl.is_true() && S.failed(nl))
         core.push_back(l);
     }
     if(core.empty())
@@ -1217,7 +1225,7 @@ bool ic3_solvert::relative_induction(
   if(WITH_NEGATED_CUBE)
   {
     // Release the activation literal
-    S.releaseVar(~act);
+    S.release_temporary(act);
   }
 
   return unsat;

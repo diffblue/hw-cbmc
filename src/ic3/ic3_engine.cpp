@@ -211,6 +211,7 @@ static ic3_property_resultt check_property(
   const netlistt &netlist,
   const ebmc_propertiest::propertyt &property,
   bool with_trace,
+  ic3_sat_solver_kindt sat_solver_kind,
   const namespacet &ns,
   message_handlert &message_handler)
 {
@@ -220,7 +221,7 @@ static ic3_property_resultt check_property(
   literalt prop_lit = build_property_literal(
     prop_netlist, property.normalized_expr, ns, message_handler);
 
-  ic3_solvert solver{prop_netlist, prop_lit, message_handler};
+  ic3_solvert solver{prop_netlist, prop_lit, message_handler, sat_solver_kind};
   auto result = solver.solve();
 
   std::optional<trans_tracet> trace;
@@ -290,6 +291,19 @@ property_checker_resultt ic3_engine(
 
   if(!properties.has_unfinished_property())
     return property_checker_resultt{properties};
+
+  auto sat_solver_kind = ic3_sat_solver_kindt::MINISAT;
+  if(cmdline.isset("ic3-sat-solver"))
+  {
+    const auto solver = cmdline.get_value("ic3-sat-solver");
+    if(solver == "domain")
+      sat_solver_kind = ic3_sat_solver_kindt::DOMAIN;
+    else if(solver != "minisat")
+    {
+      throw ebmc_errort() << "unknown IC3 SAT solver `" << solver
+                          << "', expected `minisat' or `domain'";
+    }
+  }
 
   if(cmdline.isset("liveness-to-safety"))
     liveness_to_safety(transition_system, properties);
@@ -365,8 +379,8 @@ property_checker_resultt ic3_engine(
     message.status() << "Checking " << property.name << " with IC3 engine"
                      << messaget::eom;
 
-    auto [result, trace] =
-      check_property(netlist, property, with_trace, ns, message_handler);
+    auto [result, trace] = check_property(
+      netlist, property, with_trace, sat_solver_kind, ns, message_handler);
 
     if(
       result.outcome == ic3_resultt::outcomet::REFUTED && with_trace &&

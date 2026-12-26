@@ -533,6 +533,7 @@ void ebmc_parse_optionst::help()
     " {y--joint-induction}           \t do k-induction with k=bound, with a joint inductive step for all properties (experimental)\n"
     " {y--bdd}                       \t use (unbounded) BDD engine\n"
     " {y--ic3}                       \t use IC3 engine (bit-level, AIG-based)\n"
+    "    {y--ic3-sat-solver} {uname}   \t SAT solver of the IC3 engine: minisat (default) or domain\n"
     " {y--old-ic3}                   \t use old IC3 engine with options described below\n"
     "    {y--constr}                 \t use constraints specified in 'file.cnstr'\n"
     "    {y--new-mode}               \t new mode is switched on\n"

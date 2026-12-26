@@ -17,6 +17,9 @@
 * SMT: assumptions are given to the solver as assertions, which is faster
   with Z3
 * IC3: counterexample traces
+* IC3: --ic3-sat-solver domain selects a SAT solver for the IC3 engine
+  that restricts the decisions and the propagation of each query to its
+  cone of influence
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's
