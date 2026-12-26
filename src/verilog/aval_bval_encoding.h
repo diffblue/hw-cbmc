@@ -15,6 +15,8 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "verilog_expr.h"
 
+class verilog_vector_typet;
+
 // bit-concoding for four-valued types
 //
 // bval aval | 4-state Verilog value
@@ -95,6 +97,17 @@ exprt aval_bval(const verilog_implies_exprt &);
 exprt aval_bval(const typecast_exprt &);
 /// lowering for shifts
 exprt aval_bval(const shift_exprt &);
+/// lowering for part-selects [msb:lsb] of a vector, whose declared range
+/// is given by the Verilog type of the source
+exprt aval_bval(
+  const verilog_non_indexed_part_select_exprt &,
+  const verilog_vector_typet &src_type);
+/// lowering for indexed part-selects [index +: width] and [index -: width]
+/// of a vector, whose declared range is given by the Verilog type of the
+/// source
+exprt aval_bval(
+  const verilog_indexed_part_select_plus_or_minus_exprt &,
+  const verilog_vector_typet &src_type);
 /// lowering for <=, <, etc.
 exprt aval_bval(const binary_relation_exprt &);
 /// lowering for zero extension

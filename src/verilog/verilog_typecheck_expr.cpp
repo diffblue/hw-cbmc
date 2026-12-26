@@ -5134,10 +5134,13 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // op0 is signed and the entire expression is selected!
-    auto expr_type =
-      unsignedbv_typet{numeric_cast_v<std::size_t>(msb - lsb + 1)};
+    // They are four-valued if op0 is (1800-2017 11.5.1).
+    auto width = numeric_cast_v<std::size_t>(msb - lsb + 1);
 
-    expr.type() = expr_type;
+    if(is_four_valued(src.type()))
+      expr.type() = verilog_unsignedbv_typet{width};
+    else
+      expr.type() = unsignedbv_typet{width};
 
     return std::move(expr);
   }
@@ -5240,7 +5243,13 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // entire expression is selected!
-    expr.type() = unsignedbv_typet{numeric_cast_v<std::size_t>(width)};
+    // They are four-valued if the source is (1800-2017 11.5.1).
+    auto width_int = numeric_cast_v<std::size_t>(width);
+
+    if(is_four_valued(src.type()))
+      expr.type() = verilog_unsignedbv_typet{width_int};
+    else
+      expr.type() = unsignedbv_typet{width_int};
 
     return std::move(expr);
   }
