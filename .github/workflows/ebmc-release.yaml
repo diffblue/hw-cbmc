@@ -2,6 +2,8 @@ on:
   push:
     tags:
       - 'ebmc-*'
+  # Started by create-ebmc-release.yaml, with the new tag as the ref.
+  workflow_dispatch:
 
 name: Create Release
 
