@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 nested_member_write2.sv
 --show-trans
 activate-multi-line-match
@@ -8,6 +8,4 @@ activate-multi-line-match
 --
 (?:nondet\(main\.s\)(?:(?!nondet)[\s\S])*+){100}
 --
-As nested_member_write1.sv, for an array of structs in a struct: every
-write multiplies the number of occurrences of nondet(main.s) by four.
-There are 1024 for the four writes.
+As nested_member_write1.sv, for an array of structs in a struct.
