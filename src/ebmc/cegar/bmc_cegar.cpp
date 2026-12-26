@@ -179,6 +179,11 @@ property_checker_resultt bmc_cegar(
   if(cmdline.isset("ic3") && cmdline.isset("bdd"))
     throw ebmc_errort{} << "--cegar takes one of --ic3 and --bdd";
 
+#ifdef _WIN32
+  if(cmdline.isset("ic3"))
+    throw ebmc_errort{} << "No support for IC3 on Windows";
+#endif
+
   auto abstract_checker =
     cmdline.isset("ic3")   ? bmc_cegart::abstract_checkert::IC3
     : cmdline.isset("bdd") ? bmc_cegart::abstract_checkert::BDD
