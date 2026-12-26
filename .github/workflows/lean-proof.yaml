@@ -39,6 +39,7 @@ jobs:
         lean/smv_frontend
         lean/ltl2tgba
         lean/ranking_function
+        lean/netlist_coi
     steps:
       - uses: actions/checkout@v7
         with:

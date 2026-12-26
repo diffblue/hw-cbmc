@@ -44,4 +44,5 @@ lean/buechi/lake-manifest.json
 lean/bdd_engine/lake-manifest.json
 lean/ic3/lake-manifest.json
 lean/ltl2tgba/lake-manifest.json
+lean/netlist_coi/lake-manifest.json
 lean/ranking_function/lake-manifest.json
