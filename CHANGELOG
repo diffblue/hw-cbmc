@@ -83,6 +83,9 @@
 * Verilog: elements of unpacked arrays with negative indices no longer
   share their storage with other elements, e.g., t[0] and t[-2] for the
   range [-2:1]
+* SystemVerilog: a write to a member of a union that is, e.g., an element
+  of an unpacked array in an unpacked struct, or an array element selected
+  with a variable index, now writes the bits of that member
 
 # EBMC 6.4
 
