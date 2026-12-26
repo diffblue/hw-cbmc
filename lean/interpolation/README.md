@@ -7,10 +7,10 @@ from CaDiCaL's proofs, and the interpolation-based model checking loop of
 [`doc/LEAN-FOR-EBMC.md`](../../doc/LEAN-FOR-EBMC.md), spec-and-audit, with
 Lean core only.
 
-Audited C++: `src/interpolation/` at commit `2f0d56959`. To check that a
+Audited C++: `src/interpolation/` at commit `4aab9ad83`. To check that a
 function has not changed since, use for example
 
-    git log --oneline -L :interpolant:src/interpolation/cadical_itp.cpp 2f0d56959..HEAD
+    git log --oneline -L :interpolant:src/interpolation/cadical_itp.cpp 4aab9ad83..HEAD
 
 ```bash
 cd lean/interpolation && lake build
@@ -80,6 +80,17 @@ LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
   the partition that was current at the time (CaDiCaL reports them
   synchronously), and the occurrence marks are exactly the variables of
   these clauses (`hlA`, `hlB`).
+* **Trimming and coloring** (the DRUP-interpolant approach of Gurfinkel
+  and Vizel, FMCAD 2014). The chains that `cadical_itpt` replays are the
+  result of an untrusted search (`derive`), modelled as an arbitrary
+  function `pick`; `interpolant_sound` holds for any `pick`, since every
+  chain is checked by unit propagation (`forward`). A lemma whose
+  antecedents are all A-colored (B-colored) and whose variables all occur in
+  A (B) is A-colored (B-colored) and gets the partial interpolant of an A
+  (B) clause. This is sound because A (B) implies the lemma
+  (`forward_sound`, `entails_of_forward`) and `inv_coloredA`
+  (`inv_coloredB`) gives the invariant for any implied clause over A's (B's)
+  variables.
 * **Clause ids are unique**, and the proof is reported antecedents first;
   `run` goes through the proof in this order, and the memoizing traversal of
   the C++ computes the same partial interpolants for the clauses in the cone
