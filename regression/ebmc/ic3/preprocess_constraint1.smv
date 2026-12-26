@@ -1,0 +1,23 @@
+-- The latches a and b are equal in all reachable states only
+-- because of the INVAR constraint on the inputs i and j.
+-- The preprocessing merges them, and c is then constant.
+
+MODULE main
+
+VAR a : boolean;
+VAR b : boolean;
+VAR c : boolean;
+VAR i : boolean;
+VAR j : boolean;
+
+INVAR i = j
+
+ASSIGN
+  init(a) := FALSE;
+  init(b) := FALSE;
+  init(c) := FALSE;
+  next(a) := i;
+  next(b) := j;
+  next(c) := c | (a != b);
+
+SPEC AG !c

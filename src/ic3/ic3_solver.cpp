@@ -19,6 +19,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <trans-netlist/bmc_map.h>
 #include <trans-netlist/unwind_netlist.h>
 
+#include "ic3_preprocess.h"
+
 #include <algorithm>
 #include <chrono>
 #include <iomanip>
@@ -109,6 +111,52 @@ static void add_minisat_clause(ic3_satt &S, const bvt &clause)
 
 void ic3_solvert::initialize_base_cnf(
   const netlistt &netlist,
+  literalt prop_netlist_lit,
+  bool preprocess)
+{
+  // the invariant and the transition constraints at the current frame
+  bvt constraints, transition;
+
+  if(preprocess)
+  {
+    // Simplify the transition system and encode what is left, see
+    // ic3_preprocess.h. As below, no constraint is asserted in the base
+    // CNF, and the base CNF consists of the clauses of its AND gates.
+    ic3_encodingt encoding;
+    ic3_preprocess_and_encode(
+      netlist, prop_netlist_lit, *base_cnf, encoding, message_handler);
+    for(const auto &gate : encoding.gates)
+      set_fanin(gate.output, gate.a, gate.b);
+    prop_current = encoding.property;
+    for(auto l : encoding.init)
+      if(!l.is_true())
+        init_units.push_back(l);
+    constraints = encoding.constraints;
+    transition = encoding.transition;
+    for(const auto &latch : encoding.latches)
+    {
+      current_to_latch[latch.current.var_no()] = latches.size();
+      latches.push_back({latch.current, latch.next});
+    }
+    input_lits = encoding.inputs;
+  }
+  else
+  {
+    bmc_mapt bmc_map(netlist, 1, *base_cnf);
+    initialize_unreduced_cnf(netlist, bmc_map, prop_netlist_lit);
+    for(auto c : netlist.constraints)
+      constraints.push_back(bmc_map.translate(0, c));
+    for(auto c : netlist.transition)
+      transition.push_back(bmc_map.translate(0, c));
+    collect_latches_and_inputs(netlist, bmc_map);
+  }
+
+  initialize_constraints(constraints, transition);
+  finish_latches_and_inputs();
+}
+
+void ic3_solvert::initialize_unreduced_cnf(
+  const netlistt &netlist,
   const bmc_mapt &bmc_map,
   literalt prop_netlist_lit)
 {
@@ -155,7 +203,12 @@ void ic3_solvert::initialize_base_cnf(
     if(!l.is_true())
       init_units.push_back(l);
   }
+}
 
+void ic3_solvert::initialize_constraints(
+  const bvt &constraints,
+  const bvt &transition)
+{
   // The conjunction of the invariant and the transition constraints,
   // as a literal at the current frame. It is asserted as a unit clause
   // in the frame and init solvers, weakens the property (a bad state
@@ -174,23 +227,21 @@ void ic3_solvert::initialize_base_cnf(
   // What is not established is that the counterexample extends to an
   // infinite path: its last state has a successor, which may be a state
   // without successor.
-  if(!netlist.constraints.empty() || !netlist.transition.empty())
+  if(!constraints.empty() || !transition.empty())
   {
     // land and lor either return one of their operands (or a constant),
     // or add a gate with a new variable; the latter is recorded as fan-in.
     literalt c_all = const_literal(true);
-    for(auto c : netlist.constraints)
+    for(auto tc : constraints)
     {
-      literalt tc = bmc_map.translate(0, c);
       auto before = base_cnf->no_variables();
       literalt r = base_cnf->land(c_all, tc);
       if(base_cnf->no_variables() > before)
         set_fanin(r, c_all, tc);
       c_all = r;
     }
-    for(auto c : netlist.transition)
+    for(auto tc : transition)
     {
-      literalt tc = bmc_map.translate(0, c);
       auto before = base_cnf->no_variables();
       literalt r = base_cnf->land(c_all, tc);
       if(base_cnf->no_variables() > before)
@@ -610,7 +661,10 @@ void ic3_solvert::collect_latches_and_inputs(
       }
     }
   }
+}
 
+void ic3_solvert::finish_latches_and_inputs()
+{
   lit_activity.resize(latches.size(), 0.0f);
 
   var_latch.assign(base_cnf->no_variables(), latches.size());
@@ -683,16 +737,15 @@ ic3_solvert::ic3_solvert(
   const netlistt &netlist,
   literalt prop_netlist_lit,
   message_handlert &message_handler,
-  ic3_sat_solver_kindt sat_solver_kind)
+  ic3_sat_solver_kindt sat_solver_kind,
+  bool preprocess)
   : message_handler(message_handler),
     use_domain_sat(sat_solver_kind == ic3_sat_solver_kindt::DOMAIN)
 {
   // Encode the netlist into CNF: one timeframe only — the next-state
   // functions are nodes in the same variable space.
   base_cnf = std::make_unique<recording_cnft>(message_handler);
-  bmc_mapt bmc_map(netlist, 1, *base_cnf);
-  initialize_base_cnf(netlist, bmc_map, prop_netlist_lit);
-  collect_latches_and_inputs(netlist, bmc_map);
+  initialize_base_cnf(netlist, prop_netlist_lit, preprocess);
   compute_permanent_cones();
 
   if(use_domain_sat)

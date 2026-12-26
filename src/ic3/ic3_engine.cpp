@@ -212,6 +212,7 @@ static ic3_property_resultt check_property(
   const ebmc_propertiest::propertyt &property,
   bool with_trace,
   ic3_sat_solver_kindt sat_solver_kind,
+  bool preprocess,
   const namespacet &ns,
   message_handlert &message_handler)
 {
@@ -221,7 +222,8 @@ static ic3_property_resultt check_property(
   literalt prop_lit = build_property_literal(
     prop_netlist, property.normalized_expr, ns, message_handler);
 
-  ic3_solvert solver{prop_netlist, prop_lit, message_handler, sat_solver_kind};
+  ic3_solvert solver{
+    prop_netlist, prop_lit, message_handler, sat_solver_kind, preprocess};
   auto result = solver.solve();
 
   std::optional<trans_tracet> trace;
@@ -305,6 +307,8 @@ property_checker_resultt ic3_engine(
     }
   }
 
+  const bool preprocess = cmdline.isset("ic3-preprocess");
+
   if(cmdline.isset("liveness-to-safety"))
     liveness_to_safety(transition_system, properties);
 
@@ -380,7 +384,13 @@ property_checker_resultt ic3_engine(
                      << messaget::eom;
 
     auto [result, trace] = check_property(
-      netlist, property, with_trace, sat_solver_kind, ns, message_handler);
+      netlist,
+      property,
+      with_trace,
+      sat_solver_kind,
+      preprocess,
+      ns,
+      message_handler);
 
     if(
       result.outcome == ic3_resultt::outcomet::REFUTED && with_trace &&
