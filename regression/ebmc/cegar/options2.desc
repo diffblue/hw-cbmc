@@ -1,0 +1,7 @@
+CORE
+basic1.sv
+--cegar --k-induction
+^error: --cegar cannot be combined with --k-induction$
+^EXIT=6$
+^SIGNAL=0$
+--

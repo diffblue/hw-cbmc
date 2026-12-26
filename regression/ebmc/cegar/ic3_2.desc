@@ -1,0 +1,8 @@
+CORE
+refine1.sv
+--cegar --ic3
+^CEGAR iteration 1: 8 of 88 latch bits visible$
+^\[top\.p0\] always top\.c == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--

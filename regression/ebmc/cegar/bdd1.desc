@@ -1,0 +1,10 @@
+CORE
+refine1.sv
+--cegar --bdd
+^\[top\.p0\] always top\.c == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The BDDs are built for the cone of influence of the abstract model only;
+the BDD of the multiplier in the next-state function of big1 is not built.

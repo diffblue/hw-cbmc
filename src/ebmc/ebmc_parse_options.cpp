@@ -523,6 +523,7 @@ void ebmc_parse_optionst::help()
     " {y--joint-induction}           \t do k-induction with k=bound, with a joint inductive step for all properties (experimental)\n"
     " {y--bdd}                       \t use (unbounded) BDD engine\n"
     " {y--cegar}                     \t use localization-abstraction CEGAR engine (bit-level)\n"
+    "    {y--ic3}, {y--bdd}               \t check the abstract model with IC3 or BDDs instead of BMC\n"
     " {y--ic3}                       \t use IC3 engine (bit-level, AIG-based)\n"
     " {y--old-ic3}                   \t use old IC3 engine with options described below\n"
     "    {y--constr}                 \t use constraints specified in 'file.cnstr'\n"
