@@ -7,4 +7,5 @@ packed_array_equality1.sv
 --
 ^\[main\.p0\] .*: REFUTED$
 --
-As packed_array_equality1.z3.desc, with cvc5.
+As packed_array_equality1.desc, with cvc5, which CI does not run. Not
+checked with cvc5; the formula is accepted by Z3 and Bitwuzla.

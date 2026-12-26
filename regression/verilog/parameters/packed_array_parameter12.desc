@@ -1,0 +1,15 @@
+CORE
+packed_array_parameter12.sv
+--bound 4
+^\[main\.p1\] .*: PROVED up to bound 4$
+^\[main\.p2\] .*: PROVED up to bound 4$
+^\[main\.p3\] .*: PROVED up to bound 4$
+^\[main\.p4\] .*: REFUTED$
+^\[main\.p5\] .*: PROVED up to bound 4$
+^\[main\.p6\] .*: PROVED up to bound 4$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+p4 is refuted on purpose: the delay is three cycles.

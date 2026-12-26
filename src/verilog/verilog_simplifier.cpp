@@ -69,6 +69,20 @@ static constant_exprt onehot0(const constant_exprt &expr, const namespacet &ns)
     return false_exprt();
 }
 
+bool is_constant_value(const exprt &expr)
+{
+  if(expr.is_constant())
+    return true;
+  else if(
+    expr.id() == ID_array || expr.id() == ID_struct || expr.id() == ID_union)
+  {
+    return std::all_of(
+      expr.operands().begin(), expr.operands().end(), is_constant_value);
+  }
+  else
+    return false;
+}
+
 static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
 {
   // Remember the Verilog type.
@@ -134,14 +148,15 @@ static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
     }
   }
 
-  // Do any operands first.
+  // Do any operands first. The value of an aggregate with constant
+  // elements counts as a constant, e.g., for selecting an element.
   bool operands_are_constant = true;
 
   for(auto &op : expr.operands())
   {
     // recursive call
     op = verilog_simplifier_rec(op, ns);
-    if(!op.is_constant())
+    if(!is_constant_value(op))
       operands_are_constant = false;
   }
 

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 packed_array_parameter2.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -10,6 +10,6 @@ packed_array_parameter2.sv
 --
 ^warning: ignoring
 --
-As packed_array_parameter1.sv, for module parameters: the declaration of
-P is refused with "expected constant expression", and so are the
-default and the override of Q.
+A module parameter of a packed array type with two dimensions, with its
+default, overridden by a literal and overridden by a parameter of the
+same type (1800-2017 23.10.2). p3 is refuted on purpose.
