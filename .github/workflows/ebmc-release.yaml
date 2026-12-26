@@ -75,8 +75,14 @@ jobs:
           make -C src -j4 CXX="ccache g++" LINKFLAGS="-static" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run the ebmc tests with SAT
         run: make -C regression/ebmc test
-      - name: Run the verilog tests
-        run: make -C regression/verilog test
+      - name: Run the verilog tests (preprocessing)
+        run: make -C regression/verilog-preprocessing test
+      - name: Run the verilog tests (elaboration)
+        run: make -C regression/verilog-elaboration test
+      - name: Run the verilog tests (rtl)
+        run: make -C regression/verilog-rtl test
+      - name: Run the verilog tests (fv)
+        run: make -C regression/verilog-fv test
       - name: Run the smv tests
         run: make -C regression/smv test
       - name: Print ccache stats
@@ -164,8 +170,14 @@ jobs:
         run: |
           rm regression/ebmc/neural-liveness/counter1.desc
           make -C regression/ebmc test
-      - name: Run the verilog tests
-        run: make -C regression/verilog test
+      - name: Run the verilog tests (preprocessing)
+        run: make -C regression/verilog-preprocessing test
+      - name: Run the verilog tests (elaboration)
+        run: make -C regression/verilog-elaboration test
+      - name: Run the verilog tests (rtl)
+        run: make -C regression/verilog-rtl test
+      - name: Run the verilog tests (fv)
+        run: make -C regression/verilog-fv test
       - name: Run the smv tests
         run: make -C regression/smv test
       - name: Create .rpm

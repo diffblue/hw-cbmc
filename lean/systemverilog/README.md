@@ -120,7 +120,7 @@ synthesis/tests/run.sh     # svsynth: expected netlists, diagnostics, evaluator 
 preprocessor/tests/README.md
 ```
 
-On the EBMC regression corpus (`regression/verilog` and `regression/ebmc`,
+On the EBMC regression corpus (`regression/verilog-*` and `regression/ebmc`,
 1354 files, each run with the standard, `-I` and `-D` options of its
 test), `svtype` accepts 1005 files, and no file fails translation
 validation. 51 accepted files are tests that EBMC is expected to reject
