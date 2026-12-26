@@ -1,0 +1,3 @@
+counter.c1 reached after 3 cycles
+counter.c2 not reached within bound 12
+lemma is now assumed

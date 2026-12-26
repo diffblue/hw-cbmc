@@ -48,6 +48,7 @@ void random_traces(
   std::size_t number_of_traces,
   std::size_t number_of_trace_steps,
   const ebmc_solver_factoryt &,
-  message_handlert &);
+  message_handlert &,
+  std::size_t random_seed = 0);
 
 #endif
