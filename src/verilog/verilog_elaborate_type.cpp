@@ -504,8 +504,10 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
   }
   else if(src.id() == ID_verilog_realtime)
   {
-    // 64-bit float, leave as is
-    return src;
+    // 1800-2017 6.12.1: a synonym of real
+    typet result = verilog_real_typet{}.with_source_location(source_location);
+    result.set(ID_C_verilog_type, ID_verilog_realtime);
+    return result;
   }
   else if(src.id() == ID_typedef_type)
   {

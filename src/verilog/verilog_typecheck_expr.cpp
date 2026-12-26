@@ -37,6 +37,12 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <cstdlib>
 #include <functional>
 
+/// realtime is elaborated to real
+static bool is_real_type(const typet &type)
+{
+  return type.id() == ID_verilog_real || type.id() == ID_verilog_shortreal;
+}
+
 /*******************************************************************\
 
 Function: verilog_typecheck_exprt::hierarchical_identifier
@@ -4601,6 +4607,8 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
     {
       convert_expr(*it);
       decay_to_vector(*it);
+      if(is_real_type(it->type()))
+        make_boolean(*it);
     }
 
     // Four-valued if any operand is four-valued.
@@ -4642,6 +4650,10 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
     convert_expr(expr.rhs());
     decay_to_vector(expr.lhs());
     decay_to_vector(expr.rhs());
+    if(is_real_type(expr.lhs().type()))
+      make_boolean(expr.lhs());
+    if(is_real_type(expr.rhs().type()))
+      make_boolean(expr.rhs());
 
     // These return 'x' if either of the operands contains x or z.
     if(
@@ -4725,6 +4737,14 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
       // ID_verilog_logical_equality or
       // ID_verilog_logical_inequality.
       expr.type() = verilog_unsignedbv_typet(1);
+    }
+    else if(
+      expr.lhs().type().id() == ID_verilog_real ||
+      expr.lhs().type().id() == ID_verilog_shortreal ||
+      expr.lhs().type().id() == ID_verilog_realtime)
+    {
+      // The ID stays, as this is not equality of the bits, e.g., for -0.0.
+      expr.type() = bool_typet{};
     }
     else
     {
