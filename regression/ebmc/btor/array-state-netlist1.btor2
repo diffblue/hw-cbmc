@@ -1,0 +1,13 @@
+; a state array has no finite bit width for the netlist engines
+1 sort bitvec 2
+2 sort bitvec 4
+3 sort array 1 2
+4 sort bitvec 1
+5 state 3 mem
+6 state 1 i
+7 constd 2 0
+8 write 3 5 6 7
+9 next 3 5 8
+10 read 2 5 6
+11 neq 4 10 7
+12 bad 11
