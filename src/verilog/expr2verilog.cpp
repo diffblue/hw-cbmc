@@ -1496,14 +1496,19 @@ expr2verilogt::convert_array(const exprt &src, verilog_precedencet precedence)
 {
   std::string dest="{ ";
 
-  forall_operands(it, src)
+  // the leftmost element comes first (1800-2017 10.9.1)
+  auto elements = src.operands();
+  if(is_stored_right_to_left(src.type()))
+    std::reverse(elements.begin(), elements.end());
+
+  forall_expr(it, elements)
   {
     auto tmp = convert_rec(*it).s;
 
     exprt::operandst::const_iterator next_it=it;
     next_it++;
 
-    if(next_it!=src.operands().end())
+    if(next_it != elements.end())
     {
       tmp+=", ";
       if(tmp.size()>40) tmp+="\n    ";

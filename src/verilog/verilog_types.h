@@ -273,6 +273,16 @@ inline verilog_array_typet &to_verilog_array_type(typet &type)
   return static_cast<verilog_array_typet &>(type);
 }
 
+/// The elements of a packed array with a descending range, e.g. [3:0], are
+/// stored starting with the rightmost one. Those of all other arrays are
+/// stored starting with the leftmost one.
+inline bool is_stored_right_to_left(const typet &type)
+{
+  return type.id() == ID_array &&
+         type.get(ID_C_verilog_type) == ID_verilog_packed_array &&
+         !type.get_bool(ID_C_increasing);
+}
+
 class module_typet:public typet
 {
 public:
