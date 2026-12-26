@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 select_after_blocking_assignment1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -11,10 +11,3 @@ select_after_blocking_assignment1.sv
 ^SIGNAL=0$
 --
 ^warning: ignoring
---
-p0 to p3 are refuted: after v = b, a read of v in the same block is
-replaced by b, which does not have the declared range of v.  The index is
-then used as an index into b, e.g., descending[i + 4] is b[i + 4]
-(--show-trans) instead of b[i + 4 - 4].  Vectors with a range that is
-descending and ends in 0 are not affected (p4), and neither are selects
-with a constant index, nor vectors with a continuous assignment.
