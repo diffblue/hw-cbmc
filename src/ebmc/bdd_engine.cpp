@@ -319,6 +319,12 @@ property_checker_resultt bdd_enginet::operator()()
     }
 
     // the cone of influence of the atomic propositions and the assumptions
+    if(cmdline.isset("no-coi"))
+    {
+      coi.nodes.assign(netlist.number_of_nodes(), true);
+      coi.initial = netlist.initial;
+    }
+    else
     {
       bvt roots = assumption_netlist_literals();
       for(const auto &[_, a] : atomic_propositions)
@@ -1429,7 +1435,7 @@ void bdd_enginet::build_BDDs()
   for(std::size_t i=0; i<netlist.nodes.size(); i++)
   {
     const netlistt::nodet &n=netlist.nodes[i];
-  
+
     // nodes outside of the cone of influence get no BDD
     if(!coi.nodes[i])
       continue;
