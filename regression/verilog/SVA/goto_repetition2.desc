@@ -1,0 +1,16 @@
+KNOWNBUG
+goto_repetition2.sv
+--bound 10
+^\[main\.p0\] always .*: PROVED up to bound 10$
+^\[main\.p1\] always .*: PROVED up to bound 10$
+^\[main\.p2\] always .*: REFUTED$
+^\[main\.p3\] always .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+p0 and p1 are reported as REFUTED.  The type checker evaluates the lower
+bound of the range, but not the upper bound, and the upper bound N+1 is then
+read as if it was the constant 0.  Both are proved when using [->1:3] and
+[=1:3].

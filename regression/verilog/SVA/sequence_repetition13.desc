@@ -1,0 +1,13 @@
+KNOWNBUG
+sequence_repetition13.sv
+--bound 10
+^\[main\.p0\] always .*: PROVED up to bound 10$
+^\[main\.p1\] always .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+p1 is reported as PROVED.  The type checker does not evaluate the bounds of
+the range, and the lower bound N+1 is then read as if it was the constant 0.
+p1 is refuted when using [*3:4].
