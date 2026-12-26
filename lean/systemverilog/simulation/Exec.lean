@@ -2282,6 +2282,65 @@ def callClassMethod (fuel : Nat) (o : Expr Ann) (k n : String) (args : List (Exp
     (callMethodOn fuel) oid k n args false
 termination_by (fuel, 6)
 
+/-- `string.atoi` and friends (6.16.9-6.16.12): the leading sign, then
+the digits of `base` and underscores; scanning stops at any other
+character. -/
+def strToInt (s : String) (base : Nat) : Int := Id.run do
+  let cs := s.toList
+  let (neg, cs) := match cs with
+    | '-' :: r => (true, r)
+    | '+' :: r => (false, r)
+    | _ => (false, cs)
+  let mut acc : Nat := 0
+  for c in cs do
+    if c == '_' then continue
+    let d := if c.isDigit then c.toNat - '0'.toNat
+      else if 'a' ≤ c && c ≤ 'f' then c.toNat - 'a'.toNat + 10
+      else if 'A' ≤ c && c ≤ 'F' then c.toNat - 'A'.toNat + 10
+      else base
+    if d ≥ base then break
+    acc := acc * base + d
+  return if neg then -(acc : Int) else (acc : Int)
+
+/-- `string.atoreal` (6.16.13): the longest leading real number. -/
+def strToReal (s : String) : Float := Id.run do
+  let cs := s.toList
+  let (neg, cs) := match cs with
+    | '-' :: r => (true, r)
+    | '+' :: r => (false, r)
+    | _ => (false, cs)
+  let isNum (c : Char) := c.isDigit || c == '_'
+  let ip := cs.takeWhile isNum
+  let r1 := cs.drop ip.length
+  let (fp, r2) := match r1 with
+    | '.' :: r => let f := r.takeWhile isNum; ('.' :: f, r.drop f.length)
+    | _ => ([], r1)
+  let ep := match r2 with
+    | e :: r => if e == 'e' || e == 'E' then
+        let (sg, r') := match r with
+          | '-' :: q => (['-'], q)
+          | '+' :: q => ([], q)
+          | _ => ([], r)
+        let ds := r'.takeWhile Char.isDigit
+        if ds.isEmpty then [] else ['e'] ++ sg ++ ds
+      else []
+    | [] => []
+  let t := String.ofList ((ip ++ fp ++ ep).filter (· != '_'))
+  if ip.isEmpty && fp.length ≤ 1 then return 0.0
+  let f := parseReal t
+  return if neg then -f else f
+
+/-- The digits of `n` in `base` (6.16.10-6.16.12, 6.16.14-6.16.15). -/
+def natToBase (n : Nat) (base : Nat) : String :=
+  if n == 0 then "0" else Id.run do
+    let mut m := n
+    let mut ds : List Char := []
+    while m > 0 do
+      let d := m % base
+      ds := (if d < 10 then Char.ofNat ('0'.toNat + d) else Char.ofNat ('a'.toNat + d - 10)) :: ds
+      m := m / base
+    return String.ofList ds
+
 /-- Built-in methods of strings, enums and arrays (6.16, 6.19.5, 7.5,
 7.10, 7.12). -/
 def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr Ann)) (rty : Ty) :
@@ -2317,7 +2376,11 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
         | none => pure ""
       let (a, b) := if n == "icompare" then (s.toLower, t.toLower) else (s, t)
       return .bv (BV.ofInt 32 (if a < b then -1 else if a == b then 0 else 1))
-    | "atoi" => return .bv (BV.ofInt 32 (s.trimAscii.toString.toInt?.getD 0))
+    | "atoi" => return .bv (BV.ofInt 32 (strToInt s 10))
+    | "atohex" => return .bv (BV.ofInt 32 (strToInt s 16))
+    | "atooct" => return .bv (BV.ofInt 32 (strToInt s 8))
+    | "atobin" => return .bv (BV.ofInt 32 (strToInt s 2))
+    | "atoreal" => return .real (strToReal s)
     | "putc" =>
       let i ← argInt 0
       let c ← argInt 1
@@ -2328,6 +2391,21 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
       let i ← argInt 0
       let r ← (lref fuel) o
       (writeRef fuel) r (.str (toString i))
+      return .null
+    | "hextoa" | "octtoa" | "bintoa" =>
+      -- the argument's bits as an unsigned number
+      let some x := args[0]? | return .null
+      let w := max x.ann.final.width 1
+      let u := (← (eval fuel) x).toBV w
+      let base := if n == "hextoa" then 16 else if n == "octtoa" then 8 else 2
+      let r ← (lref fuel) o
+      (writeRef fuel) r (.str (natToBase u.toNat base))
+      return .null
+    | "realtoa" =>
+      let some x := args[0]? | return .null
+      let f := (← (eval fuel) x).toReal x.ann.final.signed
+      let r ← (lref fuel) o
+      (writeRef fuel) r (.str (fmtRealG f))
       return .null
     | _ => unsupported s!"string method '{n}'"
   | .enum _ _ items | .packedArr (.enum _ _ items) _ =>
