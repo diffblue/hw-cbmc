@@ -181,7 +181,7 @@ names, path conditions, an unsupported one) and nondeterminism
 
 `regression/lean-frontend/agreement.py` checks the properties `TOP.s ==
 0` and `TOP.s != 1` (BMC, bound 3) for up to three signals of every
-design of `regression/verilog` and `regression/ebmc` with both front ends.
+design of `regression/verilog-*` and `regression/ebmc` with both front ends.
 Of the 1291 designs (with their options), 588 were checked (408 are
 rejected by the Lean front end: error tests and unsupported constructs;
 295 have no signal to check); of the 1878 properties, 1794 have the same
