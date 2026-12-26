@@ -20,6 +20,10 @@ Author: Daniel Kroening, kroening@kroening.com
 
 void verilog_typecheck_exprt::require_sva_sequence(exprt &expr)
 {
+  // Boolean expressions may have any integral type (1800-2017 16.6).
+  // Do enum, union, struct and packed array decay.
+  decay_to_vector(expr);
+
   auto &type = expr.type();
 
   if(type.id() == ID_verilog_sva_sequence)
@@ -59,6 +63,10 @@ void verilog_typecheck_exprt::require_sva_sequence(exprt &expr)
 
 void verilog_typecheck_exprt::require_sva_property(exprt &expr)
 {
+  // Boolean expressions may have any integral type (1800-2017 16.6).
+  // Do enum, union, struct and packed array decay.
+  decay_to_vector(expr);
+
   auto &type = expr.type();
 
   if(type.id() == ID_verilog_sva_sequence)

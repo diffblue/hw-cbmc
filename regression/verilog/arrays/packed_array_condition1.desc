@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 packed_array_condition1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -11,7 +11,3 @@ packed_array_condition1.sv
 ^SIGNAL=0$
 --
 ^warning: ignoring
---
-p0 to p4 are refuted, and p5 is proved: the cast of the packed array to bool
-is lowered to an extraction of bit 0 (verilog_lowering_cast).  See
-structs/packed_struct_condition1.sv.
