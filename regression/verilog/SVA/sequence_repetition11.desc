@@ -1,0 +1,16 @@
+KNOWNBUG
+sequence_repetition11.sv
+--bound 10
+^\[main\.p0\] always .*: PROVED up to bound 10$
+^\[main\.p1\] always .*: PROVED up to bound 10$
+^\[main\.p2\] always .*: REFUTED$
+^\[main\.p3\] always .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+EBMC aborts with "number of repetitions must be interval".
+instantiate_sequence_rec replaces the $ by the number of the remaining
+timeframes, which is less than the lower bound for the attempts that start
+close to the bound.  This happens for any lower bound greater than one.

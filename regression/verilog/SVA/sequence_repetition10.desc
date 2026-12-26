@@ -1,0 +1,15 @@
+KNOWNBUG
+sequence_repetition10.sv
+--bound 10
+^\[main\.p0\] always .*: PROVED up to bound 10$
+^\[main\.p1\] always .*: PROVED up to bound 10$
+^\[main\.p2\] always .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+EBMC aborts with "unexpected SVA sequence: sva_sequence_repetition_plus".
+admits_empty in rewrite_sva_sequence.cpp has no case for [+], and is used
+when the repetition is an operand of ##.  The same properties are decided
+correctly when using [*1:$] instead of [+].
