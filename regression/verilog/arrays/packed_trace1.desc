@@ -1,0 +1,20 @@
+CORE broken-smt-backend
+packed_trace1.sv
+--bound 0 --trace
+^  main\.descending = \{ 4'b1000, 4'b0110 \}$
+^  main\.ascending = \{ 4'b1000, 4'b0110 \}$
+^  main\.offset = \{ 3'b100, 3'b011, 3'b010 \}$
+^  main\.mixed = \{ \{ 3'b100, 3'b011 \}, \{ 3'b010, 3'b001 \} \}$
+^  main\.structs = \{ '\{ hi: 2'b10, lo: 1 \}, '\{ hi: 2'b11, lo: 0 \} \}$
+^  main\.unpacked = \{ \{ 2'b10, 2'b00 \}, \{ 2'b01, 2'b10 \} \}$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The elements of a packed array are shown in the order of the declared range,
+the most significant one first (1800-2017 7.4.1).
+
+Excluded from the SMT back-ends: CBMC's smt2_convt::parse_struct slices 1-bit
+bool members of flattened structs as "#b0"/"#b1" when !use_datatypes (e.g.,
+Bitwuzla), which smt2_convt::parse_rec does not parse and returns as nil.

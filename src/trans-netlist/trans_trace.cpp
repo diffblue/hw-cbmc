@@ -8,6 +8,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "trans_trace.h"
 
+#include <util/c_types.h>
 #include <util/ebmc_util.h>
 #include <util/expr_util.h>
 #include <util/json_irep.h>
@@ -19,9 +20,11 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <goto-programs/xml_expr.h>
 
 #include <langapi/language_util.h>
+#include <verilog/verilog_types.h>
 
 #include "instantiate_netlist.h"
 
+#include <algorithm>
 #include <cassert>
 #include <ctime>
 #include <iostream>
@@ -421,12 +424,17 @@ static mp_integer vcd_width(
     for(const auto & it : components)
     {
       const typet &subtype=it.type();
-      mp_integer sub_size = *pointer_offset_size(subtype, ns);
+      mp_integer sub_size = vcd_width(subtype, ns);
       if(sub_size==-1) return -1;
       result+=sub_size;
     }
 
     return result;
+  }
+  else if(type.id() == ID_union && !to_union_type(type).components().empty())
+  {
+    // the first component gives the value, see as_vcd_binary
+    return vcd_width(to_union_type(type).components().front().type(), ns);
   }
   else if(type.id()==ID_bool)
     return 1;
@@ -456,6 +464,8 @@ static std::string as_vcd_binary(
 
   if(expr.id()==ID_constant)
   {
+    if(type.id() == ID_bool)
+      return expr.is_true() ? "1" : "0";
     if(type.id() == ID_bv || type.id() == ID_fixedbv || type.id() == ID_floatbv)
     {
       // numeric_cast does not interpret these; output the bits
@@ -476,8 +486,12 @@ static std::string as_vcd_binary(
   {
     std::string result;
 
-    forall_operands(it, expr)
-      result+=as_vcd_binary(*it, ns);
+    auto elements = expr.operands();
+    if(is_stored_right_to_left(type))
+      std::reverse(elements.begin(), elements.end());
+
+    for(const auto &element : elements)
+      result += as_vcd_binary(element, ns);
 
     return result;
   }
@@ -493,6 +507,13 @@ static std::string as_vcd_binary(
   else if(expr.id()==ID_union)
   {
     return as_vcd_binary(to_union_expr(expr).op(), ns);
+  }
+  else if(expr.id() == ID_typecast)
+  {
+    // the SMT backends give the value of a union as a cast of its bits
+    const auto &op = to_typecast_expr(expr).op();
+    if(vcd_width(op.type(), ns) == vcd_width(type, ns))
+      return as_vcd_binary(op, ns);
   }
 
   // build "xxx"
@@ -594,7 +615,8 @@ void show_trans_state_vcd(
     const symbolt &symbol=
       ns.lookup(to_symbol_expr(a.lhs));
 
-    if(symbol.is_auxiliary)
+    // vcd_hierarchy_rec declares no auxiliary or zero-width symbol
+    if(symbol.is_auxiliary || vcd_width(symbol.type, ns) < 1)
       continue;
 
     if(timeframe!=0)
@@ -662,7 +684,9 @@ static std::string vcd_suffix(
 
     return "["+integer2string(left_bound)+":"+integer2string(right_bound)+"]";
   }
-  else if(type.id()==ID_array)
+  else if(
+    type.id() == ID_array &&
+    type.get(ID_C_verilog_type) != ID_verilog_packed_array)
   {
     // get size
     auto &array_type = to_array_type(type);
@@ -688,11 +712,9 @@ static std::string vcd_suffix(
     return "";
   else
   {
-    mp_integer width=vcd_width(type, ns);
-    mp_integer left_bound, right_bound;
-    left_bound=0;
-    right_bound=left_bound+width-1;
-    return "["+integer2string(left_bound)+":"+integer2string(right_bound)+"]";
+    // Packed arrays and structs are one vector (1800-2017 21.7.5),
+    // with bit 0 on the right (7.2.1, 7.4.1).
+    return "[" + integer2string(vcd_width(type, ns) - 1) + ":0]";
   }
 }
 
@@ -713,7 +735,8 @@ void vcd_hierarchy_rec(
   const std::set<irep_idt> &ids,
   const std::string &prefix,
   std::ostream &out,
-  std::size_t depth)
+  std::size_t depth,
+  bool top = false)
 {
   std::set<std::string> sub_modules;
   std::set<irep_idt> signals;
@@ -729,6 +752,12 @@ void vcd_hierarchy_rec(
         signals.insert(it);
       else
         sub_modules.insert(std::string(rest, 0, dot_pos));
+    }
+    else if(top)
+    {
+      // every value change needs a declaration: e.g., a package enum
+      // constant, or a BTOR2/AIGER name, under its full name
+      signals.insert(it);
     }
   }
 
@@ -825,12 +854,14 @@ void show_trans_trace_vcd(
   // print those in the top module -- skip $root scope in VCD output
   if(module_symbol.base_name == "$root")
   {
-    vcd_hierarchy_rec(ns, ids, id2string(module_symbol.name) + ".", out, 0);
+    vcd_hierarchy_rec(
+      ns, ids, id2string(module_symbol.name) + ".", out, 0, true);
   }
   else
   {
     out << "$scope module " << module_symbol.display_name() << " $end\n";
-    vcd_hierarchy_rec(ns, ids, id2string(module_symbol.name) + ".", out, 1);
+    vcd_hierarchy_rec(
+      ns, ids, id2string(module_symbol.name) + ".", out, 1, true);
     out << "$upscope $end\n";
   }
 
