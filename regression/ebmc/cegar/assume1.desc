@@ -1,0 +1,8 @@
+CORE
+assume1.sv
+--cegar
+^\[top\.a0\] always top\.in != 5: ASSUMED$
+^\[top\.p0\] always top\.x != 5: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--

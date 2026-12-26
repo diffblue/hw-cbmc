@@ -1,6 +1,8 @@
-KNOWNBUG
+CORE
 basic2.sv
---cegar
-^VERIFICATION FAILED -- PROPERTY REFUTED$
-^EXIT=0$
+--cegar --trace
+^\[top\.assert\.1\] always top\.important == 1: REFUTED$
+^  top\.important = 0$
+^EXIT=10$
 ^SIGNAL=0$
+--

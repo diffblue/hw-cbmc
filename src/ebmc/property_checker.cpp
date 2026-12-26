@@ -33,6 +33,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <chrono>
 #include <iostream>
 
+#include "cegar/bmc_cegar.h"
+
 property_checker_resultt word_level_bmc(
   const cmdlinet &cmdline,
   const transition_systemt &transition_system,
@@ -670,10 +672,11 @@ property_checker_resultt property_checker(
   }
 
   bool use_heuristic_engine =
-    !cmdline.isset("joint-induction") && !cmdline.isset("bdd") &&
-    !cmdline.isset("aig") && !cmdline.isset("k-induction") &&
-    !cmdline.isset("ic3") && !cmdline.isset("old-ic3") &&
-    !cmdline.isset("bound") && !cmdline.isset("max-bound");
+    !cmdline.isset("cegar") && !cmdline.isset("joint-induction") &&
+    !cmdline.isset("bdd") && !cmdline.isset("aig") &&
+    !cmdline.isset("k-induction") && !cmdline.isset("ic3") &&
+    !cmdline.isset("old-ic3") && !cmdline.isset("bound") &&
+    !cmdline.isset("max-bound");
 
   if(
     cmdline.isset("k-induction") || cmdline.isset("joint-induction") ||
@@ -685,7 +688,11 @@ property_checker_resultt property_checker(
 
   auto result = [&]() -> property_checker_resultt
   {
-    if(cmdline.isset("bdd") || cmdline.isset("show-bdds"))
+    if(cmdline.isset("cegar"))
+    {
+      return bmc_cegar(cmdline, transition_system, properties, message_handler);
+    }
+    else if(cmdline.isset("bdd") || cmdline.isset("show-bdds"))
     {
       return bdd_engine(
         cmdline, transition_system, properties, message_handler);

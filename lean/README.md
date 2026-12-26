@@ -10,6 +10,7 @@ directory per proof:
 | [`bdd_engine`](bdd_engine) | the BDD engine: `src/ebmc/bdd_engine.cpp`, `src/ebmc/bdd_model_checker.cpp` |
 | [`aiger_backend`](aiger_backend) | the AIGER exporter and front-end property interpretation |
 | [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
+| [`cegar`](cegar) | the localization-abstraction CEGAR engine (`--cegar`): `src/ebmc/cegar/` |
 | [`ic3`](ic3) | the IC3 engine (`--ic3`): `src/ic3/ic3_solver.cpp` |
 | [`smv_frontend`](smv_frontend) | the SMV front end: `src/smvlang`; an executable model with a formal semantics, tested against ebmc, and proofs about the range arithmetic |
 | [`ltl2tgba`](ltl2tgba) | a verified LTL-to-automata translator, a drop-in replacement for the subset of Spot's `ltl2tgba` that `src/temporal-logic/ltl_to_buechi.cpp` uses |
