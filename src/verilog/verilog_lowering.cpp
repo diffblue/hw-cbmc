@@ -1137,6 +1137,165 @@ static exprt packed_array_internal_index(
     std::move(in_range), typecast_exprt{internal, internal_type}, out_of_range};
 }
 
+/// true iff the given lowered type is an unpacked array
+static bool is_unpacked_array(const typet &type)
+{
+  return type.id() == ID_array &&
+         type.get(ID_C_verilog_type) == ID_verilog_unpacked_array;
+}
+
+/// The element with the given internal index of a lowered unpacked array.
+/// The index is moved into conditionals and array constructors, instead
+/// of selecting from them: otherwise, the operands of a nested ?: on
+/// unpacked arrays are repeated for every element, and the expression
+/// grows with (size of the array)^(depth of the nesting).
+static exprt lowered_array_element(const exprt &array, const mp_integer &i)
+{
+  if(array.id() == ID_if)
+  {
+    auto &if_expr = to_if_expr(array);
+    return if_exprt{
+      if_expr.cond(),
+      lowered_array_element(if_expr.true_case(), i),
+      lowered_array_element(if_expr.false_case(), i)};
+  }
+  else if(array.id() == ID_array)
+    return array.operands()[numeric_cast_v<std::size_t>(i)];
+  else
+  {
+    auto &array_type = to_array_type(array.type());
+    return index_exprt{
+      array,
+      from_integer(i, array_type.index_type()),
+      array_type.element_type()};
+  }
+}
+
+static exprt lowered_equality(exprt lhs, exprt rhs);
+
+/// The equalities of the elements of two lowered unpacked arrays of the
+/// same type, in the order of the internal indices. This is the lowering
+/// of == on unpacked arrays (1800-2017 7.6, 11.4.5), before taking the
+/// conjunction.
+static exprt::operandst
+unpacked_array_element_equalities(const exprt &lhs, const exprt &rhs)
+{
+  auto &array_type = to_verilog_array_type(lhs.type());
+  PRECONDITION(rhs.type() == array_type);
+  auto size = array_type.size_int();
+
+  exprt::operandst equalities;
+  equalities.reserve(numeric_cast_v<std::size_t>(size));
+
+  for(mp_integer i = 0; i < size; ++i)
+  {
+    // The elements are lowered already, and must not be lowered again.
+    equalities.push_back(lowered_equality(
+      lowered_array_element(lhs, i), lowered_array_element(rhs, i)));
+  }
+
+  return equalities;
+}
+
+/// The equality of two operands of the same type that are lowered
+/// already. Unpacked arrays are compared element by element; for all
+/// other types, == on lowered operands of the same type is equal_exprt.
+static exprt lowered_equality(exprt lhs, exprt rhs)
+{
+  if(is_unpacked_array(lhs.type()))
+    return conjunction(unpacked_array_element_equalities(lhs, rhs));
+  else
+    return equal_exprt{std::move(lhs), std::move(rhs)};
+}
+
+/// The lowered default uninitialized value of a variable of the given
+/// Verilog type (1800-2017 Table 7-1), as given by
+/// verilog_default_initializer, if there is one. For a four-valued type,
+/// Table 7-1 gives x; verilog_default_initializer gives 0, which agrees,
+/// as x is 0 in the two-valued modelling of Booleans and aggregates.
+static std::optional<exprt> lowered_default_value(const typet &verilog_type)
+{
+  auto value_opt = verilog_default_initializer(verilog_type);
+  if(!value_opt.has_value())
+    return {};
+  else
+    return verilog_lowering(*value_opt);
+}
+
+/// The result of ?: when the condition is ambiguous (1800-2017 11.4.11).
+/// \p t and \p f are the lowered operands, which have the same type and
+/// are not aval/bval encoded. When the operands are logically equivalent, the
+/// result is either of them. Otherwise:
+/// * integral operands, which includes packed aggregates, are combined
+///   bit by bit (Table 11-20): a bit that differs is x, which is 0 in the
+///   two-valued modelling; this yields the operand when the operands are
+///   equal;
+/// * unpacked arrays are combined element by element: an element that
+///   matches is kept, and otherwise, it is the value given by Table 7-1
+///   for the type of the element;
+/// * for all other types, e.g. reals and unpacked structs and unions, the
+///   result is the value given by Table 7-1 for the type.
+/// The test for logical equivalence is the lowering of ==.
+/// \p verilog_type is the type of the result before lowering.
+static exprt ambiguous_conditional_value(
+  const typet &verilog_type,
+  const exprt &t,
+  const exprt &f)
+{
+  auto &type = t.type();
+  PRECONDITION(type == f.type());
+
+  auto is_packed = [](const typet &type)
+  {
+    if(type.id() == ID_struct || type.id() == ID_union)
+      return type.get_bool(ID_packed);
+    else if(type.id() == ID_array)
+      return type.get(ID_C_verilog_type) == ID_verilog_packed_array;
+    else
+      return false;
+  };
+
+  if(type.id() == ID_bool)
+    return and_exprt{t, f};
+  else if(type.id() == ID_unsignedbv || type.id() == ID_signedbv)
+    return bitand_exprt{t, f};
+  else if(is_packed(type))
+  {
+    auto bits = bitand_exprt{to_bitvector(t), to_bitvector(f)};
+    return from_bitvector(bits, 0, type);
+  }
+  else if(is_unpacked_array(type))
+  {
+    auto &array_type = to_array_type(type);
+    auto default_opt =
+      lowered_default_value(to_array_type(verilog_type).element_type());
+    auto equalities = unpacked_array_element_equalities(t, f);
+    exprt::operandst elements;
+    elements.reserve(equalities.size());
+    for(std::size_t i = 0; i < equalities.size(); ++i)
+    {
+      auto t_i = lowered_array_element(t, i);
+      if(default_opt.has_value())
+      {
+        elements.push_back(
+          if_exprt{std::move(equalities[i]), t_i, *default_opt});
+      }
+      else
+        elements.push_back(std::move(t_i)); // no value given by Table 7-1
+    }
+    return array_exprt{std::move(elements), array_type};
+  }
+  else
+  {
+    // e.g. a real, an unpacked struct or union, chandle or event
+    auto default_opt = lowered_default_value(verilog_type);
+    if(!default_opt.has_value())
+      return t; // no value given by Table 7-1, e.g., an event
+    auto equivalent = lowered_equality(t, f);
+    return if_exprt{std::move(equivalent), t, std::move(*default_opt)};
+  }
+}
+
 exprt verilog_lowering(exprt expr)
 {
   // lowered already
@@ -1606,32 +1765,10 @@ exprt verilog_lowering(exprt expr)
     auto &binary_expr = to_binary_expr(expr);
     auto &lhs_type = binary_expr.lhs().type();
 
-    if(
-      lhs_type.id() == ID_array &&
-      lhs_type.get(ID_C_verilog_type) == ID_verilog_unpacked_array &&
-      binary_expr.rhs().type() == lhs_type)
+    if(is_unpacked_array(lhs_type) && binary_expr.rhs().type() == lhs_type)
     {
-      auto &array_type = to_verilog_array_type(lhs_type);
-      auto size = array_type.size_int();
-      auto index_type = array_type.index_type();
-      auto &element_type = array_type.element_type();
-
-      exprt::operandst conjuncts;
-      conjuncts.reserve(numeric_cast_v<std::size_t>(size));
-
-      for(mp_integer i = 0; i < size; ++i)
-      {
-        auto index = from_integer(i, index_type);
-        index_exprt lhs_element{binary_expr.lhs(), index, element_type};
-        index_exprt rhs_element{binary_expr.rhs(), index, element_type};
-
-        // The element comparison is lowered recursively, so that nested
-        // arrays and four-valued element types are handled correctly.
-        conjuncts.push_back(verilog_lowering(
-          equal_exprt{std::move(lhs_element), std::move(rhs_element)}));
-      }
-
-      exprt result = conjunction(conjuncts);
+      exprt result = conjunction(unpacked_array_element_equalities(
+        binary_expr.lhs(), binary_expr.rhs()));
 
       if(expr.id() == ID_notequal)
         result = not_exprt{std::move(result)};
@@ -2076,7 +2213,15 @@ exprt verilog_lowering(exprt expr)
             return to_verilog_unsignedbv_type(element_type).all_x_expr();
           }
           else
-            return verilog_default_initializer(element_type);
+          {
+            // Lowered, e.g., to zero the bits of a union above its
+            // first member.
+            auto value_opt = verilog_default_initializer(element_type);
+            if(value_opt.has_value())
+              return verilog_lowering(std::move(*value_opt));
+            else
+              return {};
+          }
         };
 
         // If the index is a compile-time constant, resolve the range
@@ -2218,18 +2363,14 @@ exprt verilog_lowering(exprt expr)
       aval_bval_operands();
       return aval_bval(if_expr);
     }
-    else if(is_verilog_real(expr.type()))
+
+    if(is_verilog_real(expr.type()))
     {
       // The operands are floatbv already; the result must be, too.
       expr.type() = verilog_lowering(expr.type());
-      return expr;
     }
     else
     {
-      // The condition is Boolean.
-      if_expr.cond() =
-        typecast_exprt::conditional_cast(if_expr.cond(), bool_typet{});
-
       // The cases must have the same type.
       if(if_expr.true_case().type() != if_expr.false_case().type())
       {
@@ -2240,6 +2381,29 @@ exprt verilog_lowering(exprt expr)
       }
 
       expr.type() = if_expr.true_case().type();
+    }
+
+    if(is_aval_bval(if_expr.cond()))
+    {
+      // A condition that may be ambiguous, and a result that is not a
+      // four-valued vector, e.g., a real or an aggregate. The condition
+      // is true if it has a known 1 bit, and false if all of its bits
+      // are 0 (1800-2017 11.4.11).
+      auto &cond = if_expr.cond();
+      return if_exprt{
+        logical_has_one(cond),
+        if_expr.true_case(),
+        if_exprt{
+          has_xz(cond),
+          ambiguous_conditional_value(
+            verilog_type, if_expr.true_case(), if_expr.false_case()),
+          if_expr.false_case()}};
+    }
+    else
+    {
+      // The condition is Boolean.
+      if_expr.cond() =
+        typecast_exprt::conditional_cast(if_expr.cond(), bool_typet{});
       return expr;
     }
   }
