@@ -9,14 +9,23 @@
   of the built-in Verilog front end
 * BDD: counterexamples satisfy the assumptions, and a conjunction of AG p
   properties gets a counterexample
+* BDD: nets with more than one definition, e.g., a second driver, no
+  longer give spurious refutations followed by "SAT solver says UNSAT!"
+* BDD: counterexamples are no longer required to end in a state with a
+  successor, and are reported instead of failing with "SAT solver says
+  UNSAT!"
 * BDD: xor, xnor, != and ?: with temporal operands in CTL
   properties are supported; properties with atomic propositions that
   the engine cannot convert are rejected instead of aborting
 * BDD: fair-cycle checks evaluate conditions that depend on inputs on the
   transitions of the path
+* BMC: the netlist unwinding (--aig) does not assert the transition
+  constraints in the last timeframe, so a counterexample may end in a
+  state without a successor
 * SMT: assumptions are given to the solver as assertions, which is faster
   with Z3
 * IC3: counterexample traces
+* IC3: a counterexample trace may end in a state without a successor
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's

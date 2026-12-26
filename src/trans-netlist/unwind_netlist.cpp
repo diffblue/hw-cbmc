@@ -51,9 +51,9 @@ void unwind(
       solver.l_set_to(bmc_map.translate(0, n), true);
   }
 
-  // do transitions
+  // There is no transition out of the last timeframe.
   if(last)
-    message.progress() << "Unwinding transition " << t << messaget::eom;
+    message.progress() << "Unwinding timeframe " << t << messaget::eom;
   else
     message.progress() << "Unwinding transition " << t << "->" << t + 1
                        << messaget::eom;
@@ -80,15 +80,41 @@ void unwind(
       solver.l_set_to(bmc_map.translate(t, c), true);
   }
 
-  // transition constraints
-  if(options.add_transition_constraints)
-  {
-    for(const auto &c : netlist.transition)
-      solver.l_set_to(bmc_map.translate(t, c), true);
-  }
-
+  // The transition from t to t + 1. The last state need not have a
+  // successor, and hence the transition constraints, which are over the
+  // next-state literals of t, are not asserted in the last timeframe.
   if(!last)
+  {
+    if(options.add_transition_constraints)
+      unwind_transition_constraints(netlist, bmc_map, solver, t);
+
     unwind_latches(netlist, bmc_map, solver, t);
+  }
+}
+
+/*******************************************************************\
+
+Function: unwind_transition_constraints
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Assert the transition constraints of timeframe t, which
+          constrain the transition from t to t+1
+
+\*******************************************************************/
+
+void unwind_transition_constraints(
+  const netlistt &netlist,
+  const bmc_mapt &bmc_map,
+  cnft &solver,
+  std::size_t t)
+{
+  PRECONDITION(t + 1 < bmc_map.timeframe_map.size());
+
+  for(const auto &c : netlist.transition)
+    solver.l_set_to(bmc_map.translate(t, c), true);
 }
 
 /*******************************************************************\

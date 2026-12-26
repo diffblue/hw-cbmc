@@ -464,9 +464,10 @@ Function: bdd_enginet::compute_counterexample
 // Lean theorems:
 //   Proof/Counterexample.lean: computeCex_sound,
 //     computeCex_trace_of_refuted, check_AGp_counterexample,
-//     transition_counterexample1_unsat
-// The unwinding asserts netlist.constraints, the 'always' assumptions and
-// netlist.transition in every timeframe, the last one included.
+//     transition_counterexample1_sat
+// The unwinding asserts netlist.constraints and the 'always' assumptions
+// in every timeframe, and netlist.transition in every timeframe but the
+// last one.
 void bdd_enginet::compute_counterexample(
   propertyt &property,
   const exprt &p,
@@ -488,6 +489,9 @@ void bdd_enginet::compute_counterexample(
   satcheckt solver{message.get_message_handler()};
   const auto bmc_map = bmc_mapt{netlist, number_of_timeframes, solver};
 
+  // The counterexample is a finite prefix.  Its last state need not have a
+  // successor, and the unwinding does not assert the transition
+  // constraints at the last timeframe.
   ::unwind(netlist, bmc_map, message, solver);
 
   // The 'always' assumptions are in-state constraints of the BDD

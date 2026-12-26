@@ -94,11 +94,17 @@ trace_requested(const cmdlinet &cmdline, message_handlert &message_handler)
 /// which the property fails in the last one.
 ///
 /// The unwinding asserts the initial-state constraint in the first
-/// timeframe, and the invariant constraints, which include the assumptions,
-/// and the transition constraints in every timeframe. This is what the IC3
-/// solver requires of the states of its counterexample, the last one
-/// included, so the query is satisfiable, unless the initial-state
-/// constraint restricts the inputs, which --reset does.
+/// timeframe, the invariant constraints, which include the assumptions,
+/// in every timeframe, and the transition constraints in every timeframe
+/// but the last one. The IC3 solver requires all of these of the states
+/// of its counterexample, the last one included, so the query is
+/// satisfiable, unless the initial-state constraint restricts the inputs,
+/// which --reset does.
+/// The last state of the trace need not have a successor, as safety is
+/// decided by finite reachability. A last state without successor
+/// satisfies the invariant constraints and violates the property, but is
+/// not a bad state of the IC3 solver, which also requires the transition
+/// constraints to hold in it.
 /// If \p any_frame is set, the property may fail in any timeframe, and the
 /// trace ends in the first state in which it fails.
 /// \return the trace, or nothing if the query is unsatisfiable
