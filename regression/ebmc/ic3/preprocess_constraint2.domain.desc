@@ -1,0 +1,8 @@
+CORE
+preprocess_constraint2.smv
+--ic3 --ic3-preprocess --ic3-sat-solver domain
+^Property refuted with counterexample of length 7$
+^\[spec1\] AG !\(b & k = 6\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

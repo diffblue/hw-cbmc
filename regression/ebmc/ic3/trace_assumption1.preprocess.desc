@@ -1,0 +1,17 @@
+CORE
+trace_assumption1.sv
+--ic3 --ic3-preprocess --numbered-trace
+^\[main\.assume\.1\] always main\.a: ASSUMED$
+^\[main\.p0\] always !main\.r: REFUTED$
+^Counterexample with 2 states:$
+^main\.a@0 = 1$
+^main\.r@0 = 0$
+^main\.a@1 = 1$
+^main\.r@1 = 1$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^main\.a@\d+ = 0$
+--
+The trace satisfies the assumption in every state, the last one included.

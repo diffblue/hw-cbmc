@@ -32,6 +32,9 @@
 
 # EBMC 6.5
 
+* IC3: --ic3-preprocess simplifies the design before IC3: cone of
+  influence, structural hashing, and removal of constant and equivalent
+  latches
 * EBMC: --aiger writes the state invariant constraints, e.g., the
   connections between the ports of module instances, which were dropped
 * EBMC: --cvc3 and --cvc4 are rejected instead of silently using the

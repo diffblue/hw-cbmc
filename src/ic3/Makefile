@@ -1,6 +1,7 @@
 SRC = ic3_solver.cpp \
       ic3_sat.cpp \
       ic3_domain_sat.cpp \
+      ic3_preprocess.cpp \
       ic3_engine.cpp \
       #empty line
 
