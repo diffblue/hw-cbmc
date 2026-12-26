@@ -35,11 +35,35 @@ def proof : List (Nat × Step) :=
    (3, .original .B [⟨2, false⟩]),
    (4, .derived [] [1, 2, 3])]
 
-theorem interpolant_example : interpolant labels proof 4 = some (.leaf 2) := by
+/-- The chains as CaDiCaL reports them, without trimming. -/
+def asReported : Pick := fun _ _ _ chain => chain
+
+theorem interpolant_example : interpolant labels asReported proof 4 = some (.leaf 2) := by
+  decide
+
+/-! ## A colored lemma
+
+If A alone is unsatisfiable, the empty clause is derived from A clauses only.
+It is colored A, and its interpolant is `shared_literals` of the empty
+clause, i.e., `false`, without replaying the chain. -/
+
+def proofA : List (Nat × Step) :=
+  [(1, .original .A [⟨1, true⟩]),
+   (2, .original .A [⟨1, false⟩]),
+   (3, .original .B [⟨2, false⟩]),
+   (4, .derived [] [1, 2])]
+
+theorem interpolant_colored : interpolant labels asReported proofA 4 = some (.const false) := by
+  decide
+
+/-- A chain that is not a derivation is rejected, whatever the trimming
+picks. -/
+theorem interpolant_bad_chain :
+    interpolant labels (fun _ _ _ _ => [1, 3]) proofA 4 = none := by
   decide
 
 theorem interpolant_example_sound : IsInterpolant cA cB (fun σ => σ 2) := by
-  have h := interpolant_sound (L := labels) (A := cA) (B := cB)
+  have h := interpolant_sound (L := labels) (A := cA) (B := cB) (pick := asReported)
     (proof := proof) (emptyId := 4)
     (by
       intro id k c h
