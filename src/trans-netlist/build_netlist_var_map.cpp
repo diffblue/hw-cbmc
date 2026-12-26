@@ -69,6 +69,10 @@ build_netlist_var_map(symbol_table_baset &symbol_table, const irep_idt &module)
     {
       return; // ignore arrays of module instances, e.g., of interfaces
     }
+    else if(symbol.type.id() == ID_verilog_untyped)
+    {
+      return; // ignore untyped ports of sequences and properties
+    }
     else if(symbol.type.id() == ID_named_block)
     {
       return; // ignore Verilog named blocks
