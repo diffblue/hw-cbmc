@@ -32,6 +32,11 @@
   when the index is out of range
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
+* SystemVerilog: a packed struct, packed union or packed array that is used
+  as a condition is true when it is nonzero, instead of when its least
+  significant bit is set
+* SystemVerilog: packed structs, packed unions, packed arrays and enums as
+  Boolean expressions in sequences and properties
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned
