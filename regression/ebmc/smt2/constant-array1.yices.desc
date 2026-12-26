@@ -1,0 +1,13 @@
+CORE broken-smt-backend
+constant-array1.sv
+--bound 0 --yices --outfile -
+^\(set-logic QF_AUFBV\)$
+^\(assert \(= \(select array\.0 \(_ bv0 64\)\) \(_ bv0 8\)\)\)$
+^\(assert \(= \(select array\.0 \(_ bv3 64\)\) \(_ bv0 8\)\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+\(forall
+--
+Yices declares QF_AUFBV and has no constant-array syntax; constant arrays are
+enumerated element by element instead of emitting a quantifier.

@@ -1,0 +1,10 @@
+CORE broken-smt-backend
+constant-array1.sv
+--bound 0 --z3 --outfile -
+^\(assert \(forall
+^EXIT=0$
+^SIGNAL=0$
+--
+\(set-logic
+--
+Z3 emits no set-logic and keeps the quantifier for constant arrays.
