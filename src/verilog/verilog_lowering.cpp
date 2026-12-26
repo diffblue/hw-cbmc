@@ -738,13 +738,23 @@ exprt verilog_lowering_cast(typecast_exprt expr)
     return to_verilog_event_type(dest_type).null_expr();
   }
 
+  const bool from_real =
+    src_type.id() == ID_verilog_real || src_type.id() == ID_verilog_shortreal ||
+    src_type.id() == ID_verilog_realtime || src_type.id() == ID_floatbv;
+
+  if(from_real && dest_type.id() == ID_bool)
+  {
+    // the truth value (1800-2017 12.4), not a conversion to an integer
+    return ieee_float_notequal_exprt{
+      expr.op(),
+      ieee_float_valuet::zero(to_floatbv_type(verilog_lowering(src_type)))
+        .to_expr()};
+  }
+
   // float to int
   if(
-    (src_type.id() == ID_verilog_real ||
-     src_type.id() == ID_verilog_shortreal ||
-     src_type.id() == ID_verilog_realtime || src_type.id() == ID_floatbv) &&
-    (dest_type.id() == ID_signedbv || dest_type.id() == ID_unsignedbv ||
-     dest_type.id() == ID_bool || is_four_valued(dest_type)))
+    from_real && (dest_type.id() == ID_signedbv ||
+                  dest_type.id() == ID_unsignedbv || is_four_valued(dest_type)))
   {
     // 1800-2017 6.12.2 requires rounding away from zero when converting
     // to integers.
