@@ -1,7 +1,7 @@
 # EBMC 6.6
 
 * BDD: the BDDs are built for the cone of influence of the properties and
-  the assumptions only
+  the assumptions only; --no-coi disables this
 
 # EBMC 6.5
 

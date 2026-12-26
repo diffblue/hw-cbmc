@@ -184,6 +184,9 @@ int ebmc_parse_optionst::doit()
   {
     expand_command_files(cmdline);
 
+    if(cmdline.isset("coi") && cmdline.isset("no-coi"))
+      throw ebmc_errort() << "--coi and --no-coi are mutually exclusive";
+
     if(cmdline.isset("diatest"))
     {
       if(!cmdline.isset("statebits"))
@@ -527,6 +530,7 @@ void ebmc_parse_optionst::help()
     " {y--liveness-to-safety}        \t translate liveness properties to safety properties\n"
     " {y--buechi}                    \t translate LTL/SVA properties to Buechi acceptance\n"
     " {y--coi}                       \t reduce the model to the cone of influence of the properties (word-level BMC and k-induction)\n"
+    " {y--no-coi}                    \t do not reduce the netlist to the cone of influence of the properties (BDD engine)\n"
     "\n"
     "Methods:\n"
     " {y--k-induction}               \t do k-induction with k=bound\n"
