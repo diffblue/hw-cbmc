@@ -7,10 +7,10 @@ from CaDiCaL's proofs, and the interpolation-based model checking loop of
 [`doc/LEAN-FOR-EBMC.md`](../../doc/LEAN-FOR-EBMC.md), spec-and-audit, with
 Lean core only.
 
-Audited C++: `src/interpolation/` at commit `950edd2e0`. To check that a
+Audited C++: `src/interpolation/` at commit `2f0d56959`. To check that a
 function has not changed since, use for example
 
-    git log --oneline -L :interpolant:src/interpolation/cadical_itp.cpp 950edd2e0..HEAD
+    git log --oneline -L :interpolant:src/interpolation/cadical_itp.cpp 2f0d56959..HEAD
 
 ```bash
 cd lean/interpolation && lake build
@@ -84,9 +84,10 @@ LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
   `run` goes through the proof in this order, and the memoizing traversal of
   the C++ computes the same partial interpolants for the clauses in the cone
   of the empty clause.
-* **Not modelled:** clauses that CaDiCaL restores after weakening them
-  (CaDiCaL restores only for incremental use, and `cadical_itpt` solves
-  once); the arrays of the C++ for the assignment and the resolvent, which
+* **Not modelled:** clauses that CaDiCaL restores after weakening them;
+  CaDiCaL restores only for incremental use, `cadical_itpt` solves once,
+  and `add_original_clause` rejects restored clauses with an `INVARIANT`.
+  Also not modelled: the arrays of the C++ for the assignment and the resolvent, which
   agree with the lists of the model while neither contains a variable with
   both signs (`Impl/McMillan.lean`); structural hashing and the order of the
   operands of `land`; the counterexample trace's values (only that the trace
@@ -94,7 +95,9 @@ LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
   assumptions to netlist literals; liveness-to-safety.
 * **Semantics of the constraints.** A `Counterexample` requires the
   invariant constraints in all its timeframes and the transition constraints
-  on the transitions it takes, but nothing after its last state. These are
-  the semantics of the netlist BMC engine; they differ from the
+  on the transitions it takes, but nothing after its last state. This
+  differs from netlist BMC and IC3, which also require the transition
+  constraints in the last state (the KNOWNBUG tests `BMC/trans_dead_end1.aig`
+  and `ic3/trans_dead_end1`), and from the
   infinite-path semantics of, e.g., [`joint_induction`](../joint_induction)
   for a netlist with states that have no constraint-satisfying successor.
