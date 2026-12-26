@@ -1,0 +1,10 @@
+CORE
+port_driven1.sv
+--interpolation
+^\[main\.p0\] always main\.v == main\.n\[0\]: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A net that is driven partly through a port must not be unconstrained in the
+state that fails the property.
