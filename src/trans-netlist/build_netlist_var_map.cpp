@@ -11,6 +11,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/namespace.h>
 #include <util/std_types.h>
 
+#include <ebmc/ebmc_error.h>
 #include <solvers/flattening/boolbv_width.h>
 #include <verilog/verilog_types.h>
 
@@ -92,7 +93,14 @@ build_netlist_var_map(symbol_table_baset &symbol_table, const irep_idt &module)
     else
       vartype = var_mapt::vart::vartypet::WIRE;
 
-    std::size_t size = boolbv_width(symbol.type);
+    // e.g., a BTOR2 array, whose size is unbounded
+    auto size_opt = boolbv_width.get_width_opt(symbol.type);
+    if(!size_opt.has_value())
+      throw ebmc_errort{} << "netlist engines do not support "
+                          << symbol.display_name()
+                          << ": it has no finite bit width";
+
+    std::size_t size = *size_opt;
 
     if(size == 0)
       return;
