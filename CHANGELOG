@@ -1,5 +1,7 @@
 # EBMC 6.5
 
+* BDD: the BDDs are built for the cone of influence of the properties and
+  the assumptions only; --no-coi disables this
 * EBMC: --aiger writes the state invariant constraints, e.g., the
   connections between the ports of module instances, which were dropped
 * EBMC: --cvc3 and --cvc4 are rejected instead of silently using the

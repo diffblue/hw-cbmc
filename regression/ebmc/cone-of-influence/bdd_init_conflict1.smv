@@ -1,0 +1,18 @@
+MODULE main
+
+VAR
+  x : boolean;
+  y : boolean;
+
+ASSIGN
+  init(y) := FALSE;
+  next(y) := !y;
+  next(x) := x;
+
+-- two conflicting initial values for x, which is outside of the cone of
+-- the property; the model has no initial state
+INIT x = TRUE
+INIT x = FALSE
+
+-- holds vacuously, and must not be refuted after dropping x
+SPEC AG !y
