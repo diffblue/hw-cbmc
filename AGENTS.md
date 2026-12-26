@@ -44,7 +44,10 @@ hw-cbmc/
 │   └── Makefile            # Top-level build file for all tools
 ├── regression/             # Regression test suites
 │   ├── ebmc/               # Tests for the EBMC engine
-│   ├── verilog/            # Tests for Verilog/SystemVerilog input
+│   ├── verilog-preprocessing/ # Verilog preprocessor
+│   ├── verilog-elaboration/   # Verilog parsing, type checking, elaboration
+│   ├── verilog-rtl/           # Verilog RTL construction (synthesis)
+│   ├── verilog-fv/            # Verilog through the verification engines
 │   ├── smv/                # Tests for SMV input
 │   └── vlindex/            # Tests for the Verilog indexer
 ├── unit/                   # Unit tests (built with `make -C unit`)
@@ -109,8 +112,11 @@ make -C unit
 make -C regression/ebmc test         # SAT-based
 make -C regression/ebmc test-z3      # Z3-based
 
-make -C regression/verilog test
-make -C regression/verilog test-z3
+make -C regression/verilog-preprocessing test
+make -C regression/verilog-elaboration test
+make -C regression/verilog-rtl test
+make -C regression/verilog-fv test
+make -C regression/verilog-fv test-z3
 
 make -C regression/smv test
 make -C regression/smv test-z3
@@ -121,10 +127,35 @@ Run all regression tests (matches CI):
 
 ```bash
 make -C regression/ebmc test test-z3
-make -C regression/verilog test test-z3
+make -C regression/verilog-preprocessing test
+make -C regression/verilog-elaboration test test-z3
+make -C regression/verilog-rtl test test-z3
+make -C regression/verilog-fv test test-z3
 make -C regression/smv test test-z3
 make -C regression/vlindex test
 ```
+
+### Regression test directories
+
+The Verilog/SystemVerilog tests are split by the part of the tool they
+exercise; within each, tests are grouped by topic (`expressions/`,
+`SVA/`, ...):
+
+- `regression/verilog-preprocessing/` — the preprocessor
+  (`src/verilog/verilog_preprocessor*`): macros, `` `include``,
+  conditional compilation, `--preprocess`, `+define+`.
+- `regression/verilog-elaboration/` — the parser, type checker and
+  elaboration (`parser.y`, `verilog_typecheck*`, `verilog_elaborate*`,
+  `verilog_interfaces`, ...): syntax, typing, scoping, parameters,
+  generate, constant evaluation, error messages.
+- `regression/verilog-rtl/` — RTL construction (`verilog_rtl`,
+  `verilog_transition_relation`, `verilog_lowering`, aval/bval encoding):
+  semantics of assignments, nets, drivers, four-valued operators.
+- `regression/verilog-fv/` — the verification engines (`src/ebmc/`,
+  `src/temporal-logic/`, `src/trans-word-level/`, `src/trans-netlist/`,
+  IC3, BDDs): SVA/LTL semantics, BMC, k-induction, netlists, traces.
+
+Tests that share a source file live in the same directory.
 
 ### Test descriptor format
 
@@ -282,14 +313,16 @@ The CI uses `ccache` for faster incremental builds.
 2. Regenerate with `make -C src/verilog` (runs Bison/Flex automatically)
 3. Add type-checking logic in `src/verilog/verilog_typecheck*.cpp`
 4. Add lowering/elaboration in `src/verilog/verilog_lowering.cpp`
-5. Add a regression test in `regression/verilog/`
+5. Add a regression test in `regression/verilog-elaboration/` (or
+   `regression/verilog-preprocessing/`, `regression/verilog-rtl/`,
+   `regression/verilog-fv/`; see "Regression test directories" below)
 
 ### Add a new temporal logic operator
 
 1. Extend the AST in `src/temporal-logic/`
 2. Update the conversion to automaton in `ltl_to_automaton.cpp` or SVA
    lowering in `sva_to_ltl.cpp`
-3. Add tests in `regression/verilog/SVA/`
+3. Add tests in `regression/verilog-fv/SVA/`
 
 ### Add a new EBMC command-line option
 

@@ -25,7 +25,10 @@ script:
   - (cd lib/cbmc/src ; make)
   - (cd src ; make)
   - (cd regression/ebmc; make test)
-  - (cd regression/verilog; make test)
+  - (cd regression/verilog-preprocessing; make test)
+  - (cd regression/verilog-elaboration; make test)
+  - (cd regression/verilog-rtl; make test)
+  - (cd regression/verilog-fv; make test)
   - (cd regression/hw-cbmc; make test)
 
 before_cache:
