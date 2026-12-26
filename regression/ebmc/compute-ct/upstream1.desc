@@ -1,0 +1,7 @@
+CORE
+upstream1.sv
+--compute-ct
+^CT = 0$
+^EXIT=0$
+^SIGNAL=0$
+--
