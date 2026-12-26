@@ -20,6 +20,9 @@
 * Interpolation: new engine (--interpolation), McMillan's interpolation-based
   model checking on the netlist, with interpolants computed from CaDiCaL's
   proofs; replaces the old engine, which no longer built
+* Interpolation: the proofs are trimmed and replayed with the partitioning
+  in mind, and lemmas derived from one partition only are colored, as in
+  DRUP-based interpolation
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's
