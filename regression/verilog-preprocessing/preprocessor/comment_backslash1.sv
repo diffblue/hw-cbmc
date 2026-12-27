@@ -3,5 +3,5 @@
 module main;
   wire a = 1; // comment ending in backslash \
   wire b = a;
-  p0: assert final (b);
+  initial #1 $display("b=%b", b);
 endmodule

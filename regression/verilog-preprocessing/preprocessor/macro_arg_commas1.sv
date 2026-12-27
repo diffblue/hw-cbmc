@@ -3,10 +3,11 @@
 // Reduced from LogikBench blocks/picorv32.
 `define debug(debug_command) debug_command
 
-module main(input clk);
+module main;
   integer a, b;
-  always @(posedge clk) begin
+  initial begin
+    a = 1;
+    b = 2;
     `debug($display("LD_RS2: %2d 0x%08x", a, b);)
-    a <= b + 1;
   end
 endmodule

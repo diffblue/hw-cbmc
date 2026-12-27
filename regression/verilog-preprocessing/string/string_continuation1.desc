@@ -1,8 +1,7 @@
 CORE
 string_continuation1.sv
 
-^\[main\.p0\] always "a b" == "a b": PROVED .*$
-^\[main\.p1\] always "a b" != "a \\nb": PROVED .*$
+^\[a b\]$
 ^EXIT=0$
 ^SIGNAL=0$
 --

@@ -1,7 +1,7 @@
 CORE broken-cpp-frontend
 macro_name_paste1.sv
 
-^\[main\.p0\] always 1 \+ 1 == 2: PROVED .*$
+^2$
 ^EXIT=0$
 ^SIGNAL=0$
 --

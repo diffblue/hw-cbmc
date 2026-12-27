@@ -8,16 +8,4 @@ TEST_PL = ../../lib/cbmc/regression/test.pl
 CPP_FRONTEND_EXCLUDE = -X broken-cpp-frontend
 
 test:
-	@$(TEST_PL) -e -p -c ../../../src/ebmc/ebmc -X buechi $(CPP_FRONTEND_EXCLUDE)
-
-test-buechi:
-	@$(TEST_PL) -e -p -c ../../../src/ebmc/ebmc -I buechi $(CPP_FRONTEND_EXCLUDE)
-
-test-bitwuzla:
-	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --bitwuzla" -X broken-smt-backend -X buechi $(CPP_FRONTEND_EXCLUDE)
-
-test-z3:
-	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --z3" -X broken-smt-backend -X buechi $(CPP_FRONTEND_EXCLUDE)
-
-test-aig:
-	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --aig" -X buechi $(CPP_FRONTEND_EXCLUDE)
+	@$(TEST_PL) -e -p -c ../../../src/vlsim/vlsim $(CPP_FRONTEND_EXCLUDE)

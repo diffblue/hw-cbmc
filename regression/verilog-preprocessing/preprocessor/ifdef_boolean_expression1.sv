@@ -5,47 +5,47 @@
 module main;
 
 `ifdef (A && B)
-  p0: assert final (1);
+  initial $display("p0: ifdef");
 `else
-  p0: assert final (0);
+  initial $display("p0: else");
 `endif
 
 `ifdef (A && !C)
-  p1: assert final (1);
+  initial $display("p1: ifdef");
 `else
-  p1: assert final (0);
+  initial $display("p1: else");
 `endif
 
 `ifdef (C || (A && B))
-  p2: assert final (1);
+  initial $display("p2: ifdef");
 `else
-  p2: assert final (0);
+  initial $display("p2: else");
 `endif
 
 `ifdef (C -> A)
-  p3: assert final (1);
+  initial $display("p3: ifdef");
 `else
-  p3: assert final (0);
+  initial $display("p3: else");
 `endif
 
 `ifdef (A <-> C)
-  p4: assert final (0);
+  initial $display("p4: ifdef");
 `else
-  p4: assert final (1);
+  initial $display("p4: else");
 `endif
 
 `ifndef (A && C)
-  p5: assert final (1);
+  initial $display("p5: ifndef");
 `else
-  p5: assert final (0);
+  initial $display("p5: else");
 `endif
 
 `ifdef (C)
-  p6: assert final (0);
+  initial $display("p6: ifdef");
 `elsif (A && B)
-  p6: assert final (1);
+  initial $display("p6: elsif");
 `else
-  p6: assert final (0);
+  initial $display("p6: else");
 `endif
 
 endmodule

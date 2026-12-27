@@ -1,0 +1,8 @@
+CORE
+preprocess1.sv
+--preprocess -D INCLUDE_FILE +incdir+preprocess_subdir
+^from_include_file$
+^EXIT=0$
+^SIGNAL=0$
+--
+^from_(D|plus_define)

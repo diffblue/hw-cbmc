@@ -9,5 +9,5 @@
 `endif
 
 module main;
-  p0: assert final (1);
+  initial $display("done");
 endmodule

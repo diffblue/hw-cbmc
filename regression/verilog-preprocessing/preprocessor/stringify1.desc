@@ -1,12 +1,12 @@
 CORE
 stringify1.sv
 
-^\[main\.p0\] always "abc" == "abc": PROVED .*$
-^\[main\.p1\] always "runx_phase" == "runx_phase": PROVED .*$
-^\[main\.p2\] always "a bar" == "a bar": PROVED .*$
-^\[main\.p3\] always "z \\"q\\"" == "z \\"q\\"": PROVED .*$
-^\[main\.p4\] always "a \+ b" == "a \+ b": PROVED .*$
-^\[main\.p5\] always "S`" == "S`": PROVED .*$
+^abc$
+^runx_phase$
+^a bar$
+^z "q"$
+^a \+ b$
+^S`$
 ^EXIT=0$
 ^SIGNAL=0$
 --

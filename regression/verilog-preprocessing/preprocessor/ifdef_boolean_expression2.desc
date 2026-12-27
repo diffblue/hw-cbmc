@@ -1,10 +1,11 @@
 CORE
 ifdef_boolean_expression2.sv
 --1800-2023
-^\[main\.p0\] always 1: PROVED .*$
-^\[main\.p1\] always 1: PROVED .*$
-^\[main\.p2\] always 1: PROVED .*$
-^\[main\.p3\] always 1: PROVED .*$
+^p0: ifdef$
+^p1: ifdef$
+^p2: ifdef$
+^p3: ifdef$
 ^EXIT=0$
 ^SIGNAL=0$
 --
+^p[0-3]: else$
