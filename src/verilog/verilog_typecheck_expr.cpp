@@ -2314,9 +2314,9 @@ exprt verilog_typecheck_exprt::convert_verilog_identifier(
     else if(symbol->type.id() == ID_verilog_genvar)
     {
       // This must be a constant.
-      mp_integer int_value = genvar_value(base_name);
+      auto int_value = genvar_value(base_name);
 
-      if(int_value<0)
+      if(!int_value.has_value())
       {
         throw errort().with_location(expr.source_location())
           << "invalid genvar value";
@@ -2326,7 +2326,7 @@ exprt verilog_typecheck_exprt::convert_verilog_identifier(
       // localparam in each instance of a loop generate block.
       signedbv_typet integer_type{32};
       integer_type.set(ID_C_verilog_type, ID_integer);
-      return from_integer(int_value, integer_type)
+      return from_integer(*int_value, integer_type)
         .with_source_location(expr.source_location());
     }
     else if(

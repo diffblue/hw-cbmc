@@ -1,0 +1,14 @@
+CORE
+genvar_countdown1.sv
+--bound 0
+^\[main\.g_e\[-1\]\.p\] .*: PROVED up to bound 0$
+^\[main\.g_e\[0\]\.p\] .*: PROVED up to bound 0$
+^\[main\.pa\] .*: PROVED up to bound 0$
+^\[main\.pb\] .*: PROVED up to bound 0$
+^\[main\.pc\] .*: PROVED up to bound 0$
+^\[main\.pd\] .*: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A genvar may be assigned a negative value, e.g., to end a countdown loop.

@@ -335,14 +335,15 @@ protected:
   generate_for_loop_index(const verilog_module_itemt &initialization) const;
 
   // generate state
-  typedef std::map<irep_idt, mp_integer> genvarst;
+  // A genvar that is not assigned yet has no value.
+  typedef std::map<irep_idt, std::optional<mp_integer>> genvarst;
   genvarst genvars;
 
-  mp_integer genvar_value(const irep_idt &identifier) override
+  std::optional<mp_integer> genvar_value(const irep_idt &identifier) override
   {
     genvarst::const_iterator it=genvars.find(identifier);
     if(it==genvars.end())
-      return -1;
+      return {};
     else
       return it->second;
   }
