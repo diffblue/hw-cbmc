@@ -186,8 +186,10 @@ exprt convert_integral_literal(const irep_idt &value)
     auto type = s_flag_given
                   ? static_cast<typet>(verilog_signedbv_typet{final_bits})
                   : verilog_unsignedbv_typet{final_bits};
-    return verilog_based_unsized_literal_exprt{
-      std::string(final_bits, 'x'), type};
+    std::string bit_value(final_bits, 'x');
+    if(bits_given)
+      return constant_exprt{bit_value, type}; // has a size, not extended
+    return verilog_based_unsized_literal_exprt{bit_value, type};
   }
   else if(rest == "dz" || rest == "dZ" || rest == "d?")
   {
@@ -196,8 +198,10 @@ exprt convert_integral_literal(const irep_idt &value)
     auto type = s_flag_given
                   ? static_cast<typet>(verilog_signedbv_typet{final_bits})
                   : verilog_unsignedbv_typet{final_bits};
-    return verilog_based_unsized_literal_exprt{
-      std::string(final_bits, rest == "d?" ? '?' : 'z'), type};
+    std::string bit_value(final_bits, rest == "d?" ? '?' : 'z');
+    if(bits_given)
+      return constant_exprt{bit_value, type}; // has a size, not extended
+    return verilog_based_unsized_literal_exprt{bit_value, type};
   }
 
   unsigned base = 10;

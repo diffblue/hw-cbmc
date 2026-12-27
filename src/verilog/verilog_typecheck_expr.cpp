@@ -1122,10 +1122,22 @@ void verilog_typecheck_exprt::downwards_type_propagation(
   }
   else if(expr.id() == ID_verilog_based_unsized_literal)
   {
-    // 'hxx, 'b1x0, etc. -- extend x/z MSB to context width
+    // 'hxx, 'b1x0, etc. -- extend x/z MSB to context width.
+    // Other signed literals in an unsigned context are zero-extended below.
+    auto &value =
+      id2string(to_verilog_based_unsized_literal_expr(expr).value());
+    bool msb_is_xz =
+      !value.empty() && (value[0] == 'x' || value[0] == 'z' || value[0] == '?');
+    bool literal_is_signed = expr.type().id() == ID_signedbv ||
+                             expr.type().id() == ID_verilog_signedbv;
+    bool context_is_signed =
+      type.id() == ID_signedbv || type.id() == ID_verilog_signedbv;
+    bool context_is_unsigned =
+      type.id() == ID_unsignedbv || type.id() == ID_verilog_unsignedbv;
+
     if(
-      type.id() == ID_signedbv || type.id() == ID_unsignedbv ||
-      type.id() == ID_verilog_signedbv || type.id() == ID_verilog_unsignedbv)
+      context_is_signed ||
+      (context_is_unsigned && (!literal_is_signed || msb_is_xz)))
     {
       auto new_width = numeric_cast_v<std::size_t>(get_width(type));
       expr = typecast_exprt::conditional_cast(
