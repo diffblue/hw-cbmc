@@ -277,6 +277,8 @@ protected:
   [[nodiscard]] exprt convert_ternary_sva(ternary_exprt);
   [[nodiscard]] exprt convert_other_sva(exprt);
   mp_integer convert_sva_count(exprt &, const std::string &what);
+  std::optional<mp_integer>
+  convert_sva_upper_bound(exprt &, const std::string &what);
   void convert_sva_repetition_bounds(ternary_exprt &);
   [[nodiscard]] exprt
     flatten_named_sequence_property(sva_sequence_property_instance_exprt);

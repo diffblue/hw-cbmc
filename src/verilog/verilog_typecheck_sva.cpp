@@ -140,6 +140,27 @@ verilog_typecheck_exprt::convert_sva_count(exprt &expr, const std::string &what)
   return value;
 }
 
+/// Converts the upper bound of a range of repetitions or clock ticks,
+/// which is a constant expression or $, and replaces it by its value.
+/// The bound may also be a parameter whose value is $ (6.20.7).
+/// Returns an empty optional when the bound is $.
+std::optional<mp_integer> verilog_typecheck_exprt::convert_sva_upper_bound(
+  exprt &expr,
+  const std::string &what)
+{
+  auto tmp = expr;
+  convert_expr(tmp);
+  tmp = elaborate_constant_expression_check(std::move(tmp));
+
+  if(tmp.id() == ID_infinity)
+  {
+    expr = std::move(tmp);
+    return {};
+  }
+
+  return convert_sva_count(expr, what);
+}
+
 /// 1800-2017 16.9.2: the number of repetitions and the bounds of a range of
 /// repetitions are constant expressions. These are replaced by their value,
 /// as required by sva_sequence_repetition_exprt.
@@ -157,21 +178,10 @@ void verilog_typecheck_exprt::convert_sva_repetition_bounds(ternary_exprt &expr)
   if(expr.op2().is_nil())
     return;
 
-  // The upper bound may be $, or a parameter whose value is $ (6.20.7).
-  auto upper_expr = expr.op2();
-  convert_expr(upper_expr);
-  upper_expr = elaborate_constant_expression_check(std::move(upper_expr));
-
-  if(upper_expr.id() == ID_infinity)
-  {
-    expr.op2() = std::move(upper_expr);
-    return;
-  }
-
   auto location = expr.op2().find_source_location();
-  auto upper = convert_sva_count(expr.op2(), what);
+  auto upper = convert_sva_upper_bound(expr.op2(), what);
 
-  if(lower > upper)
+  if(upper.has_value() && lower > *upper)
   {
     throw errort().with_location(location) << "range must be lower <= upper";
   }
@@ -444,18 +454,12 @@ exprt verilog_typecheck_exprt::convert_ternary_sva(ternary_exprt expr)
     const std::string what = "number of clock ticks";
 
     auto lower = convert_sva_count(expr.op0(), what);
+    auto upper = convert_sva_upper_bound(expr.op1(), what);
 
-    if(expr.op1().id() == ID_infinity)
+    if(upper.has_value() && lower > *upper)
     {
-    }
-    else
-    {
-      auto upper = convert_sva_count(expr.op1(), what);
-      if(lower > upper)
-      {
-        throw errort().with_location(expr.source_location())
-          << "range must be lower <= upper";
-      }
+      throw errort().with_location(expr.source_location())
+        << "range must be lower <= upper";
     }
 
     convert_sva(expr.op2());
@@ -512,59 +516,18 @@ exprt verilog_typecheck_exprt::convert_other_sva(exprt expr)
 
     // from -- the delay is a constant expression, and is replaced by its
     // value, as sva_cycle_delay_exprt::from() is a constant.
-    auto &from_op = expr.operands()[1];
-    auto from_location = from_op.source_location();
-
-    convert_expr(from_op);
-    from_op = elaborate_constant_expression_check(from_op);
-    from_op.add_source_location() = from_location;
-
-    auto from_opt = numeric_cast<mp_integer>(to_constant_expr(from_op));
-
-    if(!from_opt.has_value())
-    {
-      throw errort().with_location(from_location)
-        << "delay must be an integer constant, but got "
-        << to_string(from_op.type());
-    }
-
-    auto from = from_opt.value();
-
-    if(from < 0)
-    {
-      throw errort().with_location(from_location)
-        << "delay must not be negative";
-    }
+    auto from = convert_sva_count(expr.operands()[1], "delay");
 
     // to -- this is a constant expression, or $ for an unbounded range.
-    // Note that $ has type natural and is not an integer.
     if(expr.operands()[2].is_not_nil())
     {
-      auto &to_op = expr.operands()[2];
-      auto to_location = to_op.source_location();
+      auto to = convert_sva_upper_bound(expr.operands()[2], "delay");
 
-      convert_expr(to_op);
-      to_op = elaborate_constant_expression_check(to_op);
-
-      if(to_op.id() != ID_infinity)
+      if(to.has_value() && *to < from)
       {
-        auto to_opt = numeric_cast<mp_integer>(to_constant_expr(to_op));
-
-        if(!to_opt.has_value())
-        {
-          throw errort().with_location(to_location)
-            << "delay must be an integer constant, but got "
-            << to_string(to_op.type());
-        }
-
-        if(to_opt.value() < from)
-        {
-          throw errort().with_location(expr.source_location())
-            << "range must be lower <= upper";
-        }
+        throw errort().with_location(expr.source_location())
+          << "range must be lower <= upper";
       }
-
-      to_op.add_source_location() = to_location;
     }
 
     // rhs
