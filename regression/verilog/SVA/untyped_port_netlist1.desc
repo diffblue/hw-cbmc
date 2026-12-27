@@ -2,9 +2,11 @@ CORE
 untyped_port_netlist1.sv
 --ic3
 ^\[main\.p0\] .*: REFUTED$
+^\[main\.p1\] .*: PROVED$
 ^EXIT=10$
 ^SIGNAL=0$
 --
 ^warning: ignoring
 --
-The untyped property port v has no bits in the netlist.
+The untyped property port v has no bits in the netlist. p1 only holds if the
+actual argument is substituted for v.

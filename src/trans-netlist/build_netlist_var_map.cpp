@@ -93,7 +93,7 @@ build_netlist_var_map(symbol_table_baset &symbol_table, const irep_idt &module)
     else
       vartype = var_mapt::vart::vartypet::WIRE;
 
-    // e.g., a BTOR2 array, whose size is unbounded
+    // e.g., a BTOR2 array, which the front-end gives an infinite size
     auto size_opt = boolbv_width.get_width_opt(symbol.type);
     if(!size_opt.has_value())
       throw ebmc_errort{} << "netlist engines do not support "
