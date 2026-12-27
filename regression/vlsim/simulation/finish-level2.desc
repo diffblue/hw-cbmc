@@ -1,0 +1,15 @@
+CORE
+finish-level2.v
+
+^done$
+^file finish-level2\.v line 4: \$finish called at time 5$
+^CPU time: .*s$
+^Memory:$
+^EXIT=0$
+^SIGNAL=0$
+--
+^not reached$
+--
+With argument 2, $finish prints the simulation time, location, and
+statistics about memory and CPU time (1800-2017 20.2).  The argument
+is not the exit code.

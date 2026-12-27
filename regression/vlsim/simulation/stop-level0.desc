@@ -1,0 +1,12 @@
+CORE
+stop-level0.v
+
+^done$
+^EXIT=0$
+^SIGNAL=0$
+--
+\$stop called
+^not reached$
+--
+$stop takes the same argument as $finish (1800-2017 20.2).  As there is
+no interactive mode, $stop ends the simulation.

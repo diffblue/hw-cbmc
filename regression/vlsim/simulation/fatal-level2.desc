@@ -1,0 +1,14 @@
+CORE
+fatal-level2.v
+
+^done$
+^file fatal-level2\.v line 4: FATAL at time 4 in top: stop$
+^file fatal-level2\.v line 4: \$fatal called at time 4$
+^CPU time: .*s$
+^Memory:$
+^EXIT=1$
+^SIGNAL=0$
+--
+--
+With the finish number 2, the implicit call of $finish also prints
+statistics about memory and CPU time (1800-2017 20.10, 20.2).

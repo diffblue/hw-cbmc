@@ -1,0 +1,11 @@
+CORE
+finish-level0.v
+
+^done$
+^EXIT=0$
+^SIGNAL=0$
+--
+\$finish called
+^not reached$
+--
+With argument 0, $finish prints no diagnostic message (1800-2017 20.2).
