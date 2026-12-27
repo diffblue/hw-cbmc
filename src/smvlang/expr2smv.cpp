@@ -635,6 +635,39 @@ expr2smvt::convert_index(const index_exprt &src, precedencet precedence)
       with_expr.new_value(),
       index_exprt{with_expr.old(), src.index(), src.type()}});
   }
+  else if(src.array().id() == ID_array_of)
+  {
+    // CONSTARRAY(t, v)[i] ---> v
+    return convert_rec(to_array_of_expr(src.array()).what());
+  }
+  else if(src.array().id() == ID_array && !src.array().operands().empty())
+  {
+    auto &elements = src.array().operands();
+    if(src.index().is_constant())
+    {
+      // {e0, ..., en}[k] ---> ek
+      auto index_opt = numeric_cast<mp_integer>(to_constant_expr(src.index()));
+      if(
+        index_opt.has_value() && *index_opt >= 0 &&
+        *index_opt < elements.size())
+      {
+        return convert_rec(elements[numeric_cast_v<std::size_t>(*index_opt)]);
+      }
+    }
+    else
+    {
+      // {e0, ..., en}[i] ---> (i = 0 ? e0 : ... (i = n-1 ? en-1 : en))
+      exprt result = elements.back();
+      for(std::size_t k = elements.size() - 1; k-- > 0;)
+      {
+        result = if_exprt{
+          equal_exprt{src.index(), from_integer(k, src.index().type())},
+          elements[k],
+          std::move(result)};
+      }
+      return convert_rec(result);
+    }
+  }
   else if(src.array().id() == ID_if)
   {
     // (c ? a : b)[i] ---> (c ? a[i] : b[i])
@@ -1211,6 +1244,28 @@ expr2smvt::resultt expr2smvt::convert_rec(const exprt &src)
   else if(src.id() == ID_or || src.id() == ID_bitor)
     return convert_binary_associative(src, "|", precedencet::OR);
 
+  else if(
+    src.id() == ID_nand || src.id() == ID_bitnand || src.id() == ID_nor ||
+    src.id() == ID_bitnor)
+  {
+    // SMV has no nand/nor: !(a & b), !(a | b)
+    exprt tmp = src;
+    tmp.id(
+      src.id() == ID_nand      ? ID_and
+      : src.id() == ID_bitnand ? ID_bitand
+      : src.id() == ID_nor     ? ID_or
+                               : ID_bitor);
+    if(tmp.operands().size() == 1)
+      tmp = to_multi_ary_expr(src).op0(); // a gate with one input
+    return convert_rec(unary_exprt{
+      src.type().id() == ID_bool ? ID_not : ID_bitnot,
+      std::move(tmp),
+      src.type()});
+  }
+
+  else if(src.id() == ID_unary_plus)
+    return convert_rec(to_unary_plus_expr(src).op());
+
   else if(src.id() == ID_implies || src.id() == ID_smv_bitimplies)
     return convert_binary(to_binary_expr(src), "->", precedencet::IMPLIES);
 
@@ -1331,6 +1386,12 @@ expr2smvt::resultt expr2smvt::convert_rec(const exprt &src)
       if(op.type().id() == ID_bool)
         op = smv_word1_exprt{op, unsignedbv_typet{1}};
     }
+    if(concatenation.operands().size() == 1)
+    {
+      // {x} is x, as a word
+      return convert_rec(typecast_exprt::conditional_cast(
+        concatenation.operands().front(), src.type()));
+    }
     return convert_binary_associative(concatenation, "::", precedencet::CONCAT);
   }
 
@@ -1434,6 +1495,35 @@ expr2smvt::resultt expr2smvt::convert_rec(const exprt &src)
 
   else if(src.id() == ID_with)
     return convert_with(to_with_expr(src));
+
+  else if(src.id() == ID_array_of && src.type().id() == ID_array)
+  {
+    // nuXmv's CONSTARRAY(type, value)
+    auto &array_of = to_array_of_expr(src);
+    return {
+      precedencet::MAX,
+      "CONSTARRAY(" + type2smv(src.type(), ns) + ", " +
+        convert_rec(array_of.what()).s + ')'};
+  }
+
+  else if(
+    src.id() == ID_array && src.type().id() == ID_array &&
+    !src.operands().empty())
+  {
+    // nuXmv has no array literal. We write the first element to all
+    // positions with CONSTARRAY, and then the others with WRITE.
+    auto &elements = src.operands();
+    std::string dest = "CONSTARRAY(" + type2smv(src.type(), ns) + ", " +
+                       convert_rec(elements.front()).s + ')';
+    for(std::size_t k = 1; k < elements.size(); k++)
+    {
+      if(elements[k] == elements.front())
+        continue;
+      dest = "WRITE(" + dest + ", " + std::to_string(k) + ", " +
+             convert_rec(elements[k]).s + ')';
+    }
+    return {precedencet::MAX, std::move(dest)};
+  }
 
   else if(src.id() == ID_zero_extend)
     return convert_zero_extend(to_zero_extend_expr(src));

@@ -1,0 +1,11 @@
+CORE
+array_literal1.sv
+--smv-word-level
+^TRANS next\(mem\) = WRITE\(WRITE\(WRITE\(CONSTARRAY\(array 0\.\.3 of unsigned word\[8\], d\[7:0\]\), 1, mem\[0ud2_1\]\), 2, mem\[0ud2_3\]\), 3, mem\[0ud2_3\]\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^  \*
+--
+nuXmv has no array literal; it is written with CONSTARRAY and WRITE.
+nuXmv proves both properties, as does --bound 10.
