@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 verilog2005_file_macro.v
 
 ^.*: `__FILE__ requires 1800-2009 or higher$

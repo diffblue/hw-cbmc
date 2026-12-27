@@ -1,10 +1,13 @@
 CORE
 string_continuation2.sv
 
-^file string_continuation2\.sv line 7: INFO at time 0 in main: 7$
-^file string_continuation2\.sv line 10: INFO at time 0 in main: 10$
-^file string_continuation2\.sv line 13: INFO at time 0 in main: 13$
-^file string_continuation2\.sv line 17: INFO at time 0 in main: 17$
+^(file )?string_continuation2\.sv( line 7|:7:\d+): (INFO|Info) at time 0 in main: 7$
+^(file )?string_continuation2\.sv( line 10|:10:\d+): (INFO|Info) at time 0 in main: 10$
+^(file )?string_continuation2\.sv( line 13|:13:\d+): (INFO|Info) at time 0 in main: 13$
+^(file )?string_continuation2\.sv( line 17|:17:\d+): (INFO|Info) at time 0 in main: 17$
 ^EXIT=0$
 ^SIGNAL=0$
 --
+--
+The patterns match the messages of both vlsim (file F line L: INFO ...)
+and svsim (F:L:C: Info ...).

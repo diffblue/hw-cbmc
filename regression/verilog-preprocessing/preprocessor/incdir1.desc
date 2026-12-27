@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 incdir1.v
 --preprocess +incdir+subdir
 // Enable multi-line checking

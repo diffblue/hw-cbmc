@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 include_via_define1.sv
 --preprocess
 activate-multi-line-match

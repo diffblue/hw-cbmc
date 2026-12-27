@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 verilog2005_macro_stringify.v
 
 ^.*: `" requires 1800-2005 or higher$

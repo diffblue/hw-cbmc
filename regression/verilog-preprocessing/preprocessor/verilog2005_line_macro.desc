@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 verilog2005_line_macro.v
 
 ^.*: `__LINE__ requires 1800-2009 or higher$

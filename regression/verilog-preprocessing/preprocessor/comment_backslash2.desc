@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 comment_backslash2.sv
 
 ^file comment_backslash2\.sv line 5: syntax error, unexpected .* before 'on'$

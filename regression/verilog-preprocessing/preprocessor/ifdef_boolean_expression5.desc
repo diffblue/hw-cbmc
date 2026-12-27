@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 ifdef_boolean_expression5.sv
 
 ^file ifdef_boolean_expression5\.sv line 3: a Boolean expression in ifdef requires 1800-2023 or higher$

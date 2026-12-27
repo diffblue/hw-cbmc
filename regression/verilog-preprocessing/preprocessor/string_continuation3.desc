@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 string_continuation3.sv
 
 ^file .* line 6: unknown preprocessor directive "no_such_directive"$

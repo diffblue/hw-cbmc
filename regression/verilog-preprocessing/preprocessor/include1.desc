@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 include1.v
 --preprocess
 // Enable multi-line checking
