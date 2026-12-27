@@ -38,6 +38,9 @@
   the vector
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
+* Verilog: elements of unpacked arrays with negative indices no longer
+  share their storage with other elements, e.g., t[0] and t[-2] for the
+  range [-2:1]
 * SystemVerilog: a packed struct, packed union or packed array that is used
   as a condition is true when it is nonzero, instead of when its least
   significant bit is set
@@ -46,7 +49,6 @@
 * SystemVerilog: the number of repetitions and the bounds of the ranges of
   the repetition operators [*...], [->...] and [=...], and the index of
   nexttime and s_nexttime, may be any constant expression
-* SVA: the repetition range [*0:0] is the empty match, like [*0]
 * SystemVerilog: enum names and parameters with enum type as constant
   expressions, e.g., as the bounds of part-selects, cycle delays and ranged
   always
@@ -89,10 +91,10 @@
   void'(f(1));
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
+* SVA: the repetition range [*0:0] is the empty match, like [*0]
+* SVA: BMC no longer aborts on [+] as an operand of ##n, and on [*m:$] with
+  m > 1
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
-* Verilog: elements of unpacked arrays with negative indices no longer
-  share their storage with other elements, e.g., t[0] and t[-2] for the
-  range [-2:1]
 
 # EBMC 6.4
 

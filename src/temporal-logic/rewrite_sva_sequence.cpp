@@ -122,6 +122,11 @@ bool admits_empty(const exprt &expr)
         return admits_empty(repetition_expr.op());
     }
   }
+  else if(expr.id() == ID_sva_sequence_repetition_plus)
+  {
+    // r[+] is r[*1:$], and admits_empty(r[*1:$]) = admits_empty(r)
+    return admits_empty(to_sva_sequence_repetition_plus_expr(expr).op());
+  }
   else if(
     expr.id() == ID_sva_sequence_goto_repetition ||
     expr.id() == ID_sva_sequence_non_consecutive_repetition)
@@ -239,6 +244,16 @@ exprt rewrite_sva_sequence(exprt expr)
   else if(expr.id() == ID_sva_sequence_repetition_star)
   {
     auto &repetition_expr = to_sva_sequence_repetition_star_expr(expr);
+
+    // Any of the repetitions may be empty, and the rewritten f no longer
+    // has the empty match.  Hence, f [*m:$] g ---> f [*1:$] g
+    if(
+      repetition_expr.is_unbounded() && repetition_expr.from() != 0 &&
+      repetition_expr.from() != 1 && admits_empty(repetition_expr.op()))
+    {
+      repetition_expr.from() = from_integer(1, repetition_expr.from().type());
+    }
+
     repetition_expr.op() = rewrite_sva_sequence(repetition_expr.op());
 
     if(repetition_expr.is_empty_match())
