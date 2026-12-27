@@ -1,0 +1,8 @@
+CORE
+defparam_generate6.sv
+
+^file defparam_generate6\.sv line 13: defparam must not change .*$
+^EXIT=2$
+^SIGNAL=0$
+--
+--

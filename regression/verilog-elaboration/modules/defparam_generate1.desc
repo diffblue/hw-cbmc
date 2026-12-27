@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 defparam_generate1.sv
 
 ^\[main\.p0\] .*: PROVED .*$
@@ -10,5 +10,3 @@ defparam_generate1.sv
 --
 ^warning: ignoring
 --
-p0 to p2 are refuted, and p3 is proved: the defparam is ignored without a
-diagnostic.  Without the generate block, it is applied (defparam2.sv).
