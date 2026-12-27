@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 constant_function_select_assignment1.sv
 
 ^\[main\.p0\] .*: PROVED .*$
@@ -12,6 +12,3 @@ constant_function_select_assignment1.sv
 ^warning: ignoring
 ^CONVERSION ERROR$
 --
-p0 to p2 are refuted, and p3 and p4 are proved: the interpreter for constant
-functions (verilog_interpreter) only implements assignments to symbols, and
-ignores all others without a diagnostic.

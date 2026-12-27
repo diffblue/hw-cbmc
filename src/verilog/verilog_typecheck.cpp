@@ -562,13 +562,13 @@ void verilog_typecheckt::convert_class(verilog_classt &class_decl)
 }
 
 /// The base type of an enum type, and the given type otherwise
-static const typet &vector_type(const typet &type)
+const typet &vector_type(const typet &type)
 {
   return type.id() == ID_verilog_enum ? to_verilog_enum_type(type).base_type()
                                       : type;
 }
 
-static bool is_vector_or_bool(const typet &type)
+bool is_vector_or_bool(const typet &type)
 {
   auto &id = vector_type(type).id();
   return id == ID_bool || id == ID_unsignedbv || id == ID_signedbv ||
@@ -715,6 +715,9 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
 
       if(declarator.has_value())
       {
+        // nil means that the value is unknown
+        vars[declarator.identifier()] = nil_exprt{};
+
         try
         {
           auto value = elaborate_constant_expression(declarator.value());
