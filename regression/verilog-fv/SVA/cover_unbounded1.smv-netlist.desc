@@ -1,0 +1,10 @@
+CORE
+cover_unbounded1.sv
+--smv-netlist
+^LTLSPEC G !\(main\.a & X F main\.q\)$
+^LTLSPEC G !\(.* U .*\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+not translated
+--

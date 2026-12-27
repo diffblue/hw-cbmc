@@ -1,0 +1,18 @@
+CORE
+cover_unbounded1.sv
+--smv-word-level
+^LTLSPEC G !\(a & X F q\)$
+^LTLSPEC G !\(q & X F !q\)$
+^LTLSPEC G !\(!rst & !q & X \(!rst & X \(!rst U \(!rst & q\)\)\)\)$
+^LTLSPEC G !\(!rst & q & \(!rst & !q \| X \(!rst U \(!rst & !q\)\)\)\)$
+^LTLSPEC G !\(!a U \(a & X \(!a U \(a & X q\)\)\)\)$
+^LTLSPEC G !\(!rst & q & X \(\(!rst & q\) U \(!rst & q & X \(!rst & !q\)\)\)\)$
+^LTLSPEC G !\(!a U \(a & X \(!a U \(a & \(X b \| X \(!a U \(!a & X b\)\)\)\)\)\)\)$
+^LTLSPEC G !\(!rst & q & X \(\(!rst & !q\) U \(!rst & !q & X \(!rst & q\)\)\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+not translated
+--
+A match of a sequence with unbounded ranges, under the disable condition
+of a cover sequence.
