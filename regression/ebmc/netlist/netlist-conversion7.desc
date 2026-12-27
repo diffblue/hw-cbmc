@@ -1,0 +1,12 @@
+CORE
+netlist-conversion7.sv
+--aig --bound 3
+^\[main\.p0\] .*: REFUTED$
+^\[main\.p1\] .*: PROVED up to bound 3$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As netlist-conversion6, with a 4 x 4 matrix that is reset in nested
+loops.
