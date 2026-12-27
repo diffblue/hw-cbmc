@@ -474,6 +474,10 @@ structure EnvCore where
   unsure : Std.HashSet String := {}
   counter  : Nat := 0
   path     : List String := []
+  /-- the names of the subroutine and the named blocks around the current
+  statement, innermost first: the part of the hierarchical name of its
+  scope below the design element (for the messages of 20.10) -/
+  procPath : List String := []
   where_   : List String := []
   pos      : Pos := {}
   funDecls : Std.TreeMap Nat FunDecl compare := {}
@@ -646,6 +650,7 @@ structure Env where
   counter  : Nat := 0
   /-- path of the current scope, for block ids -/
   path     : List String := []
+  procPath : List String := []
   /-- description of the current position, for error messages -/
   where_   : List String := []
   /-- current source position, for error messages -/
@@ -699,7 +704,7 @@ def Env.toCore (env : Env) : EnvCore :=
    env.defaultClock, env.clockings, env.defaultDisable, env.procClock,
    env.lets, env.svaLocals, env.overrides, env.unroll, env.select,
    env.deferred, env.elaborated, env.elaboratedKeys, env.fallback, env.unsure, env.counter,
-   env.path, env.where_, env.pos, env.funDecls, env.constSteps,
+   env.path, env.procPath, env.where_, env.pos, env.funDecls, env.constSteps,
    env.constMemo, env.paramErrors, env.dp, env.typeLog, env.timeScale, env.cuTime,
    env.invalid⟩
 
@@ -717,7 +722,7 @@ def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
    core.defaultClock, core.clockings, core.defaultDisable, core.procClock,
    core.lets, core.svaLocals, core.overrides, core.unroll, core.select,
    core.deferred, core.elaborated, core.elaboratedKeys, core.fallback, core.unsure, core.counter,
-   core.path, core.where_, core.pos, core.funDecls, core.constSteps,
+   core.path, core.procPath, core.where_, core.pos, core.funDecls, core.constSteps,
    core.constMemo, core.paramErrors, core.dp, core.typeLog, core.timeScale, core.cuTime,
    core.invalid, spec⟩
 

@@ -1,0 +1,8 @@
+simulation/tests/severity_scope.sv:15:16: Info at time 1 in top.u1.g[0]: gen 0
+simulation/tests/severity_scope.sv:15:16: Info at time 1 in top.u1.g[1]: gen 1
+simulation/tests/severity_scope.sv:13:21: Warning at time 2 in top.u1.f: in function
+simulation/tests/severity_scope.sv:21:7: Info at time 2 in top.u1.outer.inner: nested
+simulation/tests/severity_scope.sv:24:7: Info at time 2 in top.u1.outer.fk: fork
+simulation/tests/severity_scope.sv:7:22: Info at time 2 in pkg.pt: pkg task
+simulation/tests/severity_scope.sv:10:22: Info at time 2 in $unit.C.m: method
+simulation/tests/severity_scope.sv:31:10: Error at time 2 in top.u1.outer.lbl: assertion failed

@@ -1,0 +1,2 @@
+before $stop
+k = 1

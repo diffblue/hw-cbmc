@@ -194,6 +194,28 @@ are woken in the order in which they started waiting).
   global precision) with its decimals and suffix, padded to its minimum
   width (20 by default) unless a width is given.  `%e`, `%f` and `%g` (also
   `%E`, `%G`) follow C, with a default precision of 6 (21.2.1.1).
+  The optional argument of `$finish` and `$stop` selects the diagnostic
+  messages, printed to stdout (20.2, Table 20-2): 0 prints nothing, 1 (the
+  default) prints `FILE:LINE:COL: $finish called at time T` (`T` in steps
+  of the global precision), 2 also prints the CPU time and the peak
+  resident set size of the process.  A constant argument must be 0, 1 or
+  2; at run time, other values and values with x/z bits count as 1.  The
+  argument does not set the exit code.  `$stop` ends the simulation, as
+  there is no interactive mode.
+  The finish number of `$fatal` (20.10), a constant 0, 1 or 2 (1 if
+  omitted), is passed to its implicit call of `$finish`: after its
+  message, `$fatal` prints the same diagnostics, as
+  `FILE:LINE:COL: $fatal called at time T`.  A string literal as the first
+  argument of `$fatal` starts the message (as in common usage), although
+  a string literal is an integral value.
+  `$fatal`, `$error`, `$warning` and `$info` print
+  `FILE:LINE:COL: SEVERITY at time T in SCOPE: MESSAGE` (20.10), where
+  `SEVERITY` is `Fatal`, `Error`, `Warning` or `Info`, and `SCOPE` is the
+  hierarchical name of the scope of the call: the instance, generate
+  block, package or class, followed by the subroutine and the named
+  blocks (and labeled statements) around the call, which the elaborator
+  passes as an extra argument.  Without a message, `: MESSAGE` is
+  omitted.
 * System functions: `$time`, `$stime`, `$realtime`, `$random` (the
   algorithm of Annex N, writing back its seed argument), `$urandom`,
   `$urandom_range` (a deterministic linear congruential generator),
@@ -249,8 +271,9 @@ resolves in it (`resolve`).
 ## Assertions
 
 Immediate assertions (`assert`, `assume`, `cover`): a false or unknown
-condition executes the `else` statement, or prints `file:line:col:
-assertion failed at time T`.  Deferred assertions (16.4) put their report
+condition executes the `else` statement; without one, the elaborator adds
+`$error("assertion failed")` (16.3), which prints `file:line:col: Error
+at time T in SCOPE: assertion failed`.  Deferred assertions (16.4) put their report
 (the action, a subroutine call whose arguments passed by value are
 evaluated at once, or the default message) on the deferred assertion
 report queue of the process (`State.deferred`); the reports of `#0`
@@ -267,8 +290,9 @@ event of the assertion, the operands are sampled with the values they had
 at the beginning of the time step (Preponed region, 16.5.1), and a new
 attempt starts.  Pending attempts are re-evaluated on the sampled trace at
 each tick; a failure prints
-`file:line:col: assertion LABEL failed at time T` (or runs the `else`
-statement), a success runs the pass statement.  Supported: Boolean
+`file:line:col: Error at time T in SCOPE: assertion LABEL failed` (or runs
+the `else` statement; `SCOPE` is the scope of the assertion's design
+element, without the named blocks of a procedural assertion), a success runs the pass statement.  Supported: Boolean
 expressions, `##n`, `##[m:n]`, `##[m:$]`, `[*n]`, `[*m:n]`, `[*m:$]`,
 `[->n]`, `[=n]` (of Boolean operands), `and`, `or`, `intersect`, `within`,
 `throughout`, `first_match`, `not`, `|->`, `|=>`, `#-#`, `#=#`, `implies`,

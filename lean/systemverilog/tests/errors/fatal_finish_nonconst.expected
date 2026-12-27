@@ -1,0 +1,1 @@
+tests/errors/fatal_finish_nonconst.sv:3:18: type error in module 'm', initial: the finish number of $fatal is not a constant 0, 1 or 2 (20.10)

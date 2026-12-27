@@ -1,0 +1,1 @@
+tests/errors/fatal_finish_real.sv:2:18: type error in module 'm', initial: the finish number of $fatal has type 'real', not an integral type (20.10)

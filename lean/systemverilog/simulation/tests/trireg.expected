@@ -16,3 +16,4 @@ decay: 310 data=St1 gate=St0 cap1=La1
 decay: 340 data=St1 gate=St1 cap1=St1
 decay: 350 data=St1 gate=St0 cap1=La1
 decay: 400 data=St1 gate=St0 cap1=LaX
+simulation/tests/trireg.sv:78:10: $finish called at time 450
