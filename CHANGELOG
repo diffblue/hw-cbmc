@@ -47,6 +47,8 @@
   the repetition operators [*...], [->...] and [=...], and the index of
   nexttime and s_nexttime, may be any constant expression
 * SVA: the repetition range [*0:0] is the empty match, like [*0]
+* SystemVerilog: enum names and parameters with enum type as constant
+  expressions, e.g., as the bounds of part-selects and ranged always
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned
