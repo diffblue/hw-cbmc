@@ -35,9 +35,11 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_types.h"
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <ostream>
 #include <set>
+#include <string_view>
 
 /*******************************************************************\
 
@@ -273,13 +275,22 @@ protected:
 
   /// prefixes of identifiers that are local to a function or task;
   /// these are not part of the RTL representation
-  std::set<std::string> cycle_local_prefixes;
+  std::set<std::string, std::less<>> cycle_local_prefixes;
 
   bool is_cycle_local(const irep_idt &identifier) const
   {
-    for(auto &prefix : cycle_local_prefixes)
-      if(identifier.starts_with(prefix))
+    if(cycle_local_prefixes.empty())
+      return false;
+
+    // Every prefix in cycle_local_prefixes ends with a '.'.
+    const std::string_view name = id2string(identifier);
+    for(auto dot = name.find('.'); dot != name.npos;
+        dot = name.find('.', dot + 1))
+    {
+      if(cycle_local_prefixes.count(name.substr(0, dot + 1)))
         return true;
+    }
+
     return false;
   }
 
