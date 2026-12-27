@@ -104,6 +104,10 @@
   m > 1
 * SVA: an operand of and, and the left-hand side of within, may match the
   empty sequence, e.g., a[*] within b
+* SVA: BMC no longer refutes sequences with ##[m:$], [+], [*m:$], [->m:n]
+  and [=m:n] that may still match beyond the bound
+* SVA: BMC refutes and, intersect, within and throughout when no match is
+  possible beyond the bound
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * EBMC: the netlist conversion for --aig, --bdd and --ic3 no longer reads
   bits of wires before they are set when a select with a constant index

@@ -1,0 +1,20 @@
+CORE
+pending_bound1.sv
+--bound 2
+^\[main\.p0\] ##\[2:\$\] main\.x == 3: PROVED up to bound 2$
+^\[main\.p1\] \(1 \[\+\]\) ##0 main\.x == 5: PROVED up to bound 2$
+^\[main\.p2\] \(1 \[\*2:\$\]\) ##0 main\.x == 5: PROVED up to bound 2$
+^\[main\.p3\] \(main\.x\[0\] \[->1:3\]\) ##0 main\.x == 5: PROVED up to bound 2$
+^\[main\.p4\] \(main\.x\[0\] \[=1:2\]\) ##0 main\.x == 4: PROVED up to bound 2$
+^\[main\.p5\] \(main\.x\[0\] \[->1:\$\]\) ##0 main\.x == 5: PROVED up to bound 2$
+^\[main\.p6\] \(main\.x\[0\] \[=1:\$\]\) ##0 main\.x == 6: PROVED up to bound 2$
+^\[main\.p7\] \(main\.x == 0 \[\+\]\) ##0 main\.x == 5: REFUTED$
+^\[main\.p8\] \(main\.x <= 1 \[\*2:\$\]\) ##0 main\.x == 5: REFUTED$
+^\[main\.p9\] \(main\.x\[0\] \[->1:3\]\) ##0 main\.x == 6: PROVED up to bound 2$
+^\[main\.p10\] \(main\.x\[0\] \[=0:1\]\) ##0 main\.x == 5: PROVED up to bound 2$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+p0 to p6 hold, and p9 and p10 fail beyond the bound only.
