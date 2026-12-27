@@ -7,6 +7,7 @@ Author: Daniel Kroening, kroening@kroening.com
 \*******************************************************************/
 
 #include <util/ebmc_util.h>
+#include <util/prefix.h>
 #include <util/replace_symbol.h>
 #include <util/simplify_expr.h>
 
@@ -358,6 +359,14 @@ irep_idt verilog_typecheckt::instantiate_design_element(
 
   verilog_typecheckt verilog_typecheck(
     standard, warn_implicit_nets, symbol_table, get_message_handler());
+
+  // pass on the defparams for the instances below this instance
+  // (1800-2017 23.10.1)
+  const std::string instance_prefix = id2string(instance_identifier) + '.';
+
+  for(auto &[identifier, values] : defparams)
+    if(has_prefix(id2string(identifier), instance_prefix))
+      verilog_typecheck.defparams.emplace(identifier, values);
 
   verilog_typecheck.typecheck_design_element(
     source_copy, *new_symbol, instance_identifier);
