@@ -18,6 +18,7 @@
 import simulation.Assert
 import simulation.Net
 import elaboration.Expr
+import Std.Async.Process
 
 namespace SV.Sim
 
@@ -406,6 +407,20 @@ def addLocal (n : String) (id : Nat) : SimM Unit := modify fun s =>
 def scopeName : SimM String := do
   let s ← get
   return (s.scopes[s.scope]!).name
+
+/-- The message of a severity task (20.10), and of the default action of
+a failing assertion (16.3, an implicit `$error`): the position of the
+call, the severity, the simulation time, the hierarchical name of the
+scope of the call (the name of the scope `sid`, then the names `sub` of
+the subroutine and the named blocks of the call, `Env.procPath`), and
+the user-defined message, if any. -/
+def severityLine (pos kind : String) (sid : Nat) (msg : String) (sub : String := "") :
+    SimM String := do
+  let s ← get
+  let sc := (s.scopes[sid]?.map (·.name)).getD ""
+  let sc := if sub.isEmpty then sc else if sc.isEmpty then sub else s!"{sc}.{sub}"
+  let tail := if msg.isEmpty then "" else s!": {msg}"
+  return s!"{pos}: {kind} at time {s.time} in {sc}{tail}\n"
 
 /-- Look up a name in the lexical scope chain. -/
 def lookupChain (sid : Nat) (n : String) : SimM (Option (Ent × Nat)) := do
@@ -2802,21 +2817,46 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
     modify fun s => { s with monitors := #[{ args, scope := st.scope, locals := st.locals, radix }] }
   | "$monitoron" => modify fun s => { s with monitorOn := true }
   | "$monitoroff" => modify fun s => { s with monitorOn := false }
-  | "$finish" | "$stop" | "$exit" =>
+  | "$finish" | "$stop" | "$fatal" =>
+    -- The first arguments are the position of the call, for `$fatal` the
+    -- scope of the call below the design element, and the diagnostic
+    -- level (`finishCall`); those of `$fatal` follow with its message
+    -- (20.10).  The level selects the diagnostic messages (20.2,
+    -- Table 20-2): 0 none, 1 the simulation time and location, 2 also
+    -- statistics about CPU time and memory.  A value other than 0 and 2,
+    -- or with x/z bits, counts as 1.  `$stop` ends the simulation, as there
+    -- is no interactive mode; `$fatal` calls `$finish` implicitly.
+    let (pos, sub, args) := match n, args with
+      | "$fatal", .lit _ (.str p) :: .lit _ (.str sub) :: rest => (p, sub, rest)
+      | "$fatal", _ => ("", "", args)
+      | _, .lit _ (.str p) :: rest => (p, "", rest)
+      | _, _ => ("", "", args)
+    let (level, msg) ← match args with
+      | a :: rest => pure ((valInt? (← (eval fuel) a) a.ann.final.signed).getD 1, rest)
+      | _ => simError s!"{n}: unexpected arguments"
+    if n == "$fatal" then
+      emit (← severityLine pos "Fatal" st.scope (← (severityMsg fuel) msg) sub)
+      modify fun s => { s with failures := s.failures + 1, fatal := true }
+    if level != 0 then emit s!"{pos}: {n} called at time {st.time}\n"
+    if level == 2 then
+      let r ← Std.IO.Process.getResourceUsage
+      let ms := Std.Time.Internal.UnitVal.toInt r.cpuUserTime +
+        Std.Time.Internal.UnitVal.toInt r.cpuSystemTime
+      emit s!"CPU time: {ms} ms\nPeak resident set size: {r.peakResidentSetSizeKb} kB\n"
     modify fun s => { s with finished := true }
-  | "$error" | "$warning" | "$info" | "$fatal" =>
-    let args' := if n == "$fatal" then
-        match args with
-        | .lit _ (.str _) :: _ => args
-        | _ :: rest => rest
-        | [] => []
-      else args
-    let msg ← (severityMsg fuel) args'
+  | "$exit" =>
+    modify fun s => { s with finished := true }
+  | "$error" | "$warning" | "$info" =>
+    -- the first arguments are the position and the scope of the call
+    -- below the design element (`finishCall`)
+    let (pos, sub, args) := match args with
+      | .lit _ (.str p) :: .lit _ (.str sub) :: rest => (p, sub, rest)
+      | _ => ("", "", args)
+    let msg ← (severityMsg fuel) args
     let kind := match n with
-      | "$error" => "Error" | "$warning" => "Warning" | "$info" => "Info" | _ => "Fatal"
-    emit s!"{kind} at time {st.time}: {msg}\n"
-    if n == "$error" || n == "$fatal" then modify fun s => { s with failures := s.failures + 1 }
-    if n == "$fatal" then modify fun s => { s with finished := true, fatal := true }
+      | "$error" => "Error" | "$warning" => "Warning" | _ => "Info"
+    emit (← severityLine pos kind st.scope msg sub)
+    if n == "$error" then modify fun s => { s with failures := s.failures + 1 }
   | "$sformat" | "$swrite" =>
     match args with
     | lhs :: rest =>
@@ -3351,7 +3391,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
         modify fun s => { s with failures := s.failures + 1 }
         match fa with
         | some x => pushK [.stmt x]
-        | none => emit s!"{p}: assertion failed at time {(← get).time}\n"
+        | none => emit (← severityLine (toString p) "Error" (← get).scope "assertion failed")
   | .concurrent (.mk p .expect ..) =>
     -- `expect` (16.17): block until the single attempt, started at the
     -- next clock tick, succeeds or fails; the assertion resumes the process

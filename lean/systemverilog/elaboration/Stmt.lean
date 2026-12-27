@@ -560,6 +560,57 @@ def optStmt (f : Stmt Pos → TC (Stmt Ann)) : Option (Stmt Pos) → TC (Option 
   | some s => some <$> f s
   | none => pure none
 
+/-- A call of `$finish`, `$stop` (20.2), of a severity task (20.10), or of
+`$exit` (24.7), at `p`.  The optional argument of `$finish` and `$stop` selects
+the diagnostic messages (Table 20-2); it is integral, and a constant one
+is 0, 1 or 2.  The optional first argument of `$fatal`, its
+`finish_number`, is passed to the implicit call of `$finish`; it is a
+constant 0, 1 or 2.  A string literal as the first argument of `$fatal`
+starts the message instead, as in common usage.  `$exit` has no argument.
+The elaborated call of `$finish`, `$stop` and `$fatal` has two arguments
+in front: the position of the call (a string literal), and the
+diagnostic level (1 if omitted); those of `$fatal` follow with its
+message.  The severity tasks need the hierarchical name of the scope of
+the call (20.10): `$fatal`, `$error`, `$warning` and `$info` get the part
+of it below the design element (`Env.procPath`, a string literal) as
+their second argument, after the position, in front of the level of
+`$fatal` and of the message. -/
+def finishCall (p : Pos) (n : String) (as : List (Expr Pos)) : TC (Expr Ty) := do
+  let as := match as with | [.empty _] => [] | as => as
+  if n == "$exit" then
+    unless as.isEmpty do error "$exit has no arguments (24.7)"
+    return .sysCall .void n []
+  let level (a : Expr Pos) : TC (Expr Ty) := withPos a.ann do
+    let xt ← inferArg a
+    let what := if n == "$fatal" then "the finish number of $fatal" else s!"the argument of {n}"
+    let sec := if n == "$fatal" then "20.10" else "20.2"
+    unless xt.ann.isIntegral do
+      error s!"{what} has type {describe xt.ann}, not an integral type ({sec})"
+    match ← constSel? a with
+    | some v =>
+      unless v == 0 || v == 1 || v == 2 do
+        error s!"{what} is {v}, not 0, 1 or 2 ({sec})"
+    | none =>
+      if n == "$fatal" then error s!"{what} is not a constant 0, 1 or 2 ({sec})"
+    return xt
+  let one : Expr Pos := .lit p (.int { size := none, based := false, signed := true,
+                                        base := .dec, digits := "1" })
+  let pos ← inferArg (.lit p (.str (toString p)))
+  let scope ← inferArg (.lit p (.str (".".intercalate (← get).procPath.reverse)))
+  if n == "$error" || n == "$warning" || n == "$info" then
+    return .sysCall .void n (pos :: scope :: (← as.mapM inferArg))
+  if n == "$fatal" then
+    let (lv, msg) ← match as with
+      | [] => pure (← inferArg one, [])
+      | a@(.lit _ (.str _)) :: rest => pure (← inferArg one, a :: rest)
+      | a :: rest => pure (← level a, rest)
+    return .sysCall .void n (pos :: scope :: lv :: (← msg.mapM inferArg))
+  let lv ← match as with
+    | [] => inferArg one
+    | [a] => level a
+    | _ => error s!"{n} has at most one argument (20.2)"
+  return .sysCall .void n [pos, lv]
+
 /-- An expression used as a statement, with `fuel` (`elabDepthLimit`): subroutine calls (including
 tasks and void functions), method calls, increments, and system tasks. -/
 def exprStmtF (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
@@ -596,7 +647,9 @@ def exprStmtF (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
   | .methodCall _ o n as =>
     let ot ← inferPrefix o
     return propagateSelf (← formals) (← methodCallTy ot n as true)
-  | .sysCall _ n as =>
+  | .sysCall p n as =>
+    if ["$finish", "$stop", "$exit", "$fatal", "$error", "$warning", "$info"].contains n then
+      return propagateSelf (← formals) (← finishCall p n as)
     if isSysTask n then
       -- an empty argument of a display task prints a space (21.2.1.1)
       let display := ["$display", "$write", "$fdisplay", "$fwrite", "$strobe", "$monitor"].any
@@ -731,11 +784,13 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
     -- a jump statement cannot control a loop outside of a fork (12.8)
     let jumps (c : StmtCtx) : StmtCtx :=
       if par.isSome then { c with inLoop := false, inRandseq := false } else c
+    let procPath := (← get).procPath
+    if let some name := n then modify fun e => { e with procPath := name :: procPath }
     let (r, sc) ← withStmtCtx jumps <| withScope do
       let dsa ← ds.mapM decl
       let ba ← body.mapM (stmtF fuel)
       return (Stmt.block n par dsa ba, ← currentScope)
-    modify fun e => { e with inFunc := inFunc, inFork := inFork }
+    modify fun e => { e with inFunc := inFunc, inFork := inFork, procPath }
     if let some name := n then registerBlock name sc
     return r
   | .forLoop init c step body =>
@@ -881,6 +936,13 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
             error "an action of a deferred assertion that is not a subroutine call (16.4)"
     let ca ← annSelf c
     unless ca.ann.self.isNumeric do error s!"assertion expression has type {describe ca.ann.self}"
+    -- without a fail statement, a failing assertion calls `$error` (16.3),
+    -- whose message has the scope of the assertion (20.10)
+    let fa := match fa with
+      | none =>
+        if k == .cover || k == .coverSeq then none
+        else some (.expr (.sysCall p "$error" [.lit p (.str "assertion failed")]) false)
+      | some x => some x
     return .assertion p k d ca (← optStmt (stmtF fuel) pa) (← optStmt (stmtF fuel) fa)
   | .concurrent c =>
     if let .mk p .expect .. := c then
@@ -925,6 +987,8 @@ def subroutine (f : Subroutine Pos) : TC (Subroutine Ann) := withPos f.ann <|
   let saved := (← get).retTy
   let savedInFunc := (← get).inFunc
   let savedInFork := (← get).inFork
+  let savedPath := (← get).procPath
+  modify fun e => { e with procPath := [f.name] }
   let r ← withStmtCtx (fun _ => { inSubr := true }) <| withScope do
     let ports ← f.ports.mapM fun p => do
       -- an old-style port gets the type of its declaration in the body
@@ -943,7 +1007,8 @@ def subroutine (f : Subroutine Pos) : TC (Subroutine Ann) := withPos f.ann <|
     let ba ← f.body.mapM stmt
     pure ({ isTask := f.isTask, lifetime := f.lifetime, ret := reta, name := f.name,
             ports, decls := dsa, body := ba, ann := .same ret : Subroutine Ann }, ← currentScope)
-  modify fun e => { e with retTy := saved, inFunc := savedInFunc, inFork := savedInFork }
+  modify fun e => { e with retTy := saved, inFunc := savedInFunc, inFork := savedInFork,
+                           procPath := savedPath }
   -- the scope of the subroutine, for hierarchical references to its
   -- variables (23.6, 23.9); the name itself remains the subroutine
   let id := String.intercalate "." ((← get).path.reverse ++ [f.name])

@@ -1,1 +1,2 @@
 start
+simulation/tests/sva_locals_unsupported.sv:14:40: $finish called at time 30

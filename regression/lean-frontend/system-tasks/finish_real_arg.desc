@@ -1,0 +1,8 @@
+CORE
+finish_real_arg.sv
+--lean-frontend
+^finish_real_arg\.sv:2:19: type error in module 'm', initial: the argument of \$finish has type 'real', not an integral type \(20\.2\)$
+^error: the Lean front end rejected the input$
+^EXIT=1$
+^SIGNAL=0$
+--
