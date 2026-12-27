@@ -43,6 +43,10 @@
   significant bit is set
 * SystemVerilog: packed structs, packed unions, packed arrays and enums as
   Boolean expressions in sequences and properties
+* SystemVerilog: the number of repetitions and the bounds of the ranges of
+  the repetition operators [*...], [->...] and [=...], and the index of
+  nexttime and s_nexttime, may be any constant expression
+* SVA: the repetition range [*0:0] is the empty match, like [*0]
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned

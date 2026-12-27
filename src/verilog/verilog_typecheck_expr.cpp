@@ -3225,35 +3225,6 @@ exprt verilog_typecheck_exprt::elaborate_constant_expression_check(exprt expr)
 
 /*******************************************************************\
 
-Function: verilog_typecheck_exprt::elaborate_constant_integer_expression
-
-  Inputs:
-
- Outputs:
-
- Purpose:
-
-\*******************************************************************/
-
-mp_integer
-verilog_typecheck_exprt::elaborate_constant_integer_expression(exprt expr)
-{
-  source_locationt source_location = expr.find_source_location();
-
-  exprt tmp = elaborate_constant_expression(std::move(expr));
-
-  if(!tmp.is_constant())
-  {
-    throw errort().with_location(source_location)
-      << "expected constant integer expression, but got `" << to_string(tmp)
-      << '\'';
-  }
-
-  return numeric_cast_v<mp_integer>(to_constant_expr(tmp));
-}
-
-/*******************************************************************\
-
 Function: verilog_typecheck_exprt::elaborate_constant_system_function_call
 
   Inputs:

@@ -1,0 +1,8 @@
+CORE
+sequence_repetition_error1.sv
+
+^file sequence_repetition_error1\.sv line 6: number of repetitions must not be negative$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring

@@ -253,6 +253,14 @@ exprt rewrite_sva_sequence(exprt expr)
         from_integer(1, integer_typet{}),
         infinity_exprt{integer_typet{}}};
     }
+    else if(
+      repetition_expr.is_bounded_range() && repetition_expr.from() == 0 &&
+      repetition_expr.to() == 0)
+    {
+      // f [*0:0]   ---> f [*0]
+      repetition_expr = sva_sequence_repetition_star_exprt{
+        repetition_expr.op(), repetition_expr.from()};
+    }
     else if(repetition_expr.is_range() && repetition_expr.from() == 0)
     {
       // f [*0:x] g ---> f [*1:x] g

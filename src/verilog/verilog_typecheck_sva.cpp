@@ -121,6 +121,62 @@ exprt verilog_typecheck_exprt::convert_unary_sva(unary_exprt expr)
   }
 }
 
+/// Converts a constant expression that gives a number of repetitions or
+/// clock ticks, and replaces it by its value.
+mp_integer
+verilog_typecheck_exprt::convert_sva_count(exprt &expr, const std::string &what)
+{
+  auto location = expr.find_source_location();
+  auto value = convert_integer_constant_expression(expr);
+
+  if(value < 0)
+  {
+    throw errort().with_location(location) << what << " must not be negative";
+  }
+
+  expr = from_integer(value, integer_typet{});
+  expr.add_source_location() = std::move(location);
+
+  return value;
+}
+
+/// 1800-2017 16.9.2: the number of repetitions and the bounds of a range of
+/// repetitions are constant expressions. These are replaced by their value,
+/// as required by sva_sequence_repetition_exprt.
+void verilog_typecheck_exprt::convert_sva_repetition_bounds(ternary_exprt &expr)
+{
+  const std::string what = "number of repetitions";
+
+  // not given for [*]
+  if(expr.op1().is_nil())
+    return;
+
+  auto lower = convert_sva_count(expr.op1(), what);
+
+  // not given for [*n]
+  if(expr.op2().is_nil())
+    return;
+
+  // The upper bound may be $, or a parameter whose value is $ (6.20.7).
+  auto upper_expr = expr.op2();
+  convert_expr(upper_expr);
+  upper_expr = elaborate_constant_expression_check(std::move(upper_expr));
+
+  if(upper_expr.id() == ID_infinity)
+  {
+    expr.op2() = std::move(upper_expr);
+    return;
+  }
+
+  auto location = expr.op2().find_source_location();
+  auto upper = convert_sva_count(expr.op2(), what);
+
+  if(lower > upper)
+  {
+    throw errort().with_location(location) << "range must be lower <= upper";
+  }
+}
+
 exprt verilog_typecheck_exprt::convert_binary_sva(binary_exprt expr)
 {
   if(expr.id() == ID_sva_and || expr.id() == ID_sva_or)
@@ -212,7 +268,9 @@ exprt verilog_typecheck_exprt::convert_binary_sva(binary_exprt expr)
   }
   else if(expr.id() == ID_sva_indexed_nexttime)
   {
-    convert_expr(to_sva_indexed_nexttime_expr(expr).index());
+    // 1800-2017 16.12.10: the index is a constant expression
+    convert_sva_count(
+      to_sva_indexed_nexttime_expr(expr).index(), "number of clock ticks");
 
     auto &op = to_sva_indexed_nexttime_expr(expr).op();
     convert_sva(op);
@@ -223,7 +281,9 @@ exprt verilog_typecheck_exprt::convert_binary_sva(binary_exprt expr)
   }
   else if(expr.id() == ID_sva_indexed_s_nexttime)
   {
-    convert_expr(to_sva_indexed_s_nexttime_expr(expr).index());
+    // 1800-2017 16.12.10: the index is a constant expression
+    convert_sva_count(
+      to_sva_indexed_s_nexttime_expr(expr).index(), "number of clock ticks");
 
     auto &op = to_sva_indexed_s_nexttime_expr(expr).op();
     convert_sva(op);
@@ -346,11 +406,7 @@ exprt verilog_typecheck_exprt::convert_ternary_sva(ternary_exprt expr)
     convert_sva(expr.op0());
     require_sva_sequence(expr.op0());
 
-    if(expr.op1().is_not_nil())
-      convert_expr(expr.op1());
-
-    if(expr.op2().is_not_nil())
-      convert_expr(expr.op2());
+    convert_sva_repetition_bounds(expr);
 
     expr.type() = verilog_sva_sequence_typet{};
     return std::move(expr);
@@ -375,17 +431,7 @@ exprt verilog_typecheck_exprt::convert_ternary_sva(ternary_exprt expr)
     convert_expr(expr.op0());
     make_boolean(expr.op0());
 
-    convert_expr(expr.op1());
-
-    mp_integer n = elaborate_constant_integer_expression(expr.op1());
-    if(n < 0)
-      throw errort().with_location(expr.op1().source_location())
-        << "number of repetitions must not be negative";
-
-    expr.op1() = from_integer(n, integer_typet{});
-
-    if(expr.op2().is_not_nil())
-      convert_expr(expr.op2());
+    convert_sva_repetition_bounds(expr);
 
     expr.type() = verilog_sva_sequence_typet{};
 
@@ -396,6 +442,12 @@ exprt verilog_typecheck_exprt::convert_ternary_sva(ternary_exprt expr)
     expr.id() == ID_sva_s_always || expr.id() == ID_sva_ranged_always)
   {
     auto lower = convert_integer_constant_expression(expr.op0());
+
+    if(lower < 0)
+    {
+      throw errort().with_location(expr.op0().find_source_location())
+        << "number of clock ticks must not be negative";
+    }
 
     expr.op0() =
       from_integer(lower, natural_typet()).with_source_location(expr.op0());
