@@ -50,7 +50,6 @@ protected:
   void translate_property(propertyt &);
   void translate_fairness(propertyt &);
   symbol_exprt create_live_variable(irep_idt identifier, const exprt &found);
-  symbol_exprt create_bad_variable(irep_idt identifier, const exprt &q);
 
   // The 'live' variables of the fairness assumptions.
   exprt::operandst fairness_conditions;
@@ -114,11 +113,6 @@ protected:
   static symbol_exprt live_symbol(irep_idt identifier)
   {
     return symbol_exprt(id2string(identifier) + "#live", bool_typet());
-  }
-
-  static symbol_exprt bad_symbol(irep_idt identifier)
-  {
-    return symbol_exprt(id2string(identifier) + "#bad", bool_typet());
   }
 
   /// looped ∧ fair, i.e., the current state closes a loop
@@ -464,39 +458,6 @@ symbol_exprt liveness_to_safetyt::create_live_variable(
   return live;
 }
 
-symbol_exprt
-liveness_to_safetyt::create_bad_variable(irep_idt identifier, const exprt &q)
-{
-  auto bad = bad_symbol(identifier);
-
-  // create the 'bad' symbol
-  {
-    auxiliary_symbolt bad_symbol{
-      bad.identifier(), bad.type(), transition_system.main_symbol->mode};
-
-    bad_symbol.is_state_var = true;
-    bad_symbol.module = transition_system.main_symbol->module;
-
-    auto result = transition_system.symbol_table.insert(std::move(bad_symbol));
-    CHECK_RETURN(result.second);
-  }
-
-  // 'bad' holds in state t iff ¬q holds in one of the states 0, ..., t-1.
-  // bad := false, bad' := bad ∨ ¬q
-  auto bad_init = equal_exprt{bad, false_exprt()};
-
-  transition_system.trans_expr.init() =
-    conjunction({transition_system.trans_expr.init(), std::move(bad_init)});
-
-  auto bad_trans =
-    equal_exprt{next_symbol_exprt{bad}, or_exprt{bad, not_exprt{q}}};
-
-  transition_system.trans_expr.trans() =
-    conjunction({transition_system.trans_expr.trans(), std::move(bad_trans)});
-
-  return bad;
-}
-
 void liveness_to_safetyt::translate_fairness(propertyt &property)
 {
   auto &p = unary_op(unary_op(property.normalized_expr));
@@ -561,19 +522,11 @@ void liveness_to_safetyt::translate_property(propertyt &property)
     }
 
     case obligationt::kindt::SAFETY:
-      if(fairness_conditions.empty())
-      {
-        // G p is kept as is.
-        conjuncts.push_back(o.p);
-      }
-      else
-      {
-        // A counterexample to G p must be a fair path: a state with ¬p,
-        // followed by a fair loop.
-        // G (looped ∧ fair → ¬bad), where 'bad' records ¬p.
-        auto bad = create_bad_variable(identifier, o.p);
-        conjuncts.push_back(implies_exprt{fair_loop(), not_exprt{bad}});
-      }
+      // G p is kept as is, also when there are fairness assumptions.
+      // Safety is decided by finite reachability: a reachable state
+      // with ¬p refutes G p, whether or not a fair path continues
+      // from it.
+      conjuncts.push_back(o.p);
       break;
     }
   }

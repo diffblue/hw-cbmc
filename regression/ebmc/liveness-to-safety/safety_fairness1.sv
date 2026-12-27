@@ -13,11 +13,12 @@ module main(input clk, input a, input kill);
   // fairness
   assume property (always s_eventually a);
 
-  // Expected to pass: every path on which 'dead' becomes true
-  // violates the fairness assumption.
+  // Expected to fail: 'dead' is reachable. Safety is decided by finite
+  // reachability, whether or not a fair path continues from the violation.
   p0: assert property (always !dead);
 
-  // expected to pass
+  // Expected to pass: every path on which 'dead' becomes true
+  // violates the fairness assumption.
   p1: assert property (s_eventually always !dead);
 
 endmodule
