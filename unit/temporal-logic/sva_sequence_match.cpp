@@ -46,4 +46,25 @@ SCENARIO("Generating the matches for an SVA sequence")
         nil_exprt{}, sva_boolean_exprt{p, sequence_type}}),
       sva_sequence_match_unsupportedt);
   }
+
+  GIVEN("p throughout (q ##1 r)")
+  {
+    auto p = symbol_exprt{"p", bool_typet{}};
+    auto q = symbol_exprt{"q", bool_typet{}};
+    auto r = symbol_exprt{"r", bool_typet{}};
+    auto one = from_integer(1, integer_typet{});
+
+    auto throughout = sva_sequence_throughout_exprt{
+      p,
+      sva_cycle_delay_exprt{
+        sva_boolean_exprt{q, sequence_type},
+        one,
+        sva_boolean_exprt{r, sequence_type}}};
+    throughout.type() = sequence_type;
+
+    REQUIRE(
+      LTL_sequence_matches(throughout) ==
+      std::vector<sva_sequence_matcht>{
+        sva_sequence_matcht{{and_exprt{p, q}, and_exprt{p, r}}}});
+  }
 }

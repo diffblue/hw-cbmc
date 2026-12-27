@@ -1,0 +1,11 @@
+CORE
+cover_sequence12.sv
+--bdd
+^\[main\.p0\] cover .*: PROVED$
+^\[main\.p1\] cover .*: REFUTED$
+^\[main\.p2\] cover .*: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
