@@ -23,7 +23,7 @@ public:
   vlsim_parse_optionst(int argc, const char **argv)
     : parse_options_baset(
         "(version)"
-        "(show-parse)(preprocess)"
+        "(show-parse)(preprocess)E"
         "(top):"
         "(systemverilog)"
         "(warn-implicit-nets)"

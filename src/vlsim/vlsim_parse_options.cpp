@@ -116,6 +116,10 @@ int vlsim_parse_optionst::doit()
   else
     ui_message_handler.set_verbosity(messaget::M_STATUS);
 
+  // -E is a synonym for --preprocess, as with C compilers.
+  if(cmdline.isset('E'))
+    cmdline.set("preprocess");
+
   if(cmdline.isset("version"))
   {
     std::cout << VLSIM_VERSION << '\n';
@@ -179,7 +183,7 @@ void vlsim_parse_optionst::help()
     " {y--verbosity} {u#}            \t verbosity level\n"
     "\n"
     "Actions:\n"
-    " {y--preprocess}                \t output the preprocessed source file\n"
+    " {y--preprocess}, {y-E}         \t output the preprocessed source file\n"
     " {y--show-parse}                \t show the parse tree\n"
     // clang-format on
     "\n");
