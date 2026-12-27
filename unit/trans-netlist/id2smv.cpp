@@ -33,11 +33,23 @@ SCENARIO("id2smv")
 
   GIVEN("An identifier that is an SMV keyword")
   {
-    REQUIRE(id2smv("next") == "\\next");
+    REQUIRE(id2smv("next") == "_next");
   }
 
   GIVEN("A dotted identifier with a keyword component")
   {
-    REQUIRE(id2smv("a.next") == "a.\\next");
+    REQUIRE(id2smv("a.next") == "a._next");
+  }
+
+  GIVEN("A dotted identifier with a nuXmv keyword component")
+  {
+    REQUIRE(id2smv("a.READ") == "a._READ");
+  }
+
+  GIVEN("A component that does not start with a letter or '_'")
+  {
+    REQUIRE(id2smv("ebmc.$past1") == "ebmc._$36$past1");
+    REQUIRE(id2smv("a.0x") == "a._0x");
+    REQUIRE(id2smv("a.1.2") == "a._1._2");
   }
 }
