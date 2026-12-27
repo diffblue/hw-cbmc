@@ -441,31 +441,21 @@ exprt verilog_typecheck_exprt::convert_ternary_sva(ternary_exprt expr)
     expr.id() == ID_sva_eventually || expr.id() == ID_sva_ranged_s_eventually ||
     expr.id() == ID_sva_s_always || expr.id() == ID_sva_ranged_always)
   {
-    auto lower = convert_integer_constant_expression(expr.op0());
+    const std::string what = "number of clock ticks";
 
-    if(lower < 0)
-    {
-      throw errort().with_location(expr.op0().find_source_location())
-        << "number of clock ticks must not be negative";
-    }
-
-    expr.op0() =
-      from_integer(lower, natural_typet()).with_source_location(expr.op0());
+    auto lower = convert_sva_count(expr.op0(), what);
 
     if(expr.op1().id() == ID_infinity)
     {
     }
     else
     {
-      auto upper = convert_integer_constant_expression(expr.op1());
+      auto upper = convert_sva_count(expr.op1(), what);
       if(lower > upper)
       {
         throw errort().with_location(expr.source_location())
           << "range must be lower <= upper";
       }
-
-      expr.op1() =
-        from_integer(upper, natural_typet()).with_source_location(expr.op1());
     }
 
     convert_sva(expr.op2());
