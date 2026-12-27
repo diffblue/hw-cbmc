@@ -19,6 +19,22 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <optional>
 #include <set>
 
+/// Returns true iff the given module item is or contains a defparam
+static bool has_defparam(const verilog_module_itemt &item)
+{
+  if(item.id() == ID_parameter_override)
+    return true;
+  else if(item.id() == ID_set_genvars)
+    return has_defparam(to_verilog_set_genvars(item).module_item());
+  else if(item.id() == ID_generate_block)
+  {
+    auto &items = to_verilog_generate_block(item).module_items();
+    return std::any_of(items.begin(), items.end(), has_defparam);
+  }
+  else
+    return false;
+}
+
 /*******************************************************************\
 
 Function: verilog_typecheckt::process_design_element_instantiations
@@ -52,8 +68,13 @@ void verilog_typecheckt::process_design_element_instantiations(
   // instance.
   std::vector<irep_idt> block_identifiers;
 
-  for(auto &module_item : verilog_module_expr.module_items())
-    add_generate_block_symbols(module_item, block_identifiers);
+  // These symbols are only needed when there is a defparam.
+  auto &module_items = verilog_module_expr.module_items();
+  if(std::any_of(module_items.begin(), module_items.end(), has_defparam))
+  {
+    for(auto &module_item : module_items)
+      add_generate_block_symbols(module_item, block_identifiers);
+  }
 
   for(auto &module_item : verilog_module_expr.module_items())
     process_parameter_override(module_item);
