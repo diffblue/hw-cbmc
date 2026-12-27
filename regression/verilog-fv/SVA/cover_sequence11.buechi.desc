@@ -1,0 +1,17 @@
+CORE buechi
+cover_sequence11.sv
+--buechi --bound 10
+^\[main\.p0\] cover .*: REFUTED up to bound 10$
+^\[main\.p1\] cover .*: REFUTED up to bound 10$
+^\[main\.p2\] cover .*: PROVED$
+^\[main\.p3\] cover .*: PROVED$
+^\[main\.p4\] cover .*: PROVED$
+^\[main\.p5\] cover .*: REFUTED up to bound 10$
+^\[main\.p6\] cover .*: PROVED$
+^\[main\..*p7\] cover .*: REFUTED up to bound 10$
+^\[main\..*p8\] cover .*: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

@@ -58,6 +58,8 @@
   always
 * SystemVerilog: cover sequence with default disable iff, and cover sequence
   statements that are guarded by a condition, e.g., in an if statement
+* SystemVerilog: disable iff in a cover sequence now disables the attempt if
+  the condition becomes true at any cycle of the match
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned
