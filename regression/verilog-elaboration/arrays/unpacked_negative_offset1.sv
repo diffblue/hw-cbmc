@@ -34,4 +34,8 @@ module main(input clk, input signed [1:0] a, input [7:0] d);
   p2: assert property (valid && last_a != 0 -> t[0] == last_t0);
   p3: assert property (valid && last_a != 0 -> u[0] == last_u0);
 
+  // fail: a write to another element is not visible at index 0
+  n0: assert property (valid && last_a == -2 -> t[0] == last_d);
+  n1: assert property (valid && last_a == -2 -> u[0] == last_d);
+
 endmodule
