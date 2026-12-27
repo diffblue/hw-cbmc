@@ -37,8 +37,9 @@
   in the same block, or in a constant function, use the declared range of
   the vector
 * Verilog: defparam in generate blocks, and defparam for instances in
-  generate blocks and for elements of instance arrays; a defparam that does
-  not apply to any parameter is rejected instead of ignored
+  generate blocks, for elements of instance arrays, and for instances below
+  instances; a defparam that does not apply to any parameter is rejected
+  instead of ignored, as is a defparam for a type parameter
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
 * Verilog: elements of unpacked arrays with negative indices no longer
