@@ -1132,6 +1132,22 @@ expr2smvt::resultt expr2smvt::convert_rec(const exprt &src)
     return convert_binary(to_R_expr(src), "V", precedencet::TEMPORAL);
   }
 
+  else if(src.id() == ID_weak_U)
+  {
+    // NuSMV has no weak until: φ W ψ ≡ ψ V (φ | ψ)
+    auto &weak_U = to_weak_U_expr(src);
+    return convert_rec(
+      R_exprt{weak_U.rhs(), or_exprt{weak_U.lhs(), weak_U.rhs()}});
+  }
+
+  else if(src.id() == ID_strong_R)
+  {
+    // NuSMV has no strong release: φ M ψ ≡ ψ U (φ & ψ)
+    auto &strong_R = to_strong_R_expr(src);
+    return convert_rec(
+      U_exprt{strong_R.rhs(), and_exprt{strong_R.lhs(), strong_R.rhs()}});
+  }
+
   else if(src.id() == ID_smv_S || src.id() == ID_smv_T)
   {
     return convert_binary(

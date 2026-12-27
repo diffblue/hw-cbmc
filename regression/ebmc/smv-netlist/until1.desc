@@ -1,0 +1,14 @@
+CORE
+until1.sv
+--smv-netlist
+^LTLSPEC G \(main\.a -> main\.q V \(main\.b \| main\.q\)\)$
+^LTLSPEC G \(!main\.a \| X \(main\.a V main\.q\)\)$
+^LTLSPEC G \(!main\.a \| X \(main\.q U \(main\.a & main\.q\)\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+not translated|weak_U|strong_R
+--
+SMV has no weak until and no strong release: φ W ψ is written as
+ψ V (φ | ψ), and φ M ψ as ψ U (φ & ψ).  nuXmv refutes p1 and p4 and
+proves p2 and p3, and covers c1, as does until1.bmc.desc.

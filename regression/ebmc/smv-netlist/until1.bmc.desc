@@ -1,0 +1,12 @@
+CORE
+until1.sv
+--bound 10
+^\[main\.p1\] .*: REFUTED$
+^\[main\.p2\] .*: PROVED up to bound 10$
+^\[main\.p3\] .*: PROVED up to bound 10$
+^\[main\.p4\] .*: REFUTED$
+^\[main\.c1\] .*: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
