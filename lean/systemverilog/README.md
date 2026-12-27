@@ -126,8 +126,8 @@ preprocessor/tests/README.md
 
 On the EBMC regression corpus (`regression/verilog-*` and `regression/ebmc`,
 1354 files, each run with the standard, `-I` and `-D` options of its
-test), `svtype` accepts 1005 files, and no file fails translation
-validation. 51 accepted files are tests that EBMC is expected to reject
+test), `svtype` accepts 1009 files, and no file fails translation
+validation. 50 accepted files are tests that EBMC is expected to reject
 (most for constructs that EBMC does not support).
 Three files that EBMC accepts write a variable with both a continuous and
 a procedural assignment (a variable initialization) or with two output

@@ -81,7 +81,9 @@ functions of the implementation (`unaryTy`, `binaryTy`, `condTy`,
   arrays of signed structures or enums), the value set of the vector, the
   width of an element of the outermost packed dimension, times `|m-l|+1`
   or `w` for literal bounds and widths; an element of an unpacked array has
-  the element type, a character of a string is a `byte` (6.16);
+  the element type, a character of a string is a `byte` (6.16); the
+  elements of arrays of instances and interface instances (23.3.2, 25.3)
+  are not checked;
 - members of structures and unions: the member type (7.2);
 - casts (6.24.1, 11.7): `signed'(x)` and `unsigned'(x)` keep the width;
   a cast to a `simple_type` keyword has that type (Table 6-8); a size cast
@@ -298,8 +300,12 @@ subexpression (exit code 3).
   are of the same type); a `ref` port and its connection have equivalent
   types (23.3.3.2, 6.22.2), as do a port and its implicit `.name` or `.*`
   connection (23.3.2.3, 23.3.2.4); an inout port connects to nets only
-  (23.3.3.2, 23.3.3.3).  Not checked for the connections of arrays of
-  instances (23.3.3.5);
+  (23.3.3.2, 23.3.3.3).  The connection of an array of instances
+  (23.3.3) has the bit length of the port, or that of the port times the
+  number of instances, or it is an unpacked array whose leading unpacked
+  dimensions have the sizes of the dimensions of the array (23.3.3.5);
+  in unroll mode, the types of the parts are checked as the connections
+  of the elements (see "Arrays of instances");
 - replications (11.4.12.1): the multiplier is a constant without x or z
   bits that is not negative; a replication with a zero multiplier has
   size zero and is only allowed within a concatenation (or the
@@ -878,8 +884,9 @@ Limitations: the value is not evaluated in the assignment context of the
 type of the target parameter (as for an override of a parameter whose type
 depends on other parameters); an element of an array of instances (only
 one-dimensional arrays) that defparams target is elaborated as a
-specialization of its own, but its ports and the hierarchical references
-into it are those of the array; targets below generate constructs or
+specialization of its own; in the annotated tree of `svtype`, its ports
+and the hierarchical references into it are those of the array (in
+unroll mode, those of the element, see "Arrays of instances"); targets below generate constructs or
 instances that are checked in the default mode (`Env.fallback`) are not
 checked; defparams in such regions are ignored.
 
@@ -1110,6 +1117,46 @@ connections and hierarchical references.  This mode is used by the
 simulator (`simulation/`); in its first pass, an instance uses the
 specialization of step 2 above (`M#(...)`), if there is one.
 
+### Arrays of instances
+
+In unroll mode, each element of an array of module or interface
+instances (23.3.2) is an instance of its own, named `n[i]`, or
+`n[i][j]` for a multi-dimensional array (`[l:r]` and `[size]`
+dimensions), recorded in `Env.instances` from the left index to the
+right index of each dimension, the last dimension fastest.  The
+instance item is elaborated once per element (`Items.elemConns`), with
+the element's own parameterization (`Env.instUnits`, also the values of
+defparams that target the element, `defparam a[1].P = 9;`), and the name
+`n` of the array denotes its first element.  The connection of each port
+(named, positional, `.name` and `.*`, which become named connections) is
+split per 23.3.3:
+
+- a connection with the type or the bit length of the port goes to every
+  element (also an unbased unsized literal, 5.7.1, and the interface
+  instance of an interface port);
+- a connection with the bit length of the port times the number of
+  elements is split: the element with the left index of the range (of
+  the first dimension) gets the leftmost bits.  The part of a net or
+  variable (also of a bit- or part-select of one, and of a packed
+  structure) is a bit-select or part-select of it, a concatenation is
+  split into the parts of its operands, and any other expression
+  connected to an input port is shifted and cast, `W'(e >> off)`;
+- an unpacked array whose leading unpacked dimensions have the sizes of
+  the dimensions of the array of instances is connected element by
+  element, left index to left index (23.3.3.5);
+- any other bit length is an error.
+
+Hierarchical references with constant indices (`a[1].value`,
+`b[1][0].x`, `blk.b[1][0].x`) have the types of the element's own
+parameterization.  The elements of an array of interface instances are
+declared also in the default mode, so that `ifc i[2](); user u(i[1]);`
+(also `i[1].mp`, 25.5) is typed by `svtype` too.
+
+Not supported: an array of interface instances connected to an interface
+port of an array of instances, whose elements would be bound pairwise
+(23.3.3.5), is an error in unroll mode; arrays of interface ports
+(`ifc p[2]` in a port list) are not supported (see "Limitations").
+
 Units that refer to each other hierarchically (e.g. a testbench reading
 `dut.x` and the DUT reading `tb.y`) are checked with a preliminary scope
 of each unit (parameters, subroutines, nets and variables), and units
@@ -1124,8 +1171,8 @@ to its result variable (13.4.1).
   same interfaces; otherwise to the default parameterization.  A modport
   of an interface port is not checked against the modport of the
   connection (25.5).  An interface-based typedef cannot select an
-  element of an array of interfaces, and arrays of interface instances
-  are not supported.
+  element of an array of interfaces, and arrays of interface ports are
+  not supported.
 - In the default mode (step 1 above), hierarchical references into
   generate-loop blocks see the first iteration.
 - An actual argument of a sequence or property instance that uses the
