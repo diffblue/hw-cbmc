@@ -1833,15 +1833,17 @@ def delayN (n : Nat) : P (List (Expr Pos)) := do
     return es
   return [← delayValue]
 
-/-- The rest of a `hierarchical_identifier`: `{ [constant_bit_select] .
-identifier }` (A.9.3). -/
+/-- The rest of a `hierarchical_identifier`: `{ constant_bit_select .
+identifier }` (A.9.3), where `constant_bit_select` is
+`{ [ constant_expression ] }`, e.g., `a[1][2].b` for an element of a
+two-dimensional array of instances (23.3.2). -/
 def hierRest (rem lvl : Nat) (e : Expr Pos) : P (Expr Pos) := do
   let q ← curPos
   if ← acceptOp "[" then
-    -- constant_bit_select of an intermediate component
+    -- one select of the constant_bit_select of an intermediate component
     let i ← rc% expr
     expectOp "]"
-    unless ← isOp "." do fail "expected '.'"
+    unless (← isOp ".") || (← isOp "[") do fail "expected '.'"
     rc% hierRest (.select q e i)
   else if ← acceptOp "." then
     rc% hierRest (.member q e (← ident))
