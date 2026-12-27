@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 defparam_generate2.sv
 
 ^file defparam_generate2\.sv line 13: .*$
@@ -7,4 +7,3 @@ defparam_generate2.sv
 --
 ^\[main\.p0\]
 --
-The defparam is ignored without a diagnostic, and p0 is proved.

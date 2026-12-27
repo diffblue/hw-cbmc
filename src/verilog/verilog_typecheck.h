@@ -150,6 +150,10 @@ protected:
 
   // instances
   void process_design_element_instantiations(verilog_module_exprt &);
+  void add_generate_block_symbols(
+    const verilog_module_itemt &,
+    std::vector<irep_idt> &dest);
+  irep_idt defparam_target(const exprt &lhs);
   void process_parameter_override(const class verilog_parameter_overridet &);
   void process_parameter_override(const verilog_module_itemt &);
   void for_each_instantiation(
