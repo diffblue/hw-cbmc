@@ -1,0 +1,17 @@
+CORE
+cover_sequence8.sv
+--bound 10
+^\[main\.0\.p0\] cover .*: REFUTED up to bound 10$
+^\[main\.0\.p1\] cover .*: PROVED$
+^\[main\.0\.p2\] cover .*: PROVED$
+^\[main\.0\.1\.p3\] cover .*: REFUTED up to bound 10$
+^\[main\.0\.1\.p4\] cover .*: PROVED$
+^\[main\.0\.2\.p5\] cover .*: PROVED$
+^\[main\.0\.2\.p6\] cover .*: REFUTED up to bound 10$
+^\[main\.3\.p7\] cover .*: REFUTED up to bound 10$
+^\[main\.3\.p8\] cover .*: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

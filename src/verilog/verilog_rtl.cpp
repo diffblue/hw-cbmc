@@ -84,6 +84,10 @@ protected:
   /// the default disable iff condition, per module or generate block
   std::optional<exprt> default_disable_iff;
 
+  /// Adds the default disable iff condition, if any, to the given
+  /// condition of a concurrent assertion, unless it has its own disable iff
+  exprt apply_default_disable_iff(exprt condition, bool is_sequence) const;
+
   using kindt = verilog_rtl_definitiont::kindt;
 
   /// the state while processing the statements of one always construct
@@ -3777,6 +3781,40 @@ void verilog_rtl_buildert::build_function_call(
 
 /*******************************************************************\
 
+Function: verilog_rtl_buildert::apply_default_disable_iff
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+exprt verilog_rtl_buildert::apply_default_disable_iff(
+  exprt condition,
+  bool is_sequence) const
+{
+  // 1800-2017 16.15: a disable iff in the assertion overrides the default
+  if(
+    !default_disable_iff.has_value() || condition.id() == ID_sva_disable_iff ||
+    condition.id() == ID_sva_sequence_disable_iff)
+  {
+    return condition;
+  }
+
+  // The operand of cover sequence is a sequence, not a property.
+  if(is_sequence)
+  {
+    return sva_sequence_disable_iff_exprt{
+      *default_disable_iff, std::move(condition)};
+  }
+  else
+    return sva_disable_iff_exprt{*default_disable_iff, std::move(condition)};
+}
+
+/*******************************************************************\
+
 Function: verilog_rtl_buildert::build_check
 
   Inputs:
@@ -3808,16 +3846,22 @@ void verilog_rtl_buildert::build_check(
     statement.id() == ID_verilog_cover_property ||
     statement.id() == ID_verilog_cover_sequence;
 
-  if(
-    is_concurrent_assertion && default_disable_iff.has_value() &&
-    condition.id() != ID_sva_disable_iff)
-  {
-    condition =
-      sva_disable_iff_exprt{*default_disable_iff, std::move(condition)};
-  }
+  const bool is_sequence = statement.id() == ID_verilog_cover_sequence;
+
+  if(is_concurrent_assertion)
+    condition = apply_default_disable_iff(std::move(condition), is_sequence);
 
   // apply the path condition, if any
-  if(!state.guard.empty())
+  if(!state.guard.empty() && is_sequence)
+  {
+    // The attempt begins only when the statement is reached
+    // (1800-2017 16.14.6), and the result must remain a sequence.
+    condition = sva_and_exprt{
+      sva_boolean_exprt{conjunction(state.guard), verilog_sva_sequence_typet{}},
+      std::move(condition),
+      verilog_sva_sequence_typet{}};
+  }
+  else if(!state.guard.empty())
   {
     condition = verilog_implies_exprt{
       conjunction(state.guard),
@@ -3838,8 +3882,7 @@ void verilog_rtl_buildert::build_check(
     std::move(condition),
     statement.condition());
 
-  rtl.properties.back().is_sequence =
-    statement.id() == ID_verilog_cover_sequence;
+  rtl.properties.back().is_sequence = is_sequence;
 }
 
 /*******************************************************************\
@@ -5778,12 +5821,9 @@ void verilog_rtl_buildert::build_property(
   statet state;
   auto condition = substitute(module_item.condition(), state);
 
-  // apply the default disable iff, if any
-  if(default_disable_iff.has_value() && condition.id() != ID_sva_disable_iff)
-  {
-    condition =
-      sva_disable_iff_exprt{*default_disable_iff, std::move(condition)};
-  }
+  const bool is_sequence = module_item.id() == ID_verilog_cover_sequence;
+
+  condition = apply_default_disable_iff(std::move(condition), is_sequence);
 
   rtl.properties.emplace_back(
     *kind_opt,
@@ -5793,8 +5833,7 @@ void verilog_rtl_buildert::build_property(
     std::move(condition),
     module_item.condition());
 
-  rtl.properties.back().is_sequence =
-    module_item.id() == ID_verilog_cover_sequence;
+  rtl.properties.back().is_sequence = is_sequence;
 }
 
 /*******************************************************************\
