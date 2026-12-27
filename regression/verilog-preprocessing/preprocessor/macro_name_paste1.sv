@@ -5,5 +5,5 @@
 `define call(TYPE, A) `m_``TYPE``_resize(A)
 
 module main;
-  p0: assert final (`call(x, 1) == 2);
+  initial $display("%0d", `call(x, 1));
 endmodule

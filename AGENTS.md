@@ -144,7 +144,8 @@ exercise; within each, tests are grouped by topic (`expressions/`,
 
 - `regression/verilog-preprocessing/` — the preprocessor
   (`src/verilog/verilog_preprocessor*`): macros, `` `include``,
-  conditional compilation, `--preprocess`, `+define+`.
+  conditional compilation, `--preprocess`, `+define+`. These tests are
+  run with `vlsim`, not `ebmc`; they print their results with `$display`.
 - `regression/verilog-elaboration/` — the parser, type checker and
   elaboration (`parser.y`, `verilog_typecheck*`, `verilog_elaborate*`,
   `verilog_interfaces`, ...): syntax, typing, scoping, parameters,

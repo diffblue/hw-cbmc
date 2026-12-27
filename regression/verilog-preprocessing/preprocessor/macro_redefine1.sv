@@ -5,7 +5,7 @@
 // expansion into "1'b11'b1".
 `define FORCE 1'b1
 `define FORCE 1'b1
-module sub #(parameter P = 0) (input a); endmodule
-module main(input a);
-  sub #(`FORCE) u (.a(a));
+module main;
+  logic force_reset = `FORCE;
+  initial $display("%b", force_reset);
 endmodule

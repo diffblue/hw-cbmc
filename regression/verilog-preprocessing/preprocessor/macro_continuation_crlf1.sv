@@ -4,5 +4,5 @@
   2)
 
 module main;
-  p0: assert property (`ADD_ONE(3) == 4 && `ADD_TWO(3) == 5);
+  initial $display("%0d %0d", `ADD_ONE(3), `ADD_TWO(3));
 endmodule

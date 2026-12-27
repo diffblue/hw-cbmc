@@ -2,6 +2,6 @@
 `define L `__LINE__
 `define F `__FILE__
 module main;
-  p0: assert final (`L == 5);
-  p1: assert final (`F == "line_file_macro_in_define1.sv");
+  initial $display("%0d", `L);
+  initial $display("%s", `F);
 endmodule

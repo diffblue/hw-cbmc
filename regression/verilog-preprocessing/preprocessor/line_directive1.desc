@@ -1,14 +1,11 @@
 KNOWNBUG
 line_directive1.sv
 
-^file .*line_directive1\.sv line 4: Making main\.l1 a wire$
-^file orig\.v line 100: Making main\.l2 a wire$
-^\[main\.p0\] always 101 == 101: PROVED .*$
-^\[main\.p1\] always "orig\.v" == "orig\.v": PROVED .*$
+^file line_directive1\.sv line 6: INFO at time 0 in main: 6 line_directive1\.sv$
+^file orig\.v line 100: INFO at time 0 in main: 100 orig\.v$
 ^EXIT=0$
 ^SIGNAL=0$
 --
-^warning: ignoring
 --
 The `line directive (1800-2017 22.12) sets the line number and file name of
 the following line, and thereby changes `__LINE__ and `__FILE__ (22.13).

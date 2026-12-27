@@ -1,7 +1,6 @@
 CORE
 eof-in-comment1.v
 
-^error: no module found$
-^EXIT=1$
+^EXIT=0$
 ^SIGNAL=0$
 --

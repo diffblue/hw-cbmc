@@ -404,8 +404,6 @@ jobs:
         run: chmod a+x ./ebmc/ebmc ; ./ebmc/ebmc --version
       - name: put the ebmc binary in place
         run: cp ebmc/ebmc src/ebmc/
-      - name: run the Verilog buechi tests (preprocessing)
-        run: make -C regression/verilog-preprocessing test-buechi
       - name: run the Verilog buechi tests (elaboration)
         run: make -C regression/verilog-elaboration test-buechi
       - name: run the Verilog buechi tests (rtl)
@@ -851,16 +849,23 @@ jobs:
         with:
           name: vlindex-binary
           path: bin
+      - name: Get the vlsim binary
+        uses: actions/download-artifact@v8
+        with:
+          name: vlsim-binary
+          path: bin
       - name: Try the binaries
         run: |
           chmod a+x ./bin/ebmc ; ./bin/ebmc --version
           chmod a+x ./bin/hw-cbmc ; ./bin/hw-cbmc --version
           chmod a+x ./bin/vlindex ; ./bin/vlindex --version
+          chmod a+x ./bin/vlsim ; ./bin/vlsim --version
       - name: Put binaries back in place
         run: |
           cp bin/ebmc src/ebmc/
           cp bin/hw-cbmc src/hw-cbmc/
           cp bin/vlindex src/vlindex/
+          cp bin/vlsim src/vlsim/
       - name: Run the verilog tests (CORE) (preprocessing)
         run: make -C regression/verilog-preprocessing test TEST_PL="../../lib/cbmc/regression/test.pl -C"
       - name: Run the verilog tests (CORE) (elaboration)

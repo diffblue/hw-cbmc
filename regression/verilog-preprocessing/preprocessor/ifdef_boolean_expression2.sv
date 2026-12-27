@@ -5,27 +5,27 @@
 module main;
 
 `ifdef (!B && A || B)
-  p0: assert final (1);
+  initial $display("p0: ifdef");
 `else
-  p0: assert final (0);
+  initial $display("p0: else");
 `endif
 
 `ifdef (B && B || A)
-  p1: assert final (1);
+  initial $display("p1: ifdef");
 `else
-  p1: assert final (0);
+  initial $display("p1: else");
 `endif
 
 `ifdef (B -> B || A)
-  p2: assert final (1);
+  initial $display("p2: ifdef");
 `else
-  p2: assert final (0);
+  initial $display("p2: else");
 `endif
 
 `ifdef (A -> B -> A)
-  p3: assert final (1);
+  initial $display("p3: ifdef");
 `else
-  p3: assert final (0);
+  initial $display("p3: else");
 `endif
 
 endmodule

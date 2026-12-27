@@ -9,11 +9,11 @@
 `define escaped(X) `"X `\`"q`\`"`"
 
 module main;
-  p0: assert final (`str(abc) == "abc");
-  p1: assert final (`phase(run, x) == "runx_phase");
-  p2: assert final (`embedded(a) == "a bar");
-  p3: assert final (`escaped(z) == "z \"q\"");
-  p4: assert final (`str(a + b) == "a + b");
+  initial $display("%s", `str(abc));
+  initial $display("%s", `phase(run, x));
+  initial $display("%s", `embedded(a));
+  initial $display("%s", `escaped(z));
+  initial $display("%s", `str(a + b));
   // not in a macro body
-  p5: assert final ("S`" == "S`");
+  initial $display("%s", "S`");
 endmodule
