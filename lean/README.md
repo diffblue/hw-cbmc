@@ -11,6 +11,7 @@ directory per proof:
 | [`aiger_backend`](aiger_backend) | the AIGER exporter and front-end property interpretation |
 | [`buechi`](buechi) | the Büchi product encoding: `src/ebmc/instrument_buechi.cpp`, `src/temporal-logic/ltl_to_buechi.cpp` |
 | [`ic3`](ic3) | the IC3 engine (`--ic3`): `src/ic3/ic3_solver.cpp` |
+| [`interpolation`](interpolation) | the interpolation engine (`--interpolation`): `src/interpolation/cadical_itp.cpp`, `src/interpolation/interpolation_engine.cpp` |
 | [`smv_frontend`](smv_frontend) | the SMV front end: `src/smvlang`; an executable model with a formal semantics, tested against ebmc, and proofs about the range arithmetic |
 | [`ltl2tgba`](ltl2tgba) | a verified LTL-to-automata translator, a drop-in replacement for the subset of Spot's `ltl2tgba` that `src/temporal-logic/ltl_to_buechi.cpp` uses |
 

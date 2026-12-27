@@ -3032,7 +3032,12 @@ verilog_typecheck_exprt::convert_integer_constant_expression(exprt expr)
       << "expected integer constant, but got $";
   }
 
-  const auto &tmp_constant = to_constant_expr(tmp);
+  auto tmp_constant = to_constant_expr(tmp);
+
+  // The value of a constant of enum type is encoded as that of a constant
+  // of the base type.
+  if(tmp_constant.type().id() == ID_verilog_enum)
+    tmp_constant.type() = to_verilog_enum_type(tmp_constant.type()).base_type();
 
   if(tmp_constant == true)
     return 1;
@@ -3221,35 +3226,6 @@ exprt verilog_typecheck_exprt::elaborate_constant_expression_check(exprt expr)
   }
 
   return tmp;
-}
-
-/*******************************************************************\
-
-Function: verilog_typecheck_exprt::elaborate_constant_integer_expression
-
-  Inputs:
-
- Outputs:
-
- Purpose:
-
-\*******************************************************************/
-
-mp_integer
-verilog_typecheck_exprt::elaborate_constant_integer_expression(exprt expr)
-{
-  source_locationt source_location = expr.find_source_location();
-
-  exprt tmp = elaborate_constant_expression(std::move(expr));
-
-  if(!tmp.is_constant())
-  {
-    throw errort().with_location(source_location)
-      << "expected constant integer expression, but got `" << to_string(tmp)
-      << '\'';
-  }
-
-  return numeric_cast_v<mp_integer>(to_constant_expr(tmp));
 }
 
 /*******************************************************************\
@@ -3625,6 +3601,11 @@ void verilog_typecheck_exprt::make_boolean(exprt &expr)
   }
   else if(expr.type().id() != ID_bool)
   {
+    // Packed structs, packed unions and packed arrays are treated as a
+    // vector (1800-2017 7.2.1, 7.3.1, 7.4.1), and hence all of their bits
+    // count when determining whether they are nonzero (1800-2017 12.4).
+    decay_to_vector(expr);
+
     // everything else can be converted to Boolean
     mp_integer value;
     if(!to_integer_non_constant(expr, value))
@@ -4595,7 +4576,7 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
     Forall_operands(it, expr)
     {
       convert_expr(*it);
-      enum_decay(*it);
+      decay_to_vector(*it);
     }
 
     // Four-valued if any operand is four-valued.
@@ -4635,8 +4616,8 @@ exprt verilog_typecheck_exprt::convert_binary_expr(binary_exprt expr)
     // 1800 2017 11.4.7 Logical operators
     convert_expr(expr.lhs());
     convert_expr(expr.rhs());
-    enum_decay(expr.lhs());
-    enum_decay(expr.rhs());
+    decay_to_vector(expr.lhs());
+    decay_to_vector(expr.rhs());
 
     // These return 'x' if either of the operands contains x or z.
     if(

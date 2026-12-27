@@ -96,7 +96,10 @@ protected:
 
   // Parameters.
   // defparam assignments. Map from module instance names
-  // to a map from parameter names to values.
+  // to a map from parameter names to values. The source location of
+  // a value is that of its defparam. The instance may be below an
+  // instance of the module, and is then passed on when that instance
+  // is elaborated.
   using defparamst = std::map<irep_idt, std::map<irep_idt, exprt>>;
   defparamst defparams;
 
@@ -150,6 +153,22 @@ protected:
 
   // instances
   void process_design_element_instantiations(verilog_module_exprt &);
+  void add_generate_block_symbols(
+    const verilog_module_itemt &,
+    std::vector<irep_idt> &dest);
+  // The scope that a prefix of the hierarchical name of a defparam refers
+  // to: a symbol, or an instance in a design element that is not
+  // instantiated yet.
+  struct defparam_scopet
+  {
+    irep_idt identifier;
+    // the design element of an instance that is not instantiated yet
+    irep_idt design_element;
+    bool has_symbol;
+    bool is_instance_array;
+  };
+  defparam_scopet defparam_scope(const exprt &);
+  irep_idt defparam_target(const exprt &lhs);
   void process_parameter_override(const class verilog_parameter_overridet &);
   void process_parameter_override(const verilog_module_itemt &);
   void for_each_instantiation(

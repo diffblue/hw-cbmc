@@ -1,6 +1,6 @@
 DIRS = ebmc hw-cbmc fastppa temporal-logic trans-word-level trans-netlist \
-       verilog vhdl smvlang tlalang old-ic3 ic3 aiger btor lean-frontend vlindex \
-       vlsim
+       verilog vhdl smvlang tlalang old-ic3 ic3 interpolation aiger btor \
+       lean-frontend vlindex vlsim
 
 CPROVER_DIR:=../lib/cbmc/src
 
@@ -17,7 +17,9 @@ vhdl.dir: cprover.dir
 
 ebmc.dir: trans-word-level.dir trans-netlist.dir verilog.dir vhdl.dir \
       smvlang.dir tlalang.dir aiger.dir btor.dir lean-frontend.dir \
-      temporal-logic.dir cprover.dir
+      temporal-logic.dir interpolation.dir cprover.dir
+
+interpolation.dir: trans-netlist.dir cprover.dir
 
 lean-frontend.dir: cprover.dir
 

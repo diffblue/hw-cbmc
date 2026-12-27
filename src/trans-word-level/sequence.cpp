@@ -497,9 +497,18 @@ sequence_matchest instantiate_sequence_rec(
     {
       // op[*from:$] -> op[*from:to]
       // with to = no_timeframes - t
-      auto to = from_integer(no_timeframes - t, integer_typet{});
+      // Every repetition takes at least one timeframe, and thus, more than
+      // that do not complete within the bound.  If 'from' is larger, then
+      // op[*from] yields the pending matches, with the condition that op
+      // holds up to the bound.  One repetition beyond the bound is enough.
+      const mp_integer remaining = no_timeframes - t;
+      const auto from = std::min<mp_integer>(
+        numeric_cast_v<mp_integer>(repetition.from()), remaining + 1);
+      const auto to = std::max(from, remaining);
       auto new_repetition = sva_sequence_repetition_star_exprt{
-        repetition.op(), repetition.from(), to};
+        repetition.op(),
+        from_integer(from, integer_typet{}),
+        from_integer(to, integer_typet{})};
 
       return instantiate_sequence_rec(new_repetition.lower(), t, no_timeframes);
     }

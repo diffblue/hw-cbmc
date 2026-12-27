@@ -760,8 +760,19 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
       }
       else
       {
-        // an additional constraint
-        transition_constraints.push_back(aig_prop.lequal(lhs.l, rhs_value));
+        // An additional constraint. Unless it refers to the next state,
+        // it must hold in every state, including one that has no
+        // successor, and is hence an invariant constraint.
+        const auto l = aig_prop.lequal(lhs.l, rhs_value);
+        if(
+          lhs.var->is_latch() ||
+          has_subexpr(lhs.equal_to.begin()->entry->expr, ID_next_symbol) ||
+          has_subexpr(frame.equal_to_it()->entry->expr, ID_next_symbol))
+        {
+          transition_constraints.push_back(l);
+        }
+        else
+          invar_constraints.push_back(l);
       }
 
       if(++frame.equal_to_it() == lhs.equal_to.end())

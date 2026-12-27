@@ -8,14 +8,51 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/arith_tools.h>
 #include <util/mathematical_types.h>
+#include <util/prefix.h>
 #include <util/std_expr.h>
+#include <util/string2int.h>
 
 #include "verilog_lowering.h"
 #include "verilog_typecheck.h"
 #include "verilog_types.h"
 
+#include <algorithm>
 #include <optional>
 #include <set>
+
+/// Returns true iff the given module item is or contains a defparam
+static bool has_defparam(const verilog_module_itemt &item)
+{
+  if(item.id() == ID_parameter_override)
+    return true;
+  else if(item.id() == ID_set_genvars)
+    return has_defparam(to_verilog_set_genvars(item).module_item());
+  else if(item.id() == ID_generate_block)
+  {
+    auto &items = to_verilog_generate_block(item).module_items();
+    return std::any_of(items.begin(), items.end(), has_defparam);
+  }
+  else
+    return false;
+}
+
+/// Returns true iff the first location is after the second one in the
+/// same file
+static bool
+is_later_in_source(const source_locationt &a, const source_locationt &b)
+{
+  if(a.get_file() != b.get_file())
+    return false;
+
+  auto line_a = unsafe_string2unsigned(id2string(a.get_line()));
+  auto line_b = unsafe_string2unsigned(id2string(b.get_line()));
+
+  if(line_a != line_b)
+    return line_a > line_b;
+
+  return unsafe_string2unsigned(id2string(a.get_column())) >
+         unsafe_string2unsigned(id2string(b.get_column()));
+}
 
 /*******************************************************************\
 
@@ -42,9 +79,27 @@ void verilog_typecheckt::process_design_element_instantiations(
   for(auto &module_item : verilog_module_expr.module_items())
     elaborate_module_instances(module_item);
 
-  // defparam
+  // defparam. The hierarchical identifiers in these may refer to generate
+  // blocks, 1800-2017 27.6, whose symbols are created once the design
+  // elements are parameterized, see interface_generate_block. Until then,
+  // they must not be visible elsewhere: a port connection to an interface
+  // instance in a generate block would not get the parameters of that
+  // instance.
+  std::vector<irep_idt> block_identifiers;
+
+  // These symbols are only needed when there is a defparam.
+  auto &module_items = verilog_module_expr.module_items();
+  if(std::any_of(module_items.begin(), module_items.end(), has_defparam))
+  {
+    for(auto &module_item : module_items)
+      add_generate_block_symbols(module_item, block_identifiers);
+  }
+
   for(auto &module_item : verilog_module_expr.module_items())
     process_parameter_override(module_item);
+
+  for(auto &identifier : block_identifiers)
+    symbol_table.remove(identifier);
 
   // now parameterize the instantiated design elements
   for(auto &module_item : verilog_module_expr.module_items())
@@ -398,54 +453,328 @@ void verilog_typecheckt::elaborate_module_instances(
 
 /*******************************************************************\
 
-Function: verilog_typecheckt::process_parameter_override
+Function: verilog_typecheckt::add_generate_block_symbols
 
-  Inputs:
+  Inputs: a module item
 
- Outputs:
+ Outputs: the identifiers of the symbols, appended to dest
 
- Purpose:
+ Purpose: Add the symbols for the scopes introduced by the generate
+          blocks in the given module item.
 
 \*******************************************************************/
 
-void verilog_typecheckt::process_parameter_override(
-  const verilog_parameter_overridet &module_item)
+void verilog_typecheckt::add_generate_block_symbols(
+  const verilog_module_itemt &module_item,
+  std::vector<irep_idt> &dest)
 {
-  for(auto &assignment : module_item.assignments())
-  {
-    // Copy the lhs/rhs.
-    exprt lhs = assignment.lhs();
+  if(module_item.id() != ID_generate_block)
+    return;
 
-    // the lhs must be instance.parameter
-    if(lhs.id() != ID_hierarchical_identifier)
+  auto &generate_block = to_verilog_generate_block(module_item);
+  bool is_named = generate_block.is_named();
+
+  if(is_named)
+  {
+    auto &base_name = generate_block.base_name();
+    add_named_block_symbol(base_name, generate_block.source_location());
+    dest.push_back(hierarchical_identifier(base_name));
+    enter_named_block(base_name);
+  }
+
+  for(auto &item : generate_block.module_items())
+    add_generate_block_symbols(item, dest);
+
+  if(is_named)
+    named_blocks.pop_back();
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::defparam_scope
+
+  Inputs: the hierarchical name of an instance in a defparam
+
+ Outputs: the scope that it refers to
+
+ Purpose: The symbols for the instances of the design element that is
+          elaborated, and for its generate blocks, exist already. Those
+          for the instances below these do not, since the design elements
+          of these instances are elaborated later; these instances are
+          found in the source of the design element instead.
+
+\*******************************************************************/
+
+verilog_typecheckt::defparam_scopet
+verilog_typecheckt::defparam_scope(const exprt &expr)
+{
+  auto symbol_scope = [](const symbolt &symbol) {
+    return defparam_scopet{symbol.name, irep_idt{}, true, false};
+  };
+
+  if(expr.id() == ID_hierarchical_identifier)
+  {
+    auto &hierarchical_identifier_expr = to_hierarchical_identifier_expr(expr);
+    auto scope = defparam_scope(hierarchical_identifier_expr.module_instance());
+    auto &base_name = hierarchical_identifier_expr.item().base_name();
+
+    const irep_idt identifier =
+      id2string(scope.identifier) + '.' + id2string(base_name);
+
+    irep_idt design_element;
+
+    if(scope.has_symbol)
     {
-      throw errort().with_location(module_item.source_location())
-        << "defparam expected to have a hierachical identifier";
+      const symbolt *symbol;
+      if(!ns.lookup(identifier, symbol))
+        return symbol_scope(*symbol);
+
+      const symbolt &scope_symbol = ns.lookup(scope.identifier);
+
+      if(scope_symbol.type.id() != ID_verilog_module_instance)
+      {
+        throw errort().with_location(expr.source_location())
+          << "identifier `" << base_name << "' not found in `"
+          << scope_symbol.display_name() << '\'';
+      }
+
+      design_element = scope_symbol.value.get(ID_module);
+    }
+    else if(scope.is_instance_array)
+    {
+      throw errort().with_location(expr.source_location())
+        << "defparam expected to have a module instance, but got `"
+        << strip_verilog_root_prefix(scope.identifier) << '\'';
+    }
+    else
+      design_element = scope.design_element;
+
+    // An instance below an instance, 1800-2017 23.10.1. The design
+    // element of the latter is not elaborated yet, and hence, we look
+    // for the instance in its source.
+    const symbolt *source_symbol;
+
+    if(ns.lookup(id2string(design_element) + "$source", source_symbol))
+    {
+      throw errort().with_location(expr.source_location())
+        << "module `" << strip_verilog_prefix(design_element) << "' not found";
     }
 
-    auto &hierarchical_identifier = to_hierarchical_identifier_expr(lhs);
+    auto &module_source =
+      to_verilog_module_source(source_symbol->type.find(ID_module_source));
 
-    // convert the instance
-    convert_expr(hierarchical_identifier.module_instance());
-
-    if(hierarchical_identifier.module_instance().id() != ID_symbol)
+    for(auto &item : module_source.module_items())
     {
-      throw errort().with_location(module_item.source_location())
+      if(item.id() != ID_inst)
+        continue;
+
+      auto &inst = to_verilog_inst(item);
+
+      for(auto &instance : inst.instances())
+      {
+        if(instance.base_name() == base_name)
+        {
+          return defparam_scopet{
+            identifier,
+            verilog_module_symbol(inst.module_base_name()),
+            false,
+            instance.has_instance_array()};
+        }
+      }
+    }
+
+    throw errort().with_location(expr.source_location())
+      << "no support for a defparam for `" << base_name << "' in module `"
+      << source_symbol->base_name
+      << "': only instances outside of generate blocks are supported";
+  }
+  else if(expr.id() == ID_verilog_bit_select)
+  {
+    // The elements of instance arrays, 1800-2017 23.3.2, are symbols,
+    // whose name includes the indices. The same holds for the blocks of
+    // a generate loop, 1800-2017 27.6. There is no symbol for the
+    // sub-arrays of a multi-dimensional instance array.
+    std::string suffix;
+    const exprt *src = &expr;
+
+    while(src->id() == ID_verilog_bit_select)
+    {
+      auto &bit_select = to_verilog_bit_select_expr(*src);
+      auto index = convert_integer_constant_expression(bit_select.index());
+      suffix = '[' + integer2string(index) + ']' + suffix;
+      src = &bit_select.src();
+    }
+
+    auto scope = defparam_scope(*src);
+
+    const irep_idt identifier = id2string(scope.identifier) + suffix;
+
+    if(!scope.has_symbol)
+    {
+      throw errort().with_location(expr.source_location())
+        << "no support for a defparam for an element of the instance array `"
+        << strip_verilog_root_prefix(scope.identifier)
+        << "', which is below an instance";
+    }
+
+    const symbolt *symbol;
+    if(ns.lookup(identifier, symbol))
+    {
+      throw errort().with_location(expr.source_location())
+        << "defparam expected to have a module instance, but got `"
+        << strip_verilog_root_prefix(identifier) << '\'';
+    }
+
+    return symbol_scope(*symbol);
+  }
+  else
+  {
+    exprt tmp = expr;
+    convert_expr(tmp);
+
+    if(tmp.id() != ID_symbol)
+    {
+      throw errort().with_location(expr.source_location())
         << "defparam expected to have a single level identifier";
     }
 
-    auto module_instance =
-      to_symbol_expr(hierarchical_identifier.module_instance()).identifier();
-
-    auto parameter_base_name = hierarchical_identifier.item().base_name();
-
-    // The rhs must be a constant at this point.
-    auto rhs_value = from_integer(
-      convert_integer_constant_expression(assignment.rhs()), integer_typet{});
-
-    // store the assignment.
-    defparams[module_instance][parameter_base_name] = rhs_value;
+    return symbol_scope(ns.lookup(to_symbol_expr(tmp)));
   }
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::defparam_target
+
+  Inputs: the left-hand side of a defparam assignment, i.e.,
+          instance.parameter
+
+ Outputs: the identifier of the instance
+
+ Purpose: Resolve the instance whose parameter is overridden, and check
+          that the defparam may override it. The assignment is applied when
+          the instance is parameterized. Anything that would not be applied
+          then must be rejected here.
+
+\*******************************************************************/
+
+irep_idt verilog_typecheckt::defparam_target(const exprt &lhs)
+{
+  // the lhs must be instance.parameter
+  if(lhs.id() != ID_hierarchical_identifier)
+  {
+    throw errort().with_location(lhs.source_location())
+      << "defparam expected to have a hierarchical identifier";
+  }
+
+  auto &hierarchical_identifier_expr = to_hierarchical_identifier_expr(lhs);
+
+  const auto scope =
+    defparam_scope(hierarchical_identifier_expr.module_instance());
+  const irep_idt &instance_identifier = scope.identifier;
+
+  // the design element of the instance
+  irep_idt design_element;
+
+  if(scope.has_symbol)
+  {
+    const symbolt &instance_symbol = ns.lookup(instance_identifier);
+
+    if(instance_symbol.type.id() != ID_verilog_module_instance)
+    {
+      throw errort().with_location(lhs.source_location())
+        << "defparam expected to have a module instance, but got `"
+        << strip_verilog_root_prefix(instance_identifier) << '\'';
+    }
+
+    design_element = instance_symbol.value.get(ID_module);
+  }
+  else
+  {
+    if(scope.is_instance_array)
+    {
+      throw errort().with_location(lhs.source_location())
+        << "defparam expected to have a module instance, but got `"
+        << strip_verilog_root_prefix(instance_identifier) << '\'';
+    }
+
+    design_element = scope.design_element;
+  }
+
+  if(!has_prefix(
+       id2string(instance_identifier),
+       id2string(hierarchical_identifier(irep_idt{}))))
+  {
+    if(named_blocks.empty())
+    {
+      // This is allowed by 1800-2017 23.10.1, but the instance may have
+      // been parameterized already.
+      throw errort().with_location(lhs.source_location())
+        << "no support for a defparam for `"
+        << strip_verilog_root_prefix(instance_identifier)
+        << "', which is outside of the module that contains the defparam";
+    }
+    else
+    {
+      // 1800-2017 23.10.1: a defparam in a hierarchy in or under a generate
+      // block instance must not change a parameter value outside of that
+      // hierarchy.
+      throw errort().with_location(lhs.source_location())
+        << "defparam must not change a parameter of `"
+        << strip_verilog_root_prefix(instance_identifier)
+        << "', which is outside of the generate block that contains the "
+           "defparam";
+    }
+  }
+
+  // Is there such a parameter? An unknown module is diagnosed when it is
+  // instantiated.
+  const symbolt *source_symbol;
+
+  if(!ns.lookup(id2string(design_element) + "$source", source_symbol))
+  {
+    auto &parameter_base_name = hierarchical_identifier_expr.item().base_name();
+
+    auto &module_source =
+      to_verilog_module_source(source_symbol->type.find(ID_module_source));
+
+    // The parameters that can be overridden; local parameters in the
+    // parameter port list cannot (1800-2017 6.20.1).
+    std::vector<const verilog_declt *> declarations;
+
+    for(auto &declaration : module_source.parameter_port_decls())
+      if(declaration.id() != ID_local_parameter_decl)
+        declarations.push_back(&declaration);
+
+    for(auto &item : module_source.module_items())
+      if(item.id() == ID_parameter_decl)
+        declarations.push_back(&to_verilog_parameter_decl(item));
+
+    const verilog_declt *parameter_declaration = nullptr;
+
+    for(auto declaration : declarations)
+      for(auto &declarator : declaration->declarators())
+        if(declarator.base_name() == parameter_base_name)
+          parameter_declaration = declaration;
+
+    if(parameter_declaration == nullptr)
+    {
+      throw errort().with_location(lhs.source_location())
+        << "`" << parameter_base_name << "' is not a parameter of module `"
+        << source_symbol->base_name << "' that can be overridden";
+    }
+
+    // 1800-2017 6.20.3: a type parameter cannot be overridden by a
+    // defparam.
+    if(parameter_declaration->type().id() == ID_type)
+    {
+      throw errort().with_location(lhs.source_location())
+        << "`" << parameter_base_name << "' is a type parameter of module `"
+        << source_symbol->base_name << "', which a defparam cannot override";
+    }
+  }
+
+  return instance_identifier;
 }
 
 /*******************************************************************\
@@ -461,6 +790,51 @@ Function: verilog_typecheckt::process_parameter_override
 \*******************************************************************/
 
 void verilog_typecheckt::process_parameter_override(
+  const verilog_parameter_overridet &module_item)
+{
+  for(auto &assignment : module_item.assignments())
+  {
+    auto module_instance = defparam_target(assignment.lhs());
+
+    auto parameter_base_name =
+      to_hierarchical_identifier_expr(assignment.lhs()).item().base_name();
+
+    // The rhs must be a constant at this point.
+    exprt rhs_value = from_integer(
+      convert_integer_constant_expression(assignment.rhs()), integer_typet{});
+
+    rhs_value.add_source_location() = assignment.lhs().source_location();
+
+    // Store the assignment. The last defparam for a parameter in the source
+    // text has priority (1800-2017 23.10.1). One that was passed on from an
+    // instance above may be later.
+    auto &instance_defparams = defparams[module_instance];
+    auto defparam_it = instance_defparams.find(parameter_base_name);
+
+    if(
+      defparam_it == instance_defparams.end() ||
+      !is_later_in_source(
+        defparam_it->second.source_location(), rhs_value.source_location()))
+    {
+      instance_defparams[parameter_base_name] = std::move(rhs_value);
+    }
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::process_parameter_override
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Do the defparams of the given module item, in their scope and
+          with their genvar values.
+
+\*******************************************************************/
+
+void verilog_typecheckt::process_parameter_override(
   const verilog_module_itemt &item)
 {
   // Do defparam, also known as 'parameter override'.
@@ -470,13 +844,29 @@ void verilog_typecheckt::process_parameter_override(
   {
     process_parameter_override(to_verilog_parameter_override(item));
   }
+  else if(item.id() == ID_generate_block)
+  {
+    auto &generate_block = to_verilog_generate_block(item);
+
+    // These introduce scope, much like a named block statement.
+    bool is_named = generate_block.is_named();
+
+    if(is_named)
+      enter_named_block(generate_block.base_name());
+
+    for(auto &sub_item : generate_block.module_items())
+      process_parameter_override(sub_item);
+
+    if(is_named)
+      named_blocks.pop_back();
+  }
   else if(item.id() == ID_set_genvars)
   {
-    for(auto &sub_item : item.operands())
-    {
-      if(sub_item.id() == ID_parameter_override)
-        process_parameter_override(to_verilog_parameter_override(sub_item));
-    }
+    auto old_genvars = genvars;
+    auto &set_genvars = to_verilog_set_genvars(item);
+    genvars = set_genvars.build_map();
+    process_parameter_override(set_genvars.module_item());
+    genvars = std::move(old_genvars);
   }
 }
 

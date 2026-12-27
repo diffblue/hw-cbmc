@@ -12,6 +12,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/string2int.h>
 
 #include <ic3/ic3_engine.h>
+#include <interpolation/interpolation_engine.h>
 #include <solvers/sat/satcheck.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
@@ -659,7 +660,14 @@ property_checker_resultt property_checker(
   if(cmdline.isset("joint-induction"))
   {
     for(auto option :
-        {"bdd", "show-bdds", "aig", "dimacs", "k-induction", "ic3", "old-ic3"})
+        {"bdd",
+         "show-bdds",
+         "aig",
+         "dimacs",
+         "k-induction",
+         "ic3",
+         "old-ic3",
+         "interpolation"})
     {
       if(cmdline.isset(option))
       {
@@ -673,7 +681,8 @@ property_checker_resultt property_checker(
     !cmdline.isset("joint-induction") && !cmdline.isset("bdd") &&
     !cmdline.isset("aig") && !cmdline.isset("k-induction") &&
     !cmdline.isset("ic3") && !cmdline.isset("old-ic3") &&
-    !cmdline.isset("bound") && !cmdline.isset("max-bound");
+    !cmdline.isset("interpolation") && !cmdline.isset("bound") &&
+    !cmdline.isset("max-bound");
 
   if(
     cmdline.isset("k-induction") || cmdline.isset("joint-induction") ||
@@ -714,6 +723,11 @@ property_checker_resultt property_checker(
       return ic3_engine(
         cmdline, transition_system, properties, message_handler);
 #endif
+    }
+    else if(cmdline.isset("interpolation"))
+    {
+      return interpolation_engine(
+        cmdline, transition_system, properties, message_handler);
     }
     else if(cmdline.isset("old-ic3"))
     {

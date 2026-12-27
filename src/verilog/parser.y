@@ -6330,7 +6330,8 @@ formal_port_identifier: identifier;
 
 genvar_identifier: identifier;
 
-hierarchical_parameter_identifier: hierarchical_identifier
+// This matches selects of instance arrays and of generate loop blocks.
+hierarchical_parameter_identifier: hierarchical_identifier_bit_select_brace
         ;
 
 instance_identifier: non_type_identifier;

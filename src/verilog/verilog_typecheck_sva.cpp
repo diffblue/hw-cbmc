@@ -20,6 +20,10 @@ Author: Daniel Kroening, kroening@kroening.com
 
 void verilog_typecheck_exprt::require_sva_sequence(exprt &expr)
 {
+  // Boolean expressions may have any integral type (1800-2017 16.6).
+  // Do enum, union, struct and packed array decay.
+  decay_to_vector(expr);
+
   auto &type = expr.type();
 
   if(type.id() == ID_verilog_sva_sequence)
@@ -59,6 +63,10 @@ void verilog_typecheck_exprt::require_sva_sequence(exprt &expr)
 
 void verilog_typecheck_exprt::require_sva_property(exprt &expr)
 {
+  // Boolean expressions may have any integral type (1800-2017 16.6).
+  // Do enum, union, struct and packed array decay.
+  decay_to_vector(expr);
+
   auto &type = expr.type();
 
   if(type.id() == ID_verilog_sva_sequence)
@@ -110,6 +118,72 @@ exprt verilog_typecheck_exprt::convert_unary_sva(unary_exprt expr)
   else
   {
     return convert_expr_rec(std::move(expr));
+  }
+}
+
+/// Converts a constant expression that gives a number of repetitions or
+/// clock ticks, and replaces it by its value.
+mp_integer
+verilog_typecheck_exprt::convert_sva_count(exprt &expr, const std::string &what)
+{
+  auto location = expr.find_source_location();
+  auto value = convert_integer_constant_expression(expr);
+
+  if(value < 0)
+  {
+    throw errort().with_location(location) << what << " must not be negative";
+  }
+
+  expr = from_integer(value, integer_typet{});
+  expr.add_source_location() = std::move(location);
+
+  return value;
+}
+
+/// Converts the upper bound of a range of repetitions or clock ticks,
+/// which is a constant expression or $, and replaces it by its value.
+/// The bound may also be a parameter whose value is $ (6.20.7).
+/// Returns an empty optional when the bound is $.
+std::optional<mp_integer> verilog_typecheck_exprt::convert_sva_upper_bound(
+  exprt &expr,
+  const std::string &what)
+{
+  auto tmp = expr;
+  convert_expr(tmp);
+  tmp = elaborate_constant_expression_check(std::move(tmp));
+
+  if(tmp.id() == ID_infinity)
+  {
+    expr = std::move(tmp);
+    return {};
+  }
+
+  return convert_sva_count(expr, what);
+}
+
+/// 1800-2017 16.9.2: the number of repetitions and the bounds of a range of
+/// repetitions are constant expressions. These are replaced by their value,
+/// as required by sva_sequence_repetition_exprt.
+void verilog_typecheck_exprt::convert_sva_repetition_bounds(ternary_exprt &expr)
+{
+  const std::string what = "number of repetitions";
+
+  // not given for [*]
+  if(expr.op1().is_nil())
+    return;
+
+  auto lower = convert_sva_count(expr.op1(), what);
+
+  // not given for [*n]
+  if(expr.op2().is_nil())
+    return;
+
+  auto location = expr.op2().find_source_location();
+  auto upper = convert_sva_upper_bound(expr.op2(), what);
+
+  if(upper.has_value() && lower > *upper)
+  {
+    throw errort().with_location(location) << "range must be lower <= upper";
   }
 }
 
@@ -204,7 +278,9 @@ exprt verilog_typecheck_exprt::convert_binary_sva(binary_exprt expr)
   }
   else if(expr.id() == ID_sva_indexed_nexttime)
   {
-    convert_expr(to_sva_indexed_nexttime_expr(expr).index());
+    // 1800-2017 16.12.10: the index is a constant expression
+    convert_sva_count(
+      to_sva_indexed_nexttime_expr(expr).index(), "number of clock ticks");
 
     auto &op = to_sva_indexed_nexttime_expr(expr).op();
     convert_sva(op);
@@ -215,7 +291,9 @@ exprt verilog_typecheck_exprt::convert_binary_sva(binary_exprt expr)
   }
   else if(expr.id() == ID_sva_indexed_s_nexttime)
   {
-    convert_expr(to_sva_indexed_s_nexttime_expr(expr).index());
+    // 1800-2017 16.12.10: the index is a constant expression
+    convert_sva_count(
+      to_sva_indexed_s_nexttime_expr(expr).index(), "number of clock ticks");
 
     auto &op = to_sva_indexed_s_nexttime_expr(expr).op();
     convert_sva(op);
@@ -338,11 +416,7 @@ exprt verilog_typecheck_exprt::convert_ternary_sva(ternary_exprt expr)
     convert_sva(expr.op0());
     require_sva_sequence(expr.op0());
 
-    if(expr.op1().is_not_nil())
-      convert_expr(expr.op1());
-
-    if(expr.op2().is_not_nil())
-      convert_expr(expr.op2());
+    convert_sva_repetition_bounds(expr);
 
     expr.type() = verilog_sva_sequence_typet{};
     return std::move(expr);
@@ -367,17 +441,7 @@ exprt verilog_typecheck_exprt::convert_ternary_sva(ternary_exprt expr)
     convert_expr(expr.op0());
     make_boolean(expr.op0());
 
-    convert_expr(expr.op1());
-
-    mp_integer n = elaborate_constant_integer_expression(expr.op1());
-    if(n < 0)
-      throw errort().with_location(expr.op1().source_location())
-        << "number of repetitions must not be negative";
-
-    expr.op1() = from_integer(n, integer_typet{});
-
-    if(expr.op2().is_not_nil())
-      convert_expr(expr.op2());
+    convert_sva_repetition_bounds(expr);
 
     expr.type() = verilog_sva_sequence_typet{};
 
@@ -387,25 +451,15 @@ exprt verilog_typecheck_exprt::convert_ternary_sva(ternary_exprt expr)
     expr.id() == ID_sva_eventually || expr.id() == ID_sva_ranged_s_eventually ||
     expr.id() == ID_sva_s_always || expr.id() == ID_sva_ranged_always)
   {
-    auto lower = convert_integer_constant_expression(expr.op0());
+    const std::string what = "number of clock ticks";
 
-    expr.op0() =
-      from_integer(lower, natural_typet()).with_source_location(expr.op0());
+    auto lower = convert_sva_count(expr.op0(), what);
+    auto upper = convert_sva_upper_bound(expr.op1(), what);
 
-    if(expr.op1().id() == ID_infinity)
+    if(upper.has_value() && lower > *upper)
     {
-    }
-    else
-    {
-      auto upper = convert_integer_constant_expression(expr.op1());
-      if(lower > upper)
-      {
-        throw errort().with_location(expr.source_location())
-          << "range must be lower <= upper";
-      }
-
-      expr.op1() =
-        from_integer(upper, natural_typet()).with_source_location(expr.op1());
+      throw errort().with_location(expr.source_location())
+        << "range must be lower <= upper";
     }
 
     convert_sva(expr.op2());
@@ -462,59 +516,18 @@ exprt verilog_typecheck_exprt::convert_other_sva(exprt expr)
 
     // from -- the delay is a constant expression, and is replaced by its
     // value, as sva_cycle_delay_exprt::from() is a constant.
-    auto &from_op = expr.operands()[1];
-    auto from_location = from_op.source_location();
-
-    convert_expr(from_op);
-    from_op = elaborate_constant_expression_check(from_op);
-    from_op.add_source_location() = from_location;
-
-    auto from_opt = numeric_cast<mp_integer>(to_constant_expr(from_op));
-
-    if(!from_opt.has_value())
-    {
-      throw errort().with_location(from_location)
-        << "delay must be an integer constant, but got "
-        << to_string(from_op.type());
-    }
-
-    auto from = from_opt.value();
-
-    if(from < 0)
-    {
-      throw errort().with_location(from_location)
-        << "delay must not be negative";
-    }
+    auto from = convert_sva_count(expr.operands()[1], "delay");
 
     // to -- this is a constant expression, or $ for an unbounded range.
-    // Note that $ has type natural and is not an integer.
     if(expr.operands()[2].is_not_nil())
     {
-      auto &to_op = expr.operands()[2];
-      auto to_location = to_op.source_location();
+      auto to = convert_sva_upper_bound(expr.operands()[2], "delay");
 
-      convert_expr(to_op);
-      to_op = elaborate_constant_expression_check(to_op);
-
-      if(to_op.id() != ID_infinity)
+      if(to.has_value() && *to < from)
       {
-        auto to_opt = numeric_cast<mp_integer>(to_constant_expr(to_op));
-
-        if(!to_opt.has_value())
-        {
-          throw errort().with_location(to_location)
-            << "delay must be an integer constant, but got "
-            << to_string(to_op.type());
-        }
-
-        if(to_opt.value() < from)
-        {
-          throw errort().with_location(expr.source_location())
-            << "range must be lower <= upper";
-        }
+        throw errort().with_location(expr.source_location())
+          << "range must be lower <= upper";
       }
-
-      to_op.add_source_location() = to_location;
     }
 
     // rhs

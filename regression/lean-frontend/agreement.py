@@ -2,7 +2,7 @@
 """Compare the Lean front end (--lean-frontend) with the Verilog front end.
 
 For each test of the given regression directories (default:
-regression/verilog and regression/ebmc) with a .v or .sv file, the design
+regression/verilog-* and regression/ebmc) with a .v or .sv file, the design
 is synthesized with the Lean front end (--show-rtl), and, for up to
 --signals signals of the top-level module (registers and outputs first;
 no inputs, no array elements), the properties
@@ -189,7 +189,10 @@ def main():
     ap.add_argument('--assertions', action='store_true')
     ap.add_argument('--verbose', action='store_true')
     ap.add_argument('dirs', nargs='*', default=[
-        os.path.join(ROOT, 'regression', 'verilog'),
+        os.path.join(ROOT, 'regression', 'verilog-preprocessing'),
+        os.path.join(ROOT, 'regression', 'verilog-elaboration'),
+        os.path.join(ROOT, 'regression', 'verilog-rtl'),
+        os.path.join(ROOT, 'regression', 'verilog-fv'),
         os.path.join(ROOT, 'regression', 'ebmc')])
     opts = ap.parse_args()
     opts.ebmc = os.path.abspath(opts.ebmc)

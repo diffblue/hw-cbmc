@@ -17,6 +17,9 @@
 * SMT: assumptions are given to the solver as assertions, which is faster
   with Z3
 * IC3: counterexample traces
+* Interpolation: new engine (--interpolation), McMillan's interpolation-based
+  model checking on the netlist, with interpolants computed from CaDiCaL's
+  proofs; replaces the old engine, which no longer built
 * AIGER: justice properties are refuted when a justice witness exists,
   instead of proving the acceptance condition
 * ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's
@@ -33,8 +36,30 @@
 * Verilog: bit-selects and part-selects of a vector that was assigned earlier
   in the same block, or in a constant function, use the declared range of
   the vector
+* Verilog: defparam in generate blocks, and defparam for instances in
+  generate blocks, for elements of instance arrays, and for instances below
+  instances; a defparam that does not apply to any parameter is rejected
+  instead of ignored, as is a defparam for a type parameter
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
+* Verilog: elements of unpacked arrays with negative indices no longer
+  share their storage with other elements, e.g., t[0] and t[-2] for the
+  range [-2:1]
+* SystemVerilog: a packed struct, packed union or packed array that is used
+  as a condition is true when it is nonzero, instead of when its least
+  significant bit is set
+* SystemVerilog: packed structs, packed unions, packed arrays and enums as
+  Boolean expressions in sequences and properties
+* SystemVerilog: the number of repetitions and the bounds of the ranges of
+  the repetition operators [*...], [->...] and [=...], and the index of
+  nexttime and s_nexttime, may be any constant expression
+* SystemVerilog: enum names and parameters with enum type as constant
+  expressions, e.g., as the bounds of part-selects, cycle delays and ranged
+  always
+* SystemVerilog: cover sequence with default disable iff, and cover sequence
+  statements that are guarded by a condition, e.g., in an if statement
+* SystemVerilog: disable iff in a cover sequence now disables the attempt if
+  the condition becomes true at any cycle of the match
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned
@@ -74,10 +99,10 @@
   void'(f(1));
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
+* SVA: the repetition range [*0:0] is the empty match, like [*0]
+* SVA: BMC no longer aborts on [+] as an operand of ##n, and on [*m:$] with
+  m > 1
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
-* Verilog: elements of unpacked arrays with negative indices no longer
-  share their storage with other elements, e.g., t[0] and t[-2] for the
-  range [-2:1]
 
 # EBMC 6.4
 

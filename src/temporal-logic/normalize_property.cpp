@@ -151,12 +151,25 @@ void rewrite_disable_iff(exprt &expr, bool cover)
         // only used in cover sequence (disable iff ...)
         PRECONDITION(cover);
         auto &disable_iff = to_sva_sequence_disable_iff_expr(node);
-        // a sva_disable_iff b --> ¬a and b
-        node = sva_and_exprt{
-          sva_boolean_exprt{
-            not_exprt{disable_iff.lhs()}, verilog_sva_sequence_typet{}},
-          disable_iff.rhs(),
-          verilog_sva_sequence_typet{}};
+        auto enabled = not_exprt{disable_iff.lhs()};
+
+        if(disable_iff.rhs().id() == ID_sva_boolean)
+        {
+          // a sva_disable_iff b --> ¬a and b
+          node = sva_and_exprt{
+            sva_boolean_exprt{std::move(enabled), verilog_sva_sequence_typet{}},
+            disable_iff.rhs(),
+            verilog_sva_sequence_typet{}};
+        }
+        else
+        {
+          // The condition disables the attempt if it becomes true at any
+          // cycle of the match (1800-2017 16.12).
+          // a sva_disable_iff b --> ¬a throughout b
+          node = sva_sequence_throughout_exprt{
+            std::move(enabled), disable_iff.rhs()};
+          node.type() = verilog_sva_sequence_typet{};
+        }
       }
     });
 }
