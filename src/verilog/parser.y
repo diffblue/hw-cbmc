@@ -3434,15 +3434,19 @@ concurrent_assertion_statement:
 
 /* This one mimicks functionality in Cadence SMV */
 smv_assertion_statement:
-          TOK_ASSERT property_identifier TOK_COLON smv_property ';'
-                { init($$, ID_verilog_smv_assert); stack_expr($$).operands().resize(2);
+          assert_keyword property_identifier TOK_COLON smv_property ';'
+                { init($$, ID_verilog_smv_assert);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  stack_expr($$).operands().resize(2);
                   to_binary_expr(stack_expr($$)).op0().swap(stack_expr($4));
                   to_binary_expr(stack_expr($$)).op1().make_nil();
                   auto base_name = stack_expr($2).get(ID_base_name);
                   stack_expr($$).set(ID_base_name, base_name);
                 }
-        | TOK_ASSUME property_identifier TOK_COLON smv_property ';'
-                { init($$, ID_verilog_smv_assume); stack_expr($$).operands().resize(2);
+        | assume_keyword property_identifier TOK_COLON smv_property ';'
+                { init($$, ID_verilog_smv_assume);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  stack_expr($$).operands().resize(2);
                   to_binary_expr(stack_expr($$)).op0().swap(stack_expr($4));
                   to_binary_expr(stack_expr($$)).op1().make_nil();
                   auto base_name = stack_expr($2).get(ID_base_name);
@@ -3461,8 +3465,9 @@ smv_using:
         ;
 
 smv_assume:
-          TOK_ASSUME smv_property_identifier_list ';'
-                { init($$, ID_verilog_smv_assume); }
+          assume_keyword smv_property_identifier_list ';'
+                { init($$, ID_verilog_smv_assume);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location(); }
         ;
 
 // We use smv_property_proper vs smv_property to avoid the reduce/reduce
@@ -3480,26 +3485,38 @@ smv_property_proper:
         ;
 
 assert_property_statement:
-          TOK_ASSERT TOK_PROPERTY '(' property_spec ')' action_block
-                { init($$, ID_verilog_assert_property); mto($$, $4); mto($$, $6); }
+          assert_keyword TOK_PROPERTY '(' property_spec ')' action_block
+                { init($$, ID_verilog_assert_property);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $4); mto($$, $6); }
         ;
 
 assume_property_statement:
-          TOK_ASSUME TOK_PROPERTY '(' property_spec ')' action_block
-                { init($$, ID_verilog_assume_property); mto($$, $4); mto($$, $6); }
+          assume_keyword TOK_PROPERTY '(' property_spec ')' action_block
+                { init($$, ID_verilog_assume_property);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $4); mto($$, $6); }
         ;
 
-cover_property_statement: TOK_COVER TOK_PROPERTY '(' property_spec ')' action_block
-                { init($$, ID_verilog_cover_property); mto($$, $4); mto($$, $6); }
+cover_property_statement: cover_keyword TOK_PROPERTY '(' property_spec ')' action_block
+                { init($$, ID_verilog_cover_property);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $4); mto($$, $6); }
         ;
 
 cover_sequence_statement:
-          TOK_COVER TOK_SEQUENCE '(' sequence_expr ')' action_block
-                { init($$, ID_verilog_cover_sequence); mto2($$, $4, $6); }
-        | TOK_COVER TOK_SEQUENCE '(' clocking_event TOK_DISABLE TOK_IFF '(' expression ')' sequence_expr ')' action_block
-                { init($5, ID_sva_sequence_disable_iff); mto2($5, $8, $10); init($$, ID_verilog_cover_sequence); mto2($$, $5, $12); }
-        | TOK_COVER TOK_SEQUENCE '(' TOK_DISABLE TOK_IFF '(' expression ')' sequence_expr ')' action_block
-                { init($4, ID_sva_sequence_disable_iff); mto2($4, $7, $9); init($$, ID_verilog_cover_sequence); mto2($$, $4, $11); }
+          cover_keyword TOK_SEQUENCE '(' sequence_expr ')' action_block
+                { init($$, ID_verilog_cover_sequence);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto2($$, $4, $6); }
+        | cover_keyword TOK_SEQUENCE '(' clocking_event TOK_DISABLE TOK_IFF '(' expression ')' sequence_expr ')' action_block
+                { init($5, ID_sva_sequence_disable_iff); mto2($5, $8, $10); init($$, ID_verilog_cover_sequence);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto2($$, $5, $12); }
+        | cover_keyword TOK_SEQUENCE '(' TOK_DISABLE TOK_IFF '(' expression ')' sequence_expr ')' action_block
+                { init($4, ID_sva_sequence_disable_iff); mto2($4, $7, $9); init($$, ID_verilog_cover_sequence);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto2($$, $4, $11); }
         ;
 
 restrict_property_statement: TOK_RESTRICT TOK_PROPERTY '(' property_spec ')' ';'
@@ -5494,22 +5511,44 @@ immediate_assertion_statement:
         | deferred_immediate_assertion_statement
         ;
 
+// The keywords of assertion statements, with the source location of
+// the statement.  The location of the statement itself is that of the
+// lookahead token when the rule is reduced, which is the token after
+// the action block.
+assert_keyword: TOK_ASSERT
+                { init($$); }
+        ;
+
+assume_keyword: TOK_ASSUME
+                { init($$); }
+        ;
+
+cover_keyword: TOK_COVER
+                { init($$); }
+        ;
+
 simple_immediate_assertion_statement:
           simple_immediate_assert_statement
         | simple_immediate_assume_statement
         | simple_immediate_cover_statement
         ;
 
-simple_immediate_assert_statement: TOK_ASSERT '(' expression ')' action_block
-                { init($$, ID_verilog_immediate_assert); mto($$, $3); mto($$, $5); }
+simple_immediate_assert_statement: assert_keyword '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assert);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $3); mto($$, $5); }
         ;
 
-simple_immediate_assume_statement: TOK_ASSUME '(' expression ')' action_block
-                { init($$, ID_verilog_immediate_assume); mto($$, $3); mto($$, $5); }
+simple_immediate_assume_statement: assume_keyword '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assume);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $3); mto($$, $5); }
         ;
 
-simple_immediate_cover_statement: TOK_COVER '(' expression ')' action_block
-                { init($$, ID_verilog_immediate_cover); mto($$, $3); mto($$, $5); }
+simple_immediate_cover_statement: cover_keyword '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_cover);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $3); mto($$, $5); }
         ;
 
 deferred_immediate_assertion_statement:
@@ -5519,24 +5558,36 @@ deferred_immediate_assertion_statement:
         ;
 
 deferred_immediate_assert_statement:
-          TOK_ASSERT TOK_FINAL '(' expression ')' action_block
-                { init($$, ID_verilog_immediate_assert); mto($$, $4); mto($$, $6); }
-        | TOK_ASSERT '#' zero '(' expression ')' action_block
-                { init($$, ID_verilog_immediate_assert); mto($$, $5); mto($$, $7); }
+          assert_keyword TOK_FINAL '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assert);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $4); mto($$, $6); }
+        | assert_keyword '#' zero '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assert);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $5); mto($$, $7); }
         ;
 
 deferred_immediate_assume_statement:
-          TOK_ASSUME TOK_FINAL '(' expression ')' action_block
-                { init($$, ID_verilog_immediate_assume); mto($$, $4); mto($$, $6); }
-        | TOK_ASSUME '#' zero '(' expression ')' action_block
-                { init($$, ID_verilog_immediate_assume); mto($$, $5); mto($$, $7); }
+          assume_keyword TOK_FINAL '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assume);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $4); mto($$, $6); }
+        | assume_keyword '#' zero '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assume);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $5); mto($$, $7); }
         ;
 
 deferred_immediate_cover_statement:
-          TOK_COVER TOK_FINAL '(' expression ')' statement_or_null
-                { init($$, ID_verilog_immediate_cover); mto($$, $4); mto($$, $6); }
-        | TOK_COVER '#' zero '(' expression ')' statement_or_null
-                { init($$, ID_verilog_immediate_cover); mto($$, $5); mto($$, $7); }
+          cover_keyword TOK_FINAL '(' expression ')' statement_or_null
+                { init($$, ID_verilog_immediate_cover);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $4); mto($$, $6); }
+        | cover_keyword '#' zero '(' expression ')' statement_or_null
+                { init($$, ID_verilog_immediate_cover);
+                  stack_expr($$).add_source_location() = stack_expr($1).source_location();
+                  mto($$, $5); mto($$, $7); }
         ;
 
 // The '0' in #0 of observed deferred immediate assertions.
