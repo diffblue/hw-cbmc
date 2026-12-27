@@ -56,6 +56,8 @@
 * SystemVerilog: enum names and parameters with enum type as constant
   expressions, e.g., as the bounds of part-selects, cycle delays and ranged
   always
+* SystemVerilog: cover sequence with default disable iff, and cover sequence
+  statements that are guarded by a condition, e.g., in an if statement
 * SystemVerilog: an assignment pattern for a packed union whose first member
   is a packed struct now gives the bits of the union the value of the member
   that is assigned

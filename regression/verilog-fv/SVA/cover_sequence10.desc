@@ -1,0 +1,14 @@
+CORE
+cover_sequence10.sv
+--bound 10
+^\[main\.s1\.p0\] cover .*: PROVED$
+^\[main\.s2\.p0\] cover .*: PROVED$
+^\[main\.s2\.p1\] cover .*: REFUTED up to bound 10$
+^\[main\.g\.p0\] cover .*: PROVED$
+^\[main\.g\.p1\] cover .*: REFUTED up to bound 10$
+^\[main\.g\.p2\] cover .*: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
