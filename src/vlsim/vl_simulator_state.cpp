@@ -308,6 +308,16 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     }
     return 0;
   }
+  else if(id == ID_verilog_unbased_unsized_literal)
+  {
+    // '0, '1, 'x, 'z, with the width given by the type checker
+    return eval_expr(to_verilog_unbased_unsized_literal_expr(expr).expand());
+  }
+  else if(id == ID_verilog_based_unsized_literal)
+  {
+    // e.g., 'h1f, with the width given by the type checker
+    return eval_expr(to_verilog_based_unsized_literal_expr(expr).expand());
+  }
   else if(id == ID_symbol)
   {
     auto it = state.find(to_symbol_expr(expr).identifier());

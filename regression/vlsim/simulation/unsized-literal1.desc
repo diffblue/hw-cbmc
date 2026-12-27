@@ -1,0 +1,20 @@
+CORE
+unsized-literal1.sv
+
+^:ff:$
+^:00:$
+^:ffffffffff:$
+^:a5:$
+^:1f:$
+^:05:$
+^:0f:$
+^:0b:$
+^:  -3:$
+^equal$
+^not all ones$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Unbased unsized literals ('0, '1) and based unsized literals ('h1f) are
+described in 1800-2017 5.7.1.
