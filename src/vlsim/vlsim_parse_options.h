@@ -23,7 +23,7 @@ public:
   vlsim_parse_optionst(int argc, const char **argv)
     : parse_options_baset(
         "(version)"
-        "(show-parse)(preprocess)E"
+        "(show-parse)(show-modules)(preprocess)E"
         "(top):"
         "(systemverilog)"
         "(1800-2023)(1800-2017)(1800-2012)(1800-2009)(1800-2005)"

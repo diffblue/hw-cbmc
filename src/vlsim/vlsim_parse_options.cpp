@@ -16,6 +16,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/string_utils.h>
 
 #include <ebmc/ebmc_error.h>
+#include <ebmc/show_modules.h>
 #include <verilog/top_level_modules.h>
 #include <verilog/verilog_ebmc_language.h>
 #include <verilog/verilog_typecheck.h>
@@ -52,8 +53,15 @@ static int vlsim(const cmdlinet &cmdline, message_handlert &message_handler)
     return 0;
   }
 
-  // Elaborate: parse + typecheck, without synthesis.
   auto parse_trees = lang.parse();
+
+  if(cmdline.isset("show-modules"))
+  {
+    lang.show_modules(parse_trees).plain_text(std::cout);
+    return 0;
+  }
+
+  // Elaborate: typecheck, without synthesis.
   auto symbol_table = lang.elaborate_compilation_units(parse_trees);
 
   // A design without modules, e.g., with only packages or classes,
@@ -219,6 +227,7 @@ void vlsim_parse_optionst::help()
     "Actions:\n"
     " {y--preprocess}, {y-E}         \t output the preprocessed source file\n"
     " {y--show-parse}                \t show the parse tree\n"
+    " {y--show-modules}              \t show a list of the modules\n"
     // clang-format on
     "\n");
 }

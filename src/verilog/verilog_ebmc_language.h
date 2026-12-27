@@ -20,6 +20,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <iosfwd>
 #include <map>
 
+class show_modulest;
 class symbol_tablet;
 class verilog_scopest;
 
@@ -47,6 +48,9 @@ public:
 
   parse_treest parse();
   symbol_tablet elaborate_compilation_units(const parse_treest &);
+
+  /// the list of the modules in the given parse trees
+  static show_modulest show_modules(const parse_treest &);
 
 protected:
   // The Verilog standard for the given file: the one given on the
