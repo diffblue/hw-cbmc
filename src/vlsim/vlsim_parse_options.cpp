@@ -11,7 +11,9 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/exit_codes.h>
 #include <util/help_formatter.h>
 #include <util/mp_arith.h>
+#include <util/prefix.h>
 #include <util/string2int.h>
+#include <util/string_utils.h>
 
 #include <ebmc/ebmc_error.h>
 #include <verilog/top_level_modules.h>
@@ -96,6 +98,28 @@ static int vlsim(const cmdlinet &cmdline, message_handlert &message_handler)
   return result;
 }
 
+/// Turns the Verilog-style arguments +name+value1+value2+... into values
+/// of the option with the given name, as ebmc does.
+static void plus_arg(cmdlinet &cmdline, const std::string &name)
+{
+  const std::string prefix = '+' + name + '+';
+  cmdlinet::argst remaining_args;
+
+  for(const auto &arg : cmdline.args)
+  {
+    if(has_prefix(arg, prefix))
+    {
+      for(const auto &value : split_string(arg.substr(prefix.size()), '+'))
+        if(!value.empty())
+          cmdline.set(name, value);
+    }
+    else
+      remaining_args.push_back(arg);
+  }
+
+  cmdline.args = std::move(remaining_args);
+}
+
 /*******************************************************************\
 
 Function: vlsim_parse_optionst::doit
@@ -119,6 +143,10 @@ int vlsim_parse_optionst::doit()
   // -E is a synonym for --preprocess, as with C compilers.
   if(cmdline.isset('E'))
     cmdline.set("preprocess");
+
+  // Process Verilog-style +plusarg+ arguments.
+  plus_arg(cmdline, "define");
+  plus_arg(cmdline, "incdir");
 
   if(cmdline.isset("version"))
   {
@@ -175,8 +203,14 @@ void vlsim_parse_optionst::help()
     "Options:\n"
     " {y--top} {uname}               \t set top module\n"
     " {y-I} {upath}                  \t set include path\n"
+    " {y+incdir+}{upath}[{y+}{upath}...] \t set include path\n"
     " {y-D} {uname}                  \t set preprocessor define\n"
+    " {y+define+}{uname}[={uvalue}]  \t set preprocessor define(s)\n"
     " {y--systemverilog}             \t force SystemVerilog mode\n"
+    " {y--1800-2023}, {y--1800-2017}, {y--1800-2012}, {y--1800-2009}, {y--1800-2005}\n"
+    "                             \t use the given SystemVerilog standard\n"
+    " {y--1364-2005}, {y--1364-2001}, {y--1364-2001-noconfig}, {y--1364-1995}\n"
+    "                             \t use the given Verilog standard\n"
     " {y--warn-implicit-nets}        \t warn about implicit nets\n"
     " {y--max-steps} {un}            \t stop a time step after {un} statements\n"
     "                              \t (default 10000000, 0 for no limit)\n"
