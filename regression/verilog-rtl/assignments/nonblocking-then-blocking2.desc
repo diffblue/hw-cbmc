@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 nonblocking-then-blocking2.sv
 --bound 2
 ^\[main\.p0\] .*: PROVED up to bound 2$
@@ -10,6 +10,3 @@ nonblocking-then-blocking2.sv
 --
 ^warning: ignoring
 --
-p0 and p1 are refuted, and p2 is proved: a bit that is written by a
-nonblocking assignment in one of the branches is considered written in both
-(verilog_rtl_buildert::merge), and the blocking assignment is ignored.

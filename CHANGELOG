@@ -45,6 +45,9 @@
 * Verilog: elements of unpacked arrays with negative indices no longer
   share their storage with other elements, e.g., t[0] and t[-2] for the
   range [-2:1]
+* Verilog: nonblocking assignments take effect after the blocking assignments
+  to the same variable in the same time step also when they are conditional,
+  or when an index is not a constant
 * SystemVerilog: a packed struct, packed union or packed array that is used
   as a condition is true when it is nonzero, instead of when its least
   significant bit is set
