@@ -13,6 +13,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <verilog/sva_expr.h>
 
 #include "ltl.h"
+#include "rewrite_abort.h"
 #include "sva_sequence_match.h"
 #include "temporal_logic.h"
 
@@ -249,6 +250,26 @@ exprt SVA_to_LTL(exprt expr)
     auto rec_lhs = SVA_to_LTL(until_with.lhs());
     auto rec_rhs = SVA_to_LTL(until_with.rhs());
     return strong_R_exprt{rec_rhs, rec_lhs}; // swapped
+  }
+  else if(
+    expr.id() == ID_sva_accept_on || expr.id() == ID_sva_reject_on ||
+    expr.id() == ID_sva_sync_accept_on || expr.id() == ID_sva_sync_reject_on)
+  {
+    // These include "disable iff", which is normalized to accept_on.
+    // Translate the operand, then eliminate the abort operator.
+    // The abort condition is sampled at the clock ticks.
+    auto &abort = to_sva_abort_expr(expr);
+    auto rec = SVA_to_LTL(abort.property());
+
+    try
+    {
+      return rewrite_abort(
+        sva_abort_exprt{expr.id(), abort.condition(), std::move(rec)});
+    }
+    catch(rewrite_abort_unsupportedt error)
+    {
+      throw sva_to_ltl_unsupportedt{std::move(error.expr)};
+    }
   }
   else if(!has_temporal_operator(expr))
   {
