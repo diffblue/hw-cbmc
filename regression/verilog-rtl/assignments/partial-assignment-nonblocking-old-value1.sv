@@ -27,7 +27,9 @@ module main(input clk);
   end
 
   // The blocking read sees the old a[0] == 10 (not the nonblocking 99).
-  p0: assert property (@(posedge clk) ##1 r == 10);
+  // The update of a[0] is visible from the second cycle on.
+  initial p0: assert property (@(posedge clk) ##1 r == 10);
+  initial p2: assert property (@(posedge clk) ##2 r == 99);
   // The blocking assignment with a non-constant index leaves a[0]
   // untouched, so the old blocking value 10 is preserved.
   p1: assert property (@(posedge clk) ##1 a[1] == 7);
