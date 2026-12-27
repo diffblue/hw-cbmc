@@ -1,8 +1,8 @@
-CORE lean-frontend-error-message
+CORE
 instance_array4.sv
 --bound 1
-^file .* line 9: cannot split the connection over the 4 elements of the instance array$
-^EXIT=2$
+^(file .* line 9: cannot split the connection over the 4 elements of the instance array|instance_array4\.sv:9:14: type error in module 'main', instance of 'sub': the connection of port 'i' of an array of 4 instances has 6 bits: it must have the 1 bit of the port, or 4 bits to be split over the instances \(23\.3\.3\))$
+^EXIT=(1|2)$
 ^SIGNAL=0$
 --
 --

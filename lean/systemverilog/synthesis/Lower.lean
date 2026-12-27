@@ -606,11 +606,22 @@ def hierEnt (fuel : Nat) (e : Expr Ann) : SM (Option Ent) := do
     | _ => return none
   | .select _ b i =>
     let some k ← constIntOf fuel i | return none
-    match b with
-    | .ident _ s n => lookup s s!"{n}[{k}]"
+    -- `n[i]...[k]`: an element of a generate loop or of a (possibly
+    -- multi-dimensional) array of instances (23.3.2)
+    let mut sfx := s!"[{k}]"
+    let mut cur := b
+    for _ in [0:64] do
+      match cur with
+      | .select _ bb j =>
+        let some kj ← constIntOf fuel j | return none
+        sfx := s!"[{kj}]" ++ sfx
+        cur := bb
+      | _ => break
+    match cur with
+    | .ident _ s n => lookup s (n ++ sfx)
     | .member _ bb f =>
       match ← hierEnt fuel bb with
-      | some (.scope sid) => return (← get).scopes[sid]?.bind (·.names.get? s!"{f}[{k}]")
+      | some (.scope sid) => return (← get).scopes[sid]?.bind (·.names.get? (f ++ sfx))
       | _ => return none
     | _ => return none
   | _ => return none

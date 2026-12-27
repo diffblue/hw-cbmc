@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 instance_array1.sv
 --top parent --bound 1
 ^\[parent\.p1\] always .*: PROVED up to bound 1$

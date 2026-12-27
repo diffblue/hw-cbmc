@@ -1,0 +1,139 @@
+design top
+  input a : 6
+  input b : 6
+  input c[0][0] : 4
+  input c[0][1] : 4
+  input c[0][2] : 4
+  input c[1][0] : 4
+  input c[1][1] : 4
+  input c[1][2] : 4
+  output s : 6
+  output d[0][0] : 4
+  output d[0][1] : 4
+  output d[0][2] : 4
+  output d[1][0] : 4
+  output d[1][1] : 4
+  output d[1][2] : 4
+  output e : 8
+  output r : 4
+  output t : 4
+  signal f[0].v : 4
+  signal f[1].v : 4
+  signal u[2].x : 2
+  signal u[2].y : 2
+  signal u[2].s : 2
+  signal u[1].x : 2
+  signal u[1].y : 2
+  signal u[1].s : 2
+  signal u[0].x : 2
+  signal u[0].y : 2
+  signal u[0].s : 2
+  signal l[0][0].x : 4
+  signal l[0][0].y : 4
+  signal l[0][1].x : 4
+  signal l[0][1].y : 4
+  signal l[0][2].x : 4
+  signal l[0][2].y : 4
+  signal l[1][0].x : 4
+  signal l[1][0].y : 4
+  signal l[1][1].x : 4
+  signal l[1][1].y : 4
+  signal l[1][2].x : 4
+  signal l[1][2].y : 4
+  signal us[1].o : 4
+  signal us[0].o : 4
+  array c : 6 x 4
+  array d : 6 x 4
+  %0 : 6 = sig a
+  %1 : 2 = extract %0 4
+  %2 : 6 = sig b
+  %3 : 2 = extract %2 4
+  %4 : 2 = sig u[2].s
+  %5 : 2 = sig u[2].x
+  %6 : 2 = sig u[2].y
+  %7 : 2 = add %5 %6
+  %8 : 2 = extract %0 2
+  %9 : 2 = extract %2 2
+  %10 : 2 = sig u[1].s
+  %11 : 2 = sig u[1].x
+  %12 : 2 = sig u[1].y
+  %13 : 2 = add %11 %12
+  %14 : 2 = const 2'h1
+  %15 : 2 = add %13 %14
+  %16 : 2 = extract %0 0
+  %17 : 2 = extract %2 0
+  %18 : 2 = sig u[0].s
+  %19 : 2 = sig u[0].x
+  %20 : 2 = sig u[0].y
+  %21 : 2 = add %19 %20
+  %22 : 4 = sig c[0][0]
+  %23 : 4 = sig l[0][0].y
+  %24 : 4 = sig l[0][0].x
+  %25 : 4 = not %24
+  %26 : 4 = sig c[0][1]
+  %27 : 4 = sig l[0][1].y
+  %28 : 4 = sig l[0][1].x
+  %29 : 4 = not %28
+  %30 : 4 = sig c[0][2]
+  %31 : 4 = sig l[0][2].y
+  %32 : 4 = sig l[0][2].x
+  %33 : 4 = not %32
+  %34 : 4 = sig c[1][0]
+  %35 : 4 = sig l[1][0].y
+  %36 : 4 = sig l[1][0].x
+  %37 : 4 = not %36
+  %38 : 4 = sig c[1][1]
+  %39 : 4 = sig l[1][1].y
+  %40 : 4 = sig l[1][1].x
+  %41 : 4 = not %40
+  %42 : 4 = sig c[1][2]
+  %43 : 4 = sig l[1][2].y
+  %44 : 4 = sig l[1][2].x
+  %45 : 4 = not %44
+  %46 : 4 = sig us[1].o
+  %47 : 4 = sig f[1].v
+  %48 : 4 = sig us[0].o
+  %49 : 4 = extract %0 0
+  %50 : 4 = extract %2 0
+  %51 : 4 = zext %4
+  %52 : 4 = sig f[0].v
+  %53 : 4 = add %51 %52
+  assign u[2].x = %1
+  assign u[2].y = %3
+  assign s[5:4] = %4
+  assign u[2].s = %7
+  assign u[1].x = %8
+  assign u[1].y = %9
+  assign s[3:2] = %10
+  assign u[1].s = %15
+  assign u[0].x = %16
+  assign u[0].y = %17
+  assign s[1:0] = %18
+  assign u[0].s = %21
+  assign l[0][0].x = %22
+  assign d[0][0] = %23
+  assign l[0][0].y = %25
+  assign l[0][1].x = %26
+  assign d[0][1] = %27
+  assign l[0][1].y = %29
+  assign l[0][2].x = %30
+  assign d[0][2] = %31
+  assign l[0][2].y = %33
+  assign l[1][0].x = %34
+  assign d[1][0] = %35
+  assign l[1][0].y = %37
+  assign l[1][1].x = %38
+  assign d[1][1] = %39
+  assign l[1][1].y = %41
+  assign l[1][2].x = %42
+  assign d[1][2] = %43
+  assign l[1][2].y = %45
+  assign e[7:4] = %46
+  assign us[1].o = %47
+  assign e[3:0] = %48
+  assign us[0].o = %47
+  assign f[0].v = %49
+  assign f[1].v = %50
+  assign r = %43
+  assign t = %53
+end
