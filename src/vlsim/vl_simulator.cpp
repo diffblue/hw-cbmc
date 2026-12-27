@@ -11,12 +11,15 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/exit_codes.h>
 #include <util/expr_iterator.h>
+#include <util/memory_info.h>
 #include <util/std_expr.h>
 
 #include <verilog/verilog_expr.h>
 #include <verilog/verilog_typecheck_expr.h>
 
+#include <ctime>
 #include <iostream>
+#include <sstream>
 
 /// Formats \p value in decimal.  Per 1800-2023 21.2.1.2, the result is
 /// padded with leading spaces to the number of characters needed for the
@@ -81,6 +84,8 @@ int vl_simulatort::simulate(const irep_idt &module_symbol)
 
   const auto &module_expr =
     static_cast<const verilog_module_exprt &>(sym->value);
+
+  module_name = id2string(sym->base_name);
 
   run_module(module_expr);
 
@@ -583,7 +588,11 @@ void vl_simulatort::start(
     {
       const auto base_name =
         id2string(to_verilog_identifier_expr(call.function()).base_name());
-      run_system_task(base_name, call.arguments());
+      run_system_task(
+        base_name,
+        call.arguments(),
+        statement.source_location(),
+        scope_name(process));
     }
     else if(const auto *decl = enter_function(call))
     {
@@ -603,8 +612,12 @@ void vl_simulatort::start(
       mp_integer cond = sim_state.eval_expr(statement.operands()[0]);
       if(cond == 0)
       {
-        log.error().source_location = statement.source_location();
-        log.error() << "assertion violation" << messaget::eom;
+        // the default action is a call of $error (1800-2017 16.3)
+        severity_message(
+          "ERROR",
+          statement.source_location(),
+          scope_name(process),
+          "assertion violation");
         sim_state.assertion_failure = true;
       }
     }
@@ -875,7 +888,9 @@ Function: vl_simulatort::run_system_task
 
 void vl_simulatort::run_system_task(
   const std::string &name,
-  const exprt::operandst &args)
+  const exprt::operandst &args,
+  const source_locationt &source_location,
+  const std::string &scope)
 {
   if(
     name == "$display" || name == "$displayb" || name == "$displayh" ||
@@ -886,118 +901,170 @@ void vl_simulatort::run_system_task(
     if(name.back() == 'b' || name.back() == 'h' || name.back() == 'o')
       default_format = name.back();
 
-    // The string literal arguments are format strings.  The other
-    // arguments that have no corresponding format specification are
-    // displayed in the default format of the task (1800-2023 21.2.1.1).
-    std::string output;
-    std::size_t arg_index = 0;
-    while(arg_index < args.size())
-    {
-      const auto &arg = args[arg_index];
-      if(arg.id() == ID_constant && arg.type().id() == ID_string)
-      {
-        ++arg_index;
-        output += format_display(
-          id2string(to_constant_expr(arg).get_value()), args, arg_index);
-      }
-      else
-        output += format_display({'%', default_format}, args, arg_index);
-    }
-
-    std::cout << output;
+    std::cout << format_args(args, 0, default_format);
     if(name.compare(0, 8, "$display") == 0)
       std::cout << '\n';
   }
-  else if(name == "$finish")
+  else if(name == "$finish" || name == "$stop")
   {
-    int code = 0;
+    // The optional argument selects the diagnostic messages; it does not
+    // set the exit code (1800-2017 20.2).  $stop suspends the simulation;
+    // as there is no interactive mode, it ends it.
+    mp_integer level = 1;
     if(!args.empty())
-    {
-      mp_integer n = sim_state.eval_expr(args[0]);
-      code = numeric_cast_v<int>(n);
-    }
-    sim_state.finish_code = code;
+      level = sim_state.eval_expr(args[0]);
+    finish(name, level, source_location);
   }
-  else if(name == "$fatal")
+  else if(
+    name == "$fatal" || name == "$error" || name == "$warning" ||
+    name == "$info")
   {
-    if(!args.empty() && args.size() >= 2 && args[1].type().id() == ID_string)
+    // The first argument of $fatal, unless it is a string literal that
+    // starts the message, is the finish number, which is passed to the
+    // implicit call of $finish (1800-2017 20.10).
+    std::size_t first = 0;
+    mp_integer level = 1;
+    if(name == "$fatal" && !args.empty() && args[0].type().id() != ID_string)
     {
-      std::size_t arg_index = 2;
-      std::cerr << "FATAL: "
-                << format_display(
-                     id2string(to_constant_expr(args[1]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
+      level = sim_state.eval_expr(args[0]);
+      first = 1;
     }
-    else if(!args.empty() && args[0].type().id() == ID_string)
+
+    const std::string severity = name == "$fatal"     ? "FATAL"
+                                 : name == "$error"   ? "ERROR"
+                                 : name == "$warning" ? "WARNING"
+                                                      : "INFO";
+    severity_message(
+      severity, source_location, scope, format_args(args, first, 'd'));
+
+    if(name == "$fatal")
     {
-      std::size_t arg_index = 1;
-      std::cerr << "FATAL: "
-                << format_display(
-                     id2string(to_constant_expr(args[0]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
+      finish(name, level, source_location);
+      sim_state.finish_code = 1;
     }
-    else
-    {
-      std::cerr << "FATAL\n";
-    }
-    sim_state.finish_code = 1;
-  }
-  else if(name == "$error")
-  {
-    if(!args.empty() && args[0].type().id() == ID_string)
-    {
-      std::size_t arg_index = 1;
-      std::cerr << "ERROR: "
-                << format_display(
-                     id2string(to_constant_expr(args[0]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
-    }
-    else
-    {
-      std::cerr << "ERROR\n";
-    }
-  }
-  else if(name == "$warning")
-  {
-    if(!args.empty() && args[0].type().id() == ID_string)
-    {
-      std::size_t arg_index = 1;
-      std::cout << "WARNING: "
-                << format_display(
-                     id2string(to_constant_expr(args[0]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
-    }
-  }
-  else if(name == "$info")
-  {
-    if(!args.empty() && args[0].type().id() == ID_string)
-    {
-      std::size_t arg_index = 1;
-      std::cout << "INFO: "
-                << format_display(
-                     id2string(to_constant_expr(args[0]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
-    }
-  }
-  else if(name == "$stop")
-  {
-    sim_state.finish_code = 0;
   }
   else if(name == "$time" || name == "$realtime" || name == "$stime")
   {
     // These are functions, not tasks; ignore as tasks
   }
   // silently ignore other system tasks
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::format_args
+
+\*******************************************************************/
+
+std::string vl_simulatort::format_args(
+  const exprt::operandst &args,
+  std::size_t arg_index,
+  char default_format)
+{
+  // The string literal arguments are format strings.  The other
+  // arguments that have no corresponding format specification are
+  // displayed in the default format of the task (1800-2023 21.2.1.1).
+  std::string output;
+  while(arg_index < args.size())
+  {
+    const auto &arg = args[arg_index];
+    if(arg.id() == ID_constant && arg.type().id() == ID_string)
+    {
+      ++arg_index;
+      output += format_display(
+        id2string(to_constant_expr(arg).get_value()), args, arg_index);
+    }
+    else
+      output += format_display({'%', default_format}, args, arg_index);
+  }
+  return output;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::scope_name
+
+\*******************************************************************/
+
+std::string vl_simulatort::scope_name(const processt &process) const
+{
+  // The hierarchical name of the scope of the statement that is
+  // executed: the module, then the task or function, then the named
+  // blocks.  A function call has a stack of its own.
+  std::string result = module_name;
+  for(const auto &frame : process.stack)
+  {
+    if(frame.kind == framet::kindt::FUNCTION)
+      result = module_name + '.' + id2string(frame.function->base_name());
+    else if(
+      frame.kind == framet::kindt::BLOCK &&
+      !frame.statement->get(ID_base_name).empty())
+    {
+      result += '.' + id2string(frame.statement->get(ID_base_name));
+    }
+  }
+  return result;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::severity_message
+
+\*******************************************************************/
+
+void vl_simulatort::severity_message(
+  const std::string &severity,
+  const source_locationt &source_location,
+  const std::string &scope,
+  const std::string &message)
+{
+  // The message has the file name and line number of the call, the
+  // hierarchical name of its scope, and the simulation time
+  // (1800-2017 20.10).
+  std::cout << "file " << source_location.get_file() << " line "
+            << source_location.get_line() << ": " << severity << " at time "
+            << sim_state.current_time << " in " << scope;
+  if(!message.empty())
+    std::cout << ": " << message;
+  std::cout << std::endl;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::finish
+
+\*******************************************************************/
+
+void vl_simulatort::finish(
+  const std::string &name,
+  const mp_integer &level,
+  const source_locationt &source_location)
+{
+  // The diagnostic messages of $finish (1800-2017 20.2, Table 20-2):
+  // 0 prints nothing, 1 prints the simulation time and location,
+  // 2 also prints statistics about memory and CPU time.  Other values
+  // count as 1.
+  if(level != 0)
+  {
+    log.status().source_location = source_location;
+    log.status() << name << " called at time " << sim_state.current_time
+                 << messaget::eom;
+  }
+
+  if(level == 2)
+  {
+    log.status() << "CPU time: "
+                 << static_cast<double>(std::clock()) / CLOCKS_PER_SEC << "s"
+                 << messaget::eom;
+    std::ostringstream memory;
+    memory_info(memory);
+    std::string text = memory.str();
+    if(!text.empty() && text.back() == '\n')
+      text.pop_back();
+    log.status() << "Memory:\n" << text << messaget::eom;
+  }
+
+  sim_state.finish_code = 0;
 }
 
 /// Formats \p value in binary, octal or hexadecimal, given the number of

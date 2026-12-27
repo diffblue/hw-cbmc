@@ -46,6 +46,8 @@ public:
 private:
   messaget log;
   const symbol_tablet &symbol_table;
+  /// the base name of the top-level module, for scope names
+  std::string module_name;
   vl_simulator_statet sim_state;
 
   /// How control leaves a statement.  Everything but 'normal' unwinds
@@ -175,7 +177,25 @@ private:
   mp_integer steps_in_time_step = 0;
 
   void run_module(const verilog_module_exprt &);
-  void run_system_task(const std::string &name, const exprt::operandst &args);
+  void run_system_task(
+    const std::string &name,
+    const exprt::operandst &args,
+    const source_locationt &,
+    const std::string &scope);
+  std::string format_args(
+    const exprt::operandst &args,
+    std::size_t arg_index,
+    char default_format);
+  std::string scope_name(const processt &) const;
+  void severity_message(
+    const std::string &severity,
+    const source_locationt &,
+    const std::string &scope,
+    const std::string &message);
+  void finish(
+    const std::string &name,
+    const mp_integer &level,
+    const source_locationt &);
   std::string format_display(
     const std::string &fmt,
     const exprt::operandst &args,

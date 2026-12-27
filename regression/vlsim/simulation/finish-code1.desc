@@ -2,5 +2,9 @@ CORE
 finish-code1.v
 
 ^done$
+^file finish-code1\.v line 4: \$finish called at time 0$
 ^EXIT=0$
 ^SIGNAL=0$
+--
+--
+Without an argument, $finish behaves as $finish(1) (1800-2017 20.2).

@@ -1,0 +1,13 @@
+CORE
+finish-level1.v
+
+^done$
+^file finish-level1\.v line 4: \$finish called at time 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^CPU time:
+^not reached$
+--
+With argument 1, $finish prints the simulation time and location
+(1800-2017 20.2).  The argument is not the exit code.
