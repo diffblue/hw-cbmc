@@ -146,6 +146,8 @@ exercise; within each, tests are grouped by topic (`expressions/`,
   (`src/verilog/verilog_preprocessor*`): macros, `` `include``,
   conditional compilation, `--preprocess`, `+define+`. These tests are
   run with `vlsim`, not `ebmc`; they print their results with `$display`.
+  `make -C regression/verilog-preprocessing svsim` runs those that are
+  not tagged `broken-svsim` with the Lean simulator (`lean/systemverilog`).
 - `regression/verilog-elaboration/` — the parser, type checker and
   elaboration (`parser.y`, `verilog_typecheck*`, `verilog_elaborate*`,
   `verilog_interfaces`, ...): syntax, typing, scoping, parameters,

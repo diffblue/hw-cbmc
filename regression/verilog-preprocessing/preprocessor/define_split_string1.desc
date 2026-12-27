@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 define_split_string1.sv
 --preprocess
 ^file define_split_string1\.sv line 1: macro text shall not be split across string literals$

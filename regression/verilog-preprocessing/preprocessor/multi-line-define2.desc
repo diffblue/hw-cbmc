@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 multi-line-define2.v
 
 ^file multi-line-define2\.v line 4: syntax error, unexpected .* before 'syntax'$

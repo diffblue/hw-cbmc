@@ -9,3 +9,12 @@ CPP_FRONTEND_EXCLUDE = -X broken-cpp-frontend
 
 test:
 	@$(TEST_PL) -e -p -c ../../../src/vlsim/vlsim $(CPP_FRONTEND_EXCLUDE)
+
+# The tests tagged broken-svsim are excluded.  They expect the wording of
+# the error messages of vlsim, or the `line directives in the output of
+# its --preprocess.
+svsim:
+	@cd ../../lean/systemverilog && lake build svsim
+	@$(TEST_PL) -e -p -c ../../../lean/systemverilog/.lake/build/bin/svsim -X broken-svsim
+
+.PHONY: svsim

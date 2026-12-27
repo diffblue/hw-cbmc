@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 timescale2.v
 --preprocess
 ^file timescale2\.v line 1: invalid `timescale argument `9ns/1ps'$

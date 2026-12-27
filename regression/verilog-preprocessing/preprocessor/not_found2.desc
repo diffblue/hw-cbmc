@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 not_found2.v
 
 ^file not_found2\.v line 2: include file .include_file2\.vh. not found$

@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 recursive_macro2.sv
 --preprocess
 ^file recursive_macro2\.sv line 4: recursive use of macro A$

@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 ifdef2.v
 
 ^file ifdef2\.v line 4: syntax error, unexpected .* before 'syntax'$

@@ -1,4 +1,4 @@
-CORE
+CORE broken-svsim
 unconnected_drive2.sv
 --preprocess
 ^file unconnected_drive2\.sv line 1: `unconnected_drive expects pull0 or pull1$

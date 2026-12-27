@@ -10,6 +10,8 @@ on:
       - 'regression/verilog-elaboration/**'
       - 'regression/verilog-rtl/**'
       - 'regression/verilog-simulation/**'
+      # run by svsim, see below
+      - 'regression/verilog-preprocessing/**'
       - '.github/workflows/lean-proof.yaml'
   pull_request:
     branches: [ main ]
@@ -21,6 +23,8 @@ on:
       - 'regression/verilog-elaboration/**'
       - 'regression/verilog-rtl/**'
       - 'regression/verilog-simulation/**'
+      # run by svsim, see below
+      - 'regression/verilog-preprocessing/**'
       - '.github/workflows/lean-proof.yaml'
 
 # Cancel the runs of a pull request that a newer push to it supersedes.
@@ -51,8 +55,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # lib/cbmc/regression/test.pl runs the SMV regression tests; the
-          # submodules of CBMC are not needed
+          # lib/cbmc/regression/test.pl runs the SMV and the Verilog
+          # preprocessing regression tests; the submodules of CBMC are not
+          # needed
           submodules: true
       - name: Install elan
         # The Lean version is pinned per proof by its lean-toolchain file,
@@ -139,6 +144,10 @@ jobs:
           make -C regression/verilog-elaboration test-svtype
           make -C regression/verilog-rtl test-svsynth
           make -C regression/verilog-simulation test-svsim
+      - name: Run the Verilog preprocessing regression tests with svsim
+        # Runs the tests in regression/verilog-preprocessing, except those
+        # tagged broken-svsim.
+        run: make -C regression/verilog-preprocessing svsim
       - name: Save lake cache
         # Skip on an exact hit: the restore step above already got this
         # build's cache, so saving again would just collide with it.
