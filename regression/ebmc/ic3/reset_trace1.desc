@@ -1,0 +1,16 @@
+CORE
+reset_trace1.sv
+--reset main.rst --ic3 --numbered-trace
+^\[main\.p0\] always main\.rst: REFUTED$
+^Counterexample with 2 states:$
+^main\.rst@0 = 1$
+^main\.rst@1 = 0$
+^EXIT=10$
+^SIGNAL=0$
+--
+FAILURE
+--
+The IC3 solver reports a counterexample of length 1, but the constraint of
+the reset input on the initial state excludes it.  The property is refuted
+in the second state.  The engine finds that trace with a search over several
+lengths, and keeps the verdict.

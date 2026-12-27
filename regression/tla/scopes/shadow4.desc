@@ -1,0 +1,10 @@
+CORE
+shadow4.tla
+
+^file shadow4\.tla line 3 column 31: error: multiple definitions of x \(bound in line 3\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A bound identifier of a tuple pattern cannot have the name of an enclosing bound identifier.

@@ -1,0 +1,1 @@
+tests/errors/proc_comb_task.sv:11:5: type error in module 'm', always: task 't2' called from an always_comb procedure can block (9.2.2.2.2): it contains a timing control or a wait statement

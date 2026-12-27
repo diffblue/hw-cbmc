@@ -1,0 +1,22 @@
+KNOWNBUG
+lasso_ranged1.sv
+--bound 5
+^\[main\.p0\] s_eventually \(always \[0:3\] !main\.x\): PROVED up to bound 5$
+^\[main\.p1\] s_eventually \(always \[0:2\] nexttime !main\.x\): PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Both properties hold, but are reported REFUTED with the two-state lasso
+st = 0, 0, on which x is false forever.  The ranged branch of
+property_obligations_rec (src/trans-word-level/property.cpp), shared by
+always [m:n] and s_always [m:n], and the eventually [m:n] and
+s_eventually [m:n] branches index timeframe current + i directly and
+ignore the lasso.  For positions past lasso.end they read the states of
+the unwinding that follow timeframe end, which need not lie on the loop:
+here the input may be true in timeframe 2, so st is 1 in timeframe 3.
+normalize_property rewrites nexttime, s_nexttime and the |=> consequent
+into ranged always, so these operators are affected as well.  Positions
+past lasso.end must be mapped onto the loop.  --buechi reports both
+properties as PROVED up to bound 10, and Spot accepts the lasso for both.

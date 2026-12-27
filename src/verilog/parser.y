@@ -140,6 +140,114 @@ static void add_as_subtype(typet &dest, typet &what)
 
 /*******************************************************************\
 
+Function: select_operand
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: add the operand that is selected from as first operand
+          of a bit select or part select
+
+\*******************************************************************/
+
+static void select_operand(YYSTYPE &select, YYSTYPE &operand)
+{
+  auto &select_expr = stack_expr(select);
+  exprt::operandst operands;
+  operands.reserve(select_expr.operands().size() + 1);
+  operands.push_back(std::move(stack_expr(operand)));
+  for(auto &op : select_expr.operands())
+    operands.push_back(std::move(op));
+  select_expr.operands() = std::move(operands);
+}
+
+/*******************************************************************\
+
+Function: forward_typedef
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: A forward typedef, 1800-2017 6.18. This declares the
+          identifier as a type name. The typedef declaration has
+          no declarators, and carries the identifier as base name.
+
+\*******************************************************************/
+
+static void forward_typedef(YYSTYPE &dest, YYSTYPE &identifier)
+{
+  auto base_name = stack_expr(identifier).get(ID_base_name);
+  init(dest, ID_decl);
+  stack_expr(dest).set(ID_class, ID_typedef);
+  stack_expr(dest).set(ID_base_name, base_name);
+  stack_expr(dest).add_source_location() =
+    stack_expr(identifier).source_location();
+  PARSER.scopes.add_identifier(base_name, verilog_scopet::TYPEDEF);
+}
+
+/*******************************************************************\
+
+Function: enum_name
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: add an enum name to the given list of enum names; only
+          the first name in the list gets the given value
+
+\*******************************************************************/
+
+static void enum_name(YYSTYPE &list, const irep_idt &base_name, YYSTYPE &value)
+{
+  auto &scope = PARSER.scopes.add_identifier(base_name, verilog_scopet::ENUM_NAME);
+  exprt name;
+  init(name);
+  name.set(ID_base_name, scope.base_name());
+  name.set(ID_verilog_scope_prefix, scope.parent->prefix);
+  if(stack_expr(list).get_sub().empty())
+    name.add(ID_value) = stack_expr(value);
+  else
+    name.add(ID_value) = nil_exprt{};
+  stack_expr(list).get_sub().push_back(std::move(name));
+}
+
+/*******************************************************************\
+
+Function: enum_name_number
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: the value of an integral number in the range of an enum name
+
+\*******************************************************************/
+
+int yyverilogerror(const char *error);
+
+static mp_integer enum_name_number(YYSTYPE &number)
+{
+  auto text = id2string(stack_expr(number).id());
+  std::string digits;
+  for(auto ch : text)
+  {
+    if(ch == '_')
+      continue;
+    if(!isdigit(ch))
+    {
+      yyverilogerror("expected a decimal number in the range of an enum name");
+      return 0;
+    }
+    digits += ch;
+  }
+  return string2integer(digits);
+}
+
+/*******************************************************************\
+
 Function: add_attributes
 
   Inputs:
@@ -150,11 +258,56 @@ Function: add_attributes
 
 \*******************************************************************/
 
+// The type of a type parameter declaration. The optional forward
+// type, e.g., "enum" in "parameter type enum T", is recorded.
+static typet type_parameter_type(const exprt &forward_type)
+{
+  typet result{ID_type};
+  if(forward_type.id() != ID_nil)
+    result.set(ID_verilog_forward_type, forward_type.id());
+  return result;
+}
+
 static void add_attributes(YYSTYPE &dest, YYSTYPE &attributes)
 {
   PRECONDITION(stack_expr(attributes).id() == ID_verilog_attributes);
   if(!stack_expr(attributes).get_sub().empty())
     addswap(dest, ID_verilog_attributes, attributes);
+}
+
+/*******************************************************************\
+
+Function: ansi_port_direction
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 23.2.2.3: an ANSI port without direction
+          inherits the direction of the previous port, or
+          is inout when it is the first port. The parser marks
+          these ports using the class nil (net ports) or
+          var (variable ports).
+
+\*******************************************************************/
+
+static void ansi_port_direction(irept &decl, const irept *previous)
+{
+  auto port_class = decl.get(ID_class);
+
+  if(port_class != ID_nil && port_class != ID_var)
+    return; // has a direction
+
+  irep_idt direction =
+    previous == nullptr ? irep_idt{ID_inout} : previous->get(ID_class);
+
+  if(direction == ID_output_register)
+    direction = ID_output;
+
+  if(port_class == ID_var && direction == ID_output)
+    decl.set(ID_class, ID_output_register);
+  else
+    decl.set(ID_class, direction);
 }
 
 /*******************************************************************\
@@ -196,6 +349,7 @@ int yyverilogerror(const char *error)
 %token TOK_TILDECARET       "~^"
 %token TOK_CARETTILDE       "^~"
 %token TOK_MINUSGREATER     "->"
+%token TOK_MINUSGREATERGREATER "->>"
 
 /* Binary */
 %token TOK_ASTERIC          "*"
@@ -382,7 +536,7 @@ int yyverilogerror(const char *error)
 %token TOK_EQUALEQUALQUESTION   "==?"
 %token TOK_EXCLAMEQUALQUESTION  "!=?"
 %token TOK_LSQASTERIC           "[*"
-%token TOK_LSQPLUS              "[+"
+%token TOK_LSQPLUSRSQ           "[+]"
 %token TOK_LSQEQUAL             "[="
 %token TOK_LSQMINUSGREATER      "[->"
 %token TOK_DOTASTERIC           ".*"
@@ -427,6 +581,7 @@ int yyverilogerror(const char *error)
 %token TOK_ENDINTERFACE     "endinterface"
 %token TOK_ENDPACKAGE       "endpackage"
 %token TOK_ENDPROGRAM       "endprogram"
+%token TOK_RESETALL         "`resetall"
 %token TOK_ENDPROPERTY      "endproperty"
 %token TOK_ENDSEQUENCE      "endsequence"
 %token TOK_ENUM             "enum"
@@ -528,6 +683,7 @@ int yyverilogerror(const char *error)
 %token TOK_INTERFACE_IDENTIFIER
 %token TOK_NUMBER           // number, any base
 %token TOK_TIME_LITERAL     // number followed by time unit
+%token TOK_1STEP            "1step"
 %token TOK_QSTRING          // quoted string
 %token TOK_SYSIDENT         // system task or function enable
 %token TOK_SCANNER_ERROR
@@ -634,6 +790,9 @@ description:
                 { add_attributes($2, $1);
                   PARSER.parse_tree.add_item(stack_expr($2)); }
         | config_declaration
+        | TOK_RESETALL
+                /* 1800-2017 22.3: `resetall is not permitted
+                   within a design element */
         ;
 
 // This deviates from the IEEE 1800-2017 grammar
@@ -1128,7 +1287,8 @@ list_of_port_declarations: '(' ansi_port_declaration_brace ')' { $$=$2; }
 
 ansi_port_declaration_brace:
           attribute_instance_brace ansi_port_declaration
-                { init($$); mts($$, $2); }
+                { ansi_port_direction(stack_expr($2), nullptr);
+                  init($$); mts($$, $2); }
           // Interface ports are a separate alternative here, rather than an
           // alternative of ansi_port_declaration, to keep the grammar LALR(1):
           // the leading identifier of an interface port has to be shifted
@@ -1136,7 +1296,9 @@ ansi_port_declaration_brace:
         | interface_port_declaration
                 { init($$); mts($$, $1); }
         | ansi_port_declaration_brace ',' attribute_instance_brace ansi_port_declaration
-                { $$=$1; mts($$, $4); }
+                { $$=$1;
+                  ansi_port_direction(stack_expr($4), &stack_expr($$).get_sub().back());
+                  mts($$, $4); }
         | ansi_port_declaration_brace ',' interface_port_declaration
                 { $$=$1; mts($$, $3); }
 
@@ -1218,6 +1380,53 @@ ansi_port_declaration:
                   addswap($2, ID_type, $3);
                   stack_expr($2).set(ID_value, stack_expr($4));
                   mto($$, $2); /* declarator */ }
+          // 1800-2017 A.1.3: the port_direction of net_port_header and
+          // variable_port_header is optional. The direction is determined
+          // by ansi_port_direction. The net_port_type must not be empty,
+          // as a lone port_identifier is a non-ANSI port, or inherits
+          // everything from the previous port.
+        | net_port_type_without_direction port_identifier unpacked_dimension_brace ansi_port_initializer_opt
+                {
+                  // add to the scope
+                  PARSER.scopes.add_identifier(stack_expr($2).get(ID_base_name), verilog_scopet::VAR);
+                  init($$, ID_decl);
+                  stack_expr($$).set(ID_class, ID_nil);
+                  stack_expr($$).type() = std::move(stack_type($1));
+                  addswap($2, ID_type, $3);
+                  stack_expr($2).set(ID_value, stack_expr($4));
+                  mto($$, $2); /* declarator */ }
+        | variable_port_type port_identifier unpacked_dimension_brace ansi_port_initializer_opt
+                {
+                  // add to the scope
+                  PARSER.scopes.add_identifier(stack_expr($2).get(ID_base_name), verilog_scopet::VAR);
+                  init($$, ID_decl);
+                  stack_expr($$).set(ID_class, ID_var);
+                  stack_expr($$).type() = std::move(stack_type($1));
+                  addswap($2, ID_type, $3);
+                  stack_expr($2).set(ID_value, stack_expr($4));
+                  mto($$, $2); /* declarator */ }
+        ;
+
+// A net_port_type that is not empty
+net_port_type_without_direction:
+          net_type signing_opt packed_dimension_brace
+                {
+                  add_as_subtype(stack_type($2), stack_type($1));
+                  add_as_subtype(stack_type($3), stack_type($2));
+                  $$ = $3;
+                }
+        | signing packed_dimension_brace
+                {
+                  add_as_subtype(stack_type($2), stack_type($1));
+                  $$ = $2;
+                }
+        | packed_dimension packed_dimension_brace
+                {
+                  $$ = $1;
+                  add_as_subtype(stack_type($$), stack_type($2));
+                }
+        | TOK_INTERCONNECT
+                { init($$, ID_verilog_interconnect); }
         ;
 
 // IEEE 1800-2017 A.1.3 interface_port_header, applied to
@@ -1780,10 +1989,10 @@ local_parameter_declaration:
                 { init($$, ID_local_parameter_decl);
                   stack_expr($$).type() = std::move(stack_type($2));
                   swapop($$, $3); }
-        | TOK_LOCALPARAM TOK_TYPE list_of_type_assignments
+        | TOK_LOCALPARAM TOK_TYPE forward_type_opt list_of_type_assignments
                 { init($$, ID_local_parameter_decl);
-                  stack_expr($$).type() = typet(ID_type);
-                  swapop($$, $3); }
+                  stack_expr($$).type() = type_parameter_type(stack_expr($3));
+                  swapop($$, $4); }
         ;
 
 parameter_declaration:
@@ -1791,10 +2000,10 @@ parameter_declaration:
                 { init($$, ID_parameter_decl);
                   stack_expr($$).type() = std::move(stack_type($2));
                   swapop($$, $3); }
-        | TOK_PARAMETER TOK_TYPE list_of_type_assignments
+        | TOK_PARAMETER TOK_TYPE forward_type_opt list_of_type_assignments
                 { init($$, ID_parameter_decl);
-                  stack_expr($$).type() = typet(ID_type);
-                  swapop($$, $3); }
+                  stack_expr($$).type() = type_parameter_type(stack_expr($3));
+                  swapop($$, $4); }
         ;
 
 specparam_declaration:
@@ -1871,11 +2080,13 @@ data_declaration_var:
           TOK_VAR lifetime_opt data_type_or_implicit list_of_variable_decl_assignments ';'
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_var);
+                  addswap($$, ID_verilog_lifetime, $2);
                   addswap($$, ID_type, $3);
                   swapop($$, $4); }
         | lifetime data_type list_of_variable_decl_assignments ';'
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_reg);
+                  addswap($$, ID_verilog_lifetime, $1);
                   addswap($$, ID_type, $2);
                   swapop($$, $3); }
         | data_type list_of_variable_decl_assignments ';'
@@ -1945,19 +2156,35 @@ net_declaration:
 // Note that the identifier that is defined using the typedef may be
 // an existing type or non-type identifier.
 type_declaration:
-          TOK_TYPEDEF
+          TOK_TYPEDEF data_type any_identifier variable_dimension_brace ';'
                 { init($$, ID_decl);
                   stack_expr($$).set(ID_class, ID_typedef);
-                }
-           data_type any_identifier variable_dimension_brace ';'
-                { $$ = $2;
                   // add to the scope as a type name
-                  PARSER.scopes.add_identifier(stack_expr($4).get(ID_base_name), verilog_scopet::TYPEDEF);
-                  addswap($$, ID_type, $3);
-                  stack_expr($4).id(ID_declarator);
-                  addswap($4, ID_type, $5);
-                  mto($$, $4);
+                  PARSER.scopes.add_identifier(stack_expr($3).get(ID_base_name), verilog_scopet::TYPEDEF);
+                  addswap($$, ID_type, $2);
+                  stack_expr($3).id(ID_declarator);
+                  addswap($3, ID_type, $4);
+                  mto($$, $3);
                 }
+        | TOK_TYPEDEF forward_type any_identifier ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF TOK_ENUM non_type_identifier ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF TOK_ENUM TOK_TYPE_IDENTIFIER ';'
+                { forward_typedef($$, $3); }
+        | TOK_TYPEDEF any_identifier ';'
+                { forward_typedef($$, $2); }
+        ;
+
+forward_type:
+          TOK_STRUCT
+                { init($$, ID_struct); }
+        | TOK_UNION
+                { init($$, ID_union); }
+        | TOK_CLASS
+                { init($$, ID_verilog_class); }
+        | TOK_INTERFACE TOK_CLASS
+                { init($$, ID_verilog_interface); }
         ;
 
 net_type_declaration:
@@ -2096,22 +2323,46 @@ enum_name_value_opt:
         | '=' constant_expression { $$ = $2; }
         ;
 
+// This yields a list of enum names, given that a range
+// may be given (1800-2017 6.19.2).
 enum_name_declaration:
           any_identifier enum_name_value_opt
           {
             init($$);
-            auto &scope = PARSER.scopes.add_identifier(stack_expr($1).get(ID_base_name), verilog_scopet::ENUM_NAME);
-            stack_expr($$).set(ID_base_name, scope.base_name());
-            stack_expr($$).set(ID_verilog_scope_prefix, scope.parent->prefix);
-            stack_expr($$).add(ID_value).swap(stack_expr($2));
+            enum_name($$, stack_expr($1).get(ID_base_name), $2);
+          }
+        | any_identifier '[' TOK_NUMBER ']' enum_name_value_opt
+          {
+            // name0, ..., name(N-1)
+            init($$);
+            auto base_name = id2string(stack_expr($1).get(ID_base_name));
+            auto n = enum_name_number($3);
+            for(mp_integer i = 0; i < n; ++i)
+              enum_name($$, base_name + integer2string(i), $5);
+          }
+        | any_identifier '[' TOK_NUMBER TOK_COLON TOK_NUMBER ']' enum_name_value_opt
+          {
+            // nameN, ..., nameM
+            init($$);
+            auto base_name = id2string(stack_expr($1).get(ID_base_name));
+            auto n = enum_name_number($3), m = enum_name_number($5);
+            auto step = n <= m ? 1 : -1;
+            for(mp_integer i = n; ; i += step)
+            {
+              enum_name($$, base_name + integer2string(i), $7);
+              if(i == m)
+                break;
+            }
           }
         ;
 
 enum_name_declaration_list:
           enum_name_declaration
-                { init($$); mts($$, $1); }
         | enum_name_declaration_list ',' enum_name_declaration
-                { $$=$1; mts($$, $3); }
+                { $$=$1;
+                  for(auto &name : stack_expr($3).get_sub())
+                    stack_expr($$).get_sub().push_back(std::move(name));
+                }
         ;
 
 class_scope: class_type TOK_COLONCOLON
@@ -2183,7 +2434,7 @@ enum_base_type_opt:
                 {
                   // The integer type is a subtype of the signing.
                   add_as_subtype(stack_type($2), stack_type($1));
-                  $$ = $1;
+                  $$ = $2;
                 }
         | integer_vector_type signing_opt packed_dimension_opt
                 {
@@ -2352,10 +2603,11 @@ delay3_opt:
         | delay3
         ;
 
+// 1800-2017 A.2.2.3. This also covers delay2.
 delay3:   '#' delay_value { $$=$2; }
-        | '#' '(' delay_value ')' { $$=$3; }
-        | '#' '(' delay_value ',' delay_value ')' { $$=$3; }
-        | '#' '(' delay_value ',' delay_value ',' delay_value ')' { $$=$3; }
+        | '#' '(' mintypmax_expression ')' { $$=$3; }
+        | '#' '(' mintypmax_expression ',' mintypmax_expression ')' { $$=$3; }
+        | '#' '(' mintypmax_expression ',' mintypmax_expression ',' mintypmax_expression ')' { $$=$3; }
         ;
 
 delay_value:
@@ -2389,11 +2641,36 @@ defparam_assignment:
                 { init($$, ID_parameter_assignment); mto($$, $1); mto($$, $3); }
         ;
 
+// 1800-2017 6.20.1: a parameter declaration in a parameter_port_list
+// without parameter or localparam keyword has the kind of the previous
+// declaration, or is a parameter when it is the first one.
+// A param_assignment without type belongs to the list_of_param_assignments
+// of the previous declaration, and hence has its type.
 parameter_port_declaration_brace:
           parameter_port_declaration
-                { init($$, ID_parameter_decl); mto($$, $1); }
+                { init($$, ID_parameter_decl);
+                  if(stack_expr($1).id() == ID_decl)
+                    stack_expr($1).id(ID_parameter_decl);
+                  mto($$, $1); }
         | parameter_port_declaration_brace ',' parameter_port_declaration
-                { $$=$1; mto($$, $3); }
+                { $$=$1;
+                  auto &previous = stack_expr($$).operands().back();
+                  auto &declaration = stack_expr($3);
+                  if(declaration.id() != ID_decl)
+                    mto($$, $3);
+                  else if(declaration.type().is_nil() &&
+                          previous.type().id() != ID_type)
+                  {
+                    // add the declarator to the previous declaration
+                    previous.add_to_operands(
+                      std::move(to_unary_expr(declaration).op()));
+                  }
+                  else
+                  {
+                    declaration.id(previous.id());
+                    mto($$, $3);
+                  }
+                }
         ;
 
 list_of_variable_decl_assignments:
@@ -2431,23 +2708,34 @@ list_of_variable_identifiers:
                 }
         ;
 
+// 1800-2023 6.20.3: a type parameter may restrict the type that is
+// assigned to it. The restriction is recorded in the type of the
+// declaration, and checked during elaboration.
+forward_type_opt:
+          /* Optional */
+                { init($$, ID_nil); }
+        | TOK_ENUM
+                { init($$, ID_verilog_enum); }
+        | forward_type
+        ;
+
 // This rule is more permissive that the grammar in the standard
 // to cover list_of_param_assignments.
 parameter_port_declaration:
           TOK_PARAMETER data_type_or_implicit param_assignment
-                { init($$, ID_decl); stack_expr($$).type() = std::move(stack_type($2)); mto($$, $3); }
-        | TOK_PARAMETER TOK_TYPE type_assignment
-                { init($$, ID_decl); stack_expr($$).type() = typet{ID_type}; mto($$, $3); }
+                { init($$, ID_parameter_decl); stack_expr($$).type() = std::move(stack_type($2)); mto($$, $3); }
+        | TOK_PARAMETER TOK_TYPE forward_type_opt type_assignment
+                { init($$, ID_parameter_decl); stack_expr($$).type() = type_parameter_type(stack_expr($3)); mto($$, $4); }
         | TOK_LOCALPARAM data_type_or_implicit param_assignment
-                { init($$, ID_decl); stack_expr($$).type() = std::move(stack_type($2)); mto($$, $3); }
-        | TOK_LOCALPARAM TOK_TYPE type_assignment
-                { init($$, ID_decl); stack_expr($$).type() = typet{ID_type}; mto($$, $3); }
+                { init($$, ID_local_parameter_decl); stack_expr($$).type() = std::move(stack_type($2)); mto($$, $3); }
+        | TOK_LOCALPARAM TOK_TYPE forward_type_opt type_assignment
+                { init($$, ID_local_parameter_decl); stack_expr($$).type() = type_parameter_type(stack_expr($3)); mto($$, $4); }
         | data_type param_assignment
                 { init($$, ID_decl); stack_expr($$).type() = std::move(stack_type($1)); mto($$, $2); }
         | param_assignment
-                { init($$, ID_decl); mto($$, $1); }
-        | TOK_TYPE type_assignment
-                { init($$, ID_decl); stack_expr($$).type() = typet{ID_type}; mto($$, $2); }
+                { init($$, ID_decl); stack_expr($$).type().make_nil(); mto($$, $1); }
+        | TOK_TYPE forward_type_opt type_assignment
+                { init($$, ID_decl); stack_expr($$).type() = type_parameter_type(stack_expr($2)); mto($$, $3); }
         ;
 
 list_of_defparam_assignments:
@@ -2743,7 +3031,7 @@ associative_dimension:
                   // for the element type
                   stack_type($$).add_subtype().make_nil();
                 }
-        | '[' '*' ']'
+        | '[' TOK_ASTERIC ']'
                 { init($$, ID_verilog_associative_array);
                   // for the element type
                   stack_type($$).add_subtype().make_nil();
@@ -3464,7 +3752,15 @@ property_case_item:
           expression_or_dist_brace TOK_COLON property_expr ';'
                 { init($$, ID_case_item); mto($$, $1); mto($$, $3); }
         | "default" TOK_COLON property_expr ';'
-                { init($$, ID_case_item); mto($$, $3); }
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $3); }
+        | "default" property_expr ';'
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $2); }
         ;
 
 sequence_declaration:
@@ -3475,7 +3771,7 @@ sequence_declaration:
                   push_scope(base_name, ".", verilog_scopet::SEQUENCE);
                 }
           sequence_port_list_opt ';'
-          sequence_expr semicolon_opt
+          sequence_declaration_expr semicolon_opt
           "endsequence" sequence_identifier_opt
                 { $$=$2;
                   stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
@@ -3483,6 +3779,14 @@ sequence_declaration:
                   mto($$, $7);
                   pop_scope();
                 }
+        ;
+
+// 1800-2017 16.7: the sequence may begin with a clocking event
+// (A.2.10). Like for properties, the clocking event is discarded.
+sequence_declaration_expr:
+          sequence_expr
+        | clocking_event sequence_expr
+                { $$ = $2; }
         ;
 
 sequence_port_list_opt:
@@ -3606,7 +3910,7 @@ consecutive_repetition:
                 { init($$, ID_sva_sequence_repetition_star);
                   stack_expr($$).add_to_operands(nil_exprt{}, nil_exprt{});
                 }
-        | "[+" ']'
+        | "[+]"
                 { init($$, ID_sva_sequence_repetition_plus);
                   stack_expr($$).add_to_operands(nil_exprt{}, nil_exprt{});
                 }
@@ -3645,7 +3949,7 @@ cycle_delay_range:
                 { $$ = $3; }
         | "##" "[*" ']'
                 { init($$, ID_sva_cycle_delay_star); }
-        | "##" "[+" ']'
+        | "##" "[+]"
                 { init($$, ID_sva_cycle_delay_plus); }
         ;
 
@@ -3916,12 +4220,7 @@ name_of_gate_instance:
                   auto base_name = stack_expr($1).get(ID_base_name);
                   stack_expr($$).set(ID_base_name, base_name);
                   PARSER.scopes.add_identifier(base_name, verilog_scopet::MODULE_INSTANCE);
-                  if(stack_expr($2).is_not_nil())
-                  {
-                    auto &range = stack_expr($$).add(ID_range);
-                    range = stack_expr($2).find(ID_range);
-                    range.id(ID_range);
-                  }
+                  addswap($$, ID_verilog_instance_array, $2);
                 }
         ;
 
@@ -3941,6 +4240,8 @@ module_instantiation:
 // or a variable declaration. Both start with TOK_INTERFACE_IDENTIFIER followed
 // by an identifier, which is LALR(1)-ambiguous with data_type and module_identifier.
 // We handle both cases in a unified rule to avoid the conflict.
+// The scope resolution operator (interface_identifier::type) is also handled here
+// to avoid a shift/reduce conflict with the interface instantiation rule.
 interface_instantiation_or_variable_declaration:
           TOK_INTERFACE_IDENTIFIER '#' '(' list_of_parameter_assignments_opt ')' hierarchical_instance_brace ';'
                 { init($$, ID_inst);
@@ -3954,6 +4255,22 @@ interface_instantiation_or_variable_declaration:
                   stack_expr($$).set(ID_module, base_name);
                   stack_expr($$).add(ID_parameter_assignments).make_nil();
                   swapop($$, $2); }
+        | TOK_INTERFACE_IDENTIFIER "::"
+                { // enter the interface scope for type lookup
+                  init($$, ID_verilog_package_scope);
+                  auto base_name = stack_expr($1).get(ID_base_name);
+                  PARSER.scopes.enter_package_scope(base_name);
+                  mto($$, $1); }
+          type_identifier
+                { pop_scope(); }
+          packed_dimension_brace list_of_variable_decl_assignments ';'
+                { init($$, ID_decl);
+                  stack_expr($$).set(ID_class, ID_reg);
+                  // $3 is the package_scope node from the mid-rule action
+                  mto($3, $4);
+                  add_as_subtype(stack_type($6), stack_type($3));
+                  addswap($$, ID_type, $6);
+                  swapop($$, $7); }
         ;
 
 interface_instance_item_brace:
@@ -4112,7 +4429,10 @@ named_port_connection:
                   exprt value = stack_expr($2);
                   value.id(ID_verilog_identifier);
                   mto($$, $2);
-                  stack_expr($$).add_to_operands(std::move(value)); }
+                  stack_expr($$).add_to_operands(std::move(value));
+                  // remember that this is the implicit form, which
+                  // is not available in Verilog
+                  stack_expr($$).set(ID_verilog_implicit_port_connection, true); }
         | ".*" { init($$, ID_verilog_wildcard_port_connection); }
         ;
 
@@ -4161,11 +4481,23 @@ genvar_initialization:
 
 genvar_iteration:
           genvar_identifier assignment_operator genvar_expression
-                { init($$, ID_generate_assign); mto($$, $1); mto($$, $3); }
+                { // keep the operator of a compound assignment, e.g., +=
+                  if(stack_expr($2).id() == ID_verilog_blocking_assign)
+                    init($$, ID_generate_assign);
+                  else
+                    $$ = $2;
+                  mto($$, $1);
+                  mto($$, $3);
+                }
         | inc_or_dec_operator genvar_identifier
                 { $$ = $1; mto($$, $2); }
         | genvar_identifier inc_or_dec_operator
-                { $$ = $2; mto($$, $1); }
+                { $$ = $2;
+                  stack_expr($$).id(
+                    stack_expr($$).id() == ID_preincrement
+                      ? ID_postincrement : ID_postdecrement);
+                  mto($$, $1);
+                }
         ;
 
 conditional_generate_construct:
@@ -4223,6 +4555,20 @@ generate_block:
                   // to the end of the block.
                   stack_expr($$).add_source_location() =
                     stack_expr($3).source_location();
+                }
+          // We use block_identifier for generate_block_identifier, and
+          // an attribute_instance_brace, to avoid conflicts with the
+          // labels of concurrent assertions in module_or_generate_item.
+        | attribute_instance_brace block_identifier TOK_COLON TOK_BEGIN
+                { push_scope(stack_expr($2).get(ID_base_name), ".", verilog_scopet::BLOCK); }
+          generate_item_brace TOK_END end_identifier_opt
+                { // the label names the block, as in begin : label
+                  pop_scope();
+                  init($$, ID_generate_block);
+                  swapop($$, $6);
+                  stack_expr($$).set(ID_base_name, stack_expr($2).get(ID_base_name));
+                  stack_expr($$).add_source_location() =
+                    stack_expr($2).source_location();
                 }
         ;
 
@@ -4448,7 +4794,9 @@ final_construct: TOK_FINAL function_statement
 
 blocking_assignment:
           variable_lvalue '=' delay_or_event_control expression
-                { init($$, ID_verilog_blocking_assign); mto($$, $1); mto($$, $4); }
+                { // the intra-assignment timing control (1800-2017 9.4.5)
+                  // is the second operand
+                  init($$, ID_verilog_blocking_assign); mto($$, $1); mto($$, $3); mto($$, $4); }
         | operator_assignment
         ;
 
@@ -4490,7 +4838,9 @@ nonblocking_assignment:
           variable_lvalue TOK_LESSEQUAL expression
                 { init($$, ID_verilog_non_blocking_assign); mto($$, $1); mto($$, $3); }
         | variable_lvalue TOK_LESSEQUAL delay_or_event_control expression
-                { init($$, ID_verilog_non_blocking_assign); mto($$, $1); mto($$, $4); }
+                { // the intra-assignment timing control (1800-2017 9.4.5)
+                  // is the second operand
+                  init($$, ID_verilog_non_blocking_assign); mto($$, $1); mto($$, $3); mto($$, $4); }
         ;
 
 procedural_continuous_assignment:
@@ -4511,6 +4861,9 @@ variable_assignment: net_assignment;
 subroutine_call_statement:
           subroutine_call ';'
                 { $$=$1; }
+        | TOK_VOID '\'' '(' function_subroutine_call ')' ';'
+                { // 1800-2017 13.4.1: the return value is discarded
+                  $$=$4; }
         ;
 
 // System Verilog standard 1800-2017
@@ -4560,30 +4913,27 @@ seq_block:
         ;
 
 par_block:
-          TOK_FORK statement_or_null_brace TOK_JOIN end_identifier_opt
-                { init($$, ID_fork); swapop($$, $2); }
-        | TOK_FORK statement_or_null_brace TOK_JOIN_ANY
-                { init($$, ID_fork); swapop($$, $2); }
-        | TOK_FORK statement_or_null_brace TOK_JOIN_NONE
-                { init($$, ID_fork); swapop($$, $2); }
-        | TOK_FORK TOK_COLON any_identifier
-          statement_or_null_brace TOK_JOIN end_identifier_opt
-                { init($$, ID_block);
-                  swapop($$, $4);
-                  stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
+          TOK_FORK statement_or_null_brace join_keyword end_identifier_opt
+                { init($$, ID_fork);
+                  swapop($$, $2);
+                  stack_expr($$).set(ID_verilog_join_keyword, stack_expr($3).id());
                 }
         | TOK_FORK TOK_COLON any_identifier
-          statement_or_null_brace TOK_JOIN_ANY
-                { init($$, ID_block);
+          statement_or_null_brace join_keyword end_identifier_opt
+                { init($$, ID_fork);
                   swapop($$, $4);
                   stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
+                  stack_expr($$).set(ID_verilog_join_keyword, stack_expr($5).id());
                 }
-        | TOK_FORK TOK_COLON any_identifier
-          statement_or_null_brace TOK_JOIN_NONE
-                { init($$, ID_block);
-                  swapop($$, $4);
-                  stack_expr($$).set(ID_base_name, stack_expr($3).get(ID_base_name));
-                }
+        ;
+
+join_keyword:
+          TOK_JOIN
+                { init($$, ID_verilog_join); }
+        | TOK_JOIN_ANY
+                { init($$, ID_verilog_join_any); }
+        | TOK_JOIN_NONE
+                { init($$, ID_verilog_join_none); }
         ;
 
 // System Verilog standard 1800-2017
@@ -4714,7 +5064,7 @@ delay_control:
           '#' delay_value
                 { init($$, ID_delay); mto($$, $2); }
         | '#' '(' mintypmax_expression ')'
-                { init($$, ID_delay); mto($$, $2); }
+                { init($$, ID_delay); mto($$, $3); }
         ;
 
 event_control:
@@ -4746,12 +5096,20 @@ ored_event_expression:
         ;
 
 event_expression:
+          edge_event_expression
+        | edge_event_expression TOK_IFF expression
+                { init($$, ID_verilog_event_iff); mto($$, $1); mto($$, $3); }
+        ;
+
+edge_event_expression:
           expression
                 { $$=$1; }
         | TOK_POSEDGE expression
                 { init($$, ID_posedge); mto($$, $2); }
         | TOK_NEGEDGE expression
                 { init($$, ID_negedge); mto($$, $2); }
+        | TOK_EDGE expression
+                { init($$, ID_verilog_edge); mto($$, $2); }
         ;
 
 jump_statement:
@@ -4806,6 +5164,69 @@ case_statement:
                 { init($$, ID_verilog_casez); mto($$, $4);
                   Forall_operands(it, stack_expr($6))
                     stack_expr($$).add_to_operands(std::move(*it)); }
+          // 1800-2017 12.5.4 set membership case statement.
+          // This is turned into a chain of if-else statements
+          // with conditions that use the inside operator.
+        | unique_priority_opt TOK_CASE '(' expression ')' TOK_INSIDE case_inside_item_brace TOK_ENDCASE
+                {
+                  const exprt &case_operand = stack_expr($4);
+                  auto &items = stack_expr($7).operands();
+
+                  // the default item, if any, is the last else case
+                  exprt result = nil_exprt{};
+                  for(auto &item : items)
+                    if(to_binary_expr(item).op0().id() == ID_default)
+                      result = to_binary_expr(item).op1();
+
+                  for(auto it = items.rbegin(); it != items.rend(); it++)
+                  {
+                    auto &item = to_binary_expr(*it);
+                    if(item.op0().id() == ID_default)
+                      continue;
+                    exprt inside{ID_verilog_inside};
+                    inside.add_source_location() = item.op0().source_location();
+                    inside.add_to_operands(case_operand);
+                    inside.add_to_operands(item.op0());
+                    exprt if_statement{ID_if};
+                    if_statement.add_source_location() = case_operand.source_location();
+                    if_statement.add_to_operands(std::move(inside));
+                    if_statement.add_to_operands(item.op1());
+                    if(result.is_not_nil())
+                      if_statement.add_to_operands(std::move(result));
+                    result = std::move(if_statement);
+                  }
+
+                  if(result.is_nil())
+                  {
+                    result = exprt{ID_skip};
+                    result.add_source_location() = case_operand.source_location();
+                  }
+
+                  init($$);
+                  stack_expr($$) = std::move(result);
+                }
+        ;
+
+case_inside_item_brace:
+          case_inside_item
+                { init($$); mto($$, $1); }
+        | case_inside_item_brace case_inside_item
+                { $$=$1; mto($$, $2); }
+        ;
+
+case_inside_item:
+          open_range_list TOK_COLON statement_or_null
+                { init($$, ID_case_item); mto($$, $1); mto($$, $3); }
+        | TOK_DEFAULT TOK_COLON statement_or_null
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $3); }
+        | TOK_DEFAULT statement_or_null
+                { init($$, ID_case_item);
+                  stack_expr($$).operands().resize(1);
+                  to_unary_expr(stack_expr($$)).op().id(ID_default);
+                  mto($$, $2); }
         ;
 
 case_item_brace:
@@ -4865,49 +5286,50 @@ member_pattern_list:
 assignment_pattern:
           '\'' '{' expression_brace '}'
                 { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
-        | '\'' '{' structure_pattern_key_brace '}'
+        | '\'' '{' pattern_key_brace '}'
                 { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
-        | '\'' '{' array_pattern_key_brace '}'
-                { init($$, ID_verilog_assignment_pattern); swapop($$, $3); }
-        ;
-
-structure_pattern_key_and_expression:
-          structure_pattern_key TOK_COLON expression
-                { $$ = $1; mto($$, $3); }
-        ;
-
-structure_pattern_key_brace:
-          structure_pattern_key_and_expression
-                { init($$); mto($$, $1); }
-        | structure_pattern_key_brace ',' structure_pattern_key_and_expression
-                { $$ = $1; mto($$, $3); }
-        ;
-
-structure_pattern_key:
-          member_identifier
-                {
-                  init($$, ID_member_initializer);
-                  stack_expr($$).set(ID_member_name, stack_expr($1).get(ID_base_name));
+        | '\'' '{' expression '{' expression_brace '}' '}'
+                { // 1800-2017 10.9.1, replication of the expressions
+                  init($$, ID_verilog_assignment_pattern);
+                  exprt replication{ID_verilog_assignment_pattern_replication};
+                  replication.add_source_location() = stack_expr($3).source_location();
+                  replication.add_to_operands(std::move(stack_expr($3)));
+                  for(auto &op : stack_expr($5).operands())
+                    replication.add_to_operands(std::move(op));
+                  stack_expr($$).add_to_operands(std::move(replication));
                 }
         ;
 
-array_pattern_key_and_expression:
-          array_pattern_key TOK_COLON expression
+// 1800-2017 A.6.7.1 has structure_pattern_key and array_pattern_key.
+// A member_identifier cannot be distinguished from a constant_expression
+// by the parser, and hence, we use one rule for both, and the type
+// checker decides once the type of the pattern is known.
+pattern_key_and_expression:
+          pattern_key TOK_COLON expression
                 { $$ = $1; mto($$, $3); }
         ;
 
-array_pattern_key_brace:
-          array_pattern_key_and_expression
+pattern_key_brace:
+          pattern_key_and_expression
                 { init($$); mto($$, $1); }
-        | array_pattern_key_brace ',' array_pattern_key_and_expression
+        | pattern_key_brace ',' pattern_key_and_expression
                 { $$ = $1; mto($$, $3); }
         ;
 
-array_pattern_key:
-          number
+pattern_key:
+          expression
                 {
+                  // a member identifier or an index
                   init($$, ID_verilog_assignment_pattern_index);
                   mto($$, $1);
+                }
+        | simple_type
+                {
+                  // a type key
+                  init($$, ID_verilog_assignment_pattern_index);
+                  exprt type_key{ID_type};
+                  type_key.type() = stack_type($1);
+                  stack_expr($$).add_to_operands(std::move(type_key));
                 }
         | TOK_DEFAULT
                 {
@@ -4924,8 +5346,17 @@ assignment_pattern_expression:
         | casting_type assignment_pattern
                 {
                   $$ = $2;
-                  stack_expr($$).type() = stack_expr($1).type();
                   stack_expr($$).id(ID_verilog_assignment_pattern_with_type);
+                  if(stack_expr($1).id() == ID_verilog_explicit_type_cast)
+                    stack_expr($$).type() = stack_expr($1).type();
+                  else
+                  {
+                    // Not a data type, e.g., the identifier of a value
+                    // parameter. We keep the prefix, and the type checker
+                    // rejects it.
+                    stack_expr($$).add(ID_prefix) =
+                      std::move(stack_expr($1));
+                  }
                 }
         ;
 
@@ -4933,13 +5364,15 @@ assignment_pattern_expression:
 // A.6.8 Looping statements
 
 loop_statement:
-          TOK_FOREVER statement
+          TOK_FOREVER statement_or_null
                 { init($$, ID_forever); mto($$, $2); }
-        | TOK_REPEAT '(' expression ')' statement
+        | TOK_REPEAT '(' expression ')' statement_or_null
                 { init($$, ID_repeat); mto($$, $3); mto($$, $5); }
-        | TOK_WHILE '(' expression ')' statement
+        | TOK_WHILE '(' expression ')' statement_or_null
                 { init($$, ID_while); mto($$, $3); mto($$, $5); }
-        | TOK_FOR '(' for_initialization ';' expression ';' for_step ')' statement
+        | TOK_DO statement_or_null TOK_WHILE '(' expression ')' ';'
+                { init($$, ID_dowhile); mto($$, $5); mto($$, $2); }
+        | TOK_FOR '(' for_initialization ';' expression ';' for_step ')' statement_or_null
                 { init($$, ID_for); mto($$, $3); mto($$, $5); mto($$, $7); mto($$, $9);
                   stack_expr($$).set(ID_block_id, PARSER.get_next_id()); }
         ;
@@ -4960,6 +5393,14 @@ for_variable_declaration_brace:
                 { init($$); mto($$, $1); }
         | for_variable_declaration_brace ',' for_variable_declaration
                 { $$ = $1; mto($$, $3); }
+        | for_variable_declaration_brace ',' variable_identifier '=' expression
+                { // a further variable with the type of the previous one
+                  $$ = $1;
+                  stack_expr($3).id(ID_declarator);
+                  addswap($3, ID_value, $5);
+                  stack_expr($$).operands().back().add_to_operands(
+                    std::move(stack_expr($3)));
+                }
         ;
 
 for_variable_declaration:
@@ -4983,7 +5424,20 @@ for_variable_declaration:
                 }
         ;
 
-for_step: for_step_assignment
+for_step:
+          for_step_assignment
+        | for_step ',' for_step_assignment
+                { // Several steps are turned into an unnamed block.
+                  if(stack_expr($1).id() == ID_block)
+                    $$ = $1;
+                  else
+                  {
+                    init($$, ID_block);
+                    stack_expr($$).set(ID_block_id, PARSER.get_next_id());
+                    mto($$, $1);
+                  }
+                  mto($$, $3);
+                }
         ;
 
 for_step_assignment:
@@ -5067,16 +5521,36 @@ deferred_immediate_assertion_statement:
 deferred_immediate_assert_statement:
           TOK_ASSERT TOK_FINAL '(' expression ')' action_block
                 { init($$, ID_verilog_immediate_assert); mto($$, $4); mto($$, $6); }
+        | TOK_ASSERT '#' zero '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assert); mto($$, $5); mto($$, $7); }
         ;
 
 deferred_immediate_assume_statement:
           TOK_ASSUME TOK_FINAL '(' expression ')' action_block
                 { init($$, ID_verilog_immediate_assume); mto($$, $4); mto($$, $6); }
+        | TOK_ASSUME '#' zero '(' expression ')' action_block
+                { init($$, ID_verilog_immediate_assume); mto($$, $5); mto($$, $7); }
         ;
 
 deferred_immediate_cover_statement:
           TOK_COVER TOK_FINAL '(' expression ')' statement_or_null
                 { init($$, ID_verilog_immediate_cover); mto($$, $4); mto($$, $6); }
+        | TOK_COVER '#' zero '(' expression ')' statement_or_null
+                { init($$, ID_verilog_immediate_cover); mto($$, $5); mto($$, $7); }
+        ;
+
+// The '0' in #0 of observed deferred immediate assertions.
+// Any unsigned number with value zero is accepted, e.g., 00.
+// The action has to stop the parser, as a token that is not
+// a zero is a syntax error.
+zero:     TOK_NUMBER
+                { if(id2string(stack_expr($1).id()).find_first_not_of("0_") !=
+                     std::string::npos)
+                  {
+                    yyverilogerror("expected 0");
+                    YYABORT;
+                  }
+                }
         ;
 
 wait_statement: TOK_WAIT '(' expression ')' statement_or_null
@@ -5116,9 +5590,12 @@ clocking_identifier_opt:
         | clocking_identifier
         ;
 
+// The clocking event is discarded where it is used. This is not sound
+// for a conditional clocking event, @(posedge clk iff en), which is
+// hence not accepted (1800-2017 9.4.2.3).
 clocking_event:
           '@' identifier
-        | '@' '(' event_expression ')'
+        | '@' '(' edge_event_expression ')'
         ;
 
 clocking_item_brace:
@@ -5128,6 +5605,7 @@ clocking_item_brace:
 
 clocking_item:
           TOK_DEFAULT default_skew ';'
+        | clocking_direction list_of_clocking_decl_assign ';'
         | attribute_instance_brace assertion_item_declaration
         ;
 
@@ -5159,9 +5637,13 @@ clocking_skew_opt:
         | clocking_skew
         ;
 
+// 1800-2017 14.4: the delay value 1step (A.2.2.3) is for skews only,
+// and is hence not a delay_value.
 clocking_skew:
           edge_identifier delay_control_opt
         | delay_control
+        | edge_identifier '#' TOK_1STEP
+        | '#' TOK_1STEP
         ;
 
 cycle_delay:
@@ -5268,8 +5750,8 @@ system_timing_check: timing_3 ';'
         ;
 
 timing_3:
-          timing_type '(' event_expression ','
-          event_expression ',' expression ',' variable_identifier ')'
+          timing_type '(' edge_event_expression ','
+          edge_event_expression ',' expression ',' variable_identifier ')'
         ;
 
 timing_type:
@@ -5311,6 +5793,7 @@ stream_operator:
 
 slice_size:
           simple_type
+                { init($$, ID_type); stack_expr($$).type() = stack_type($1); }
         | primary_literal /* really constant_expression */
         ;
 
@@ -5444,6 +5927,13 @@ function_subroutine_call:
 
 event_trigger: TOK_MINUSGREATER hierarchical_event_identifier ';'
                 { init($$, ID_verilog_event_trigger); mto($$, $2); }
+          // Nonblocking event trigger, 1800-2017 15.5.1.
+          // The delay or event control is discarded, as it is for
+          // nonblocking assignments.
+        | TOK_MINUSGREATERGREATER hierarchical_event_identifier ';'
+                { init($$, ID_verilog_nonblocking_event_trigger); mto($$, $2); }
+        | TOK_MINUSGREATERGREATER delay_or_event_control hierarchical_event_identifier ';'
+                { init($$, ID_verilog_nonblocking_event_trigger); mto($$, $3); }
         ;
 
 // System Verilog standard 1800-2017
@@ -5492,80 +5982,83 @@ expression_brace:
                 { $$=$1;    mto($$, $3); }
         ;
 
+// The attributes of binary operators and of the conditional operator
+// (1800-2017 A.8.3) are discarded.
 expression:
           primary
         | unary_operator attribute_instance_brace primary
                 { $$=$1; mto($$, $3); add_attributes($$, $2); }
         | inc_or_dec_expression
-        | expression "->" expression
-                { init($$, ID_verilog_implies); mto($$, $1); mto($$, $3); }
-        | expression "<->" expression
-                { init($$, ID_verilog_iff); mto($$, $1); mto($$, $3); }
-        | expression TOK_PLUS expression
-                { init($$, ID_plus); mto($$, $1); mto($$, $3); }
-        | expression TOK_MINUS expression
-                { init($$, ID_minus); mto($$, $1); mto($$, $3); }
+        | '(' operator_assignment ')'
+                { // 1800-2017 11.3.6, an assignment within an expression
+                  $$ = $2; }
+        | expression "->" attribute_instance_brace expression
+                { init($$, ID_verilog_implies); mto($$, $1); mto($$, $4); }
+        | expression "<->" attribute_instance_brace expression
+                { init($$, ID_verilog_iff); mto($$, $1); mto($$, $4); }
+        | expression TOK_PLUS attribute_instance_brace expression
+                { init($$, ID_plus); mto($$, $1); mto($$, $4); }
+        | expression TOK_MINUS attribute_instance_brace expression
+                { init($$, ID_minus); mto($$, $1); mto($$, $4); }
         | TOK_PLUS expression %prec UNARY_PLUS
                 { init($$, ID_unary_plus); mto($$, $2); }
         | TOK_MINUS expression %prec UNARY_MINUS
                 { init($$, ID_unary_minus); mto($$, $2); }
-        | expression TOK_ASTERIC expression
-                { init($$, ID_mult); mto($$, $1); mto($$, $3); }
-        | expression TOK_SLASH expression
-                { init($$, ID_div); mto($$, $1); mto($$, $3); }
-        | expression TOK_PERCENT expression
-                { init($$, ID_mod); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUAL expression
-                { init($$, ID_verilog_logical_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUAL expression
-                { init($$, ID_verilog_logical_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUALQUESTION expression
-                { init($$, ID_verilog_wildcard_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUALQUESTION expression
-                { init($$, ID_verilog_wildcard_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EQUALEQUALEQUAL expression
-                { init($$, ID_verilog_case_equality); mto($$, $1); mto($$, $3); }
-        | expression TOK_EXCLAMEQUALEQUAL expression
-                { init($$, ID_verilog_case_inequality); mto($$, $1); mto($$, $3); }
-        | expression TOK_AMPERAMPER expression
-                { init($$, ID_and); mto($$, $1); mto($$, $3); }
-        | expression TOK_ASTERICASTERIC expression
-                { init($$, ID_power); mto($$, $1); mto($$, $3); }
-        | expression TOK_VERTBARVERTBAR expression
-                { init($$, ID_or); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESS expression
-                { init($$, ID_lt); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSEQUAL expression
-                { init($$, ID_le); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATER expression
-                { init($$, ID_gt); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATEREQUAL expression
-                { init($$, ID_ge); mto($$, $1); mto($$, $3); }
-        | expression TOK_AMPER expression
-                { init($$, ID_bitand); mto($$, $1); mto($$, $3); }
-        | expression TOK_VERTBAR expression
-                { init($$, ID_bitor); mto($$, $1); mto($$, $3); }
-        | expression TOK_CARET expression
-                { init($$, ID_bitxor); mto($$, $1); mto($$, $3); }
-        | expression TOK_TILDECARET expression
-                { init($$, ID_bitxnor); mto($$, $1); mto($$, $3); }
-        | expression TOK_CARETTILDE expression
-                { init($$, ID_bitxnor); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSLESS expression
-                { init($$, ID_shl); mto($$, $1); mto($$, $3); }
-        | expression TOK_LESSLESSLESS expression
-                { init($$, ID_shl); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATERGREATER expression
-                { init($$, ID_lshr); mto($$, $1); mto($$, $3); }
-        | expression TOK_GREATERGREATERGREATER expression
+        | expression TOK_ASTERIC attribute_instance_brace expression
+                { init($$, ID_mult); mto($$, $1); mto($$, $4); }
+        | expression TOK_SLASH attribute_instance_brace expression
+                { init($$, ID_div); mto($$, $1); mto($$, $4); }
+        | expression TOK_PERCENT attribute_instance_brace expression
+                { init($$, ID_mod); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_logical_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_logical_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUALQUESTION attribute_instance_brace expression
+                { init($$, ID_verilog_wildcard_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUALQUESTION attribute_instance_brace expression
+                { init($$, ID_verilog_wildcard_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EQUALEQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_case_equality); mto($$, $1); mto($$, $4); }
+        | expression TOK_EXCLAMEQUALEQUAL attribute_instance_brace expression
+                { init($$, ID_verilog_case_inequality); mto($$, $1); mto($$, $4); }
+        | expression TOK_AMPERAMPER attribute_instance_brace expression
+                { init($$, ID_and); mto($$, $1); mto($$, $4); }
+        | expression TOK_ASTERICASTERIC attribute_instance_brace expression
+                { init($$, ID_power); mto($$, $1); mto($$, $4); }
+        | expression TOK_VERTBARVERTBAR attribute_instance_brace expression
+                { init($$, ID_or); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESS attribute_instance_brace expression
+                { init($$, ID_lt); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSEQUAL attribute_instance_brace expression
+                { init($$, ID_le); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATER attribute_instance_brace expression
+                { init($$, ID_gt); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATEREQUAL attribute_instance_brace expression
+                { init($$, ID_ge); mto($$, $1); mto($$, $4); }
+        | expression TOK_AMPER attribute_instance_brace expression
+                { init($$, ID_bitand); mto($$, $1); mto($$, $4); }
+        | expression TOK_VERTBAR attribute_instance_brace expression
+                { init($$, ID_bitor); mto($$, $1); mto($$, $4); }
+        | expression TOK_CARET attribute_instance_brace expression
+                { init($$, ID_bitxor); mto($$, $1); mto($$, $4); }
+        | expression TOK_TILDECARET attribute_instance_brace expression
+                { init($$, ID_bitxnor); mto($$, $1); mto($$, $4); }
+        | expression TOK_CARETTILDE attribute_instance_brace expression
+                { init($$, ID_bitxnor); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSLESS attribute_instance_brace expression
+                { init($$, ID_verilog_lshl); mto($$, $1); mto($$, $4); }
+        | expression TOK_LESSLESSLESS attribute_instance_brace expression
+                { init($$, ID_verilog_ashl); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATERGREATER attribute_instance_brace expression
+                { init($$, ID_verilog_lshr); mto($$, $1); mto($$, $4); }
+        | expression TOK_GREATERGREATERGREATER attribute_instance_brace expression
                 // This is an arithmetic right shift for signed expressions,
-                // and a logical right shift otherwise -- the type checker
-                // will determine.
-                { init($$, ID_shr); mto($$, $1); mto($$, $3); }
-        | expression TOK_QUESTION expression TOK_COLON expression
-                { init($$, ID_if); mto($$, $1); mto($$, $3); mto($$, $5); }
-        | TOK_QSTRING
-                { init($$, ID_constant); stack_expr($$).type()=typet(ID_string); addswap($$, ID_value, $1); }
+                // and a logical right shift otherwise -- decided during
+                // lowering, once the type of the expression is final.
+                { init($$, ID_verilog_ashr); mto($$, $1); mto($$, $4); }
+        | expression TOK_QUESTION attribute_instance_brace expression TOK_COLON expression
+                { init($$, ID_if); mto($$, $1); mto($$, $4); mto($$, $6); }
         | inside_expression
         | tagged_union_expression
         ;
@@ -5600,6 +6093,14 @@ part_select_range:
         | indexed_range
         ;
 
+// 1800-2017 A.8.3; this yields a bit select or a part select, with
+// the operand that is selected from missing.
+range_expression:
+          expression
+                { init($$, ID_verilog_bit_select); mto($$, $1); }
+        | part_select_range
+        ;
+
 // System Verilog standard 1800-2017
 // A.8.4 Primaries
 
@@ -5612,7 +6113,11 @@ primary:  primary_literal
                   pop_scope();
                 }
         | concatenation
+        | concatenation '[' range_expression ']'
+                { $$ = $3; select_operand($$, $1); }
         | multiple_concatenation
+        | multiple_concatenation '[' range_expression ']'
+                { $$ = $3; select_operand($$, $1); }
         | function_subroutine_call
         | '(' mintypmax_expression ')'
                 { $$ = $2; }
@@ -5626,6 +6131,12 @@ primary:  primary_literal
 primary_literal:
           number
         | time_literal
+        | string_literal
+        ;
+
+string_literal:
+          TOK_QSTRING
+                { init($$, ID_constant); stack_expr($$).type()=typet(ID_string); addswap($$, ID_value, $1); }
         ;
 
 constant_primary: primary
@@ -5805,13 +6316,22 @@ config_identifier: non_type_identifier;
 
 constraint_identifier: non_type_identifier;
 
-edge_identifier: identifier;
+// 1800-2017 A.7.4
+edge_identifier:
+          TOK_POSEDGE
+                { init($$, ID_posedge); }
+        | TOK_NEGEDGE
+                { init($$, ID_negedge); }
+        | TOK_EDGE
+                { init($$, ID_verilog_edge); }
+        ;
 
 formal_port_identifier: identifier;
 
 genvar_identifier: identifier;
 
-hierarchical_parameter_identifier: hierarchical_identifier
+// This matches selects of instance arrays and of generate loop blocks.
+hierarchical_parameter_identifier: hierarchical_identifier_bit_select_brace
         ;
 
 instance_identifier: non_type_identifier;
@@ -5931,7 +6451,7 @@ specparam_identifier: non_type_identifier;
 function_identifier: hierarchical_identifier
         ;
 
-hierarchical_event_identifier: event_identifier;
+hierarchical_event_identifier: hierarchical_identifier;
 
 hierarchical_block_identifier: hierarchical_identifier;
 

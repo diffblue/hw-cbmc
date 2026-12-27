@@ -1,0 +1,20 @@
+KNOWNBUG broken-smt-backend
+uniform_array_variable_index1.sv
+--bound 0
+^\[main\.p0\] .*: PROVED up to bound 0$
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The SAT back-end refutes p0 and p1, which Z3 proves. The read of an element
+of an array whose elements are all the same is converted by
+boolbvt::convert_index (CBMC, UNIFORM_ARRAY_HACK) into the constraint
+0 <= index < size ==> result == element, with the size converted to the
+type of the index. The index type of an array has address_bits(size) bits,
+which cannot represent the size when it is a power of two; the size becomes
+0, and the result is unconstrained.
+The SMT back-ends are not affected, hence the tag broken-smt-backend, which
+excludes the test from the runs with --z3 and the other SMT solvers.

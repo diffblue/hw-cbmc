@@ -1,0 +1,1 @@
+tests/errors/pure_constraint_unimplemented.sv:4:1: type error in compilation unit, class 'B': class 'B' does not implement the pure constraint 'c' of 'A' (18.5.2); a class with unimplemented constraints must be virtual

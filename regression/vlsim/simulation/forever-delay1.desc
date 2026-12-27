@@ -1,0 +1,12 @@
+CORE
+forever-delay1.v
+
+^clk = 1$
+^clk = 0$
+^finishing$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The forever loop never terminates; the second process ends the
+simulation at time 12, after two iterations of the loop.

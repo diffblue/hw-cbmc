@@ -1,0 +1,1 @@
+tests/errors/repl_zero_only.sv:4:17: type error in module 'top': a replication with a zero multiplier is only allowed within a concatenation that has an operand of positive size (11.4.12.1)

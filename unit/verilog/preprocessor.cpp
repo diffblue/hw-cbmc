@@ -19,6 +19,7 @@ Author: Daniel Kroening, dkr@amazon.com
 /// to the given file name; we use a fixed name so the expected output is
 /// stable. These tests deliberately avoid `include/+incdir+, which depend
 /// on the file system and are covered by the regression suite instead.
+/// As in the front-end, a file name ending in .sv selects SystemVerilog.
 static std::string preprocess(
   const std::string &source,
   const std::string &file_name = "test.v",
@@ -29,12 +30,52 @@ static std::string preprocess(
   null_message_handlert message_handler;
   const std::list<std::string> include_paths;
 
+  const bool is_sv = file_name.size() >= 3 &&
+                     file_name.compare(file_name.size() - 3, 3, ".sv") == 0;
+  const auto standard =
+    is_sv ? verilog_standardt::SV2023 : verilog_standardt::V2005;
+
   verilog_preprocessort preprocessor(
-    in, out, message_handler, file_name, include_paths, initial_defines);
+    in,
+    out,
+    message_handler,
+    file_name,
+    include_paths,
+    initial_defines,
+    standard);
 
   preprocessor.preprocessor();
 
   return out.str();
+}
+
+/// Returns the line number that the parser assigns to the first output
+/// line that contains the given marker, taking the `line directives
+/// in the preprocessed output into account. Returns 0 if the marker is
+/// not found.
+static unsigned
+parser_line_of(const std::string &out, const std::string &marker)
+{
+  std::istringstream in(out);
+  std::string line;
+  unsigned line_no = 1;
+
+  while(std::getline(in, line))
+  {
+    if(line.rfind("`line ", 0) == 0)
+    {
+      // `line N "file" level -- the next line is line N
+      line_no = std::stoul(line.substr(6));
+      continue;
+    }
+
+    if(line.find(marker) != std::string::npos)
+      return line_no;
+
+    line_no++;
+  }
+
+  return 0;
 }
 
 SCENARIO("Verilog preprocessor `define")
@@ -291,7 +332,7 @@ SCENARIO("Verilog preprocessor `undefineall")
       "`else\n"
       "PASS\n"
       "`endif",
-      "undefineall1.v");
+      "undefineall1.sv");
 
     THEN("the previously defined macro is no longer defined")
     {
@@ -312,11 +353,11 @@ SCENARIO("Verilog preprocessor `__FILE__ and `__LINE__")
       "    `__FILE__, `__LINE__);\n"
       "\n"
       "endmodule",
-      "file1.v");
+      "file1.sv");
 
     THEN("they expand to the file name and line number")
     {
-      REQUIRE(out.find("\"file1.v\", 4);") != std::string::npos);
+      REQUIRE(out.find("\"file1.sv\", 4);") != std::string::npos);
     }
   }
 }
@@ -353,6 +394,124 @@ SCENARIO("Verilog preprocessor error handling")
     {
       // The command-line front-end catches this and exits with code 1.
       REQUIRE_THROWS(preprocess("`something", "unknown_directive.v"));
+    }
+  }
+
+  GIVEN("SystemVerilog preprocessor features in a Verilog file")
+  {
+    THEN("the preprocessor throws")
+    {
+      REQUIRE_THROWS(preprocess("`__FILE__", "file2.v"));
+      REQUIRE_THROWS(preprocess("`__LINE__", "line2.v"));
+      REQUIRE_THROWS(preprocess("`undefineall", "undefineall2.v"));
+      REQUIRE_THROWS(preprocess("`define P(x) x``_y\n`P(a)", "paste2.v"));
+      REQUIRE_THROWS(preprocess("`define S(x) `\"x`\"", "stringify2.v"));
+      REQUIRE_THROWS(preprocess("a``b", "paste3.v"));
+    }
+  }
+}
+
+SCENARIO("Verilog preprocessor line numbers")
+{
+  GIVEN("a multi-line comment")
+  {
+    auto out = preprocess(
+      "a\n"
+      "/* x\n"
+      "y\n"
+      "z */ b\n"
+      "c\n",
+      "line_comment.v");
+
+    THEN("the tokens after the comment keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "a") == 1);
+      REQUIRE(parser_line_of(out, "b") == 4);
+      REQUIRE(parser_line_of(out, "c") == 5);
+    }
+  }
+
+  GIVEN("a multi-line `define and a multi-line expansion")
+  {
+    auto out = preprocess(
+      "`define M(x) x \\\n"
+      "+ x\n"
+      "`M(1)\n"
+      "d\n",
+      "line_define.v");
+
+    THEN("the tokens after the define and the expansion keep their lines")
+    {
+      REQUIRE(parser_line_of(out, "1 ") == 3);
+      REQUIRE(parser_line_of(out, "d") == 4);
+    }
+  }
+
+  GIVEN("a macro call with arguments that span lines")
+  {
+    auto out = preprocess(
+      "`define F(a, b) a b\n"
+      "h `F(1,\n"
+      "2)\n"
+      "i\n",
+      "line_macro_arguments.v");
+
+    THEN("the tokens after the call keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "h") == 2);
+      REQUIRE(parser_line_of(out, "i") == 4);
+    }
+  }
+
+  GIVEN("an inactive `ifdef branch with a multi-line string literal")
+  {
+    auto out = preprocess(
+      "`ifdef U\n"
+      "x = \"a\\\n"
+      "b\";\n"
+      "`else\n"
+      "k\n"
+      "`endif\n"
+      "l\n",
+      "line_ifdef.v");
+
+    THEN("the tokens after the inactive branch keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "k") == 5);
+      REQUIRE(parser_line_of(out, "l") == 7);
+    }
+  }
+
+  GIVEN("a string literal with a line continuation")
+  {
+    auto out = preprocess(
+      "x = \"a\\\n"
+      "b\";\n"
+      "f\n",
+      "line_string.v");
+
+    THEN("the tokens after the literal keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "f") == 3);
+    }
+  }
+
+  GIVEN("triple-quoted string literals that span lines")
+  {
+    auto out = preprocess(
+      "x = \"\"\"a\n"
+      "b\n"
+      "c\"\"\";\n"
+      "g `__LINE__\n"
+      "y = \"\"\"a\\\n"
+      "b\"\"\";\n"
+      "j\n",
+      "line_triple_string.sv");
+
+    THEN("the tokens after the literals keep their line numbers")
+    {
+      REQUIRE(parser_line_of(out, "g 4") == 4);
+      REQUIRE(parser_line_of(out, "j") == 7);
     }
   }
 }

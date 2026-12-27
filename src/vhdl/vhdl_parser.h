@@ -109,6 +109,13 @@ public:
     return parse_tree.items.back();
   }
 
+  inline vhdl_parse_treet::itemt &new_configuration_item()
+  {
+    parse_tree.items.push_back(vhdl_parse_treet::itemt());
+    parse_tree.items.back().set_item_type("configuration");
+    return parse_tree.items.back();
+  }
+
   inline vhdl_parse_treet::itemt &new_library_item()
   {
     parse_tree.items.push_back(vhdl_parse_treet::itemt());
@@ -137,6 +144,18 @@ public:
     dest.file = get_file();
     dest.line = get_line_no();
     dest.column = get_column() - token_length;
+  }
+
+  /// a syntax error at the current token, with line and column
+  void syntax_error(const std::string &message, const std::string &before)
+  {
+    source_locationt location = source_location();
+    location.set_column(get_column() - before.size());
+    log.error().source_location = location;
+    log.error() << message;
+    if(!before.empty())
+      log.error() << " before `" << before << "'";
+    log.error() << messaget::eom;
   }
 
   // for escaped identifiers and string literals

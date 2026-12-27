@@ -1,0 +1,31 @@
+design ff
+  input clk : 1
+  input rst_n : 1
+  input srst : 1
+  input en : 1
+  input d : 4
+  output q1 : 4
+  output q2 : 4
+  output q3 : 4
+  output q4 : 4
+  %0 : 1 = sig clk
+  %1 : 1 = sig rst_n
+  %2 : 1 = sig en
+  %3 : 4 = sig d
+  %4 : 4 = sig q1
+  %5 : 4 = const 4'h0
+  %6 : 4 = const 4'hf
+  %7 : 4 = mux %2 %3 %4
+  %8 : 4 = const 4'h9
+  %9 : 1 = sig srst
+  %10 : 4 = sig q2
+  %11 : 4 = const 4'h1
+  %12 : 4 = add %10 %11
+  %13 : 4 = mux %9 %5 %12
+  %14 : 4 = sig q3
+  %15 : 4 = xor %3 %14
+  dff q1 = %7 @(posedge %0) arst(%1=0: %8)
+  dff q2 = %13 @(posedge %0)
+  dff q3 = %15 @(negedge %0)
+  dff q4 = %3 @(posedge %0) arst(%9=1: %6) arst(%1=0: %5)
+end

@@ -1,0 +1,8 @@
+CORE
+begin_keywords1.sv
+--show-symbol-table
+^  Verilog::\$root\.main\.logic$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

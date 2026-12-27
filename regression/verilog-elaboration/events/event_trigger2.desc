@@ -1,0 +1,10 @@
+CORE
+event_trigger1.v
+--1364-2005 --show-parse
+^ *0: verilog_event_trigger$
+^EXIT=0$
+^SIGNAL=0$
+--
+^ *0: function_call$
+--
+The event trigger operator -> exists since Verilog 1364-1995.

@@ -1,0 +1,1 @@
+tests/errors/type_op_case_item.sv:5:7: type error in module 'm', initial: the items of a case statement over a type reference must be type references (6.23)

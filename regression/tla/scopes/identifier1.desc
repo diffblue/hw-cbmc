@@ -1,0 +1,10 @@
+CORE
+identifier1.tla
+
+^file identifier1\.tla line 3 column 8: error: unknown identifier Cardinality \(defined by the module FiniteSets, which is not extended\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Cardinality needs EXTENDS FiniteSets.

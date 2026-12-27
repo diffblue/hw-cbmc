@@ -1,0 +1,9 @@
+CORE
+packed_struct_default1.sv
+
+^file packed_struct_default1\.sv line 3: members of packed structures shall not be assigned individual default member values$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+1800-2017 7.2.2

@@ -1,0 +1,10 @@
+CORE
+conditional1.tla
+--bound 6 --tla-config conditional1_bad.cfg
+^\[Bad\] invariant Bad: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A model value mixed with an integer is not equal to the integer.

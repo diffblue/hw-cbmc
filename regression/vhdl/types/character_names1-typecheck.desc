@@ -1,0 +1,11 @@
+KNOWNBUG
+character_names1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::character_names1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+The named characters of type character (NUL, CR, LF, ...) are not declared.

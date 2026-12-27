@@ -1,0 +1,1 @@
+tests/errors/automatic_module_var.sv:2:17: type error in module 'm': variable 'i' declared automatic outside of a procedural context (6.21, A.10)

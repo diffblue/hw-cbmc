@@ -1,0 +1,7 @@
+set clk 0
+set a 00001010
+init
+print y z w x
+set clk 1
+settle
+print x q

@@ -1,0 +1,1 @@
+tests/errors/strength_same_value.sv:3:10: syntax error: a drive strength needs one strength for the value 0 and one for the value 1 (10.3.4)

@@ -1,0 +1,10 @@
+CORE
+conflict1.tla
+--show-parse
+^file conflict1\.tla line 4 column 12: error: precedence conflict between `=. and `=.$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Non-associative operators cannot be chained, as in SANY.

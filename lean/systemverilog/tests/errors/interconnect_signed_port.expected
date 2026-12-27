@@ -1,0 +1,1 @@
+tests/errors/interconnect_signed_port.sv:1:42: type error in module 'm': interconnect port 'p' declared with a signing (23.2.2.1)

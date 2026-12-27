@@ -1,0 +1,14 @@
+CORE
+display-escapes2.sv
+
+^\\\t\\$
+^"%S$
+^:ABJ0\x01x\x04g:$
+^:\x0b\x0c\x07:$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The escape sequences of Table 5-1 in 1800-2023 5.9.1, including octal
+and hexadecimal character codes.  The first $display is the example
+given in 21.2.1.

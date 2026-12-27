@@ -1,0 +1,1 @@
+tests/errors/dpi_export_undeclared.sv:2:3: type error in module 'm': 'g' is not a function declared in this scope (35.5.4)

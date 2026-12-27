@@ -1,0 +1,1 @@
+tests/errors/constraint_type.sv:4:27: type error in compilation unit, class 'C', constraint 'c': constraint expression of type 'string': constraint expressions are integral or real (18.5)

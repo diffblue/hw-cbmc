@@ -1,0 +1,1 @@
+tests/errors/const_function_handle.sv:9:11: type error in module 'top': a call of the method 'f' through a class handle is not a constant function call (13.4.3)

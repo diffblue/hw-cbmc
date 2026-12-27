@@ -1,0 +1,7 @@
+design sel
+  input a : 2
+  output y : 1
+  %0 : 2 = sig a
+  %1 : 1 = redxor %0
+  assign y = %1
+end

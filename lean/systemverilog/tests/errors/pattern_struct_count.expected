@@ -1,0 +1,1 @@
+tests/errors/pattern_struct_count.sv:6:18: type error in module 'm', initial: structure pattern has 1 patterns, type 'struct S' has 2 members (12.6)

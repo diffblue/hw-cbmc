@@ -1,0 +1,23 @@
+KNOWNBUG
+lasso_ranged2.sv
+--bound 5
+^\[main\.p0\] s_eventually main\.x: REFUTED$
+^\[main\.p1\] s_eventually \[0:9\] main\.x: REFUTED$
+^\[main\.p2\] s_nexttime\[9\] main\.x: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+All three properties fail on the only path, on which x is false forever,
+and that path is a lasso with one state.  p0 is refuted with that lasso,
+but p1 and p2 are reported as PROVED up to bound 5, although any
+counterexample to p0 is also one to p1.  property_obligations_lasso
+(src/trans-word-level/property.cpp) only searches for lassos when the
+property contains an operator in uses_lasso_pred, which lists the
+unbounded s_eventually but not the bounded s_eventually [m:n] or the
+s_always [n:n] that s_nexttime[n] is normalized to.  Without a lasso, a
+window that extends past the bound is inconclusive, so the properties
+are only refuted from --bound 9 on.  This needs the ranged operators to
+follow the loop of the lasso (see lasso_ranged1) and to be listed in
+uses_lasso_pred.

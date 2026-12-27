@@ -2,6 +2,7 @@
 
 # generated files
 src/smvlang/lex.yy.cpp
+src/tlalang/tla_lex.yy.cpp
 src/smvlang/smv_y.output
 src/smvlang/smv_y.tab.cpp
 src/smvlang/smv_y.tab.h
@@ -10,8 +11,13 @@ src/verilog/verilog_preprocessor_lex.yy.cpp
 src/verilog/verilog_y.output
 src/verilog/verilog_y.tab.cpp
 src/verilog/verilog_y.tab.h
+src/vhdl/library_standard.inc
+src/vhdl/vhdl_lex.yy.cpp
+src/vhdl/vhdl_y.output
 src/vhdl/vhdl_y.tab.cpp
 src/vhdl/vhdl_y.tab.h
+src/vlsim/vlsim_version.cpp
+src/lean-frontend/lean_bridge.mode
 
 # compiler outputs
 src/**/*.a
@@ -19,7 +25,9 @@ src/**/*.d
 src/**/*.o
 src/ebmc/ebmc
 src/hw-cbmc/hw-cbmc
+src/fastppa/fastppa
 src/vlindex/vlindex
+src/vlsim/vlsim
 unit/**/*.d
 unit/**/*.o
 unit/unit_tests
@@ -28,3 +36,13 @@ unit/unit_tests
 regression/**/*.log
 regression/**/*.out
 regression/vhdl/**/modules.xml
+
+# Lean proof build outputs
+lean/*/.lake/
+lean/aiger_backend/lake-manifest.json
+lean/buechi/lake-manifest.json
+lean/bdd_engine/lake-manifest.json
+lean/ic3/lake-manifest.json
+lean/interpolation/lake-manifest.json
+lean/ltl2tgba/lake-manifest.json
+lean/ranking_function/lake-manifest.json

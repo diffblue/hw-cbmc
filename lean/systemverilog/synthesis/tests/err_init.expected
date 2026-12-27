@@ -1,0 +1,21 @@
+design err_init
+  input a : 4
+  input i : 1
+  output m : 4
+  output z : 4
+  output k : 4
+  output c : 1
+  signal v : 4
+  signal ci : 1
+  %0 : 1 = const 1'h0
+  %1 : 1 = sig ci
+  %2 : 4 = sig a
+  %3 : 4 = const 4'h0
+  %4 : 4 = const 4'h2
+  assign v = %2
+  assign c = %1
+  assign m = %3
+  assign z = %3
+  assign k = %4
+  assign ci = %0
+end

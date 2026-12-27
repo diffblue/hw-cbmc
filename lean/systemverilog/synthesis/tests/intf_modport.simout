@@ -1,0 +1,4 @@
+q=0000 n=0001 bi.valid=0
+q=0000 n=0100 bi.valid=1
+q=0011 n=1010 bi.valid=1
+q=1001 n=1010 bi.valid=1

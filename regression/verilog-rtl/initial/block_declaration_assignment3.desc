@@ -1,0 +1,8 @@
+CORE
+block_declaration_assignment3.sv
+--bound 3
+^\[main\.p0\] always \(##1 main\.a == 1\): PROVED up to bound 3$
+^\[main\.p1\] always \(##1 main\.s == 1\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

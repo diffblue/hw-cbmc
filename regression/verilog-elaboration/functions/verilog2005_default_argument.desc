@@ -1,0 +1,8 @@
+CORE
+verilog2005_default_argument.v
+--bound 1
+^file .*verilog2005_default_argument\.v line 5: default argument value requires SystemVerilog$
+^EXIT=2$
+^SIGNAL=0$
+--
+a .v file is Verilog 1364-2005, which does not have default argument values.

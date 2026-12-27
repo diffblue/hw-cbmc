@@ -1,0 +1,4 @@
+---- MODULE p40 ----
+EXTENDS DB
+INSTANCE PX
+====

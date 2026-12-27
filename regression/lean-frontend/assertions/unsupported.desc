@@ -1,0 +1,10 @@
+CORE
+unsupported.sv
+--lean-frontend --bound 10
+^file unsupported\.sv line 7 column 7: synthesis warning: main: the assert 'main\.p0' is not supported \(\$past with a gating expression or a clocking event is not supported\): ignored$
+^\[main\.p1\] always main\.x != 4: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[main\.p0\]
+^warning: ignoring

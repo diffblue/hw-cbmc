@@ -1,0 +1,1 @@
+tests/errors/const_function_side_effect.sv:5:9: type error in module 'const_function_side_effect', constant function 'f': assignment to 'g', which is not a local variable of the constant function (13.4.3)

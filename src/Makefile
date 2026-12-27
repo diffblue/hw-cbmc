@@ -1,9 +1,10 @@
-DIRS = ebmc hw-cbmc temporal-logic trans-word-level trans-netlist \
-       verilog vhdl smvlang ic3 aiger btor vlindex new-ic3
+DIRS = ebmc hw-cbmc fastppa temporal-logic trans-word-level trans-netlist \
+       verilog vhdl smvlang tlalang old-ic3 ic3 interpolation aiger btor \
+       lean-frontend vlindex vlsim
 
 CPROVER_DIR:=../lib/cbmc/src
 
-all: hw-cbmc.dir ebmc.dir vlindex.dir
+all: hw-cbmc.dir ebmc.dir fastppa.dir vlindex.dir vlsim.dir
 
 .PHONY: $(patsubst %, %.dir, $(DIRS))
 $(patsubst %, %.dir, $(DIRS)):
@@ -15,16 +16,26 @@ $(patsubst %, %.dir, $(DIRS)):
 vhdl.dir: cprover.dir
 
 ebmc.dir: trans-word-level.dir trans-netlist.dir verilog.dir vhdl.dir \
-      smvlang.dir aiger.dir btor.dir temporal-logic.dir cprover.dir
+      smvlang.dir tlalang.dir aiger.dir btor.dir lean-frontend.dir \
+      temporal-logic.dir interpolation.dir cprover.dir
+
+interpolation.dir: trans-netlist.dir cprover.dir
+
+lean-frontend.dir: cprover.dir
 
 ifneq ($(BUILD_ENV),MSVC)
-ebmc.dir: ic3.dir new-ic3.dir
+ebmc.dir: old-ic3.dir ic3.dir
 endif
 
 hw-cbmc.dir: ebmc.dir trans-word-level.dir trans-netlist.dir verilog.dir \
          vhdl.dir smvlang.dir cprover.dir temporal-logic.dir
 
+fastppa.dir: ebmc.dir trans-word-level.dir trans-netlist.dir verilog.dir \
+         smvlang.dir aiger.dir temporal-logic.dir cprover.dir
+
 vlindex.dir: ebmc.dir cprover.dir verilog.dir
+
+vlsim.dir: ebmc.dir trans-word-level.dir cprover.dir verilog.dir
 
 # building cbmc proper
 .PHONY: cprover.dir

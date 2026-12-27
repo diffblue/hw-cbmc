@@ -116,7 +116,7 @@ trans_tracet compute_trans_trace(
       t < prop_handles.size(),
       "There must be exactly one prop_handles element per time frame");
     auto result = solver.get(prop_handles[t]);
-    trace.states[t].property_failed = result.is_false();
+    trace.states[t].property_failed = result == false;
   }
 
   return trace;

@@ -1,0 +1,10 @@
+CORE
+cached_error2.tla
+--bound 2
+^file cached_error2\.tla line 5 column 9: error: evaluation error in Init: file cached_error2\.tla line 4 column 6: CHOOSE has no element to choose$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As cached_error1, for a CHOOSE without a witness.

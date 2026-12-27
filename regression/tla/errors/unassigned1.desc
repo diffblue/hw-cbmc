@@ -1,0 +1,11 @@
+CORE
+unassigned1.tla
+--bound 4
+^\[deadlock\] no deadlock: PROVED up to bound 4$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A branch of Next that does not assign y is a TLC error.

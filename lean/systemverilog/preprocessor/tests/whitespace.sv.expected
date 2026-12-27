@@ -1,0 +1,32 @@
+`line 1 "whitespace.sv" 0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+module whitespace;
+  wire c_s, c_s, sp1 _s, sp2	  _s, sp3_s, sp4 _s, sp5_s;
+  initial $display("a", "sp1 ", "sp2	  ", "sp3", "sp4 ", "sp5");
+  initial $display("a   b", "a  b", "a b", "a b  c");
+  wire \e_s, \e _s, \e2 _s, a \e_s;
+  wire sp6 
+_s
+`line 27 "whitespace.sv" 0
+;
+endmodule

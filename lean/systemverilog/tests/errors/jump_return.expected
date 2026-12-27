@@ -1,0 +1,1 @@
+tests/errors/jump_return.sv:2:1: type error in module 'm', initial: a return statement outside of a subroutine (12.8)

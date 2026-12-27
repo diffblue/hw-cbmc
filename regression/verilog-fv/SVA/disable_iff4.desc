@@ -1,0 +1,12 @@
+CORE
+disable_iff4.sv
+--bound 20
+^\[main\.p0\] always \(disable iff \(main\.c == 1\) main\.c == 0 \|=> main\.c == 7\): PROVED up to bound 20$
+^\[main\.p1\] always \(disable iff \(main\.c == 2\) main\.c == 0 \|=> main\.c == 7\): REFUTED$
+^\[main\.p2\] always \(disable iff \(main\.c == 5\) main\.c == 0 \|-> \(s_eventually main\.c == 20\)\): PROVED up to bound 20$
+^\[main\.p3\] always \(disable iff \(main\.c == 20\) main\.c == 0 \|-> \(s_eventually main\.c == 20\)\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

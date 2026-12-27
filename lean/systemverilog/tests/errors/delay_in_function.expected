@@ -1,0 +1,1 @@
+tests/errors/delay_in_function.sv:3:6: type error in module 'm', function 'f': a timing control in a function (13.4.4): functions cannot block

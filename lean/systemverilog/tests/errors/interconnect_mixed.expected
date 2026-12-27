@@ -1,0 +1,1 @@
+tests/errors/interconnect_mixed.sv:6:9: type error in module 'm', instance of 'sub': a port connection that mixes interconnect nets with other nets (6.6.8)

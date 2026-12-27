@@ -1,0 +1,15 @@
+CORE
+netlist-trace5.sv
+--bound 0 --numbered-trace --aig
+^\[main\.p0\] .*: REFUTED$
+^main\.pu@0 = '\{ p: '\{ hi: 4'b0011, lo: 4'b1100 \} \}$
+^main\.uu@0 = '\{ n: 4'b0110 \}$
+^main\.st@0 = '\{ a: 3'b101, p: '\{ hi: 4'b0011, lo: 4'b1100 \}, b: 1 \}$
+^main\.arr@0 = \{ '\{ hi: 4'b0000, lo: 4'b1001 \}, '\{ hi: 4'b1100, lo: 4'b0011 \}, '\{ hi: 4'b0011, lo: 4'b1100 \} \}$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The values of variables with nested struct, union and array types in a
+counterexample from the netlist.

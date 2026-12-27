@@ -1,0 +1,12 @@
+name = "tla-frontend"
+defaultTargets = ["TlaFrontend", "tlafe"]
+
+# No external dependencies: the development uses Lean core only, so that it
+# builds without network access.
+
+[[lean_lib]]
+name = "TlaFrontend"
+
+[[lean_exe]]
+name = "tlafe"
+root = "Main"

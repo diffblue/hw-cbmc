@@ -1,0 +1,16 @@
+KNOWNBUG
+member_write_in_struct_array1.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The write m.p[1].s.hi = a writes the low bits of the union element
+instead of the member hi: p0, p1 and p2 are refuted, and p3 is proved.
+The write is right when the array of unions is not a member of a struct,
+or when the element is a struct rather than a union.

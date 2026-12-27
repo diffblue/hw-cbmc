@@ -1,0 +1,1 @@
+tests/errors/sva_local_type.sv:4:11: type error in module 'm', declaration of 's': a local variable of a sequence or property cannot have type 'event' (16.10, 16.6)

@@ -1,0 +1,1 @@
+tests/errors/sva_match_item_function.sv:5:9: type error in module 'm', declaration of 's': function 'f' returns a value: a sequence match item may only call tasks, void functions and system tasks (16.11)

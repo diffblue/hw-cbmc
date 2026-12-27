@@ -1,0 +1,57 @@
+/-
+Module: Axiom audit
+
+A proof that silently relies on `sorryAx` is no proof, so the headline
+results are listed here and their axiom dependencies printed.  Every line of
+output must mention only `propext`, `Classical.choice` and `Quot.sound`.
+
+This file is deliberately not part of the `SystemVerilog` library; run it
+with
+
+    lake build && LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
+
+`.github/workflows/lean-proof.yaml` does that and fails if any other axiom
+appears.
+-/
+
+import elaboration.Spec
+import elaboration.NoTrunc
+import elaboration.Check
+import synthesis.Rtl
+
+-- the self-determined types of the implementation follow the independent
+-- specification `SelfRule` (Table 11-21, 11.8.1, ...), `elaboration/SelfSpec.lean`
+#print axioms SV.lit_spec
+#print axioms SV.simpleType_spec
+#print axioms SV.unaryTy_spec
+#print axioms SV.unaryTy_complete
+#print axioms SV.binaryTy_spec
+#print axioms SV.binaryTy_complete
+#print axioms SV.condTyC_spec
+#print axioms SV.condTyC_complete
+#print axioms SV.cmpCtx_spec
+#print axioms SV.cmpCtx_complete
+#print axioms SV.concatTy_spec
+#print axioms SV.concatTy_complete
+#print axioms SV.replTy_spec
+#print axioms SV.selectTy_spec
+#print axioms SV.sliceTy_spec
+#print axioms SV.IsInt.unique
+
+-- propagation of context-determined types (11.8.2), `elaboration/Spec.lean`
+#print axioms SV.propagate_self
+#print axioms SV.erase_propagate
+#print axioms SV.propagate_sound
+-- no truncation of interim results (11.6, 11.8.3), `elaboration/NoTrunc.lean`
+#print axioms SV.no_truncation
+#print axioms SV.no_truncation_self_determined
+#print axioms SV.no_truncation_assignment
+-- the run-time check, `elaboration/Check.lean`
+#print axioms SV.exprCheck_sound
+#print axioms SV.propagate_checked
+#print axioms SV.propRule_local
+-- the RTL netlist of `svsynth`, `synthesis/Rtl.lean`: operator results fit
+-- their width, and the well-formedness checker is sound
+#print axioms SV.Rtl.evalOp_lt
+#print axioms SV.Rtl.opOk_sound
+#print axioms SV.Rtl.checkNodes_sound

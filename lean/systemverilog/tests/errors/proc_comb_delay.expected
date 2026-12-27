@@ -1,0 +1,1 @@
+tests/errors/proc_comb_delay.sv:4:6: type error in module 'm', always: a timing control in an always_comb procedure (9.2.2.2.2): always_comb procedures cannot block

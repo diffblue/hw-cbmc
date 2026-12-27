@@ -19,6 +19,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_symbol_table.h"
 #include "verilog_typecheck_expr.h"
 
+#include <functional>
 #include <optional>
 
 bool verilog_typecheck(
@@ -95,7 +96,10 @@ protected:
 
   // Parameters.
   // defparam assignments. Map from module instance names
-  // to a map from parameter names to values.
+  // to a map from parameter names to values. The source location of
+  // a value is that of its defparam. The instance may be below an
+  // instance of the module, and is then passed on when that instance
+  // is elaborated.
   using defparamst = std::map<irep_idt, std::map<irep_idt, exprt>>;
   defparamst defparams;
 
@@ -114,6 +118,10 @@ protected:
   void elaborate_symbol_rec(irep_idt) override;
   static std::pair<typet, exprt>
   parameter_type_and_value(const typet &, exprt folded);
+  void check_enum_name_value(
+    const exprt &unconverted,
+    const exprt &converted,
+    const verilog_enum_typet &);
   void add_symbol(symbolt);
   void collect_symbols(const typet &);
   void collect_symbols(const verilog_module_sourcet &);
@@ -132,11 +140,40 @@ protected:
   std::vector<irep_idt> symbols_added;
   std::set<irep_idt> let_symbols;
 
+  // The scope of the declaration of symbols that are elaborated on
+  // demand, e.g., typedefs and enum names. Their first use may be in
+  // a nested scope, e.g., a procedural block.
+  struct declaration_scopet
+  {
+    named_blockst named_blocks;
+    irep_idt function_or_task_name;
+  };
+  std::map<irep_idt, declaration_scopet> declaration_scopes;
+  void record_declaration_scope(irep_idt identifier);
+
   // instances
   void process_design_element_instantiations(verilog_module_exprt &);
+  void add_generate_block_symbols(
+    const verilog_module_itemt &,
+    std::vector<irep_idt> &dest);
+  // The scope that a prefix of the hierarchical name of a defparam refers
+  // to: a symbol, or an instance in a design element that is not
+  // instantiated yet.
+  struct defparam_scopet
+  {
+    irep_idt identifier;
+    // the design element of an instance that is not instantiated yet
+    irep_idt design_element;
+    bool has_symbol;
+    bool is_instance_array;
+  };
+  defparam_scopet defparam_scope(const exprt &);
+  irep_idt defparam_target(const exprt &lhs);
   void process_parameter_override(const class verilog_parameter_overridet &);
   void process_parameter_override(const verilog_module_itemt &);
-  void parameterize_instantiated_design_elements(verilog_module_itemt &);
+  void for_each_instantiation(
+    verilog_module_itemt &,
+    const std::function<void(verilog_module_itemt &)> &);
   void parameterize_instantiated_design_elements(class verilog_instt &);
   void parameterize_instantiated_design_elements(class verilog_inst_builtint &);
 
@@ -186,6 +223,23 @@ protected:
     const mp_integer &element_index,
     const source_locationt &);
 
+  // How an instance is instantiated: the parameter assignments and the
+  // defparams. The parameter assignments include those of the interface
+  // ports, see interface_port_assignments. This is recorded on the
+  // symbol of an interface instance, and on the symbol of an interface
+  // port, and is the interface type of an interface port bound to it.
+  struct verilog_instantiationt
+  {
+    exprt::operandst parameter_assignments;
+    std::map<irep_idt, exprt> defparams;
+  };
+
+  static irept instantiation_record(const verilog_instantiationt &);
+  static verilog_instantiationt instantiation_of_record(const irept &);
+  static void set_instantiation(symbolt &, const verilog_instantiationt &);
+  std::optional<irept>
+  get_instantiation_record(const irep_idt &instance_identifier) const;
+
   // Specialize a design element (module, interface, program, ...)
   // to a given instance identifier and parameter assignment
   irep_idt instantiate_design_element(
@@ -195,6 +249,13 @@ protected:
     const irep_idt &instance_identifier,
     const exprt::operandst &parameter_assignment,
     const std::map<irep_idt, exprt> &defparams);
+
+  // The parameter assignments of the interface ports of a design element
+  // set the interface types of the ports in the source of the design
+  // element.
+  static void set_interface_port_types(
+    verilog_module_sourcet &,
+    const exprt::operandst &interface_port_assignments);
 
   std::vector<verilog_parameter_declt::declaratort>
   get_parameter_declarators(const verilog_module_sourcet &);
@@ -211,14 +272,33 @@ protected:
 
   // interfaces
   void check_module_ports(const verilog_module_sourcet &);
-  void instantiate_interface_ports(const verilog_module_sourcet &);
+  std::map<irep_idt, exprt> interface_port_actuals(
+    const irep_idt &module_identifier,
+    const verilog_instt::instancet &);
+  exprt interface_port_actual(const exprt &);
+  exprt::operandst interface_port_assignments(
+    const irep_idt &module_identifier,
+    const verilog_instt::instancet &);
+  irept interface_type_of_actual(const exprt &actual) const;
+  void instantiate_interface_ports(const verilog_declt &port_decl);
+  void interface_members(
+    const irep_idt &identifier,
+    const typet &,
+    std::vector<const symbolt *> &dest) const;
+  void connect_interface_members(exprt::operandst &, const module_typet &);
+  void connect_interface_members(
+    const symbol_exprt &port,
+    const exprt &actual,
+    const std::vector<const module_typet::portt *> &members,
+    exprt::operandst &dest) const;
   void instantiate_interface_port(
     const typet &,
     const source_locationt &,
     const irep_idt &interface_module_id,
     const irep_idt &interface_base_name,
     const irep_idt &base_name,
-    const irep_idt &identifier);
+    const irep_idt &identifier,
+    const irept &interface_type);
   void interface_module_item(const class verilog_module_itemt &);
   void interface_block(const class verilog_blockt &);
   void interface_generate_block(const class verilog_generate_blockt &);
@@ -250,6 +330,7 @@ protected:
   void convert_force(class verilog_forcet &);
   void convert_forever(class verilog_forevert &);
   void convert_while(class verilog_whilet &);
+  void convert_do_while(class verilog_do_whilet &);
   void convert_repeat(class verilog_repeatt &);
   void convert_return(class verilog_returnt &);
   void convert_assign(class verilog_assignt &, bool blocking);
@@ -269,7 +350,16 @@ protected:
   void convert_initial(class verilog_initialt &);
   void convert_continuous_assign(class verilog_continuous_assignt &);
   void convert_assert_assume_cover(verilog_assert_assume_cover_module_itemt &);
-  void check_lhs(const exprt &lhs, vassignt vassign);
+  // 'whole' is false when the symbol is only partially assigned
+  // (bit-select, part-select, member).
+  void check_lhs(const exprt &lhs, vassignt vassign, bool whole = true);
+
+  // Variables written by a continuous assignment to the whole variable, and
+  // variables written procedurally. 1800-2017 6.5 permits at most one
+  // continuous assignment to a variable, and does not permit mixing it with
+  // procedural assignments.
+  std::set<irep_idt> variable_continuous_drivers;
+  std::set<irep_idt> variable_procedural_drivers;
   void convert_assignments(exprt &trans);
   void convert_module_item(class verilog_module_itemt &);
   void convert_property_declaration(class verilog_property_declarationt &);
@@ -333,6 +423,19 @@ protected:
   elaborate_generate_for(const verilog_generate_fort &, module_itemst &dest);
   exprt
   generate_for_loop_index(const verilog_module_itemt &initialization) const;
+  void add_loop_index_symbol(
+    const irep_idt &block_base_name,
+    const exprt &loop_index);
+
+  // 1800-2017 27.6: the generate constructs of a scope are numbered in
+  // the order in which they appear, starting with 1. The numbers are
+  // recorded on the constructs before the elaboration.
+  static void number_generate_constructs(module_itemst &);
+  irep_idt unnamed_generate_block_name(std::size_t construct_number);
+  void elaborate_conditional_generate_branch(
+    const verilog_module_itemt &,
+    std::size_t construct_number,
+    module_itemst &dest);
 
   // generate state
   // A genvar that is not assigned yet has no value.

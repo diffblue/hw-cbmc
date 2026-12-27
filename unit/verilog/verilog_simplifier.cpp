@@ -16,6 +16,7 @@ Author: Daniel Kroening, Amazon, dkr@amazon.com
 
 #include <testing-utils/use_catch.h>
 #include <verilog/aval_bval_encoding.h>
+#include <verilog/verilog_expr.h>
 #include <verilog/verilog_lowering.h>
 #include <verilog/verilog_simplifier.h>
 #include <verilog/verilog_types.h>
@@ -373,12 +374,28 @@ SCENARIO("verilog_simplifier folds four-valued bit-wise operators")
   GIVEN("shifts")
   {
     auto dist = from_integer(1, unsignedbv_typet{32});
-    REQUIRE(lower_and_simplify(shl_exprt{l4("0011"), dist}, ns) == u4("0110"));
-    REQUIRE(lower_and_simplify(lshr_exprt{l4("0011"), dist}, ns) == u4("0001"));
+    REQUIRE(
+      lower_and_simplify(verilog_lshl_exprt{l4("0011"), dist}, ns) ==
+      u4("0110"));
+    REQUIRE(
+      lower_and_simplify(verilog_ashl_exprt{l4("0011"), dist}, ns) ==
+      u4("0110"));
+    REQUIRE(
+      lower_and_simplify(verilog_lshr_exprt{l4("0011"), dist}, ns) ==
+      u4("0001"));
     // x and z bits are shifted along unchanged
     REQUIRE(
-      lower_and_simplify(shl_exprt{l4("0x1z"), dist}, ns) ==
+      lower_and_simplify(verilog_lshl_exprt{l4("0x1z"), dist}, ns) ==
       encoded(l4("x1z0")));
+    // >>> fills with zeros when unsigned, and with the sign bit when signed
+    REQUIRE(
+      lower_and_simplify(verilog_ashr_exprt{l4("1011"), dist}, ns) ==
+      u4("0101"));
+    REQUIRE(
+      lower_and_simplify(
+        verilog_ashr_exprt{
+          constant_exprt{"1011", verilog_signedbv_typet{4}}, dist},
+        ns) == from_integer(-3, signedbv_typet{4}));
   }
 }
 

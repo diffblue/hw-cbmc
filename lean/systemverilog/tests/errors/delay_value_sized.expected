@@ -1,0 +1,1 @@
+tests/errors/delay_value_sized.sv:1:29: syntax error: expected delay value (A.2.2.3) (found literal)

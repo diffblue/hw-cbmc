@@ -1,0 +1,1 @@
+tests/errors/delay3_four.sv:1:38: syntax error: expected ')' (found ',')

@@ -1,0 +1,10 @@
+CORE
+recursion1.tla
+
+^file recursion1\.tla line 3 column 31: error: unknown identifier Op \(a definition that is not RECURSIVE cannot refer to itself\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An operator that is not RECURSIVE cannot refer to itself (SANY: unknown operator).

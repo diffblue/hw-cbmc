@@ -1,0 +1,18 @@
+CORE buechi
+cycle_delay8.sv
+--buechi --bound 20
+^\[main\.p0\] always \(main\.x == 3 \|-> strong\(main\.a ##\[0:\$\] main\.x == 3\)\): PROVED up to bound 20$
+^\[main\.p1\] always \(main\.x == 3 \|-> strong\(main\.a ##\[0:0\] main\.x == 3\)\): PROVED up to bound 20$
+^\[main\.p2\] always \(main\.x == 3 \|-> strong\(main\.a ##\[0:2\] main\.x == 3\)\): PROVED up to bound 20$
+^\[main\.p3\] always \(main\.x == 3 \|-> strong\(main\.a ##\[0:\$\] main\.x == 5\)\): PROVED up to bound 20$
+^\[main\.p4\] always \(main\.x == 3 \|-> strong\(main\.a ##\[0:2\] main\.x == 5\)\): PROVED up to bound 20$
+^\[main\.p5\] always \(main\.x == 3 \|-> strong\(main\.a ##\[0:\$\] \(main\.x == 6 ##1 main\.x == 7 ##1 main\.x == 0\)\)\): PROVED up to bound 20$
+^\[main\.p6\] always \(main\.x == 3 \|-> strong\(main\.a ##\[0:0\] main\.x == 5\)\): REFUTED$
+^\[main\.p7\] always \(main\.x == 3 \|-> strong\(main\.a ##\[0:1\] main\.x == 5\)\): REFUTED$
+^\[main\.p8\] always \(main\.x == 3 \|-> strong\(\(main\.x == 4 \[\*0:1\]\) ##\[0:0\] main\.x == 3\)\): REFUTED$
+^\[main\.p9\] always \(main\.x == 3 \|-> strong\(\(main\.x == 4 \[\*0:1\]\) ##\[0:1\] main\.x == 3\)\): PROVED up to bound 20$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

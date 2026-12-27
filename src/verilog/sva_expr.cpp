@@ -17,6 +17,26 @@ exprt sva_iff_exprt::implications() const
     sva_implies_exprt{lhs(), rhs()}, sva_implies_exprt{rhs(), lhs()}, type()};
 }
 
+exprt sva_ranged_s_eventually_exprt::lower() const
+{
+  PRECONDITION(is_unbounded());
+
+  // 1800-2017 F.3.4.3.9:
+  // s_eventually [m:$] p --> s_nexttime[m] s_eventually p, for m > 0
+  // s_eventually [0:$] p is s_eventually p
+  // The type is preserved, as it may have been changed to bool.
+  auto s_eventually = sva_s_eventually_exprt{op()};
+  s_eventually.type() = type();
+
+  if(from().is_zero())
+    return std::move(s_eventually);
+
+  auto s_nexttime =
+    sva_indexed_s_nexttime_exprt{from(), std::move(s_eventually)};
+  s_nexttime.type() = type();
+  return std::move(s_nexttime);
+}
+
 exprt sva_cycle_delay_plus_exprt::lower() const
 {
   // same as ##[1:$]
@@ -41,28 +61,35 @@ exprt sva_case_exprt::lower() const
 {
   auto &case_items = this->case_items();
 
-  // base case
-  if(case_items.empty())
-    return true_exprt();
+  // The default item, if any, applies when none of the patterns match,
+  // irrespective of its position among the case items.  Without a
+  // default, the case property is true when no pattern matches.
+  exprt result = true_exprt{};
 
-  // remove one case item, then do recursive call
-  exprt::operandst disjuncts;
-  disjuncts.reserve(case_items.front().patterns().size());
+  for(auto &case_item : case_items)
+    if(case_item.is_default())
+      result = case_item.result();
 
-  for(auto &pattern : case_items.front().patterns())
+  // Build the if-then-else chain from the last item to the first,
+  // skipping the default.
+  for(auto it = case_items.rbegin(); it != case_items.rend(); ++it)
   {
-    disjuncts.push_back(equal_exprt{
-      typecast_exprt::conditional_cast(case_op(), pattern.type()), pattern});
+    if(it->is_default())
+      continue;
+
+    exprt::operandst disjuncts;
+    disjuncts.reserve(it->patterns().size());
+
+    for(auto &pattern : it->patterns())
+    {
+      disjuncts.push_back(equal_exprt{
+        typecast_exprt::conditional_cast(case_op(), pattern.type()), pattern});
+    }
+
+    result = if_exprt{disjunction(disjuncts), it->result(), std::move(result)};
   }
 
-  sva_case_exprt reduced = *this;
-  reduced.case_items().erase(reduced.case_items().begin());
-
-  // rec. call
-  auto reduced_rec = reduced.lower();
-
-  return if_exprt{
-    disjunction(disjuncts), case_items.front().result(), reduced_rec};
+  return result;
 }
 
 exprt sva_sequence_repetition_plus_exprt::lower() const
@@ -131,4 +158,28 @@ exprt sva_sequence_repetition_star_exprt::lower() const
 
     return result;
   }
+}
+
+exprt sva_sequence_throughout_exprt::lower() const
+{
+  // 1800-2017 16.9.9: exp throughout seq is (exp[*0:$]) intersect seq
+  auto repetition = sva_sequence_repetition_star_exprt{
+    sva_boolean_exprt{lhs(), verilog_sva_sequence_typet{}}};
+
+  return sva_sequence_intersect_exprt{std::move(repetition), sequence()};
+}
+
+exprt sva_sequence_within_exprt::lower() const
+{
+  // 1800-2017 16.9.10: seq1 within seq2 is
+  // (1[*0:$] ##1 seq1 ##1 1[*0:$]) intersect seq2
+  auto any = sva_sequence_repetition_star_exprt{
+    sva_boolean_exprt{true_exprt{}, verilog_sva_sequence_typet{}}};
+
+  auto padded = sva_cycle_delay_exprt{
+    sva_cycle_delay_exprt{any, from_integer(1, integer_typet{}), lhs()},
+    from_integer(1, integer_typet{}),
+    any};
+
+  return sva_sequence_intersect_exprt{std::move(padded), rhs()};
 }

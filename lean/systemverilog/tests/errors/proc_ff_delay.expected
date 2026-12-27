@@ -1,0 +1,1 @@
+tests/errors/proc_ff_delay.sv:4:6: type error in module 'm', always: a delay control in an always_ff procedure (9.2.2.4): always_ff procedures cannot have blocking timing controls

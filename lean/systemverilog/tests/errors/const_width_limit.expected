@@ -1,0 +1,1 @@
+tests/errors/const_width_limit.sv:6:18: type error in module 'const_width_limit': a constant expression of 4294967296 bits exceeds the implementation limit of 16777216 bits

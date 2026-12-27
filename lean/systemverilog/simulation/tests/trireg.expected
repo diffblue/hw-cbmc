@@ -1,0 +1,18 @@
+6-1: 1 initial: d=StH
+6-1: 2 a=1 b=1 c=St1 d=St1
+6-1: 12 a=0 b=1 c=HiZ d=Me1
+6-2: 101 a=1 b=1 c=1 d=1 la=St1 sm=St1 me1=St1 me2=St1
+6-2: 111 a=1 b=0 c=1 d=1 la=St1 sm=Sm1 me1=St1 me2=Me1
+6-2: 121 a=1 b=0 c=0 d=1 la=St0 sm=Sm1 me1=St1 me2=Me1
+6-2: 131 a=1 b=0 c=0 d=0 la=St0 sm=Sm1 me1=St0 me2=Me1
+6-2: 141 a=0 b=0 c=0 d=0 la=La0 sm=Sm1 me1=Me0 me2=Me1
+6-2: 151 a=0 b=1 c=0 d=0 la=La0 sm=La0 me1=MeX me2=MeX
+6-3: 201 la=St1 sm=St1
+6-3: 211 la=La1 sm=La1
+6-3: 221 la=La1 sm=Sm1
+6-3: 231 la=La1 sm=La1
+decay: 300 data=St1 gate=St1 cap1=St1
+decay: 310 data=St1 gate=St0 cap1=La1
+decay: 340 data=St1 gate=St1 cap1=St1
+decay: 350 data=St1 gate=St0 cap1=La1
+decay: 400 data=St1 gate=St0 cap1=LaX

@@ -1,0 +1,13 @@
+CORE
+no_counterexample1.smv
+--bdd --numbered-trace
+^\[spec1\] AG x & AG y: REFUTED$
+^Counterexample with 2 states:$
+^x@1 = FALSE$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A conjunction of AG p properties is checked as AG of the conjunction of
+the p, by check_AGp, which computes a counterexample.

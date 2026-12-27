@@ -1,0 +1,11 @@
+CORE
+nonblocking_trigger1.sv
+--show-parse
+^ *0: verilog_nonblocking_event_trigger$
+^ *1: verilog_nonblocking_event_trigger$
+^ *2: verilog_event_trigger$
+^EXIT=0$
+^SIGNAL=0$
+--
+^syntax error
+--

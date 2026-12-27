@@ -1,0 +1,11 @@
+KNOWNBUG
+enumeration_subtype1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::enumeration_subtype1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+Range constraints on enumeration types are rejected: "range constraint requires a scalar type".

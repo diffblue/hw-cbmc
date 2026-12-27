@@ -1,0 +1,71 @@
+design port_default
+  input b : 8
+  output y1 : 8
+  output y2 : 8
+  output y3 : 8
+  output y4 : 8
+  output y5 : 8
+  signal u1.a : 8
+  signal u1.b : 8
+  signal u1.y : 8
+  signal u2.a : 8
+  signal u2.b : 8
+  signal u2.y : 8
+  signal u3.a : 8
+  signal u3.b : 8
+  signal u3.y : 8
+  signal u4.a : 8
+  signal u4.b : 8
+  signal u4.y : 8
+  signal u5.a : 8
+  signal u5.b : 8
+  signal u5.y : 8
+  %0 : 8 = sig u1.y
+  %1 : 8 = const 8'h5
+  %2 : 8 = const 8'h4
+  %3 : 8 = sig u1.a
+  %4 : 8 = sig u1.b
+  %5 : 8 = add %3 %4
+  %6 : 8 = sig b
+  %7 : 8 = sig u2.y
+  %8 : 8 = sig u2.a
+  %9 : 8 = sig u2.b
+  %10 : 8 = add %8 %9
+  %11 : 8 = const 8'h1
+  %12 : 8 = sig u3.y
+  %13 : 8 = sig u3.a
+  %14 : 8 = sig u3.b
+  %15 : 8 = add %13 %14
+  %16 : 8 = const 8'h2
+  %17 : 8 = sig u4.y
+  %18 : 8 = sig u4.a
+  %19 : 8 = sig u4.b
+  %20 : 8 = add %18 %19
+  %21 : 8 = const 8'h7
+  %22 : 8 = const 8'h15
+  %23 : 8 = sig u5.a
+  %24 : 8 = sig u5.b
+  %25 : 8 = add %23 %24
+  %26 : 8 = sig u5.y
+  %27 : 8 = const 8'h0
+  assign y1 = %0
+  assign u1.a = %1
+  assign u1.b = %2
+  assign u1.y = %5
+  assign u2.b = %6
+  assign y2 = %7
+  assign u2.a = %1
+  assign u2.y = %10
+  assign u3.a = %11
+  assign y3 = %12
+  assign u3.y = %15
+  assign u4.b = %16
+  assign y4 = %17
+  assign u4.y = %20
+  assign u5.a = %21
+  assign u5.b = %22
+  assign u5.y = %25
+  assign y5 = %26
+  assign u3.b = %27
+  assign u4.a = %27
+end

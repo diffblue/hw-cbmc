@@ -1,0 +1,1 @@
+tests/errors/constraint_foreach_name.sv:3:27: type error in compilation unit, class 'C', constraint 'c': the loop variable 'a' of a foreach constraint has the name of the array (18.5.7.1)

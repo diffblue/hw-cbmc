@@ -393,7 +393,11 @@ void k_inductiont::induction_step()
         message.result()
           << "SAT: inductive proof failed, k-induction is inconclusive"
           << messaget::eom;
-        p_it.inconclusive();
+        // The model is a counterexample to induction (CTI): k+1
+        // consecutive states that need not be reachable, where the
+        // property holds in the first k states and fails in the last.
+        p_it.inconclusive_cti(compute_trans_trace(
+          solver, no_timeframes, ns, transition_system.main_symbol->name));
       }
       break;
 

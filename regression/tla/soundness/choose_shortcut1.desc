@@ -1,0 +1,12 @@
+CORE
+choose_shortcut1.tla
+--k-induction --bound 3
+^\[Inv\] invariant Inv: PROVED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC stops evaluating CHOOSE at the first (least) integer that satisfies the predicate; the division by zero for a later element is not evaluated.

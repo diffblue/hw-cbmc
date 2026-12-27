@@ -1,0 +1,13 @@
+CORE
+error_gating4.tla
+--k-induction --bound 4
+^\[Box\] property Box: INCONCLUSIVE: proved if well_defined holds$
+^\[Mono\] property Mono: INCONCLUSIVE: proved if well_defined holds$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^\[Box\] property Box: REFUTED$
+--
+TLC reports the error in the step to x = 3, not a violation of Box.  Action properties keep the form G p, so k-induction checks them.

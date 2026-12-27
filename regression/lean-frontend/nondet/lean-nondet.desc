@@ -1,0 +1,18 @@
+CORE
+nondet.sv
+--lean-frontend --bound 3
+^file nondet\.sv line 8 column 1: synthesis warning: main: 'u' is not driven: nondeterministic$
+^file nondet\.sv line 8 column 1: synthesis warning: main: 'v' is partly not driven: nondeterministic$
+^file nondet\.sv line 4 column 1: synthesis warning: main\.s: 's\.a' is not driven: nondeterministic$
+^\[main\.p0\] always main\.y\[3:2\] == 0: REFUTED$
+^\[main\.p1\] always main\.y\[1:0\] == 1: PROVED up to bound 3$
+^\[main\.p2\] always main\.u == 0: REFUTED$
+^\[main\.p3\] always main\.z == 0: REFUTED$
+^\[main\.p4\] always main\.v\[3:2\] == 0: REFUTED$
+^\[main\.p5\] always main\.o == 0: REFUTED$
+^\[main\.p6\] always main\.i != 1 \|\| main\.c == 0: REFUTED$
+^\[main\.p7\] always main\.r == 0: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring

@@ -51,6 +51,15 @@ exprt normalize_pre_sva_overlapped_implication(
 exprt normalize_property_rec(exprt expr)
 {
   // pre-traversal
+  if(expr.id() == ID_sva_ranged_s_eventually)
+  {
+    // s_eventually [m:$] φ --> s_nexttime[m] s_eventually φ
+    // The s_nexttime is rewritten further below.
+    auto &s_eventually = to_sva_ranged_s_eventually_expr(expr);
+    if(s_eventually.is_unbounded())
+      expr = s_eventually.lower();
+  }
+
   if(expr.id() == ID_sva_non_overlapped_implication)
   {
     expr = normalize_pre_sva_non_overlapped_implication(
@@ -99,7 +108,7 @@ exprt normalize_property_rec(exprt expr)
   // post-traversal
   if(expr.id() == ID_R)
   {
-    if(to_R_expr(expr).lhs().is_false())
+    if(to_R_expr(expr).lhs() == false)
     {
       // false R ψ ≡ G ψ
       expr = G_exprt{to_R_expr(expr).rhs()};
@@ -142,12 +151,25 @@ void rewrite_disable_iff(exprt &expr, bool cover)
         // only used in cover sequence (disable iff ...)
         PRECONDITION(cover);
         auto &disable_iff = to_sva_sequence_disable_iff_expr(node);
-        // a sva_disable_iff b --> ¬a and b
-        node = sva_and_exprt{
-          sva_boolean_exprt{
-            not_exprt{disable_iff.lhs()}, verilog_sva_sequence_typet{}},
-          disable_iff.rhs(),
-          verilog_sva_sequence_typet{}};
+        auto enabled = not_exprt{disable_iff.lhs()};
+
+        if(disable_iff.rhs().id() == ID_sva_boolean)
+        {
+          // a sva_disable_iff b --> ¬a and b
+          node = sva_and_exprt{
+            sva_boolean_exprt{std::move(enabled), verilog_sva_sequence_typet{}},
+            disable_iff.rhs(),
+            verilog_sva_sequence_typet{}};
+        }
+        else
+        {
+          // The condition disables the attempt if it becomes true at any
+          // cycle of the match (1800-2017 16.12).
+          // a sva_disable_iff b --> ¬a throughout b
+          node = sva_sequence_throughout_exprt{
+            std::move(enabled), disable_iff.rhs()};
+          node.type() = verilog_sva_sequence_typet{};
+        }
       }
     });
 }

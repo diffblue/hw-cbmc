@@ -1,0 +1,11 @@
+KNOWNBUG
+use_work_all.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file use_work_all\.vhd line 11 column \d+: unknown type `t'$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this; every package in the file is visible everywhere.

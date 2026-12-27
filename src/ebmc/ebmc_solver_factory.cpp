@@ -131,6 +131,11 @@ ebmc_solver_factoryt ebmc_solver_factory(const cmdlinet &cmdline)
           if(smt2_solver == smt2_convt::solvert::Z3)
             dec->use_FPA_theory = true;
 
+          // Each call to the solver starts a new solver process with the
+          // complete formula, and hence, assumptions can be given as
+          // assertions. Z3 is much slower with check-sat-assuming.
+          dec->use_check_sat_assuming = false;
+
           return ebmc_solvert{std::move(dec)};
         }
       };
@@ -146,7 +151,7 @@ ebmc_solver_factoryt ebmc_solver_factory(const cmdlinet &cmdline)
       {
 #ifdef SATCHECK_CADICAL
         sat_solver = std::unique_ptr<propt>(
-          new satcheck_cadical_preprocessingt{message_handler});
+          new satcheck_cadical_no_preprocessingt{message_handler});
 #else
         throw ebmc_errort() << "support for Cadical not configured";
 #endif

@@ -1,0 +1,1 @@
+tests/errors/randseq_unknown.sv:4:18: type error in compilation unit, function 'F': randsequence: unknown production 'secondi' (18.17)

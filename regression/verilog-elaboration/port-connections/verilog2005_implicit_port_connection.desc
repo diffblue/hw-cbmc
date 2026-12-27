@@ -1,0 +1,8 @@
+CORE
+verilog2005_implicit_port_connection.v
+--bound 1
+^file .*verilog2005_implicit_port_connection\.v line 10: implicit named port connection requires SystemVerilog$
+^EXIT=2$
+^SIGNAL=0$
+--
+a .v file is Verilog 1364-2005, which does not have implicit .name port connections.

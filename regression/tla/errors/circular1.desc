@@ -1,0 +1,10 @@
+CORE
+circular1.tla
+
+^error: circular dependency of modules: circular1 -> circular1_b -> circular1$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Circular EXTENDS are rejected, as by SANY; this used to overflow the stack.

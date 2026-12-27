@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 basic1.smv
 --bound 0 --trace
 ^  s1 = 0sd8_123 \(01111011\)$

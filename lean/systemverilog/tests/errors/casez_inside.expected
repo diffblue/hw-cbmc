@@ -1,0 +1,1 @@
+tests/errors/casez_inside.sv:4:7: syntax error: 'inside' is only allowed with 'case', not with 'casez' or 'casex' (12.5.4) (found literal)

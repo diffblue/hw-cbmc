@@ -1,0 +1,19 @@
+{"design": "json_m",
+ "signals": [
+  {"name": "clk", "width": 1, "dir": "input"}
+ ,{"name": "d", "width": 2, "dir": "input"}
+ ,{"name": "q", "width": 2, "dir": "output"}
+ ,{"name": "y", "width": 1, "dir": "output"}
+ ],
+ "arrays": [
+ ],
+ "nodes": [
+  {"op": "sig", "width": 1, "signal": 0}
+ ,{"op": "sig", "width": 2, "signal": 1}
+ ,{"op": "sig", "width": 2, "signal": 2}
+ ,{"op": "redand", "width": 1, "args": [2]}
+ ],
+ "drivers": [
+  {"signal": 2, "lo": 0, "width": 2, "kind": "dff", "clock": 0, "edge": "posedge", "d": 1, "async": []}
+ ,{"signal": 3, "lo": 0, "width": 1, "kind": "comb", "node": 3}
+ ]}

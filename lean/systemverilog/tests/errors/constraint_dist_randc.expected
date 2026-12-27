@@ -1,0 +1,1 @@
+tests/errors/constraint_dist_randc.sv:3:18: type error in compilation unit, class 'a', constraint 'c': 'dist' applied to the randc variable 'b' (18.5.3)

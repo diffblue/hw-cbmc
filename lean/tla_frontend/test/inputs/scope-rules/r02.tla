@@ -1,0 +1,3 @@
+---- MODULE r02 ----
+CONSTANT BOOLEAN
+====

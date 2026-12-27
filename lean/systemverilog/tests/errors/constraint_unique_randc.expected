@@ -1,0 +1,1 @@
+tests/errors/constraint_unique_randc.sv:4:26: type error in compilation unit, class 'C', constraint 'c': the randc variable 'x' in a 'unique' constraint (18.5.4)

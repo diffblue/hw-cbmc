@@ -1,0 +1,11 @@
+CORE
+instance_fairness1.tla
+--bound 3
+^\[Refines\] property Refines: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+WF of an instantiated module (Specifying Systems, section 17.8); TLC
+reports the violation of Refines, too.

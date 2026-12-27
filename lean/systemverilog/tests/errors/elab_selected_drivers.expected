@@ -1,0 +1,1 @@
+tests/errors/elab_selected_drivers.sv:9:12: type error in module 'top': continuous assignment to variable 'v', which is also written by the procedural assignment at tests/errors/elab_selected_drivers.sv:6:17 (6.5)

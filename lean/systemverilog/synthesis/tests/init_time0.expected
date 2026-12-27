@@ -1,0 +1,63 @@
+design init_time0
+  input clk : 1
+  input a : 4
+  output n : 4
+  output m : 4
+  output x : 4
+  output w1 : 4
+  output q : 4
+  output q2 : 4
+  output r : 8
+  signal k : 4
+  signal w : 4
+  signal rom[0] : 8
+  signal rom[1] : 8
+  signal rom[2] : 8
+  signal rom[3] : 8
+  signal rom2[0] : 8
+  signal rom2[1] : 8
+  signal rom2[2] : 8
+  signal rom2[3] : 8
+  array rom : 4 x 8
+  array rom2 : 4 x 8
+  %0 : 4 = const 4'h2
+  %1 : 4 = const 4'h5
+  %2 : 1 = sig clk
+  %3 : 4 = sig a
+  %4 : 4 = sig q
+  %5 : 2 = extract %3 0
+  %6 : 8 = sig rom2[0]
+  %7 : 8 = sig rom2[1]
+  %8 : 8 = sig rom2[2]
+  %9 : 8 = sig rom2[3]
+  %10 : 4 = zext %5
+  %11 : 4 = const 4'h3
+  %12 : 8 = const 8'h0
+  %13 : 8 = amux %10 [%6, %7, %8, %9] %12
+  %14 : 4 = const 4'h1
+  %15 : 4 = const 4'h6
+  %16 : 8 = const 8'h3
+  %17 : 8 = const 8'h6
+  %18 : 8 = const 8'h9
+  %19 : 8 = const 8'h1
+  %20 : 8 = const 8'h4
+  %21 : 8 = const 8'h7
+  %22 : 8 = const 8'ha
+  assign w = %1
+  dff q = %3 @(posedge %2) init 4'h2
+  dff q2 = %4 @(posedge %2) init 4'h3
+  assign r = %13
+  assign n = %14
+  assign m = %11
+  assign x = %14
+  assign w1 = %15
+  assign k = %0
+  assign rom[0] = %12
+  assign rom[1] = %16
+  assign rom[2] = %17
+  assign rom[3] = %18
+  assign rom2[0] = %19
+  assign rom2[1] = %20
+  assign rom2[2] = %21
+  assign rom2[3] = %22
+end

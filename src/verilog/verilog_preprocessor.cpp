@@ -18,6 +18,9 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <optional>
+#include <set>
 
 /*******************************************************************\
 
@@ -151,6 +154,27 @@ std::filesystem::path verilog_preprocessort::find_include_file(
 
 /*******************************************************************\
 
+Function: verilog_preprocessort::require_standard
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+void verilog_preprocessort::require_standard(
+  verilog_standardt minimum,
+  const std::string &feature) const
+{
+  if(standard < minimum)
+    throw verilog_preprocessor_errort()
+      << feature << " requires " << ::as_string(minimum) << " or higher";
+}
+
+/*******************************************************************\
+
 Function: verilog_preprocessort::emit_line_directive
 
   Inputs:
@@ -172,6 +196,56 @@ void verilog_preprocessort::emit_line_directive(unsigned level)
       << file_context.filename_as_string() << "\" " << level << '\n';
 
   parser_line_no = file_context.tokenizer->line_no();
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::directive_arguments
+
+  Inputs:
+
+ Outputs: The arguments of the directive, as one token each
+
+ Purpose: Reads the remainder of the line of a directive,
+          excluding the newline, and splits it at white space.
+          String literals are single tokens.
+
+\*******************************************************************/
+
+std::vector<verilog_preprocessort::tokent>
+verilog_preprocessort::directive_arguments()
+{
+  std::vector<tokent> arguments;
+  bool in_word = false;
+
+  while(true)
+  {
+    auto &token = tokenizer().peek();
+
+    if(token.is_eof())
+      break;
+
+    if(token == '\n')
+      break;
+
+    if(token.is_ws())
+      in_word = false;
+    else if(
+      in_word && !token.is_string_literal() &&
+      !arguments.back().is_string_literal())
+    {
+      arguments.back().text += token.text;
+    }
+    else
+    {
+      arguments.push_back(token);
+      in_word = true;
+    }
+
+    tokenizer().next_token(); // eat
+  }
+
+  return arguments;
 }
 
 /*******************************************************************\
@@ -267,7 +341,8 @@ void verilog_preprocessort::preprocessor()
           {
             // Create a new context for the define argument.
             // We then continue in that context.
-            context_stack.emplace_back(a_it->second);
+            context_stack.emplace_back(
+              a_it->second.tokens, a_it->second.expanding);
           }
         }
       }
@@ -294,6 +369,123 @@ void verilog_preprocessort::preprocessor()
 
 /*******************************************************************\
 
+Function: verilog_preprocessort::parse_ifdef_condition
+
+  Inputs:
+
+ Outputs: The value of the condition
+
+ Purpose: Parses and evaluates the condition of `ifdef, `ifndef and
+          `elsif. This is an identifier, which is true when a macro
+          of that name is defined. 1800-2023 22.6 also allows Boolean
+          expressions over such identifiers, with the operators
+          !, &&, ||, -> and <->, and parentheses. Precedence, from
+          high to low: !, &&, ||, then -> and <-> (right-associative).
+
+\*******************************************************************/
+
+bool verilog_preprocessort::parse_ifdef_condition(const std::string &directive)
+{
+  auto &t = tokenizer();
+
+  auto error = [&directive]()
+  {
+    return verilog_preprocessor_errort()
+           << "expecting an identifier or expression after " << directive;
+  };
+
+  // consumes the next non-whitespace token if it has the given kind
+  auto accept = [&t](int kind)
+  {
+    t.skip_ws();
+    if(static_cast<int>(t.peek().kind) == kind)
+    {
+      t.next_token();
+      return true;
+    }
+    return false;
+  };
+
+  std::function<bool()> parse_implication;
+
+  std::function<bool()> parse_primary = [&]() -> bool
+  {
+    if(accept('!'))
+      return !parse_primary();
+
+    if(accept('('))
+    {
+      bool value = parse_implication();
+      if(!accept(')'))
+        throw error();
+      return value;
+    }
+
+    if(!t.peek().is_identifier())
+      throw error();
+
+    const std::string identifier = t.next_token().text;
+    return defines.find(identifier) != defines.end();
+  };
+
+  std::function<bool()> parse_and = [&]() -> bool
+  {
+    bool value = parse_primary();
+    while(accept(tokent::AMPERSAND_AMPERSAND))
+    {
+      const bool rhs = parse_primary();
+      value = value && rhs;
+    }
+    return value;
+  };
+
+  std::function<bool()> parse_or = [&]() -> bool
+  {
+    bool value = parse_and();
+    while(accept(tokent::VERTICAL_BAR_VERTICAL_BAR))
+    {
+      const bool rhs = parse_and();
+      value = value || rhs;
+    }
+    return value;
+  };
+
+  parse_implication = [&]() -> bool
+  {
+    const bool lhs = parse_or();
+
+    if(accept(tokent::MINUS_GREATER))
+    {
+      const bool rhs = parse_implication();
+      return !lhs || rhs;
+    }
+    else if(accept(tokent::LESS_MINUS_GREATER))
+    {
+      const bool rhs = parse_implication();
+      return lhs == rhs;
+    }
+    else
+      return lhs;
+  };
+
+  t.skip_ws();
+
+  // A plain identifier, or an expression in parentheses.
+  if(t.peek() == '(')
+  {
+    require_standard(
+      verilog_standardt::SV2023, "a Boolean expression in " + directive);
+
+    return parse_primary();
+  }
+  else if(t.peek().is_identifier())
+    return defines.find(t.next_token().text) != defines.end();
+  else
+    throw error();
+}
+
+/*******************************************************************\
+
 Function: verilog_preprocessort::parse_define_parameters
 
   Inputs:
@@ -309,6 +501,16 @@ auto verilog_preprocessort::parse_define_parameters() -> definet::parameterst
   tokenizer().next_token(); // eat (
 
   definet::parameterst result;
+
+  // An empty list of formal arguments, as in `define M() text.
+  // The grammar in 1800-2023 22.5.1 requires at least one formal
+  // argument, but empty lists are commonly accepted by other tools.
+  tokenizer().skip_ws();
+  if(tokenizer().peek() == ')')
+  {
+    tokenizer().next_token(); // eat )
+    return result;
+  }
 
   while(true)
   {
@@ -400,10 +602,11 @@ Function: verilog_preprocessort::parse_define_arguments
 
 \*******************************************************************/
 
-auto verilog_preprocessort::parse_define_arguments(const definet &define)
-  -> std::map<std::string, std::vector<tokent>>
+auto verilog_preprocessort::parse_define_arguments(
+  const std::string &name,
+  const definet &define) -> define_argumentst
 {
-  if(define.parameters.empty())
+  if(!define.has_parameter_list)
     return {};
 
   // skip whitespace
@@ -415,6 +618,17 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
   // We start with a vector of size 1,
   // which contains one empty vector of argument tokens.
   std::vector<std::vector<tokent>> arguments = {{}};
+
+  // For each actual argument, the macros whose expansion is in progress
+  // where the macro uses in the argument text came from. This includes
+  // the set of the calling context when the argument contains a macro
+  // use that is not part of a forwarded argument of an enclosing macro.
+  struct argument_expandingt
+  {
+    expandingt expanding;
+    bool has_own_macro_use = false;
+  };
+  std::vector<argument_expandingt> arguments_expanding = {{}};
 
   // 1800-2017 22.5.1: an actual argument that contains a comma must be
   // enclosed within parentheses, brackets or braces. Commas and the
@@ -431,6 +645,7 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
     if(token == ',' && nesting == 0)
     {
       arguments.push_back({}); // next argument
+      arguments_expanding.push_back({});
       tokenizer().skip_ws();
     }
     else if(token == ')' && nesting == 0)
@@ -449,11 +664,22 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
       auto a_it = context().define_arguments.find(token.text);
       if(token.is_identifier() && a_it != context().define_arguments.end())
       {
-        for(const auto &t : a_it->second)
+        for(const auto &t : a_it->second.tokens)
           arguments.back().push_back(t);
+        arguments_expanding.back().expanding.insert(
+          a_it->second.expanding.begin(), a_it->second.expanding.end());
       }
       else
+      {
+        // a backtick, or the name of a macro after a backtick
+        if(
+          token == '`' || (token.is_identifier() && !arguments.back().empty() &&
+                           arguments.back().back() == '`'))
+        {
+          arguments_expanding.back().has_own_macro_use = true;
+        }
         arguments.back().push_back(std::move(token));
+      }
     }
   }
 
@@ -469,6 +695,15 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
 
   for(auto &argument : arguments)
     trim(argument);
+
+  // For a macro with an empty list of formal arguments, M() has no
+  // actual arguments, as opposed to one empty actual argument.
+  if(
+    define.parameters.empty() && arguments.size() == 1 &&
+    arguments.front().empty())
+  {
+    arguments.clear();
+  }
 
   // An actual argument that is empty or whitespace only is treated as
   // omitted (1800-2017 22.5.1).
@@ -488,8 +723,19 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
       << "expected " << define.parameters.size() << " arguments, but got "
       << arguments.size();
 
+  for(auto &argument_expanding : arguments_expanding)
+  {
+    if(argument_expanding.has_own_macro_use)
+      argument_expanding.expanding.insert(
+        context().expanding.begin(), context().expanding.end());
+  }
+
+  // A default value is part of the text of the macro.
+  expandingt default_expanding = context().expanding;
+  default_expanding.insert(name);
+
   // sort into the map
-  std::map<std::string, std::vector<tokent>> result;
+  define_argumentst result;
 
   for(std::size_t i = 0; i < define.parameters.size(); i++)
   {
@@ -499,17 +745,18 @@ auto verilog_preprocessort::parse_define_arguments(const definet &define)
     if(have_argument && !is_empty(arguments[i]))
     {
       // an actual argument was given
-      result[parameter.name] = std::move(arguments[i]);
+      result[parameter.name] = {
+        std::move(arguments[i]), std::move(arguments_expanding[i].expanding)};
     }
     else if(parameter.default_value.has_value())
     {
       // omitted or empty, but a default value is available
-      result[parameter.name] = *parameter.default_value;
+      result[parameter.name] = {*parameter.default_value, default_expanding};
     }
     else if(have_argument)
     {
       // omitted argument without default: empty substitution
-      result[parameter.name] = std::move(arguments[i]);
+      result[parameter.name] = {std::move(arguments[i]), {}};
     }
     else
     {
@@ -655,6 +902,78 @@ auto verilog_preprocessort::tokenize_stringified(const std::string &text)
   return result;
 }
 
+/// 1800-2017 22.7: the arguments of `timescale are
+/// time_unit / time_precision, each given as 1, 10 or 100 followed by
+/// one of s, ms, us, ns, ps or fs. The precision must not be coarser
+/// than the unit.
+void verilog_preprocessort::check_timescale(const std::string &arguments)
+{
+  // Leave arguments that use macros alone.
+  if(arguments.find('`') != std::string::npos)
+    return;
+
+  // strip a trailing comment
+  std::string args = arguments;
+  for(const char *comment : {"//", "/*"})
+  {
+    auto pos = args.find(comment);
+    if(pos != std::string::npos)
+      args.resize(pos);
+  }
+
+  // returns the exponent to base 10 of the given time value
+  auto parse_time = [](const std::string &src) -> std::optional<int>
+  {
+    std::size_t digits = 0;
+    while(digits < src.size() && isdigit(src[digits]))
+      digits++;
+
+    const std::string number = src.substr(0, digits);
+    const std::string unit = src.substr(digits);
+
+    int exponent;
+    if(number == "1")
+      exponent = 0;
+    else if(number == "10")
+      exponent = 1;
+    else if(number == "100")
+      exponent = 2;
+    else
+      return {};
+
+    if(unit == "s")
+      return exponent;
+    else if(unit == "ms")
+      return exponent - 3;
+    else if(unit == "us")
+      return exponent - 6;
+    else if(unit == "ns")
+      return exponent - 9;
+    else if(unit == "ps")
+      return exponent - 12;
+    else if(unit == "fs")
+      return exponent - 15;
+    else
+      return {};
+  };
+
+  auto slash = args.find('/');
+  if(slash == std::string::npos)
+    throw verilog_preprocessor_errort()
+      << "`timescale expects time unit and time precision";
+
+  auto unit = parse_time(args.substr(0, slash));
+  auto precision = parse_time(args.substr(slash + 1));
+
+  if(!unit.has_value() || !precision.has_value())
+    throw verilog_preprocessor_errort()
+      << "invalid `timescale argument `" << args << '\'';
+
+  if(precision.value() > unit.value())
+    throw verilog_preprocessor_errort()
+      << "the time precision of `timescale must not exceed the time unit";
+}
+
 /*******************************************************************\
 
 Function: verilog_preprocessort::directive
@@ -677,6 +996,8 @@ void verilog_preprocessort::directive()
   // Double backtick?
   if(directive_token == '`')
   {
+    // 1800-2005 23.2
+    require_standard(verilog_standardt::SV2005, "``");
     // these simply separate tokens -- do not emit anything
     return;
   }
@@ -714,6 +1035,39 @@ void verilog_preprocessort::directive()
         << "expecting an identifier after `define";
 
     auto &identifier = identifier_token.text;
+
+    // 1800-2017 22.5.1: "All compiler directives shall be considered
+    // predefined macro names; it shall be illegal to redefine a compiler
+    // directive as a macro name."
+    static const std::set<std::string> compiler_directives = {
+      "__FILE__",
+      "__LINE__",
+      "begin_keywords",
+      "celldefine",
+      "default_nettype",
+      "define",
+      "else",
+      "elsif",
+      "end_keywords",
+      "endcelldefine",
+      "endif",
+      "ifdef",
+      "ifndef",
+      "include",
+      "line",
+      "nounconnected_drive",
+      "pragma",
+      "resetall",
+      "timescale",
+      "unconnected_drive",
+      "undef",
+      "undefineall"};
+
+    if(compiler_directives.count(identifier) != 0)
+      throw verilog_preprocessor_errort()
+        << "compiler directive `" << identifier
+        << " cannot be redefined as a macro";
+
     auto &define = defines[identifier];
 
     // A repeated `define replaces any previous definition (1800-2017
@@ -726,7 +1080,10 @@ void verilog_preprocessort::directive()
     // 1800-2017: "The left parenthesis shall follow the text macro name
     // immediately, with no space in between."
     if(tokenizer().peek() == '(')
+    {
+      define.has_parameter_list = true;
       define.parameters = parse_define_parameters();
+    }
 
     // skip whitespace
     tokenizer().skip_ws();
@@ -745,11 +1102,18 @@ void verilog_preprocessort::directive()
       if(token == '`' && tokenizer().peek().is_string_literal())
       {
         // `"...`" (1800-2017 22.5.1)
+        require_standard(verilog_standardt::SV2005, "`\"");
         auto stringified = tokenize_stringified(read_stringified());
         define.tokens.insert(
           define.tokens.end(),
           std::make_move_iterator(stringified.begin()),
           std::make_move_iterator(stringified.end()));
+      }
+      else if(token == '"')
+      {
+        // an unterminated string literal
+        throw verilog_preprocessor_errort()
+          << "macro text shall not be split across string literals";
       }
       else if(token == '\\' && tokenizer().peek() == '\n')
       {
@@ -808,23 +1172,16 @@ void verilog_preprocessort::directive()
     if(!condition)
       return;
 
+    // 1800-2009 22.5.3
+    require_standard(verilog_standardt::SV2009, "`undefineall");
+
     defines.clear();
   }
   else if(text=="ifdef" || text=="ifndef")
   {
     bool ifdef = text == "ifdef";
 
-    // skip whitespace
-    tokenizer().skip_ws();
-
-    // we expect an identifier
-    const auto identifier_token = tokenizer().next_token();
-
-    if(!identifier_token.is_identifier())
-      throw verilog_preprocessor_errort()
-        << "expecting an identifier after ifdef";
-
-    auto &identifier = identifier_token.text;
+    const bool defined = parse_ifdef_condition("ifdef");
 
     // Only skip trailing whitespace, not the rest of the line: any further
     // tokens (in particular a nested `ifdef/`endif on the same line) must
@@ -832,8 +1189,6 @@ void verilog_preprocessort::directive()
     // directives and, inside a FALSE region, silently swallow the remainder
     // of the file.
     tokenizer().skip_ws();
-
-    bool defined = defines.find(identifier) != defines.end();
 
     conditionalt conditional;
 
@@ -871,23 +1226,11 @@ void verilog_preprocessort::directive()
     if(conditionals.empty())
       throw verilog_preprocessor_errort() << "`elsif without `ifdef/`ifndef";
 
-    // skip whitespace
-    tokenizer().skip_ws();
-
-    // we expect an identifier
-    const auto identifier_token = tokenizer().next_token();
-
-    if(!identifier_token.is_identifier())
-      throw verilog_preprocessor_errort()
-        << "expecting an identifier after `elsif";
-
-    auto &identifier = identifier_token.text;
+    const bool defined = parse_ifdef_condition("`elsif");
 
     // Only skip trailing whitespace; inline directives on the same line
     // must still be processed.
     tokenizer().skip_ws();
-
-    bool defined = defines.find(identifier) != defines.end();
 
     conditionalt &conditional = conditionals.back();
 
@@ -938,7 +1281,7 @@ void verilog_preprocessort::directive()
     {
       auto a_it = context().define_arguments.find(token.text);
       if(a_it != context().define_arguments.end())
-        return as_string(a_it->second);
+        return as_string(a_it->second.tokens);
       return token.text;
     };
 
@@ -1019,19 +1362,38 @@ void verilog_preprocessort::directive()
       tokenizer().next_token(); // eat the \n
     }
 
+    // An `include produced by a macro expansion is part of the
+    // expansion of that macro.
+    expandingt expanding = context().expanding;
     context_stack.emplace_back(true, in, full_path);
+    context().expanding = std::move(expanding);
     emit_line_directive(1); // 'enter'
     // we now continue in the new context
   }
   else if(text=="resetall")
   {
-    // ignored
+    // Passed on to the parser, which checks that the directive
+    // is not given within a design element (1800-2017 22.3).
     tokenizer().skip_until_eol();
+    if(condition)
+      out << "`resetall";
   }
   else if(text=="timescale")
   {
-    // ignored
-    tokenizer().skip_until_eol();
+    // The time unit and precision are ignored, but checked.
+    std::string arguments;
+    while(true)
+    {
+      auto &token = tokenizer().peek();
+      if(token == '\n' || token.is_eof())
+        break;
+      if(!token.is_ws())
+        arguments += token.text;
+      tokenizer().next_token(); // eat
+    }
+
+    if(condition)
+      check_timescale(arguments);
   }
   else if(text=="celldefine")
   {
@@ -1045,8 +1407,75 @@ void verilog_preprocessort::directive()
   }
   else if(text == "pragma")
   {
-    // ignored
+    // 1800-2017 22.11: the pragma name is required
+    tokenizer().skip_ws();
+    if(condition && !tokenizer().peek().is_identifier())
+      throw verilog_preprocessor_errort() << "expecting a pragma name";
+
+    // otherwise ignored
     tokenizer().skip_until_eol();
+  }
+  else if(text == "unconnected_drive")
+  {
+    // 1800-2017 22.9: the argument is pull1 or pull0
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(
+      arguments.size() != 1 ||
+      (arguments[0].text != "pull0" && arguments[0].text != "pull1"))
+    {
+      throw verilog_preprocessor_errort()
+        << "`unconnected_drive expects pull0 or pull1";
+    }
+
+    // otherwise ignored
+  }
+  else if(text == "nounconnected_drive")
+  {
+    // 1800-2017 22.9
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(!arguments.empty())
+      throw verilog_preprocessor_errort()
+        << "`nounconnected_drive does not take arguments";
+
+    // otherwise ignored
+  }
+  else if(text == "begin_keywords")
+  {
+    // 1800-2017 22.14: `begin_keywords "version_specifier"
+    auto arguments = directive_arguments();
+
+    if(!condition)
+      return;
+
+    if(
+      arguments.size() != 1 || !arguments[0].is_string_literal() ||
+      !verilog_standard_from_string(arguments[0].string_literal_value())
+         .has_value())
+    {
+      throw verilog_preprocessor_errort()
+        << "`begin_keywords expects a version specifier";
+    }
+
+    // passed on to the scanner, which selects the set of keywords
+    out << "`begin_keywords " << arguments[0].text << '\n';
+
+    if(tokenizer().peek() == '\n')
+      tokenizer().next_token(); // eat
+    parser_line_no = tokenizer().line_no();
+  }
+  else if(text == "end_keywords")
+  {
+    // 1800-2017 22.14
+    if(condition)
+      out << "`end_keywords ";
   }
   else if(text == "default_nettype")
   {
@@ -1074,14 +1503,23 @@ void verilog_preprocessort::directive()
     // 1800 2017 22.13
     // String literal
     if(condition)
-      out << verilog_string_literal(context().filename_as_string());
+    {
+      require_standard(verilog_standardt::SV2009, "`__FILE__");
+      // In the text of a macro, this is the file of the macro use.
+      out << verilog_string_literal(
+        topmost_file_context().filename_as_string());
+    }
   }
   else if(text == "__LINE__")
   {
     // 1800 2017 22.13
     // decimal number
     if(condition)
-      out << tokenizer().line_no();
+    {
+      require_standard(verilog_standardt::SV2009, "`__LINE__");
+      // In the text of a macro, this is the line of the macro use.
+      out << topmost_file_context().tokenizer->line_no();
+    }
   }
   else
   {
@@ -1097,12 +1535,21 @@ void verilog_preprocessort::directive()
         << "unknown preprocessor directive \"" << text << "\"";
     }
 
+    // 1800-2023 22.5.1: the text of a macro must not contain a use
+    // of the same macro, directly or indirectly.
+    if(context().expanding.find(text) != context().expanding.end())
+    {
+      throw verilog_preprocessor_errort() << "recursive use of macro " << text;
+    }
+
     // Found it!
     // Parse the arguments, if any.
-    auto arguments = parse_define_arguments(it->second);
+    auto arguments = parse_define_arguments(text, it->second);
 
     // Create a new context. We then continue in that context.
-    context_stack.emplace_back(it->second.tokens);
+    expandingt expanding = context().expanding;
+    expanding.insert(text);
+    context_stack.emplace_back(it->second.tokens, std::move(expanding));
     context().define_arguments = std::move(arguments);
   }
 }

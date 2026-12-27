@@ -1,0 +1,1 @@
+tests/errors/tf_items_with_ports.sv:1:25: syntax error: port declarations are not allowed in a subroutine with a port list (13.3) (found keyword 'input')

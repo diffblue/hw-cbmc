@@ -1,0 +1,10 @@
+CORE
+strict_choose2.tla
+--k-induction --bound 3
+^file strict_choose2\.tla line 4 column 18: error: unsupported: CHOOSE with more than one possible value of non-integer type$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC's choice among strings depends on its internal order of values.

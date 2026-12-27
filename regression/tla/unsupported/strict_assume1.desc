@@ -1,0 +1,11 @@
+CORE
+strict_assume1.tla
+--bound 1 --tla-strict
+^file strict_assume1\.tla line 5 column 1: error: unsupported: ASSUME that depends on a choice with --tla-strict$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An assumption that depends on the choice of a CHOOSE would constrain the
+choice; this is rejected.

@@ -1,0 +1,1 @@
+tests/errors/elab_selected_missing.sv:4:5: type error in module 'top', instance of 'BUFG': module 'BUFG' not found

@@ -1,0 +1,14 @@
+CORE
+constraint_liveness1.tla
+--bound 6
+^\[Reach\] property Reach: REFUTED$
+^\[Below\] property Below: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC reports no error: its behaviours stop at x = 3, as x = 4 violates the
+constraint, and they are not fair.  ebmc also considers the behaviour
+that reaches x = 4 and stutters there, which is fair and violates both
+properties.

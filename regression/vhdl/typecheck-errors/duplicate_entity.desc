@@ -1,0 +1,11 @@
+KNOWNBUG
+duplicate_entity.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file duplicate_entity\.vhd line 6 column \d+: entity `duplicate_entity' is already declared$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this.

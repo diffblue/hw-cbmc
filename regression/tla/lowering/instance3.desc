@@ -1,0 +1,10 @@
+CORE
+instance3.tla
+--bound 8
+^\[Inv\] invariant Inv: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+M!I!Sum is a definition of the instance of an instance.

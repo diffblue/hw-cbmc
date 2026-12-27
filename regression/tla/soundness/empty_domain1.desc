@@ -1,0 +1,13 @@
+CORE
+empty_domain1.tla
+--k-induction --bound 3
+^\[TypeOK\] invariant TypeOK: REFUTED$
+^\[Inv\] invariant Inv: REFUTED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An empty set in a type invariant is not used as the domain, which would make every property vacuously true.

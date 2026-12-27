@@ -1,0 +1,11 @@
+KNOWNBUG
+while_loop1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::while_loop1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+While loops are not supported yet.

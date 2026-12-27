@@ -1,0 +1,1 @@
+tests/errors/out_of_block_constraint_no_proto.sv:4:1: syntax error: class 'C' has no constraint prototype 'c', or it already has a body (18.5.1)

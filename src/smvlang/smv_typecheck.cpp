@@ -30,6 +30,10 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <stack>
 #include <unordered_set>
 
+// Modelled in Lean: lean/smv_frontend/SmvFrontend/Impl/Typecheck.lean,
+// which maps each function below to its Lean counterpart and marks the
+// deliberate differences (lean/smv_frontend/README.md).
+
 class smv_typecheckt:public typecheckt
 {
 public:
@@ -364,30 +368,40 @@ void smv_typecheckt::instantiate(
 
     // replace the parameter identifiers,
     // and add the context prefix to non-parameter, non-enum identifiers
-    copy.expr.visit_post(
-      [&parameter_map, &context, this](exprt &expr)
+    auto rename = [&parameter_map, &context, this](exprt &expr)
+    {
+      if(expr.id() == ID_smv_identifier)
       {
-        if(expr.id() == ID_smv_identifier)
+        auto identifier = to_smv_identifier_expr(expr).identifier();
+        auto parameter_it = parameter_map.find(identifier);
+        if(parameter_it != parameter_map.end())
         {
-          auto identifier = to_smv_identifier_expr(expr).identifier();
-          auto parameter_it = parameter_map.find(identifier);
-          if(parameter_it != parameter_map.end())
-          {
-            // It's a parameter
-            expr = parameter_it->second;
-          }
-          else if(index.enum_names.find(identifier) != index.enum_names.end())
-          {
-            // It's an enum, leave as is
-          }
-          else
-          {
-            // add the context prefix
-            to_smv_identifier_expr(expr).identifier(
-              context + id2string(identifier));
-          }
+          // It's a parameter
+          expr = parameter_it->second;
         }
-      });
+        else if(index.enum_names.find(identifier) != index.enum_names.end())
+        {
+          // It's an enum, leave as is
+        }
+        else
+        {
+          // add the context prefix
+          to_smv_identifier_expr(expr).identifier(
+            context + id2string(identifier));
+        }
+      }
+    };
+
+    copy.expr.visit_post(rename);
+
+    // The arguments of a module instance are in the scope of the module
+    // that is being instantiated, and are renamed in the same way.
+    if(copy.is_var() && copy.expr.type().id() == ID_smv_module_instance)
+    {
+      for(auto &argument :
+          to_smv_module_instance_type(copy.expr.type()).arguments())
+        argument.visit_post(rename);
+    }
 
     // add to main parse tree
     smv_module.elements.push_back(copy);
@@ -448,14 +462,21 @@ void smv_typecheckt::check_type(typet &type)
       throw errort().with_location(type.source_location())
         << "array must end with number >= `" << from << '\'';
 
+    // The index of an array element is not adjusted by the offset.
+    if(from != 0)
+      throw errort().with_location(type.source_location())
+        << "no support for arrays that do not start at 0";
+
     // recursive call
     check_type(array_type.element_type());
 
-    type.id(ID_array);
-    type.remove(ID_from);
-    type.remove(ID_to);
-    type.set(ID_size, integer2string(to - from + 1));
-    type.set(ID_offset, integer2string(from));
+    // The size is an expression, not an attribute; otherwise the array is
+    // taken to be unbounded.
+    auto source_location = type.source_location();
+    typet element_type = array_type.element_type();
+    type = array_typet{
+      std::move(element_type), from_integer(to - from + 1, integer_typet{})};
+    type.add_source_location() = std::move(source_location);
   }
   else if(type.id() == ID_smv_enumeration)
   {
@@ -1310,14 +1331,25 @@ void smv_typecheckt::typecheck_expr_node(exprt &expr, modet mode)
     {
       // ok
       auto &range_type = to_integer_range_type(op.type());
-      auto abs = [](mp_integer i)
+      auto from = range_type.from();
+      auto to = range_type.to();
+      mp_integer abs_from, abs_to;
+      if(from >= 0)
       {
-        if(i < 0)
-          i.negate();
-        return i;
-      };
-      expr.type() =
-        integer_range_typet{abs(range_type.from()), abs(range_type.to())};
+        abs_from = from;
+        abs_to = to;
+      }
+      else if(to < 0)
+      {
+        abs_from = -to;
+        abs_to = -from;
+      }
+      else
+      {
+        abs_from = 0;
+        abs_to = std::max(-from, to);
+      }
+      expr.type() = integer_range_typet{abs_from, abs_to};
     }
     else
     {
@@ -1681,15 +1713,21 @@ void smv_typecheckt::lower_node(exprt &expr) const
       expr = op; // no change
     else if(range_type.to() < 0)
     {
-      // always negative
-      expr = unary_minus_exprt{op, expr.type()};
+      // The operand type has no zero; use a range that includes 0 and
+      // the operand. Range unary minus is broken in the flattening
+      // backend, which negates the offset encoding directly.
+      auto calc_type = integer_range_typet{range_type.from(), 0};
+      expr = typecast_exprt{
+        minus_exprt{from_integer(0, calc_type), typecast_exprt{op, calc_type}},
+        expr.type()};
     }
     else
     {
       expr = if_exprt{
         binary_relation_exprt{op, ID_ge, from_integer(0, op.type())},
         typecast_exprt{op, expr.type()},
-        unary_minus_exprt{op, expr.type()},
+        minus_exprt{
+          from_integer(0, expr.type()), typecast_exprt{op, expr.type()}},
         expr.type()};
     }
   }
@@ -1710,6 +1748,10 @@ void smv_typecheckt::lower_node(exprt &expr) const
     else if(op.type().id() == ID_unsignedbv)
     {
       expr = notequal_exprt{op, to_unsignedbv_type(op.type()).zero_expr()};
+    }
+    else if(op.type().id() == ID_signedbv)
+    {
+      expr = notequal_exprt{op, to_signedbv_type(op.type()).zero_expr()};
     }
     else
       PRECONDITION(false);
@@ -2066,7 +2108,12 @@ void smv_typecheckt::assignment_lhs_checks(
   auto &var = var_map[identifier];
   if(element_type == smv_parse_treet::modulet::elementt::ASSIGN_CURRENT)
   {
-    if(var.assigned_init)
+    if(var.assigned_current)
+    {
+      throw errort{}.with_location(lhs.source_location())
+        << "variable `" << symbol_ptr->base_name << "' is already assigned";
+    }
+    else if(var.assigned_init)
     {
       throw errort{}.with_location(lhs.source_location())
         << "init(" << symbol_ptr->base_name << ") is already set";

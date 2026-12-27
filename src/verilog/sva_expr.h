@@ -535,6 +535,11 @@ public:
         std::move(op))
   {
   }
+
+  /// For the unbounded range, rewrite s_eventually [m:$] p into
+  /// s_nexttime[m] s_eventually p (1800-2017 F.3.4.3.9).
+  /// Precondition: is_unbounded()
+  exprt lower() const;
 };
 
 static inline const sva_ranged_s_eventually_exprt &
@@ -1512,6 +1517,12 @@ public:
   class case_itemt : public binary_exprt
   {
   public:
+    /// true if this is the 'default' item, which has no patterns
+    bool is_default() const
+    {
+      return op0().id() == ID_default;
+    }
+
     const exprt::operandst &patterns() const
     {
       return op0().operands();
@@ -1648,7 +1659,7 @@ public:
   /// op[*0] is a special case, denoting the empty match
   bool is_empty_match() const
   {
-    return is_singleton() && op1().is_zero();
+    return is_singleton() && op1() == 0;
   }
 
   // The number of repetitions must be a constant after elaboration.
@@ -1925,6 +1936,10 @@ public:
         verilog_sva_sequence_typet{})
   {
   }
+
+  /// 1800-2017 16.9.10:
+  /// seq1 within seq2 ---> (1[*0:$] ##1 seq1 ##1 1[*0:$]) intersect seq2
+  exprt lower() const;
 };
 
 static inline const sva_sequence_within_exprt &
@@ -1960,6 +1975,10 @@ public:
   {
     return op1();
   }
+
+  /// 1800-2017 16.9.9:
+  /// exp throughout seq ---> (exp[*0:$]) intersect seq
+  exprt lower() const;
 };
 
 static inline const sva_sequence_throughout_exprt &

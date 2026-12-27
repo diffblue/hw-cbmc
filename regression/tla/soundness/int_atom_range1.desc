@@ -1,0 +1,14 @@
+CORE
+int_atom_range1.tla
+--bound 3
+^\[Small\] invariant Small: REFUTED$
+^\[InNat\] invariant InNat: PROVED up to bound 3$
+^\[InInt\] invariant InInt: PROVED up to bound 3$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 3$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Membership of an integer that is represented as an atom in a range; TLC
+reports the violation of Small after one step.

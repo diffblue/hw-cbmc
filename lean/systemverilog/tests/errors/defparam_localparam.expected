@@ -1,0 +1,1 @@
+tests/errors/defparam_localparam.sv:4:3: type error: defparam '(. (id u) L)': 'L' is a local parameter of 'sub', which a defparam cannot set (6.20.4)

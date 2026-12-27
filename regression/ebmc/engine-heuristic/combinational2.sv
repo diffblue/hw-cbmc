@@ -3,7 +3,7 @@ module main(input clk, reset, input data);
   reg y;
 
   // combinational only, no need to unwind
-  always_comb @data begin
+  always_comb begin
     y = data;
     // should fail when data is false
     p0: assert(y);

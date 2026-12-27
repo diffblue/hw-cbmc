@@ -1,0 +1,1 @@
+tests/errors/macro_after_error.sv:4:22: type error in module 'm', initial: undeclared identifier 'nosuch'

@@ -1,0 +1,5 @@
+15: expect 1 passed
+25: abc matched
+25: expect 2 ok=0
+simulation/tests/sva_expect.sv:26:5: assertion failed at time 45
+45: after expect 3

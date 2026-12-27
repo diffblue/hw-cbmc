@@ -1,0 +1,7 @@
+CORE
+assignment_pattern4.sv
+--bound 1
+^\[main\.p0\] always main\.v == 16'h1234: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--

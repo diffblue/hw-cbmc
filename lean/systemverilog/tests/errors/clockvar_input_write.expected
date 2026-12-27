@@ -1,0 +1,1 @@
+tests/errors/clockvar_input_write.sv:5:13: type error in module 'top', initial: assignment to 'ck.a', an input clockvar or a const variable (14.3, 6.20.6)

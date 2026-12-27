@@ -1,0 +1,1 @@
+tests/errors/struct_repl_count.sv:2:29: type error in module 'm': assignment pattern has 2 items, type 'struct { int X; int Y; int Z; }' has 3 members

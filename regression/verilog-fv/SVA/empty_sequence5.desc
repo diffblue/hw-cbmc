@@ -1,0 +1,12 @@
+CORE
+empty_sequence5.sv
+--bound 10
+^\[main\.p0\] \(\(main\.c == 1 \[\*0:1\]\) ##\[\+\] main\.c == 2\) \|-> main\.c == 9: REFUTED$
+^\[main\.p1\] \(\(main\.c == 1 \[\*0:1\]\) ##\[\*\] main\.c == 2\) \|-> main\.c == 9: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+rewrite_sva_sequence lowers ##[+] and ##[*] to ##[1:$] and ##[0:$], so that
+the empty-match rules of 1800-2017 16.9.2 apply to them.

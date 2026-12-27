@@ -1,0 +1,1 @@
+tests/errors/param_unknown_type_packed.sv:2:29: type error in module 'm': unknown type 'nosuch_t'

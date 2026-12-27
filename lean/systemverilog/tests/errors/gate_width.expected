@@ -1,0 +1,1 @@
+tests/errors/gate_width.sv:2:19: type error in module 'm', 'and' instance: terminal 2 of the 'and' instance has 2 bits; it must have 1 or 4 bits for an array of 4 instances (28.3.6)

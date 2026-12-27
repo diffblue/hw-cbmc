@@ -1,0 +1,1 @@
+tests/errors/default_nettype_none_gate.sv:5:12: type error in module 'm', 'and' instance: undeclared identifier 'typo': there are no implicit nets with `default_nettype none (6.10, 22.8)

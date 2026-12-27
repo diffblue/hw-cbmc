@@ -1,0 +1,1 @@
+tests/errors/inline_constraint_ids.sv:3:33: type error in module 'm', initial: a scope randomize 'randomize(...) with' takes no identifier list (18.7, A.8.2)

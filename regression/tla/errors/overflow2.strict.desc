@@ -1,0 +1,12 @@
+CORE
+overflow2.tla
+--bound 2 --tla-strict
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 2$
+^\[within_limits\] within the limits of the translation: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+With --tla-strict, integers are not bounded, so an overflow of the 32
+bits of the translation is beyond its limits rather than a TLC error.

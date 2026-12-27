@@ -1,0 +1,1 @@
+tests/errors/dpi_ref_formal.sv:2:42: type error in module 'm', DPI import 'f': argument 'x' of an imported subroutine: 'ref' cannot be used in import declarations (35.5.4)

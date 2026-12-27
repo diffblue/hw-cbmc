@@ -1,0 +1,13 @@
+CORE
+tri0_tri1_ports4.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A concatenation connected to a signed tri1 input port is connected bit by
+bit; the bits without a driver are pulled on both sides of the port.

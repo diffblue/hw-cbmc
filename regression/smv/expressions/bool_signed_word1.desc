@@ -1,0 +1,9 @@
+CORE broken-smt-backend
+bool_signed_word1.smv
+--bdd
+^\[spec1\] bool\(-0sd8_1\): PROVED$
+^\[spec2\] bool\(0sd8_0\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--

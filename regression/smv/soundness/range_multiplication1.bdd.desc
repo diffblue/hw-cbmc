@@ -1,0 +1,10 @@
+KNOWNBUG
+range_multiplication1.smv
+--bdd
+^\[spec1\] AG .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+See range_multiplication1.desc: the BDD engine aborts with an invariant
+violation.

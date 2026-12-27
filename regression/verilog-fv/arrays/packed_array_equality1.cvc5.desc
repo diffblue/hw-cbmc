@@ -1,0 +1,10 @@
+KNOWNBUG
+packed_array_equality1.sv
+--bound 0 --cvc5
+^\[main\.p0\] always main\.a == main\.b: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^\[main\.p0\] .*: REFUTED$
+--
+As packed_array_equality1.z3.desc, with cvc5.

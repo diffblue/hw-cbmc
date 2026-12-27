@@ -8,8 +8,8 @@ test:
 test-z3:
 	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --z3" -X broken-smt-backend
 
-test-cvc5:
-	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --cvc5" -X broken-smt-backend
+test-bitwuzla:
+	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --bitwuzla" -X broken-smt-backend
 
 clean:
 	@for dir in *; do \

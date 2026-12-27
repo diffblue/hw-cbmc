@@ -1,0 +1,11 @@
+KNOWNBUG
+bit_select_out_of_range1.smv
+--bound 1
+^file .* line 4: bit-select out of range$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The type checker only checks high >= low, not that high is smaller than
+the width of the operand. The out-of-range extractbits then aborts in
+the flattening backend.

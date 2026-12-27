@@ -1,0 +1,1 @@
+tests/errors/defparam_self.sv:5:12: type error: defparam 'P': the value depends on the parameter 'P' that the defparam sets (23.10.1)

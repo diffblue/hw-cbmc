@@ -1,0 +1,1 @@
+tests/errors/const_function_dpi.sv:4:10: type error in module 'const_function_dpi': the function 'c_f' cannot be called in a constant expression: only functions of the calling design element, a package or the compilation unit are constant functions (13.4.3)

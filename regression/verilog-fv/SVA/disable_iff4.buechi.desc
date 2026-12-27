@@ -1,0 +1,15 @@
+CORE buechi
+disable_iff4.sv
+--bound 20 --buechi
+^\[main\.p0\] always \(disable iff \(main\.c == 1\) main\.c == 0 \|=> main\.c == 7\): PROVED up to bound 20$
+^\[main\.p1\] always \(disable iff \(main\.c == 2\) main\.c == 0 \|=> main\.c == 7\): REFUTED$
+^\[main\.p2\] always \(disable iff \(main\.c == 5\) main\.c == 0 \|-> \(s_eventually main\.c == 20\)\): PROVED up to bound 20$
+^\[main\.p3\] always \(disable iff \(main\.c == 20\) main\.c == 0 \|-> \(s_eventually main\.c == 20\)\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+disable iff is normalised to accept_on (1800-2017 16.15, F.5.3.1).  Spot
+has no abort operator, so rewrite_abort eliminates the accept_on before
+the translation, by pushing the disable condition into the operand.

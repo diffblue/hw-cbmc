@@ -1,0 +1,3 @@
+---- MODULE CA ----
+CONSTANT X
+====

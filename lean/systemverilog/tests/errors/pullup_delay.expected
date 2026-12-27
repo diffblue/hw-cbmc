@@ -1,0 +1,1 @@
+tests/errors/pullup_delay.sv:2:10: syntax error: 'pullup' instances have no delay (28.3.3, A.3.1) (found '#')

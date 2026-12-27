@@ -1,0 +1,17 @@
+KNOWNBUG
+conditional_packed_context1.sv
+--bound 0
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: PROVED up to bound 0$
+^\[main\.p3\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A packed array or packed struct of logic decays to a two-valued vector.
+The literal makes the conditional operator four-valued, and the type
+checker casts the operands to the four-valued type before the size of
+the context is propagated down. The cast stops the propagation, and -p
+and -s are evaluated with 8 bits. The same design with vectors of logic
+gives the expected verdicts.

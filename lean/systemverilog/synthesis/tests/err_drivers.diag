@@ -1,0 +1,2 @@
+synthesis/tests/err_drivers.sv:3:1: synthesis error: err_drivers: 'q' has several drivers (always and always): only the first one is synthesized
+synthesis/tests/err_drivers.sv:3:1: synthesis error: err_drivers: 'w' has several drivers (continuous assignment and continuous assignment): only the first one is synthesized

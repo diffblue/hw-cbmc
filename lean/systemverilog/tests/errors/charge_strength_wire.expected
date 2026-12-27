@@ -1,0 +1,1 @@
+tests/errors/charge_strength_wire.sv:2:16: type error in module 'top': a charge strength is only allowed for trireg nets (6.3.2.1)

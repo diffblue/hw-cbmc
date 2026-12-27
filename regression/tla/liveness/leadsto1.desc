@@ -1,0 +1,15 @@
+CORE buechi
+leadsto1.tla
+--buechi --bound 8
+^\[Mutex\] invariant Mutex: PROVED up to bound 8$
+^\[Progress\] property Progress: PROVED up to bound 8$
+^\[NoStarvationWithoutFairness\] property NoStarvationWithoutFairness: REFUTED$
+^\[Monotone\] property Monotone: PROVED up to bound 8$
+^\[deadlock\] no deadlock: PROVED up to bound 8$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 8$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+~>, fairness under \A, and an action property [][A]_v.

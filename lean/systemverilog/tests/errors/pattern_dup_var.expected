@@ -1,0 +1,1 @@
+tests/errors/pattern_dup_var.sv:6:25: type error in module 'm', initial: pattern identifier 'x' is used more than once in a pattern (12.6)

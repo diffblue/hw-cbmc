@@ -1,0 +1,10 @@
+CORE
+forward2.tla
+--bound 1
+^file forward2\.tla line 3 column 8: error: unknown identifier x \(defined or declared later, in line 4\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A variable must be declared before its use.

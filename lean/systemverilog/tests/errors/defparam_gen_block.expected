@@ -1,0 +1,1 @@
+tests/errors/defparam_gen_block.sv:7:13: type error: defparam 'g.W': 'm.g' is a generate block, not an instance (23.10.1)

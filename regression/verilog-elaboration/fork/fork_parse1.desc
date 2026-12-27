@@ -1,0 +1,14 @@
+CORE
+fork_parse1.sv
+--show-parse
+^  0: fork$
+^      \* base_name: f1$
+^      \* verilog_join_keyword: verilog_join_none$
+^      \* verilog_join_keyword: verilog_join_any$
+^EXIT=0$
+^SIGNAL=0$
+--
+^  0: block$
+--
+A parallel block, labeled or not, is parsed as fork, and the parse tree
+records the join keyword.

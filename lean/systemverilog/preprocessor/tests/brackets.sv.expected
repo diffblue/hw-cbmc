@@ -1,0 +1,25 @@
+`line 1 "brackets.sv" 0
+
+
+
+
+
+
+
+
+
+module brackets;
+  <a]|Y>
+  <a}|b>
+  <(a])|b>
+  <[a|Y>, b])
+  <{a, b|Y>})
+  <a[1]|{b, c}>
+  <]|}>
+  <a|Y>, b)
+  <y {|Y> z
+  <[a{b]|c>
+  <{a, (b}|c>, d)
+  <a]|}>
+  <(a, b], y={c, d)|y>
+endmodule

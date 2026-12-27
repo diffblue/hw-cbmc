@@ -1,0 +1,12 @@
+CORE
+strict_case1.tla
+--k-induction --bound 2 --tla-strict
+^\[Same\] invariant Same: PROVED$
+^\[First\] invariant First: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+With --tla-strict, CASE is the choice among the values of the arms whose
+guards are true.

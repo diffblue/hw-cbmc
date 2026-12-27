@@ -1,0 +1,17 @@
+design err_reset
+  input clk : 1
+  input rst : 1
+  input a : 1
+  output q : 1
+  output r : 1
+  output s : 1
+  %0 : 1 = const 1'h0
+  %1 : 1 = sig clk
+  %2 : 1 = sig rst
+  %3 : 1 = sig a
+  %4 : 1 = sig s
+  %5 : 1 = mux %2 %4 %3
+  dff s = %5 @(posedge %1)
+  assign q = %0
+  assign r = %0
+end

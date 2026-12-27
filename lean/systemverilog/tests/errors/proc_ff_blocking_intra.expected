@@ -1,0 +1,1 @@
+tests/errors/proc_ff_blocking_intra.sv:4:33: type error in module 'm', always: a timing control of a blocking assignment in an always_ff procedure (9.2.2.4): always_ff procedures cannot have blocking timing controls

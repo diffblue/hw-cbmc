@@ -1,0 +1,16 @@
+CORE
+display-field-width1.sv
+
+^:18: :12: :   18: :18:$
+^:10010: :22: :012: :00010010: :0022:$
+^:  abc: :abc: :abc:$
+^:0: :0:$
+^18%$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Per 1800-2023 21.2.1.2, a field width between the % character and the
+format letter overrides the automatic size; zero gives the minimum width.
+Decimal and string values are padded with spaces, hexadecimal, octal and
+binary values with zeros.  Wider values are not truncated.

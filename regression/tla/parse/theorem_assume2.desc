@@ -1,0 +1,10 @@
+CORE
+theorem_assume2.tla
+--show-parse
+^file theorem_assume2\.tla line 3 column 1: error: unsupported: proofs$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An ASSUME/PROVE theorem with a proof is rejected, like other proofs.

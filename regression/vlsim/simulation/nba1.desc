@@ -1,0 +1,10 @@
+CORE
+nba1.sv
+
+^1: a=1 b=2 c=0$
+^2: a=1 b=2 c=0$
+^3: a=2 b=1 c=4$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$

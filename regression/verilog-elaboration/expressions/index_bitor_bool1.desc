@@ -1,0 +1,14 @@
+KNOWNBUG
+index_bitor_bool1.sv
+--bound 0
+^\[main\.p0\] .*: PROVED up to bound 0$
+^\[main\.p1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^Invariant check failed
+--
+A bitwise operator with a vector and a one-bit operand of type bool as
+the index of a bit-select fails a precondition in from_integer, called
+by simplify_bitwise from is_constant_integer_post_convert, which
+convert_bit_select_expr calls on the index.

@@ -1,0 +1,1 @@
+tests/errors/nettype_procedural.sv:4:11: type error in module 'm', initial: procedural assignment to net 'x' (10.4)

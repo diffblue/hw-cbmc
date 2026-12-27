@@ -1,0 +1,1 @@
+tests/errors/extern_no_body.sv:2:24: syntax error: 'extern' method 'C::f' has no out-of-block declaration (8.24)

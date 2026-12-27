@@ -8,6 +8,10 @@ SRC += ebmc/bdd_model_checker.cpp \
        ebmc/command_file.cpp \
        ebmc/smv_word_level.cpp \
        ebmc/transition_property.cpp \
+       fastppa/estimate.cpp \
+       fastppa/technology_db.cpp \
+       interpolation/cadical_itp.cpp \
+       interpolation/itp_aig.cpp \
        smvlang/expr2smv.cpp \
        temporal-logic/hoa.cpp \
        temporal-logic/ltl_to_ctl.cpp \
@@ -34,7 +38,11 @@ SRC += ebmc/bdd_model_checker.cpp \
        vhdl/expr2vhdl.cpp \
        vhdl/parse_tree.cpp \
        vhdl/parser.cpp \
+       vhdl/synthesis.cpp \
        vhdl/vhdl_expr.cpp \
+       vhdl/vhdl_lowering.cpp \
+       vhdl/vhdl_types.cpp \
+       vlsim/vl_simulator_state.cpp \
        # Empty last line
 
 INCLUDES= -I ../src/ -I . -I $(CPROVER_DIR)/unit -I $(CPROVER_DIR)/src
@@ -42,6 +50,13 @@ INCLUDES= -I ../src/ -I . -I $(CPROVER_DIR)/unit -I $(CPROVER_DIR)/src
 CPROVER_DIR = ../lib/cbmc
 
 include $(CPROVER_DIR)/src/config.inc
+
+# common includes the dependency files (.d) of the sources in SRC, which
+# hence must be complete before common is included.
+ifneq ($(BUILD_ENV),MSVC)
+SRC += ic3/ic3_solver.cpp
+endif
+
 include $(CPROVER_DIR)/src/common
 
 CXXFLAGS += -D'LOCAL_IREP_IDS=<hw_cbmc_irep_ids.h>'
@@ -50,18 +65,22 @@ OBJ += ../src/ebmc/bdd_model_checker$(OBJEXT) \
        ../src/ebmc/command_file$(OBJEXT) \
        ../src/ebmc/output_smv_word_level$(OBJEXT) \
        ../src/ebmc/transition_property$(OBJEXT) \
+       ../src/ebmc/transition_system$(OBJEXT) \
+       ../src/fastppa/estimate$(OBJEXT) \
+       ../src/fastppa/technology_db$(OBJEXT) \
+       ../src/interpolation/interpolation$(LIBEXT) \
        ../src/smvlang/smvlang$(LIBEXT) \
        ../src/temporal-logic/temporal-logic$(LIBEXT) \
        ../src/trans-netlist/trans-netlist$(LIBEXT) \
        ../src/trans-word-level/trans-word-level$(LIBEXT) \
        ../src/verilog/verilog$(LIBEXT) \
-       ../src/vhdl/vhdl$(LIBEXT)
+       ../src/vhdl/vhdl$(LIBEXT) \
+       ../src/vlsim/vl_simulator_state$(OBJEXT)
 
 ifneq ($(BUILD_ENV),MSVC)
-SRC += new-ic3/ic3_solver.cpp
-INCLUDES += -I ../src/ic3/minisat
-OBJ += ../src/new-ic3/new-ic3$(LIBEXT) \
-       ../src/ic3/minisat/build/release/lib/libminisat.a
+INCLUDES += -I ../src/old-ic3/minisat
+OBJ += ../src/ic3/ic3$(LIBEXT) \
+       ../src/old-ic3/minisat/build/release/lib/libminisat.a
 endif
 
 cprover.dir:

@@ -1,0 +1,7 @@
+MODULE main
+VAR b : boolean;
+VAR v1 : boolean;
+INIT b
+INIT v1
+TRANS next(b) & next(v1) = b | next(b) = b & next(v1) = v1
+LTLSPEC G v1

@@ -1,0 +1,11 @@
+KNOWNBUG
+conditional_assignment_in_process.vhd
+--vhdl-std 93 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file conditional_assignment_in_process\.vhd line 12 column \d+: a conditional signal assignment in a process requires VHDL-2008$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+Legal in VHDL-2008 (the default); illegal under --vhdl-std 93, which the type checker does not enforce.

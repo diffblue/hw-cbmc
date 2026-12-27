@@ -1,0 +1,13 @@
+CORE buechi
+empty_sequence5.sv
+--bound 10 --buechi
+^\[main\.p0\] \(\(main\.c == 1 \[\*0:1\]\) ##\[\+\] main\.c == 2\) \|-> main\.c == 9: REFUTED$
+^\[main\.p1\] \(\(main\.c == 1 \[\*0:1\]\) ##\[\*\] main\.c == 2\) \|-> main\.c == 9: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+ltl_sva_to_string emits w ##[+] x like w ##[1:$] x, i.e., with
+concatenation instead of fusion, since fusion has no match if w matches
+the empty word (1800-2017 16.9.2).

@@ -1,0 +1,12 @@
+CORE
+instance5.tla
+--bound 3
+^\[Inv\] invariant Inv: PROVED up to bound 3$
+^\[Refines\] property Refines: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+ENABLED and WF of an instance whose substitution renames the variables;
+TLC reports the violation of Refines (no step increments l).

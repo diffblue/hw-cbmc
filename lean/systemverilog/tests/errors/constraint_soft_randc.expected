@@ -1,0 +1,1 @@
+tests/errors/constraint_soft_randc.sv:3:25: type error in compilation unit, class 'a', constraint 'c': soft constraint on the randc variable 'b': soft constraints may not be specified for randc variables (18.5.13)

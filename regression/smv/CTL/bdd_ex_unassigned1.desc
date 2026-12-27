@@ -1,0 +1,11 @@
+KNOWNBUG
+bdd_ex_unassigned1.smv
+--bdd
+^\[spec1\] EX b: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+The BDD engine reports PROVED: it treats the variable a, which has no
+assignments, like an input when it computes the predecessors of b.
+next(b) := a refers to a in the current state.

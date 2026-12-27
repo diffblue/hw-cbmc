@@ -1,0 +1,12 @@
+CORE
+no-events1.v
+
+^first$
+^between$
+^second$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The simulation ends when no process is left to resume; the two processes
+are interleaved in the order of simulation time.

@@ -1,0 +1,1 @@
+tests/errors/drivers_member.sv:8:25: type error in module 'top': procedural assignment to variable 'abc.A[7:3]', which is also driven by the continuous assignment at tests/errors/drivers_member.sv:6:10 (6.5)

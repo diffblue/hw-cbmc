@@ -1,0 +1,13 @@
+KNOWNBUG
+do_while1.sv
+--bound 2
+^\[main\.p0\] always \(##1 main\.x == 3\): PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A do-while loop whose condition is an elaboration-time constant in each
+iteration should be unrolled during RTL construction, as is done for for
+loops; verilog_rtl_buildert::build_statement reports that it is not
+supported, as it does for while (see while1.desc).

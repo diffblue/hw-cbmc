@@ -1,0 +1,1 @@
+tests/errors/pattern_conditional_no_type.sv:2:30: type error in module 'm', initial: assignment pattern without a known target type (10.9)

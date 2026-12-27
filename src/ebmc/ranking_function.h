@@ -12,6 +12,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #ifndef EBMC_RANKING_FUNCTION_H
 #define EBMC_RANKING_FUNCTION_H
 
+#include <util/expr.h>
 #include <util/threeval.h>
 
 #include "ebmc_solver_factory.h"
@@ -34,6 +35,19 @@ std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
   const transition_systemt &,
   const exprt &property,
   const exprt &ranking_function,
+  const ebmc_solver_factoryt &,
+  message_handlert &);
+
+/// Checks \p ranking_function for \p property on the transitions whose
+/// states satisfy the \p invariants. With a \p fairness_condition q,
+/// the ranking function needs to decrease only on transitions from a
+/// state that satisfies q, and must not increase on the others.
+std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
+  const transition_systemt &,
+  const exprt &property,
+  const exprt &ranking_function,
+  const exprt::operandst &invariants,
+  const std::optional<exprt> &fairness_condition,
   const ebmc_solver_factoryt &,
   message_handlert &);
 

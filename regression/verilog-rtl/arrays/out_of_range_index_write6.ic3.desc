@@ -1,0 +1,16 @@
+CORE
+out_of_range_index_write6.sv
+--ic3
+^\[main\.pa\] .*: PROVED$
+^\[main\.pb\] .*: PROVED$
+^\[main\.pc\] .*: PROVED$
+^\[main\.pe\] .*: PROVED$
+^\[main\.pf\] .*: PROVED$
+^\[main\.pg\] .*: PROVED$
+^\[main\.ph\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As out_of_range_index_write6.desc, with the netlist and IC3.

@@ -7,11 +7,13 @@
 #include <util/string_hash.h>
 
 #include "verilog_preprocessor_tokenizer.h"
+#include "verilog_standard.h"
 
 #include <filesystem>
 #include <list>
 #include <map>
 #include <optional>
+#include <set>
 
 class verilog_preprocessort:public preprocessort
 {
@@ -24,10 +26,12 @@ public:
     message_handlert &_message_handler,
     const std::string &_filename,
     const std::list<std::string> &_include_paths,
-    const std::list<std::string> &_initial_defines)
+    const std::list<std::string> &_initial_defines,
+    verilog_standardt _standard)
     : preprocessort(_in, _out, _message_handler, _filename),
       include_paths(_include_paths),
-      initial_defines(_initial_defines)
+      initial_defines(_initial_defines),
+      standard(_standard)
   {
     condition=true;
   }
@@ -38,6 +42,12 @@ protected:
   // from the command line
   const std::list<std::string> &include_paths;
   const std::list<std::string> &initial_defines;
+
+  // the Verilog standard of the input file
+  verilog_standardt standard;
+
+  // throws an error when the standard is older than the given one
+  void require_standard(verilog_standardt, const std::string &feature) const;
 
   using tokent = verilog_preprocessor_token_sourcet::tokent;
 
@@ -51,6 +61,9 @@ protected:
       std::optional<std::vector<tokent>> default_value;
     };
     using parameterst = std::vector<parametert>;
+    // Whether the definition has a formal argument list, which may be
+    // empty, as in `define M() text.
+    bool has_parameter_list = false;
     parameterst parameters;
     std::vector<tokent> tokens;
     definet() = default;
@@ -65,6 +78,12 @@ protected:
   definest defines;
 
   void directive();
+  std::vector<tokent> directive_arguments();
+  void check_timescale(const std::string &arguments);
+
+  // The condition of `ifdef, `ifndef and `elsif: an identifier, or a
+  // Boolean expression over identifiers (1800-2023 22.6).
+  bool parse_ifdef_condition(const std::string &directive);
   std::filesystem::path find_include_file(
     const std::filesystem::path &including_file,
     const std::string &given_filename,
@@ -76,8 +95,24 @@ protected:
   static std::size_t stringified_end(const std::string &);
   static std::vector<tokent> tokenize_stringified(const std::string &);
 
-  using define_argumentst = std::map<std::string, std::vector<tokent>>;
-  define_argumentst parse_define_arguments(const definet &);
+  // The names of the macros whose expansion is in progress. A macro
+  // must not be used in the text of its own expansion (1800-2023 22.5.1),
+  // as this would yield an infinite expansion.
+  using expandingt = std::set<std::string>;
+
+  // An actual argument of a macro use, with the set of macros whose
+  // expansion was in progress where the argument text came from.
+  // An actual argument may contain a use of the same macro, e.g.,
+  // `F(`F(x)), since the argument is not part of the macro's text.
+  struct define_argumentt
+  {
+    std::vector<tokent> tokens;
+    expandingt expanding;
+  };
+
+  using define_argumentst = std::map<std::string, define_argumentt>;
+  define_argumentst
+  parse_define_arguments(const std::string &name, const definet &);
 
   // for ifdef, else, endif
   
@@ -155,6 +190,9 @@ protected:
     // for `define with parameters
     define_argumentst define_arguments;
 
+    // the macros whose expansion is in progress in this context
+    expandingt expanding;
+
     contextt(
       bool _deallocate_in,
       std::istream *_in,
@@ -166,11 +204,12 @@ protected:
     {
     }
 
-    explicit contextt(const std::vector<tokent> &tokens)
+    contextt(const std::vector<tokent> &tokens, expandingt _expanding)
       : deallocate_in(false),
         in(nullptr),
         path(),
-        tokenizer(new vector_token_sourcet(tokens))
+        tokenizer(new vector_token_sourcet(tokens)),
+        expanding(std::move(_expanding))
     {
     }
 

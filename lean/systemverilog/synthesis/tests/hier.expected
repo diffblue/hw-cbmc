@@ -1,0 +1,45 @@
+design hier
+  input a : 8
+  input b : 8
+  output s : 8
+  output t : 4
+  signal u0.x : 8
+  signal u0.y : 8
+  signal u0.s : 8
+  signal g[0].u.x : 2
+  signal g[0].u.y : 2
+  signal g[0].u.s : 2
+  signal g[1].u.x : 2
+  signal g[1].u.y : 2
+  signal g[1].u.s : 2
+  %0 : 8 = sig a
+  %1 : 8 = sig b
+  %2 : 8 = sig u0.s
+  %3 : 8 = sig u0.x
+  %4 : 8 = sig u0.y
+  %5 : 8 = add %3 %4
+  %6 : 2 = extract %0 0
+  %7 : 2 = extract %1 0
+  %8 : 2 = sig g[0].u.s
+  %9 : 2 = sig g[0].u.x
+  %10 : 2 = sig g[0].u.y
+  %11 : 2 = add %9 %10
+  %12 : 2 = extract %0 2
+  %13 : 2 = extract %1 2
+  %14 : 2 = sig g[1].u.s
+  %15 : 2 = sig g[1].u.x
+  %16 : 2 = sig g[1].u.y
+  %17 : 2 = add %15 %16
+  assign u0.x = %0
+  assign u0.y = %1
+  assign s = %2
+  assign u0.s = %5
+  assign g[0].u.x = %6
+  assign g[0].u.y = %7
+  assign t[1:0] = %8
+  assign g[0].u.s = %11
+  assign g[1].u.x = %12
+  assign g[1].u.y = %13
+  assign t[3:2] = %14
+  assign g[1].u.s = %17
+end

@@ -1,0 +1,13 @@
+CORE
+ivar_ctl1.smv
+--bdd
+^\[spec1\] EX v: PROVED$
+^\[spec2\] EX !v: PROVED$
+^\[spec3\] AX v: REFUTED$
+^\[spec4\] AF v: REFUTED$
+^\[spec5\] AG EF v: PROVED$
+^\[spec6\] EG !v: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--

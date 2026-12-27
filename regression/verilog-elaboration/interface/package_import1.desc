@@ -1,0 +1,9 @@
+CORE
+package_import1.sv
+
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--
+^CONVERSION ERROR$
+--

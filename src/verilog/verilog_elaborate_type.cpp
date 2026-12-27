@@ -90,6 +90,9 @@ verilog_array_typet verilog_typecheck_exprt::convert_unpacked_array_type(
   else if(size_expr.is_not_nil())
   {
     // [size] is syntactic sugar for [0:size-1]
+    require_system_verilog(
+      "unpacked array size", size_expr.find_source_location());
+
     increasing = true;
     size = convert_integer_constant_expression(size_expr);
     offset = 0;
@@ -192,6 +195,8 @@ typet verilog_typecheck_exprt::convert_packed_array_type(
   {
     // We have a multi-dimensional packed array,
     // and do a recursive call.
+    require_system_verilog("multiple packed dimensions", source_location);
+
     typet element_type = elaborate_type(subtype);
 
     // the element type must be packed; reject otherwise
@@ -239,15 +244,52 @@ typet verilog_typecheck_exprt::elaborate_package_scope_typedef(
   // look it up
   const symbolt *symbol_ptr;
 
-  if(ns.lookup(full_identifier, symbol_ptr))
-    throw errort().with_location(location)
-      << "symbol " << typedef_base_name << " not found in package";
+  if(!ns.lookup(full_identifier, symbol_ptr))
+  {
+    // must be type
+    if(!symbol_ptr->is_type)
+      throw errort().with_location(location) << "expected a type identifier";
 
-  // must be type
-  if(!symbol_ptr->is_type)
-    throw errort().with_location(location) << "expected a type identifier";
+    return symbol_ptr->type;
+  }
 
-  return symbol_ptr->type;
+  // Not found as a package symbol. Check if it's an interface.
+  auto source_identifier =
+    id2string(verilog_module_symbol(package_base_name)) + "$source";
+
+  const symbolt *source_symbol_ptr;
+  if(!ns.lookup(source_identifier, source_symbol_ptr))
+  {
+    auto &module_source = source_symbol_ptr->type.find(ID_module_source);
+
+    if(module_source.id() == ID_verilog_interface)
+    {
+      // Search through the interface's module items for the typedef
+      auto &interface_source = to_verilog_module_source(module_source);
+      for(auto &item : interface_source.module_items())
+      {
+        if(item.id() == ID_decl)
+        {
+          auto &decl = to_verilog_decl(item);
+          if(decl.get_class() == ID_typedef)
+          {
+            for(auto &declarator : decl.declarators())
+            {
+              if(declarator.base_name() == typedef_base_name)
+              {
+                // Found the typedef in the interface source.
+                // Elaborate its type.
+                return elaborate_type(declarator.merged_type(decl.type()));
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  throw errort().with_location(location)
+    << "symbol " << typedef_base_name << " not found in package";
 }
 
 /*******************************************************************\
@@ -550,6 +592,7 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
     // the declarations of the components
     auto &declaration_list = src.find(ID_declaration_list).get_sub();
     struct_union_typet::componentst components;
+    bool is_packed = src.get_bool(ID_packed);
 
     for(auto &declaration : declaration_list)
     {
@@ -566,6 +609,15 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
         auto &declarator =
           static_cast<const verilog_declaratort &>(declarator_expr);
 
+        // 1800-2017 7.2.2
+        if(is_packed && declarator.has_value())
+        {
+          throw errort{}.with_location(declarator.source_location())
+            << "members of packed "
+            << (src.id() == ID_struct ? "structures" : "unions")
+            << " shall not be assigned individual default member values";
+        }
+
         // merge the types, and elaborate
         auto merged_type = elaborate_type(declarator.merged_type(type));
 
@@ -577,8 +629,6 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
         components.push_back(std::move(component));
       }
     }
-
-    bool is_packed = src.get_bool(ID_packed);
 
     if(is_packed)
     {
@@ -673,6 +723,13 @@ typet verilog_typecheck_exprt::elaborate_type(const typet &src)
     auto result =
       verilog_module_instance_typet{}.with_source_location(source_location);
     result.set(ID_base_name, src.get(ID_base_name));
+
+    // the parameters of the interface, given by the instantiation of the
+    // design element, see set_interface_port_types
+    auto &interface_type = src.find(ID_C_verilog_interface_type);
+    if(interface_type.is_not_nil())
+      result.add(ID_C_verilog_interface_type) = interface_type;
+
     return result;
   }
   else if(src.id() == ID_verilog_virtual_interface)

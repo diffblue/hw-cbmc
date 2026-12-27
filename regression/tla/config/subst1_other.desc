@@ -1,0 +1,11 @@
+CORE
+subst1.tla
+--tla-config subst1_other.cfg --k-induction --bound 4
+^\[Inv\] invariant Inv: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+--tla-config selects another configuration.

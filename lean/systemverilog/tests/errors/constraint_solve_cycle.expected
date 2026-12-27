@@ -1,0 +1,1 @@
+tests/errors/constraint_solve_cycle.sv:4:33: type error in compilation unit, class 'C': circular variable ordering: 'z' is solved before 'x', which is solved before 'z' (18.5.9)

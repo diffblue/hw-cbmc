@@ -1,0 +1,1 @@
+tests/errors/elab_spec_repl.sv:4:14: type error in module 'sub': a replication with a zero multiplier is only allowed within a concatenation (11.4.12.1)

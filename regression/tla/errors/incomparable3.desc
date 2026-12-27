@@ -1,0 +1,10 @@
+CORE
+incomparable3.tla
+
+^file incomparable3\.tla line 5 column 8: error: evaluation error: set of values that cannot be compared$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Sets of sets are compared element by element; a model value can be compared with every value.

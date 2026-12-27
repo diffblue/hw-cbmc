@@ -1,0 +1,1 @@
+tests/errors/sva_local_or_flow.sv:6:54: type error in module 'm', declaration of 's5': local variable 'y' is referenced where it is unassigned (16.10, F.5.4)

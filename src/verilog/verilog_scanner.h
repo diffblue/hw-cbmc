@@ -11,6 +11,8 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "verilog_standard.h"
 
+#include <vector>
+
 /// the state of the Verilog scanner
 class verilog_scannert
 {
@@ -21,6 +23,9 @@ public:
 
   // to determine the set of keyworkds
   verilog_standardt standard;
+
+  // for `begin_keywords and `end_keywords
+  std::vector<verilog_standardt> standard_stack;
 
   // for lexing strings
   std::string string_literal;

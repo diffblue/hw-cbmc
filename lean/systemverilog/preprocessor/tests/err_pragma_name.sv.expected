@@ -1,0 +1,1 @@
+err_pragma_name.sv:1:1: preprocessor error: `pragma: expected a pragma name (22.11)

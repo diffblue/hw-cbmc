@@ -1,0 +1,1 @@
+tests/errors/pattern_var_scope.sv:7:14: type error in module 'm', initial: undeclared identifier 'n'

@@ -1,0 +1,8 @@
+CORE broken-smv-lean
+crlf1.smv
+--bdd
+^\[spec1\] G F x: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+Lines may end in CRLF.

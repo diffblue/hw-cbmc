@@ -1,7 +1,7 @@
 CORE
 invar1.smv
---bound 20
-^\[.*\] G x != 10: PROVED up to bound 20$
+--bdd
+^\[.*\] G x != 10: PROVED$
 ^EXIT=0$
 ^SIGNAL=0$
 --

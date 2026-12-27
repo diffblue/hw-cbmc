@@ -1,0 +1,13 @@
+CORE
+model_values1.tla
+--bound 3
+^\[TypeOK\] invariant TypeOK: PROVED up to bound 3$
+^\[NotLeader\] invariant NotLeader: REFUTED$
+^\[deadlock\] no deadlock: PROVED up to bound 3$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 3$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Model values and sets of them.  SYMMETRY is ignored; TLC reports no violation here because Sym is not a symmetry of NotLeader.

@@ -1,0 +1,1 @@
+tests/errors/always_null.sv:1:18: syntax error: expected a statement (a null statement is not allowed here) (found ';')

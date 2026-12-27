@@ -1,0 +1,1 @@
+tests/errors/extern_mismatch.sv:4:15: syntax error: the arguments of the out-of-block declaration of 'C::f' do not match its prototype (8.24)

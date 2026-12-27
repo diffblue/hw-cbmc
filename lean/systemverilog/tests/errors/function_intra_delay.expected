@@ -1,0 +1,1 @@
+tests/errors/function_intra_delay.sv:6:10: type error in module 'm', function 'f': a timing control of a blocking assignment in a function (13.4.4): functions cannot block

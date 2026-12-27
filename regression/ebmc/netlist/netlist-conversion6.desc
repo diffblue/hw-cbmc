@@ -1,0 +1,15 @@
+KNOWNBUG
+netlist-conversion6.sv
+--aig --bound 3
+^\[main\.p0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The netlist conversion converts all operands of a concatenation of which
+a select with a constant index takes only some, here the next state of
+m[1] as part of the next state of m[0]. The bits of the wire n that only
+the unused operand reads are not set yet, and the conversion of that
+operand, with these bits as 0, is cached and reused for the next state of
+m[1]. The word-level engine refutes the property.

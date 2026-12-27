@@ -1,0 +1,82 @@
+name: TLA+ front-end in Lean
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'lean/tla_frontend/**'
+      - 'src/tlalang/**'
+      - '.github/workflows/tla-lean.yaml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'lean/tla_frontend/**'
+      - 'src/tlalang/**'
+      - '.github/workflows/tla-lean.yaml'
+
+# Cancel the runs of a pull request that a newer push to it supersedes.
+# Runs on the default branch are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Builds and checks the Lean version of the scanner, parser and scope
+  # check of the TLA+ front-end, and compares it with the C++ one
+  # (lean/tla_frontend/README.md).
+  check-tla-lean:
+    name: TLA+ front-end in Lean
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Fetch dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          if ! sudo apt-get install --no-install-recommends -yq flex bison ; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -yq flex bison
+          fi
+      - name: Install elan
+        # The Lean version is pinned by lean/tla_frontend/lean-toolchain.
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build the Lean development
+        working-directory: lean/tla_frontend
+        run: |
+          set -o pipefail
+          lake build 2>&1 | tee "$RUNNER_TEMP/build.log"
+          if grep -q 'warning:' "$RUNNER_TEMP/build.log" ; then
+            echo "must build without warnings"
+            exit 1
+          fi
+      - name: Check for unproved goals and extra axioms
+        working-directory: lean/tla_frontend
+        run: |
+          set -o pipefail
+          # sorry leaves a goal unproved, axiom and native_decide add trust
+          # assumptions, and partial def makes a definition opaque.
+          if git ls-files -z '*.lean' | xargs -0 grep -n -E \
+               '\bsorry\b|^[[:space:]]*(@\[[^]]*\][[:space:]]*)?((private|protected|noncomputable|unsafe)[[:space:]]+)*(axiom|opaque)[[:space:]]|partial def|native_decide|\bunsafe\b' ; then
+            echo "must not use sorry, axiom, opaque, partial def, unsafe or native_decide"
+            exit 1
+          fi
+          lake env lean Axioms.lean | tee "$RUNNER_TEMP/axioms.log"
+          allowed="\[(propext|Classical\.choice|Quot\.sound)(, (propext|Classical\.choice|Quot\.sound))*\]"
+          if grep -v -E "^'[^']+' (does not depend on any axioms|depends on axioms: $allowed)$" \
+               "$RUNNER_TEMP/axioms.log" ; then
+            echo "unexpected axiom dependency, see the lines above"
+            exit 1
+          fi
+      - name: Build the C++ reference tools
+        run: |
+          make -C lib/cbmc/src util.dir -j4
+          make -C src/tlalang -j4
+          make -C src/verilog flex_interface.o
+          make -C lean/tla_frontend/test/cpp
+      - name: Compare with the C++ front-end
+        run: |
+          python3 lean/tla_frontend/test/diff.py --jobs 4 \
+            --modes tokens,parse,check

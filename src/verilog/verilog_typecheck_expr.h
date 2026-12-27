@@ -83,6 +83,15 @@ protected:
   void make_boolean(exprt &expr);
 
   void assignment_conversion(exprt &expr, const typet &type);
+  [[nodiscard]] std::optional<exprt>
+  assignment_pattern_default(const exprt &pattern, const typet &);
+
+  // throws an error if the pattern has more than one default key
+  void check_assignment_pattern_defaults(const exprt &pattern);
+  [[nodiscard]] exprt
+  keyed_struct_assignment_pattern(const exprt &pattern, const struct_typet &);
+  [[nodiscard]] exprt
+  keyed_array_assignment_pattern(const exprt &pattern, const array_typet &);
   static bool unpacked_array_assignment_compatible(
     const typet &lhs_type,
     const typet &rhs_type);
@@ -196,7 +205,6 @@ protected:
   exprt elaborate_constant_expression_rec(exprt);
   exprt elaborate_constant_expression(exprt);
   exprt elaborate_constant_expression_check(exprt);
-  mp_integer elaborate_constant_integer_expression(exprt);
 
   // To be overridden, requires a Verilog interpreter.
   virtual exprt elaborate_constant_function_call(const function_call_exprt &)
@@ -206,6 +214,7 @@ protected:
 
 protected:
   [[nodiscard]] exprt convert_expr_rec(exprt expr);
+  void expand_assignment_pattern_replication(exprt &);
   [[nodiscard]] exprt convert_constant(constant_exprt);
   [[nodiscard]] const symbolt *resolve(irep_idt base_name);
   [[nodiscard]] exprt convert_verilog_identifier(
@@ -244,7 +253,7 @@ protected:
   [[nodiscard]] exprt
   convert_replication_expr(replication_exprt, bool zero_allowed);
   [[nodiscard]] exprt convert_power_expr(power_exprt);
-  [[nodiscard]] exprt convert_shl_expr(shl_exprt);
+  [[nodiscard]] exprt convert_shift_expr(verilog_shift_exprt);
   void implicit_typecast(exprt &, const typet &type);
   void tc_binary_expr(binary_exprt &);
   void tc_binary_expr(const exprt &expr, exprt &op0, exprt &op1);
@@ -267,6 +276,10 @@ protected:
   [[nodiscard]] exprt convert_binary_sva(binary_exprt);
   [[nodiscard]] exprt convert_ternary_sva(ternary_exprt);
   [[nodiscard]] exprt convert_other_sva(exprt);
+  mp_integer convert_sva_count(exprt &, const std::string &what);
+  std::optional<mp_integer>
+  convert_sva_upper_bound(exprt &, const std::string &what);
+  void convert_sva_repetition_bounds(ternary_exprt &);
   [[nodiscard]] exprt
     flatten_named_sequence_property(sva_sequence_property_instance_exprt);
   [[nodiscard]] exprt

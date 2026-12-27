@@ -12,7 +12,7 @@ if [ ! -e sv-tests/.git ] ; then
   # a release or tag since 2019, so a commit hash is the only stable
   # anchor available.  This is the tip of 'main' as of 2025-01-07.  When
   # bumping this hash, run this script locally first and compare the
-  # ebmc pass/fail summary (printed below) against the previous commit
+  # vlsim pass/fail summary (printed below) against the previous commit
   # to catch regressions caused by upstream test changes.
   (cd sv-tests && git checkout cbe02cf550b1345f5b75fee0c85145b1b68f379e)
 fi
@@ -25,24 +25,20 @@ fi
 # install Python dependencies needed by the runner and report generator
 pip3 install psutil pygments jinja2 markupsafe
 
-# sv-tests' Makefile auto-discovers every *.py file placed under
-# tools/runners/ as a runner (see RUNNERS_FOUND in tools/runners.mk), so
-# copying our runner there is sufficient for 'make report' below to pick
-# it up; no further registration is needed.
-cp "$SCRIPT_DIR/ebmc.py" sv-tests/tools/runners/
+# copy the vlsim runner, removing others to avoid dependency issues
+rm -f sv-tests/tools/runners/*.py
+cp "$SCRIPT_DIR/vlsim.py" sv-tests/tools/runners/
 
 cd sv-tests
 
-# Run the sv-tests and generate the HTML report. Only the ebmc runner
-# is used; sv-tests would otherwise import, and run, every other runner
-# whose tool happens to be installed.
-make report RUNNERS_FILTER=ebmc
+# run the sv-tests with vlsim only and generate the HTML report
+make RUNNERS=vlsim report
 
 # print a summary of pass/fail results
 python3 - <<'EOF'
 import os, sys
 
-logs_dir = 'out/logs/ebmc'
+logs_dir = 'out/logs/vlsim'
 if not os.path.exists(logs_dir):
     print("No test results found")
     sys.exit(0)
@@ -81,5 +77,5 @@ for name in failed:
     print(f'FAIL: {name}')
 
 total = len(passed) + len(failed)
-print(f'\nebmc: {len(passed)} passed, {len(failed)} failed out of {total} tests')
+print(f'\nvlsim: {len(passed)} passed, {len(failed)} failed out of {total} tests')
 EOF

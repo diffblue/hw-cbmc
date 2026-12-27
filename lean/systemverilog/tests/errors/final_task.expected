@@ -1,0 +1,1 @@
+tests/errors/final_task.sv:6:9: type error in module 'm', final: task 't' called from a final procedure (9.2.3)

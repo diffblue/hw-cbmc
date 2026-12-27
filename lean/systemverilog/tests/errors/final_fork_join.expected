@@ -1,0 +1,1 @@
+tests/errors/final_fork_join.sv:2:1: type error in module 'm', final: fork-join and fork-join_any in a final procedure (9.2.3): only fork-join_none is allowed

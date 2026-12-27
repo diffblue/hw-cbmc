@@ -1,0 +1,1 @@
+tests/errors/const_function_static_const.sv:5:12: type error in module 'top', constant function 'f': 'K' is not a parameter, a function or a local variable of the constant function (13.4.3)

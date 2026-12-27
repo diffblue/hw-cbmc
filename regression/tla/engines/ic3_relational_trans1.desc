@@ -1,0 +1,16 @@
+CORE
+ic3_relational_trans1.smv
+--ic3
+^\[spec1\] G v1: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+v1 is always true (word-level BMC, --bdd and NuSMV agree).  The
+transition relation is a disjunction, i.e., not a functional next-state
+assignment, so the netlist has transition constraints.  --ic3 reported
+REFUTED with a counterexample of length 1 until the IC3 engine stopped asserting
+the transition constraints in the lifting solver.  Found by cross-checking the TLA+ front-end
+with TLC; the front-end emits a functional transition relation with a
+branch-selector input instead.

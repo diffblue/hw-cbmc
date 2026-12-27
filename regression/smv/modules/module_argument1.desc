@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 module_argument1.smv
 
 ^EXIT=10$

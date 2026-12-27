@@ -1,0 +1,1 @@
+tests/errors/nettype_drivers_port.sv:7:9: type error in module 'm': output port connection to net 'x' of a nettype without a resolution function, which is also driven by the continuous assignment at tests/errors/nettype_drivers_port.sv:6:8 (6.6.7)

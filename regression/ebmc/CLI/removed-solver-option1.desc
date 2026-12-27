@@ -1,0 +1,11 @@
+CORE
+multiple-properties1.sv
+--bound 1 --cvc4
+^Unknown option: --cvc4, did you mean --cvc5\?$
+^EXIT=64$
+^SIGNAL=0$
+--
+^\[main\.p0\]
+--
+CBMC no longer supports CVC4. The option --cvc4 is rejected, instead of
+silently using the default SAT solver, and the help no longer lists it.

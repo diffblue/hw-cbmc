@@ -1,0 +1,12 @@
+KNOWNBUG
+incomplete_type1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::incomplete_type1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+Incomplete type declarations are not type checked yet; the error has
+a source location.

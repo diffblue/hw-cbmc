@@ -1,0 +1,21 @@
+`line 1 "include_top.sv" 0
+
+`timescale 1ns/1ps
+`line 1 "inc/defs.svh" 1
+
+
+
+
+`line 3 "include_top.sv" 2
+
+
+module include_top;
+  logic [16-1:0] x;
+`line 1 "inc/sub.svh" 1
+  
+  logic [16-1:0] y;
+  initial $display("%s:%0d", "inc/sub.svh", 3);
+`line 7 "include_top.sv" 2
+
+  initial $display("%s:%0d", "include_top.sv", 8);
+endmodule

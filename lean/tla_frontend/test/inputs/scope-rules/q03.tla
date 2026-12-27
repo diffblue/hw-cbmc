@@ -1,0 +1,4 @@
+---- MODULE q03 ----
+CONSTANT X
+VARIABLE X
+====

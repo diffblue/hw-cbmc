@@ -1,0 +1,1 @@
+tests/errors/defparam_hierarchical.sv:5:15: type error: defparam 'u.t.W': there is no instance 'm.u.t' (23.10.1)

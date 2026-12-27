@@ -1,0 +1,10 @@
+CORE
+integers1.tla
+
+^file integers1\.tla line 3 column 8: error: unknown operator - \(defined by the module Integers, which is not extended\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The unary minus is defined by Integers.

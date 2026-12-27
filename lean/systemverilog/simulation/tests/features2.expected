@@ -1,0 +1,23 @@
+mon t=0 a=0 w=x
+mon t=1 a=1 w=x
+mon t=3 a=1 w=1
+mon t=6 a=2 w=1
+mon t=8 a=2 w=0
+mon t=11 a=3 w=0
+latch q=1
+latch q=1
+aa: 1 2 size=2 exists=0
+arr1 1 2 3 arr2 1 20 3
+r.x=5 r.y=255
+x is false in if
+inside: 1 0
+re=4.50 k=5
+rand 1 1
+$bits=40 $size=3
+cond x: 10x0
+pow 1024 -8
+shift 01011000 11100101
+cmp x 1 1
+red 1 0 1
+concat ab repl 101010
+mon t=13 a=3 w=1

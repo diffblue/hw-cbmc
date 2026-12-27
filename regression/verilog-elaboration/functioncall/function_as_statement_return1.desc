@@ -1,0 +1,13 @@
+CORE
+function_as_statement_return1.sv
+--bound 2
+^\[main\.p0\] always \(##1 main\.side == 3\): PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A function whose body contains `return <value>;` is called as a statement,
+discarding the return value (IEEE 1800-2017 13.4.1). The body's side effect
+(side = x) must still take effect, so `side` becomes 3 after the first clock
+edge.

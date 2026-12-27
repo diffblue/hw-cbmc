@@ -1,0 +1,22 @@
+design split
+  input sel : 1
+  input x : 4
+  output y : 4
+  signal r : 8
+  signal t : 4
+  %0 : 1 = sig sel
+  %1 : 4 = const 4'h0
+  %2 : 4 = sig x
+  %3 : 4 = sig t
+  %4 : 8 = concat %2 %3
+  %5 : 8 = concat %2 %1
+  %6 : 8 = mux %0 %4 %5
+  %7 : 8 = sig r
+  %8 : 4 = extract %7 4
+  %9 : 4 = const 4'h1
+  %10 : 4 = add %8 %9
+  %11 : 4 = extract %7 0
+  assign r = %6
+  assign t = %10
+  assign y = %11
+end

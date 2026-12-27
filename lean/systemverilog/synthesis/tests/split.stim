@@ -1,0 +1,11 @@
+set sel 1
+set x 0011
+init
+print y
+set sel 0
+settle
+print y
+set sel 1
+set x 1111
+settle
+print y

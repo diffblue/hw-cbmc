@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 syntax2.smv
 
 ^file .* line 3: syntax error, unexpected VAR, expecting MODULE before 'VAR'$

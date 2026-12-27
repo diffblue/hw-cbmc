@@ -1,0 +1,7 @@
+CORE
+two_standards1.sv
+--1800-2005 --1800-2017
+^error: more than one Verilog standard given on the command line$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,11 @@
+KNOWNBUG
+numeric_std_without_1164.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file numeric_std_without_1164\.vhd line 7 column \d+: unknown type `std_logic'; it is in package ieee.std_logic_1164$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this; the IEEE types are visible without a use clause.

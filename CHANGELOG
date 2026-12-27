@@ -1,11 +1,197 @@
+# EBMC 6.5
+
+* EBMC: --aiger writes the state invariant constraints, e.g., the
+  connections between the ports of module instances, which were dropped
+* EBMC: --cvc3 and --cvc4 are rejected instead of silently using the
+  default SAT solver; CBMC no longer supports CVC3 and CVC4
+* EBMC: experimental --lean-frontend, which uses the SystemVerilog front end
+  written in Lean (lean/systemverilog) for elaboration and synthesis instead
+  of the built-in Verilog front end
+* BDD: counterexamples satisfy the assumptions, and a conjunction of AG p
+  properties gets a counterexample
+* BDD: xor, xnor, != and ?: with temporal operands in CTL
+  properties are supported; properties with atomic propositions that
+  the engine cannot convert are rejected instead of aborting
+* BDD: fair-cycle checks evaluate conditions that depend on inputs on the
+  transitions of the path
+* SMT: assumptions are given to the solver as assertions, which is faster
+  with Z3
+* IC3: counterexample traces
+* Interpolation: new engine (--interpolation), McMillan's interpolation-based
+  model checking on the netlist, with interpolants computed from CaDiCaL's
+  proofs; replaces the old engine, which no longer built
+* AIGER: justice properties are refuted when a justice witness exists,
+  instead of proving the acceptance condition
+* ltl2tgba: a verified drop-in replacement in Lean for the subset of Spot's
+  ltl2tgba that --buechi uses (lean/ltl2tgba)
+* TLA+: new front-end for a finite subset of TLA+
+* Verilog: event triggers (-> e) in Verilog 1364 files
+* Verilog: tri0 and tri1 nets, and the bits of these, that have no driver
+  are 0 and 1, respectively, instead of unconstrained
+* Verilog: the port direction of ANSI ports may be omitted
+* Verilog: attributes of binary operators and of the conditional operator
+* Verilog: bit-selects and indexed part-selects of vectors take the right
+  bits when the index is narrower than the bit position, and are noops
+  when the index is out of range
+* Verilog: bit-selects and part-selects of a vector that was assigned earlier
+  in the same block, or in a constant function, use the declared range of
+  the vector
+* Verilog: defparam in generate blocks, and defparam for instances in
+  generate blocks, for elements of instance arrays, and for instances below
+  instances; a defparam that does not apply to any parameter is rejected
+  instead of ignored, as is a defparam for a type parameter
+* Verilog: an x assigned to an element of an unpacked array, or to a member
+  of a struct, no longer displaces the other elements or members
+* Verilog: elements of unpacked arrays with negative indices no longer
+  share their storage with other elements, e.g., t[0] and t[-2] for the
+  range [-2:1]
+* SystemVerilog: a packed struct, packed union or packed array that is used
+  as a condition is true when it is nonzero, instead of when its least
+  significant bit is set
+* SystemVerilog: packed structs, packed unions, packed arrays and enums as
+  Boolean expressions in sequences and properties
+* SystemVerilog: the number of repetitions and the bounds of the ranges of
+  the repetition operators [*...], [->...] and [=...], and the index of
+  nexttime and s_nexttime, may be any constant expression
+* SystemVerilog: enum names and parameters with enum type as constant
+  expressions, e.g., as the bounds of part-selects, cycle delays and ranged
+  always
+* SystemVerilog: cover sequence with default disable iff, and cover sequence
+  statements that are guarded by a condition, e.g., in an if statement
+* SystemVerilog: disable iff in a cover sequence now disables the attempt if
+  the condition becomes true at any cycle of the match
+* SystemVerilog: an assignment pattern for a packed union whose first member
+  is a packed struct now gives the bits of the union the value of the member
+  that is assigned
+* SystemVerilog: fix for named parallel blocks (fork : name ... join)
+* SystemVerilog: streaming concatenations wider than the assignment target
+  are rejected
+* SystemVerilog: the slice size of a streaming concatenation given by a
+  type
+* SystemVerilog: bit selects and part selects applied to concatenations
+* SystemVerilog: replication in assignment patterns
+* SystemVerilog: the inside operator with ranges no longer fails an
+  invariant
+* SystemVerilog: the comparisons with the bounds of a range of the inside
+  operator are four-valued; a comparison that yields x does not match
+* SystemVerilog: set membership case statements, case (...) inside
+* SystemVerilog: the edge keyword in event controls
+* SystemVerilog: observed deferred immediate assertions, e.g., assert #0
+* SystemVerilog: clocking signals in clocking blocks, and 1step skews
+* SystemVerilog: sequence declarations that begin with a clocking event
+* SystemVerilog: nonblocking event triggers (->>) and conditional event
+  controls (iff)
+* SystemVerilog: a parameter in a parameter port list without type has
+  the type of the previous parameter, and local parameters in a parameter
+  port list cannot be overridden
+* SystemVerilog: enum names of a typedef are accepted when the typedef is
+  first used in a nested scope
+* SystemVerilog: default member values in packed structures are rejected
+* SystemVerilog: integer atom types, e.g., byte, as enum base types
+* SystemVerilog: the size and the x/z bits of the values of enum names are
+  checked
+* SystemVerilog: forward typedefs
+* SystemVerilog: ranges of enum names, e.g., name[N] and name[N:M]
+* SystemVerilog: associative arrays with the wildcard index type written
+  with white space, e.g., [ * ]
+* SystemVerilog: functions and tasks imported with a wildcard import
+* SystemVerilog: function calls cast to void as statements, e.g.,
+  void'(f(1));
+* SystemVerilog: triple-quoted string literals (requires --1800-2023)
+* SystemVerilog: forward type restrictions on type parameters
+* SVA: the repetition range [*0:0] is the empty match, like [*0]
+* SVA: BMC no longer aborts on [+] as an operand of ##n, and on [*m:$] with
+  m > 1
+* VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
+
+# EBMC 6.4
+
+* BMC: --max-bound N does incremental BMC with bounds 0..N, giving shortest
+  counterexamples
+* BMC: the bit-level engine (--aig) reports a reachable cover property as
+  proved, not as refuted
+* BMC: --cadical no longer uses preprocessing
+* BMC: --max-bound works with the bit-level engine (--aig)
+* BDD: --buechi no longer reports false refutations of liveness properties;
+  the Buechi acceptance condition is checked as a fair-cycle problem
+  (Emerson-Lei EG true with fairness)
+* BDD: LTL properties of the form F G p and G F G p, with a state
+  predicate p
+* EBMC: experimental --joint-induction engine, which does the inductive step
+  for all properties together and drops properties that are not inductive
+  jointly with the others
+* Modernised IC3 engine; the previous IC3 engine is available as --old-ic3
+* IC3: generalized blocking clauses are pushed eagerly to the highest frame
+  where they are relatively inductive
+* IC3: a frame solver whose query exceeds a conflict budget branches on all
+  variables instead of on latches and inputs only
+* IC3: a pool of recent counterexamples to induction answers satisfiable
+  relative-induction and clause-pushing queries without a SAT call
+* IC3: a query of a frame solver only branches on the variables that it
+  depends on, which speeds up larger designs, and no longer refutes a
+  property whose conversion introduces auxiliary variables, e.g., one with a
+  division, with a spurious counterexample
+* k-induction: counterexamples to induction
+* netlist conversion: the elements of an unpacked array that is written
+  with a variable index are no longer partly unconstrained
+* Buechi: liveness-only automata no longer get a redundant safety condition
+* Buechi: disable iff, accept_on and reject_on are supported when the operand
+  of the abort is built from the property operators
+* SMV: bool() accepts signed words
+* SMV: a duplicate current-state assignment is rejected
+* SMV: subtraction of integer ranges and abs() of ranges spanning zero
+* SMV: traces show the values of variables of enumeration type; --bdd and
+  --aig no longer abort on a counterexample with such a variable
+* Verilog: expressions are printed with parentheses around operands of
+  equal precedence where needed, e.g., a - (b - c)
+* Verilog: shift operators are shown as written, e.g., >>> on an unsigned
+  operand is no longer shown as >>
+* Verilog: writes of a constant into an element of an unpacked array of
+  1-bit variables are now typed properly
+* Verilog: a write to an unpacked array with a variable index that may be
+  out of range no longer adds a multiplexer per bit of the array
+* Verilog: delays of nets, continuous assignments and gates may be
+  expressions, e.g., assign #(d + 1) w = b
+* Verilog: the body of a for, repeat, while or forever loop may be a null
+  statement
+* Verilog: case statements in constant functions
+* SystemVerilog: generate blocks named by a label before begin
+* Verilog: the arguments of `timescale are checked
+* Verilog: `resetall within a design element is an error
+* Verilog: compiler directives cannot be redefined as macros, macro text
+  cannot be split across string literals, and `pragma requires a pragma
+  name
+* Verilog: `unconnected_drive, `nounconnected_drive, `begin_keywords and
+  `end_keywords
+* SystemVerilog: $past with a gating expression
+* SystemVerilog: for loops with several steps, and declarations of several
+  variables of the same type in the initialization of a for loop
+* SystemVerilog: `__LINE__ and `__FILE__ in the text of a macro yield the
+  line and file of the macro use
+* SystemVerilog: several generate loops in one scope may declare a genvar
+  with the same name in their header
+* SystemVerilog: the step of a generate loop may use an assignment
+  operator, e.g., i += 2, or a postfix increment or decrement
+* SystemVerilog: do-while statements
+* build: added missing build dependency for the new and old IC3 solvers
+
 # EBMC 6.3
 
+* Buechi: throughout, within, and cycle delays with a lower bound of zero
+  after a sequence, e.g., a ##[0:$] b, are supported
 * k-induction: a cover with no witness within the bound stays refuted up
   to that bound when the inductive step fails, instead of INCONCLUSIVE
 * AIGER output: latches have the initial value given by the design instead
   of zero, and latches without initial value are uninitialised
 * netlist conversion no longer overflows the stack on long chains of
   combinational definitions, e.g., deep AIGs
+* BMC: followed-by (#-# and #=#) no longer fails when the antecedent may
+  match beyond the bound
+* BMC: counterexamples to until and release properties extend to the state
+  with the violation
+* Verilog: command-line options --1800-2023, --1800-2017, --1800-2012,
+  --1800-2009, --1800-2005, --1364-2005, --1364-2001, --1364-2001-noconfig
+  and --1364-1995 select the Verilog standard for all input files
 * Verilog: continuous assignments to variables are rejected in Verilog
   (they remain allowed in SystemVerilog)
 * Verilog: variables connected to inout ports are rejected
@@ -13,6 +199,12 @@
 * Verilog: '?' as z digit in decimal, octal and hex literals
 * Verilog: the conditional operator with a condition that contains x/z
   combines the operands bit-wise
+* Verilog: case generate constructs outside of generate regions, and
+  library modules that are instantiated in case generate constructs
+* Verilog: unnamed generate blocks are named genblk<n> following
+  1800-2017 27.6, which allows several unnamed generate loops in a module
+* Verilog: fix for specific properties and ranking functions
+  given on the command line
 * SystemVerilog: interface ports with a modport in non-ANSI port declarations
 * SystemVerilog: default values for function and task arguments
 * SystemVerilog: named arguments in task calls
@@ -24,6 +216,31 @@
   type yields that enum type
 * SystemVerilog: system functions, e.g., $rose, in named properties and
   sequences
+* SystemVerilog: an interface with an interface port can be bound to an
+  interface port
+* SystemVerilog: elements of arrays of interface instances and blocks of
+  generate loops can be selected with an expression over a genvar
+* SystemVerilog: Boolean expressions in `ifdef, `ifndef and `elsif
+  (1800-2023, requires --1800-2023)
+* SystemVerilog: interface ports have the parameters of the interface
+  instance that is bound to them, including in elaboration-time constants
+* SystemVerilog: generate blocks without begin-end are scopes, following
+  1800-2017 27.5
+* SVA: property case with a default item no longer crashes, and the
+  default applies when no pattern matches, irrespective of its position
+* SVA: s_eventually [i:$] and not always [i:$] in the word-level BMC engine
+* SVA: BMC distinguishes the empty match from one-letter matches in
+  intersect, and, throughout and within
+* SVA: BMC supports accept_on, reject_on, ranged s_eventually, if and iff
+  under a negation, on the left-hand side of implies, and in cover
+* SVA: range cycle delays ##[m:n] with an operand that admits an empty
+  match no longer abort
+* SVA: ##n with empty matches of both operands matches (lhs ##n empty) as
+  well as (empty ##n rhs)
+* SVA: ##[+] and ##[*] after a sequence that admits an empty match, with
+  BMC and --buechi
+* Verilog: a write to an unpacked array with a variable index outside of
+  the declared range performs no operation
 
 # EBMC 6.2
 

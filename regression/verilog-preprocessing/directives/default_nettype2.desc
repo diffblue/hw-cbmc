@@ -1,0 +1,16 @@
+KNOWNBUG
+default_nettype2.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+p0 and p1 are refuted: the scanner ignores `default_nettype (scanner.l),
+so implicit nets are wires, not tri1 or tri0 nets.  The pull value of
+undriven tri0 and tri1 nets is also not implemented on main; see
+nets/tri0_tri1_undriven1.  With explicit tri1 and tri0 declarations of
+imp and imp0 in place of the directives, this test needs only that.

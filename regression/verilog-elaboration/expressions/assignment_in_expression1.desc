@@ -1,0 +1,11 @@
+CORE
+assignment_in_expression1.sv
+
+^file .* line 9: no support for assignments within expressions$
+^EXIT=2$
+^SIGNAL=0$
+--
+^syntax error
+--
+The assignment within an expression is parsed, but is not supported by
+the type checker.

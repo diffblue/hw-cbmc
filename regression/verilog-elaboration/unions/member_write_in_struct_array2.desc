@@ -1,0 +1,14 @@
+KNOWNBUG
+member_write_in_struct_array2.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The writes to m.p[2].s.hi and m.p[2].s.lo go to the wrong half of the
+union element, as in member_write_in_struct_array1.sv: p0 and p1 are
+refuted, and p2 is proved.

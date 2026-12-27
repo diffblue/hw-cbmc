@@ -1,0 +1,1 @@
+tests/errors/begin_keywords_in_module.sv:4:1: syntax error: `begin_keywords inside a design element (22.14)

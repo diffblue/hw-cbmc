@@ -1,0 +1,1 @@
+tests/errors/drivers_mixed.sv:6:25: type error in module 'top': procedural assignment to variable 'v', which is also driven by the continuous assignment at tests/errors/drivers_mixed.sv:5:10 (6.5)

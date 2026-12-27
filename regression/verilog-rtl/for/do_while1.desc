@@ -1,0 +1,11 @@
+CORE
+do_while1.sv
+--bound 2
+^file .* line 8: statement `do while' is not supported by RTL construction$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The do-while statement is parsed and type checked, but, as for while
+(see while1.desc), RTL construction does not unroll it.

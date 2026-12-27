@@ -1,0 +1,1 @@
+tests/errors/function_wait_fork.sv:3:17: type error in module 'm', function 'f': a wait fork statement in a function (13.4.4): functions cannot block

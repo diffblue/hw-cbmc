@@ -1,0 +1,1 @@
+tests/errors/randseq_undeclared.sv:4:18: type error in compilation unit, function 'F': undeclared identifier 'switch'

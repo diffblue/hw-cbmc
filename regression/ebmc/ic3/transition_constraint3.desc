@@ -1,0 +1,15 @@
+CORE
+transition_constraint3.smv
+--ic3
+^\[spec1\] G !y: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The state with a = 3 and w = TRUE has no successor for any input, so it is
+not a predecessor of y = TRUE.  ic3_solvert::lift must not widen a
+predecessor cube to contain it; with the transition constraints asserted
+in the lifting solver, the implication cube ∧ inputs ∧ T ⇒ target holds
+vacuously for such a state, which gave a spurious counterexample of
+length 5.

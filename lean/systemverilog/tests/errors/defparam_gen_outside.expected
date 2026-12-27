@@ -1,0 +1,1 @@
+tests/errors/defparam_gen_outside.sv:8:35: type error: defparam 'somename[1].my_flop.xyz': 'm.somename[1].my_flop' is outside of the generate block or array of instances 'm.somename[0]' of the defparam, which cannot change parameters outside of it (23.10.1)

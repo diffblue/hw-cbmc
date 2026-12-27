@@ -1,0 +1,23 @@
+KNOWNBUG
+packed_array_parameter1.sv
+--bound 1
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: PROVED up to bound 1$
+^\[main\.p5\] .*: PROVED up to bound 1$
+^\[main\.p6\] .*: PROVED up to bound 1$
+^\[main\.p7\] .*: PROVED up to bound 1$
+^\[main\.p8\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A parameter of a packed array type with two or more dimensions is
+refused with "expected constant expression, but got `{ 4'b0010, 4'b0001 }'":
+the value is converted to an array of the elements, which is not
+recognised as a constant.  This happens for any form of the value
+(sized literal, concatenation, '0, '1, replication).  The same design
+with a vector type is accepted, and a variable of the packed array type
+with the same initializer works.

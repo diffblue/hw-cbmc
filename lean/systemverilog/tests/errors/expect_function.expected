@@ -1,0 +1,1 @@
+tests/errors/expect_function.sv:4:5: type error in module 'm', function 'f': an expect statement in a function (13.4.4, 16.17): functions cannot block

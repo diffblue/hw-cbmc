@@ -1,0 +1,1 @@
+tests/errors/sva_local_unassigned.sv:5:17: type error in module 'm', declaration of 's': local variable 'x' is referenced where it is unassigned (16.10, F.5.4)

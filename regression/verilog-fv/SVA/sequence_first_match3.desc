@@ -1,0 +1,16 @@
+KNOWNBUG
+sequence_first_match3.sv
+--bound 10
+^\[main\.p0\] \(first_match\(main\.c == 0 \[\*0:2\]\) ##1 main\.c == 1\) \|-> 0: PROVED up to bound 10$
+^\[main\.p1\] \(first_match\(main\.c == 0 \[\*0:2\]\) ##1 main\.c == 0\) \|-> main\.c == 5: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+admits_empty (src/temporal-logic/rewrite_sva_sequence.cpp) computes
+admits_empty(first_match(r)) as admits_empty(lhs) && admits_empty(rhs),
+where rhs is the (nil) list of sequence match items rather than a
+sequence.  This violates the precondition that the argument is a
+sequence, and ebmc aborts with an invariant violation.  Per 1800-2017
+F.5.2, admits_empty(first_match(r)) = admits_empty(r).

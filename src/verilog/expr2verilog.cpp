@@ -285,8 +285,20 @@ expr2verilogt::resultt expr2verilogt::convert_binary(
   bool first=true;
   std::string dest;
 
+  // Per 1800-2017 Table 11-2, all binary operators are left-associative,
+  // except for -> and <->, which are right-associative. An operand that has
+  // the same precedence as the operator needs parentheses when it is on the
+  // side opposite to the associativity: without them, the printed text
+  // would be parsed with a different grouping.
+  const bool right_associative = precedence == verilog_precedencet::IMPLIES;
+
   forall_operands(it, src)
   {
+    auto op = convert_rec(*it);
+
+    const bool same_precedence_needs_parentheses =
+      right_associative ? first : !first;
+
     if(first)
       first=false;
     else
@@ -296,12 +308,14 @@ expr2verilogt::resultt expr2verilogt::convert_binary(
       dest+=' ';
     }
 
-    auto op = convert_rec(*it);
+    const bool parentheses =
+      precedence > op.p ||
+      (precedence == op.p && same_precedence_needs_parentheses);
 
-    if(precedence > op.p)
+    if(parentheses)
       dest += '(';
     dest += op.s;
-    if(precedence > op.p)
+    if(parentheses)
       dest += ')';
   }
 
@@ -513,6 +527,9 @@ expr2verilogt::convert_sva_case(const sva_case_exprt &src)
 
   for(auto &case_item : src.case_items())
   {
+    if(case_item.is_default())
+      cases += "default";
+
     bool first = true;
     for(auto &pattern : case_item.patterns())
     {
@@ -1360,7 +1377,7 @@ expr2verilogt::convert_constant(const constant_exprt &src)
 
   if(type.id() == ID_bool)
   {
-    if(src.is_true())
+    if(src == true)
       dest+='1';
     else
       dest+='0';
@@ -1779,6 +1796,22 @@ expr2verilogt::resultt expr2verilogt::convert_rec(const exprt &src)
       to_multi_ary_expr(src), ">>", verilog_precedencet::SHIFT); } },
 
     { ID_ashr, [](expr2verilogt &expr2verilog, const exprt &src) { 
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), ">>>", verilog_precedencet::SHIFT); } },
+
+    { ID_verilog_lshl, [](expr2verilogt &expr2verilog, const exprt &src) { 
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), "<<", verilog_precedencet::SHIFT); } },
+
+    { ID_verilog_ashl, [](expr2verilogt &expr2verilog, const exprt &src) { 
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), "<<<", verilog_precedencet::SHIFT); } },
+
+    { ID_verilog_lshr, [](expr2verilogt &expr2verilog, const exprt &src) { 
+    return expr2verilog.convert_binary(
+      to_multi_ary_expr(src), ">>", verilog_precedencet::SHIFT); } },
+
+    { ID_verilog_ashr, [](expr2verilogt &expr2verilog, const exprt &src) { 
     return expr2verilog.convert_binary(
       to_multi_ary_expr(src), ">>>", verilog_precedencet::SHIFT); } },
 

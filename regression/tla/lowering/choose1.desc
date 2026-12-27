@@ -1,0 +1,11 @@
+CORE
+choose1.tla
+--bound 4
+^\[Inv\] invariant Inv: REFUTED$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 4$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+CHOOSE over integers takes the least element, as TLC does.

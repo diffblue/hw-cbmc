@@ -1,0 +1,1 @@
+tests/errors/const_function_global.sv:6:14: type error in module 'const_function_global', constant function 'f': 'g' is not a parameter, a function or a local variable of the constant function (13.4.3)

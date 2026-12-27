@@ -1,0 +1,14 @@
+KNOWNBUG
+case_packed_struct1.sv
+--bound 0
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: PROVED up to bound 0$
+^\[main\.p3\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+convert_case computes the maximum of the types of the case expression and
+the case items, which is nil for a packed struct or union. ebmc then fails
+with "type `nil' has unknown number of bits".

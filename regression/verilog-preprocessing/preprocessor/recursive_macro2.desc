@@ -1,0 +1,7 @@
+CORE
+recursive_macro2.sv
+--preprocess
+^file recursive_macro2\.sv line 4: recursive use of macro A$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,1 @@
+tests/errors/port_output_unpacked.sv:7:14: type error in module 'top', instance of 'child': output port 'o': a value of type 'logic [21:0] unpacked[0:1]' cannot be assigned to type 'logic [21:0] unpacked[0:2]' (6.22.3, 23.3.3)

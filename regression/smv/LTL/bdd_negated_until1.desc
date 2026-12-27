@@ -1,0 +1,11 @@
+KNOWNBUG
+bdd_negated_until1.smv
+--bdd
+^\[spec1\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The BDD engine treats the LTL property !a U b as !(a U b): it reports
+REFUTED here.  BMC, --buechi --bdd and the Lean model report PROVED.
+Likewise (!TRUE) U TRUE is REFUTED and (!FALSE) U FALSE is PROVED.

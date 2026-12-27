@@ -1,0 +1,9 @@
+CORE
+dash_E1.v
+-E
+^line foo$
+^EXIT=0$
+^SIGNAL=0$
+--
+^line bar$
+^PREPROCESSING FAILED$

@@ -1,0 +1,11 @@
+MODULE main
+
+VAR x : boolean;
+VAR i : boolean;
+
+ASSIGN init(x) := FALSE;
+       next(x) := x | i;
+
+-- i & !x holds at most once, as x is set when i holds
+LTLSPEC F !(i & !x)
+SPEC AF !(i & !x)

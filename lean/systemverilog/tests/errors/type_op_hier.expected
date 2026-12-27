@@ -1,0 +1,1 @@
+tests/errors/type_op_hier.sv:6:13: type error in module 'm': the expression of a type reference shall not contain hierarchical references (6.23)

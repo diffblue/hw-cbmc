@@ -1,0 +1,13 @@
+CORE
+error_gating2.tla
+--bound 1 --tla-int-width 4
+^\[LeSucc\] invariant LeSucc: PROVED up to bound 1$
+^\[Small\] invariant Small: PROVED up to bound 1$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 1$
+^\[within_limits\] within the limits of the translation: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+With 4-bit integers, x + 1 overflows at x = 7, which is beyond the limits of the translation (within_limits) and masks the properties like an overflow of TLC's 32-bit integers.  LeSucc holds for the integers, so it is not refuted; Small is checked after LeSucc, whose evaluation fails, so it is not refuted either (found with InVeil's laws).

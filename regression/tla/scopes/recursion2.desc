@@ -1,0 +1,10 @@
+CORE
+recursion2.tla
+
+^file recursion2\.tla line 3 column 39: error: unknown identifier G$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A LET definition that is not RECURSIVE cannot refer to itself.

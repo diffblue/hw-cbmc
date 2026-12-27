@@ -1,0 +1,6 @@
+MODULE main
+
+VAR v : 0..5;
+
+-- holds in every state
+SPEC AG v = v * 1

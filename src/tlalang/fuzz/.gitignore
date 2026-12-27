@@ -1,0 +1,9 @@
+fuzz_parser
+fuzz_lowering
+seeds/
+corpus-*/
+artifacts-*/
+fuzz-*.log
+*.profraw
+*.profdata
+seeds-lowering/

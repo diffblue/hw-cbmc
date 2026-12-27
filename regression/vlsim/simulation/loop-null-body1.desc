@@ -1,0 +1,11 @@
+CORE
+loop-null-body1.sv
+
+^for           5$
+^repeat$
+^while$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+1800-2017 A.6.8: the body of a loop is a statement_or_null.

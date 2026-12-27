@@ -1,0 +1,34 @@
+`line 1 "conditionals.sv" 0
+
+
+
+module conditionals;
+
+
+
+
+  initial $display("printed: && ");
+
+
+
+
+
+
+  initial $display("printed: else");
+
+
+  
+  initial $display("printed: ->");
+  
+
+
+
+  initial if ( 1 ) $display("printed");
+
+
+
+
+
+  initial $display("FROM_CMDLINE = %d", 42);
+
+endmodule

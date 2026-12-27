@@ -1,0 +1,14 @@
+CORE
+strict_choose1.tla
+--k-induction --bound 3 --tla-strict
+^\[Same\] invariant Same: PROVED$
+^\[Least\] invariant Least: REFUTED$
+^\[Above\] property Above: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+With --tla-strict, CHOOSE is a choice function that is fixed for the
+behaviour: Same and Above hold for every choice function, Least does
+not.

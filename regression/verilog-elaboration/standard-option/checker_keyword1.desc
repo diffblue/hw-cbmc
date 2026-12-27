@@ -1,0 +1,10 @@
+CORE
+checker_keyword1.sv
+--1800-2009
+^file checker_keyword1\.sv line 3: syntax error, unexpected checker.*$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+checker is a keyword since 1800-2009.

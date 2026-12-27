@@ -1,0 +1,11 @@
+CORE
+case1.tla
+--bound 4
+^\[deadlock\] no deadlock: PROVED up to bound 4$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A CASE without OTHER where no arm applies is a TLC error.

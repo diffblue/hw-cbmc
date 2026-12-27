@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 name_collision2.smv
 
 ^file .* line 8: identifier red already used as variable$

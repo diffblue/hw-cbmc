@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 bmc_unsupported_property3.smv
 --aig
 ^EXIT=10$

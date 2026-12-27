@@ -1,0 +1,1 @@
+tests/errors/randseq_args.sv:4:12: type error in compilation unit, function 'F': too many arguments to production 'add'

@@ -1,0 +1,18 @@
+MODULE cell(left)
+VAR
+  out : boolean;
+ASSIGN
+  init(out) := FALSE;
+  next(out) := !left.out;
+
+MODULE wrap
+VAR
+  c1 : cell(c2);
+  c2 : cell(c1);
+
+MODULE main
+VAR
+  c2 : cell(c2);
+  w : wrap;
+SPEC
+  AG (w.c1.out = w.c2.out)

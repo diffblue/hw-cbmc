@@ -1,0 +1,14 @@
+CORE
+cover1.sv
+--ic3 --top main --numbered-trace
+^\[main\.p0\] cover main\.cnt == 5: PROVED$
+^Trace with 6 states:$
+^main\.cnt@0 = 4'b0000$
+^main\.cnt@4 = 4'b0100$
+^main\.cnt@5 = 4'b0101$
+^\[main\.p1\] cover main\.cnt == 8: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^main\.cnt@6

@@ -1,0 +1,1 @@
+tests/errors/local_redeclared.sv:6:13: type error in module 'top', task 't': 'k' is already declared in this scope

@@ -158,6 +158,11 @@ model_past(const past_sett &past_set, transition_systemt &transition_system)
         rhs = map_entry->second;
       }
 
+      // With a gate, the value only advances at ticks at which the
+      // gate holds, 1800-2017 16.9.3.
+      if(past_expr.has_gate())
+        rhs = if_exprt{past_expr.gate(), rhs, symbol_expr};
+
       trans_conjuncts.push_back(equal_exprt{next_symbol_expr, rhs});
     }
   }

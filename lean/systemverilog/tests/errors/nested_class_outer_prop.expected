@@ -1,0 +1,1 @@
+tests/errors/nested_class_outer_prop.sv:5:7: type error in compilation unit, class 'Outer', class 'Outer::Inner', function 'f': 'outerProp' is a non-static member of the containing class 'Outer': a nested class accesses it through a handle (8.23)

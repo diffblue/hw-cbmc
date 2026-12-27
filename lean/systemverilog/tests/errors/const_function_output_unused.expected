@@ -1,0 +1,1 @@
+tests/errors/const_function_output_unused.sv:2:14: type error in module 'm': the function 'f' has the output argument 'o': it cannot be called in a constant expression (13.4.3)

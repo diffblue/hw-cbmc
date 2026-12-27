@@ -22,6 +22,8 @@ struct unwind_optionst
   bool add_initial_state = true;
   /// assert the in-state AIG constraints (netlist.constraints)
   bool add_constraints = true;
+  /// assert the transition constraints (netlist.transition)
+  bool add_transition_constraints = true;
 };
 
 void unwind(
@@ -39,6 +41,13 @@ void unwind(
   cnft &solver,
   unwind_optionst options,
   std::size_t timeframe);
+
+/// Join the latches between timeframe \p t and \p t + 1
+void unwind_latches(
+  const netlistt &netlist,
+  const bmc_mapt &bmc_map,
+  cnft &solver,
+  std::size_t t);
 
 // Is the property supported?
 bool netlist_bmc_supports_property(const class exprt &);

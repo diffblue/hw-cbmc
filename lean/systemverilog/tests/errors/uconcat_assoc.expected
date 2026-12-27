@@ -1,0 +1,1 @@
+tests/errors/uconcat_assoc.sv:3:15: type error in module 'top', initial: an unpacked array concatenation cannot have an associative array target (10.10)

@@ -56,6 +56,17 @@ public:
   // Maps to {} if translation was not possible.
   using propertiest = std::map<irep_idt, std::optional<exprt>>;
   propertiest properties;
+
+  // Literals for the atomic (non-propositional, non-temporal) state
+  // predicates that occur in the properties, converted while the
+  // properties are converted, using the solver and var_map of the
+  // netlist under construction. Any AIG node that this conversion
+  // creates is therefore picked up, like any other node, by the pass
+  // that records unclaimed AIG variables as nondet (see
+  // convert_trans_to_netlistt::operator()), rather than being left
+  // for a client to discover later.
+  using atomic_propositionst = std::map<exprt, literalt>;
+  atomic_propositionst atomic_propositions;
 };
 
 #endif

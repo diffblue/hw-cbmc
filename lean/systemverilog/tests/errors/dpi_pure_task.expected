@@ -1,0 +1,1 @@
+tests/errors/dpi_pure_task.sv:2:23: syntax error: an imported task cannot be pure (35.5.2) (found keyword 'task')

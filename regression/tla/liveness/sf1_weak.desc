@@ -1,0 +1,12 @@
+CORE buechi
+sf1.tla
+--tla-config sf1_weak.cfg --buechi --bound 6
+^\[Done\] property Done: REFUTED$
+^\[deadlock\] no deadlock: PROVED up to bound 6$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 6$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A is enabled infinitely often, but not continuously; WF does not force it.

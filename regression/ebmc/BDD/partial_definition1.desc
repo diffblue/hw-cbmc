@@ -1,0 +1,14 @@
+CORE
+partial_definition1.sv
+--bdd
+^\[main\.p0\] .*: PROVED$
+^\[main\.p1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^SAT solver says UNSAT!$
+--
+Some bits of a net are defined in the module and the others are driven
+through a port. The constraints that tie the bits that the port drives to
+the net are invariant constraints.

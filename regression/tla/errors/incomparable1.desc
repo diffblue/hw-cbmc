@@ -1,0 +1,11 @@
+CORE
+incomparable1.tla
+--bound 3
+^\[Inv\] invariant Inv: PROVED up to bound 3$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A set with an integer and a string is a TLC error, as TLC cannot sort it.

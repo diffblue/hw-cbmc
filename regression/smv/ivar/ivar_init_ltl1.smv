@@ -1,0 +1,6 @@
+MODULE main
+IVAR i : boolean;
+VAR x : boolean;
+INIT x = FALSE & i
+TRANS next(x) = i
+LTLSPEC X x

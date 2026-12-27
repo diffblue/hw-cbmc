@@ -1,0 +1,17 @@
+CORE
+assumption_counterexample1.sv
+--bdd --numbered-trace
+^\[main\.p0\] always !main\.r: REFUTED$
+^Counterexample with 2 states:$
+^main\.a@0 = 1$
+^main\.a@1 = 1$
+^EXIT=10$
+^SIGNAL=0$
+--
+^main\.a@1 = 0$
+^warning: ignoring
+--
+The BDD engine adds an 'always p' assumption to the in-state constraints
+of its transition relation (build_BDDs), and compute_counterexample
+asserts it in every timeframe of the unwinding, so the trace satisfies
+the assumption.

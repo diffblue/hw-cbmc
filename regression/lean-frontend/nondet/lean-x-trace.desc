@@ -1,0 +1,10 @@
+CORE
+nondet.sv
+--lean-frontend --bound 0 --property main.p0 --trace
+^\[main\.p0\] always main\.y\[3:2\] == 0: REFUTED$
+^  main\.y = 4'b..01 \(..01\)$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+\$free

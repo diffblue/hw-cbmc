@@ -1,0 +1,16 @@
+KNOWNBUG
+dead_end2.sv
+--bound 10
+^\[main\.p0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Safety is decided by finite reachability: p0 fails in the state with
+cnt == 3, which is reachable.  The state with cnt == 5 has no consistent
+value for the nets of the combinational loop, and hence no path has more
+than five states.  BMC with --bound considers only the paths with
+bound + 1 states, and reports p0 as PROVED up to bound 10.  --max-bound,
+which checks every bound from 0 up to the maximum, reports p0 as
+REFUTED; --bound will be implemented by --max-bound.

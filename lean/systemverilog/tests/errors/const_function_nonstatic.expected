@@ -1,0 +1,1 @@
+tests/errors/const_function_nonstatic.sv:8:10: type error in module 'top': the method 'f' of class 'C' is not static: only static methods of classes are constant functions (13.4.3, 8.10)

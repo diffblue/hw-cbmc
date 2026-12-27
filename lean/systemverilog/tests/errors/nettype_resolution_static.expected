@@ -1,0 +1,1 @@
+tests/errors/nettype_resolution_static.sv:7:16: type error in module 'm': the resolution function 'C::f' is a method that is not static (6.6.7)

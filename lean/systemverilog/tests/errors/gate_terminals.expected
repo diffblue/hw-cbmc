@@ -1,0 +1,1 @@
+tests/errors/gate_terminals.sv:2:7: type error in module 'm', 'not' instance: a 'not' instance has at least two terminals, not 1 (28.5)

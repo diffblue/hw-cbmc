@@ -1,0 +1,3 @@
+---- MODULE thm2 ----
+THEOREM ASSUME ASSUME a PROVE b PROVE c
+====

@@ -1,0 +1,11 @@
+KNOWNBUG
+real1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::real1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+The type real is not supported by the type checker.

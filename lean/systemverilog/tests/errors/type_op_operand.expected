@@ -1,0 +1,1 @@
+tests/errors/type_op_operand.sv:3:23: type error in module 'm', initial: a type reference can only be compared with another type reference (6.23)

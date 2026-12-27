@@ -1,0 +1,1 @@
+tests/errors/default_nettype_none_conn.sv:9:19: type error in module 'm', instance of 'sub': undeclared identifier 'q': there are no implicit nets with `default_nettype none (6.10, 22.8)

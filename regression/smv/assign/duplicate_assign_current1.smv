@@ -1,0 +1,12 @@
+MODULE main
+
+VAR x : boolean;
+
+ASSIGN x := TRUE;
+
+-- A variable may only be assigned once. This second current-state
+-- assignment must be rejected, but is currently conjoined with the first.
+ASSIGN x := FALSE;
+
+SPEC AG x
+SPEC AG !x

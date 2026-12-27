@@ -1,0 +1,12 @@
+CORE
+unary-minus1.sv
+
+^j =          -7$
+^equal$
+^negative$
+^-j =           7$
+^r = 253$
+^\+5 =           5$
+^EXIT=0$
+^SIGNAL=0$
+--

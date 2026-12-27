@@ -1,0 +1,10 @@
+CORE
+forward1.tla
+
+^file forward1\.tla line 3 column 8: error: unknown identifier y \(defined or declared later, in line 4\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A definition must come before its use.

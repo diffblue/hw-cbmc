@@ -1,0 +1,11 @@
+KNOWNBUG
+end_name_loop.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file end_name_loop\.vhd line 14 column \d+: end label `l2' does not match loop label `l1'$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The parser currently accepts this; end names are discarded.

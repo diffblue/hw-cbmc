@@ -1,0 +1,35 @@
+`line 1 "macros.sv" 0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+module macros;
+  logic [1:8] data;
+  nand #2 g121 (q21, n10, n11);
+  initial $display("start", "msg1" , "msg2", "end");
+  initial $display("start",  , "msg2 ", "end");
+  $display(5,,2,,3);
+  $display(1,,"B",,3);
+  assign n = ((p+q) > (r+s) ? (p+q) : (r+s));
+  assign t = b + 1 + 42 + a;
+  initial $display("left side: \"right side\"");
+  wire clock_primary;
+  initial $display("`HI, world", "`HI, world");
+  logic [8-1:0] r; 
+  assign r = '0;     
+
+`line 29 "macros.sv" 0
+  wire [7:0] pos = 29;
+  wire nested = (((({a, b}) > (c[1:0]) ? ({a, b}) : (c[1:0]))) > ("x,y") ? ((({a, b}) > (c[1:0]) ? ({a, b}) : (c[1:0]))) : ("x,y"));
+endmodule

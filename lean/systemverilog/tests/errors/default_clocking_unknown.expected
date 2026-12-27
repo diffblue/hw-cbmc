@@ -1,0 +1,1 @@
+tests/errors/default_clocking_unknown.sv:3:11: type error in module 'top': 'x' is not a clocking block (14.12)

@@ -1,0 +1,20 @@
+design struct_m
+  input p : 8
+  input x : 4
+  output y : 4
+  output z : 1
+  signal r.a : 4
+  signal r.b : 1
+  %0 : 8 = sig p
+  %1 : 4 = extract %0 4
+  %2 : 4 = extract %0 0
+  %3 : 4 = xor %1 %2
+  %4 : 4 = sig r.a
+  %5 : 4 = sig x
+  %6 : 1 = redxor %5
+  %7 : 1 = sig r.b
+  assign r.a = %3
+  assign r.b = %6
+  assign y = %4
+  assign z = %7
+end

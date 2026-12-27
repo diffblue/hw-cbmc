@@ -1,0 +1,14 @@
+MODULE main
+
+VAR x : boolean;
+
+ASSIGN init(x) := TRUE;
+ASSIGN next(x) := FALSE;
+
+-- x is true initially and becomes false in the next state.  The
+-- transition x | next(x) is satisfied by this step, and x = FALSE is a
+-- deadend state.
+TRANS x | next(x);
+
+-- AG x is refuted by the two-state prefix x = TRUE, x = FALSE.
+SPEC AG x

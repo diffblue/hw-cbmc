@@ -1,0 +1,1 @@
+tests/errors/pattern_conditional_bad.sv:4:26: type error in module 'm': type 'struct s_t' has no member 'z'

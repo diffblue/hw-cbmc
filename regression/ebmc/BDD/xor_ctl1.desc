@@ -1,0 +1,13 @@
+CORE
+xor_ctl1.smv
+--bdd
+^\[spec1\] .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The atomic proposition (EX p) and (EX q) are converted into the netlist
+while the netlist's properties are converted, together with the rest of
+the netlist, rather than afterwards, so any AIG node this creates is
+not left as an orphan for the BDD engine to trip over.

@@ -1,0 +1,12 @@
+CORE
+blocking-delay1.sv
+
+^c=0$
+^c=3$
+^a=0$
+^a=1$
+^v=0100$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$

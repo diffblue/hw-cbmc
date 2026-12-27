@@ -1,0 +1,18 @@
+MODULE main
+
+VAR x : boolean;
+VAR y : boolean;
+
+INIT x
+
+TRANS next(x) & next(y) = !y
+
+-- x = FALSE is a state without successor, but it is not reachable.
+-- NuSMV (-ctt -dcx -is) reports "not total", but "deadlock-free" since the
+-- dead end is not reachable.  Its verdicts are AG EF y true, EF !x false,
+-- which the BDD engine reproduces.
+INVAR TRUE
+TRANS x
+
+SPEC AG EF y
+SPEC EF !x

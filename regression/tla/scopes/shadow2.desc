@@ -1,0 +1,10 @@
+CORE
+shadow2.tla
+
+^file shadow2\.tla line 4 column 1: error: multiple definitions of y \(defined in line 3\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An operator parameter cannot have the name of a definition.

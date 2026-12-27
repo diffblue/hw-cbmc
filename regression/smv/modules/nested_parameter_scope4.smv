@@ -1,0 +1,23 @@
+MODULE main
+
+-- main has no variable v. The argument `v` of `leaf(v)` inside module mid
+-- must be resolved in mid's scope, not in main's scope.
+VAR m : mid;
+
+SPEC AG m.l.x = FALSE
+
+MODULE mid
+
+VAR v : boolean;
+
+VAR l : leaf(v);
+
+ASSIGN init(v) := FALSE;
+ASSIGN next(v) := v;
+
+MODULE leaf(p)
+
+VAR x : boolean;
+
+ASSIGN init(x) := p;
+ASSIGN next(x) := x;

@@ -1,0 +1,1 @@
+tests/errors/package_genvar.sv:3:3: syntax error: a genvar declaration is not allowed in a package, only in a design element (A.1.2, A.1.11)

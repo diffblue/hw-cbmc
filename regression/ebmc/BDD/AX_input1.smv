@@ -1,0 +1,11 @@
+MODULE main
+
+IVAR a : boolean;
+VAR b : boolean;
+
+ASSIGN init(b) := FALSE;
+ASSIGN next(b) := a;
+
+-- b is the previous value of the input a, so both of these hold
+SPEC AG (a -> AX b)
+SPEC !EF (a & EX !b)

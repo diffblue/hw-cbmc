@@ -1,0 +1,20 @@
+0 m=1 q=x fq=x sq=x jq=1 ms=St0 mv=xxxx
+29.7: 1 qi=1 q=x qb=x
+2 m=1 q=x fq=x sq=x jq=1 ms=St0 mv=111x
+29.7: 3 qi=1 q=1 qb=x
+4 m=1 q=x fq=x sq=x jq=1 ms=St0 mv=1110
+29.7: 5 qi=1 q=1 qb=0
+10 m=0 q=0 fq=x sq=x jq=1 ms=St1 mv=1110
+14 m=0 q=0 fq=x sq=x jq=1 ms=St1 mv=1000
+20 m=0 q=1 fq=x sq=x jq=1 ms=St1 mv=1000
+23 m=0 q=1 fq=1 sq=x jq=1 ms=St1 mv=1000
+30 m=0 q=1 fq=1 sq=1 jq=1 ms=St0 mv=1000
+32 m=0 q=1 fq=1 sq=1 jq=1 ms=St0 mv=1110
+40 m=x q=1 fq=1 sq=1 jq=1 ms=StX mv=1110
+50 m=x q=1 fq=1 sq=0 jq=1 ms=StX mv=1110
+60 m=x q=1 fq=1 sq=0 jq=x ms=StX mv=1110
+73 m=x q=1 fq=x sq=0 jq=x ms=StX mv=1110
+93 m=x q=1 fq=0 sq=0 jq=x ms=StX mv=1110
+29.7: 100 qi=x q=1 qb=0
+29.7: 103 qi=x q=x qb=0
+29.7: 105 qi=x q=x qb=x

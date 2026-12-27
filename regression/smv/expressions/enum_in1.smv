@@ -1,0 +1,8 @@
+MODULE main
+
+VAR v : {a, b, c};
+
+ASSIGN init(v) := a;
+ASSIGN next(v) := v;
+
+SPEC v in {a, b}

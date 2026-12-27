@@ -1,0 +1,1 @@
+synthesis/tests/err_loop.sv:2:1: synthesis error: err_loop: combinational loop through t, y

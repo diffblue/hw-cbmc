@@ -1,0 +1,1 @@
+tests/errors/drivers_index.sv:7:13: type error in module 'top': procedural assignment to variable 'm', which is also driven by the continuous assignment at tests/errors/drivers_index.sv:6:10 (6.5)

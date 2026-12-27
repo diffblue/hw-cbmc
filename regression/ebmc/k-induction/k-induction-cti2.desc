@@ -1,0 +1,9 @@
+CORE
+k-induction-cti1.sv
+--k-induction --bound 2 --json-result -
+^      "counterexample_to_induction": \{$
+^      "status": "INCONCLUSIVE"$
+^EXIT=10$
+^SIGNAL=0$
+--
+^      "trace":

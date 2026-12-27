@@ -39,8 +39,8 @@ void instantiate_symbol(exprt &expr, std::size_t timeframe)
   if(expr.id()==ID_symbol)
   {
     symbol_exprt &symbol_expr=to_symbol_expr(expr);
-    const irep_idt &identifier=symbol_expr.get_identifier();
-    symbol_expr.set_identifier(timeframe_identifier(timeframe, identifier));
+    const irep_idt &identifier = symbol_expr.identifier();
+    symbol_expr.identifier(timeframe_identifier(timeframe, identifier));
   }
   else if(expr.id()==ID_nondet_symbol)
   {
@@ -478,7 +478,7 @@ const symbolt &map_varst::add_array(symbolt &symbol)
     
   // change initialization
   symbol_exprt symbol_expr(p->type);
-  symbol_expr.set_identifier(p->name);
+  symbol_expr.identifier(p->name);
 
   symbol.value =
     index_exprt(symbol_expr, from_integer(0, c_index_type()), symbol.type);
@@ -514,7 +514,7 @@ std::string map_varst::show_member(const exprt &expr)
   }
   else if(expr.id()==ID_symbol)
   {
-    const symbolt &symbol=lookup(to_symbol_expr(expr).get_identifier());
+    const symbolt &symbol = lookup(to_symbol_expr(expr).identifier());
     result=id2string(symbol.display_name());
   }
 
@@ -758,7 +758,7 @@ void map_varst::map_vars(const irep_idt &top_module)
     const symbolt &array_symbol=add_array(s);
 
     symbol_exprt symbol_expr(array_symbol.type);
-    symbol_expr.set_identifier(array_symbol.name);
+    symbol_expr.identifier(array_symbol.name);
 
     exprt timeframe_expr = from_integer(0, c_index_type());
 

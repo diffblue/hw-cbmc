@@ -1,0 +1,1 @@
+tests/errors/type_op_arith.sv:3:23: type error in module 'm', initial: a type reference can only be an operand of ==, !=, === or !== (6.23)

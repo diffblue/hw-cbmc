@@ -1,0 +1,1 @@
+synthesis/tests/casez.sv:4:1: synthesis warning: prio: x and z bits of constants are don't-care values, synthesized as 0

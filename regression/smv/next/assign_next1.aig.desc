@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 assign_next1.smv
 --bound 3 --aig
 ^\[spec1\] AG x = y: PROVED up to bound 3$

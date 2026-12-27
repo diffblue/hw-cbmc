@@ -1,0 +1,1 @@
+tests/errors/string_hex_escape.sv:3:18: lexical error: '\x' in a string literal must be followed by one or two hexadecimal digits (Table 5-1)

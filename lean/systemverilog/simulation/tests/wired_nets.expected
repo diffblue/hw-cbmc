@@ -1,0 +1,17 @@
+a b : wire tri wand triand wor trior tri0 tri1 supply0 supply1 bus ws
+0 0 : 0 0 0 0 0 0 St0 St0 Su0 Su1 00000000 Pu0
+0 1 : x x 0 0 1 1 StX StX Su0 Su1 00000101 Pu1
+0 x : x x 0 0 x x StX StX Su0 Su1 00000x0x PuX
+0 z : 0 0 0 0 0 0 St0 St0 Su0 Su1 0000000z We0
+1 0 : x x 0 0 1 1 StX StX Su0 Su1 11111110 Pu0
+1 1 : 1 1 1 1 1 1 St1 St1 Su0 Su1 11111111 Pu1
+1 x : x x x x 1 1 StX StX Su0 Su1 1111111x PuX
+1 z : 1 1 1 1 1 1 St1 St1 Su0 Su1 1111111z We1
+x 0 : x x 0 0 x x StX StX Su0 Su1 xxxxxxx0 Pu0
+x 1 : x x x x 1 1 StX StX Su0 Su1 xxxxx1x1 Pu1
+x x : x x x x x x StX StX Su0 Su1 xxxxxxxx PuX
+x z : x x x x x x StX StX Su0 Su1 xxxxxxxz WeX
+z 0 : 0 0 0 0 0 0 St0 St0 Su0 Su1 zzzzz0z0 Pu0
+z 1 : 1 1 1 1 1 1 St1 St1 Su0 Su1 zzzzz1z1 Pu1
+z x : x x x x x x StX StX Su0 Su1 zzzzzxzx PuX
+z z : z z z z z z Pu0 Pu1 Su0 Su1 zzzzzzzz HiZ

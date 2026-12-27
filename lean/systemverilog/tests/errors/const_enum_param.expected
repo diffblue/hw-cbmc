@@ -1,0 +1,1 @@
+tests/errors/const_enum_param.sv:4:46: type error in module 'const_enum_param_leaf': a value of type 'logic [2:0]' cannot be assigned to type 'enum e_t' (6.22.3)

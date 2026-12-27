@@ -1,0 +1,9 @@
+CORE
+deferred_assert_zero2.sv
+
+^file deferred_assert_zero2\.sv line 4: expected 0 before '1'$
+^EXIT=1$
+^SIGNAL=0$
+--
+^\[main\.p1\]
+--

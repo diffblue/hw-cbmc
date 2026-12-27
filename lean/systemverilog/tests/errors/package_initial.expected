@@ -1,0 +1,1 @@
+tests/errors/package_initial.sv:4:3: syntax error: an initial procedure is not allowed in a package, only in a design element (A.1.2, A.1.11)

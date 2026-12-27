@@ -1,0 +1,1 @@
+tests/errors/elab_interface_unused.sv:5:17: type error in interface 'bus': undeclared identifier 'undeclared_name'

@@ -1,0 +1,1 @@
+tests/errors/defparam_not_found.sv:4:20: type error: defparam 'nosuch.u.W': 'nosuch' is not found (23.8, 23.10.1)

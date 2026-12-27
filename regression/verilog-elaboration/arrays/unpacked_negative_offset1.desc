@@ -1,0 +1,16 @@
+CORE
+unpacked_negative_offset1.sv
+--bound 2
+^\[main\.p0\] .*: PROVED up to bound 2$
+^\[main\.p1\] .*: PROVED up to bound 2$
+^\[main\.p2\] .*: PROVED up to bound 2$
+^\[main\.p3\] .*: PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The internal index of an element of an unpacked array has the index type
+of the array, which used to be too narrow when the range has negative
+indices: the range [-2:1] got a 1-bit index type, so t[0] was the same
+element as t[-2], and t[1] the same as t[-1].

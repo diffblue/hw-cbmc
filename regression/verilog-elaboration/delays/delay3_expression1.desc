@@ -1,0 +1,12 @@
+CORE
+delay3_expression1.sv
+--bound 0
+^\[main\.p1\] .* PROVED up to bound 0$
+^\[main\.p2\] .* PROVED up to bound 0$
+^\[main\.p3\] .* PROVED up to bound 0$
+^\[main\.p4\] .* PROVED up to bound 0$
+^\[main\.p5\] .* PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

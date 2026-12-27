@@ -1,0 +1,1 @@
+tests/errors/nettype_resolution_unknown.sv:2:16: type error in module 'm': unknown resolution function 'nosuch' (6.6.7)

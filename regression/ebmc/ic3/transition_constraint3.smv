@@ -1,0 +1,18 @@
+-- a = 3 has no successor.  The only path is
+-- (a,w,y) = (0,0,0) (1,0,0) (2,0,0) (3,1,0), and y is never TRUE.
+
+MODULE main
+
+VAR a : 0..3;
+VAR w : boolean;
+VAR y : boolean;
+
+ASSIGN init(a) := 0;
+ASSIGN init(w) := FALSE;
+ASSIGN init(y) := FALSE;
+ASSIGN next(w) := (a = 2);
+ASSIGN next(y) := w;
+
+TRANS next(a) = a + 1
+
+LTLSPEC G !y

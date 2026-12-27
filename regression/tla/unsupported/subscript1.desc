@@ -1,0 +1,10 @@
+CORE
+subscript1.tla
+--bound 2
+^file subscript1\.tla line 8 column 26: error: unsupported: subscript of \[\]\[Next\]_v without the variable y \(it allows steps that change y\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A stuttering subscript that omits a variable.

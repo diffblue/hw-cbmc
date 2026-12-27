@@ -1,0 +1,10 @@
+CORE
+instance_standard1.tla
+--bound 2
+^file instance_standard1\.tla line 4 column 1: error: unsupported: INSTANCE of the standard module Naturals$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A named instance of a standard module is rejected.

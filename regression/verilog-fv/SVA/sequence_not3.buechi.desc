@@ -1,0 +1,22 @@
+KNOWNBUG buechi
+sequence_not3.sv
+--bound 5 --buechi
+^\[main\.p0\] always not \(main\.a ##\[1:\$\] main\.b\): REFUTED$
+^\[main\.p1\] always not weak\(main\.a ##\[1:\$\] main\.b\): REFUTED$
+^\[main\.p2\] always not strong\(main\.a ##\[1:\$\] main\.b\): PROVED up to bound 5$
+^\[main\.c0\] cover not \(main\.a ##\[1:\$\] main\.b\): PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+verilog_transition_relationt::set_default_sequence_semantics
+(src/verilog/verilog_transition_relation.cpp) flips the default
+strength of a sequence from weak to strong (and back) when descending
+through sva_not.  1800-2017 16.12.2 and F.3.4.3.1 make the default
+depend on the assertion statement only: weak in assert/assume property,
+strong in cover property and expect.  p0 is therefore treated as
+not strong(...) and reported as PROVED, and c0 as not weak(...) and
+reported as not covered.  The word-level BMC engine does not search
+for lasso-shaped counterexamples to sequence properties, so the
+difference is only visible with --buechi.

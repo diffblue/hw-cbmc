@@ -1,0 +1,7 @@
+CORE
+nested_parameter_scope2.smv
+--bdd
+^\[spec1\] AG w\.c1\.out = w\.c2\.out: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--

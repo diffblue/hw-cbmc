@@ -1,0 +1,11 @@
+KNOWNBUG
+invalid_word_digit1.smv
+--bound 1
+^file .* line 5: invalid digit in word constant$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+convert_word_constant() does not validate the digits against the base
+of the literal. The literal 0ub1_12 is silently accepted as 1, so the
+property is proved, instead of being rejected.

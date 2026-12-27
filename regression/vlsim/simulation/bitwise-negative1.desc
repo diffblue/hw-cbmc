@@ -1,0 +1,17 @@
+CORE
+bitwise-negative1.sv
+
+^a & 7 =           6$
+^g =           6$
+^a \| 1 =          -1$
+^a \^ 5 =          -5$
+^~a =           1$
+^~~a =          -2$
+^~r = 240$
+^r \^ 8'hff =  15$
+^s & 8'hf0 =         240$
+^~w = 1267650600228229401496703205375$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$

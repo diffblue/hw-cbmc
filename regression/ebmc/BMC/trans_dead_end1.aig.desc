@@ -1,0 +1,17 @@
+KNOWNBUG
+trans_dead_end1.smv
+--aig --bound 1
+^\[spec1\] G x != 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The path x = 1, x = 2 reaches a violation of the property, and safety is
+decided by finite reachability; the state x = 2 need not have a
+successor. The netlist unwind (unwind in
+src/trans-netlist/unwind_netlist.cpp) asserts netlist.transition in
+every timeframe, including the last one, and hence requires the state in
+timeframe 1 to have a successor. The netlist BMC engine therefore
+reports PROVED up to bound 1, and also with any larger bound. ebmc --bdd
+and NuSMV's check_invar report the violation.

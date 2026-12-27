@@ -1,0 +1,16 @@
+CORE
+four_valued_element_write1.sv
+--bound 0
+^\[main\.p0\] .*: PROVED up to bound 0$
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Invariant check failed
+--
+A write of a value with x or z to an element of an unpacked array, or to a
+member of a struct, must leave the other elements and members unchanged.
+The value is composed with them in its two-valued model, not in its
+aval/bval encoding, which has twice the width of the element.

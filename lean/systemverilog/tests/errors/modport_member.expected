@@ -1,0 +1,1 @@
+tests/errors/modport_member.sv:6:15: type error in module 'user': 'c' is not in modport 'simple_if.rd' (25.5)

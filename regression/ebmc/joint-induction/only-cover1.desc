@@ -1,0 +1,6 @@
+CORE
+only-cover1.sv
+--joint-induction --bound 1
+^EXIT=6$
+^SIGNAL=0$
+^error: there is no property suitable for joint induction$

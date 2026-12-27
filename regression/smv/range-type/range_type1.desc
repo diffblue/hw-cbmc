@@ -1,8 +1,8 @@
 CORE
 range_type1.smv
---bound 10
+--bdd
 ^EXIT=0$
 ^SIGNAL=0$
-^\[p1\] AG x != 4: PROVED up to bound 10$
+^\[p1\] AG x != 4: PROVED$
 --
 ^warning: ignoring

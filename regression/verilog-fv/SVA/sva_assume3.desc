@@ -1,0 +1,18 @@
+KNOWNBUG
+sva_assume3.sv
+--bound 8
+^\[main\.p0\] main\.c == 1: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Safety is decided by finite reachability: p0 fails in the initial state,
+which satisfies the assumption, and that no infinite path satisfies the
+assumption (c reaches 8) does not matter.  The word-level BMC engine
+reports p0 as REFUTED with --bound 3, but from --bound 8 on as PROVED up
+to the bound: bmc.cpp (src/ebmc) adds the obligations of the assumption
+for every timeframe of the unwinding, and no path with nine or more
+states satisfies them.  The same happens with --buechi.  --max-bound,
+which checks every bound from 0 up to the maximum, reports p0 as
+REFUTED; --bound will be implemented by --max-bound.

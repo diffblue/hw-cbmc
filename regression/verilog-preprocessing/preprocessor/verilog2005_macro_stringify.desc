@@ -1,0 +1,11 @@
+CORE
+verilog2005_macro_stringify.v
+--bound 1
+^.*: `" requires 1800-2005 or higher$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A .v file is Verilog 1364-2005, which does not have this preprocessor
+feature.

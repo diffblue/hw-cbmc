@@ -1,0 +1,1 @@
+tests/errors/proc_ff_no_event.sv:2:1: type error in module 'm', always: an always_ff procedure with 0 event controls (9.2.2.4): it shall contain one and only one event control

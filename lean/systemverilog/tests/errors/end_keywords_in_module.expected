@@ -1,0 +1,1 @@
+tests/errors/end_keywords_in_module.sv:5:1: syntax error: `end_keywords inside a design element (22.14)

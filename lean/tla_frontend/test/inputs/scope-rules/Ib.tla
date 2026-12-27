@@ -1,0 +1,3 @@
+---- MODULE Ib ----
+INSTANCE Dd
+====

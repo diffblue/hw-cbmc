@@ -1,0 +1,35 @@
+design top
+  input clk : 1
+  input d : 4
+  output q : 4
+  output n : 4
+  signal bi.clk : 1
+  signal bi.data : 4
+  signal bi.valid : 1
+  signal bi.ready : 1
+  signal p.d : 4
+  signal m.q : 4
+  signal m.c.q : 4
+  %0 : 1 = const 1'h1
+  %1 : 1 = sig clk
+  %2 : 4 = sig d
+  %3 : 1 = sig bi.clk
+  %4 : 4 = sig p.d
+  %5 : 4 = sig bi.data
+  %6 : 1 = sig bi.ready
+  %7 : 1 = sig bi.valid
+  %8 : 4 = sig m.q
+  %9 : 4 = sig m.c.q
+  %10 : 4 = mux %7 %5 %9
+  %11 : 4 = const 4'h1
+  %12 : 4 = add %5 %11
+  assign bi.clk = %1
+  assign p.d = %2
+  dff bi.data = %4 @(posedge %3)
+  dff bi.valid = %6 @(posedge %3)
+  assign q = %8
+  assign m.q = %9
+  assign bi.ready = %0
+  dff m.c.q = %10 @(posedge %3)
+  assign n = %12
+end

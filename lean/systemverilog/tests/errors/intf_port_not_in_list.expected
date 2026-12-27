@@ -1,0 +1,1 @@
+tests/errors/intf_port_not_in_list.sv:6:3: type error in module 'sub': interface port 'i' is not in the port list of a non-ANSI header (23.2.2.1, 25.5)

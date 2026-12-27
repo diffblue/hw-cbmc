@@ -1,0 +1,12 @@
+CORE
+string_compare1.tla
+--bound 2
+^\[Inv\] invariant Inv: PROVED up to bound 2$
+^\[deadlock\] no deadlock: PROVED up to bound 2$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Comparing an integer with a string is a TLC error (model values compare unequal without an error).

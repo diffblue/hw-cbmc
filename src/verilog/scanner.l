@@ -12,6 +12,7 @@ static int isatty(int) { return 0; }
 #endif
 
 #include <cassert>
+#include <charconv>
 #include <cstdlib>
 #include <cstring>
 
@@ -56,6 +57,31 @@ static void line_directive()
       filename+=*(tptr++);
 
     PARSER.set_file(filename);
+  }
+}
+
+// 1800-2017 22.14
+static void begin_keywords()
+{
+  std::string text = yytext;
+  auto first = text.find('"');
+  auto last = text.rfind('"');
+  SCANNER.standard_stack.push_back(SCANNER.standard);
+  if(first != std::string::npos && last > first)
+  {
+    auto standard =
+      verilog_standard_from_string(text.substr(first + 1, last - first - 1));
+    if(standard.has_value())
+      SCANNER.standard = standard.value();
+  }
+}
+
+static void end_keywords()
+{
+  if(!SCANNER.standard_stack.empty())
+  {
+    SCANNER.standard = SCANNER.standard_stack.back();
+    SCANNER.standard_stack.pop_back();
   }
 }
 
@@ -129,6 +155,7 @@ YYSTYPE make_identifier(irep_idt base_name, exprt &dest)
 %x GRAMMAR
 %s COMMENT
 %s STRING
+%s TRIPLE_STRING
 
 NL              [\n]
 WS              [ \t\v\f\r]
@@ -195,6 +222,19 @@ void verilog_scanner_init()
    "\\"{NL}      { /* line continuation (1800-2017 5.9) */ }
    "\\n"        { SCANNER.string_literal += '\n'; }       // NL (0x0a) */
    "\\t"        { SCANNER.string_literal += '\t'; }       // HT (0x09) */
+   "\\v"        { SCANNER.string_literal += '\v'; }       // VT (0x0b) */
+   "\\f"        { SCANNER.string_literal += '\f'; }       // FF (0x0c) */
+   "\\a"        { SCANNER.string_literal += '\a'; }       // BEL (0x07) */
+   "\\"[0-7]{1,3} { // octal (1800-2023 5.9.1)
+                  unsigned value = 0;
+                  std::from_chars(yytext + 1, yytext + yyleng, value, 8);
+                  SCANNER.string_literal += static_cast<char>(value);
+                }
+   "\\x"[0-9a-fA-F]{1,2} { // hexadecimal (1800-2023 5.9.1)
+                  unsigned value = 0;
+                  std::from_chars(yytext + 2, yytext + yyleng, value, 16);
+                  SCANNER.string_literal += static_cast<char>(value);
+                }
    "\\".        { SCANNER.string_literal += yytext[1]; }  // ignore the backslash
    [^\\\"\n]*   { SCANNER.string_literal += &yytext[0]; } // everything else
 
@@ -203,11 +243,42 @@ void verilog_scanner_init()
                 }
 } // STRING
 
+<TRIPLE_STRING>{
+   /* triple-quoted string literal (1800-2023 5.9): may contain
+      newlines and unescaped double quotes */
+   "\"\"\""      { BEGIN(GRAMMAR);
+                  stack_expr(yyveriloglval).id(SCANNER.string_literal);
+                  return TOK_QSTRING;
+                }
+
+   <<EOF>>      { yyverilogerror("Unterminated string constant");
+                  return TOK_SCANNER_ERROR;
+                }
+
+   "\\"{NL}      { /* line continuation */ }
+   "\\n"        { SCANNER.string_literal += '\n'; }
+   "\\t"        { SCANNER.string_literal += '\t'; }
+   "\\".        { SCANNER.string_literal += yytext[1]; }
+   {NL}          { SCANNER.string_literal += '\n'; }
+   "\""          { SCANNER.string_literal += '"'; }
+   [^\\\"\n]*   { SCANNER.string_literal += &yytext[0]; }
+} // TRIPLE_STRING
+
 <GRAMMAR>{
 {NL}            { continue; }
 {WSs}           { continue; }
 {Comment}       { continue; }
 "/*"            { BEGIN COMMENT; continue; }
+"\"\"\""         { if(SCANNER.standard < verilog_standardt::SV2023)
+                  {
+                    yyverilogerror(
+                      "triple-quoted string literals require SystemVerilog 2023");
+                    return TOK_SCANNER_ERROR;
+                  }
+                  BEGIN(TRIPLE_STRING);
+                  newstack(yyveriloglval);
+                  SCANNER.string_literal.clear();
+                }
 "\""            { BEGIN(STRING);
                   newstack(yyveriloglval);
                   SCANNER.string_literal.clear();
@@ -254,6 +325,7 @@ void verilog_scanner_init()
 "<<<"           { return TOK_LESSLESSLESS; }
 "+:"            { return TOK_PLUSCOLON; } // V2005
 "-:"            { return TOK_MINUSCOLON; } // V2005
+"->"            { return TOK_MINUSGREATER; } // event trigger, 1364-2005 9.7.3
 
                 /* Trinary operators */
 
@@ -282,7 +354,7 @@ void verilog_scanner_init()
 "#-#"           { SYSTEM_VERILOG_OPERATOR(TOK_HASHMINUSHASH, "#-#"); }
 "#=#"           { SYSTEM_VERILOG_OPERATOR(TOK_HASHEQUALHASH, "#=#"); }
 "<->"           { SYSTEM_VERILOG_OPERATOR(TOK_LESSMINUSGREATER, "<->"); }
-"->"            { SYSTEM_VERILOG_OPERATOR(TOK_MINUSGREATER, "->"); }
+"->>"           { SYSTEM_VERILOG_OPERATOR(TOK_MINUSGREATERGREATER, "->>"); }
 "'"             { SYSTEM_VERILOG_OPERATOR('\'', "'"); }
 "::"            { SYSTEM_VERILOG_OPERATOR(TOK_COLONCOLON, "::"); }
 ":="            { SYSTEM_VERILOG_OPERATOR(TOK_COLONEQUAL, ":="); }
@@ -291,7 +363,8 @@ void verilog_scanner_init()
 "!=?"           { SYSTEM_VERILOG_OPERATOR(TOK_EXCLAMEQUALQUESTION, "!=?"); }
                 /* Table 16-1 in 1800-2017 suggests the following tokens for sequence operators */
 "[*"            { SYSTEM_VERILOG_OPERATOR(TOK_LSQASTERIC, "[*"); }
-"[+"            { SYSTEM_VERILOG_OPERATOR(TOK_LSQPLUS, "[+"); }
+                /* [+ is not a token, as [ may be followed by unary + */
+"[+]"           { SYSTEM_VERILOG_OPERATOR(TOK_LSQPLUSRSQ, "[+]"); }
 "[="            { SYSTEM_VERILOG_OPERATOR(TOK_LSQEQUAL, "[="); }
 "[->"           { SYSTEM_VERILOG_OPERATOR(TOK_LSQMINUSGREATER, "[->"); }
                 /* port connections, patterns */
@@ -584,6 +657,9 @@ prove           { VL2SMV_VERILOG_KEYWORD(TOK_PROVE); }
 \'file          { continue; }
 \`line{WS}[^\n]*{NL} { line_directive(); continue; }
 \`default_nettype{WS}[^\n]*{NL} { /* ignore for now */ continue; }
+\`begin_keywords{WS}[^\n]*{NL} { begin_keywords(); continue; }
+\`end_keywords  { end_keywords(); continue; }
+\`resetall      { return TOK_RESETALL; }
 \`{Word}        { preprocessor(); continue; }
 
                 /* Identifiers and numbers */
@@ -609,6 +685,12 @@ prove           { VL2SMV_VERILOG_KEYWORD(TOK_PROVE); }
 {Hexdecimal}    { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }
 {Number}        { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }
 {unbased_unsized} { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }
+"1step"         { // 1800-2017 14.4: the delay value of a clocking skew
+                  if(SCANNER.standard >= verilog_standardt::SV2005)
+                    return TOK_1STEP;
+                  else
+                    yyverilogerror("1step is a System Verilog keyword");
+                }
 {Time}		{ newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_TIME_LITERAL; }
 {Real}          { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }
 {RealExp}       { newstack(yyveriloglval); stack_expr(yyveriloglval).id(yytext); return TOK_NUMBER; }

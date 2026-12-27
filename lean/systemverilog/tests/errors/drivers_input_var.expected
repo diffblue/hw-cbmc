@@ -1,0 +1,1 @@
+tests/errors/drivers_input_var.sv:5:11: type error in module 'm': procedural assignment to variable 'a', which is also driven by the input port at tests/errors/drivers_input_var.sv:2:26 (6.5)

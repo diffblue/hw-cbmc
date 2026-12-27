@@ -1,0 +1,12 @@
+CORE
+init_choice1.tla
+--bound 1
+^\[NotFour\] invariant NotFour: REFUTED$
+^\[deadlock\] no deadlock: PROVED up to bound 1$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 1$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+x \in S in Init, and an assignment that depends on it.

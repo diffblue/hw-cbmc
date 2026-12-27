@@ -1,0 +1,10 @@
+CORE
+redefine6.tla
+--bound 3
+^\[Inv\] invariant Inv: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The same definition imported by two EXTENDS modules (a diamond) is fine.

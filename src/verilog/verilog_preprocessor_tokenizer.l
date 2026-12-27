@@ -31,15 +31,21 @@ using tokent = verilog_preprocessor_tokenizert::tokent;
 %s STRING
 
 Identifier	[a-zA-Z_][0-9a-zA-Z_$]*
-String		\"(\\(.|\n)|[^"\\])*\"
+String		\"(\\(.|\n|\r\n)|[^"\\\n])*\"
+TripleString	\"\"\"([^"\\]|\\(.|\n|\r\n)|\"{1,2}([^"\\]|\\(.|\n|\r\n)))*\"\"\"
 EOL		\r?\n
 
 %%
 
 <INITIAL>"//"		{ BEGIN SLCOMMENT; /* single-line comment */ }
 <INITIAL>"/*"           { BEGIN MLCOMMENT; /* multi-line comment */ }
+<INITIAL>{TripleString}	{ return tokent::STRING_LITERAL; }
 <INITIAL>{String}	{ return tokent::STRING_LITERAL; }
 <INITIAL>{Identifier}	{ return tokent::IDENTIFIER; }
+<INITIAL>"&&"		{ return tokent::AMPERSAND_AMPERSAND; }
+<INITIAL>"||"		{ return tokent::VERTICAL_BAR_VERTICAL_BAR; }
+<INITIAL>"->"		{ return tokent::MINUS_GREATER; }
+<INITIAL>"<->"		{ return tokent::LESS_MINUS_GREATER; }
 <INITIAL>{EOL}		{ return '\n'; /* CRLF or LF */ }
 <INITIAL>.		{ return yytext[0]; /* anything else */ }
 <SLCOMMENT>{EOL}	{ BEGIN INITIAL; return '\n'; }

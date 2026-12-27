@@ -1,0 +1,9 @@
+CORE
+refuted1.sv
+--joint-induction --bound 1
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.F\] always main\.r == 0: REFUTED$
+^\[main\.G\] always main\.q == 0: INCONCLUSIVE$
+--
+^\[main\.G\] .*: PROVED$

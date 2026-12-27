@@ -1,0 +1,7 @@
+top.n1.l: W=21 $bits(v)=21
+top.n2.l: W=22 $bits(v)=22
+top.g[0].n.l: W=3 $bits(v)=3
+top.g[1].n.l: W=5 $bits(v)=5
+top.c.two.l: W=9 $bits(v)=9
+n1.l.v: 21 bits, n2.l.v: 22 bits
+n1.l.v=2097151 n2.l.v=4194303

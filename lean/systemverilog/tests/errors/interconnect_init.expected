@@ -1,0 +1,1 @@
+tests/errors/interconnect_init.sv:2:16: type error in module 'm': the interconnect net 'w1' shall not have a net declaration assignment (10.3.1)

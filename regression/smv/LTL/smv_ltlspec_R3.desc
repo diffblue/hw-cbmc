@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv_ltlspec_R3.smv
 --bound 1
 ^\[.*\] FALSE V x != 3: PROVED up to bound 1$

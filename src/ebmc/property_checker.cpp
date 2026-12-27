@@ -11,7 +11,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/output_file.h>
 #include <util/string2int.h>
 
-#include <new-ic3/new_ic3_engine.h>
+#include <ic3/ic3_engine.h>
+#include <interpolation/interpolation_engine.h>
 #include <solvers/sat/satcheck.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
@@ -22,12 +23,14 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "ebmc_error.h"
 #include "ebmc_solver_factory.h"
 #include "engine_heuristic.h"
-#include "ic3_engine.h"
 #include "instrument_past.h"
+#include "joint_induction.h"
 #include "k_induction.h"
 #include "netlist.h"
+#include "old_ic3_engine.h"
 #include "report_results.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 
@@ -49,26 +52,29 @@ property_checker_resultt word_level_bmc(
       if(convert_only)
         throw ebmc_errort() << "please set a specific bound";
 
-      const std::size_t max_bound =
-        unsafe_string2size_t(cmdline.get_value("max-bound"));
+      if(cmdline.isset("bound"))
+        throw ebmc_errort() << "cannot use both --bound and --max-bound";
 
-      for(std::size_t bound = 1; bound <= max_bound; bound++)
-      {
-        messaget message{message_handler};
-        message.status() << "Doing BMC with bound " << bound << messaget::eom;
+      auto max_bound_opt =
+        string2optional_size_t(cmdline.get_value("max-bound"));
 
-#if 0
-        const namespacet ns(transition_system.symbol_table);
-        CHECK_RETURN(trans_expr.has_value());
-        word_level_unwind_optionst unwind_options;
-        unwind_options.add_initial_state = true;
-        ::unwind(
-          *trans_expr, *message_handler, solver, bound + 1, ns, unwind_options);
-        result=finish_word_level_bmc(solver);
-#endif
-      }
+      if(!max_bound_opt.has_value())
+        throw ebmc_errort() << "failed to parse max-bound";
 
-      return property_checker_resultt{properties};
+      if(properties.properties.empty())
+        throw "no properties";
+
+      bool bmc_with_assumptions = cmdline.isset("bmc-with-assumptions");
+      bool cone_of_influence = cmdline.isset("coi");
+
+      return bmc_incremental(
+        *max_bound_opt,
+        bmc_with_assumptions,
+        cone_of_influence,
+        transition_system,
+        properties,
+        solver_factory,
+        message_handler);
     }
     else
     {
@@ -169,8 +175,16 @@ property_checker_resultt finish_bit_level_bmc(
     {
     case propt::resultt::P_SATISFIABLE:
     {
-      property.refuted();
-      message.result() << "SAT: counterexample found" << messaget::eom;
+      if(property.is_exists_path())
+      {
+        property.proved();
+        message.result() << "SAT: path found" << messaget::eom;
+      }
+      else // universal path property
+      {
+        property.refuted();
+        message.result() << "SAT: counterexample found" << messaget::eom;
+      }
 
       namespacet ns{transition_system.symbol_table};
 
@@ -180,9 +194,18 @@ property_checker_resultt finish_bit_level_bmc(
     break;
 
     case propt::resultt::P_UNSATISFIABLE:
-      message.result() << "UNSAT: No counterexample found within bound"
-                       << messaget::eom;
-      property.proved_with_bound(bound);
+      if(property.is_exists_path())
+      {
+        message.result() << "UNSAT: No path found within bound"
+                         << messaget::eom;
+        property.refuted_with_bound(bound);
+      }
+      else // universal path property
+      {
+        message.result() << "UNSAT: No counterexample found within bound"
+                         << messaget::eom;
+        property.proved_with_bound(bound);
+      }
       break;
 
     case propt::resultt::P_ERROR:
@@ -206,6 +229,228 @@ property_checker_resultt finish_bit_level_bmc(
   return property_checker_resultt{properties};
 }
 
+/// Marks the properties that the netlist BMC engine cannot check.
+/// \return true if there is an assumption that is not supported
+static bool mark_unsupported_netlist_properties(ebmc_propertiest &properties)
+{
+  bool assumption_unsupported = false;
+
+  for(auto &property : properties.properties)
+  {
+    if(property.is_disabled())
+      continue;
+
+    if(!netlist_bmc_supports_property(property.normalized_expr))
+    {
+      if(property.is_assumed())
+      {
+        // An assumption that cannot be added to the netlist must not be
+        // silently dropped, as this is unsound: properties that hold under
+        // the assumption might otherwise be reported as refuted. Mark the
+        // assumption as unsupported, and mark refuted properties as
+        // inconclusive.
+        assumption_unsupported = true;
+        property.unsupported("assumption not supported by netlist BMC engine");
+      }
+      else
+      {
+        property.failure("property not supported by netlist BMC engine");
+      }
+    }
+  }
+
+  return assumption_unsupported;
+}
+
+/// Any refuted property is really inconclusive if there are unsupported
+/// assumptions, as the assumption might have proven the property.
+static void refuted_to_inconclusive(property_checker_resultt &result)
+{
+  if(result.status == property_checker_resultt::statust::VERIFICATION_RESULT)
+  {
+    for(auto &property : result.properties)
+      if(property.is_refuted())
+        property.inconclusive();
+  }
+}
+
+/// This is incremental bit-level BMC. The bounds 0, 1, ..., max_bound
+/// are checked in order, using a single solver instance, adding one
+/// timeframe of the netlist per bound. A property is refuted at the
+/// smallest bound with a counterexample, and hence, the counterexample
+/// is a shortest one.
+static property_checker_resultt bit_level_bmc_incremental(
+  std::size_t max_bound,
+  cnft &solver,
+  const cmdlinet &cmdline,
+  transition_systemt &transition_system,
+  ebmc_propertiest &properties,
+  message_handlert &message_handler)
+{
+  messaget message{message_handler};
+
+  if(properties.properties.empty())
+    throw "no properties";
+
+  // make net-list
+  message.status() << "Generating Netlist" << messaget::eom;
+
+  auto netlist =
+    make_netlist(transition_system, properties, cmdline, message_handler);
+
+  message.statistics() << "Latches: " << netlist.var_map.latches.size()
+                       << ", nodes: " << netlist.number_of_nodes()
+                       << messaget::eom;
+
+  bool assumption_unsupported = mark_unsupported_netlist_properties(properties);
+
+  auto is_supported = [](const ebmc_propertiest::propertyt &property)
+  {
+    return !property.is_disabled() &&
+           netlist_bmc_supports_property(property.normalized_expr);
+  };
+
+  auto is_open = [&is_supported](const ebmc_propertiest::propertyt &property)
+  { return is_supported(property) && property.is_unknown(); };
+
+  const namespacet ns(transition_system.symbol_table);
+
+  message.status() << "Solving with " << solver.solver_text()
+                   << " incrementally up to bound " << max_bound
+                   << messaget::eom;
+
+  std::chrono::duration<double> solver_time{0};
+
+  // We start with one timeframe, i.e., bound 0.
+  bmc_mapt bmc_map{netlist, 1, solver};
+
+  for(std::size_t bound = 0; bound <= max_bound; bound++)
+  {
+    // stop early once all properties are decided
+    if(std::none_of(
+         properties.properties.begin(), properties.properties.end(), is_open))
+    {
+      break;
+    }
+
+    message.status() << "Doing BMC with bound " << bound << messaget::eom;
+
+    // Add the new timeframe, and join its latches with the previous one.
+    // The constraints for the earlier timeframes are reused.
+    if(bound != 0)
+    {
+      bmc_map.add_timeframe(netlist, solver);
+      unwind_latches(netlist, bmc_map, solver, bound - 1);
+    }
+
+    ::unwind(netlist, bmc_map, message, solver, unwind_optionst{}, bound);
+
+    // A SAT solver with preprocessing (e.g., MiniSat's SimpSolver) may
+    // eliminate any variable that is not frozen. The next timeframe
+    // refers to the next-state literals of the latches in this timeframe.
+    for(auto &[_, var] : netlist.var_map.map)
+    {
+      if(var.is_latch())
+        for(auto &bit : var.bits)
+          solver.set_frozen(bmc_map.translate(bound, bit.next));
+    }
+
+    for(auto &property : properties.properties)
+    {
+      if(!is_supported(property))
+        continue;
+
+      if(!property.is_unknown() && !property.is_assumed())
+        continue;
+
+      // look up the property in the netlist
+      auto netlist_property = netlist.properties.find(property.identifier);
+      CHECK_RETURN(netlist_property != netlist.properties.end());
+      CHECK_RETURN(netlist_property->second.has_value());
+
+      property.timeframe_literals =
+        ::unwind_property(netlist_property->second.value(), bmc_map);
+
+      // The earlier timeframes have been constrained or checked already.
+      literalt l = property.timeframe_literals.back();
+
+      if(property.is_assumed())
+        solver.l_set_to(l, true);
+      else
+        solver.set_frozen(l);
+    }
+
+    auto sat_start_time = std::chrono::steady_clock::now();
+
+    for(auto &property : properties.properties)
+    {
+      if(!is_open(property) || property.is_assumed())
+        continue;
+
+      message.status() << "Checking " << property.name << messaget::eom;
+
+      // The property holds in the earlier timeframes.
+      bvt assumptions = {!property.timeframe_literals.back()};
+
+      switch(solver.prop_solve(assumptions))
+      {
+      case propt::resultt::P_SATISFIABLE:
+        if(property.is_exists_path())
+        {
+          property.proved();
+          message.result() << "SAT: path found for " << property.name
+                           << messaget::eom;
+        }
+        else // universal path property
+        {
+          property.refuted();
+          message.result() << "SAT: counterexample found for " << property.name
+                           << messaget::eom;
+        }
+        property.witness_trace =
+          compute_trans_trace(property.timeframe_literals, bmc_map, solver, ns);
+        break;
+
+      case propt::resultt::P_UNSATISFIABLE:
+        break;
+
+      case propt::resultt::P_ERROR:
+        message.error() << "Error from decision procedure" << messaget::eom;
+        return property_checker_resultt::error();
+
+      default:
+        message.error() << "Unexpected result from decision procedure"
+                        << messaget::eom;
+        return property_checker_resultt::error();
+      }
+    }
+
+    solver_time += std::chrono::steady_clock::now() - sat_start_time;
+  }
+
+  // The properties that remain unknown hold up to the maximum bound.
+  for(auto &property : properties.properties)
+  {
+    if(is_open(property) && !property.is_assumed())
+    {
+      if(property.is_exists_path())
+        property.refuted_with_bound(max_bound);
+      else
+        property.proved_with_bound(max_bound);
+    }
+  }
+
+  message.statistics() << "Solver time: " << solver_time.count()
+                       << messaget::eom;
+
+  auto result = property_checker_resultt{properties};
+
+  if(assumption_unsupported)
+    refuted_to_inconclusive(result);
+
+  return result;
+}
+
 property_checker_resultt bit_level_bmc(
   cnft &solver,
   bool convert_only,
@@ -215,6 +460,36 @@ property_checker_resultt bit_level_bmc(
   message_handlert &message_handler)
 {
   messaget message{message_handler};
+
+  if(cmdline.isset("max-bound"))
+  {
+    if(convert_only)
+      throw ebmc_errort() << "please set a specific bound";
+
+    if(cmdline.isset("bound"))
+      throw ebmc_errort() << "cannot use both --bound and --max-bound";
+
+    auto max_bound_opt = string2optional_size_t(cmdline.get_value("max-bound"));
+
+    if(!max_bound_opt.has_value())
+      throw ebmc_errort() << "failed to parse max-bound";
+
+    try
+    {
+      return bit_level_bmc_incremental(
+        *max_bound_opt,
+        solver,
+        cmdline,
+        transition_system,
+        properties,
+        message_handler);
+    }
+    catch(const char *e)
+    {
+      message.error() << e << messaget::eom;
+      return property_checker_resultt::error();
+    }
+  }
 
   std::size_t bound;
 
@@ -254,7 +529,8 @@ property_checker_resultt bit_level_bmc(
     const namespacet ns(transition_system.symbol_table);
 
     // convert the properties
-    bool assumption_unsupported = false;
+    bool assumption_unsupported =
+      mark_unsupported_netlist_properties(properties);
 
     for(auto &property : properties.properties)
     {
@@ -262,24 +538,7 @@ property_checker_resultt bit_level_bmc(
         continue;
 
       if(!netlist_bmc_supports_property(property.normalized_expr))
-      {
-        if(property.is_assumed())
-        {
-          // An assumption that cannot be added to the netlist must not be
-          // silently dropped, as this is unsound: properties that hold under
-          // the assumption might otherwise be reported as refuted. Mark the
-          // assumption as unsupported, and mark refuted properties as
-          // inconclusive below.
-          assumption_unsupported = true;
-          property.unsupported(
-            "assumption not supported by netlist BMC engine");
-        }
-        else
-        {
-          property.failure("property not supported by netlist BMC engine");
-        }
         continue;
-      }
 
       // look up the property in the netlist
       auto netlist_property = netlist.properties.find(property.identifier);
@@ -310,16 +569,8 @@ property_checker_resultt bit_level_bmc(
       auto result = finish_bit_level_bmc(
         bound, bmc_map, solver, transition_system, properties, message_handler);
 
-      // Any refuted property is really inconclusive if there are unsupported
-      // assumptions, as the assumption might have proven the property.
-      if(
-        assumption_unsupported &&
-        result.status == property_checker_resultt::statust::VERIFICATION_RESULT)
-      {
-        for(auto &property : result.properties)
-          if(property.is_refuted())
-            property.inconclusive();
-      }
+      if(assumption_unsupported)
+        refuted_to_inconclusive(result);
 
       return result;
     }
@@ -406,12 +657,36 @@ property_checker_resultt property_checker(
   ebmc_propertiest &properties,
   message_handlert &message_handler)
 {
-  bool use_heuristic_engine =
-    !cmdline.isset("bdd") && !cmdline.isset("aig") &&
-    !cmdline.isset("k-induction") && !cmdline.isset("ic3") &&
-    !cmdline.isset("new-ic3") && !cmdline.isset("bound");
+  if(cmdline.isset("joint-induction"))
+  {
+    for(auto option :
+        {"bdd",
+         "show-bdds",
+         "aig",
+         "dimacs",
+         "k-induction",
+         "ic3",
+         "old-ic3",
+         "interpolation"})
+    {
+      if(cmdline.isset(option))
+      {
+        throw ebmc_errort()
+          << "--joint-induction cannot be combined with --" << option;
+      }
+    }
+  }
 
-  if(cmdline.isset("k-induction") || use_heuristic_engine)
+  bool use_heuristic_engine =
+    !cmdline.isset("joint-induction") && !cmdline.isset("bdd") &&
+    !cmdline.isset("aig") && !cmdline.isset("k-induction") &&
+    !cmdline.isset("ic3") && !cmdline.isset("old-ic3") &&
+    !cmdline.isset("interpolation") && !cmdline.isset("bound") &&
+    !cmdline.isset("max-bound");
+
+  if(
+    cmdline.isset("k-induction") || cmdline.isset("joint-induction") ||
+    use_heuristic_engine)
   {
     // The step case of k-induction can't do $past
     instrument_past(transition_system, properties);
@@ -430,6 +705,11 @@ property_checker_resultt property_checker(
       return bit_level_bmc(
         cmdline, transition_system, properties, message_handler);
     }
+    else if(cmdline.isset("joint-induction"))
+    {
+      return joint_induction(
+        cmdline, transition_system, properties, message_handler);
+    }
     else if(cmdline.isset("k-induction"))
     {
       return k_induction(
@@ -444,18 +724,25 @@ property_checker_resultt property_checker(
         cmdline, transition_system, properties, message_handler);
 #endif
     }
-    else if(cmdline.isset("new-ic3"))
+    else if(cmdline.isset("interpolation"))
+    {
+      return interpolation_engine(
+        cmdline, transition_system, properties, message_handler);
+    }
+    else if(cmdline.isset("old-ic3"))
     {
 #ifdef _WIN32
-      throw ebmc_errort() << "No support for new IC3 on Windows";
+      throw ebmc_errort() << "No support for old IC3 on Windows";
 #else
-      return new_ic3_engine(
+      return old_ic3_engine(
         cmdline, transition_system, properties, message_handler);
 #endif
     }
-    else if(cmdline.isset("bound"))
+    else if(cmdline.isset("bound") || cmdline.isset("max-bound"))
     {
       // word-level BMC
+      instrument_past(transition_system, properties);
+
       return word_level_bmc(
         cmdline, transition_system, properties, message_handler);
     }
@@ -469,6 +756,7 @@ property_checker_resultt property_checker(
 
   if(result.status == property_checker_resultt::statust::VERIFICATION_RESULT)
   {
+    ebmc_propertiest::apply_requirements(result.properties);
     const namespacet ns{transition_system.symbol_table};
     report_results(cmdline, use_heuristic_engine, result, ns, message_handler);
   }

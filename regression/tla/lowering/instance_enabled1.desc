@@ -1,0 +1,21 @@
+CORE
+instance_enabled1.tla
+--k-induction --bound 2
+^\[InvF\] invariant InvF: PROVED$
+^\[InvC\] invariant InvC: PROVED$
+^\[InvL\] invariant InvL: PROVED$
+^\[InvG\] invariant InvG: PROVED$
+^\[InvH\] invariant InvH: PROVED$
+^\[InvBA\] invariant InvBA: PROVED$
+^\[InvEA\] invariant InvEA: PROVED$
+^\[Bad\] invariant Bad: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+ENABLED of an instantiated module (Specifying Systems, section 17.8).
+TLC 2.0 (2026-12-16) agrees on InvF, InvG, InvBA, InvEA and Bad, but
+reports InvC, InvL and InvH as violated: it does not rename the primed
+variables of an operator argument or a LET definition that is used
+inside ENABLED.

@@ -1,0 +1,10 @@
+CORE
+multiline_string_literal1.sv
+--1800-2023
+^\[main\.p0\] always "a\\nb" == "a\\nb": PROVED .*$
+^\[main\.p1\] always "x\\"y" == "x\\"y": PROVED .*$
+^\[main\.p2\] always "x\\"\\"y" == "x\\"\\"y": PROVED .*$
+^\[main\.p3\] always "a\\tb" == "a\\tb": PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--

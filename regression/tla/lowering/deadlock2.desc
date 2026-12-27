@@ -1,0 +1,11 @@
+CORE
+deadlock2.tla
+--k-induction
+^\[Inv\] invariant Inv: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+CHECK_DEADLOCK FALSE: no deadlock property; the final state stutters.

@@ -1,0 +1,1 @@
+tests/errors/uconcat_size.sv:3:15: type error in module 'top', initial: unpacked array concatenation with 2 elements assigned to 'int unpacked[0:2]', which has 3 (10.10)

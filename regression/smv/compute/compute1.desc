@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 compute1.smv
 
 ^file .* line 3: No support for COMPUTE specifications .*$

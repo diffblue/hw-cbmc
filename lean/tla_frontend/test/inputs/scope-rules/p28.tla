@@ -1,0 +1,4 @@
+---- MODULE p28 ----
+EXTENDS DB
+X == INSTANCE PX
+====

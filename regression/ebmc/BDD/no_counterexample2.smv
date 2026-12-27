@@ -1,0 +1,9 @@
+MODULE main
+
+VAR x : boolean;
+
+ASSIGN init(x) := TRUE;
+ASSIGN next(x) := !x;
+
+-- refuted by the lasso that alternates between x and !x
+LTLSPEC F G x

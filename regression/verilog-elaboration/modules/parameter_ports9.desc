@@ -1,0 +1,9 @@
+CORE
+parameter_ports9.sv
+--bound 0
+^\[main\.submodule\.p1\] .*: PROVED up to bound 0$
+^\[main\.submodule\.p2\] .*: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

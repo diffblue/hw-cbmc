@@ -1,0 +1,10 @@
+CORE
+file_macro1.v
+--1800-2009 --preprocess
+^  initial \$display\("file_macro1\.v"\);$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The preprocessor uses the standard given on the command line.

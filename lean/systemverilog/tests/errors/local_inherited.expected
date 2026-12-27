@@ -1,0 +1,1 @@
+tests/errors/local_inherited.sv:5:28: type error in compilation unit, class 'B', function 'f': undeclared identifier 'x'

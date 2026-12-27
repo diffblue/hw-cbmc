@@ -1,0 +1,16 @@
+simulation/tests/sva_strong.sv:10:12: assertion sev failed at time 80
+simulation/tests/sva_strong.sv:10:12: assertion sev failed at time 80
+simulation/tests/sva_strong.sv:12:12: assertion sev2 failed at time 80
+simulation/tests/sva_strong.sv:12:12: assertion sev2 failed at time 80
+simulation/tests/sva_strong.sv:13:12: assertion s_seq failed at time 80
+simulation/tests/sva_strong.sv:13:12: assertion s_seq failed at time 80
+simulation/tests/sva_strong.sv:16:12: assertion su failed at time 80
+simulation/tests/sva_strong.sv:16:12: assertion su failed at time 80
+simulation/tests/sva_strong.sv:18:12: assertion s_next failed at time 80
+simulation/tests/sva_strong.sv:18:12: assertion s_next failed at time 80
+simulation/tests/sva_strong.sv:20:12: assertion s_alw failed at time 80
+simulation/tests/sva_strong.sv:20:12: assertion s_alw failed at time 80
+fby2 failed at 80
+simulation/tests/sva_strong.sv:30:12: assertion n_seq failed at time 80
+simulation/tests/sva_strong.sv:30:12: assertion n_seq failed at time 80
+final at 80

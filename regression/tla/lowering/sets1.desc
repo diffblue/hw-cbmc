@@ -1,0 +1,14 @@
+CORE
+sets1.tla
+--bound 6
+^\[TypeOK\] invariant TypeOK: PROVED up to bound 6$
+^\[CountOK\] invariant CountOK: PROVED up to bound 6$
+^\[Bounded\] invariant Bounded: REFUTED$
+^\[deadlock\] no deadlock: PROVED up to bound 6$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 6$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Sets of model values, Cardinality, \E over a constant set.

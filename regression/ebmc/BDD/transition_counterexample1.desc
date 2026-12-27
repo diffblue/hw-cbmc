@@ -1,0 +1,15 @@
+KNOWNBUG
+transition_counterexample1.smv
+--bdd
+^\[spec1\] AG .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The BDD fixpoint finds the two-state counterexample x = TRUE,
+x = FALSE, but then computes the counterexample using the netlist BMC
+unrolling, which asserts the transition constraints at the final
+timeframe as well.  The final state is a deadend, so the SAT instance
+is unsatisfiable and the engine aborts with "SAT solver says UNSAT!"
+instead of reporting the counterexample.

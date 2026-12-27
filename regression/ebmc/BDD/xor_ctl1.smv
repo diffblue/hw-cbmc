@@ -1,0 +1,13 @@
+MODULE main
+
+VAR p : boolean;
+VAR q : boolean;
+
+ASSIGN init(p) := TRUE;
+ASSIGN next(p) := TRUE;
+
+ASSIGN init(q) := FALSE;
+ASSIGN next(q) := FALSE;
+
+-- EX p is true and EX q is false, hence the exclusive or is true.
+SPEC (EX p) xor (EX q)

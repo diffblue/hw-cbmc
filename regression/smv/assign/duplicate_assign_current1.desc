@@ -1,0 +1,11 @@
+CORE
+duplicate_assign_current1.smv
+--bound 1
+^file .* line 9: variable `x' is already assigned$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+assignment_lhs_checks() rejects a second current-state assignment to the
+same variable. Both `AG x` and `AG !x` would otherwise be proved from the
+contradictory transition relation.

@@ -1,0 +1,1 @@
+tests/errors/const_function_hier.sv:8:13: type error in module 'const_function_hier', constant function 'f': a hierarchical reference in a constant function (13.4.3)

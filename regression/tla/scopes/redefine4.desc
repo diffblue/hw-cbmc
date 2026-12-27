@@ -1,0 +1,10 @@
+CORE
+redefine4.tla
+
+^file redefine4\.tla line 3 column 1: error: multiple definitions of Len \(defined by the module redefine4_base\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The message names the module that defines the name.

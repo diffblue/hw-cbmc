@@ -1,0 +1,1 @@
+tests/errors/port_twice.sv:8:3: type error in module 'main', instance of 'my_module': port 'a' is connected twice (23.3.2)

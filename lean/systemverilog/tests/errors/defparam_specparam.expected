@@ -1,0 +1,1 @@
+tests/errors/defparam_specparam.sv:6:15: type error: defparam 'm.u.tRise': 'tRise' is a specparam of 'sub', which a defparam cannot set (6.20.5)

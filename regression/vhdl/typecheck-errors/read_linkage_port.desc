@@ -1,0 +1,11 @@
+KNOWNBUG
+read_linkage_port.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file read_linkage_port\.vhd line 9 column \d+: cannot read linkage port `a'$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this.

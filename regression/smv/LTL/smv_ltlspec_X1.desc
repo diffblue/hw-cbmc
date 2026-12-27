@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv_ltlspec_X1.smv
 
 ^\[.*\] X x & x: REFUTED$

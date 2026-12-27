@@ -1,0 +1,11 @@
+KNOWNBUG
+architecture_before_entity.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file architecture_before_entity\.vhd line 4 column \d+: architecture `rtl' precedes the declaration of entity `architecture_before_entity'$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this.

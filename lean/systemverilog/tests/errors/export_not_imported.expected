@@ -1,0 +1,1 @@
+tests/errors/export_not_imported.sv:3:10: type error in package 'b': 'a::x' is exported, but 'x' is not imported into package 'b' (26.6)

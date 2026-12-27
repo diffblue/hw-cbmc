@@ -1,0 +1,19 @@
+CORE
+out_of_range_index_write6.sv
+--bound 1
+^\[main\.pa\] .*: PROVED up to bound 1$
+^\[main\.pb\] .*: PROVED up to bound 1$
+^\[main\.pc\] .*: PROVED up to bound 1$
+^\[main\.pe\] .*: PROVED up to bound 1$
+^\[main\.pf\] .*: PROVED up to bound 1$
+^\[main\.pg\] .*: PROVED up to bound 1$
+^\[main\.ph\] .*: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Writes with a variable index that may be out of range. For a, b, c and
+e, an out-of-range write uses an internal index that no element has; for
+f, g and h, it writes the old value of element 0 into element 0. With
+the range check omitted, the properties other than pa are refuted.

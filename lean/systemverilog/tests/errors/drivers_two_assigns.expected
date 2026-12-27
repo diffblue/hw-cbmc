@@ -1,0 +1,1 @@
+tests/errors/drivers_two_assigns.sv:5:10: type error in module 'top': continuous assignment to variable 'v', which is also driven by the continuous assignment at tests/errors/drivers_two_assigns.sv:4:10 (6.5)

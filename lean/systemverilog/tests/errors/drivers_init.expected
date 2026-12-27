@@ -1,0 +1,1 @@
+tests/errors/drivers_init.sv:4:10: type error in module 'top': continuous assignment to variable 'l1', which is also written by the variable initialization at tests/errors/drivers_init.sv:3:9 (6.5)

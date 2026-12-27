@@ -1,0 +1,6 @@
+synthesis/tests/err_intf.sv:13:1: synthesis error: top: interface port 'p' of the top module: an interface port is only synthesized when it is connected to an interface instance (25.3)
+synthesis/tests/err_intf.sv:13:1: synthesis error: top: 'vi': virtual interfaces are not synthesized (25.9)
+synthesis/tests/err_intf.sv:4:1: synthesis warning: top.si: clocking blocks are ignored by synthesis (14)
+synthesis/tests/err_intf.sv:9:1: synthesis error: top.s2: interface port 's' is not connected
+synthesis/tests/err_intf.sv:9:1: synthesis error: top.s2: unresolved hierarchical reference 's.a'
+synthesis/tests/err_intf.sv:13:1: synthesis error: top: unresolved hierarchical reference 'p.a'

@@ -13,6 +13,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/bitvector_types.h>
 #include <util/expr_iterator.h>
 #include <util/expr_util.h>
+#include <util/find_symbols.h>
 #include <util/mathematical_types.h>
 #include <util/namespace.h>
 #include <util/simplify_expr.h>
@@ -34,6 +35,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_types.h"
 
 #include <algorithm>
+#include <optional>
 #include <ostream>
 #include <set>
 
@@ -81,6 +83,10 @@ protected:
 
   /// the default disable iff condition, per module or generate block
   std::optional<exprt> default_disable_iff;
+
+  /// Adds the default disable iff condition, if any, to the given
+  /// condition of a concurrent assertion, unless it has its own disable iff
+  exprt apply_default_disable_iff(exprt condition, bool is_sequence) const;
 
   using kindt = verilog_rtl_definitiont::kindt;
 
@@ -162,14 +168,6 @@ protected:
     const irep_idt &instance_identifier,
     const source_locationt &);
   static exprt port_connection_conversion(exprt src, const typet &dest_type);
-  void build_interface_port_connection(
-    const irep_idt &port_identifier,
-    const irep_idt &bound_instance_identifier);
-  void build_interface_port_array_connection(
-    const irep_idt &port_identifier,
-    const typet &port_type,
-    const exprt &value);
-
   /// The pairs of identifiers that a connection equates, and that denote
   /// the same variable: a member of the interface instantiated under a
   /// port and the corresponding member of the bound interface instance,
@@ -183,6 +181,31 @@ protected:
   /// done once the entire module hierarchy has been built, since the
   /// driver may be in any module.
   void force_interface_port_connections();
+
+  /// the tri0 and tri1 nets, with the value that they are pulled to
+  std::map<irep_idt, bool> pull_nets;
+
+  /// the port connections, as the port and the expression connected to it
+  std::vector<std::pair<module_typet::portt, exprt>> port_connections;
+
+  /// the terminals of the primitive gates that may drive a net
+  std::vector<exprt> gate_terminals;
+
+  /// Collects the slices that the given lvalue denotes, most significant
+  /// first. Returns false if the expression is not an lvalue. \p exact
+  /// is cleared if the slices given are more than what the lvalue
+  /// denotes, e.g., for a select with an index that is not a constant.
+  bool lvalue_slices(const exprt &lvalue, std::vector<lhst> &, bool &exact);
+
+  /// false if a bit select in \p lvalue has a constant index outside
+  /// of the range of what it selects from
+  bool selects_in_range(const exprt &lvalue) const;
+
+  /// Defines the bits of the tri0 and tri1 nets that have no driver to
+  /// be their pull value (1800-2017 6.6.5). This is done once the entire
+  /// module hierarchy has been built, since the driver may be in any
+  /// module.
+  void pull_undriven_nets();
 
   /// per-loop state for break and continue statements
   class loop_framet
@@ -297,7 +320,7 @@ protected:
   {
     if(lhs.id() == ID_symbol)
     {
-      auto &identifier = to_symbol_expr(lhs).get_identifier();
+      auto &identifier = to_symbol_expr(lhs).identifier();
       if(!identifier.starts_with(id2string(instance_identifier) + '.'))
         rtl.forced.insert(identifier);
     }
@@ -500,8 +523,19 @@ protected:
   /// assignments, which are rarely constants.
   exprt fold_and_simplify(const exprt &, bool thorough = false) const;
 
+  /// Equality of expressions, including the declared ranges, which
+  /// determine the bits that a select yields
+  struct equal_with_rangest
+  {
+    bool operator()(const exprt &a, const exprt &b) const
+    {
+      return verilog_equal_with_ranges(a, b);
+    }
+  };
+
   /// the results of fold_and_simplify, for both values of 'thorough'
-  mutable std::unordered_map<exprt, exprt, irep_hash> fold_cache[2];
+  mutable std::unordered_map<exprt, exprt, irep_hash, equal_with_rangest>
+    fold_cache[2];
 
   /// the current value of the given slice of the given symbol
   exprt slice_of(const symbol_exprt &, const verilog_rtl_slicet &);
@@ -1084,7 +1118,7 @@ exprt verilog_rtl_buildert::read_lhs(exprt expr, statet &state, bool blocking)
     const auto &value_map = blocking ? state.blocking_values : state.values;
 
     return composed_value(
-      slice_values_of(value_map, symbol_expr.get_identifier()), symbol_expr);
+      slice_values_of(value_map, symbol_expr.identifier()), symbol_expr);
   }
 
   // an lvalue-shaped expression: the first operand is the base
@@ -1111,6 +1145,77 @@ Function: verilog_rtl_buildert::lower_lhs
  Purpose:
 
 \*******************************************************************/
+
+/// Whether the given Verilog index of an element of the given unpacked
+/// array lies in the declared range of the array, or an empty optional if
+/// every value of the type of the index does. The comparison is done
+/// in a signed type that is wide enough for the index and the bounds of
+/// the range, as on the read side (verilog_lowering.cpp). A bound that
+/// every value of the type of the index meets is not compared.
+static std::optional<exprt> unpacked_array_index_in_range(
+  const exprt &index,
+  const verilog_array_typet &array_type)
+{
+  // the declared indices are offset, ..., offset + size - 1
+  auto low = array_type.offset();
+  auto high = low + array_type.size_int() - 1;
+
+  // the values of the type of the index, if known
+  auto &index_type = index.type();
+  auto index_bits = verilog_bits_opt(index_type);
+  std::optional<mp_integer> min_value, max_value;
+
+  if(index_bits.has_value() && *index_bits >= 1)
+  {
+    bool is_unsigned = index_type.id() == ID_bool ||
+                       index_type.id() == ID_unsignedbv ||
+                       index_type.id() == ID_verilog_unsignedbv;
+    bool is_signed =
+      index_type.id() == ID_signedbv || index_type.id() == ID_verilog_signedbv;
+
+    if(is_unsigned)
+    {
+      min_value = 0;
+      max_value = power(2, *index_bits) - 1;
+    }
+    else if(is_signed)
+    {
+      min_value = -power(2, *index_bits - 1);
+      max_value = power(2, *index_bits - 1) - 1;
+    }
+  }
+
+  bool check_low = !min_value.has_value() || *min_value < low;
+  bool check_high = !max_value.has_value() || *max_value > high;
+
+  if(!check_low && !check_high)
+    return {};
+
+  std::size_t index_width =
+    numeric_cast_v<std::size_t>(verilog_bits_opt(index.type()).value_or(1));
+  auto bound = std::max(low < 0 ? -low : low, high < 0 ? -high : high) + 1;
+  std::size_t compare_width = std::max<std::size_t>(
+    index_width + 1, numeric_cast_v<std::size_t>(address_bits(bound)) + 1);
+  signedbv_typet compare_type{compare_width};
+
+  exprt wide_index = typecast_exprt{index, compare_type};
+
+  exprt::operandst conjuncts;
+
+  if(check_low)
+  {
+    conjuncts.push_back(binary_relation_exprt{
+      wide_index, ID_ge, from_integer(low, compare_type)});
+  }
+
+  if(check_high)
+  {
+    conjuncts.push_back(binary_relation_exprt{
+      wide_index, ID_le, from_integer(high, compare_type)});
+  }
+
+  return conjunction(std::move(conjuncts));
+}
 
 verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
   const exprt &lhs,
@@ -1141,6 +1246,16 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
     {
       auto &array_type = to_verilog_array_type(src.type());
       auto index_type = array_type.index_type();
+
+      // Per 1800-2017 7.4.6, a write to an unpacked array with an index
+      // outside of the declared range performs no operation. The range
+      // check uses the Verilog index, which the conversion to the index
+      // type below may truncate.
+      std::optional<exprt> in_range;
+
+      if(array_type.is_unpacked())
+        in_range = unpacked_array_index_in_range(index, array_type);
+
       index = typecast_exprt{std::move(index), index_type};
 
       if(array_type.is_unpacked())
@@ -1166,20 +1281,50 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
               from_integer(1, index_type)},
             index};
         }
+
+        // A write with an out-of-range index leaves every element
+        // unchanged. If the index type has a value that is not the
+        // internal index of an element, the write uses the smallest one,
+        // array_size, which the with-expression below matches with no
+        // element. Unlike larger values, array_size is also not mapped to
+        // an element by encodings that compute the bit offset
+        // index * element width modulo the width of the array.
+        // Otherwise, the write stores the old value of element 0 into
+        // element 0. Both avoid a conditional over the whole array, which
+        // the netlist would turn into one multiplexer per bit of the
+        // array.
+        if(in_range.has_value())
+        {
+          auto index_width = to_bitvector_type(index_type).get_width();
+
+          if(power(2, index_width) > array_size)
+          {
+            index = if_exprt{
+              std::move(*in_range),
+              std::move(index),
+              from_integer(array_size, index_type)};
+          }
+          else
+          {
+            auto element_zero = from_integer(0, index_type);
+            index_exprt old_element{
+              old_value, element_zero, array_type.element_type()};
+            rhs = if_exprt{*in_range, std::move(rhs), std::move(old_element)};
+            index = if_exprt{
+              std::move(*in_range), std::move(index), std::move(element_zero)};
+          }
+        }
       }
     }
     else
     {
       // A bit-select on a vector.
-      auto width = verilog_bits(src.type());
-      auto offset = to_verilog_vector_type(src.type()).offset();
-
-      if(offset != 0)
-        index = minus_exprt{index, verilog_from_integer(offset, index.type())};
-
-      if(src.type().get_bool(ID_C_increasing))
-        index =
-          minus_exprt{verilog_from_integer(width - 1, index.type()), index};
+      index = verilog_vector_bit_position(
+        std::move(index),
+        0,
+        verilog_bits(src.type()),
+        to_verilog_vector_type(src.type()).offset(),
+        src.type().get_bool(ID_C_increasing));
     }
 
     with_exprt new_value{
@@ -1365,37 +1510,27 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
 
       // Mirror the read-side lowering (verilog_expr.cpp): compute the
       // lowest internal bit of the selection as an expression.
+      mp_integer delta;
+
       if(lhs.id() == ID_verilog_indexed_part_select_plus)
-      {
-        if(increasing)
-        {
-          // src_width - sel_width + offset - index
-          lsb_internal = minus_exprt{
-            verilog_from_integer(src_width - sel_width + offset, index.type()),
-            index};
-        }
-        else
-        {
-          lsb_internal =
-            minus_exprt{index, verilog_from_integer(offset, index.type())};
-        }
-      }
+        delta = increasing ? sel_width - 1 : 0;
       else // ID_verilog_indexed_part_select_minus
+        delta = increasing ? 0 : -(sel_width - 1);
+
+      lsb_internal = verilog_vector_bit_position(
+        std::move(index), delta, src_width, offset, increasing);
+
+      // The position is not truncated to the width of the base, which
+      // would map a position outside of the base onto one of its bits.
+      std::size_t position_width = src_width_int;
+      if(can_cast_type<bitvector_typet>(lsb_internal.type()))
       {
-        if(increasing)
-        {
-          lsb_internal = minus_exprt{
-            verilog_from_integer(src_width - 1 + offset, index.type()), index};
-        }
-        else
-        {
-          lsb_internal = minus_exprt{
-            index, verilog_from_integer(offset + sel_width - 1, index.type())};
-        }
+        position_width = std::max(
+          position_width, to_bitvector_type(lsb_internal.type()).get_width());
       }
 
-      lsb_internal =
-        typecast_exprt::conditional_cast(std::move(lsb_internal), index_type);
+      lsb_internal = typecast_exprt::conditional_cast(
+        std::move(lsb_internal), unsignedbv_typet{position_width});
     }
 
     auto sel_width_int = numeric_cast_v<std::size_t>(sel_width);
@@ -1407,13 +1542,13 @@ verilog_rtl_buildert::loweredt verilog_rtl_buildert::lower_lhs(
     // A width-bit all-ones mask, extended to the base width and shifted
     // to the internal position of the selection.
     auto mask = from_integer(power(2, sel_width_int) - 1, bv_type);
-    auto shifted_mask = shl_exprt{mask, lsb_internal};
+    auto shifted_mask = verilog_lshl_exprt{mask, lsb_internal};
 
     // The right-hand side, truncated/zero-extended to the width of the
     // base and shifted into position.
     auto rhs_bv = typecast_exprt::conditional_cast(std::move(rhs), bv_type);
     auto rhs_masked = bitand_exprt{std::move(rhs_bv), mask};
-    auto rhs_shifted = shl_exprt{std::move(rhs_masked), lsb_internal};
+    auto rhs_shifted = verilog_lshl_exprt{std::move(rhs_masked), lsb_internal};
 
     // base = (base & ~(mask << lsb)) | (rhs << lsb)
     auto cleared =
@@ -1602,7 +1737,9 @@ extract_bits(const exprt &value, const mp_integer &offset, std::size_t width)
       exprt part =
         value.id() == ID_array
           ? value.operands()[index]
-          : exprt{index_exprt{value, from_integer(index, integer_typet{})}};
+          : exprt{index_exprt{
+              value,
+              from_integer(index, verilog_array_index_type(array_type))}};
       add_part(std::move(part), array_type.element_type());
     }
   }
@@ -1672,6 +1809,23 @@ exprt verilog_rtl_buildert::slice_of(
     symbol, slice.lower, numeric_cast_v<std::size_t>(slice.width()));
 }
 
+/// Like typecast_exprt::conditional_cast, but the result also has the
+/// declared range of the given type, which == ignores
+static exprt cast_with_range(exprt expr, const typet &type)
+{
+  if(verilog_equal_with_ranges(expr.type(), type))
+    return expr;
+
+  if(expr.is_constant() && expr.type() == type)
+  {
+    // same value, but different range
+    expr.type() = type;
+    return expr;
+  }
+
+  return typecast_exprt{std::move(expr), type};
+}
+
 /*******************************************************************\
 
 Function: verilog_rtl_buildert::substitute
@@ -1692,7 +1846,7 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
 
     // Elaboration-time constants, e.g. parameters, are substituted.
     const symbolt *symbol;
-    if(!ns.lookup(symbol_expr.get_identifier(), symbol))
+    if(!ns.lookup(symbol_expr.identifier(), symbol))
     {
       if(symbol->is_macro && symbol->value.is_not_nil())
       {
@@ -1701,7 +1855,7 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
       }
     }
 
-    auto value_it = state.blocking_values.find(symbol_expr.get_identifier());
+    auto value_it = state.blocking_values.find(symbol_expr.identifier());
 
     if(value_it != state.blocking_values.end())
     {
@@ -1750,7 +1904,7 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
     if(read_opt.has_value())
     {
       auto &symbol = read_opt->symbol;
-      auto value_it = state.blocking_values.find(symbol.get_identifier());
+      auto value_it = state.blocking_values.find(symbol.identifier());
 
       if(value_it != state.blocking_values.end())
       {
@@ -1762,8 +1916,9 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
         if(whole.lower <= slice.lower && slice.higher <= whole.higher)
         {
           auto slice_value = sub_slice_value(value_it->second, slice, symbol);
-          return typecast_exprt::conditional_cast(
-            std::move(slice_value), expr.type());
+
+          // The range of a member is needed when selecting from it.
+          return cast_with_range(std::move(slice_value), expr.type());
         }
       }
     }
@@ -1946,7 +2101,7 @@ exprt verilog_rtl_buildert::expand_function_call(
   statet &state)
 {
   auto &function = to_symbol_expr(call.function());
-  const symbolt &symbol = ns.lookup(function.get_identifier());
+  const symbolt &symbol = ns.lookup(function.identifier());
 
   if(symbol.type.id() != ID_code)
   {
@@ -2450,7 +2605,7 @@ void verilog_rtl_buildert::record_assignment(
   bool blocking,
   bool direct_slice)
 {
-  auto &identifier = symbol.get_identifier();
+  auto &identifier = symbol.identifier();
 
   if(blocking)
   {
@@ -2636,7 +2791,7 @@ void verilog_rtl_buildert::merge_slices(
 
     exprt merged;
 
-    if(then_value == else_value)
+    if(verilog_equal_with_ranges(then_value, else_value))
       merged = then_value;
     else
     {
@@ -2744,7 +2899,7 @@ Function: verilog_rtl_buildert::is_dead
 bool verilog_rtl_buildert::is_dead(const statet &state)
 {
   for(auto &conjunct : state.guard)
-    if(conjunct.is_false())
+    if(conjunct == false)
       return true;
 
   return false;
@@ -2806,7 +2961,7 @@ void verilog_rtl_buildert::merge_guards(
   {
     auto relative = relative_guard(*state, base_guard.size());
 
-    if(relative.is_true())
+    if(relative == true)
     {
       // The paths that join are mutually exclusive, hence
       // at most one of them can be unconditional.
@@ -2814,7 +2969,7 @@ void verilog_rtl_buildert::merge_guards(
         !have_unconditional, "at most one joining path is unconditional");
       have_unconditional = true;
     }
-    else if(!relative.is_false()) // dead paths do not contribute
+    else if(relative != false) // dead paths do not contribute
       disjuncts.push_back(std::move(relative));
   }
 
@@ -2835,7 +2990,7 @@ void verilog_rtl_buildert::merge_guards(
     auto disjunction_simplified =
       fold_and_simplify(disjunction(std::move(disjuncts)), true);
 
-    if(!disjunction_simplified.is_true())
+    if(disjunction_simplified != true)
       result.push_back(std::move(disjunction_simplified));
   }
 
@@ -2867,12 +3022,12 @@ void verilog_rtl_buildert::build_if(
   // that is taken becomes the path condition of the if statement.
   auto cond_simplified = fold_and_simplify(cond, true);
 
-  if(cond_simplified.is_true())
+  if(cond_simplified == true)
   {
     build_statement(if_statement.then_case(), state, frames);
     return;
   }
-  else if(cond_simplified.is_false())
+  else if(cond_simplified == false)
   {
     if(if_statement.has_else_case())
       build_statement(if_statement.else_case(), state, frames);
@@ -3444,10 +3599,10 @@ void verilog_rtl_buildert::build_for(
         substitute(statement.condition(), state), bool_typet{}),
       true);
 
-    if(guard.is_false())
+    if(guard == false)
       break;
 
-    if(!guard.is_true())
+    if(guard != true)
     {
       throw errort().with_location(statement.condition().source_location())
         << "RTL construction failed to evaluate loop guard: `"
@@ -3535,7 +3690,7 @@ void verilog_rtl_buildert::build_function_call(
   }
 
   auto &function = to_symbol_expr(call.function());
-  const symbolt &symbol = ns.lookup(function.get_identifier());
+  const symbolt &symbol = ns.lookup(function.identifier());
 
   if(symbol.type.id() != ID_code)
   {
@@ -3560,6 +3715,17 @@ void verilog_rtl_buildert::build_function_call(
   // the frame for the return statements of this call
   tf_framet tf_frame;
   framest body_frames{frames.loop, &tf_frame};
+
+  // A function with a return value may be called as a statement,
+  // e.g., in a cast to void (1800-2017 13.4.1). The return value is
+  // assigned to the symbol with the function's name, and is discarded.
+  const symbolt *return_symbol;
+  if(!ns.lookup(
+       id2string(symbol.name) + "." + id2string(symbol.base_name),
+       return_symbol))
+  {
+    tf_frame.return_value = return_symbol->symbol_expr();
+  }
 
   // remember the guard
   auto entry_guard = state.guard;
@@ -3615,6 +3781,40 @@ void verilog_rtl_buildert::build_function_call(
 
 /*******************************************************************\
 
+Function: verilog_rtl_buildert::apply_default_disable_iff
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+exprt verilog_rtl_buildert::apply_default_disable_iff(
+  exprt condition,
+  bool is_sequence) const
+{
+  // 1800-2017 16.15: a disable iff in the assertion overrides the default
+  if(
+    !default_disable_iff.has_value() || condition.id() == ID_sva_disable_iff ||
+    condition.id() == ID_sva_sequence_disable_iff)
+  {
+    return condition;
+  }
+
+  // The operand of cover sequence is a sequence, not a property.
+  if(is_sequence)
+  {
+    return sva_sequence_disable_iff_exprt{
+      *default_disable_iff, std::move(condition)};
+  }
+  else
+    return sva_disable_iff_exprt{*default_disable_iff, std::move(condition)};
+}
+
+/*******************************************************************\
+
 Function: verilog_rtl_buildert::build_check
 
   Inputs:
@@ -3646,16 +3846,22 @@ void verilog_rtl_buildert::build_check(
     statement.id() == ID_verilog_cover_property ||
     statement.id() == ID_verilog_cover_sequence;
 
-  if(
-    is_concurrent_assertion && default_disable_iff.has_value() &&
-    condition.id() != ID_sva_disable_iff)
-  {
-    condition =
-      sva_disable_iff_exprt{*default_disable_iff, std::move(condition)};
-  }
+  const bool is_sequence = statement.id() == ID_verilog_cover_sequence;
+
+  if(is_concurrent_assertion)
+    condition = apply_default_disable_iff(std::move(condition), is_sequence);
 
   // apply the path condition, if any
-  if(!state.guard.empty())
+  if(!state.guard.empty() && is_sequence)
+  {
+    // The attempt begins only when the statement is reached
+    // (1800-2017 16.14.6), and the result must remain a sequence.
+    condition = sva_and_exprt{
+      sva_boolean_exprt{conjunction(state.guard), verilog_sva_sequence_typet{}},
+      std::move(condition),
+      verilog_sva_sequence_typet{}};
+  }
+  else if(!state.guard.empty())
   {
     condition = verilog_implies_exprt{
       conjunction(state.guard),
@@ -3676,8 +3882,7 @@ void verilog_rtl_buildert::build_check(
     std::move(condition),
     statement.condition());
 
-  rtl.properties.back().is_sequence =
-    statement.id() == ID_verilog_cover_sequence;
+  rtl.properties.back().is_sequence = is_sequence;
 }
 
 /*******************************************************************\
@@ -3723,13 +3928,13 @@ void verilog_rtl_buildert::build_statement(
   else if(statement.id() == ID_verilog_blocking_assign_bitxor)
     build_compound_assign(to_verilog_assign(statement), state, ID_bitxor);
   else if(statement.id() == ID_verilog_blocking_assign_lshr)
-    build_compound_assign(to_verilog_assign(statement), state, ID_lshr);
+    build_compound_assign(to_verilog_assign(statement), state, ID_verilog_lshr);
   else if(statement.id() == ID_verilog_blocking_assign_lshl)
-    build_compound_assign(to_verilog_assign(statement), state, ID_shl);
+    build_compound_assign(to_verilog_assign(statement), state, ID_verilog_lshl);
   else if(statement.id() == ID_verilog_blocking_assign_ashr)
-    build_compound_assign(to_verilog_assign(statement), state, ID_ashr);
+    build_compound_assign(to_verilog_assign(statement), state, ID_verilog_ashr);
   else if(statement.id() == ID_verilog_blocking_assign_ashl)
-    build_compound_assign(to_verilog_assign(statement), state, ID_shl);
+    build_compound_assign(to_verilog_assign(statement), state, ID_verilog_ashl);
   else if(statement.id() == ID_verilog_non_blocking_assign)
   {
     build_assign(to_verilog_assign(statement), state, false);
@@ -3828,6 +4033,11 @@ void verilog_rtl_buildert::build_statement(
     throw errort().with_location(statement.source_location())
       << "cannot synthesize `forever'";
   }
+  else if(statement.id() == ID_dowhile)
+  {
+    throw errort().with_location(statement.source_location())
+      << "statement `do while' is not supported by RTL construction";
+  }
   else if(statement.id() == ID_procedural_continuous_assign)
   {
     // 1800-2017 10.6.1: the procedural continuous assignment "assign
@@ -3874,7 +4084,18 @@ void verilog_rtl_buildert::build_statement(
       for(auto &declarator : decl.declarators())
       {
         auto lhs = declarator.symbol_expr();
-        record_variable(lhs.get_identifier());
+        record_variable(lhs.identifier());
+
+        // The initializer of an automatic variable is evaluated each
+        // time the block is entered, i.e., it is a blocking assignment
+        // at the point of declaration (IEEE 1800-2017 6.21, 10.5).
+        if(decl.is_automatic() && declarator.has_value())
+        {
+          verilog_blocking_assignt assign{lhs, declarator.value()};
+          assign.add_source_location() = declarator.source_location();
+          build_assign(assign, state, true);
+          continue;
+        }
 
         // A static variable declared inside a procedural block with an
         // initializer yields an initial value, exactly like a
@@ -3889,7 +4110,7 @@ void verilog_rtl_buildert::build_statement(
 
           statet init_state;
           write_slice(
-            rtl.initial_values[lhs.get_identifier()],
+            rtl.initial_values[lhs.identifier()],
             whole_slice(lhs),
             substitute(declarator.value(), init_state));
         }
@@ -4138,7 +4359,7 @@ void verilog_rtl_buildert::collect_reads(
     // hence the only symbol that is read is the base symbol.
     if(read_opt.has_value())
     {
-      if(read_opt->symbol.get_identifier() == identifier)
+      if(read_opt->symbol.identifier() == identifier)
       {
         // clip to the width of the identifier
         auto lower = std::max(read_opt->slice.lower, whole.lower);
@@ -4154,7 +4375,7 @@ void verilog_rtl_buildert::collect_reads(
   // Unresolved: any read of the identifier reads all of its bits.
   if(expr.id() == ID_symbol)
   {
-    if(to_symbol_expr(expr).get_identifier() == identifier)
+    if(to_symbol_expr(expr).identifier() == identifier)
       dest.push_back(whole);
     return;
   }
@@ -4191,13 +4412,30 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
     auto &event_guard = to_verilog_event_guard(*body);
     auto &guard = event_guard.guard();
 
-    // any edge in the guard makes this a clocked process
-    if(guard.id() == ID_posedge || guard.id() == ID_negedge)
+    for(auto &op : guard.operands())
+      if(op.id() == ID_verilog_event_iff)
+        throw errort().with_location(op.source_location())
+          << "conditional event controls are not supported by RTL "
+             "construction";
+
+    // Any edge in the guard makes this a clocked process. The clock is
+    // abstracted: a clocked process takes one step per transition of
+    // the model, whatever the clock signal and the kind of edge. An
+    // edge event (1800-2017 9.4.2) is hence treated like a posedge or
+    // a negedge event, and an edge process does not run at twice the
+    // rate of a posedge process that uses the same signal.
+    auto is_edge = [](const exprt &expr)
+    {
+      return expr.id() == ID_posedge || expr.id() == ID_negedge ||
+             expr.id() == ID_verilog_edge;
+    };
+
+    if(is_edge(guard))
       clocked = true;
     else
     {
       for(auto &op : guard.operands())
-        if(op.id() == ID_posedge || op.id() == ID_negedge)
+        if(is_edge(op))
           clocked = true;
     }
 
@@ -4342,7 +4580,7 @@ void verilog_rtl_buildert::build_module_item_decl(
       DATA_INVARIANT(declarator.id() == ID_declarator, "must have declarator");
 
       auto lhs = declarator.symbol_expr();
-      const symbolt &symbol = ns.lookup(lhs.get_identifier());
+      const symbolt &symbol = ns.lookup(lhs.identifier());
 
       if(!symbol.is_lvalue)
       {
@@ -4354,11 +4592,23 @@ void verilog_rtl_buildert::build_module_item_decl(
     }
   }
 
+  // tri0 and tri1 nets are pulled to a constant when they are not driven
+  if(decl_class == ID_tri0 || decl_class == ID_tri1)
+  {
+    for(auto &declarator : module_item.declarators())
+    {
+      auto identifier = declarator.symbol_expr().identifier();
+
+      if(!ns.lookup(identifier).is_lvalue)
+        pull_nets.emplace(identifier, decl_class == ID_tri1);
+    }
+  }
+
   for(auto &declarator : module_item.declarators())
   {
     DATA_INVARIANT(declarator.id() == ID_declarator, "must have declarator");
 
-    record_variable(declarator.symbol_expr().get_identifier());
+    record_variable(declarator.symbol_expr().identifier());
 
     if(declarator.has_value())
     {
@@ -4368,7 +4618,7 @@ void verilog_rtl_buildert::build_module_item_decl(
       if(lhs.type().id() == ID_verilog_realtime)
         continue;
 
-      const symbolt &symbol = ns.lookup(lhs.get_identifier());
+      const symbolt &symbol = ns.lookup(lhs.identifier());
 
       if(!symbol.is_lvalue)
       {
@@ -4382,59 +4632,10 @@ void verilog_rtl_buildert::build_module_item_decl(
         // a variable declaration with a value yields an initial value
         statet state;
         write_slice(
-          rtl.initial_values[lhs.get_identifier()],
+          rtl.initial_values[lhs.identifier()],
           whole_slice(lhs),
           substitute(declarator.value(), state));
       }
-    }
-  }
-}
-
-/*******************************************************************\
-
-Function: verilog_rtl_buildert::build_interface_port_connection
-
-  Inputs:
-
- Outputs:
-
- Purpose: Connects the members of an interface port to the members
-          of the bound interface instance.
-
-\*******************************************************************/
-
-void verilog_rtl_buildert::build_interface_port_connection(
-  const irep_idt &port_identifier,
-  const irep_idt &bound_instance_identifier)
-{
-  auto port_prefix = id2string(port_identifier) + ".";
-  auto bound_prefix = id2string(bound_instance_identifier) + ".";
-
-  for(auto &entry : symbol_table.symbols)
-  {
-    auto id = id2string(entry.first);
-    if(
-      id.size() > port_prefix.size() &&
-      id.substr(0, port_prefix.size()) == port_prefix &&
-      id.find('.', port_prefix.size()) == std::string::npos)
-    {
-      auto member_name = id.substr(port_prefix.size());
-      auto bound_id = bound_prefix + member_name;
-
-      const symbolt *bound_symbol;
-      if(ns.lookup(bound_id, bound_symbol))
-        continue;
-
-      if(bound_symbol->type.id() == ID_verilog_module_instance)
-        continue;
-
-      symbol_exprt port_member{entry.first, entry.second.type};
-      symbol_exprt bound_member{bound_id, bound_symbol->type};
-
-      interface_port_connections.emplace_back(entry.first, bound_id);
-
-      rtl.constraints.push_back(
-        equal_exprt{std::move(port_member), std::move(bound_member)});
     }
   }
 }
@@ -4513,93 +4714,648 @@ void verilog_rtl_buildert::force_interface_port_connections()
       rtl.forced.insert(identifier);
 }
 
+/// Is the given type a vector of bits?
+static bool is_vector_type(const typet &type)
+{
+  auto &id = type.id();
+  return id == ID_bool || id == ID_unsignedbv || id == ID_signedbv ||
+         id == ID_verilog_unsignedbv || id == ID_verilog_signedbv;
+}
+
+/// Is the given expression a vector of bits, or a concatenation of
+/// these? When two such expressions are equal, their bits are equal by
+/// position. This is not the case for arrays, whose elements are equal
+/// by index, irrespective of the index ranges.
+static bool is_vector(const exprt &expr)
+{
+  if(expr.id() == ID_concatenation)
+  {
+    return std::all_of(
+      expr.operands().begin(), expr.operands().end(), is_vector);
+  }
+  else
+    return is_vector_type(expr.type());
+}
+
 /*******************************************************************\
 
-Function: verilog_rtl_buildert::build_interface_port_array_connection
+Function: verilog_rtl_buildert::selects_in_range
 
   Inputs:
 
  Outputs:
 
- Purpose: Connects the elements of an array of interface ports,
-          1800-2017 25.4, to the given interface instances.
+ Purpose: false if a bit select in the given lvalue has a constant
+          index that is outside of the range of what it selects from.
+          Writing to such an element performs no operation
+          (1800-2017 7.4.6).
 
 \*******************************************************************/
 
-void verilog_rtl_buildert::build_interface_port_array_connection(
-  const irep_idt &port_identifier,
-  const typet &port_type,
-  const exprt &value)
+bool verilog_rtl_buildert::selects_in_range(const exprt &lvalue) const
 {
-  auto &array_type = to_verilog_array_type(port_type);
-  auto size = array_type.size_int();
-  auto offset = array_type.offset();
-  auto &element_type = array_type.element_type();
-
-  // The actual may be another array of interfaces, given by its name. The
-  // elements are then connected pairwise, in the order of the two ranges.
-  if(value.id() == ID_symbol)
+  if(lvalue.id() == ID_verilog_bit_select)
   {
-    auto &actual_type = to_verilog_array_type(value.type());
-    auto actual_offset = actual_type.offset();
-    auto &actual_identifier = to_symbol_expr(value).get_identifier();
+    auto &bit_select = to_verilog_bit_select_expr(lvalue);
+    auto &src_type = bit_select.src().type();
+    auto index_opt = constant_index(bit_select.index());
 
-    for(mp_integer i = 0; i < size; ++i)
+    if(index_opt.has_value())
     {
-      auto index = array_type.increasing() ? offset + i : offset + size - 1 - i;
-      auto actual_index = actual_type.increasing()
-                            ? actual_offset + i
-                            : actual_offset + size - 1 - i;
+      std::optional<mp_integer> offset, size;
 
-      auto element_identifier =
-        id2string(port_identifier) + '[' + integer2string(index) + ']';
-      auto actual_element_identifier =
-        id2string(actual_identifier) + '[' + integer2string(actual_index) + ']';
-
-      if(is_interface_array_type(element_type))
+      if(src_type.id() == ID_array)
       {
-        // recursive call, for further dimensions
-        build_interface_port_array_connection(
-          element_identifier,
-          element_type,
-          symbol_exprt{actual_element_identifier, actual_type.element_type()});
+        auto &array_type = to_verilog_array_type(src_type);
+        offset = array_type.offset();
+        size = array_type.size_int();
       }
-      else
+      else if(src_type.id() != ID_bool && is_vector_type(src_type))
       {
-        build_interface_port_connection(
-          element_identifier, actual_element_identifier);
+        offset = to_verilog_vector_type(src_type).offset();
+        size = verilog_bits(src_type);
+      }
+
+      if(
+        offset.has_value() &&
+        (*index_opt < *offset || *index_opt >= *offset + *size))
+      {
+        return false;
       }
     }
 
+    return selects_in_range(bit_select.src());
+  }
+  else if(
+    lvalue.id() == ID_verilog_non_indexed_part_select ||
+    lvalue.id() == ID_verilog_indexed_part_select_plus ||
+    lvalue.id() == ID_verilog_indexed_part_select_minus ||
+    lvalue.id() == ID_member || lvalue.id() == ID_typecast ||
+    lvalue.id() == ID_extractbit)
+  {
+    return selects_in_range(to_multi_ary_expr(lvalue).op0());
+  }
+  else
+    return true;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::lvalue_slices
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Collects the slices that the given lvalue denotes, most
+          significant first. A select with an index that is not a
+          constant, or that is out of range, yields what it selects
+          from, and clears the exact flag. A bit select with a constant
+          index that is out of range of what it selects from denotes
+          no bits.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::lvalue_slices(
+  const exprt &lvalue,
+  std::vector<lhst> &dest,
+  bool &exact)
+{
+  if(lvalue.id() == ID_concatenation)
+  {
+    for(auto &op : lvalue.operands())
+      if(!lvalue_slices(op, dest, exact))
+        return false;
+
+    return true;
+  }
+  else if(lvalue.id() == ID_symbol)
+  {
+    auto &symbol_expr = to_symbol_expr(lvalue);
+    dest.emplace_back(symbol_expr, whole_slice(symbol_expr));
+    return true;
+  }
+  else if(
+    lvalue.id() == ID_typecast &&
+    verilog_bits_opt(lvalue.type()) ==
+      verilog_bits_opt(to_typecast_expr(lvalue).op().type()) &&
+    is_vector_type(lvalue.type()) &&
+    is_vector_type(to_typecast_expr(lvalue).op().type()))
+  {
+    // reinterprets the bits, e.g., an implicit cast to a signed type
+    return lvalue_slices(to_typecast_expr(lvalue).op(), dest, exact);
+  }
+  else if(lvalue.id() == ID_extractbit)
+  {
+    // e.g., a vector connected to a scalar terminal of a gate, which
+    // the type checker narrows to its least significant bit
+    auto &extractbit = to_extractbit_expr(lvalue);
+    std::vector<lhst> src_slices;
+    bool src_exact = true;
+
+    if(!lvalue_slices(extractbit.src(), src_slices, src_exact))
+      return false;
+
+    auto index_opt = constant_index(extractbit.index());
+
+    if(src_exact && index_opt.has_value() && *index_opt >= 0)
+    {
+      // the slices are most significant first
+      mp_integer offset = *index_opt;
+
+      for(auto it = src_slices.rbegin(); it != src_slices.rend(); it++)
+      {
+        if(offset < it->slice.width())
+        {
+          auto bit = it->slice.lower + offset;
+          dest.emplace_back(it->symbol, verilog_rtl_slicet{bit, bit});
+          return true;
+        }
+
+        offset -= it->slice.width();
+      }
+
+      return true; // no bit is selected
+    }
+
+    // any of the bits that are selected from
+    exact = false;
+    dest.insert(dest.end(), src_slices.begin(), src_slices.end());
+    return true;
+  }
+  else if(
+    lvalue.id() == ID_verilog_bit_select ||
+    lvalue.id() == ID_verilog_non_indexed_part_select ||
+    lvalue.id() == ID_verilog_indexed_part_select_plus ||
+    lvalue.id() == ID_verilog_indexed_part_select_minus ||
+    lvalue.id() == ID_member || lvalue.id() == ID_typecast)
+  {
+    // The flattened slice of a select of an element that does not exist
+    // may lie within the symbol, e.g., t[0][2] for t[0:1][0:1].
+    if(!selects_in_range(lvalue))
+      return true;
+
+    auto &op = to_multi_ary_expr(lvalue).op0();
+    std::optional<lhst> lhs_opt;
+
+    // a typecast that changes the number of bits does not denote a slice
+    if(
+      lvalue.id() != ID_typecast ||
+      verilog_bits_opt(lvalue.type()) == verilog_bits_opt(op.type()))
+    {
+      // decompose throws for an index of a packed array that is out of
+      // range. The type checker has accepted the lvalue already, and this
+      // is an analysis of the drivers only: such a select is handled
+      // below like one with an index that is not a constant, i.e., all
+      // bits that it selects from count as driven.
+      try
+      {
+        lhs_opt = decompose(
+          lvalue, [this](const exprt &index) { return constant_index(index); });
+      }
+      catch(const errort &)
+      {
+      }
+    }
+
+    if(lhs_opt.has_value())
+    {
+      auto whole = whole_slice(lhs_opt->symbol);
+
+      if(
+        whole.lower <= lhs_opt->slice.lower &&
+        lhs_opt->slice.higher <= whole.higher)
+      {
+        dest.push_back(std::move(*lhs_opt));
+        return true;
+      }
+    }
+
+    // any of the bits that are selected from
+    exact = false;
+    return lvalue_slices(op, dest, exact);
+  }
+  else
+    return false; // not an lvalue
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::pull_undriven_nets
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: The bits of a tri0 or tri1 net that have no driver are 0 or
+          1, respectively (1800-2017 6.6.5). The net bits on the two
+          sides of a port connection are one net (1800-2017 23.3.3.7):
+          a driver of one of them drives the other, and the bit is
+          pulled if one of them is a bit of a tri0 or tri1 net. The
+          bits of the tri0 and tri1 nets that have no driver are
+          defined to be the pull value. The bits that connect a tri0
+          net and a tri1 net remain unconstrained (Table 23-1 gives
+          the type of the external net), and so do the bits of a
+          connection that we do not follow bit by bit, e.g., one of
+          arrays or one that extends or truncates.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::pull_undriven_nets()
+{
+  if(pull_nets.empty())
     return;
+
+  // Only the nets that port connections link to a tri0 or tri1 net can
+  // affect which bits of these are driven; the bits of the other nets
+  // are not tracked.
+  std::set<irep_idt> relevant;
+  {
+    std::map<irep_idt, std::vector<irep_idt>> neighbours;
+
+    for(auto &port_connection : port_connections)
+    {
+      const irep_idt port_identifier = port_connection.first.identifier();
+      for(auto &identifier : find_symbol_identifiers(port_connection.second))
+      {
+        neighbours[port_identifier].push_back(identifier);
+        neighbours[identifier].push_back(port_identifier);
+      }
+    }
+
+    std::vector<irep_idt> stack;
+    for(auto &pull_net : pull_nets)
+      stack.push_back(pull_net.first);
+
+    while(!stack.empty())
+    {
+      auto identifier = stack.back();
+      stack.pop_back();
+      if(!relevant.insert(identifier).second)
+        continue;
+      auto it = neighbours.find(identifier);
+      if(it != neighbours.end())
+        stack.insert(stack.end(), it->second.begin(), it->second.end());
+    }
   }
 
-  // The type checker has established that there is one operand per element.
-  DATA_INVARIANT(
-    value.operands().size() == size,
-    "one interface instance per array element");
-
-  for(mp_integer i = 0; i < size; ++i)
+  // what is known about a bit of a net: it has a driver,
+  // it is connected to a tri0 net, it is connected to a tri1 net,
+  // it is a bit of an input port that its actual drives
+  enum : unsigned char
   {
-    // The operands are stored starting from the left index of the range,
-    // as are the element symbols.
-    auto index = array_type.increasing() ? offset + i : offset + size - 1 - i;
+    DRIVEN = 1,
+    TRI0 = 2,
+    TRI1 = 4,
+    FED = 8
+  };
 
-    auto element_identifier =
-      id2string(port_identifier) + '[' + integer2string(index) + ']';
+  using flagst = std::vector<unsigned char>;
+  std::map<irep_idt, flagst> flag_map;
 
-    auto &element = value.operands()[numeric_cast_v<std::size_t>(i)];
+  auto flags_of = [this, &flag_map](const symbol_exprt &symbol) -> flagst &
+  {
+    auto &flags = flag_map[symbol.identifier()];
+    auto width = numeric_cast_v<std::size_t>(whole_slice(symbol).width());
+    if(flags.size() < width)
+      flags.resize(width);
+    return flags;
+  };
 
-    if(is_interface_array_type(element_type))
+  auto is_net = [this](const symbol_exprt &symbol)
+  {
+    const symbolt *symbol_ptr;
+    return !ns.lookup(symbol.identifier(), symbol_ptr) &&
+           !symbol_ptr->is_lvalue && !symbol_ptr->is_macro &&
+           !symbol_ptr->is_type;
+  };
+
+  auto is_tracked = [&relevant, &is_net](const symbol_exprt &symbol)
+  { return relevant.count(symbol.identifier()) != 0 && is_net(symbol); };
+
+  // returns true if a flag was added
+  auto set_flag = [&flags_of,
+                   &is_tracked](const lhst &lhs, unsigned char flag) -> bool
+  {
+    if(!is_tracked(lhs.symbol))
+      return false;
+
+    auto &flags = flags_of(lhs.symbol);
+    auto lower = numeric_cast_v<std::size_t>(lhs.slice.lower);
+    auto higher = numeric_cast_v<std::size_t>(lhs.slice.higher);
+    bool changed = false;
+
+    for(auto i = lower; i <= higher && i < flags.size(); i++)
     {
-      // recursive call, for further dimensions
-      build_interface_port_array_connection(
-        element_identifier, element_type, element);
+      if((flags[i] & flag) != flag)
+      {
+        flags[i] |= flag;
+        changed = true;
+      }
     }
-    else if(element.id() == ID_symbol)
+
+    return changed;
+  };
+
+  auto whole = [this](const symbol_exprt &symbol) {
+    return lhst{symbol, whole_slice(symbol)};
+  };
+
+  // An expression that may drive nets, but that we cannot decompose:
+  // all nets in it count as driven.
+  auto set_all_driven = [&set_flag, &whole](const exprt &expr)
+  {
+    for(auto &symbol : find_symbols(expr))
+      set_flag(whole(symbol), DRIVEN);
+  };
+
+  // the bits of a net port and the net bits that they are connected to
+  struct connectiont
+  {
+    flagst &port, &net;
+    std::size_t port_lower, net_lower, width;
+  };
+
+  std::vector<connectiont> connections;
+
+  // the input ports that are not connected bit by bit, and the slices
+  // of their actuals
+  struct input_connectiont
+  {
+    flagst &port;
+    std::vector<lhst> actual;
+  };
+
+  std::vector<input_connectiont> input_connections;
+
+  for(auto &port_connection : port_connections)
+  {
+    const symbol_exprt port{
+      port_connection.first.identifier(), port_connection.first.type()};
+
+    if(relevant.count(port.identifier()) == 0)
+      continue;
+
+    std::vector<lhst> slices;
+    bool exact = true;
+    bool is_lvalue = lvalue_slices(port_connection.second, slices, exact);
+
+    // An expression that is not an lvalue drives the port. The nets that
+    // it reads have no driver in the connection.
+    if(!is_lvalue)
     {
-      build_interface_port_connection(
-        element_identifier, to_symbol_expr(element).get_identifier());
+      slices.clear();
+      exact = false;
+    }
+
+    std::size_t nets = 0;
+    mp_integer width = 0;
+
+    for(auto &slice : slices)
+    {
+      if(is_net(slice.symbol))
+        nets++;
+
+      width += slice.slice.width();
+    }
+
+    if(
+      exact && is_net(port) && nets == slices.size() &&
+      width == whole_slice(port).width() && is_vector(port) &&
+      is_vector(port_connection.second))
+    {
+      // from the least to the most significant bit of the port
+      std::size_t port_lower = 0;
+
+      for(auto it = slices.rbegin(); it != slices.rend(); it++)
+      {
+        auto slice_width = numeric_cast_v<std::size_t>(it->slice.width());
+        connections.push_back(
+          {flags_of(port),
+           flags_of(it->symbol),
+           port_lower,
+           numeric_cast_v<std::size_t>(it->slice.lower),
+           slice_width});
+        port_lower += slice_width;
+      }
+    }
+    else if(port_connection.first.direction() == ID_input)
+    {
+      // The actual drives the port, e.g., when the connection extends
+      // or truncates. The port drives the actual only if it has a
+      // driver of its own in the instance, such as the output of a
+      // gate; this is decided below, once all drivers are known.
+      set_flag(whole(port), FED);
+      input_connections.push_back({flags_of(port), std::move(slices)});
+    }
+    else
+    {
+      // Variables that are connected to an output do not drive it.
+      // Otherwise, either side may drive the other, e.g., when the
+      // connection extends or truncates, or is not a vector. We do
+      // not track which.
+      if(
+        port_connection.first.direction() != ID_output || slices.empty() ||
+        nets != 0)
+      {
+        set_flag(whole(port), DRIVEN);
+      }
+
+      if(is_lvalue)
+      {
+        for(auto &slice : slices)
+          set_flag(slice, DRIVEN);
+      }
+      else
+        set_all_driven(port_connection.second);
+    }
+  }
+
+  for(auto &terminal : gate_terminals)
+  {
+    std::vector<lhst> slices;
+    bool exact = true;
+
+    if(lvalue_slices(terminal, slices, exact))
+    {
+      for(auto &slice : slices)
+        set_flag(slice, DRIVEN);
+    }
+    else
+      set_all_driven(terminal);
+  }
+
+  for(auto &pull_net : pull_nets)
+  {
+    set_flag(
+      whole(ns.lookup(pull_net.first).symbol_expr()),
+      pull_net.second ? TRI1 : TRI0);
+  }
+
+  // the inputs of the top-level module are driven by the environment
+  for(auto &port : to_module_type(ns.lookup(module).type).ports())
+  {
+    if(port.input())
+      set_flag(whole(symbol_exprt{port.identifier(), port.type()}), DRIVEN);
+  }
+
+  // the wire definitions, e.g., from continuous assignments
+  for(auto &flags_entry : flag_map)
+  {
+    auto slice_map_it = rtl.identifier_map.find(flags_entry.first);
+
+    if(slice_map_it != rtl.identifier_map.end())
+    {
+      auto symbol = ns.lookup(flags_entry.first).symbol_expr();
+
+      for(auto &slice_entry : slice_map_it->second)
+        set_flag(lhst{symbol, slice_entry.first}, DRIVEN);
+    }
+  }
+
+  // The bits that are connected are one net. This is a fixed point,
+  // computed with a worklist of the connections whose flags may have
+  // changed: items 0..connections.size()-1 are the connections, the
+  // others are the input connections.
+  std::map<const flagst *, std::vector<std::size_t>> readers;
+
+  for(std::size_t i = 0; i < connections.size(); i++)
+  {
+    readers[&connections[i].port].push_back(i);
+    readers[&connections[i].net].push_back(i);
+  }
+
+  for(std::size_t i = 0; i < input_connections.size(); i++)
+    readers[&input_connections[i].port].push_back(connections.size() + i);
+
+  const std::size_t number_of_items =
+    connections.size() + input_connections.size();
+  std::vector<bool> queued(number_of_items, true);
+  std::vector<std::size_t> worklist(number_of_items);
+  for(std::size_t i = 0; i < number_of_items; i++)
+    worklist[i] = i;
+
+  auto changed = [&readers, &queued, &worklist](const flagst &flags)
+  {
+    auto it = readers.find(&flags);
+    if(it == readers.end())
+      return;
+    for(auto item : it->second)
+    {
+      if(!queued[item])
+      {
+        queued[item] = true;
+        worklist.push_back(item);
+      }
+    }
+  };
+
+  while(!worklist.empty())
+  {
+    auto item = worklist.back();
+    worklist.pop_back();
+    queued[item] = false;
+
+    if(item < connections.size())
+    {
+      auto &connection = connections[item];
+      bool port_changed = false, net_changed = false;
+
+      for(std::size_t i = 0; i < connection.width; i++)
+      {
+        auto &port_bit = connection.port[connection.port_lower + i];
+        auto &net_bit = connection.net[connection.net_lower + i];
+        auto both = static_cast<unsigned char>(port_bit | net_bit);
+
+        if(port_bit != both)
+        {
+          port_bit = both;
+          port_changed = true;
+        }
+
+        if(net_bit != both)
+        {
+          net_bit = both;
+          net_changed = true;
+        }
+      }
+
+      if(port_changed)
+        changed(connection.port);
+
+      if(net_changed)
+        changed(connection.net);
+    }
+    else
+    {
+      // An input port that has a driver of its own may drive its actual
+      // (port coercion, 1800-2017 23.3.3.1). As the connection is not
+      // followed bit by bit, all bits of the actual count as driven.
+      auto &input_connection = input_connections[item - connections.size()];
+
+      if(!std::any_of(
+           input_connection.port.begin(),
+           input_connection.port.end(),
+           [](unsigned char flags) { return (flags & DRIVEN) != 0; }))
+      {
+        continue;
+      }
+
+      for(auto &slice : input_connection.actual)
+      {
+        if(set_flag(slice, DRIVEN))
+          changed(flags_of(slice.symbol));
+      }
+    }
+  }
+
+  for(auto &pull_net : pull_nets)
+  {
+    const symbolt &symbol = ns.lookup(pull_net.first);
+    const auto &flags = flags_of(symbol.symbol_expr());
+    const unsigned char other_pull = pull_net.second ? TRI0 : TRI1;
+    bool other_pull_found = false;
+
+    // the first of the bits that are pulled, if any
+    std::optional<std::size_t> lower;
+
+    for(std::size_t i = 0; i <= flags.size(); i++)
+    {
+      if(i < flags.size() && (flags[i] & (DRIVEN | FED | other_pull)) == 0)
+      {
+        if(!lower.has_value())
+          lower = i;
+      }
+      else if(lower.has_value())
+      {
+        // the bits lower..i-1 have no driver
+        auto width = i - *lower;
+        auto value = from_integer(
+          pull_net.second ? power(2, width) - 1 : mp_integer{0},
+          unsignedbv_typet{width});
+
+        rtl.identifier_map[pull_net.first].emplace(
+          verilog_rtl_slicet{*lower, i - 1},
+          verilog_rtl_definitiont{kindt::WIRE, std::move(value)});
+
+        lower = {};
+      }
+
+      if(
+        i < flags.size() &&
+        (flags[i] & (DRIVEN | FED | other_pull)) == other_pull)
+      {
+        other_pull_found = true;
+      }
+    }
+
+    if(other_pull_found)
+    {
+      warning().source_location = symbol.location;
+      warning() << (pull_net.second ? "tri1" : "tri0") << " net `"
+                << symbol.display_name() << "' is connected to a "
+                << (pull_net.second ? "tri0" : "tri1")
+                << " net; the bits without a driver are unconstrained" << eom;
     }
   }
 }
@@ -4622,30 +5378,20 @@ void verilog_rtl_buildert::build_port_connection(
   const irep_idt &instance_identifier,
   const source_locationt &source_location)
 {
-  // Interface ports connect the members of the port's interface
-  // to the members of the bound interface instance.
-  if(port.type().id() == ID_verilog_module_instance)
+  // Interface ports, and arrays of these, carry no value. The variables
+  // and nets of their interfaces are ports of their own, which the type
+  // checker connects to the members of the bound interface instances.
+  if(
+    port.type().id() == ID_verilog_module_instance ||
+    is_interface_array_type(port.type()))
   {
-    if(value.id() == ID_symbol)
-    {
-      build_interface_port_connection(
-        port.identifier(), to_symbol_expr(value).get_identifier());
-    }
-    return;
-  }
-
-  // An array of interface ports, 1800-2017 25.4: connect one interface
-  // instance per array element. The type checker has ensured that the
-  // value is an assignment pattern with one interface instance per
-  // element of the port, or the name of another array of interfaces.
-  if(is_interface_array_type(port.type()))
-  {
-    build_interface_port_array_connection(
-      port.identifier(), port.type(), value);
     return;
   }
 
   symbol_exprt port_symbol{port.identifier(), port.type()};
+
+  // a connection may drive a net, see pull_undriven_nets()
+  port_connections.emplace_back(port, value);
 
   // A ref port and its actual denote the same variable (1800-2017
   // 23.2.2.3): a write on either side is visible on the other. The two
@@ -4659,7 +5405,7 @@ void verilog_rtl_buildert::build_port_connection(
   if(port.ref() && value.id() == ID_symbol)
   {
     interface_port_connections.emplace_back(
-      port.identifier(), to_symbol_expr(value).get_identifier());
+      port.identifier(), to_symbol_expr(value).identifier());
   }
 
   // Much like
@@ -4916,6 +5662,19 @@ void verilog_rtl_buildert::build_gate_instances(
       constraint.type() = bool_typet{};
       constraint.set(ID_module, module);
       rtl.constraints.push_back(std::move(constraint));
+
+      // The terminals that may be driven: the output of a conditional
+      // buffer or inverter and of a MOS switch, and the two
+      // bidirectional terminals of a pass switch (1800-2017 28.5, 28.7,
+      // 28.8). The inputs and controls are not.
+      auto &connections = instance.connections();
+      const bool bidirectional = module == "tranif0" || module == "tranif1" ||
+                                 module == "rtranif1" || module == "rtranif0" ||
+                                 module == "tran" || module == "rtran";
+      const std::size_t driven = bidirectional ? 2 : 1;
+
+      for(std::size_t i = 0; i < driven && i < connections.size(); i++)
+        gate_terminals.push_back(connections[i]);
     }
     else if(
       module == ID_and || module == ID_nand || module == ID_or ||
@@ -4945,6 +5704,7 @@ void verilog_rtl_buildert::build_gate_instances(
       statet state;
       rtl.constraints.push_back(
         equal_exprt{output, substitute(std::move(op), state)});
+      gate_terminals.push_back(output);
     }
     else if(module == ID_buf || module == ID_not)
     {
@@ -4972,6 +5732,7 @@ void verilog_rtl_buildert::build_gate_instances(
         statet state;
         rtl.constraints.push_back(
           equal_exprt{instance.connections()[i], substitute(rhs, state)});
+        gate_terminals.push_back(instance.connections()[i]);
       }
     }
     else
@@ -5012,7 +5773,7 @@ void verilog_rtl_buildert::build_module(const symbolt &module_symbol)
   // Not done for $root, which uses the identifiers of its submodules.
   if(module_symbol.name != verilog_root_module_identifier())
   {
-    for(auto &port : to_module_type(module_symbol.type).ports())
+    for(auto &port : to_module_type(module_symbol.type).declared_ports())
       record_variable(port.identifier());
   }
 
@@ -5060,12 +5821,9 @@ void verilog_rtl_buildert::build_property(
   statet state;
   auto condition = substitute(module_item.condition(), state);
 
-  // apply the default disable iff, if any
-  if(default_disable_iff.has_value() && condition.id() != ID_sva_disable_iff)
-  {
-    condition =
-      sva_disable_iff_exprt{*default_disable_iff, std::move(condition)};
-  }
+  const bool is_sequence = module_item.id() == ID_verilog_cover_sequence;
+
+  condition = apply_default_disable_iff(std::move(condition), is_sequence);
 
   rtl.properties.emplace_back(
     *kind_opt,
@@ -5075,8 +5833,7 @@ void verilog_rtl_buildert::build_property(
     std::move(condition),
     module_item.condition());
 
-  rtl.properties.back().is_sequence =
-    module_item.id() == ID_verilog_cover_sequence;
+  rtl.properties.back().is_sequence = is_sequence;
 }
 
 /*******************************************************************\
@@ -5227,6 +5984,7 @@ verilog_rtlt verilog_rtl_buildert::build()
 
   // now that all drivers are known
   force_interface_port_connections();
+  pull_undriven_nets();
   mark_self_dependent_wires();
 
   return std::move(rtl);

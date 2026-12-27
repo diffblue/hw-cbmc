@@ -1,0 +1,69 @@
+design func
+  input a : 8
+  output n : 4
+  output r : 8
+  output first : 3
+  %0 : 8 = sig a
+  %1 : 1 = extract %0 0
+  %2 : 4 = zext %1
+  %3 : 1 = extract %0 1
+  %4 : 4 = zext %3
+  %5 : 4 = add %2 %4
+  %6 : 1 = extract %0 2
+  %7 : 4 = zext %6
+  %8 : 4 = add %5 %7
+  %9 : 1 = extract %0 3
+  %10 : 4 = zext %9
+  %11 : 4 = add %8 %10
+  %12 : 1 = extract %0 4
+  %13 : 4 = zext %12
+  %14 : 4 = add %11 %13
+  %15 : 1 = extract %0 5
+  %16 : 4 = zext %15
+  %17 : 4 = add %14 %16
+  %18 : 1 = extract %0 6
+  %19 : 4 = zext %18
+  %20 : 4 = add %17 %19
+  %21 : 1 = extract %0 7
+  %22 : 4 = zext %21
+  %23 : 4 = add %20 %22
+  %24 : 3 = const 3'h0
+  %25 : 8 = concat %1 %3 %6 %9 %12 %15 %18 %21
+  %26 : 3 = const 3'h7
+  %27 : 1 = not %1
+  %28 : 1 = and %3 %27
+  %29 : 3 = const 3'h1
+  %30 : 3 = mux %28 %29 %24
+  %31 : 1 = not %28
+  %32 : 1 = and %27 %31
+  %33 : 1 = and %6 %32
+  %34 : 3 = const 3'h2
+  %35 : 3 = mux %33 %34 %30
+  %36 : 1 = not %33
+  %37 : 1 = and %32 %36
+  %38 : 1 = and %9 %37
+  %39 : 3 = const 3'h3
+  %40 : 3 = mux %38 %39 %35
+  %41 : 1 = not %38
+  %42 : 1 = and %37 %41
+  %43 : 1 = and %12 %42
+  %44 : 3 = const 3'h4
+  %45 : 3 = mux %43 %44 %40
+  %46 : 1 = not %43
+  %47 : 1 = and %42 %46
+  %48 : 1 = and %15 %47
+  %49 : 3 = const 3'h5
+  %50 : 3 = mux %48 %49 %45
+  %51 : 1 = not %48
+  %52 : 1 = and %47 %51
+  %53 : 1 = and %18 %52
+  %54 : 3 = const 3'h6
+  %55 : 3 = mux %53 %54 %50
+  %56 : 1 = not %53
+  %57 : 1 = and %52 %56
+  %58 : 1 = and %21 %57
+  %59 : 3 = mux %58 %26 %55
+  assign n = %23
+  assign r = %25
+  assign first = %59
+end

@@ -1,0 +1,33 @@
+design task_ref
+  input clk : 1
+  input a : 8
+  output y : 8
+  output z : 8
+  output w : 8
+  output x : 8
+  output q : 8
+  signal s.f : 8
+  signal s.g : 8
+  signal mem[0] : 8
+  signal mem[1] : 8
+  array mem : 2 x 8
+  %0 : 8 = sig a
+  %1 : 8 = const 8'h3
+  %2 : 8 = const 8'h1
+  %3 : 8 = add %0 %2
+  %4 : 8 = add %3 %1
+  %5 : 8 = const 8'h4
+  %6 : 8 = const 8'h8
+  %7 : 8 = sig mem[0]
+  %8 : 1 = sig clk
+  %9 : 8 = sig mem[1]
+  assign y = %5
+  assign z = %4
+  assign w = %6
+  assign s.f = %1
+  assign s.g = %0
+  dff mem[0] = %0 @(posedge %8) init 8'hc8
+  assign x = %7
+  dff q = %9 @(posedge %8)
+  dff mem[1] = %0 @(posedge %8)
+end

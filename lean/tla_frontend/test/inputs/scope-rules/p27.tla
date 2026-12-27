@@ -1,0 +1,4 @@
+---- MODULE p27 ----
+ASSUME A == TRUE
+ASSUME A == FALSE
+====

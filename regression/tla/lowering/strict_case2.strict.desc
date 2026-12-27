@@ -1,0 +1,15 @@
+CORE
+strict_case2.tla
+--k-induction --bound 2 --tla-strict
+^\[Shared\] invariant Shared: PROVED$
+^\[First\] invariant First: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A CASE whose arms are Booleans that depend on the state; when the arms
+that apply disagree, its value is the choice between FALSE and TRUE,
+which CHOOSE b \in BOOLEAN : TRUE shares.  TLC takes the first arm and
+FALSE, and reports the violation of Shared; without --tla-strict, ebmc
+rejects the CHOOSE among Booleans.

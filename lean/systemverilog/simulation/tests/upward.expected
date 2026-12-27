@@ -1,0 +1,3 @@
+tb.l1: v=42
+tb: l1.v=42 root=42
+Fatal at time 2: stop here 7

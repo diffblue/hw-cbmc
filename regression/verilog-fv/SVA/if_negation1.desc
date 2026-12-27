@@ -1,0 +1,14 @@
+CORE
+if_negation1.sv
+--bound 5
+^\[main\.p0\] not \(if\(main\.c == 0\) nexttime main\.c == 1 else nexttime main\.c == 3\): REFUTED$
+^\[main\.p1\] not \(if\(main\.c == 0\) nexttime main\.c == 5 else nexttime main\.c == 1\): PROVED up to bound 5$
+^\[main\.p2\] not \(if\(main\.c == 1\) nexttime main\.c == 5 else nexttime main\.c == 1\): REFUTED$
+^\[main\.p3\] not \(if\(main\.c == 1\) nexttime main\.c == 5\): REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The BMC back-end relies on negation normal form.  This checks the
+dual of the SVA 'if': not (if (c) p else q) == if (c) not p else not q.

@@ -1,0 +1,14 @@
+CORE
+increasing-range-bit-select1.sv
+--bound 0
+^\[main\.p0\] always main\.x == main\.a\[0\]: PROVED up to bound 0$
+^\[main\.p1\] always main\.y == main\.a\[0\]: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The internal bit position of a bit-select on a vector with an increasing
+range is (width - 1) - index. The lowering computes it in the type of the
+index, which wraps around when the index is narrower than the position,
+e.g., for a genvar or a one-bit parameter.

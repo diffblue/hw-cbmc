@@ -1,0 +1,11 @@
+CORE
+theorem_assume1.tla
+--bound 2
+^\[Inv\] invariant Inv: PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Theorems without proofs are ignored, as by TLC, also when they are
+ASSUME/PROVE statements, which may be nested.

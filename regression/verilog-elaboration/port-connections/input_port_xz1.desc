@@ -1,0 +1,14 @@
+KNOWNBUG
+input_port_xz1.sv
+--bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An input port that is connected to a value with x or z bits makes the
+model inconsistent: p1, which is false, is PROVED.  The connection is the
+constraint port == value; the port is modelled two-valued, and its
+aval/bval encoding cannot be equal to the one of a value with x or z.

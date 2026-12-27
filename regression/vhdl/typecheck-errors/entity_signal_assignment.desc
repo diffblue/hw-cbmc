@@ -1,0 +1,11 @@
+KNOWNBUG
+entity_signal_assignment.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file entity_signal_assignment\.vhd line 7 column \d+: signal assignment in an entity statement part; entity statements must be passive$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this.

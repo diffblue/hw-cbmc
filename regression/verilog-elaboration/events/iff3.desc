@@ -1,0 +1,12 @@
+CORE
+iff3.sv
+--bound 5
+^file iff3\.sv line 7: syntax error, unexpected iff, .*$
+^EXIT=(1|2)$
+^SIGNAL=0$
+--
+^\[main\.p1\]
+--
+Conditional clocking events are not supported. A clocking event is
+discarded, and a default clocking with a conditional clocking event
+must hence be rejected, not used without the condition.

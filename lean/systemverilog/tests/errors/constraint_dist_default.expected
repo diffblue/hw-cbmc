@@ -1,0 +1,1 @@
+tests/errors/constraint_dist_default.sv:3:34: syntax error: 'default' in a distribution requires the ':/' weight operator (18.5.3)

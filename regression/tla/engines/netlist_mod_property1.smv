@@ -1,0 +1,6 @@
+MODULE main
+VAR a : boolean;
+VAR b : boolean;
+INIT a & b
+TRANS next(a) = a & next(b) = b
+LTLSPEC G (((a ? 0sd8_1 : 0sd8_0) + (b ? 0sd8_1 : 0sd8_0)) mod 0sd8_3 = 0sd8_2)

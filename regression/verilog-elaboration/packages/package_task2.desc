@@ -1,0 +1,8 @@
+CORE
+package_task2.sv
+--bound 0
+^EXIT=0$
+^SIGNAL=0$
+^\[main\.0\.assert\.1\] moo::data == 123: PROVED up to bound 0$
+--
+--

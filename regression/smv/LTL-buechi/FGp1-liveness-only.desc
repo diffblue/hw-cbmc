@@ -1,0 +1,13 @@
+CORE buechi broken-smv-lean
+FGp1.smv
+--buechi --bound 5 --verbosity 10
+^Buechi automaton is liveness only$
+^\[spec1\] F G p: PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The generated automaton has no safety error state.  Its empty error signal is
+false; instrument_buechi must not add the tautological safety conjunct
+AG !false, and must classify the automaton as liveness-only.

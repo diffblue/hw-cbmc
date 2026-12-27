@@ -1,0 +1,1 @@
+tests/errors/default_disable_twice.sv:6:24: type error in module 'm': a second default disable iff in the same unit (16.15)

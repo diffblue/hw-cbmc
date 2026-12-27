@@ -9,6 +9,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #ifndef CPROVER_VERILOG_EXPR_H
 #define CPROVER_VERILOG_EXPR_H
 
+#include <util/bitvector_expr.h>
 #include <util/mp_arith.h>
 #include <util/std_expr.h>
 
@@ -362,6 +363,83 @@ inline verilog_implies_exprt &to_verilog_implies_expr(exprt &expr)
   return static_cast<verilog_implies_exprt &>(expr);
 }
 
+/// Base class for the Verilog shift operators <<, <<<, >> and >>>
+/// (1800-2017 11.4.10). The width of the result is the width of the
+/// left operand, which is context-determined; the shift distance is
+/// self-determined.
+class verilog_shift_exprt : public shift_exprt
+{
+public:
+  verilog_shift_exprt(exprt _op, irep_idt _id, exprt _distance)
+    : shift_exprt{std::move(_op), _id, std::move(_distance)}
+  {
+  }
+
+  static bool is_verilog_shift_id(const irep_idt &id)
+  {
+    return id == ID_verilog_lshl || id == ID_verilog_ashl ||
+           id == ID_verilog_lshr || id == ID_verilog_ashr;
+  }
+};
+
+inline const verilog_shift_exprt &to_verilog_shift_expr(const exprt &expr)
+{
+  PRECONDITION(verilog_shift_exprt::is_verilog_shift_id(expr.id()));
+  validate_expr(static_cast<const shift_exprt &>(expr));
+  return static_cast<const verilog_shift_exprt &>(expr);
+}
+
+inline verilog_shift_exprt &to_verilog_shift_expr(exprt &expr)
+{
+  PRECONDITION(verilog_shift_exprt::is_verilog_shift_id(expr.id()));
+  validate_expr(static_cast<const shift_exprt &>(expr));
+  return static_cast<verilog_shift_exprt &>(expr);
+}
+
+/// <<, logical left shift
+class verilog_lshl_exprt : public verilog_shift_exprt
+{
+public:
+  verilog_lshl_exprt(exprt _op, exprt _distance)
+    : verilog_shift_exprt{std::move(_op), ID_verilog_lshl, std::move(_distance)}
+  {
+  }
+};
+
+/// <<<, arithmetic left shift, which is the same as the logical left shift
+class verilog_ashl_exprt : public verilog_shift_exprt
+{
+public:
+  verilog_ashl_exprt(exprt _op, exprt _distance)
+    : verilog_shift_exprt{std::move(_op), ID_verilog_ashl, std::move(_distance)}
+  {
+  }
+};
+
+/// >>, logical right shift
+class verilog_lshr_exprt : public verilog_shift_exprt
+{
+public:
+  verilog_lshr_exprt(exprt _op, exprt _distance)
+    : verilog_shift_exprt{std::move(_op), ID_verilog_lshr, std::move(_distance)}
+  {
+  }
+};
+
+/// >>>, arithmetic right shift. This fills with the sign bit when the
+/// type of the expression is signed, and with zeros otherwise
+/// (1800-2017 11.4.10). The type of the expression is determined by
+/// the context (1800-2017 11.8.2), hence the choice is made during
+/// lowering.
+class verilog_ashr_exprt : public verilog_shift_exprt
+{
+public:
+  verilog_ashr_exprt(exprt _op, exprt _distance)
+    : verilog_shift_exprt{std::move(_op), ID_verilog_ashr, std::move(_distance)}
+  {
+  }
+};
+
 class function_call_exprt : public binary_exprt
 {
 public:
@@ -575,6 +653,14 @@ public:
   void set_class(const irep_idt &_class)
   {
     set(ID_class, _class);
+  }
+
+  // The declaration was given the 'automatic' lifetime explicitly.
+  // Per IEEE 1800-2017 6.21, the initializer of an automatic variable
+  // is evaluated each time the enclosing block is entered.
+  bool is_automatic() const
+  {
+    return find(ID_verilog_lifetime).id() == ID_automatic;
   }
 
   using declaratort = verilog_declaratort;
@@ -1141,6 +1227,11 @@ public:
       return connections.empty() ||
              (connections.front().id() == ID_verilog_named_port_connection ||
               connections.front().id() == ID_verilog_wildcard_port_connection);
+    }
+
+    bool has_instance_array() const
+    {
+      return instance_array().is_not_nil();
     }
 
     const typet &instance_array() const
@@ -1837,6 +1928,16 @@ public:
     operands().resize(2);
   }
 
+  exprt &delay_value()
+  {
+    return op0();
+  }
+
+  const exprt &delay_value() const
+  {
+    return op0();
+  }
+
   verilog_statementt &body()
   {
     return static_cast<verilog_statementt &>(op1());
@@ -2091,6 +2192,51 @@ inline verilog_whilet &to_verilog_while(exprt &expr)
   return static_cast<verilog_whilet &>(expr);
 }
 
+/// do statement_or_null while ( expression ) ;
+/// The condition is evaluated after each iteration (1800-2017 12.7.5).
+class verilog_do_whilet : public verilog_statementt
+{
+public:
+  verilog_do_whilet() : verilog_statementt(ID_dowhile)
+  {
+    operands().resize(2);
+  }
+
+  exprt &condition()
+  {
+    return op0();
+  }
+
+  const exprt &condition() const
+  {
+    return op0();
+  }
+
+  verilog_statementt &body()
+  {
+    return static_cast<verilog_statementt &>(op1());
+  }
+
+  const verilog_statementt &body() const
+  {
+    return static_cast<const verilog_statementt &>(op1());
+  }
+};
+
+inline const verilog_do_whilet &to_verilog_do_while(const exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_dowhile);
+  binary_exprt::check(expr);
+  return static_cast<const verilog_do_whilet &>(expr);
+}
+
+inline verilog_do_whilet &to_verilog_do_while(exprt &expr)
+{
+  PRECONDITION(expr.id() == ID_dowhile);
+  binary_exprt::check(expr);
+  return static_cast<verilog_do_whilet &>(expr);
+}
+
 class verilog_repeatt:public verilog_statementt
 {
 public:
@@ -2286,9 +2432,11 @@ public:
     return op0();
   }
 
+  // The right-hand side is the last operand, since an assignment with an
+  // intra-assignment timing control has three operands.
   inline const exprt &rhs() const
   {
-    return op1();
+    return operands().back();
   }
 
   inline exprt &lhs()
@@ -2298,6 +2446,22 @@ public:
 
   inline exprt &rhs()
   {
+    return operands().back();
+  }
+
+  /// An assignment with an intra-assignment timing control, e.g., the #5
+  /// in a = #5 b or a <= #5 b (1800-2017 9.4.5), has three operands: the
+  /// left-hand side, the timing control, and the right-hand side.
+  bool has_timing_control() const
+  {
+    return operands().size() == 3;
+  }
+
+  /// The timing control: a delay (ID_delay), an event control
+  /// (ID_event_guard) or a repeat event control (ID_repeat).
+  const exprt &timing_control() const
+  {
+    PRECONDITION(has_timing_control());
     return op1();
   }
 };
@@ -2738,6 +2902,11 @@ public:
     return (const port_listt &)(find(ID_ports).get_sub());
   }
 
+  port_listt &ports()
+  {
+    return (port_listt &)(add(ID_ports).get_sub());
+  }
+
   using module_itemst = itemst;
 
   const module_itemst &module_items() const
@@ -3116,12 +3285,22 @@ to_verilog_implicit_typecast_expr(exprt &expr)
   return static_cast<verilog_implicit_typecast_exprt &>(expr);
 }
 
-class verilog_past_exprt : public binary_exprt
+/// $past(what, ticks) or $past(what, ticks, gate), 1800-2017 16.9.3.
+/// The optional gate is a Boolean; only the ticks at which the gate
+/// holds are counted.
+class verilog_past_exprt : public exprt
 {
 public:
   verilog_past_exprt(exprt __what, exprt __ticks)
-    : binary_exprt(__what, ID_verilog_past, std::move(__ticks), __what.type())
+    : exprt(ID_verilog_past, __what.type())
   {
+    add_to_operands(std::move(__what), std::move(__ticks));
+  }
+
+  verilog_past_exprt(exprt __what, exprt __ticks, exprt __gate)
+    : exprt(ID_verilog_past, __what.type())
+  {
+    add_to_operands(std::move(__what), std::move(__ticks), std::move(__gate));
   }
 
   const exprt &what() const
@@ -3144,8 +3323,35 @@ public:
     return op1();
   }
 
+  bool has_gate() const
+  {
+    return operands().size() == 3;
+  }
+
+  const exprt &gate() const
+  {
+    PRECONDITION(has_gate());
+    return op2();
+  }
+
+  exprt &gate()
+  {
+    PRECONDITION(has_gate());
+    return op2();
+  }
+
   /// value when going beyond the initial time frame
   exprt default_value() const;
+
+  static void check(
+    const exprt &expr,
+    const validation_modet vm = validation_modet::INVARIANT)
+  {
+    DATA_CHECK(
+      vm,
+      expr.operands().size() == 2 || expr.operands().size() == 3,
+      "$past must have two or three operands");
+  }
 };
 
 inline const verilog_past_exprt &to_verilog_past_expr(const exprt &expr)
@@ -3351,6 +3557,21 @@ to_verilog_indexed_part_select_plus_or_minus_expr(exprt &expr)
   verilog_indexed_part_select_plus_or_minus_exprt::check(expr);
   return static_cast<verilog_indexed_part_select_plus_or_minus_exprt &>(expr);
 }
+
+/// The internal bit position, counted from the least significant bit, of
+/// the bit with the declared index \p index + \p delta of a vector with
+/// \p width bits, the smallest declared index \p offset and the given
+/// direction (see verilog_vector_bit_range). The index need not be
+/// constant, and may be two-valued or four-valued. The position is
+/// computed in a type in which it does not wrap around: a declared index
+/// outside of the range of the vector yields a position of at least
+/// \p width. A constant index yields a constant.
+exprt verilog_vector_bit_position(
+  exprt index,
+  const mp_integer &delta,
+  const mp_integer &width,
+  const mp_integer &offset,
+  bool increasing);
 
 /// a base class for both sequence and property declarations
 class verilog_sequence_property_declaration_baset : public verilog_module_itemt

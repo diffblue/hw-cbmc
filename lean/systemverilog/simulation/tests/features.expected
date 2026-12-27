@@ -1,0 +1,26 @@
+st=IDLE next=RUN num=3
+p=a5 hi=a lo=5
+p=ac
+mem: 10 12 14 16
+y=1000
+hello has 5 chars, upper HELLO, sub ell
+[hello world] [         x] [5  ]
+case ok
+casez ok
+3: fork b
+4: fork a
+4: joined
+8: any 2
+8: join_any done
+n=5
+wait ok
+9: event seen
+14: any 1
+15: got ab
+signed: -3 -8
+  7|    7|-3|10x1|017|z0f
+real 3.250000 1.5 1.234500e+03
+x: xxxx  X
+3 -1
+5
+final block at 25

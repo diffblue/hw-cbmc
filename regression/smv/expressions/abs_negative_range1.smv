@@ -1,0 +1,4 @@
+MODULE main
+
+CTLSPEC abs(0 - 2) = 2
+CTLSPEC abs(1 - 2) = 1

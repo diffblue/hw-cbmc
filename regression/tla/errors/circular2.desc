@@ -1,0 +1,10 @@
+CORE
+circular2.tla
+
+^error: circular dependency of modules: circular2 -> circular2$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A module that instantiates itself.

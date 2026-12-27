@@ -1,0 +1,12 @@
+CORE
+init_filter1.tla
+--k-induction --bound 3
+^\[TypeOK\] invariant TypeOK: PROVED$
+^\[deadlock\] no deadlock: PROVED$
+^\[well_defined\] no TLC evaluation errors: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+x \\in 0..10 /\\ x < 4 in Init: the later conjunct filters the values outside TypeOK.

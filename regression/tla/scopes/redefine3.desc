@@ -1,0 +1,10 @@
+CORE
+redefine3.tla
+
+^file redefine3\.tla line 3 column 1: error: multiple definitions of Pub \(defined by the module redefine3_base\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A definition cannot have the name of a definition of an extended user module.

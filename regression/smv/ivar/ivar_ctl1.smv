@@ -1,0 +1,14 @@
+MODULE main
+
+VAR v : boolean;
+IVAR i : boolean;
+
+ASSIGN next(v) := i;
+
+-- the input of the current step is chosen by the path quantifier
+SPEC EX v
+SPEC EX !v
+SPEC AX v
+SPEC AF v
+SPEC AG EF v
+SPEC EG !v

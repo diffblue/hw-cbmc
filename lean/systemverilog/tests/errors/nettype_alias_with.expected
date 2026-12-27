@@ -1,0 +1,1 @@
+tests/errors/nettype_alias_with.sv:6:16: type error in module 'm': 'rNet2' names another nettype and takes no resolution function (6.6.7)

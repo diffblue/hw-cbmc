@@ -1,0 +1,9 @@
+CORE
+followed-by6.sv
+--bound 10
+^\[main\.p0\] always \(\(##\[1:\$\] main\.x == 3\) #-# main\.x == 3\): PROVED up to bound 10$
+^\[main\.p1\] always \(\(##\[1:\$\] main\.x == 3\) #-# \(always main\.x == 3\)\): PROVED up to bound 10$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring

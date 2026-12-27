@@ -1,0 +1,1 @@
+tests/errors/extern_no_class.sv:1:15: syntax error: out-of-block declaration of 'D::f' without a preceding declaration of class 'D' in the same scope (8.24)

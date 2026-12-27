@@ -1,0 +1,4 @@
+synthesis/tests/err_tristate.sv:2:1: synthesis error: err_tristate: inout port 'p': bidirectional (tri-state) ports are not synthesized; treated as an input
+synthesis/tests/err_tristate.sv:3:3: synthesis error: err_tristate: the primitive 'bufif1' (tri-state, switch or pull) is not synthesized (28)
+synthesis/tests/err_tristate.sv:2:1: synthesis error: err_tristate: the input port 'p' is driven in the design: the driver is not synthesized
+synthesis/tests/err_tristate.sv:2:1: synthesis warning: err_tristate: 'y' is not driven: tied to 0

@@ -1,0 +1,16 @@
+CORE
+netlist-trace3.sv
+--bound 1 --numbered-trace --aig
+^\[main\.p0\] always main\.s\.x == 0: REFUTED$
+^\[main\.p1\] always main\.p\.x == 0: REFUTED$
+^\[main\.p2\] always main\.u\.x == 0: REFUTED$
+^main\.s@0 = '\{ x: 3'b000, y: 4'b0101 \}$
+^main\.p@0 = '\{ x: 3'b000, y: 4'b0110 \}$
+^main\.u@0 = '\{ x: 3'b000 \}$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The values of variables of struct and union type in a counterexample
+from the netlist.

@@ -1,0 +1,17 @@
+CORE
+empty_sequence2.sv
+--bound 10
+^\[main\.p0\] \(\(1 \[\*0\]\) intersect main\.c == 0\) \|-> 0: PROVED up to bound 10$
+^\[main\.p1\] \(\(1 \[\*0\]\) and \(1 \[\*0\]\)\) \|-> 0: PROVED up to bound 10$
+^\[main\.p2\] \(main\.c == 0 throughout \(1 \[\*0\]\)\) \|-> 0: PROVED up to bound 10$
+^\[main\.p3\] \(main\.c == 0 within \(1 \[\*0\]\)\) \|-> 0: PROVED up to bound 10$
+^\[main\.p4\] \(\(1 \[\*0\]\) and main\.c == 0\) \|-> 0: REFUTED$
+^\[main\.p5\] \(\(1 \[\*0\]\) or main\.c == 0\) \|-> 0: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Empty matches are tracked separately from one-letter matches, which have
+the same end time.  1800-2017 F.5.2 and F.3.4.2.4 define intersect,
+throughout and within in terms of the lengths of the matches.

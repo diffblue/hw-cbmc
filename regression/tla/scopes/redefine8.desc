@@ -1,0 +1,10 @@
+CORE
+redefine8.tla
+--bound 3
+^\[Inv\] invariant Inv: PROVED up to bound 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A repeated declaration of the same kind is accepted, as in SANY (a warning).

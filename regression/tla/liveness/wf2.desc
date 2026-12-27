@@ -1,0 +1,11 @@
+CORE buechi
+wf1.tla
+--tla-config wf2.cfg --buechi --bound 6
+^\[Reach\] property Reach: REFUTED$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 6$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Without fairness, the behaviour may stutter forever in x = 0.

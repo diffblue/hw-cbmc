@@ -1,0 +1,1 @@
+tests/errors/scope_randomize_null.sv:3:30: type error in module 'm', initial: 'null' is not allowed in a scope randomize (18.12, A.8.2)

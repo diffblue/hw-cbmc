@@ -1,0 +1,8 @@
+inputs: 2 (3 bits)
+outputs: 2 (3 bits)
+signals: 4
+nodes: 4 (0 constants)
+combinational drivers: 1
+registers: 1 (2 bits, 0 with asynchronous controls)
+latches: 0 (0 bits)
+memories (flattened arrays): 0 (0 bits)

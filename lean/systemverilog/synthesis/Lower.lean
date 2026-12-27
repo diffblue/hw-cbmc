@@ -1,0 +1,1812 @@
+/-
+  Lowering of expressions and symbolic execution of statements
+  (see `Synth.lean` for the state, `README.md` for the rules).
+
+  `cE e` is the node of the value of the integral expression `e` at its
+  final type; `cA e` the value of any synthesized expression (unpacked
+  arrays and structures as aggregates of nodes).  Statements update the
+  procedure state `SynSt.p`.
+-/
+import synthesis.Synth
+import synthesis.Props
+import simulation.Build
+
+namespace SV.Synth
+
+open SV SV.Rtl
+
+/-- A target of an assignment: bits `[off, off+w)` of variable `var`
+receive bits `[voff, voff+w)` of the assigned value, if `cond` holds (an
+element selected by a variable index). -/
+structure LT where
+  var  : Nat
+  off  : Off
+  w    : Nat
+  cond : Option Nat
+  voff : Nat
+
+instance : Inhabited Off := ⟨.c 0⟩
+instance : Inhabited LT := ⟨{ var := 0, off := .c 0, w := 0, cond := none, voff := 0 }⟩
+
+/-- Convert the node `n` of a node's self-determined type to its final
+type (11.8.2): extended with the signedness of the final type, as
+`svsim` does. -/
+def toFinalN (n : Nat) (a : Ann) : SM Nat := do
+  match a.final.intInfo? with
+  | some fi => if fi.width == 0 then return n else resize n fi.width a.final.signed
+  | none => return n
+
+def bitLen (n : Nat) : Nat := if n = 0 then 1 else Nat.log2 n + 1
+
+/-- The relative position `t = i - base` (or `base - i` if `neg`) of an
+index node `i` (signed if `si`), as a signed vector wide enough, and the
+1-bit node `0 ≤ t ≤ span`. -/
+def relIndex (i : Nat) (si : Bool) (base : Int) (neg : Bool) (span : Nat) : SM (Nat × Nat) := do
+  let wi ← wOf i
+  let w := max wi (max (bitLen base.natAbs) (bitLen span)) + 2
+  let x ← resize i w si
+  let b ← cnst (ofInt base w) w
+  let t ← if neg then mk (.bin .sub b x) w else mk (.bin .sub x b) w
+  -- 0 ≤ t ≤ span as an unsigned comparison of the signed value
+  let ok ← mk (.cmp .ule t (← cnst span w)) 1
+  return (t, ok)
+
+/-- `t * k` for a non-negative `t` (a shift amount). -/
+def scaleIdx (t : Nat) (k : Nat) : SM Nat := do
+  if k == 1 then return t
+  let wt ← wOf t
+  let w := wt + bitLen k
+  let t' ← resize t w false
+  mk (.bin .mul t' (← cnst k w)) w
+
+/-- The dimensions of a type for the array query functions (20.7):
+unpacked dimensions first, then packed ones. -/
+def queryDims (t : Ty) : List Rng :=
+  match t with
+  | .unpacked e (.range r) => r :: (match e with
+    | .unpacked e2 (.range r2) => r2 :: packedDims e2
+    | e => packedDims e)
+  | t => packedDims t
+where
+  packedDims (t : Ty) : List Rng :=
+    match t with
+    | .logic _ _ ds => ds
+    | .packedArr e ds => ds ++ (match e with
+      | .logic _ _ ds2 => ds2
+      | e => if e.isIntegral then [⟨(e.width : Int) - 1, 0⟩] else [])
+    | t => if t.isIntegral then [⟨(t.width : Int) - 1, 0⟩] else []
+
+/-- `$clog2` (20.8.1). -/
+def clog2 (n : Nat) : Nat := if n ≤ 1 then 0 else bitLen (n - 1)
+
+/-- The number of one bits of `n` (`$countones`, 20.9): a sum of the
+bits at a width that holds the count. -/
+def popCount (n : Nat) : SM Nat := do
+  let w ← wOf n
+  let rw := bitLen w
+  let mut acc ← zero rw
+  for k in [0:w] do
+    let b ← mk (.extract n k) 1
+    acc ← mk (.bin .add acc (← resize b rw false)) rw
+  return acc
+
+/-- The latch enable for the written bits `df` of a range: a 1-bit node if
+all bits are written together. -/
+def enableOf (df : Nat) : SM Nat := do
+  match ← opOf? df with
+  | some (.repl _ c) => return c
+  | _ => if (← wOf df) == 1 then return df else return df
+
+/-- The maximal runs of one bits of `m` below `w`: `(lo, width)`. -/
+def runs (m w : Nat) : List (Nat × Nat) := Id.run do
+  let mut out : Array (Nat × Nat) := #[]
+  let mut start : Option Nat := none
+  for k in [0:w + 1] do
+    let b := k < w && m.testBit k
+    match start, b with
+    | none, true => start := some k
+    | some s, false => out := out.push (s, k - s); start := none
+    | _, _ => pure ()
+  return out.toList
+
+/-- Run `m` with `alive` restricted by `c`. -/
+def underCond (c : Option Nat) (m : SM Unit) : SM Unit := do
+  match c with
+  | none => m
+  | some c =>
+    let a := (← get).p.alive
+    let a' ← andN a c
+    modifyP fun p => { p with alive := a' }
+    m
+    modifyP fun p => { p with alive := a }
+
+/-- Resolve a callee: functions are not hidden by the result variable of
+the function being inlined (13.4.1). -/
+def lookupFunc (pkg : Option String) (n : String) : SM (Option Ent) := do
+  let s ← get
+  if pkg.isNone then
+    if let some e := s.frames.findSome? (fun f => match f.get? n with
+        | some e@(.func ..) => some e
+        | _ => none) then return some e
+    if let some e@(.func ..) := lookupChain s.scopes s.cur n then return some e
+  lookup pkg n
+
+/-- Narrow the targets `bs` (each a whole value of width `wb`) to bits
+`[off, off+w)`, clipped to the value. -/
+def clip (bs : List LT) (off : Int) (w wb : Nat) : SM (List LT) := do
+  let lo := max off 0
+  let hi := min (off + w) wb
+  if lo ≥ hi then return []
+  let mut out := []
+  for t in bs do
+    match t.off with
+    | .c lo0 =>
+      out := out ++ [{ t with off := .c (lo0 + lo.toNat), w := (hi - lo).toNat,
+                              voff := t.voff + (lo - off).toNat }]
+    | .d .. => serr "nested variable selects in an lvalue are not synthesized"
+  return out
+
+/-- The default (0) value of the shape of `x`. -/
+def defaultAgg (x : Agg Nat) : SM (Agg Nat) := do
+  x.mapM aggFuel fun n => do zero (← wOf n)
+
+/-- Element `t` (a position) of `es`, leaf by leaf. -/
+def amuxAgg (t : Nat) (es : List (Agg Nat)) : SM (Agg Nat) := do
+  match es with
+  | [] => return .leaf (← zero 1)
+  | e0 :: _ =>
+    -- the leaves of the elements, position by position
+    let leaves := es.map (·.leaves aggFuel)
+    let n := (e0.leaves aggFuel).length
+    let mut outs : Array Nat := #[]
+    for j in [0:n] do
+      let col := leaves.map fun l => l[j]?.getD 0
+      let w ← wOf (col.headD 0)
+      outs := outs.push (← mk (.amux t col (← zero w)) w)
+    -- rebuild the shape of the first element
+    return (Agg.fill aggFuel e0 outs.toList).1
+
+/-- The variables assigned by the step of a `for` loop. -/
+def stepVars (step : List (Expr Ann)) : SM (List Nat) := do
+  let mut out := []
+  for x in step do
+    let lhs? := match x with
+      | .incDec _ _ l => some l
+      | .assign _ _ l _ => some l
+      | _ => none
+    if let some (.ident _ s n) := lhs? then
+      if let some (.var (.leaf v) _) ← lookup s n then out := out ++ [v]
+  return out
+
+namespace Lower
+
+/-- An index expression without side effects (it may be evaluated twice). -/
+def pureIdx (fuel : Nat) (e : Expr Ann) : Bool :=
+  match fuel with
+  | 0 => false
+  | fuel + 1 =>
+    match e with
+    | .lit .. | .ident .. => true
+    | .select _ b i => pureIdx fuel b && pureIdx fuel i
+    | .range _ b m l => pureIdx fuel b && pureIdx fuel m && pureIdx fuel l
+    | .indexed _ b st _ w => pureIdx fuel b && pureIdx fuel st && pureIdx fuel w
+    | .member _ b _ | .unary _ _ b | .castSimple _ _ b | .castSign _ _ b | .castConst _ b => pureIdx fuel b
+    | .binary _ _ l r => pureIdx fuel l && pureIdx fuel r
+    | .cond _ c t f => pureIdx fuel c && pureIdx fuel t && pureIdx fuel f
+    | _ => false
+
+mutual
+
+/-- The variables denoted by `e` if it is a variable, or a chain of
+selects with constant indices and members of one: an element is then read
+without reading the whole aggregate. -/
+def varPath (fuel : Nat) (e : Expr Ann) : SM (Option (Agg Nat)) := do
+  let fuel + 1 := fuel | outOfFuel
+  match e with
+  | .ident _ s n =>
+    match ← lookup s n with
+    | some (.var ag _) => return some ag
+    | _ => return none
+  | .select _ b i =>
+    if Sim.isScopeTy b.ann.self || !pureIdx 64 i then return none
+    let .unpacked _ (.range _) := b.ann.self | return none
+    let some (.arr r es) ← varPath fuel b | return none
+    let iv ← cE fuel i
+    let some v ← constOf? iv | return none
+    let wiv ← wOf iv
+    let k := if i.ann.final.signed then toInt v wiv else (v : Int)
+    let p := Sim.arrPos (.range r) k
+    return if p ≥ 0 then es[p.toNat]? else none
+  | .member _ b f =>
+    if Sim.isScopeTy b.ann.self then return none
+    let some (.strct _ fs) ← varPath fuel b | return none
+    match Sim.memberIndex b.ann.self f with
+    | some (k, _) => return fs[k]?
+    | none => return none
+  | _ => return none
+termination_by structural fuel
+
+/-- Resolve a hierarchical name or a name of a generate block (23.6). -/
+def hierEnt (fuel : Nat) (e : Expr Ann) : SM (Option Ent) := do
+  let fuel + 1 := fuel | outOfFuel
+  match e with
+  | .ident _ s n =>
+    match ← lookup s n with
+    | some x => return some x
+    | none =>
+      if s.isSome then return none
+      let st ← get
+      return (upward st.scopes st.cur n).map Ent.scope
+  | .member _ b f =>
+    match ← hierEnt fuel b with
+    | some (.scope sid) => return (← get).scopes[sid]?.bind (·.names.get? f)
+    | _ => return none
+  | .select _ b i =>
+    let some k ← constIntOf fuel i | return none
+    match b with
+    | .ident _ s n => lookup s s!"{n}[{k}]"
+    | .member _ bb f =>
+      match ← hierEnt fuel bb with
+      | some (.scope sid) => return (← get).scopes[sid]?.bind (·.names.get? s!"{f}[{k}]")
+      | _ => return none
+    | _ => return none
+  | _ => return none
+termination_by structural fuel
+
+/-- The value of a constant integral expression. -/
+def constIntOf (fuel : Nat) (e : Expr Ann) : SM (Option Int) := do
+  let fuel + 1 := fuel | outOfFuel
+  let n ← cE fuel e
+  let wn ← wOf n
+  match ← constOf? n with
+  | some v => return some (if e.ann.final.signed then toInt v wn else v)
+  | none => return none
+termination_by structural fuel
+
+/-- The value of an entity used as an expression of type `a`. -/
+def entValue (fuel : Nat) (en : Ent) (a : Ann) (n : String) : SM (Agg Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  match en with
+  | .var ag _ =>
+    match ag with
+    | .leaf v => return .leaf (← toFinalN (← readLeaf v) a)
+    | ag => ag.mapM aggFuel readLeaf
+  | .const ag _ _ =>
+    match ag with
+    | .leaf c => return .leaf (← toFinalN c a)
+    | ag => return ag
+  | .func f sid =>
+    match ← callSub fuel f sid [] with
+    | some (.leaf r) => return .leaf (← toFinalN r a)
+    | some r => return r
+    | none => return .leaf (← zero a.final.width)
+  | .bad why =>
+    serr s!"'{n}': {why}"
+    return .leaf (← zero a.final.width)
+  | .scope _ =>
+    serr s!"'{n}' is not a value"
+    return .leaf (← zero a.final.width)
+termination_by structural fuel
+
+/-- The value of an expression of any synthesized type at its final
+type: a leaf for an integral type. -/
+def cA (fuel : Nat) (e : Expr Ann) (elem := false) : SM (Agg Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  let a := e.ann
+  if !elem && a.final.isIntegral then return .leaf (← cE fuel e)
+  match e with
+  | .ident _ s n =>
+    match ← lookup s n with
+    | some en => entValue fuel en a n
+    | none =>
+      serr s!"unknown identifier '{n}'"
+      return .leaf (← zero 1)
+  | .select _ b i =>
+    if Sim.isScopeTy b.ann.self then
+      match ← hierEnt fuel e with
+      | some en => return ← entValue fuel en a (Sim.hierName e)
+      | none => serr "unresolved hierarchical reference"; return .leaf (← zero 1)
+    if let some ag ← varPath fuel e then return ← ag.mapM aggFuel readLeaf
+    match ← cA fuel b, b.ann.self with
+    | .arr r es, .unpacked _ (.range _) =>
+      let iv ← cE fuel i
+      match ← constOf? iv with
+      | some v =>
+        let wiv ← wOf iv
+        let k := if i.ann.final.signed then toInt v wiv else (v : Int)
+        let p := Sim.arrPos (.range r) k
+        match (if p ≥ 0 then es[p.toNat]? else none) with
+        | some x => return x
+        | none => return ← defaultAgg (es[0]?.getD (.leaf 0))
+      | none =>
+        let neg := r.msb > r.lsb
+        let (t, _) ← relIndex iv i.ann.final.signed r.msb neg (r.width - 1)
+        return ← amuxAgg t es.toList
+    | _, _ =>
+      serr s!"select of a value of type '{b.ann.self}' is not synthesized"
+      return .leaf (← zero 1)
+  | .member _ b f =>
+    if Sim.isScopeTy b.ann.self then
+      match ← hierEnt fuel e with
+      | some en => return ← entValue fuel en a (Sim.hierName e)
+      | none => serr "unresolved hierarchical reference"; return .leaf (← zero 1)
+    if let some ag ← varPath fuel e then return ← ag.mapM aggFuel readLeaf
+    match ← cA fuel b, b.ann.self with
+    | .strct _ fs, t =>
+      match Sim.memberIndex t f with
+      | some (k, _) => return (fs[k]?).getD (.leaf (← zero 1))
+      | none => serr s!"no member '{f}'"; return .leaf (← zero 1)
+    | _, _ => serr s!"member '{f}' is not synthesized"; return .leaf (← zero 1)
+  | .cond _ c t f =>
+    let cn ← truth (← cE fuel c)
+    let tv ← cA fuel t
+    let fv ← cA fuel f
+    match ← Agg.zipM aggFuel (fun x y => muxN cn x y) tv fv with
+    | some r => return r
+    | none => serr "conditional operator with operands of different shapes"; return tv
+  | .pattern _ items => patternA fuel a.self items
+  | .uconcat _ items =>
+    let mut es := #[]
+    for x in items do
+      match ← cA fuel x, x.ann.self with
+      | .arr _ ys, .unpacked .. => es := es ++ ys
+      | v, _ => es := es.push v
+    let r : Rng := ⟨0, (es.size : Int) - 1⟩
+    return .arr r es
+  | .call _ s n args =>
+    match ← lookupFunc s n with
+    | some (.func f sid) =>
+      match ← callSub fuel f sid args with
+      | some r => return r
+      | none => return .leaf (← zero 1)
+    | _ => serr s!"unknown function '{n}'"; return .leaf (← zero 1)
+  | .methodCall a o n args =>
+    if !Sim.isScopeTy o.ann.self then
+      serr s!"the method '{n}' is not synthesized"; return .leaf (← zero 1)
+    match ← hierEnt fuel (.member a o n) with
+    | some (.func f sid) =>
+      match ← callSub fuel f sid args with
+      | some r => return r
+      | none => return .leaf (← zero 1)
+    | _ => serr s!"unknown function '{Sim.hierName o}.{n}'"; return .leaf (← zero 1)
+  | .castPrimary _ _ x | .castConst _ x => cA fuel x
+  | _ =>
+    serr s!"expressions of type '{a.final}' are not synthesized"
+    return .leaf (← zero 1)
+termination_by structural fuel
+
+/-- An assignment pattern of an unpacked type (10.9). -/
+def patternA (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM (Agg Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  let itemVal (x : Expr Ann) (et : Ty) : SM (Agg Nat) := do
+    match ← cA fuel x with
+    | .leaf n => return .leaf (← resize n (max 1 et.width) x.ann.final.signed)
+    | v => return v
+  match t with
+  | .unpacked et (.range r) =>
+    let dflt ← match ← allocShape fuel et with
+      | some d => pure d
+      | none => serr s!"assignment pattern of type '{t}'"; return .leaf (← zero 1)
+    let mut es : Array (Agg Nat) := Array.replicate r.width dflt
+    for it in items do
+      if let .keyDefault _ x := it then
+        let v ← itemVal x et
+        es := Array.replicate r.width v
+    let mut i := 0
+    for it in items do
+      match it with
+      | .keyDefault .. => pure ()
+      | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyIndex _ k x =>
+        let some ki ← constIntOf fuel k | serr "non-constant index key in an assignment pattern"
+        let p := Sim.arrPos (.range r) ki
+        if p ≥ 0 && p.toNat < es.size then es := es.set! p.toNat (← itemVal x et)
+      | .repl _ n xs =>
+        let some k ← constIntOf fuel n | serr "non-constant replication in an assignment pattern"
+        for _ in [0:k.toNat] do
+          for x in xs do
+            if i < es.size then es := es.set! i (← itemVal x et)
+            i := i + 1
+      | x =>
+        if i < es.size then es := es.set! i (← itemVal x et)
+        i := i + 1
+    return .arr r es
+  | .struct _ _ false _ ms =>
+    let l := ms.toList
+    let mut vals : Array (Agg Nat) := #[]
+    for (_, mt) in l do
+      match ← allocShape fuel mt with
+      | some d => vals := vals.push d
+      | none => serr s!"assignment pattern of type '{t}'"; return .leaf (← zero 1)
+    for it in items do
+      if let .keyDefault _ x := it then
+        let mut j := 0
+        for (_, mt) in l do
+          vals := vals.set! j (← itemVal x mt)
+          j := j + 1
+    let mut i := 0
+    for it in items do
+      match it with
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyMember _ n x =>
+        match l.findIdx? (·.1 == n) with
+        | some j => vals := vals.set! j (← itemVal x (l[j]!).2)
+        | none => pure ()
+      | x =>
+        if h : i < l.length then vals := vals.set! i (← itemVal x (l[i]).2)
+        i := i + 1
+    return .strct (l.map (·.1)) vals
+  | _ =>
+    serr s!"assignment pattern of type '{t}' is not synthesized"
+    return .leaf (← zero 1)
+termination_by structural fuel
+
+/-- A zero value of the shape of type `t`. -/
+def allocShape (fuel : Nat) (t : Ty) : SM (Option (Agg Nat)) := do
+  let fuel + 1 := fuel | outOfFuel
+  match t.intInfo? with
+  | some i => return some (.leaf (← zero i.width))
+  | none =>
+    match t with
+    | .unpacked et (.range r) =>
+      let some d ← allocShape fuel et | return none
+      return some (.arr r (Array.replicate r.width d))
+    | .struct _ _ false _ ms =>
+      let mut fs := #[]
+      for (_, ft) in ms.toList do
+        let some d ← allocShape fuel ft | return none
+        fs := fs.push d
+      return some (.strct (ms.toList.map (·.1)) fs)
+    | _ => return none
+termination_by structural fuel
+
+/-- The value of an integral expression at its final type. -/
+def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
+  let fuel + 1 := fuel | outOfFuel
+  let a := e.ann
+  let fw := a.final.width
+  let some fi := a.final.intInfo? |
+    serr s!"expressions of type '{a.final}' are not synthesized"
+    zero 1
+  if fi.width == 0 then
+    serr "an expression of width 0"
+    return ← zero 1
+  match e with
+  | .lit _ l =>
+    match Sim.evalLit l a with
+    | .bv x =>
+      if x.b != 0 then
+        if (← get).mc.nondet && !(← get).noFree then
+          -- for model checking: the x and z bits are arbitrary values
+          let w := max x.w 1
+          let v ← cnst (x.a &&& (Rtl.mask x.w ^^^ x.b)) w
+          let n ← orN (← andN (← freeNode w) (← cnst x.b w)) v
+          return ← resize n fw a.final.signed
+        swarn "x and z bits of constants are don't-care values, synthesized as 0"
+      cnst (x.a &&& (Rtl.mask x.w ^^^ x.b)) (max x.w 1) >>= fun n => resize n fw a.final.signed
+    | _ => serr "a constant of this type is not synthesized"; zero fw
+  | .ident _ s n =>
+    match ← lookup s n with
+    | some en =>
+      match ← entValue fuel en a n with
+      | .leaf x => resize x fw a.final.signed
+      | _ => serr s!"'{n}' is not an integral value"; zero fw
+    | none =>
+      -- an enum name (6.19)
+      let items := match a.self with
+        | .enum _ _ is => is
+        | .packedArr (.enum _ _ is) _ => is
+        | _ => []
+      match items.lookup n with
+      | some v =>
+        if isEnumXZValue v then serr "enum names with x or z values"
+        toFinalN (← cnst (ofInt v a.self.width) (max a.self.width 1)) a
+      | none =>
+        serr s!"unknown identifier '{n}'"
+        zero fw
+  | .select _ b i =>
+    if Sim.isScopeTy b.ann.self then
+      match ← hierEnt fuel e with
+      | some en =>
+        match ← entValue fuel en a (Sim.hierName e) with
+        | .leaf x => return ← resize x fw a.final.signed
+        | _ => serr "not an integral value"; return ← zero fw
+      | none => serr s!"unresolved hierarchical reference '{Sim.hierName e}'"; return ← zero fw
+    match b.ann.self with
+    | .unpacked .. =>
+      match ← cA fuel e true with
+      | .leaf x => toFinalN x a
+      | _ => serr "not an integral value"; zero fw
+    | .string => serr "strings are not synthesized"; zero fw
+    | bt =>
+      let nb ← resize (← cE fuel b) (max bt.width 1) bt.signed
+      let sw := max a.self.width 1
+      let iv ← cE fuel i
+      match ← constOf? iv with
+      | some v =>
+        let wiv ← wOf iv
+        let k := if i.ann.final.signed then toInt v wiv else (v : Int)
+        match Sim.selLayout bt k with
+        | some (off, ew) => toFinalN (← extractPad nb off (max ew 1)) a
+        | none => toFinalN (← zero sw) a
+      | none =>
+        let (r, ew) := Sim.leadDim bt
+        let neg := !(r.msb ≥ r.lsb)
+        let (t, ok) ← relIndex iv i.ann.final.signed r.lsb neg (r.width - 1)
+        let sh ← scaleIdx t ew
+        let shifted ← mk (.shift .lshr nb sh) (← wOf nb)
+        let x ← extractPad shifted 0 sw
+        toFinalN (← muxN ok x (← zero sw)) a
+  | .range _ b m l =>
+    match b.ann.self with
+    | .unpacked .. => serr "slices of unpacked arrays are not synthesized"; zero fw
+    | bt =>
+      let nb ← resize (← cE fuel b) (max bt.width 1) bt.signed
+      let some mi ← constIntOf fuel m | serr "non-constant part-select bounds"; zero fw
+      let some li ← constIntOf fuel l | serr "non-constant part-select bounds"; zero fw
+      let (off, w) := Sim.rangeLayout bt mi li
+      toFinalN (← extractPad nb off (max w 1)) a
+  | .indexed _ b st up wd =>
+    match b.ann.self with
+    | .unpacked .. => serr "slices of unpacked arrays are not synthesized"; zero fw
+    | bt =>
+      let nb ← resize (← cE fuel b) (max bt.width 1) bt.signed
+      let some w ← constIntOf fuel wd | serr "non-constant width of an indexed part-select"; zero fw
+      let (r, ew) := Sim.leadDim bt
+      let sv ← cE fuel st
+      let sw := max a.self.width 1
+      match ← constOf? sv with
+      | some v =>
+        let wsv ← wOf sv
+        let s := if st.ann.final.signed then toInt v wsv else (v : Int)
+        let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
+        let (m, l) := if r.msb ≥ r.lsb then (m, l) else (l, m)
+        let (off, ww) := Sim.rangeLayout bt m l
+        toFinalN (← extractPad nb off (max ww 1)) a
+      | none =>
+        -- the lowest index of the slice
+        let wsv ← wOf sv
+        let lowIdx ← if up then pure sv else do
+          let wv := wsv + 2
+          let x ← resize sv wv st.ann.final.signed
+          mk (.bin .sub x (← cnst (ofInt (w - 1) wv) wv)) wv
+        let lowSigned := st.ann.final.signed || !up
+        let (t, _) ← if r.msb ≥ r.lsb then relIndex lowIdx lowSigned r.lsb false (r.width - 1)
+          else do
+            -- ascending range: the offset of the highest index
+            let wv := (← wOf lowIdx) + 2
+            let x ← resize lowIdx wv lowSigned
+            let hi ← mk (.bin .add x (← cnst (ofInt (w - 1) wv) wv)) wv
+            relIndex hi true r.lsb true (r.width - 1)
+        -- a negative offset reads 0
+        let wt ← wOf t
+        let nonneg ← notN (← mk (.extract t (wt - 1)) 1)
+        let sh ← scaleIdx t ew
+        let shifted ← mk (.shift .lshr nb sh) (← wOf nb)
+        let x ← extractPad shifted 0 sw
+        toFinalN (← muxN nonneg x (← zero sw)) a
+  | .member _ b f =>
+    if Sim.isScopeTy b.ann.self then
+      match ← hierEnt fuel e with
+      | some en =>
+        match ← entValue fuel en a (Sim.hierName e) with
+        | .leaf x => return ← resize x fw a.final.signed
+        | _ => serr "not an integral value"; return ← zero fw
+      | none => serr s!"unresolved hierarchical reference '{Sim.hierName e}'"; return ← zero fw
+    match b.ann.self with
+    | t@(.struct _ _ true _ _) =>
+      let nb ← resize (← cE fuel b) (max t.width 1) false
+      match Sim.memberLayout t f with
+      | some (off, w, _) => toFinalN (← extractPad nb off (max w 1)) a
+      | none => serr s!"no member '{f}'"; zero fw
+    | .struct _ _ false _ _ =>
+      match ← cA fuel e true with
+      | .leaf x => toFinalN x a
+      | _ => serr "not an integral value"; zero fw
+    | t => serr s!"member '{f}' of type '{t}' is not synthesized"; zero fw
+  | .unary _ op x =>
+    let v ← cE fuel x
+    if op.isArith then
+      let bv ← resize v fw a.final.signed
+      match op with
+      | .minus => mk (.neg bv) fw
+      | .bnot => mk (.not bv) fw
+      | _ => return bv
+    else
+      let r ← match op with
+        | .lnot => do notN (← truth v)
+        | .redAnd => mk (.redAnd v) 1
+        | .redNand => do notN (← mk (.redAnd v) 1)
+        | .redOr => mk (.redOr v) 1
+        | .redNor => do notN (← mk (.redOr v) 1)
+        | .redXor => mk (.redXor v) 1
+        | .redXnor => do notN (← mk (.redXor v) 1)
+        | _ => zero1
+      toFinalN r a
+  | .binary _ op l r => binary fuel op l r a
+  | .cond _ c t f =>
+    let cn ← truth (← cE fuel c)
+    let tv ← resize (← cE fuel t) fw a.final.signed
+    let ev ← resize (← cE fuel f) fw a.final.signed
+    muxN cn tv ev
+  | .inside _ x set =>
+    let xv ← cE fuel x
+    let wx ← wOf xv
+    let sg := x.ann.final.signed
+    let mut res ← zero1
+    for it in set do
+      let r ← match it with
+        | .rangeItem _ lo hi => do
+          let ge ← if lo matches .dollar _ then one1 else do
+            let lv ← resize (← cE fuel lo) wx sg
+            notN (← mk (.cmp (if sg then .slt else .ult) xv lv) 1)
+          let le ← if hi matches .dollar _ then one1 else do
+            let hv ← resize (← cE fuel hi) wx sg
+            notN (← mk (.cmp (if sg then .slt else .ult) hv xv) 1)
+          andN ge le
+        | it => wildEqItem fuel xv it
+      res ← orN res r
+    toFinalN res a
+  | .concat _ es =>
+    if a.self matches .string then serr "strings are not synthesized"; return ← zero fw
+    let mut parts := #[]
+    for x in es do
+      if x.ann.self.width > 0 || x.ann.final.width > 0 then
+        parts := parts.push (← cE fuel x)
+    if parts.isEmpty then return ← zero fw
+    let total ← parts.foldlM (fun s p => do return s + (← wOf p)) 0
+    toFinalN (← mk (.concat parts.toList) total) a
+  | .repl _ n es =>
+    let some k ← constIntOf fuel n | serr "non-constant replication count"; zero fw
+    let mut parts := #[]
+    for x in es do parts := parts.push (← cE fuel x)
+    if parts.isEmpty || k ≤ 0 then return ← zero fw
+    let total ← parts.foldlM (fun s p => do return s + (← wOf p)) 0
+    let one ← mk (.concat parts.toList) total
+    toFinalN (← mk (.repl k.toNat one) (k.toNat * total)) a
+  | .call _ s n args =>
+    if n == "$signed" || n == "$unsigned" then return ← sysFun fuel n args a
+    match ← lookupFunc s n with
+    | some (.func f sid) =>
+      match ← callSub fuel f sid args with
+      | some (.leaf r) => toFinalN (← resize r (max a.self.width 1) f.ann.self.signed) a
+      | _ => serr s!"function '{n}' has no integral result"; zero fw
+    | _ =>
+      serr s!"unknown or unsupported function '{n}'"
+      zero fw
+  | .sysCall _ n args =>
+    -- for model checking: a call with constant arguments is evaluated
+    -- with 4-state values, as by the Verilog front end ($isunknown('x))
+    match (← get).mc.nondet, constFold4 e with
+    | true, some v => cnst v a.final.width
+    | _, _ => sysFun fuel n args a
+  | .castSimple _ _ x | .castPrimary _ _ x =>
+    if !x.ann.final.isIntegral then serr "casts of non-integral values are not synthesized"; return ← zero fw
+    let v ← cE fuel x
+    toFinalN (← resize v (max a.self.width 1) x.ann.final.signed) a
+  | .castSign _ _ x =>
+    let v ← cE fuel x
+    toFinalN (← resize v (max a.self.width 1) x.ann.final.signed) a
+  | .castConst _ x =>
+    let v ← cE fuel x
+    resize v fw a.final.signed
+  | .pattern _ items => toFinalN (← patternPacked fuel a.self items) a
+  | .incDec _ op x =>
+    let (old, new) ← incDecE fuel op x
+    let pre := op == IncDec.preInc || op == IncDec.preDec
+    toFinalN (← resize (if pre then new else old)
+      (max x.ann.self.width 1) x.ann.self.signed) { a with self := x.ann.self }
+  | .assign _ op l r =>
+    let v ← assignOpE fuel l op r true
+    toFinalN (← resize v (max l.ann.self.width 1) l.ann.self.signed) { a with self := l.ann.self }
+  | .stream _ left sl items =>
+    let k ← match sl with
+      | .empty _ => pure (some 1)
+      | .typeArg sa _ => pure (some sa.self.width)
+      | x => do
+        -- a type name, or a constant
+        let isVal := match x with
+          | .ident sa _ _ => sa.self.isIntegral && sa.final.isIntegral && sa.self.width != 32
+          | _ => true
+        let _ := isVal
+        match ← constIntOf fuel x with
+        | some v => pure (some v.toNat)
+        | none => pure none
+    let some k := k | serr "streaming concatenation with a non-constant slice size"; zero fw
+    let mut parts := #[]
+    for x in items do
+      if !x.ann.final.isIntegral then
+        serr "streaming of unpacked values is not synthesized"; return ← zero fw
+      parts := parts.push (← cE fuel x)
+    if parts.isEmpty then return ← zero fw
+    let total ← parts.foldlM (fun s p => do return s + (← wOf p)) 0
+    let bits ← mk (.concat parts.toList) total
+    -- right-to-left streaming reverses the order of the slices (11.4.14.2)
+    let bits ← if left && k > 0 then do
+        let mut sl : Array Nat := #[]
+        let mut pos := 0
+        for _ in [0:total / k + 1] do
+          if pos < total then
+            let len := min k (total - pos)
+            sl := sl.push (← mk (.extract bits (total - pos - len)) len)
+            pos := pos + len
+        mk (.concat sl.reverse.toList) total
+      else pure bits
+    let tw := max a.self.width 1
+    let v ← if total < tw then mk (.concat [bits, ← zero (tw - total)]) tw
+      else if total > tw then mk (.extract bits (total - tw)) tw else pure bits
+    toFinalN v a
+  | .methodCall _ o n args =>
+    if Sim.isScopeTy o.ann.self then
+      -- a subroutine of an interface instance, through a port or a
+      -- hierarchical name (25.7)
+      match ← hierEnt fuel (.member a o n) with
+      | some (.func f sid) =>
+        match ← callSub fuel f sid args with
+        | some (.leaf r) => toFinalN (← resize r (max a.self.width 1) f.ann.self.signed) a
+        | _ => serr s!"function '{n}' has no integral result"; zero fw
+      | _ => serr s!"unknown function '{Sim.hierName o}.{n}'"; zero fw
+    else serr s!"the method '{n}' is not synthesized"; zero fw
+  | .uconcat .. | .newObj .. | .newArray .. | .newCopy .. =>
+    serr "dynamic objects are not synthesized"; zero fw
+  | .tagged .. | .matchPat .. | .patVar .. | .patWild _ | .guarded .. =>
+    serr "tagged unions and pattern matching are not synthesized (11.9, 12.6)"; zero fw
+  | .withCall .. => serr "array methods with 'with' are not synthesized (7.12)"; zero fw
+  | _ => serr "expression not synthesized"; zero fw
+termination_by structural fuel
+
+/-- `x ==? item` (11.4.6) for a set member of `inside`: x and z bits of a
+constant item are wildcards. -/
+def wildEqItem (fuel : Nat) (xv : Nat) (it : Expr Ann) : SM Nat := do
+  let fuel + 1 := fuel | outOfFuel
+  let wx ← wOf xv
+  match litBV? it with
+  | some y =>
+    let y := y.resize wx false
+    let care := Rtl.mask wx ^^^ y.b
+    let cm ← cnst care wx
+    let l ← andN xv cm
+    mk (.cmp .eq l (← cnst (y.a &&& care) wx)) 1
+  | none =>
+    let iv ← resize (← cE fuel it) wx false
+    mk (.cmp .eq xv iv) 1
+termination_by structural fuel
+
+/-- Binary operators (11.4), as `svsim` evaluates them. -/
+def binary (fuel : Nat) (op : BinOp) (l r : Expr Ann) (a : Ann) : SM Nat := do
+  let fuel + 1 := fuel | outOfFuel
+  let f := a.final
+  let w := max f.width 1
+  if op.isArith then
+    let x ← resize (← cE fuel l) w f.signed
+    let y ← resize (← cE fuel r) w f.signed
+    match op with
+    | .add => mk (.bin .add x y) w
+    | .sub => mk (.bin .sub x y) w
+    | .mul => mk (.bin .mul x y) w
+    | .div => mk (.bin (if f.signed then .sdiv else .udiv) x y) w
+    | .mod => mk (.bin (if f.signed then .smod else .umod) x y) w
+    | .band => mk (.bin .and x y) w
+    | .bor => mk (.bin .or x y) w
+    | .bxor => mk (.bin .xor x y) w
+    | _ => do notN (← mk (.bin .xor x y) w)
+  else if op.isCompare then
+    if (op == .caseEq || op == .caseNeq) && (← get).mc.nondet then
+      -- for model checking: a comparison of constants is evaluated with
+      -- 4-state values, as by the Verilog front end
+      if let some v := constFold4 (.binary (Ann.same a.self) op l r) then
+        return ← toFinalN (← cnst v 1) a
+    if (op == .caseEq || op == .caseNeq) && (← get).mc.nondet &&
+        ((litBV? l).any (·.b != 0) || (litBV? r).any (·.b != 0)) then
+      -- for model checking: a 2-state value is not identical to a
+      -- constant with x or z bits
+      return ← toFinalN (← cnst (if op == .caseEq then 0 else 1) 1) a
+    let lv ← cE fuel l
+    let rv ← cE fuel r
+    let wl ← wOf lv
+    let wr ← wOf rv
+    let ww := max wl wr
+    let sg := l.ann.final.signed && r.ann.final.signed
+    let x ← resize lv ww sg
+    let y ← resize rv ww sg
+    let res ← match op with
+      | .eq | .caseEq => mk (.cmp .eq x y) 1
+      | .neq | .caseNeq => do notN (← mk (.cmp .eq x y) 1)
+      | .wildEq | .wildNeq => do
+        let eq ← match litBV? r with
+          | some yb =>
+            let yb := yb.resize ww sg
+            let care := Rtl.mask ww ^^^ yb.b
+            let cm ← cnst care ww
+            mk (.cmp .eq (← andN x cm) (← cnst (yb.a &&& care) ww)) 1
+          | none => mk (.cmp .eq x y) 1
+        if op == .wildEq then pure eq else notN eq
+      | .lt => mk (.cmp (if sg then .slt else .ult) x y) 1
+      | .le => mk (.cmp (if sg then .sle else .ule) x y) 1
+      | .gt => mk (.cmp (if sg then .slt else .ult) y x) 1
+      | _ => mk (.cmp (if sg then .sle else .ule) y x) 1
+    if (op == .caseEq || op == .caseNeq) && ((litBV? l).any (·.b != 0) || (litBV? r).any (·.b != 0)) then
+      swarn "=== and !== with x or z bits compare 2-state values in synthesis"
+    toFinalN res a
+  else if op.isLogical then
+    let tl ← truth (← cE fuel l)
+    let tr ← truth (← cE fuel r)
+    let res ← match op with
+      | .land => andN tl tr
+      | .lor => orN tl tr
+      | .implies => do orN (← notN tl) tr
+      | _ => do notN (← mk (.bin .xor tl tr) 1)
+    toFinalN res a
+  else
+    let x ← resize (← cE fuel l) w f.signed
+    let n ← cE fuel r
+    match op with
+    | .pow => mk (.pow f.signed r.ann.final.signed x n) w
+    | .shl | .ashl => mk (.shift .shl x n) w
+    | .shr => mk (.shift .lshr x n) w
+    | _ => mk (.shift (if f.signed then .ashr else .lshr) x n) w
+termination_by structural fuel
+
+/-- An assignment pattern of a packed type (10.9), as a vector of the
+type `t`. -/
+def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
+  let fuel + 1 := fuel | outOfFuel
+  let itemVal (x : Expr Ann) (et : Ty) : SM Nat := do
+    resize (← cE fuel x) (max et.width 1) x.ann.final.signed
+  match t with
+  | .struct _ _ true _ ms =>
+    let l := ms.toList
+    let mut vals : Array Nat := #[]
+    for (_, mt) in l do vals := vals.push (← zero mt.width)
+    for it in items do
+      if let .keyDefault _ x := it then
+        let mut j := 0
+        for (_, mt) in l do
+          vals := vals.set! j (← itemVal x mt)
+          j := j + 1
+    let mut i := 0
+    for it in items do
+      match it with
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyMember _ n x =>
+        match l.findIdx? (·.1 == n) with
+        | some j => vals := vals.set! j (← itemVal x (l[j]!).2)
+        | none => pure ()
+      | x =>
+        if h : i < l.length then vals := vals.set! i (← itemVal x (l[i]).2)
+        i := i + 1
+    mk (.concat vals.toList) (max t.width 1)
+  | t =>
+    let (r, ew) := Sim.leadDim t
+    let n := r.width
+    let et := Ty.bv ew false t.fs
+    let mut es : Array Nat := Array.replicate n (← zero ew)
+    for it in items do
+      if let .keyDefault _ x := it then
+        es := Array.replicate n (← itemVal x et)
+    let mut i := 0
+    for it in items do
+      match it with
+      | .keyDefault .. | .keyIndex _ (.typeArg ..) _ => pure ()
+      | .keyIndex _ k x =>
+        let some ki ← constIntOf fuel k | serr "non-constant index key in an assignment pattern"
+        let p := if r.msb ≥ r.lsb then r.msb - ki else ki - r.msb
+        if p ≥ 0 && p.toNat < n then es := es.set! p.toNat (← itemVal x et)
+      | x =>
+        if i < n then es := es.set! i (← itemVal x et)
+        i := i + 1
+    if es.isEmpty then return ← zero (max t.width 1)
+    mk (.concat es.toList) (n * max ew 1)
+termination_by structural fuel
+
+/-- System functions (Clause 20) that synthesize to logic or constants. -/
+def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SM Nat := do
+  let fuel + 1 := fuel | outOfFuel
+  let fw := max a.final.width 1
+  let arg0 := args.headD (.empty a)
+  match n with
+  | "$signed" | "$unsigned" =>
+    let v ← cE fuel arg0
+    toFinalN (← resize v (max a.self.width 1) arg0.ann.final.signed) a
+  | "$clog2" =>
+    let v ← cE fuel arg0
+    match ← constOf? v with
+    | some x => toFinalN (← cnst (clog2 x) (max a.self.width 1)) a
+    | none => serr "$clog2 of a non-constant value"; zero fw
+  | "$bits" => toFinalN (← cnst (Sim.bitsOf arg0.ann.self) (max a.self.width 1)) a
+  | "$countones" => toFinalN (← resize (← popCount (← cE fuel arg0)) (max a.self.width 1) false) a
+  | "$onehot" | "$onehot0" =>
+    let c ← popCount (← cE fuel arg0)
+    let wc ← wOf c
+    let r ← if n == "$onehot" then mk (.cmp .eq c (← cnst 1 wc)) 1
+      else mk (.cmp .ule c (← cnst 1 wc)) 1
+    toFinalN r a
+  | "$isunknown" => toFinalN (← zero1) a
+  | "$past" | "$rose" | "$fell" | "$stable" | "$changed" | "$sampled" =>
+    -- the sampled value functions (16.9.3), in assertions: registers
+    if !(← get).inAssert then
+      serr s!"the system function {n} is not synthesized outside of assertions"
+      return ← zero fw
+    let v ← resize (← cE fuel arg0) (max arg0.ann.self.width 1) arg0.ann.final.signed
+    if n == "$past" then
+      if args.length > 2 then
+        serr "$past with a gating expression or a clocking event is not supported"
+        return ← zero fw
+      let k ← match args[1]? with
+        | some d => do
+          match ← constIntOf fuel d with
+          | some k => if k ≥ 0 then pure k.toNat else do serr "$past with a negative number of ticks"; pure 1
+          | none => serr "$past with a non-constant number of ticks"; pure 1
+        | none => pure 1
+      return ← toFinalN (← resize (← pastOf v k) (max a.self.width 1) arg0.ann.final.signed) a
+    if args.length > 1 then
+      serr s!"{n} with a clocking event is not supported"
+      return ← zero fw
+    if n == "$sampled" then return ← toFinalN (← resize v (max a.self.width 1) arg0.ann.final.signed) a
+    let r ← match n with
+      | "$rose" | "$fell" => do
+        let b ← if (← wOf v) == 1 then pure v else mk (.extract v 0) 1
+        let pb ← pastOf b 1
+        if n == "$rose" then andN b (← notN pb) else andN (← notN b) pb
+      | _ => do
+        let eq ← mk (.cmp .eq v (← pastOf v 1)) 1
+        if n == "$stable" then pure eq else notN eq
+    toFinalN r a
+  | "$size" | "$left" | "$right" | "$high" | "$low" | "$increment" | "$dimensions"
+  | "$unpacked_dimensions" =>
+    let dims := queryDims arg0.ann.self
+    let k ← match args[1]? with
+      | some d => do pure (((← constIntOf fuel d).getD 1).toNat)
+      | none => pure 1
+    let v : Int := match n, dims[k - 1]? with
+      | "$dimensions", _ => dims.length
+      | "$unpacked_dimensions", _ =>
+        match arg0.ann.self with
+        | .unpacked (.unpacked _ _) _ => 2
+        | .unpacked _ _ => 1
+        | _ => 0
+      | "$size", some r => r.width
+      | "$left", some r => r.msb
+      | "$right", some r => r.lsb
+      | "$high", some r => max r.msb r.lsb
+      | "$low", some r => min r.msb r.lsb
+      | "$increment", some r => if r.msb ≥ r.lsb then 1 else -1
+      | _, _ => 0
+    toFinalN (← cnst (ofInt v (max a.self.width 1)) (max a.self.width 1)) a
+  | _ =>
+    serr s!"the system function {n} is not synthesized"
+    zero fw
+termination_by structural fuel
+
+/-- `++` and `--` (11.4.2): the old and the new value of `x`. -/
+def incDecE (fuel : Nat) (op : IncDec) (x : Expr Ann) : SM (Nat × Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  let t := x.ann.self
+  let w := max t.width 1
+  let old ← resize (← cE fuel x) w t.signed
+  let one ← cnst 1 w
+  let new ← mk (.bin (if op == .preInc || op == .postInc then .add else .sub) old one) w
+  assignVal fuel x (.leaf new) t true
+  return (old, new)
+termination_by structural fuel
+
+/-- `l op= r` (11.4.1), as `svsim` evaluates it; returns the new value of
+`l` at its type. -/
+def assignOpE (fuel : Nat) (l : Expr Ann) (op : AssignOp) (r : Expr Ann) (blocking : Bool) :
+    SM Nat := do
+  let fuel + 1 := fuel | outOfFuel
+  let lt := l.ann.self
+  let wl := max lt.width 1
+  match op.toBinOp? with
+  | none =>
+    let v ← cA fuel r
+    assignVal fuel l v r.ann.final blocking
+    match v with
+    | .leaf n => resize n wl r.ann.final.signed
+    | _ => zero wl
+  | some b =>
+    let rv ← cE fuel r
+    let lv ← resize (← cE fuel l) wl lt.signed
+    let new ← if b.isShiftPow then
+        match b with
+        | .shl | .ashl => mk (.shift .shl lv rv) wl
+        | .shr => mk (.shift .lshr lv rv) wl
+        | .ashr => mk (.shift (if lt.signed then .ashr else .lshr) lv rv) wl
+        | _ => mk (.pow lt.signed r.ann.final.signed lv rv) wl
+      else do
+        let ft := r.ann.final
+        let w := max wl (max ft.width 1)
+        let sg := ft.signed
+        let x ← resize lv w lt.signed
+        let y ← resize rv w sg
+        let z ← match b with
+          | .add => mk (.bin .add x y) w
+          | .sub => mk (.bin .sub x y) w
+          | .mul => mk (.bin .mul x y) w
+          | .div => mk (.bin (if sg then .sdiv else .udiv) x y) w
+          | .mod => mk (.bin (if sg then .smod else .umod) x y) w
+          | .band => mk (.bin .and x y) w
+          | .bor => mk (.bin .or x y) w
+          | .bxor => mk (.bin .xor x y) w
+          | _ => do notN (← mk (.bin .xor x y) w)
+        resize z wl lt.signed
+    assignVal fuel l (.leaf new) lt blocking
+    return new
+termination_by structural fuel
+
+/-- The variables denoted by the "variable part" of an lvalue: idents,
+selects and members of unpacked values, hierarchical names; with the
+condition of each alternative (an element selected by a variable index). -/
+def lvBase (fuel : Nat) (e : Expr Ann) : SM (List (Option Nat × Agg Nat)) := do
+  let fuel + 1 := fuel | outOfFuel
+  let fromEnt (en : Option Ent) (n : String) : SM (List (Option Nat × Agg Nat)) := do
+    match en with
+    | some (.var ag _) => return [(none, ag)]
+    | some (.bad why) => serr s!"'{n}': {why}"; return []
+    | some _ => serr s!"'{n}' cannot be assigned"; return []
+    | none => serr s!"unknown variable '{n}'"; return []
+  match e with
+  | .ident _ s n => fromEnt (← lookup s n) n
+  | .select _ b i =>
+    if Sim.isScopeTy b.ann.self then return ← fromEnt (← hierEnt fuel e) (Sim.hierName e)
+    let alts ← lvBase fuel b
+    let iv ← cE fuel i
+    let mut out := []
+    for (c, ag) in alts do
+      match ag with
+      | .arr r es =>
+        match ← constOf? iv with
+        | some v =>
+          let wiv ← wOf iv
+          let k := if i.ann.final.signed then toInt v wiv else (v : Int)
+          let p := Sim.arrPos (.range r) k
+          if p ≥ 0 then
+            if let some x := es[p.toNat]? then out := out ++ [(c, x)]
+        | none =>
+          let neg := r.msb > r.lsb
+          let (t, _) ← relIndex iv i.ann.final.signed r.msb neg (r.width - 1)
+          let wt ← wOf t
+          for p in [0:es.size] do
+            let eq ← mk (.cmp .eq t (← cnst p wt)) 1
+            let c' ← match c with
+              | some c0 => andN c0 eq
+              | none => pure eq
+            if !(← isConst0 c') then out := out ++ [(some c', es[p]!)]
+      | _ => serr "select of a non-array in an lvalue"
+    return out
+  | .member _ b f =>
+    if Sim.isScopeTy b.ann.self then return ← fromEnt (← hierEnt fuel e) (Sim.hierName e)
+    let alts ← lvBase fuel b
+    let mut out := []
+    for (c, ag) in alts do
+      match ag, Sim.memberIndex b.ann.self f with
+      | .strct _ fs, some (k, _) => if let some x := fs[k]? then out := out ++ [(c, x)]
+      | _, _ => serr s!"member '{f}' in an lvalue"
+    return out
+  | _ => serr "unsupported lvalue"; return []
+termination_by structural fuel
+
+/-- The bit targets of an integral lvalue. -/
+def lvBits (fuel : Nat) (e : Expr Ann) : SM (List LT) := do
+  let fuel + 1 := fuel | outOfFuel
+  let leafTargets : SM (List LT) := do
+    let alts ← lvBase fuel e
+    let mut out := []
+    for (c, ag) in alts do
+      match ag with
+      | .leaf v =>
+        let vi ← varInfo v
+        out := out ++ [{ var := v, off := .c 0, w := vi.width, cond := c, voff := 0 }]
+      | _ => serr "an unpacked value assigned as an integral one"
+    return out
+  match e with
+  | .ident .. => leafTargets
+  | .select _ b i =>
+    if Sim.isScopeTy b.ann.self then return ← leafTargets
+    match b.ann.self with
+    | .unpacked .. => leafTargets
+    | bt =>
+      let bs ← lvBits fuel b
+      let iv ← cE fuel i
+      let mut out := []
+      for t in bs do
+        match t.off, ← constOf? iv with
+        | .c lo0, some v =>
+          let wiv ← wOf iv
+          let k := if i.ann.final.signed then toInt v wiv else (v : Int)
+          if let some (off, ew) := Sim.selLayout bt k then
+            if off ≥ 0 && ew > 0 then
+              out := out ++ [{ t with off := .c (lo0 + off.toNat), w := ew }]
+        | .c lo0, none =>
+          let (r, ew) := Sim.leadDim bt
+          let neg := !(r.msb ≥ r.lsb)
+          let (tt, ok) ← relIndex iv i.ann.final.signed r.lsb neg (r.width - 1)
+          let sh ← scaleIdx tt ew
+          let ws ← wOf sh
+          let sh ← if lo0 > 0 then do
+              let w2 := ws + bitLen lo0 + 1
+              mk (.bin .add (← resize sh w2 false) (← cnst lo0 w2)) w2
+            else pure sh
+          if ew > 0 then out := out ++ [{ t with off := .d sh ok, w := ew }]
+        | .d .., _ => serr "nested variable selects in an lvalue are not synthesized"
+      return out
+  | .range _ b m l =>
+    let bt := b.ann.self
+    let bs ← lvBits fuel b
+    let some mi ← constIntOf fuel m | serr "non-constant part-select bounds"; return []
+    let some li ← constIntOf fuel l | serr "non-constant part-select bounds"; return []
+    let (off, w) := Sim.rangeLayout bt mi li
+    clip bs off w (max bt.width 1)
+  | .indexed _ b st up wd =>
+    let bt := b.ann.self
+    let bs ← lvBits fuel b
+    let some w ← constIntOf fuel wd | serr "non-constant width of an indexed part-select"; return []
+    let sv ← cE fuel st
+    let (r, ew) := Sim.leadDim bt
+    match ← constOf? sv with
+    | some v =>
+      let wsv ← wOf sv
+      let s := if st.ann.final.signed then toInt v wsv else (v : Int)
+      let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
+      let (m, l) := if r.msb ≥ r.lsb then (m, l) else (l, m)
+      let (off, ww) := Sim.rangeLayout bt m l
+      clip bs off ww (max bt.width 1)
+    | none =>
+      let wsv ← wOf sv
+      let lowIdx ← if up then pure sv else do
+        let wv := wsv + 2
+        let x ← resize sv wv st.ann.final.signed
+        mk (.bin .sub x (← cnst (ofInt (w - 1) wv) wv)) wv
+      let lowSigned := st.ann.final.signed || !up
+      let (t, ok) ← if r.msb ≥ r.lsb then relIndex lowIdx lowSigned r.lsb false (r.width - 1)
+        else do
+          let wv := (← wOf lowIdx) + 2
+          let x ← resize lowIdx wv lowSigned
+          let hi ← mk (.bin .add x (← cnst (ofInt (w - 1) wv) wv)) wv
+          relIndex hi true r.lsb true (r.width - 1)
+      let sh ← scaleIdx t ew
+      let mut out := []
+      for tt in bs do
+        match tt.off with
+        | .c lo0 =>
+          let ws ← wOf sh
+          let sh ← if lo0 > 0 then do
+              let w2 := ws + bitLen lo0 + 1
+              mk (.bin .add (← resize sh w2 false) (← cnst lo0 w2)) w2
+            else pure sh
+          out := out ++ [{ tt with off := .d sh ok, w := w.toNat * ew }]
+        | .d .. => serr "nested variable selects in an lvalue are not synthesized"
+      return out
+  | .member _ b f =>
+    if Sim.isScopeTy b.ann.self then return ← leafTargets
+    match b.ann.self with
+    | t@(.struct _ _ true _ _) =>
+      let bs ← lvBits fuel b
+      match Sim.memberLayout t f with
+      | some (off, w, _) => clip bs off w (max t.width 1)
+      | none => serr s!"no member '{f}'"; return []
+    | _ => leafTargets
+  | .concat _ es =>
+    let total := es.foldl (fun s x => s + x.ann.self.width) 0
+    let mut off := total
+    let mut out := []
+    for x in es do
+      let w := x.ann.self.width
+      off := off - w
+      if w > 0 then
+        let ts ← lvBits fuel x
+        out := out ++ ts.map fun t => { t with voff := t.voff + off }
+    return out
+  | _ => serr "unsupported lvalue"; return []
+termination_by structural fuel
+
+/-- Assign the value `v` (of type `vty`) to the lvalue `lhs` (10.4, 10.7). -/
+def assignVal (fuel : Nat) (lhs : Expr Ann) (v : Agg Nat) (vty : Ty) (blocking : Bool) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  if !(← get).inProc then
+    serr "assignment in an expression outside of a procedure"
+    return
+  if lhs.ann.self.isIntegral then
+    let .leaf n := v | serr "an unpacked value assigned to an integral variable"; return
+    let w := max lhs.ann.self.width 1
+    let n ← resize n w vty.signed
+    for t in ← lvBits fuel lhs do
+      let part ← extractPad n t.voff t.w
+      underCond t.cond (writeLeaf t.var t.off t.w part blocking)
+  else
+    for (c, ag) in ← lvBase fuel lhs do
+      let r ← Agg.zipM aggFuel (fun var x => do
+          let vi ← varInfo var
+          underCond c (writeLeaf var (.c 0) vi.width (← resize x vi.width false) blocking)
+          pure 0) ag v
+      if r.isNone then serr "assignment of unpacked values of different shapes"
+termination_by structural fuel
+
+/-- The variables that the actual `x` of the `ref` argument `tp` of `f`
+denotes (13.5.2): a variable, an element of an unpacked array with a
+constant index, a member of an unpacked structure.  Anything else is
+reported. -/
+def refActual (fuel : Nat) (f : Subroutine Ann) (tp : TfPort Ann) (x : Expr Ann) :
+    SM (Option (Agg Nat)) := do
+  let fuel + 1 := fuel | outOfFuel
+  let fty := tp.d.ann.self
+  let xty := x.ann.self
+  let ag? ← match ← varPath fuel x with
+    | some ag => pure (some ag)
+    | none =>
+      -- a hierarchical name (23.6)
+      match ← hierEnt fuel x with
+      | some (.var ag _) => pure (some ag)
+      | _ => pure none
+  match ag? with
+  | some ag =>
+    if fty.isIntegral != xty.isIntegral || (fty.isIntegral && fty.width != xty.width) then
+      serr s!"the actual of the 'ref' argument '{tp.d.name}' of '{f.name}' has another type ('{xty}' for '{fty}', 13.5.2)"
+      return none
+    return some ag
+  | none =>
+    serr s!"the actual of the 'ref' argument '{tp.d.name}' of '{f.name}' is not a variable or an element selected by constant indices: not synthesized (13.5.2)"
+    return none
+termination_by structural fuel
+
+/-- The default of the omitted actual of the `ref` argument `tp` of `f`
+(13.5.3), evaluated in the scope of the subroutine. -/
+def refDefault (fuel : Nat) (f : Subroutine Ann) (tp : TfPort Ann) : SM (Option (Agg Nat)) := do
+  let fuel + 1 := fuel | outOfFuel
+  match tp.d.init with
+  | some d => refActual fuel f tp d
+  | none =>
+    serr s!"the 'ref' argument '{tp.d.name}' of '{f.name}' has no actual"
+    return none
+termination_by structural fuel
+
+/-- Inline a call of function or task `f` declared in scope `sid` (13.3,
+13.4, 13.5): the formals and locals are temporaries; inputs are copied
+in, outputs copied out; `return` clears `alive` up to the end of the
+call; the formals of `ref` arguments are aliases of the actuals (13.5.2).
+Returns the value of a function. -/
+def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann)) :
+    SM (Option (Agg Nat)) := do
+  let fuel + 1 := fuel | outOfFuel
+  -- (the fields of the state that are restored, not the state itself, which
+  -- would then be shared)
+  let s0 := ((← get).callDepth, (← get).inProc)
+  let saved := ((← get).frames, (← get).cur, (← get).retVar, (← get).p.ret, (← get).p.alive)
+  if s0.1 ≥ maxCallDepth then
+    serr s!"the calls of '{f.name}' are nested more than {maxCallDepth} deep (recursion?)"
+    return none
+  -- the values of the inputs, and the actuals of the `ref` arguments, in
+  -- the context of the caller
+  let mut ins : Array (Option (Agg Nat)) := #[]
+  let mut refs : Array (Option (Agg Nat)) := #[]
+  let mut k := 0
+  for tp in f.ports do
+    let arg := args[k]?
+    k := k + 1
+    if tp.dir == .ref then
+      ins := ins.push none
+      match arg with
+      | some x =>
+        if x matches .empty _ then refs := refs.push none
+        else refs := refs.push (← refActual fuel f tp x)
+      | none => refs := refs.push none
+      continue
+    refs := refs.push none
+    match arg with
+    | some x =>
+      if x matches .empty _ then ins := ins.push none
+      else if tp.dir == .input || tp.dir == .inout then
+        match ← cA fuel x with
+        | .leaf n => ins := ins.push (some (.leaf (← resize n (max tp.d.ann.self.width 1) x.ann.final.signed)))
+        | v => ins := ins.push (some v)
+      else ins := ins.push none
+    | none => ins := ins.push none
+  -- the context of the subroutine
+  -- the body is executed as a procedure (also for a call in a continuous
+  -- assignment or a parameter value)
+  modify fun s => { s with frames := [{}], cur := sid, callDepth := s.callDepth + 1, inProc := true }
+  let z ← zero1
+  modifyP fun p => { p with ret := z }
+  let mut formals : Array (TfPort Ann × Option (Agg Nat)) := #[]
+  let mut j := 0
+  for tp in f.ports do
+    let ty := tp.d.ann.self
+    if tp.dir == .ref then
+      -- `ref` and `const ref` (13.5.2): the formal is an alias of the
+      -- actual, whose selects were evaluated at the call; an omitted
+      -- actual is the default (13.5.3), in the scope of the subroutine
+      let r? ← match refs[j]?.join, args[j]? with
+        | some ag, _ => pure (some ag)
+        | none, some x => if x matches .empty _ then refDefault fuel f tp else pure none
+        | none, none => refDefault fuel f tp
+      match r? with
+      | some ag =>
+        declare tp.d.name (.var ag ty)
+        formals := formals.push (tp, some ag)
+      | none =>
+        -- (reported) a temporary, so that the body is synthesized
+        let ag? ← allocVar aggFuel tp.d.name ty false
+        match ag? with
+        | some ag => declare tp.d.name (.var ag ty)
+        | none => declare tp.d.name (.bad (typeWhy ty))
+        formals := formals.push (tp, none)
+      j := j + 1
+      continue
+    let ag? ← allocVar aggFuel tp.d.name ty false
+    match ag? with
+    | some ag =>
+      declare tp.d.name (.var ag ty)
+      let init ← match ins[j]?.join with
+        | some v => pure (some v)
+        | none =>
+          match tp.d.init with
+          | some d => if tp.dir == .output then pure none else some <$> cA fuel d
+          | none => pure none
+      if let some v := init then
+        discard <| Agg.zipM aggFuel (fun var x => do
+          let vi ← varInfo var
+          writeLeaf var (.c 0) vi.width (← resize x vi.width false) true (fresh := true)
+          pure 0) ag v
+      formals := formals.push (tp, some ag)
+    | none =>
+      serr s!"the argument '{tp.d.name}' of '{f.name}': {typeWhy ty}"
+      formals := formals.push (tp, none)
+    j := j + 1
+  -- the result variable
+  let rty := f.ann.self
+  let rv ← if !f.isTask && !(rty matches .void) then do
+      match ← allocVar aggFuel f.name rty false with
+      | some ag =>
+        declare f.name (.var ag rty)
+        pure (some ag)
+      | none => serr s!"the result of '{f.name}': {typeWhy rty}"; pure none
+    else pure none
+  modify fun s => { s with retVar := rv.map (·, rty) }
+  -- the assertions of the body are named in the scope of the subroutine
+  let blocks0 := (← get).blocks
+  modify fun s => { s with blocks := [f.name] }
+  for d in f.decls do declLocal fuel d false
+  for st in f.body do exec fuel st
+  modify fun s => { s with blocks := blocks0 }
+  -- the result and the outputs
+  let res ← match rv with
+    | some ag => some <$> ag.mapM aggFuel readLeaf
+    | none => pure none
+  let mut outs : Array (Expr Ann × Agg Nat × Ty) := #[]
+  let mut i := 0
+  for (tp, ag?) in formals do
+    if tp.dir == .output || tp.dir == .inout then
+      if let (some x, some ag) := (args[i]?, ag?) then
+        if !(x matches .empty _) then
+          outs := outs.push (x, ← ag.mapM aggFuel readLeaf, tp.d.ann.self)
+    i := i + 1
+  let (fr, cur, rvs, ret, alive) := saved
+  modify fun s => { s with frames := fr, cur, retVar := rvs, callDepth := s.callDepth - 1,
+                           p := { s.p with ret, alive }, inProc := s0.2 }
+  for (x, v, ty) in outs do assignVal fuel x v ty true
+  return res
+termination_by structural fuel
+
+/-- A declaration in a block or subroutine: temporaries (`static`: a
+block variable of a static procedure). -/
+def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  match d with
+  | .var _ lt _ ds =>
+    for x in ds do
+      let ty := x.ann.self
+      let st := static && lt != some .automatic
+      match ← allocVar aggFuel x.name ty false (staticLocal := st && x.init.isNone) with
+      | some ag =>
+        declare x.name (.var ag ty)
+        if let some init := x.init then
+          let v ← cA fuel init
+          discard <| Agg.zipM aggFuel (fun var y => do
+            let vi ← varInfo var
+            writeLeaf var (.c 0) vi.width (← resize y vi.width init.ann.final.signed) true (fresh := true)
+            pure 0) ag v
+      | none => declare x.name (.bad (typeWhy ty))
+  | .param _ _ ds =>
+    for x in ds do
+      let ty := x.ann.self
+      match x.init with
+      | some init =>
+        match ← cA fuel init with
+        | .leaf n => declare x.name (.const (.leaf (← resize n (max ty.width 1) init.ann.final.signed)) ty (some init))
+        | v => declare x.name (.const v ty (some init))
+      | none => declare x.name (.bad "a parameter without a value")
+  | _ => pure ()
+termination_by structural fuel
+
+/-- Execute a statement. -/
+def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  -- nothing takes effect on dead paths; for model checking, the
+  -- assertions there are recorded (they hold, as for the Verilog front end)
+  if ← isConst0 (← get).p.alive then
+    let assertion := match s with
+      | .assertion .. | .concurrent _ | .block (some _) none [] [.assertion ..] => true
+      | _ => false
+    unless assertion && (← get).mc.asserts do return
+  match s with
+  | .null => pure ()
+  | .blocking lhs op ctl rhs =>
+    if ctl.isSome then swarn "intra-assignment timing controls are ignored by synthesis"
+    discard (assignOpE fuel lhs op rhs true)
+  | .nonblocking lhs ctl rhs =>
+    if ctl.isSome then swarn "intra-assignment timing controls are ignored by synthesis"
+    discard (assignOpE fuel lhs .eq rhs false)
+  | .expr e _ => execExpr fuel e
+  | .ifStmt _ c t e =>
+    let cn ← truth (← cE fuel c)
+    branch cn (exec fuel t) (match e with
+      | some e => exec fuel e
+      | none => pure ())
+  | .caseStmt _ k ins e items =>
+    let v ← cE fuel e
+    let dflt := items.findSome? fun | .mk [] b => some b | _ => none
+    let items := items.filter fun | .mk [] _ => false | _ => true
+    -- the items cover all values (checked by enumeration): the last item
+    -- needs no condition
+    let mut full := false
+    if dflt.isNone && !items.isEmpty then
+      let mut all ← zero1
+      for it in items do
+        let .mk ls _ := it
+        for l in ls do all ← orN all (← caseMatch fuel k ins v l)
+      full := (← constByCases? all) == some 1
+    caseChain fuel k ins v items dflt full
+  | .block name par decls body =>
+    if par.isSome then
+      serr "fork-join blocks are not synthesized (9.3.2)"
+      return
+    -- the label of an immediate assertion (the parser makes the
+    -- statement a named block)
+    if let (some n, [], [s@(.assertion ..)]) := (name, decls, body) then
+      if (← get).mc.asserts then
+        modify fun st => { st with propLabel := some n }
+        return ← exec fuel s
+    let blocks0 := (← get).blocks
+    if let some n := name then modify fun st => { st with blocks := n :: st.blocks }
+    modify fun s => { s with frames := {} :: s.frames }
+    for d in decls do declLocal fuel d true
+    for b in body do exec fuel b
+    modify fun s => { s with frames := s.frames.drop 1, blocks := blocks0 }
+  | .forLoop init c step body => forLoop fuel init c step body
+  | .whileLoop c body => loopN fuel (some c) body [] false
+  | .doWhile body c => loopN fuel (some c) body [] true
+  | .repeatLoop n body =>
+    let some k ← constIntOf fuel n | serr "repeat with a non-constant count is not synthesized"
+    repeatN fuel k.toNat body
+  | .forever body => loopN fuel none body [] false
+  | .foreach arr vars body => foreachS fuel arr vars body
+  | .timed ctl body =>
+    match ctl with
+    | .delay _ =>
+      swarn "delays are ignored by synthesis"
+      exec fuel body
+    | _ =>
+      serr "event controls inside a procedure are not synthesized (only one clocking event per procedure)"
+  | .wait .. => serr "wait statements are not synthesized (9.4.3)"
+  | .ret e =>
+    if let some e := e then
+      match (← get).retVar with
+      | some (ag, ty) =>
+        let v ← cA fuel e
+        match ag, v with
+        | .leaf var, .leaf n =>
+          let vi ← varInfo var
+          writeLeaf var (.c 0) vi.width (← resize n vi.width e.ann.final.signed) true
+        | _, _ =>
+          let _ := ty
+          let r ← Agg.zipM aggFuel (fun var x => do
+            let vi ← varInfo var
+            writeLeaf var (.c 0) vi.width (← resize x vi.width false) true
+            pure 0) ag v
+          if r.isNone then serr "return of an unpacked value of another shape"
+      | none => serr "return with a value outside of a function"
+    let p := (← get).p
+    let r ← orN p.ret p.alive
+    let z ← zero1
+    modifyP fun p => { p with ret := r, alive := z }
+  | .brk =>
+    let p := (← get).p
+    let b ← orN p.brk p.alive
+    let z ← zero1
+    modifyP fun p => { p with brk := b, alive := z }
+  | .cont =>
+    let z ← zero1
+    modifyP fun p => { p with alive := z }
+  | .disable n => serr s!"disable '{n}' is not synthesized (9.6.2)"
+  | .assertion p k _ c _ _ =>
+    if !(← get).mc.asserts then return ← swarn "immediate assertions are not synthesized (ignored)"
+    let label := (← get).propLabel
+    modify fun st => { st with propLabel := none }
+    let core ← ppE (fun e => constIntOf fuel e) synFuel c
+    let desc := describe k (← get).propInitial false core
+    -- the constructs of the condition that are not synthesized make the
+    -- assertion unsupported
+    let d0 := (← get).diags.size
+    modify fun st => { st with inAssert := true }
+    let n ← truth (← cE fuel c)
+    modify fun st => { st with inAssert := false }
+    match ← takeErrors d0 with
+    | some why => recordProp k label p desc (.bad why) false
+    | none => recordProp k label p desc (.imm c n) false
+  | .concurrent c =>
+    if !(← get).mc.asserts then return ← swarn "concurrent assertions are not synthesized (ignored)"
+    recordConc (fun e => constIntOf fuel e) c false
+  | .procAssign .. => serr "procedural continuous assignments (assign, force) are not synthesized (10.6)"
+  | .trigger _ | .ntrigger .. => serr "events are not synthesized (15.5)"
+  | .waitFork | .disableFork => serr "fork control is not synthesized (9.6)"
+  | .randcase _ | .randsequence .. => serr "randcase and randsequence are not synthesized (18.16, 18.17)"
+termination_by structural fuel
+
+/-- A statement that is an expression: calls, `++`, assignments. -/
+def execExpr (fuel : Nat) (e : Expr Ann) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  match e with
+  | .call _ s n args =>
+    match ← lookupFunc s n with
+    | some (.func f sid) => discard (callSub fuel f sid args)
+    | _ => serr s!"unknown or unsupported subroutine '{n}'"
+  | .sysCall _ n _ =>
+    if n == "$readmemh" || n == "$readmemb" then
+      serr s!"{n}: initialization of memories from files is not supported"
+    else swarn s!"system tasks such as {n} are ignored by synthesis"
+  | .incDec _ op x => discard (incDecE fuel op x)
+  | .assign _ op l r => discard (assignOpE fuel l op r true)
+  | .methodCall a o n args =>
+    if Sim.isScopeTy o.ann.self then
+      match ← hierEnt fuel (.member a o n) with
+      | some (.func f sid) => discard (callSub fuel f sid args)
+      | _ => serr s!"unknown subroutine '{Sim.hierName o}.{n}'"
+    else serr s!"the method '{n}' is not synthesized"
+  | e => discard (cE fuel e)
+termination_by structural fuel
+
+/-- A case statement (12.5) as a chain of conditions in the order of the
+items. -/
+def caseChain (fuel : Nat) (k : CaseKind) (ins : Bool) (v : Nat) (items : List (CaseItem Ann))
+    (dflt : Option (Stmt Ann)) (full : Bool) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  match items with
+  | [] => if let some d := dflt then exec fuel d
+  | .mk ls b :: rest =>
+    if full && rest.isEmpty then return ← exec fuel b
+    let mut m ← zero1
+    for l in ls do m ← orN m (← caseMatch fuel k ins v l)
+    branch m (exec fuel b) (caseChain fuel k ins v rest dflt full)
+termination_by structural fuel
+
+/-- Does case item label `l` match the value `v` (12.5, 12.5.1)? x and z
+bits of constant labels: wildcards of `casez` (z) and `casex` (x, z), and
+of `case inside` (12.5.4); a label of `case` with x or z bits never
+matches a 2-state value. -/
+def caseMatch (fuel : Nat) (k : CaseKind) (ins : Bool) (v : Nat) (l : Expr Ann) : SM Nat := do
+  let fuel + 1 := fuel | outOfFuel
+  let wv ← wOf v
+  if ins then
+    match l with
+    | .rangeItem _ lo hi =>
+      let sg := l.ann.final.signed
+      let ge ← if lo matches .dollar _ then one1 else do
+        let lv ← resize (← cE fuel lo) wv sg
+        notN (← mk (.cmp (if sg then .slt else .ult) v lv) 1)
+      let le ← if hi matches .dollar _ then one1 else do
+        let hv ← resize (← cE fuel hi) wv sg
+        notN (← mk (.cmp (if sg then .slt else .ult) hv v) 1)
+      return ← andN ge le
+    | _ => return ← wildEqItem fuel v l
+  match ← labelBV fuel l with
+  | some y =>
+    let w := max wv y.w
+    let v' ← resize v w false
+    let y := y.resize w false
+    let zy := y.b &&& (Rtl.mask w ^^^ y.a)
+    let xy := y.b &&& y.a
+    let care := match k with
+      | .case => Rtl.mask w
+      | .casez => Rtl.mask w ^^^ zy
+      | .casex => Rtl.mask w ^^^ y.b
+    if xy &&& care != 0 || (k == .case && zy != 0) then
+      swarn "a case item with x or z bits never matches in synthesis"
+      return ← zero1
+    let cm ← cnst care w
+    mk (.cmp .eq (← andN v' cm) (← cnst (y.a &&& care) w)) 1
+  | none =>
+    let lv ← cE fuel l
+    let w := max wv (← wOf lv)
+    mk (.cmp .eq (← resize v w false) (← resize lv w false)) 1
+termination_by structural fuel
+
+/-- The 4-state value of a constant case label: a literal, or a
+parameter whose initializer is one. -/
+def labelBV (fuel : Nat) (l : Expr Ann) : SM (Option Sim.BV) := do
+  let fuel + 1 := fuel | outOfFuel
+  match litBV? l with
+  | some x => return some x
+  | none =>
+    match l with
+    | .ident a s n =>
+      match ← lookup s n with
+      | some (.const _ ty (some src)) =>
+        match ← labelBV fuel src with
+        | some x =>
+          if x.b == 0 then return none
+          let x := x.resize (max ty.width 1) src.ann.final.signed
+          return some (x.resize (max a.final.width 1) a.final.signed)
+        | none => return none
+      | _ => return none
+    | _ => return none
+termination_by structural fuel
+
+/-- Unroll a `for` loop (12.7.1) while its condition is a constant. -/
+def forLoop (fuel : Nat) (init : List (ForInit Ann)) (c : Option (Expr Ann)) (step : List (Expr Ann))
+    (body : Stmt Ann) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  modify fun s => { s with frames := {} :: s.frames }
+  for i in init do
+    match i with
+    | .decl _ d =>
+      let ty := d.ann.self
+      match ← allocVar aggFuel d.name ty false with
+      | some ag =>
+        declare d.name (.var ag ty)
+        if let (some x, .leaf var) := (d.init, ag) then
+          let vi ← varInfo var
+          writeLeaf var (.c 0) vi.width (← resize (← cE fuel x) vi.width x.ann.final.signed) true (fresh := true)
+      | none => declare d.name (.bad (typeWhy ty))
+    | .assign l r => discard (assignOpE fuel l .eq r true)
+  loopN fuel c body step false
+  modify fun s => { s with frames := s.frames.drop 1 }
+termination_by structural fuel
+
+/-- Unroll a loop: `cond` (none: always true), checked before the body
+(after it if `postTest`), and the `step` expressions after the body.  A
+variable written by the step that is not a temporary of the loop is
+also computed for the paths that left the loop (`break`, `return`), so
+that the condition stays a constant. -/
+def loopN (fuel : Nat) (cond : Option (Expr Ann)) (body : Stmt Ann) (step : List (Expr Ann))
+    (postTest : Bool) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  let p0 := (← get).p
+  let alive0 := p0.alive
+  let brk0 := p0.brk
+  -- the variables written by the step
+  let ctrl ← stepVars step
+  -- their values on the paths that left the loop
+  let mut shadow : Std.HashMap Nat Nat := {}
+  for v in ctrl do shadow := shadow.insert v (← readLeaf v)
+  let mut first := true
+  let mut ok := true
+  let mut done := false
+  for _ in [0:maxIterations + 1] do
+    if done then break
+    if (← get).iterBudget == 0 then
+      serr s!"a loop runs more than {maxIterations} iterations in one procedure"
+      ok := false
+      done := true
+      continue
+    modify fun s => { s with iterBudget := s.iterBudget - 1 }
+    let alive := (← get).p.alive
+    if ← isConst0 alive then
+      done := true
+      continue
+    -- the condition
+    if !(postTest && first) then
+      if let some c := cond then
+        let cv ← truth (← cE fuel c)
+        match ← constOf? cv with
+        | some 0 =>
+          done := true
+          continue
+        | some _ => pure ()
+        | none =>
+          serr "a loop whose condition is not a constant is not synthesized (only loops with constant bounds are unrolled)"
+          ok := false
+          done := true
+          continue
+    first := false
+    let z ← zero1
+    modifyP fun p => { p with brk := z }
+    exec fuel body
+    let p := (← get).p
+    -- the paths that continue: neither `break` nor `return`
+    let after ← andN alive (← andN (← notN p.brk) (← notN p.ret))
+    -- the step, also on the paths that left the loop
+    let mut pre : Std.HashMap Nat Nat := {}
+    for v in ctrl do pre := pre.insert v (← readLeaf v)
+    let o ← one1
+    modifyP fun p => { p with alive := o }
+    for x in step do execExpr fuel x
+    modifyP fun p => { p with alive := after }
+    if !(← isConst1 after) then
+      for v in ctrl do
+        let new ← readLeaf v
+        let g := shadow.getD v new
+        let pv := pre.getD v new
+        shadow := shadow.insert v (← muxN after new (← muxN alive pv g))
+    else
+      for v in ctrl do shadow := shadow.insert v (← readLeaf v)
+  -- the values of the step variables, and the paths after the loop
+  if ok then
+    for v in ctrl do
+      if let some g := shadow.get? v then
+        modifyP fun p => { p with env := p.env.modify v fun e => { e with val := g } }
+  let p := (← get).p
+  let alive' ← andN alive0 (← notN p.ret)
+  modifyP fun p => { p with alive := alive', brk := brk0 }
+termination_by structural fuel
+
+/-- `repeat (k)`. -/
+def repeatN (fuel : Nat) (k : Nat) (body : Stmt Ann) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  let brk0 := (← get).p.brk
+  let alive0 := (← get).p.alive
+  for _ in [0:k] do
+    let alive := (← get).p.alive
+    if ← isConst0 alive then break
+    if (← get).iterBudget == 0 then
+      serr s!"a loop runs more than {maxIterations} iterations in one procedure"
+      break
+    modify fun s => { s with iterBudget := s.iterBudget - 1 }
+    let z ← zero1
+    modifyP fun p => { p with brk := z }
+    exec fuel body
+    let p := (← get).p
+    let after ← andN alive (← andN (← notN p.brk) (← notN p.ret))
+    modifyP fun p => { p with alive := after }
+  let p := (← get).p
+  let alive' ← andN alive0 (← notN p.ret)
+  modifyP fun p => { p with alive := alive', brk := brk0 }
+termination_by structural fuel
+
+/-- `foreach` (12.7.3) over the dimensions of a fixed-size array. -/
+def foreachS (fuel : Nat) (arr : Expr Ann) (vars : List (Option String)) (body : Stmt Ann) :
+    SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  let dims := Sim.foreachDims arr.ann.self none
+  if dims.length < vars.length || dims.any List.isEmpty then
+    serr "foreach over an array that is not of a fixed size"
+    return
+  -- the index tuples, the first dimension varying slowest
+  let tuples : List (List Int) := (dims.take vars.length).foldr (fun d acc =>
+    d.flatMap fun i => acc.map (i :: ·)) [[]]
+  modify fun s => { s with frames := {} :: s.frames }
+  let mut ids : List (Option Nat) := []
+  for v in vars do
+    match v with
+    | some n =>
+      match ← allocVar aggFuel n Ty.int false with
+      | some (.leaf id) =>
+        declare n (.var (.leaf id) Ty.int)
+        ids := ids ++ [some id]
+      | _ => ids := ids ++ [none]
+    | none => ids := ids ++ [none]
+  let brk0 := (← get).p.brk
+  let alive0 := (← get).p.alive
+  for t in tuples do
+    let alive := (← get).p.alive
+    if ← isConst0 alive then continue
+    if (← get).iterBudget == 0 then continue
+    modify fun s => { s with iterBudget := s.iterBudget - 1 }
+    for (id?, i) in ids.zip t do
+      if let some id := id? then
+        writeLeaf id (.c 0) 32 (← cnst (ofInt i 32) 32) true (fresh := true)
+    let z ← zero1
+    modifyP fun p => { p with brk := z }
+    exec fuel body
+    let p := (← get).p
+    let after ← andN alive (← andN (← notN p.brk) (← notN p.ret))
+    modifyP fun p => { p with alive := after }
+  let p := (← get).p
+  let alive' ← andN alive0 (← notN p.ret)
+  modify fun s => { s with p := { s.p with alive := alive', brk := brk0 }, frames := s.frames.drop 1 }
+termination_by structural fuel
+
+end
+
+end Lower
+
+end SV.Synth

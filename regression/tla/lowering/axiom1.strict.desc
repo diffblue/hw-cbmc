@@ -1,0 +1,10 @@
+CORE
+axiom1.tla
+--bound 1 --tla-strict
+^file axiom1\.tla line 5 column 1: error: assumption is false$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+With --tla-strict, an AXIOM is an assumption like ASSUME.

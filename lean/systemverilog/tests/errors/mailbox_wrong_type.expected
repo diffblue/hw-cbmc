@@ -1,0 +1,1 @@
+tests/errors/mailbox_wrong_type.sv:6:12: type error in module 'm', initial: a value of type 'string' cannot be assigned to type 'int' (6.22.3)

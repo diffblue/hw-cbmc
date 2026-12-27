@@ -1,0 +1,1 @@
+tests/errors/cast_dest.sv:3:21: type error in module 'top', initial: the destination of $cast must be a variable (6.24.2)

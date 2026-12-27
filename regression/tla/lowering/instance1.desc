@@ -1,0 +1,11 @@
+CORE
+instance1.tla
+--bound 10
+^\[Inv\] invariant Inv: PROVED up to bound 10$
+^\[well_defined\] no TLC evaluation errors: PROVED up to bound 10$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A named INSTANCE with WITH: variables and constants of the instantiated module are replaced.

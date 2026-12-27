@@ -1,0 +1,20 @@
+t=2 incr: r=1 x=1
+t=2 watch: r=1
+t=3 outside: x=100
+t=4 incr: r=101 x=101
+t=6 incr: r=102 x=102
+t=7 watch: r=200 again
+after: x=200
+setref: x=7 arr[2]=0 st.b=0 sts[1].a=0
+setref: x=7 arr[2]=9 st.b=0 sts[1].a=0
+setref: x=7 arr[2]=9 st.b=11 sts[1].a=0
+setref: x=7 arr[2]=9 st.b=11 sts[1].a=13
+sum=10
+setref: x=7 arr[2]=3 st.b=11 sts[1].a=13
+arr[3]=8
+push: q.size=1
+push: q.size=2
+q='{3, 4}
+setref: x=7 arr[2]=3 st.b=11 sts[1].a=13
+dyn='{0, 21, 0}
+alias2=5 x=5

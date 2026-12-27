@@ -1,0 +1,11 @@
+CORE
+unsupported_assumption1.sv
+--ranking-function top.cnt
+^\[top\.a\] .*: UNSUPPORTED: assumption not supported by ranking function check$
+^\[top\.live\] always s_eventually top\.cnt == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Ignoring the assumption is sound: the ranking function is valid on all
+paths.

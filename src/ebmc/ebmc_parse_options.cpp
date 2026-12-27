@@ -45,15 +45,6 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "cegar/bmc_cegar.h"
 
-#ifdef HAVE_INTERPOLATION
-#include "interpolation/interpolation_expr.h"
-#include "interpolation/interpolation_netlist.h"
-#include "interpolation/interpolation_netlist_vmcai.h"
-#include "interpolation/interpolation_word.h"
-#include "interpolation/compute-interpolant.h"
-#include "coverage/coverage.h"
-#endif
-
 /*******************************************************************\
 
 Function: ebmc_parse_optionst::log_version_and_architecture
@@ -152,6 +143,10 @@ int ebmc_parse_optionst::doit()
   else
     ui_message_handler.set_verbosity(messaget::M_STATUS); // default
 
+  // -E is a synonym for --preprocess, as with C compilers.
+  if(cmdline.isset('E'))
+    cmdline.set("preprocess");
+
   // Process Verilog-style +plusarg+ arguments.
   plus_arg("define");
   plus_arg("incdir");
@@ -203,71 +198,6 @@ int ebmc_parse_optionst::doit()
 
       return 0;
     }
-
-    if(cmdline.isset("coverage"))
-    {
-      throw ebmc_errort() << "This option is currently disabled";
-
-#if 0
-      std::cout << "found coverage\n";
-      //    return do_coverage(cmdline);
-      //    if(do_coverage)
-      //    {
-        coveraget coverage(cmdline);
-        return coverage.measure_coverage();
-      //    }
-#endif
-    }
-
-    if(cmdline.isset("interpolation-word"))
-    {
-      throw ebmc_errort() << "This option is currently disabled";
-      //#ifdef HAVE_INTERPOLATION
-      //    return do_interpolation_word(cmdline);
-      //#else
-      //    language_uit language_ui("EBMC " EBMC_VERSION, cmdline);
-      //    language_ui.error("No support for interpolation linked in");
-      //    return 1;
-      //#endif
-    }
-
-    if(cmdline.isset("interpolation-vmcai"))
-    {
-      throw ebmc_errort() << "This option is currently disabled";
-
-      /*    #ifdef HAVE_INTERPOLATION
-      return do_interpolation_netlist_vmcai(cmdline);
-      #else
-      language_uit language_ui(cmdline);
-      language_ui.error("No support for interpolation linked in");
-      return 1;
-      #endif
-      */
-    }
-
-    if(cmdline.isset("interpolation"))
-    {
-#ifdef HAVE_INTERPOLATION
-      //  if(cmdline.isset("no-netlist"))
-      //      return do_interpolation(cmdline);
-      //    else
-      return do_interpolation_netlist(cmdline);
-#else
-      throw ebmc_errort() << "No support for interpolation linked in";
-#endif
-    }
-
-    /*  if(cmdline.isset("compute-interpolant"))
-    {
-      #ifdef HAVE_INTERPOLATION
-      return compute_interpolant(cmdline);
-      #else
-      language_uit language_ui(cmdline);
-      language_ui.error("No support for interpolation linked in");
-      return 1;
-      #endif
-    }
-    */
 
     if(cmdline.isset("2pi"))
     {
@@ -423,9 +353,8 @@ int ebmc_parse_optionst::doit()
 #else
       auto netlist = make_netlist(
         transition_system, properties, cmdline, ui_message_handler);
-      auto filename = cmdline.value_opt("outfile").value_or("-");
-      output_filet output_file{filename};
-      output_aiger(netlist, output_file.stream());
+      output_aiger(
+        netlist, properties, cmdline.value_opt("outfile").value_or("-"));
       return 0;
 #endif
     }
@@ -509,6 +438,7 @@ void ebmc_parse_optionst::help()
     "\n"
     "Additonal options:\n"
     " {y--bound} {unr}               \t set bound (default: 1)\n"
+    " {y--max-bound} {unr}           \t do incremental BMC with bounds 0..nr\n"
     " {y--module} {umodule}          \t set top module (deprecated)\n"
     " {y--top} {umodule}             \t set top module\n"
     " {y-p} {uexpr}                  \t specify a property\n"
@@ -526,11 +456,13 @@ void ebmc_parse_optionst::help()
     "\n"
     "Methods:\n"
     " {y--k-induction}               \t do k-induction with k=bound\n"
+    " {y--joint-induction}           \t do k-induction with k=bound, with a joint inductive step for all properties (experimental)\n"
     " {y--bdd}                       \t use (unbounded) BDD engine\n"
-    " {y--ic3}                       \t use IC3 engine with options described below\n"
+    " {y--ic3}                       \t use IC3 engine (bit-level, AIG-based)\n"
+    " {y--interpolation}             \t use interpolation engine (bit-level, AIG-based)\n"
+    " {y--old-ic3}                   \t use old IC3 engine with options described below\n"
     "    {y--constr}                 \t use constraints specified in 'file.cnstr'\n"
     "    {y--new-mode}               \t new mode is switched on\n"
-    " {y--new-ic3}                   \t use new IC3 engine (AIG-based)\n"
     " {y--random-traces}             \t generate random traces\n"
     "    {y--traces} {unumber}       \t generate the given number of traces\n"
     "    {y--random-seed} {unumber}  \t use the given random seed\n"
@@ -547,8 +479,6 @@ void ebmc_parse_optionst::help()
                                        "inference (experimental)\n"
     "    {y--neural-engine} {ucmd}   \t the neural engine to use\n"
 
-    //" --interpolation                \t use bit-level interpolants\n"
-    //" --interpolation-word           \t use word-level interpolants\n"
     //" --diameter                     \t perform recurrence diameter test\n"
     "\n"
     "Solvers:\n"
@@ -558,8 +488,9 @@ void ebmc_parse_optionst::help()
 #endif
     " {y--dimacs}                    \t output bit-level CNF in DIMACS format\n"
     " {y--smt2}                      \t output word-level SMT 2 formula\n"
+    " {y--bitwuzla}                  \t use Bitwuzla as solver\n"
     " {y--boolector}                 \t use Boolector as solver\n"
-    " {y--cvc4}                      \t use CVC4 as solver\n"
+    " {y--cvc5}                      \t use cvc5 as solver\n"
     " {y--mathsat}                   \t use MathSAT as solver\n"
     " {y--yices}                     \t use Yices as solver\n"
     " {y--z3}                        \t use Z3 as solver\n"
@@ -575,12 +506,20 @@ void ebmc_parse_optionst::help()
     " {y-l} {ufile}                  \t library file (modules are not top-level)\n"
     " {y+libfile+}{ufile}            \t library file (modules are not top-level)\n"
     " {y--systemverilog}             \t force SystemVerilog " + as_string(default_sv_standard) + " instead of Verilog\n"
+    " {y--1800-2023}, {y--1800-2017}, {y--1800-2012}, {y--1800-2009}, {y--1800-2005}\n"
+    "                             \t use the given SystemVerilog standard\n"
+    " {y--1364-2005}, {y--1364-2001}, {y--1364-2001-noconfig}, {y--1364-1995}\n"
+    "                             \t use the given Verilog standard\n"
     " {y--reset} {uexpr}             \t set up module reset\n"
     " {y--ignore-initial}            \t disregard initial blocks\n"
     " {y--initial-zero}              \t initialize variables with zero\n"
+    " {y--lean-frontend}             \t use the SystemVerilog front end written in Lean (experimental)\n"
+    " {y--tla-config} {ufile}        \t TLC model configuration for a TLA+ module\n"
+    " {y--tla-int-width} {u#}        \t bit width of TLA+ integers (default: 32)\n"
+    " {y--tla-strict}                \t check TLA+'s semantics where TLC's differs\n"
     "\n"
     "Debugging options:\n"
-    " {y--preprocess}                \t output the preprocessed source file\n"
+    " {y--preprocess}, {y-E}         \t output the preprocessed source file\n"
     " {y--show-parse}                \t show parse trees\n"
     " {y--show-modules}              \t show a list of the modules\n"
     " {y--show-module-hierarchy}     \t show the hierarchy of module instantiations\n"

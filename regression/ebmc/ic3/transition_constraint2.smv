@@ -1,0 +1,19 @@
+-- The TRANS constraint gives next(y) as a constraint, not as a function,
+-- so the netlist uses a fresh input for the next state of y, tied to the
+-- current state by a transition constraint.
+
+MODULE main
+
+VAR x : boolean;
+VAR y : boolean;
+IVAR i : boolean;
+
+ASSIGN init(x) := TRUE;
+ASSIGN next(x) := x;
+
+INIT !y
+
+TRANS i ? (next(y) = y) : (next(y) = y)
+
+-- y stays FALSE
+LTLSPEC G !(x & y)

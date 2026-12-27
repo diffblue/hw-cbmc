@@ -1,0 +1,2 @@
+synthesis/tests/err_nonconst.sv:3:1: synthesis error: err_nonconst: a loop whose condition is not a constant is not synthesized (only loops with constant bounds are unrolled)
+synthesis/tests/err_nonconst.sv:3:1: synthesis warning: err_nonconst: delays of continuous assignments are ignored by synthesis

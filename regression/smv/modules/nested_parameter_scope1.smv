@@ -1,0 +1,30 @@
+MODULE main
+
+-- main.v is TRUE.
+VAR v : boolean;
+
+VAR m : mid;
+
+ASSIGN init(v) := TRUE;
+ASSIGN next(v) := v;
+
+-- m.l.x must be mid.v = FALSE, not main.v = TRUE. The argument `v` of
+-- `leaf(v)` is currently resolved in main's scope, so it is captured by
+-- main.v and the property is proved.
+SPEC AG m.l.x = FALSE
+
+MODULE mid
+
+VAR v : boolean;
+
+VAR l : leaf(v);
+
+ASSIGN init(v) := FALSE;
+ASSIGN next(v) := v;
+
+MODULE leaf(p)
+
+VAR x : boolean;
+
+ASSIGN init(x) := p;
+ASSIGN next(x) := x;

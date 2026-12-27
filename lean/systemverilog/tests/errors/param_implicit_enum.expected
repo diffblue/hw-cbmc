@@ -1,0 +1,1 @@
+tests/errors/param_implicit_enum.sv:6:11: type error in module 'param_implicit_enum': a value of type 'logic [2:0]' cannot be assigned to type 'enum e_t' (6.22.3)

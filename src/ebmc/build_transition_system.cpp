@@ -15,7 +15,9 @@ Author: Daniel Kroening, dkr@amazon.com
 #  include <aiger/aiger_ebmc_language.h>
 #endif
 #include <btor/btor_ebmc_language.h>
+#include <lean-frontend/lean_frontend_ebmc_language.h>
 #include <smvlang/smv_ebmc_language.h>
+#include <tlalang/tla_ebmc_language.h>
 #include <verilog/verilog_ebmc_language.h>
 #include <vhdl/vhdl_ebmc_language.h>
 
@@ -65,13 +67,26 @@ std::optional<transition_systemt> ebmc_languagest::transition_system()
 
   bool have_btor = ext_used("btor") || ext_used("btor2");
   bool have_vhdl = ext_used("vhd") || ext_used("vhdl");
+  bool have_tla = ext_used("tla");
 
   if(
     (have_smv ? 1 : 0) + (have_verilog ? 1 : 0) + (have_aiger ? 1 : 0) +
-      (have_btor ? 1 : 0) + (have_vhdl ? 1 : 0) >
+      (have_btor ? 1 : 0) + (have_vhdl ? 1 : 0) + (have_tla ? 1 : 0) >
     1)
   {
     throw ebmc_errort{} << "no support for mixed-language models";
+  }
+
+  if(cmdline.isset("lean-frontend"))
+  {
+    if(!have_verilog)
+    {
+      throw ebmc_errort{}.with_exit_code(1)
+        << "--lean-frontend requires Verilog or SystemVerilog input";
+    }
+
+    return lean_frontend_ebmc_languaget{cmdline, message_handler}
+      .transition_system();
   }
 
   if(have_smv)
@@ -95,6 +110,10 @@ std::optional<transition_systemt> ebmc_languagest::transition_system()
   else if(have_vhdl)
   {
     return vhdl_ebmc_languaget{cmdline, message_handler}.transition_system();
+  }
+  else if(have_tla)
+  {
+    return tla_ebmc_languaget{cmdline, message_handler}.transition_system();
   }
   else
   {

@@ -1,0 +1,1 @@
+tests/errors/trigger_not_event.sv:3:14: type error in module 'm', initial: an event trigger needs an event, not 'int' (15.5.1)

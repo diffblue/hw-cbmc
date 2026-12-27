@@ -1,0 +1,9 @@
+design err_timing
+  input clk : 1
+  input a : 1
+  output q : 1
+  output r : 1
+  %0 : 1 = const 1'h0
+  assign q = %0
+  assign r = %0
+end

@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 next_netlist3.smv
 --bound 3 --aig
 ^\[spec1\] AG a = b: PROVED up to bound 3$

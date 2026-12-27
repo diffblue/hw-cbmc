@@ -1,0 +1,4 @@
+---- MODULE q06 ----
+EXTENDS CA
+INSTANCE DB
+====

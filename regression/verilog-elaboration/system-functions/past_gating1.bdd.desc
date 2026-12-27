@@ -1,0 +1,16 @@
+CORE
+past_gating1.sv
+--bdd
+^\[main\.p0\] always \(main\.q == 2 \|-> \$past\(main\.q, 1, !main\.q\[0\]\) == 1\): REFUTED$
+^\[main\.p1\] always \(main\.q == 2 \|-> \$past\(main\.q, 1, !main\.q\[0\]\) == 0\): PROVED$
+^\[main\.p2\] always \(main\.q == 3 \|-> \$past\(main\.q, 1, !main\.q\[0\]\) == 2\): PROVED$
+^\[main\.p3\] always \(main\.q == 3 \|-> \$past\(main\.q, 2, !main\.q\[0\]\) == 0\): PROVED$
+^\[main\.p4\] always \(main\.q == 2 \|-> \$past\(main\.q, 2, !main\.q\[0\]\) == 0\): PROVED$
+^\[main\.p5\] always \(main\.q == 3 && \$past\(main\.q\) == 2 \|-> \$past\(main\.q, 1, main\.q\[0\]\) == 1\): PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The gating expression of $past selects the ticks that are counted,
+1800-2017 16.9.3.

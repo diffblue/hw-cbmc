@@ -610,9 +610,9 @@ void show_trans_state_vcd(
     {
       // booleans are special -- no space!
 
-      if(a.rhs.is_true())
+      if(a.rhs == true)
         out << '1' << vcd_identifier(display_name) << '\n';
-      else if(a.rhs.is_false())
+      else if(a.rhs == false)
         out << '0' << vcd_identifier(display_name) << '\n';
       else
         out << 'x' << vcd_identifier(display_name) << '\n';

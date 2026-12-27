@@ -1,0 +1,15 @@
+CORE
+transition_constraint2.smv
+--ic3
+^\[spec1\] G !\(x & y\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The netlist uses an input for the next state of y, and
+ic3_solvert::solve_bad lifts the property-violating state with that
+input at TRUE.  The states with y = FALSE have no successor under this
+input value.  With the transition constraint asserted in the lifting
+solver, the literal y was dropped from the cube, and the cube x contains
+the initial state, which gave a spurious counterexample of length 1.

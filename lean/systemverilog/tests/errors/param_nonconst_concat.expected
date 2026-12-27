@@ -1,0 +1,1 @@
+tests/errors/param_nonconst_concat.sv:3:14: type error in module 'top': parameter 'P': 'v' is not a constant (11.2.1)

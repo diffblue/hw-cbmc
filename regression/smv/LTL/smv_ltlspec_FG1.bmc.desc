@@ -1,4 +1,4 @@
-CORE
+CORE broken-smv-lean
 smv_ltlspec_FG1.smv
 --bound 10
 ^\[spec1\] F G x != 1: PROVED up to bound 10$

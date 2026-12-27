@@ -1,0 +1,1 @@
+tests/errors/assoc_next_ref.sv:4:22: type error in module 'top', initial: the argument of 'next' must be a variable (7.9.4)

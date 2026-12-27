@@ -1,0 +1,1 @@
+tests/errors/sva_match_item_target.sv:5:9: type error in module 'm', declaration of 's': 'count' is not a local variable: a sequence match item may only assign local variables (16.10)

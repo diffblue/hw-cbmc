@@ -1,0 +1,7 @@
+CORE broken-smv-lean
+array_offset1.smv
+
+^file .* line 4: no support for arrays that do not start at 0$
+^EXIT=2$
+^SIGNAL=0$
+--

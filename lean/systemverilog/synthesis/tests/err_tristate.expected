@@ -1,0 +1,8 @@
+design err_tristate
+  input en : 1
+  input a : 1
+  input p : 1
+  output y : 1
+  %0 : 1 = const 1'h0
+  assign y = %0
+end

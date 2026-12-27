@@ -279,9 +279,17 @@ exprt verilog_transition_relationt::compose_values(
 
   // The fragments may have aggregate types, e.g., the elements of an
   // unpacked array of packed structs. The concatenation requires their
-  // bit-level representation.
+  // bit-level representation. A four-valued fragment, e.g., an x
+  // assigned to an array element, is modelled by its aval, as the
+  // typecast above does for an entire symbol: its aval/bval encoding
+  // has twice the width of the fragment, and would shift the fragments
+  // above it out of the concatenation.
   for(auto &fragment : fragments)
+  {
+    if(is_four_valued(fragment.type()))
+      fragment = typecast_exprt{fragment, verilog_lowering(fragment.type())};
     fragment = to_bitvector(fragment);
+  }
 
   auto width_int = numeric_cast_v<std::size_t>(width);
 
@@ -389,7 +397,14 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
       auto ticks = call.arguments().size() < 2
                      ? from_integer(1, integer_typet{})
                      : call.arguments()[1];
-      return verilog_past_exprt{what, ticks}.with_source_location(call);
+      if(call.arguments().size() >= 3)
+      {
+        // gated, 1800-2017 16.9.3
+        auto &gate = call.arguments()[2];
+        return verilog_past_exprt{what, ticks, gate}.with_source_location(call);
+      }
+      else
+        return verilog_past_exprt{what, ticks}.with_source_location(call);
     }
     else if(
       base_name == "$stable" || base_name == "$rose" || base_name == "$fell" ||
@@ -597,7 +612,7 @@ void verilog_transition_relationt::initial_nondet(exprt &expr)
   if(expr.id() == ID_symbol)
   {
     const symbolt *symbol;
-    if(!ns.lookup(to_symbol_expr(expr).get_identifier(), symbol))
+    if(!ns.lookup(to_symbol_expr(expr).identifier(), symbol))
     {
       if(symbol->is_lvalue)
       {

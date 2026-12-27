@@ -1,0 +1,12 @@
+CORE
+unicode2.tla
+--show-parse
+^EXIT=0$
+^  \(def x \(infix \\supseteq \(set-enum 1\) \(set-enum 2\)\)\)$
+^  \(def y \(infix ## a b\)\)$
+^  \(def z Nat\)$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Unicode operators and ## are scanned.

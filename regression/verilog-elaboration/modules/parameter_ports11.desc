@@ -1,0 +1,8 @@
+CORE
+parameter_ports11.sv
+
+^file .* line 8: too many parameter assignments$
+^EXIT=2$
+^SIGNAL=0$
+--
+--

@@ -1,0 +1,16 @@
+CORE
+incomparable4.tla
+--bound 3
+^\[Inv1\] invariant Inv1: PROVED up to bound 3$
+^\[Inv2\] invariant Inv2: PROVED up to bound 3$
+^\[Inv3\] invariant Inv3: PROVED up to bound 3$
+^\[Bad\] invariant Bad: REFUTED$
+^\[Inv4\] invariant Inv4: PROVED up to bound 3$
+^\[well_defined\] no TLC evaluation errors: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+TLC reports Bad (x = 1).  Without Bad, TLC reports the comparison in
+Inv4 (x = 2) as an error.

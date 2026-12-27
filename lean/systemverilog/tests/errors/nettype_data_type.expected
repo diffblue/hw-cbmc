@@ -1,0 +1,1 @@
+tests/errors/nettype_data_type.sv:2:18: type error in module 'm': invalid data type 'string' of nettype 'sNet': a nettype has an integral, real or shortreal type, or a fixed-size unpacked array or unpacked structure or union of these (6.6.7)

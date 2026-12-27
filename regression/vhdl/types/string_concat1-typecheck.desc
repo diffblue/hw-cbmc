@@ -1,0 +1,11 @@
+KNOWNBUG
+string_concat1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::string_concat1$
+--
+^warning: ignoring
+^CONVERSION ERROR
+--
+The concatenation of two string literals assigned to a string does not take the type from the context: "'T' is not a value of std_logic".

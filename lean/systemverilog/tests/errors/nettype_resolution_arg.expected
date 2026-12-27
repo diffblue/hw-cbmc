@@ -1,0 +1,1 @@
+tests/errors/nettype_resolution_arg.sv:5:16: type error in module 'm': the argument of the resolution function 'f' has type 'real', not a dynamic array of the data type 'real' of the nettype (6.6.7)

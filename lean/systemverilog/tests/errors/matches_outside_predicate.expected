@@ -1,0 +1,1 @@
+tests/errors/matches_outside_predicate.sv:5:17: type error in module 'm', initial: a pattern match or '&&&' outside of the predicate of an if statement, a conditional expression or a case item (12.6)

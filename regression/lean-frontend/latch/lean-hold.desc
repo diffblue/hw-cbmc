@@ -1,0 +1,11 @@
+CORE
+latch_hold.sv
+--lean-frontend --bound 5 -p "main.l == 5"
+^file latch_hold.sv line 4 column 1: synthesis warning: main: latch inferred for 'l' .*$
+^\[command-line assertion\] always main\.l == 5: PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A closed latch keeps its value.

@@ -1,0 +1,15 @@
+fact(0) = 1
+fact(1) = 1
+fact(2) = 2
+fact(3) = 6
+fact(4) = 24
+fact(5) = 120
+fact(6) = 720
+fib(15) = 610
+t=5 delayed_sum = 42
+sum of odd numbers below 10: 25
+i = 3
+q[0] = 2
+q[1] = 3
+q[2] = 4
+size 3, sum 9

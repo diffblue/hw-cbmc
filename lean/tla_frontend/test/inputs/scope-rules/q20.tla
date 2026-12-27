@@ -1,0 +1,4 @@
+---- MODULE q20 ----
+ASSUME A == TRUE
+INSTANCE AsA
+====

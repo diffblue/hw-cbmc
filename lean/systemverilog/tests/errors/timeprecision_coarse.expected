@@ -1,0 +1,1 @@
+tests/errors/timeprecision_coarse.sv:2:3: syntax error: the time precision 1ns is coarser than the time unit 1ps (3.14.2.2, 22.7)

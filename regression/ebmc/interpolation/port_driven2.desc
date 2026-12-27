@@ -1,0 +1,11 @@
+CORE
+port_driven2.sv
+--interpolation
+^\[main\.p0\] always !main\.u\.q: REFUTED$
+^\[main\.p1\] always main\.i\.b == main\.u\.q: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+A member of an interface that is driven through a modport port must not be
+unconstrained in the state that fails the property.

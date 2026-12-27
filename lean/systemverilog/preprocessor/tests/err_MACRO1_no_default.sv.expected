@@ -1,0 +1,1 @@
+err_MACRO1_no_default.sv:2:1: preprocessor error: missing argument 'c' for macro `MACRO1

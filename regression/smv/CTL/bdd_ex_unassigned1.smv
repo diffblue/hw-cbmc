@@ -1,0 +1,10 @@
+MODULE main
+
+-- a has neither an init nor a next assignment
+VAR a : boolean;
+VAR b : boolean;
+
+ASSIGN next(b) := a;
+
+-- the initial state with a = FALSE has no successor in which b holds
+SPEC EX b

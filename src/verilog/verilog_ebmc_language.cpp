@@ -38,6 +38,50 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <functional>
 #include <iostream>
 
+verilog_standardt
+verilog_ebmc_languaget::standard(const std::filesystem::path &path) const
+{
+  // Is the standard given explicitly?
+  std::optional<verilog_standardt> explicit_standard;
+
+  for(auto &option : cmdline.option_names())
+  {
+    auto option_standard = verilog_standard_from_string(option);
+    if(option_standard.has_value())
+    {
+      if(explicit_standard.has_value())
+        throw ebmc_errort{}.with_exit_code(1)
+          << "more than one Verilog standard given on the command line";
+      explicit_standard = option_standard;
+    }
+  }
+
+  if(explicit_standard.has_value())
+  {
+    // Upgrade Verilog (but not SystemVerilog) to the SMV variant.
+    if(
+      *explicit_standard < verilog_standardt::SV2005 &&
+      cmdline.isset("vl2smv-extensions"))
+      return verilog_standardt::V2005_SMV;
+    else
+      return *explicit_standard;
+  }
+  else if(cmdline.isset("systemverilog"))
+    return default_sv_standard;
+  else
+  {
+    auto standard = default_standard(path);
+
+    // Upgrade Verilog (but not SystemVerilog) to the SMV variant.
+    if(
+      standard < verilog_standardt::SV2005 &&
+      cmdline.isset("vl2smv-extensions"))
+      return verilog_standardt::V2005_SMV;
+    else
+      return standard;
+  }
+}
+
 void verilog_ebmc_languaget::preprocess(
   const std::filesystem::path &path,
   std::ostream &out)
@@ -75,7 +119,8 @@ void verilog_ebmc_languaget::preprocess(
     message_handler,
     path.u8string(),
     all_include_paths,
-    initial_defines);
+    initial_defines,
+    standard(path));
 
   try
   {
@@ -102,17 +147,10 @@ verilog_parse_treet verilog_ebmc_languaget::parse(
   const std::filesystem::path &path,
   verilog_scopest &scopes)
 {
-  auto standard = cmdline.isset("systemverilog") ? default_sv_standard
-                                                 : default_standard(path);
-
-  // Upgrade Verilog (but not SystemVerilog) to the SMV variant.
-  if(cmdline.isset("vl2smv-extensions") && standard < verilog_standardt::SV2005)
-    standard = verilog_standardt::V2005_SMV;
-
   std::stringstream preprocessed;
   preprocess(path, preprocessed);
 
-  verilog_parsert verilog_parser{standard, scopes, message_handler};
+  verilog_parsert verilog_parser{standard(path), scopes, message_handler};
 
   verilog_parser.set_file(path.u8string());
   verilog_parser.in = &preprocessed;
@@ -442,6 +480,11 @@ static void collect_module_dependencies_rec(
   {
     collect_module_dependencies_rec(
       to_verilog_generate_for(module_item).body(), deps);
+  }
+  else if(module_item.id() == ID_verilog_case_generate)
+  {
+    for(auto &item : to_verilog_case_generate(module_item).items())
+      collect_module_dependencies_rec(item.block(), deps);
   }
 }
 

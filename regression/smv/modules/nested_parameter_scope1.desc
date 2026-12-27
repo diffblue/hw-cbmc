@@ -1,0 +1,7 @@
+CORE
+nested_parameter_scope1.smv
+--bdd
+^\[spec1\] AG m\.l\.x = FALSE: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--

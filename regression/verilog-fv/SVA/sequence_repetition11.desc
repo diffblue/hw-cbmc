@@ -1,0 +1,12 @@
+CORE
+sequence_repetition11.sv
+--bound 10
+^\[main\.p0\] always .*: PROVED up to bound 10$
+^\[main\.p1\] always .*: PROVED up to bound 10$
+^\[main\.p2\] always .*: REFUTED$
+^\[main\.p3\] always .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

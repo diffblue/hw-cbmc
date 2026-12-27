@@ -78,6 +78,9 @@ void verilog_typecheckt::typecheck_interface_array_port_connection(
     return;
   }
 
+  // 1800-2017 10.9.1, e.g., '{ 2 { a } }
+  expand_assignment_pattern_replication(op);
+
   if(op.operands().size() != size)
   {
     throw errort().with_location(op.source_location())
@@ -233,7 +236,7 @@ void verilog_typecheckt::typecheck_port_connections(
   else
     range = convert_range(range_expr);
 
-  const auto &ports = to_module_type(symbol.type).ports();
+  const auto ports = to_module_type(symbol.type).declared_ports();
 
   // no connection is one connection that is nil
   if(inst.connections().size() == 1 && inst.connections().front().is_nil())
@@ -277,6 +280,12 @@ void verilog_typecheckt::typecheck_port_connections(
 
       auto &named_port_connection =
         to_verilog_named_port_connection(connection);
+
+      if(named_port_connection.get_bool(ID_verilog_implicit_port_connection))
+      {
+        require_system_verilog(
+          "implicit named port connection", connection.source_location());
+      }
 
       exprt &value = named_port_connection.value();
       const irep_idt &base_name =
@@ -406,29 +415,30 @@ Function: verilog_typecheckt::typecheck_builtin_port_connections
 void verilog_typecheckt::typecheck_builtin_port_connections(
   verilog_inst_baset::instancet &inst)
 {
-  exprt &range_expr = static_cast<exprt &>(inst.add(ID_range));
-
-  ranget range;
-
-  if(range_expr.is_nil() || range_expr.id() == irep_idt{})
-    range = ranget{0, 0};
-  else
-    range = convert_range(range_expr);
-
-  if(range.lsb > range.msb)
-    std::swap(range.lsb, range.msb);
-  mp_integer width = range.length();
-
-  inst.remove(ID_range);
-
-  typet &type=inst.type();
-  if(width==1)
-    type.id(ID_bool);
+  // An array of primitive gates (1800-2017 28.3.6) is turned into a
+  // single gate over bit-vectors.
+  if(!inst.has_instance_array())
+    inst.type() = bool_typet{};
   else
   {
-    type.id(ID_unsignedbv);
-    type.set(ID_width, integer2string(width));
+    auto dims =
+      instance_array_dimensions(inst.instance_array(), inst.source_location());
+
+    if(dims.size() != 1)
+    {
+      throw errort().with_location(inst.source_location())
+        << "no support for multi-dimensional arrays of primitive gates";
+    }
+
+    auto width = dims[0].size();
+
+    if(width == 1)
+      inst.type() = bool_typet{};
+    else
+      inst.type() = unsignedbv_typet{numeric_cast_v<std::size_t>(width)};
   }
+
+  const typet &type = inst.type();
 
   for(auto &connection : inst.connections())
   {
@@ -771,23 +781,24 @@ Function: verilog_typecheckt::check_lhs
 
 void verilog_typecheckt::check_lhs(
   const exprt &lhs,
-  vassignt vassign)
+  vassignt vassign,
+  bool whole)
 {
   if(lhs.id() == ID_verilog_bit_select)
   {
-    check_lhs(to_verilog_bit_select_expr(lhs).src(), vassign);
+    check_lhs(to_verilog_bit_select_expr(lhs).src(), vassign, false);
   }
   else if(lhs.id() == ID_verilog_non_indexed_part_select)
   {
     auto &part_select = to_verilog_non_indexed_part_select_expr(lhs);
-    check_lhs(part_select.src(), vassign);
+    check_lhs(part_select.src(), vassign, false);
   }
   else if(
     lhs.id() == ID_verilog_indexed_part_select_plus ||
     lhs.id() == ID_verilog_indexed_part_select_minus)
   {
     auto &part_select = to_verilog_indexed_part_select_plus_or_minus_expr(lhs);
-    check_lhs(part_select.src(), vassign);
+    check_lhs(part_select.src(), vassign, false);
   }
   else if(lhs.id()==ID_concatenation)
   {
@@ -805,6 +816,43 @@ void verilog_typecheckt::check_lhs(
     {
       throw errort().with_location(lhs.source_location())
         << "assignment to const";
+    }
+
+    if(symbol.is_lvalue)
+    {
+      const bool continuous = vassign == A_CONTINUOUS;
+      const bool procedural =
+        vassign == A_BLOCKING || vassign == A_NON_BLOCKING;
+
+      // Variables declared with 'integer' are idiomatically used as
+      // scratch variables; the RTL construction exempts them as well.
+      if(
+        (continuous || procedural) &&
+        symbol.type.get(ID_C_verilog_type) != ID_integer)
+      {
+        const bool mixed =
+          continuous ? variable_procedural_drivers.count(symbol.name) != 0
+                     : variable_continuous_drivers.count(symbol.name) != 0;
+
+        if(mixed)
+        {
+          throw errort().with_location(lhs.source_location())
+            << "variable " << symbol.display_name()
+            << " has both continuous and procedural assignments";
+        }
+
+        if(continuous && whole)
+        {
+          if(!variable_continuous_drivers.insert(symbol.name).second)
+          {
+            throw errort().with_location(lhs.source_location())
+              << "variable " << symbol.display_name()
+              << " has multiple continuous assignments";
+          }
+        }
+        else if(procedural)
+          variable_procedural_drivers.insert(symbol.name);
+      }
     }
 
     switch(vassign)
@@ -856,7 +904,7 @@ void verilog_typecheckt::check_lhs(
   }
   else if(lhs.id() == ID_member)
   {
-    check_lhs(to_member_expr(lhs).struct_op(), vassign);
+    check_lhs(to_member_expr(lhs).struct_op(), vassign, false);
   }
   else if(lhs.id() == ID_verilog_assignment_pattern)
   {
@@ -865,7 +913,7 @@ void verilog_typecheckt::check_lhs(
   }
   else if(lhs.id() == ID_typecast)
   {
-    check_lhs(to_typecast_expr(lhs).op(), vassign);
+    check_lhs(to_typecast_expr(lhs).op(), vassign, false);
   }
   else
   {
@@ -1103,6 +1151,13 @@ void verilog_typecheckt::convert_function_call_or_task_enable(
       irep_idt full_identifier =
         id2string(module_instance) + "." + id2string(base_name);
 
+      // Was it made visible by a wildcard import?
+      const auto import =
+        to_verilog_identifier_expr(statement.function()).import();
+
+      if(import != irep_idt{})
+        full_identifier = "Verilog::" + id2string(import);
+
       if(ns.lookup(full_identifier, symbol))
       {
         // not there? Try compilation-unit scope.
@@ -1176,14 +1231,17 @@ void verilog_typecheckt::convert_assign(
   verilog_assignt &statement,
   bool blocking)
 {
-  if(statement.operands().size()!=2)
+  // An assignment may have an intra-assignment timing control as second
+  // operand (1800-2017 9.4.5).  As for delay statements, the timing
+  // control is not converted.
+  if(statement.operands().size() != 2 && !statement.has_timing_control())
   {
     throw errort().with_location(statement.source_location())
       << "assign statement expected to have two operands";
   }
 
-  exprt &lhs = to_binary_expr(statement).lhs();
-  exprt &rhs = to_binary_expr(statement).rhs();
+  exprt &lhs = statement.lhs();
+  exprt &rhs = statement.rhs();
 
   // Compound assignments "a op= b" are defined as "a = a op (b)"
   // (1800-2017 11.4.1).  The expression "a op b" must be sized by the
@@ -1253,13 +1311,13 @@ verilog_typecheckt::compound_operator_id(const irep_idt &statement_id)
   else if(statement_id == ID_verilog_blocking_assign_bitxor)
     return ID_bitxor;
   else if(statement_id == ID_verilog_blocking_assign_lshr)
-    return ID_lshr; // >>=
+    return ID_verilog_lshr; // >>=
   else if(statement_id == ID_verilog_blocking_assign_lshl)
-    return ID_shl; // <<=
+    return ID_verilog_lshl; // <<=
   else if(statement_id == ID_verilog_blocking_assign_ashr)
-    return ID_shr; // >>>=
+    return ID_verilog_ashr; // >>>=
   else if(statement_id == ID_verilog_blocking_assign_ashl)
-    return ID_shl; // <<<=
+    return ID_verilog_ashl; // <<<=
   else
     return {};
 }
@@ -1708,6 +1766,27 @@ void verilog_typecheckt::convert_while(
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::convert_do_while
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+void verilog_typecheckt::convert_do_while(verilog_do_whilet &statement)
+{
+  exprt &condition = statement.condition();
+  convert_expr(condition);
+  make_boolean(condition);
+
+  convert_statement(statement.body());
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::convert_repeat
 
   Inputs:
@@ -1835,6 +1914,8 @@ void verilog_typecheckt::convert_statement(
     convert_for(to_verilog_for(statement));
   else if(statement.id()==ID_while)
     convert_while(to_verilog_while(statement));
+  else if(statement.id() == ID_dowhile)
+    convert_do_while(to_verilog_do_while(statement));
   else if(statement.id()==ID_repeat)
     convert_repeat(to_verilog_repeat(statement));
   else if(statement.id()==ID_forever)
@@ -1892,7 +1973,9 @@ void verilog_typecheckt::convert_statement(
   else if(statement.id() == ID_wait)
   {
   }
-  else if(statement.id() == ID_verilog_event_trigger)
+  else if(
+    statement.id() == ID_verilog_event_trigger ||
+    statement.id() == ID_verilog_nonblocking_event_trigger)
   {
     convert_expr(to_unary_expr(statement).op());
   }
@@ -2286,6 +2369,7 @@ void verilog_typecheckt::typecheck_design_element(
 
   // Elaborate the named constants (parameters, enums),
   // generate constructs, and add the symbols to the symbol table.
+  // This instantiates the interfaces under the interface ports.
   auto verilog_module_expr = elaborate(module_source);
 
   // instantiate and parameterize submodules, interfaces, etc.
@@ -2294,9 +2378,6 @@ void verilog_typecheckt::typecheck_design_element(
   // Create symbols for the functions, tasks, registers/variables and wires.
   for(auto &module_item : verilog_module_expr.module_items())
     interface_module_item(module_item);
-
-  // Instantiate interface members under interface ports
-  instantiate_interface_ports(module_source);
 
   // Check the module interface
   check_module_ports(module_source);

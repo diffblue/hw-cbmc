@@ -1,0 +1,1 @@
+tests/errors/export_not_exported.sv:8:9: type error in module 'm': unknown type 'nib_t'

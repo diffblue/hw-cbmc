@@ -1,0 +1,16 @@
+KNOWNBUG
+passing1.sv
+--bound 0 --boolector
+^\[main\.p0\] always main\.m\[0\]\[0\] == main\.m\[0\]\[0\]: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Error from decision procedure$
+--
+The property holds, and the SAT backend reports PROVED. The SMT2 output
+declares the two-dimensional unpacked array m as an array of arrays,
+(Array (_ BitVec 64) (Array (_ BitVec 64) (_ BitVec 1))). Boolector does
+not accept an array sort as the element sort and rejects this
+declaration ("expected '_' at 'Array'"), so ebmc reports FAILURE with
+"Error from decision procedure". The same test with a one-dimensional
+array is PROVED with Boolector.

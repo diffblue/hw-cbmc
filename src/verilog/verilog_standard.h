@@ -10,6 +10,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #define CPROVER_VERILOG_STANDARD_H
 
 #include <filesystem>
+#include <optional>
 #include <string>
 
 // This follows the version specifier in 1800-2017 Sec 22.14.
@@ -36,6 +37,13 @@ enum class verilog_standardt
 /// Returns the version specifier for the given standard, as used
 /// in 1800-2017 Sec 22.14, e.g., "1800-2017".
 std::string as_string(verilog_standardt);
+
+/// Returns the standard for the given version specifier, e.g.,
+/// "1800-2017", following 1800-2017 Sec 22.14, or an empty optional
+/// when the string is not one of these specifiers. The extensions
+/// V2005_VIS and V2005_SMV are not recognised.
+std::optional<verilog_standardt>
+verilog_standard_from_string(const std::string &);
 
 // default for .sv files
 constexpr verilog_standardt default_sv_standard = verilog_standardt::SV2017;

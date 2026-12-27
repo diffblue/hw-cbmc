@@ -1,0 +1,10 @@
+CORE
+division1.sv
+--ic3 --numbered-trace
+^\[main\.p1\] always main\.x / 3 < 6: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Counterexample
+--
+A trace is requested, but the property holds, see division1.desc.

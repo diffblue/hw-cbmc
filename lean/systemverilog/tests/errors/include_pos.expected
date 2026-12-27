@@ -1,0 +1,1 @@
+tests/errors/include_pos.svh:2:14: type error in module 'm': undeclared identifier 'b'

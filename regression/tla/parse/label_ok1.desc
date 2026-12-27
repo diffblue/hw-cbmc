@@ -1,0 +1,19 @@
+CORE
+label_ok1.tla
+--show-parse
+^  \(def A \(infix \+ x 1\)\)$
+^  \(def B \(infix \+ 1 \(infix \* x 2\)\)\)$
+^  \(def C \(infix \+ x 1\)\)$
+^  \(def D \(bullets /\\ \(infix = x 1\) \(infix = x 2\)\)\)$
+^  \(def E \(infix \\X \(set-enum 1\) \(infix \\X \(set-enum 2\) \(set-enum 3\)\)\)\)$
+^  \(def F \(infix \* 2 \(infix \+ x 1\)\)\)$
+^  \(def G \(prefix ~ \(infix = x 1\)\)\)$
+^  \(def H \(infix \+ 1 \(infix \* \(infix \+ x 1\) 2\)\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Labels that SANY accepts: removing them does not change the parse, or
+SANY does not check them (an expression with outermost \X, or one that is
+itself labelled), as in E and F; the label then acts as parentheses.

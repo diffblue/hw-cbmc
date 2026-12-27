@@ -14,6 +14,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/mp_arith.h>
 #include <util/std_types.h>
 
+#include <algorithm>
 #include <optional>
 
 /// Used during elaboration only,
@@ -229,6 +230,7 @@ public:
     return !is_unpacked();
   }
 
+  /// The type of the internal, zero-based indices of the elements
   typet index_type() const;
   mp_integer size_int() const;
   mp_integer offset() const;
@@ -349,6 +351,24 @@ public:
       return direction() == ID_verilog_ref;
     }
 
+    /// The interface port of a port for a variable or net of the interface
+    /// of an interface port, empty for other ports. These ports are added
+    /// to the declared ports of the design element by the type checker.
+    irep_idt interface_port() const
+    {
+      return get(ID_C_verilog_interface_port);
+    }
+
+    void interface_port(irep_idt _interface_port)
+    {
+      set(ID_C_verilog_interface_port, _interface_port);
+    }
+
+    bool is_interface_member() const
+    {
+      return !interface_port().empty();
+    }
+
     const source_locationt &source_location() const
     {
       return (const source_locationt &)find(ID_C_source_location);
@@ -365,6 +385,19 @@ public:
   const portst &ports() const
   {
     return (const portst &)(find(ID_ports).get_sub());
+  }
+
+  /// The declared ports, i.e., without the ports for the members of the
+  /// interfaces of interface ports, which follow these.
+  portst declared_ports() const
+  {
+    auto &ports = this->ports();
+    return portst{
+      ports.begin(),
+      std::find_if(
+        ports.begin(),
+        ports.end(),
+        [](const portt &port) { return port.is_interface_member(); })};
   }
 
   using port_mapt = std::unordered_map<irep_idt, portt, irep_id_hash>;
@@ -1116,6 +1149,29 @@ public:
 bool is_unbounded_array_type(const typet &);
 
 bool is_interface_array_type(const typet &);
+
+/// The type of the constant indices of the element selects that EBMC
+/// generates for an array of type \p array_type, e.g., to split an array
+/// value into its elements: the index type of the Verilog array, which
+/// the writes into it use, or an unsigned type wide enough for every
+/// element when \p array_type is not a Verilog array. Unlike the
+/// mathematical integer type, the back-ends support it.
+typet verilog_array_index_type(const array_typet &array_type);
+
+/// Equality of types or expressions, including the declared ranges of all
+/// vectors and arrays therein. The offset of a vector, and the direction
+/// of the range of a vector or array, are stored in comments, which ==
+/// ignores. Selects that only differ in the range of their source select
+/// different bits.
+bool verilog_equal_with_ranges(const irept &, const irept &);
+
+/// Gives the vector type \p dest the declared range of the vector or enum
+/// type \p declared, i.e., its offset and direction, or the range [n-1:0]
+/// if \p declared does not have a range, e.g., integer. The value of a
+/// variable needs the range of the variable when selecting from it, as the
+/// indices refer to that range (1800-2017 11.5.1). \p dest is left as is
+/// if it is not a vector.
+void set_declared_range(typet &dest, const typet &declared);
 
 /// The two-valued modelling of a variable or net of the given type: all
 /// four-valued vector types are replaced by their corresponding two-valued

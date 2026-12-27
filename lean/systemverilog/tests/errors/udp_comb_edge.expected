@@ -1,0 +1,1 @@
+tests/errors/udp_comb_edge.sv:3:5: syntax error: a combinational UDP table has no edges (29.3.5)

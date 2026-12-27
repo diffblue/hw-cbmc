@@ -1,0 +1,1 @@
+tests/errors/sort_assoc.sv:3:12: type error in module 'top', initial: the ordering method 'sort' cannot be applied to an associative array (7.12.2)

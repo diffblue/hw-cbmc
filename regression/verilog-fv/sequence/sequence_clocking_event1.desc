@@ -1,0 +1,9 @@
+CORE
+sequence_clocking_event1.sv
+--bound 3
+^\[main\.p1\] main\.seq: PROVED up to bound 3$
+^\[main\.p2\] main\.seq_bad: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--

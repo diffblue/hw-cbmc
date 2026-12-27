@@ -1,0 +1,14 @@
+CORE
+display-escapes1.sv
+
+^a\\nb\\\\c\\t"d"$
+^e\tf$
+^g$
+^EXIT=0$
+^SIGNAL=0$
+--
+^a$
+--
+The escape sequences of string literals (1800-2023 5.9.1) are replaced
+when the string literal is scanned.  The format string of $display must
+not be unescaped again: "\\n" is a backslash followed by the letter n.

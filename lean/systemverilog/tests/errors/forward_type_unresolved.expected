@@ -1,0 +1,1 @@
+tests/errors/forward_type_unresolved.sv:1:9: type error in compilation unit: the forward type declaration of 'never_defined' is not resolved to a data type in the same scope (6.18)

@@ -1,0 +1,1 @@
+tests/errors/const_function_loop.sv:4:14: type error in module 'const_function_loop', constant function 'f': the evaluation of a constant function call takes more than 1000000 loop iterations and calls (13.4.3)

@@ -1,0 +1,11 @@
+CORE
+action_kinduction1.tla
+--k-induction
+^\[TypeOK\] invariant TypeOK: PROVED$
+^\[Step\] property Step: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An action property [][A]_v is proved by k-induction.

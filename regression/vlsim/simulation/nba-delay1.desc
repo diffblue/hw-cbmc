@@ -1,0 +1,12 @@
+CORE
+nba-delay1.sv
+
+^0: a=0 b=0$
+^1: a=0 b=2$
+^3: a=3 b=2$
+^5: a=3 b=2$
+^6: a=7 b=2$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$

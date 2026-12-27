@@ -1,0 +1,6 @@
+synthesis/tests/err_init.sv:4:1: synthesis error: err_init: the initial value of 'ci' depends on the value of 'i' at time 0 (an input of the design, or a net or variable with a continuous driver or a latch): not synthesized
+synthesis/tests/err_init.sv:4:1: synthesis error: err_init: the initial value of 'm' depends on the value of 'v' at time 0 (an input of the design, or a net or variable with a continuous driver or a latch): not synthesized
+synthesis/tests/err_init.sv:4:1: synthesis error: err_init: the initial value of 'z' depends on the value of 'i' at time 0 (an input of the design, or a net or variable with a continuous driver or a latch): not synthesized
+synthesis/tests/err_init.sv:4:1: synthesis warning: err_init: 'm' is not driven: tied to 0
+synthesis/tests/err_init.sv:4:1: synthesis warning: err_init: 'z' is not driven: tied to 0
+synthesis/tests/err_init.sv:4:1: synthesis warning: err_init: 'ci' is not driven: tied to 0

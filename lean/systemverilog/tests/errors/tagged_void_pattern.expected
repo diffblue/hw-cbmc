@@ -1,0 +1,1 @@
+tests/errors/tagged_void_pattern.sv:5:25: type error in module 'm', initial: member 'Invalid' of 'union VInt' is void: the pattern 'tagged Invalid' takes no nested pattern (12.6)

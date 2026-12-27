@@ -1,0 +1,1 @@
+tests/errors/export_missing_member.sv:4:10: type error in package 'b': package 'a' has no member 'y' to export (26.6)

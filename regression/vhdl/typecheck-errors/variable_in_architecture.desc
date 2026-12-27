@@ -1,0 +1,11 @@
+KNOWNBUG
+variable_in_architecture.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file variable_in_architecture\.vhd line 8 column \d+: a variable declared in an architecture must be a shared variable$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+The type checker currently accepts this.

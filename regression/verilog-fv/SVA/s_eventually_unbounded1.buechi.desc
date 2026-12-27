@@ -1,0 +1,20 @@
+CORE buechi
+s_eventually_unbounded1.sv
+--bound 12 --buechi
+^\[main\.p0\] always \(s_eventually \[1:\$\] main\.c == 5\): PROVED up to bound 12$
+^\[main\.p1\] always \(s_eventually \[1:\$\] main\.x\): REFUTED$
+^\[main\.p2\] always not \(always \[2:\$\] main\.c != 5\): PROVED up to bound 12$
+^\[main\.p3\] s_eventually \[2:\$\] main\.n == 2: PROVED up to bound 12$
+^\[main\.p4\] s_eventually \[3:\$\] main\.n == 2: REFUTED$
+^\[main\.p5\] not \(always \[3:\$\] main\.n != 2\): REFUTED$
+^\[main\.p6\] s_eventually \[0:\$\] main\.n == 0: PROVED up to bound 12$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+s_eventually [i:$] p is s_nexttime[i] s_eventually p (1800-2017
+F.3.4.3.9).  not always [i:$] p is s_eventually [i:$] not p and takes the
+same path.  p1, p4 and p5 need a lasso-shaped counterexample; the state
+of the design repeats after 8 cycles once n has saturated at t=3, hence
+the bound.

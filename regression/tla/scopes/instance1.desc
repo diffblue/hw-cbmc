@@ -1,0 +1,10 @@
+CORE
+instance1.tla
+
+^file instance1\.tla line 4 column 1: error: multiple definitions of X by INSTANCE instance_def \(declared in line 3\)$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An unnamed INSTANCE cannot import a definition with the name of a constant.

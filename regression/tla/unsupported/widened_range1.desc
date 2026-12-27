@@ -1,0 +1,10 @@
+CORE
+widened_range1.tla
+--bound 3
+^file widened_range1\.tla line 7 column 11: error: unsupported: enumerating a range with more than 100000 elements; the domain of v was widened to all integers of --tla-int-width bits, as Init and Next did not reach a fixpoint \(guards are not taken into account\); add a type invariant \(TypeOK\) with v \\in lo\.\.hi$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The message says which variable needs a type invariant.

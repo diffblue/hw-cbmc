@@ -1,0 +1,10 @@
+CORE
+syntax1.tla
+--show-parse
+^file syntax1\.tla line 5 column 1: error: syntax error, expected `\)., got `====.$
+^EXIT=1$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Unbalanced parentheses.

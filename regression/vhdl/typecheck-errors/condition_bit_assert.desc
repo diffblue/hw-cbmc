@@ -1,0 +1,11 @@
+KNOWNBUG
+condition_bit_assert.vhd
+--vhdl-std 93 --show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file condition_bit_assert\.vhd line 11 column \d+: type mismatch: expected boolean, got bit$
+^CONVERSION ERROR$
+--
+^warning: ignoring
+--
+Legal in VHDL-2008 (the default); illegal under --vhdl-std 93, which the type checker does not enforce.

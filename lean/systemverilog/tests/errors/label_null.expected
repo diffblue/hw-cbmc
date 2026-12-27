@@ -1,0 +1,1 @@
+tests/errors/label_null.sv:1:28: syntax error: expected a statement (a null statement is not allowed here) (found ';')

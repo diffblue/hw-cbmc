@@ -1,0 +1,9 @@
+CORE
+counter1.sv
+--max-bound 20 --dimacs
+^error: please set a specific bound$
+^EXIT=6$
+^SIGNAL=0$
+--
+--
+Writing a DIMACS file requires a specific bound.

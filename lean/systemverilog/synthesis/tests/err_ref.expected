@@ -1,0 +1,16 @@
+design err_ref
+  input a : 8
+  input i : 2
+  output y : 8
+  signal mem[0] : 8
+  signal mem[1] : 8
+  signal mem[2] : 8
+  signal mem[3] : 8
+  array mem : 4 x 8
+  %0 : 8 = sig a
+  assign y = %0
+  assign mem[0] = %0
+  assign mem[1] = %0
+  assign mem[2] = %0
+  assign mem[3] = %0
+end
