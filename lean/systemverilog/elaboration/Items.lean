@@ -1168,14 +1168,21 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         let dv := (← get).dp.vals
         match insts with
         | [i] =>
-          match (← unpackedDims i.udims).2 with
-          | [.range r] =>
+          let ds := (← unpackedDims i.udims).2
+          let rs := ds.filterMap fun (d : UDim) => match d with
+            | .range r => some r
+            | _ => none
+          if rs.length != ds.length then pure [] else
+          -- the indices of the elements, `[k1][k2]...` for several
+          -- dimensions (23.3.2)
+          let suffixes := rs.foldr (fun (r : Rng) (acc : List String) =>
             let lo := min r.msb r.lsb
-            pure <| (List.range (max r.msb r.lsb - lo + 1).toNat).map fun (k : Nat) =>
-              let xk := xpath.dropLast ++ [s!"{i.name}[{lo + k}]"]
-              let x := dpJoin xk
-              (xk, dv.contains x || !(dpBelow dv x).isEmpty)
-          | _ => pure []
+            (List.range (max r.msb r.lsb - lo + 1).toNat).flatMap fun (k : Nat) =>
+              acc.map fun sfx => s!"[{lo + k}]{sfx}") [""]
+          pure <| suffixes.map fun sfx =>
+            let xk := xpath.dropLast ++ [s!"{i.name}{sfx}"]
+            let x := dpJoin xk
+            (xk, dv.contains x || !(dpBelow dv x).isEmpty)
         | _ => pure []
       else pure []
     -- if defparams target all elements, the array is the first one

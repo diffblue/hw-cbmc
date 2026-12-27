@@ -100,7 +100,8 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
     selected, zero replications in concatenations (11.4.12.1);
   - `defparam_hier.sv`: defparams with hierarchical targets (23.10.1):
     downwards through instances, generate blocks and an element of an
-    array of instances, from a generate block, two instances of a unit
+    array of instances (also of a two-dimensional one), from a generate
+    block, two instances of a unit
     with different values, upward and absolute names from other units, a
     defparam that selects a generate block with the target of another
     one, the last of several defparams, early resolution (23.10.4.2);

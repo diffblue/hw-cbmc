@@ -34,6 +34,9 @@ module gen;
   // all elements of uc
   chk #(.E(3)) uc [0:1] ();
   defparam uc[0].W = 3, uc[1].W = 3;
+  // an element of a two-dimensional array (constant_bit_select, A.9.3)
+  chk ud [1:0][3] ();
+  defparam ud[1][2].W = 8, ud[1][2].E = 8;
 endmodule
 module gen_wrap;
   gen x ();
