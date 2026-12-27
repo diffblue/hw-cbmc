@@ -102,6 +102,8 @@
 * SVA: the repetition range [*0:0] is the empty match, like [*0]
 * SVA: BMC no longer aborts on [+] as an operand of ##n, and on [*m:$] with
   m > 1
+* SVA: an operand of and, and the left-hand side of within, may match the
+  empty sequence, e.g., a[*] within b
 * VHDL: new front-end for the RTL synthesis subset (IEEE 1076.6-2004)
 * EBMC: the netlist conversion for --aig, --bdd and --ic3 no longer reads
   bits of wires before they are set when a select with a constant index

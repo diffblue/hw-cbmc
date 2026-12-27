@@ -290,9 +290,39 @@ exprt rewrite_sva_sequence(exprt expr)
     repetition_expr.op() = rewrite_sva_sequence(repetition_expr.op());
     return repetition_expr;
   }
+  else if(expr.id() == ID_sva_and)
+  {
+    auto &and_expr = to_sva_and_expr(expr);
+
+    const bool lhs_admits_empty = admits_empty(and_expr.lhs());
+    const bool rhs_admits_empty = admits_empty(and_expr.rhs());
+
+    auto lhs = rewrite_sva_sequence(and_expr.lhs());
+    auto rhs = rewrite_sva_sequence(and_expr.rhs());
+
+    exprt result = sva_and_exprt{lhs, rhs, expr.type()};
+
+    // 1800-2017 16.9.5: the match ends with the operand that completes
+    // last, and hence, (empty and seq) is seq.
+    if(lhs_admits_empty)
+      result = sva_or_exprt{std::move(result), rhs, expr.type()};
+
+    if(rhs_admits_empty)
+      result = sva_or_exprt{std::move(result), lhs, expr.type()};
+
+    return result;
+  }
   else if(
-    expr.id() == ID_sva_or || expr.id() == ID_sva_and ||
-    expr.id() == ID_sva_sequence_intersect ||
+    expr.id() == ID_sva_sequence_within &&
+    admits_empty(to_sva_sequence_within_expr(expr).lhs()))
+  {
+    // 1800-2017 F.3.4.2.4: (r1 within r2) is
+    // ((1[*0:$] ##1 r1 ##1 1[*0:$]) intersect r2), which is r2 if r1
+    // admits the empty match.
+    return rewrite_sva_sequence(to_sva_sequence_within_expr(expr).rhs());
+  }
+  else if(
+    expr.id() == ID_sva_or || expr.id() == ID_sva_sequence_intersect ||
     expr.id() == ID_sva_sequence_within)
   {
     // All operands are sequences
