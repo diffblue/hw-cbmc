@@ -205,7 +205,6 @@ protected:
   exprt elaborate_constant_expression_rec(exprt);
   exprt elaborate_constant_expression(exprt);
   exprt elaborate_constant_expression_check(exprt);
-  mp_integer elaborate_constant_integer_expression(exprt);
 
   // To be overridden, requires a Verilog interpreter.
   virtual exprt elaborate_constant_function_call(const function_call_exprt &)
@@ -277,6 +276,10 @@ protected:
   [[nodiscard]] exprt convert_binary_sva(binary_exprt);
   [[nodiscard]] exprt convert_ternary_sva(ternary_exprt);
   [[nodiscard]] exprt convert_other_sva(exprt);
+  mp_integer convert_sva_count(exprt &, const std::string &what);
+  std::optional<mp_integer>
+  convert_sva_upper_bound(exprt &, const std::string &what);
+  void convert_sva_repetition_bounds(ternary_exprt &);
   [[nodiscard]] exprt
     flatten_named_sequence_property(sva_sequence_property_instance_exprt);
   [[nodiscard]] exprt
