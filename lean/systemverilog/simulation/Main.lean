@@ -13,6 +13,8 @@ def usage : String :=
   "Preprocesses, parses, elaborates and simulates SystemVerilog (IEEE 1800-2023)\n" ++
   "and Verilog (IEEE 1364).\n\n" ++
   "options:\n" ++ commonUsage ++
+  "  -E, --preprocess                             print the preprocessed text only\n" ++
+  "  --show-modules                               print the list of the modules only\n" ++
   "  --top NAME                                   simulate the given top-level module\n" ++
   "  --max-time T                                 stop after time T\n\n" ++
   "Exit codes: 0 ok (including $finish), 1 error in the input, 2 usage,\n" ++
@@ -20,6 +22,8 @@ def usage : String :=
 
 structure CmdOpts where
   common : CommonOpts := {}
+  preprocessOnly := false
+  showModules := false
   top : Option String := none
   maxTime : Option Nat := none
 
@@ -36,6 +40,8 @@ where
     | none =>
     match args with
     | [] => return o
+    | "-E" :: r | "--preprocess" :: r => go fuel r { o with preprocessOnly := true }
+    | "--show-modules" :: r => go fuel r { o with showModules := true }
     | "--top" :: t :: r => go fuel r { o with top := some t }
     | "--max-time" :: t :: r =>
       match t.toNat? with
@@ -45,6 +51,15 @@ where
       if a.startsWith "-" && a != "-" then throw s!"unknown option {a}"
       go fuel r { o with common.files := o.common.files.push a }
 
+/-- The list of the modules in `tree`, in the order of the source text
+(`--show-modules`). -/
+def showModules (tree : SourceText Pos) : String :=
+  let ms := tree.filterMap fun
+    | .module m => if m.kind == .module then some m else none
+    | _ => none
+  String.join <| ms.zipIdx.map fun (m, i) =>
+    s!"Module {i + 1}:\n  Location:   {m.pos}\n  Name:       {m.name}\n\n"
+
 def main (args : List String) : IO UInt32 := do
   let o ← match parseArgs args {} with
     | .ok o => pure o
@@ -52,10 +67,21 @@ def main (args : List String) : IO UInt32 := do
   if o.common.files.isEmpty then
     IO.eprintln usage
     return 2
+  if o.preprocessOnly then
+    -- the output is streamed to stdout as it is produced
+    let out ← IO.getStdout
+    let r ← preprocessFrontEnd o.common out.putStr
+    out.flush
+    match r with
+    | .ok () => return 0
+    | .error e => IO.eprintln e; return 1
   let fe ← match ← runFrontEnd o.common with
     | .ok fe => pure fe
     | .error e => IO.eprintln e; return 1
   let tree := fe.tree
+  if o.showModules then
+    IO.print (showModules tree)
+    return 0
   let (typed, env) ← match checkSourceEnv tree fe.params (top := o.top) with
     | .ok r => pure r
     | .error e => IO.eprintln e; return 1
