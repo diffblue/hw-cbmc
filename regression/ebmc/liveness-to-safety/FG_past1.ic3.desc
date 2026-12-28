@@ -1,0 +1,11 @@
+CORE
+FG_past1.sv
+--ic3 --liveness-to-safety
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p0\] always s_eventually always \$past\(main\.x\): PROVED$
+^\[main\.p1\] always s_eventually always !\$past\(main\.x\): REFUTED$
+--
+--
+The $past history is part of the state that is compared when the loop
+is closed.
