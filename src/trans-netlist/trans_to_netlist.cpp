@@ -14,6 +14,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/expr_util.h>
 #include <util/mathematical_expr.h>
 #include <util/namespace.h>
+#include <util/rewrite_dag.h>
 #include <util/simplify_expr.h>
 #include <util/std_expr.h>
 
@@ -44,7 +45,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 \*******************************************************************/
 
-class convert_trans_to_netlistt:public messaget
+class convert_trans_to_netlistt : public messaget
 {
 public:
   convert_trans_to_netlistt(
@@ -84,11 +85,11 @@ protected:
     bvt bv;
     std::size_t width = 0;
 
-    rhs_entryt():converted(false)
+    rhs_entryt() : converted(false)
     {
     }
 
-    rhs_entryt(const exprt &_expr):converted(false), expr(_expr)
+    rhs_entryt(const exprt &_expr) : converted(false), expr(_expr)
     {
     }
   };
@@ -107,11 +108,11 @@ protected:
     rhs_entryt *entry;
     std::size_t bit_number;
 
-    rhst():entry(0)
+    rhst() : entry(0)
     {
     }
 
-    rhst(rhs_entryt &_entry, std::size_t _nr):entry(&_entry), bit_number(_nr)
+    rhst(rhs_entryt &_entry, std::size_t _nr) : entry(&_entry), bit_number(_nr)
     {
     }
   };
@@ -127,7 +128,7 @@ protected:
     var_mapt::vart *var;
     var_mapt::vart::bitt *bit;
 
-    lhs_entryt():converted(false), in_progress(false), l(const_literal(false))
+    lhs_entryt() : converted(false), in_progress(false), l(const_literal(false))
     {
     }
   };
@@ -141,7 +142,8 @@ protected:
   void add_equality_rec(
     const equal_exprt &src,
     const exprt &lhs,
-    std::size_t lhs_from, std::size_t lhs_to,
+    std::size_t lhs_from,
+    std::size_t lhs_to,
     rhs_entryt &rhs_entry);
 
   void finalize_lhs(lhs_mapt::iterator);
@@ -198,21 +200,21 @@ literalt convert_trans_to_netlistt::new_input()
 {
   irep_idt id = "convert::input" + std::to_string(input_counter++);
 
-  if(symbol_table.symbols.find(id)==symbol_table.symbols.end())
+  if(symbol_table.symbols.find(id) == symbol_table.symbols.end())
   {
     symbolt symbol{id, bool_typet(), mode};
-    symbol.is_input=true;
-    symbol.base_name="input";
+    symbol.is_input = true;
+    symbol.base_name = "input";
     symbol_table.add(symbol);
   }
 
-  var_mapt::vart &var=dest.var_map.map[id];
-  var.vartype=var_mapt::vart::vartypet::INPUT;
-  var.type=bool_typet();
+  var_mapt::vart &var = dest.var_map.map[id];
+  var.vartype = var_mapt::vart::vartypet::INPUT;
+  var.type = bool_typet();
   var.bits.push_back(var_mapt::vart::bitt());
-  var_mapt::vart::bitt &bit=var.bits.back();
-  bit.current=dest.new_var_node();
-  bit.next=const_literal(false); // just to fill it
+  var_mapt::vart::bitt &bit = var.bits.back();
+  bit.current = dest.new_var_node();
+  bit.next = const_literal(false); // just to fill it
   return bit.current;
 }
 
@@ -276,20 +278,19 @@ void convert_trans_to_netlistt::operator()(
 
   // setup lhs_map
 
-  for(var_mapt::mapt::iterator
-      v_it=dest.var_map.map.begin();
-      v_it!=dest.var_map.map.end();
+  for(var_mapt::mapt::iterator v_it = dest.var_map.map.begin();
+      v_it != dest.var_map.map.end();
       v_it++)
   {
-    var_mapt::vart &var=v_it->second;
+    var_mapt::vart &var = v_it->second;
 
     for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
     {
       bv_varidt bv_varid{v_it->first, bit_nr};
-      var_mapt::vart::bitt &bit=var.bits[bv_varid.bit_nr];
-      lhs_entryt &entry=lhs_map[bv_varid];
-      entry.bit=&bit;
-      entry.var=&var;
+      var_mapt::vart::bitt &bit = var.bits[bv_varid.bit_nr];
+      lhs_entryt &entry = lhs_map[bv_varid];
+      entry.bit = &bit;
+      entry.var = &var;
     }
   }
 
@@ -300,10 +301,7 @@ void convert_trans_to_netlistt::operator()(
   add_constraint(trans.trans());
 
   // do recursive conversion for LHSs
-  for(lhs_mapt::iterator
-      it=lhs_map.begin();
-      it!=lhs_map.end();
-      it++)
+  for(lhs_mapt::iterator it = lhs_map.begin(); it != lhs_map.end(); it++)
   {
     finalize_lhs(it);
   }
@@ -334,14 +332,14 @@ void convert_trans_to_netlistt::operator()(
   }
 
   // find the nondet nodes
-  for(std::size_t n=0; n<dest.nodes.size(); n++)
+  for(std::size_t n = 0; n < dest.nodes.size(); n++)
   {
     if(dest.nodes[n].is_var())
     {
-      const var_mapt::reverse_mapt::const_iterator it=
+      const var_mapt::reverse_mapt::const_iterator it =
         dest.var_map.reverse_map.find(n);
 
-      if(it==dest.var_map.reverse_map.end())
+      if(it == dest.var_map.reverse_map.end())
         dest.var_map.record_as_nondet(n);
     }
   }
@@ -524,16 +522,15 @@ void convert_trans_to_netlistt::convert_constraints()
     transition_constraints.size() + constraint_list.size());
 
   transition_constraints.reserve(
-    transition_constraints.size()+constraint_list.size());
+    transition_constraints.size() + constraint_list.size());
 
-  for(constraint_listt::const_iterator
-      it=constraint_list.begin();
-      it!=constraint_list.end();
+  for(constraint_listt::const_iterator it = constraint_list.begin();
+      it != constraint_list.end();
       it++)
   {
     literalt l = solver.convert(*it);
 
-    if(has_subexpr(*it, ID_next_symbol))
+    if(has_shared_subexpr(*it, ID_next_symbol))
       transition_constraints.push_back(l);
     else
       invar_constraints.push_back(l);
@@ -780,8 +777,9 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
         const auto l = aig_prop.lequal(lhs.l, rhs_value);
         if(
           lhs.var->is_latch() ||
-          has_subexpr(lhs.equal_to.begin()->entry->expr, ID_next_symbol) ||
-          has_subexpr(frame.equal_to_it()->entry->expr, ID_next_symbol))
+          has_shared_subexpr(
+            lhs.equal_to.begin()->entry->expr, ID_next_symbol) ||
+          has_shared_subexpr(frame.equal_to_it()->entry->expr, ID_next_symbol))
         {
           transition_constraints.push_back(l);
         }
@@ -837,16 +835,16 @@ void convert_trans_to_netlistt::collect_lhs_rec(
   if(expr.has_operands() && !visited.emplace(&expr.read(), from, to).second)
     return;
 
-  if(expr.id()==ID_symbol)
+  if(expr.id() == ID_symbol)
   {
     auto identifier = to_symbol_expr(expr).identifier();
 
     for(std::size_t bit_nr = from; bit_nr <= to; bit_nr++)
     {
       bv_varidt bv_varid{identifier, bit_nr};
-      lhs_mapt::iterator it=lhs_map.find(bv_varid);
+      lhs_mapt::iterator it = lhs_map.find(bv_varid);
 
-      if(it==lhs_map.end())
+      if(it == lhs_map.end())
         throw ebmc_errort{} << "lhs_rec: failed to find `"
                             << bv_varid.as_string() << "' in lhs_map";
 
@@ -910,9 +908,9 @@ void convert_trans_to_netlistt::collect_lhs_rec(
     if(it->type().id() == ID_natural || it->type().id() == ID_integer)
       continue;
 
-    std::size_t width=boolbv_width(it->type());
+    std::size_t width = boolbv_width(it->type());
 
-    if(width==0)
+    if(width == 0)
       continue;
 
     collect_lhs_rec(*it, 0, width - 1, dependencies, visited);
@@ -933,8 +931,8 @@ Function: convert_trans_to_netlistt::add_equality
 
 void convert_trans_to_netlistt::add_equality(const equal_exprt &src)
 {
-  const exprt &lhs=src.lhs();
-  const exprt &rhs=src.rhs();
+  const exprt &lhs = src.lhs();
+  const exprt &rhs = src.rhs();
 
   // A concatenation on the right-hand side is split into one equality per
   // operand, on the corresponding bits of the left-hand side. The bits of
@@ -1024,12 +1022,12 @@ void convert_trans_to_netlistt::add_equality(const equal_exprt &src)
   }
 
   rhs_list.push_back(rhs_entryt(rhs));
-  rhs_entryt &rhs_entry=rhs_list.back();
+  rhs_entryt &rhs_entry = rhs_list.back();
 
   boolbv_widtht boolbv_width(ns);
-  rhs_entry.width=boolbv_width(rhs.type());
+  rhs_entry.width = boolbv_width(rhs.type());
 
-  if(rhs_entry.width==0)
+  if(rhs_entry.width == 0)
   {
     constraint_list.push_back(src);
     return;
@@ -1037,11 +1035,11 @@ void convert_trans_to_netlistt::add_equality(const equal_exprt &src)
 
   DATA_INVARIANT(rhs_entry.width != 0, "no empty entries");
 
-  std::size_t lhs_width=boolbv_width(lhs.type());
+  std::size_t lhs_width = boolbv_width(lhs.type());
 
   DATA_INVARIANT(lhs_width == rhs_entry.width, "bit-width match");
 
-  add_equality_rec(src, lhs, 0, lhs_width-1, rhs_entry);
+  add_equality_rec(src, lhs, 0, lhs_width - 1, rhs_entry);
 }
 
 /*******************************************************************\
@@ -1059,29 +1057,28 @@ Function: convert_trans_to_netlistt::add_equality_rec
 void convert_trans_to_netlistt::add_equality_rec(
   const equal_exprt &src,
   const exprt &lhs,
-  std::size_t lhs_from, std::size_t lhs_to,
+  std::size_t lhs_from,
+  std::size_t lhs_to,
   rhs_entryt &rhs_entry)
 {
   PRECONDITION(lhs_from <= lhs_to);
 
-  if(lhs.id()==ID_next_symbol ||
-     lhs.id()==ID_symbol)
+  if(lhs.id() == ID_next_symbol || lhs.id() == ID_symbol)
   {
-    bool next=lhs.id()==ID_next_symbol;
+    bool next = lhs.id() == ID_next_symbol;
     auto identifier = lhs.get(ID_identifier);
 
     for(std::size_t bit_nr = lhs_from; bit_nr != (lhs_to + 1); bit_nr++)
     {
       bv_varidt bv_varid{identifier, bit_nr};
-      lhs_mapt::iterator it=
-        lhs_map.find(bv_varid);
+      lhs_mapt::iterator it = lhs_map.find(bv_varid);
 
-      if(it==lhs_map.end())
+      if(it == lhs_map.end())
         throw ebmc_errort{} << "add_equality_rec: failed to find `"
                             << bv_varid.as_string() << "' in lhs_map";
 
-      lhs_entryt &lhs_entry=it->second;
-      const var_mapt::vart &var=*lhs_entry.var;
+      lhs_entryt &lhs_entry = it->second;
+      const var_mapt::vart &var = *lhs_entry.var;
 
       if(
         (next && !var.is_latch()) ||
@@ -1092,11 +1089,11 @@ void convert_trans_to_netlistt::add_equality_rec(
         return;
       }
 
-      std::size_t rhs_bit_nr=bv_varid.bit_nr-lhs_from;
+      std::size_t rhs_bit_nr = bv_varid.bit_nr - lhs_from;
       lhs_entry.equal_to.push_back(rhst(rhs_entry, rhs_bit_nr));
     }
   }
-  else if(lhs.id()==ID_extractbit)
+  else if(lhs.id() == ID_extractbit)
   {
     PRECONDITION(lhs_to == lhs_from);
 
@@ -1108,7 +1105,7 @@ void convert_trans_to_netlistt::add_equality_rec(
     add_equality_rec(
       src, to_extractbit_expr(lhs).src(), lhs_from, lhs_from, rhs_entry);
   }
-  else if(lhs.id()==ID_extractbits)
+  else if(lhs.id() == ID_extractbits)
   {
     mp_integer index;
 
@@ -1148,11 +1145,11 @@ Function: convert_trans_to_netlistt::add_constraint
 
 void convert_trans_to_netlistt::add_constraint(const exprt &src)
 {
-  if(src.id()==ID_equal)
+  if(src.id() == ID_equal)
   {
     add_equality(to_equal_expr(src));
   }
-  else if(src.id()==ID_and)
+  else if(src.id() == ID_and)
   {
     forall_operands(it, src)
       add_constraint(*it);

@@ -9,6 +9,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "lasso.h"
 
 #include <util/expr_iterator.h>
+#include <util/rewrite_dag.h>
 #include <util/std_expr.h>
 #include <util/symbol_table.h>
 
@@ -173,18 +174,13 @@ Function: uses_lasso_symbol
 
 bool uses_lasso_symbol(const exprt &expr)
 {
-  for(auto subexpr_it = expr.depth_cbegin(), subexpr_end = expr.depth_cend();
-      subexpr_it != subexpr_end;
-      subexpr_it++)
-  {
-    if(subexpr_it->id() == ID_symbol)
-      if(to_symbol_expr(*subexpr_it).identifier().starts_with(LASSO_PREFIX))
-      {
-        return true;
-      }
-  }
-
-  return false;
+  return has_shared_subexpr(
+    expr,
+    [](const exprt &subexpr)
+    {
+      return subexpr.id() == ID_symbol &&
+             to_symbol_expr(subexpr).identifier().starts_with(LASSO_PREFIX);
+    });
 }
 
 /*******************************************************************\

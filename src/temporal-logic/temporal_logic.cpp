@@ -10,6 +10,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/arith_tools.h>
 #include <util/expr_util.h>
+#include <util/rewrite_dag.h>
 
 #include <verilog/sva_expr.h>
 
@@ -137,7 +138,7 @@ bool is_temporal_operator(const exprt &expr)
 
 bool has_temporal_operator(const exprt &expr)
 {
-  return has_subexpr(expr, is_temporal_operator);
+  return has_shared_subexpr(expr, is_temporal_operator);
 }
 
 bool is_exists_path(const exprt &expr)
@@ -154,7 +155,7 @@ bool is_RTCTL_operator(const exprt &expr)
 
 bool has_RTCTL_operator(const exprt &expr)
 {
-  return has_subexpr(expr, is_RTCTL_operator);
+  return has_shared_subexpr(expr, is_RTCTL_operator);
 }
 
 bool is_CTL_operator(const exprt &expr)
@@ -167,7 +168,7 @@ bool is_CTL_operator(const exprt &expr)
 
 bool has_CTL_operator(const exprt &expr)
 {
-  return has_subexpr(expr, is_CTL_operator);
+  return has_shared_subexpr(expr, is_CTL_operator);
 }
 
 bool is_CTL(const exprt &expr)
@@ -175,7 +176,7 @@ bool is_CTL(const exprt &expr)
   auto non_CTL_operator = [](const exprt &expr)
   { return is_temporal_operator(expr) && !is_CTL_operator(expr); };
 
-  return !has_subexpr(expr, non_CTL_operator);
+  return !has_shared_subexpr(expr, non_CTL_operator);
 }
 
 bool is_LTL_operator(const exprt &expr)
@@ -198,7 +199,7 @@ bool is_LTL(const exprt &expr)
   auto non_LTL_operator = [](const exprt &expr)
   { return is_temporal_operator(expr) && !is_LTL_operator(expr); };
 
-  return !has_subexpr(expr, non_LTL_operator);
+  return !has_shared_subexpr(expr, non_LTL_operator);
 }
 
 bool is_LTL_past(const exprt &expr)
@@ -206,7 +207,7 @@ bool is_LTL_past(const exprt &expr)
   auto non_LTL_past_operator = [](const exprt &expr)
   { return is_temporal_operator(expr) && !is_LTL_past_operator(expr); };
 
-  return !has_subexpr(expr, non_LTL_past_operator);
+  return !has_shared_subexpr(expr, non_LTL_past_operator);
 }
 
 bool is_SVA_sequence_operator(const exprt &expr)
@@ -254,7 +255,7 @@ bool is_SVA(const exprt &expr)
   auto non_SVA_operator = [](const exprt &expr)
   { return is_temporal_operator(expr) && !is_SVA_operator(expr); };
 
-  return !has_subexpr(expr, non_SVA_operator);
+  return !has_shared_subexpr(expr, non_SVA_operator);
 }
 
 bool is_SVA_always_p(const exprt &expr)

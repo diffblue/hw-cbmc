@@ -11,6 +11,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/expr_dag_cache.h>
 #include <util/expr_iterator.h>
 #include <util/expr_util.h>
 #include <util/find_symbols.h>
@@ -522,7 +523,10 @@ protected:
   std::optional<mp_integer> constant_index(const exprt &) const;
 
   /// constant-fold system function calls such as $bits
-  exprt fold_system_functions(exprt) const;
+  exprt fold_system_functions(const exprt &) const;
+
+  /// as above; each node of the expression is folded once
+  exprt fold_system_functions(const exprt &, expr_dag_cachet &) const;
 
   /// Folds the system functions in the given expression, and then
   /// simplifies it, when the simplifier supports its types. The result is
@@ -639,14 +643,39 @@ Function: verilog_rtl_buildert::fold_system_functions
 
 \*******************************************************************/
 
-exprt verilog_rtl_buildert::fold_system_functions(exprt expr) const
+exprt verilog_rtl_buildert::fold_system_functions(const exprt &expr) const
 {
-  for(auto &op : expr.operands())
-    op = fold_system_functions(std::move(op));
+  // The values of the variables are shared between the expressions that
+  // refer to them. These are kept shared, as an expression may be
+  // exponentially larger when expanded into a tree.
+  expr_dag_cachet cache;
+  return fold_system_functions(expr, cache);
+}
+
+exprt verilog_rtl_buildert::fold_system_functions(
+  const exprt &src,
+  expr_dag_cachet &cache) const
+{
+  if(auto cached = cache.find(src))
+    return *cached;
+
+  // The node is only copied if an operand changes.
+  exprt expr = src;
+  exprt::operandst operands;
+  bool changed = false;
+
+  for(const auto &op : src.operands())
+  {
+    operands.push_back(fold_system_functions(op, cache));
+    changed = changed || &operands.back().read() != &op.read();
+  }
+
+  if(changed)
+    expr.operands() = std::move(operands);
 
   if(expr.id() == ID_function_call)
   {
-    auto &call = to_function_call_expr(expr);
+    const auto &call = to_function_call_expr(std::as_const(expr));
 
     if(call.is_system_function_call())
     {
@@ -658,7 +687,7 @@ exprt verilog_rtl_buildert::fold_system_functions(exprt expr) const
         auto result =
           verilog_typecheck_expr.elaborate_constant_system_function_call(call);
         if(result.is_constant())
-          return result;
+          expr = std::move(result);
       }
       catch(verilog_typecheck_exprt::errort &)
       {
@@ -667,6 +696,7 @@ exprt verilog_rtl_buildert::fold_system_functions(exprt expr) const
     }
   }
 
+  cache.insert(src, expr);
   return expr;
 }
 

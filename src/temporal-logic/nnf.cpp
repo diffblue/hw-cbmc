@@ -9,11 +9,14 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "nnf.h"
 
 #include <util/invariant.h>
+#include <util/rewrite_dag.h>
 
 #include <verilog/sva_expr.h>
 
 #include "ltl.h"
 #include "temporal_expr.h"
+
+#include <unordered_set>
 
 std::optional<exprt> negate_property_node(const exprt &expr)
 {
@@ -220,13 +223,32 @@ std::optional<exprt> negate_property_node(const exprt &expr)
     return {};
 }
 
-static exprt property_nnf_rec(exprt expr)
+namespace
 {
+/// The results for shared sub-expressions, which are rewritten once
+struct nnf_cachet
+{
+  expr_dag_cachet positive, negated;
+};
+} // namespace
+
+static exprt property_nnf_rec(const exprt &, nnf_cachet &);
+
+static exprt property_nnf_node(exprt expr, nnf_cachet &cache)
+{
+  auto rec = [&cache](const exprt &op) { return property_nnf_rec(op, cache); };
+
   // Do the node
   if(expr.id() == ID_not)
   {
-    auto &op = to_not_expr(expr).op();
+    const auto &op = to_not_expr(std::as_const(expr)).op();
+
+    // The negation of a shared operand may be a new node each time.
+    if(auto cached = cache.negated.find(op))
+      return *cached;
+
     auto node_opt = negate_property_node(op);
+    exprt result;
 
     if(node_opt.has_value())
     {
@@ -234,47 +256,72 @@ static exprt property_nnf_rec(exprt expr)
       // ¬¬(a → b) yields a → b, and ¬¬¬φ yields ¬φ. Hence, recurse on
       // the full result, not just its operands. This terminates, as any
       // negation in the result is applied to a proper subterm of op.
-      return property_nnf_rec(std::move(*node_opt));
+      result = rec(*node_opt);
+    }
+    else
+    {
+      // We cannot push the negation further. The operand is not an
+      // implication, Boolean equality or negation, as negate_property_node
+      // handles these. Do the operands of the operand, recursively.
+      exprt new_op = op;
+      rewrite_operands(new_op, rec);
+
+      if(&std::as_const(new_op).read() == &op.read())
+        result = expr;
+      else
+        result = not_exprt{std::move(new_op)};
     }
 
-    // We cannot push the negation further. The operand is not an
-    // implication, Boolean equality or negation, as negate_property_node
-    // handles these. Do the operands of the operand, recursively.
-    for(auto &op_op : op.operands())
-      op_op = property_nnf_rec(op_op);
-
-    return expr;
+    cache.negated.insert(op, result);
+    return result;
   }
   else if(expr.id() == ID_implies)
   {
-    auto &implies = to_implies_expr(expr);
+    auto &implies = to_implies_expr(std::as_const(expr));
     expr = or_exprt{not_exprt{implies.lhs()}, implies.rhs()};
   }
   else if(
-    expr.id() == ID_equal && to_equal_expr(expr).lhs().type().id() == ID_bool)
+    expr.id() == ID_equal &&
+    to_equal_expr(std::as_const(expr)).lhs().type().id() == ID_bool)
   {
-    auto &equal = to_equal_expr(expr);
+    auto &equal = to_equal_expr(std::as_const(expr));
     expr = and_exprt{
       implies_exprt{equal.lhs(), equal.rhs()},
       implies_exprt{equal.rhs(), equal.lhs()}};
   }
 
   // Do the operands, recursively
-  for(auto &op : expr.operands())
-    op = property_nnf_rec(op);
+  rewrite_operands(expr, rec);
 
   return expr;
 }
 
+static exprt property_nnf_rec(const exprt &expr, nnf_cachet &cache)
+{
+  if(auto cached = cache.positive.find(expr))
+    return *cached;
+
+  auto result = property_nnf_node(expr, cache);
+  cache.positive.insert(expr, result);
+  return result;
+}
+
 exprt property_nnf(exprt expr)
 {
-  auto result = property_nnf_rec(std::move(expr));
+  nnf_cachet cache;
+  auto result = property_nnf_rec(expr, cache);
   POSTCONDITION(is_property_nnf(result));
   return result;
 }
 
-bool is_property_nnf(const exprt &expr)
+static bool is_property_nnf_rec(
+  const exprt &expr,
+  std::unordered_set<const void *> &visited)
 {
+  // shared sub-expressions are checked once
+  if(!visited.insert(&expr.read()).second)
+    return true;
+
   if(expr.id() == ID_not)
   {
     // Negations must not be pushable any further.
@@ -290,8 +337,14 @@ bool is_property_nnf(const exprt &expr)
   }
 
   for(auto &op : expr.operands())
-    if(!is_property_nnf(op))
+    if(!is_property_nnf_rec(op, visited))
       return false;
 
   return true;
+}
+
+bool is_property_nnf(const exprt &expr)
+{
+  std::unordered_set<const void *> visited;
+  return is_property_nnf_rec(expr, visited);
 }

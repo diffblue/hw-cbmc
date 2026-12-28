@@ -10,6 +10,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/arith_tools.h>
 #include <util/mathematical_types.h>
+#include <util/rewrite_dag.h>
 #include <util/std_expr.h>
 
 #include <verilog/sva_expr.h>
@@ -48,9 +49,8 @@ exprt normalize_pre_sva_overlapped_implication(
     return std::move(expr);
 }
 
-exprt normalize_property_rec(exprt expr)
+static exprt normalize_property_pre(exprt expr)
 {
-  // pre-traversal
   if(expr.id() == ID_sva_ranged_s_eventually)
   {
     // s_eventually [m:$] φ --> s_nexttime[m] s_eventually φ
@@ -101,17 +101,18 @@ exprt normalize_property_rec(exprt expr)
       bool_typet{}};
   }
 
-  // normalize the operands
-  for(auto &op : expr.operands())
-    op = normalize_property_rec(op); // recursive call
+  return expr;
+}
 
-  // post-traversal
+static exprt normalize_property_post(exprt expr)
+{
   if(expr.id() == ID_R)
   {
-    if(to_R_expr(expr).lhs() == false)
+    auto &R = to_R_expr(std::as_const(expr));
+    if(R.lhs() == false)
     {
       // false R ψ ≡ G ψ
-      expr = G_exprt{to_R_expr(expr).rhs()};
+      expr = G_exprt{R.rhs()};
     }
   }
 
@@ -122,8 +123,10 @@ exprt normalize_property_rec(exprt expr)
 // and into an AND for cover statements.
 void rewrite_disable_iff(exprt &expr, bool cover)
 {
-  expr.visit_post(
-    [cover](exprt &node)
+  expr = rewrite_dag(
+    expr,
+    [](exprt node) { return node; },
+    [cover](exprt node)
     {
       if(node.id() == ID_sva_disable_iff)
       {
@@ -171,6 +174,8 @@ void rewrite_disable_iff(exprt &expr, bool cover)
           node.type() = verilog_sva_sequence_typet{};
         }
       }
+
+      return node;
     });
 }
 
@@ -190,7 +195,7 @@ exprt normalize_property(exprt expr)
   expr = trivial_sva(expr);
 
   // now do recursion
-  expr = normalize_property_rec(expr);
+  expr = rewrite_dag(expr, normalize_property_pre, normalize_property_post);
 
   return expr;
 }

@@ -78,9 +78,15 @@ ebmc_propertiest ebmc_propertiest::from_transition_system(
 
     if(symbol.is_property)
     {
-      std::string value_as_string = from_expr(ns, symbol.name, symbol.value);
-
-      message.debug() << "Property: " << value_as_string << messaget::eom;
+      // The expression is printed as a tree, which may be exponentially
+      // larger than the expression. Print it only if it is shown.
+      message.conditional_output(
+        message.debug(),
+        [&ns, &symbol](messaget::mstreamt &mstream)
+        {
+          mstream << "Property: " << from_expr(ns, symbol.name, symbol.value)
+                  << messaget::eom;
+        });
 
       properties.properties.push_back(propertyt());
       properties.properties.back().number = properties.properties.size() - 1;
@@ -107,12 +113,17 @@ ebmc_propertiest ebmc_propertiest::from_transition_system(
           normalize_property(symbol.value);
       }
 
-      message.debug() << "Normalized property: "
-                      << from_expr(
-                           ns,
-                           symbol.name,
-                           properties.properties.back().normalized_expr)
-                      << messaget::eom;
+      message.conditional_output(
+        message.debug(),
+        [&ns, &symbol, &properties](messaget::mstreamt &mstream)
+        {
+          mstream << "Normalized property: "
+                  << from_expr(
+                       ns,
+                       symbol.name,
+                       properties.properties.back().normalized_expr)
+                  << messaget::eom;
+        });
     }
   }
 
