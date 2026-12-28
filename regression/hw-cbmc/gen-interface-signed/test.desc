@@ -1,0 +1,20 @@
+CORE
+main.v
+--module top --gen-interface
+^typedef signed char _s8;$
+^typedef unsigned char _u8;$
+^typedef signed int _s32;$
+^typedef unsigned int _u32;$
+^typedef signed __CPROVER_bitvector\[4\] _s4;$
+^typedef unsigned __CPROVER_bitvector\[4\] _u4;$
+^  _s8 s8;$
+^  _u8 u8;$
+^  _s32 s32;$
+^  _u32 u32;$
+^  _s4 s4;$
+^  _u4 u4;$
+^EXIT=0$
+^SIGNAL=0$
+--
+^typedef signed .* _u[0-9]+;$
+^warning: ignoring
