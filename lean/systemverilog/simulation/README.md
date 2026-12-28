@@ -198,22 +198,24 @@ are woken in the order in which they started waiting).
   messages, printed to stdout (20.2, Table 20-2): 0 prints nothing, 1 (the
   default) prints `FILE:LINE:COL: $finish called at time T` (`T` in steps
   of the global precision), 2 also prints the CPU time and the peak
-  resident set size of the process.  A constant argument must be 0, 1 or
-  2; at run time, other values and values with x/z bits count as 1.  The
-  argument does not set the exit code.  `$stop` ends the simulation, as
+  resident set size of the process.  Other values, and values with x/z
+  bits, count as 1.  The argument does not set the exit code.  `$stop` ends the simulation, as
   there is no interactive mode.
-  The finish number of `$fatal` (20.10), a constant 0, 1 or 2 (1 if
-  omitted), is passed to its implicit call of `$finish`: after its
+  The finish number of `$fatal` (20.10), 1 if omitted, is passed to its implicit call of `$finish`: after its
   message, `$fatal` prints the same diagnostics, as
-  `FILE:LINE:COL: $fatal called at time T`.  A string literal as the first
-  argument of `$fatal` starts the message (as in common usage), although
-  a string literal is an integral value.
+  `FILE:LINE:COL: $fatal called at time T`.  A string as the first
+  argument of `$fatal` starts the message instead (as in common usage): a
+  string literal or a concatenation of string literals, although these are
+  integral values, or an expression of type `string`, e.g. a call of
+  `$sformatf`.  A parameter without a type whose value is a string literal
+  is a number, and hence a finish number.
   `$fatal`, `$error`, `$warning` and `$info` print
   `FILE:LINE:COL: SEVERITY at time T in SCOPE: MESSAGE` (20.10), where
   `SEVERITY` is `Fatal`, `Error`, `Warning` or `Info`, and `SCOPE` is the
   hierarchical name of the scope of the call: the instance, generate
   block, package or class, followed by the subroutine and the named
-  blocks (and labeled statements) around the call, which the elaborator
+  blocks around the call (including labeled blocks and labeled immediate
+  assertions, but not other labeled statements), which the elaborator
   passes as an extra argument.  Without a message, `: MESSAGE` is
   omitted.
 * System functions: `$time`, `$stime`, `$realtime`, `$random` (the

@@ -562,11 +562,12 @@ def optStmt (f : Stmt Pos → TC (Stmt Ann)) : Option (Stmt Pos) → TC (Option 
 
 /-- A call of `$finish`, `$stop` (20.2), of a severity task (20.10), or of
 `$exit` (24.7), at `p`.  The optional argument of `$finish` and `$stop` selects
-the diagnostic messages (Table 20-2); it is integral, and a constant one
-is 0, 1 or 2.  The optional first argument of `$fatal`, its
-`finish_number`, is passed to the implicit call of `$finish`; it is a
-constant 0, 1 or 2.  A string literal as the first argument of `$fatal`
-starts the message instead, as in common usage.  `$exit` has no argument.
+the diagnostic messages (Table 20-2).  The optional first argument of
+`$fatal`, its `finish_number`, is passed to the implicit call of `$finish`.
+Both are integral; the values other than 0, 1 and 2 count as 1.  A string
+as the first argument of `$fatal` starts the message instead, as in common
+usage: a string literal, a concatenation of string literals, or an
+expression of type `string`.  `$exit` has no argument.
 The elaborated call of `$finish`, `$stop` and `$fatal` has two arguments
 in front: the position of the call (a string literal), and the
 diagnostic level (1 if omitted); those of `$fatal` follow with its
@@ -586,12 +587,6 @@ def finishCall (p : Pos) (n : String) (as : List (Expr Pos)) : TC (Expr Ty) := d
     let sec := if n == "$fatal" then "20.10" else "20.2"
     unless xt.ann.isIntegral do
       error s!"{what} has type {describe xt.ann}, not an integral type ({sec})"
-    match ← constSel? a with
-    | some v =>
-      unless v == 0 || v == 1 || v == 2 do
-        error s!"{what} is {v}, not 0, 1 or 2 ({sec})"
-    | none =>
-      if n == "$fatal" then error s!"{what} is not a constant 0, 1 or 2 ({sec})"
     return xt
   let one : Expr Pos := .lit p (.int { size := none, based := false, signed := true,
                                         base := .dec, digits := "1" })
@@ -600,10 +595,19 @@ def finishCall (p : Pos) (n : String) (as : List (Expr Pos)) : TC (Expr Ty) := d
   if n == "$error" || n == "$warning" || n == "$info" then
     return .sysCall .void n (pos :: scope :: (← as.mapM inferArg))
   if n == "$fatal" then
+    -- the string literals are integral, and so are their concatenations
+    let str? : Expr Pos → Option String
+      | .lit _ (.str s) => some s
+      | .concat _ es@(_ :: _) =>
+        String.join <$> es.mapM fun | .lit _ (.str s) => some s | _ => none
+      | _ => none
     let (lv, msg) ← match as with
       | [] => pure (← inferArg one, [])
-      | a@(.lit _ (.str _)) :: rest => pure (← inferArg one, a :: rest)
-      | a :: rest => pure (← level a, rest)
+      | a :: rest => match str? a with
+        | some s => pure (← inferArg one, .lit a.ann (.str s) :: rest)
+        | none =>
+          if (← inferArg a).ann matches .string then pure (← inferArg one, a :: rest)
+          else pure (← level a, rest)
     return .sysCall .void n (pos :: scope :: lv :: (← msg.mapM inferArg))
   let lv ← match as with
     | [] => inferArg one

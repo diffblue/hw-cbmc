@@ -87,6 +87,12 @@ structures, `inside`, arrays of UDP instances, the UDP tables).
 | `finish_level1.sv` | `$finish` with a non-constant argument 1 prints the time and location (20.2, Table 20-2) |
 | `fatal_level0.sv` | `$fatal(0, ...)` prints its message without the diagnostics of `$finish` (20.10) |
 | `fatal_default.sv` | `$fatal` with only a message uses the finish number 1 (20.10, 20.2) |
+| `fatal_sformatf.sv` | a call of `$sformatf` as the first argument of `$fatal` starts the message, and its result is not a format string (20.10) |
+| `fatal_concat.sv` | a concatenation of string literals as the first argument of `$fatal` is a format string, as a string literal is |
+| `fatal_string_param.sv` | a `string` parameter as the first argument of `$fatal`, in the `else` action of an assertion |
+| `fatal_string_var.sv` | a `string` variable as the first argument of `$fatal` |
+| `fatal_level_var.sv` | a variable finish number of `$fatal` with the value 3 counts as 1 (20.10) |
+| `finish_level3.sv` | the argument 3 of `$finish` counts as 1 (20.2) |
 | `severity_scope.sv` | the messages of the severity tasks have the position, time and hierarchical scope name of the call (20.10): generate blocks, a function, nested named blocks, a named fork, a package task, a class method, a labeled deferred assertion (default `$error`, 16.3) |
 | `mixed_nets.sv` | an `inout` port driven from two instances, resistive switches, `tran`/`rtran` with strengths, forcing a bit of a resolved net |
 | `expr_xz.sv` | x and z at run time and in constant expressions: unsized x/z literals extended to the context width (5.7.1), unary plus of x/z (11.4.3), invalid selects of 2-state vectors (11.5.1), integral branches of a real `?:` and an x condition (11.8.2, 11.4.11), x/z bits converted to real (6.12.1), conversion of reals of 2**64 and more |

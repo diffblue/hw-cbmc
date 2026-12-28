@@ -182,6 +182,9 @@ private:
     const exprt::operandst &args,
     const source_locationt &,
     const std::string &scope);
+  /// The value of a string literal or of a call of $sformatf, and nothing
+  /// for other expressions.
+  std::optional<std::string> string_value(const exprt &);
   std::string format_args(
     const exprt::operandst &args,
     std::size_t arg_index,

@@ -1,0 +1,8 @@
+CORE
+fatal-sformatf1.v
+
+^file fatal-sformatf1\.v line 4: FATAL at time 1 in top: q is 15, 100%d end$
+^file fatal-sformatf1\.v line 4: \$fatal called at time 1$
+^EXIT=1$
+^SIGNAL=0$
+--
