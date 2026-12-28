@@ -1,0 +1,8 @@
+CORE
+show-modules1.v
+--show-modules
+^  Name:       foo$
+^  Name:       bar$
+^EXIT=0$
+^SIGNAL=0$
+--

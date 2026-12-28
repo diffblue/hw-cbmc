@@ -39,6 +39,9 @@ has_module(const std::list<verilog_ebmc_languaget::parse_treet> &parse_trees)
 
 static int vlsim(const cmdlinet &cmdline, message_handlert &message_handler)
 {
+  if(cmdline.args.empty())
+    throw ebmc_errort{}.with_exit_code(1) << "no input file given";
+
   verilog_ebmc_languaget lang(cmdline, message_handler);
 
   if(cmdline.isset("preprocess"))
