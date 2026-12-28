@@ -43,6 +43,14 @@ protected:
 
   irep_idt find_instance(const symbolt &module) const;
   void gen_module(const symbolt &module, std::ostream &os);
+  void gen_scope(
+    const std::string &prefix,
+    const std::string &scope_name,
+    const std::string &struct_name,
+    const std::string &heading,
+    std::ostream &os);
+  std::string
+  block_scope_name(const std::string &scope_name, const symbolt &block);
 
   std::string type_to_string(const typet& type);
 };
@@ -249,17 +257,82 @@ void gen_interfacet::gen_module(
   irep_idt instance_name = find_instance(module);
   std::string instance_prefix = id2string(instance_name) + ".";
 
+  gen_scope(
+    instance_prefix,
+    id2string(module.base_name),
+    "module_" + id2string(module.base_name),
+    "Module " + id2string(module.name),
+    os);
+
+  modules_in_progress.erase(in_progress_it);
+
+  modules_done.insert(module.name);
+}
+
+/*******************************************************************\
+
+Function: gen_interfacet::block_scope_name
+
+  Inputs: name of the enclosing scope, symbol of a named block
+
+ Outputs: name of the scope of the block, used for its struct name
+
+ Purpose:
+
+\*******************************************************************/
+
+std::string gen_interfacet::block_scope_name(
+  const std::string &scope_name,
+  const symbolt &block)
+{
+  const std::string &base_name = id2string(block.base_name);
+
+  // Blocks of generate loops are named gen[i], which is not
+  // a C identifier.
+  if(base_name.find('[') != std::string::npos)
+  {
+    err << "generate block " << block.display_name()
+        << " with index not supported" << std::endl;
+    throw 0;
+  }
+
+  return scope_name + "_" + base_name;
+}
+
+/*******************************************************************\
+
+Function: gen_interfacet::gen_scope
+
+  Inputs: prefix of the symbols in the scope (ending in a dot),
+          name of the scope, name of the struct to generate,
+          comment to print before the struct
+
+ Outputs:
+
+ Purpose: Generate a struct for the given scope, preceded by the
+          structs of the module instances and blocks it
+          contains.
+
+\*******************************************************************/
+
+void gen_interfacet::gen_scope(
+  const std::string &prefix,
+  const std::string &scope_name,
+  const std::string &struct_name,
+  const std::string &heading,
+  std::ostream &os)
+{
   // First pass: recurse into sub-module instances
   for(const auto &entry : symbol_table.symbols)
   {
     const symbolt &symbol = entry.second;
     const std::string &name = id2string(entry.first);
 
-    if(name.substr(0, instance_prefix.size()) != instance_prefix)
+    if(name.substr(0, prefix.size()) != prefix)
       continue;
 
     // Only direct children (no further dots)
-    if(name.find('.', instance_prefix.size()) != std::string::npos)
+    if(name.find('.', prefix.size()) != std::string::npos)
       continue;
 
     if(symbol.type.id() == ID_verilog_module_instance)
@@ -271,23 +344,28 @@ void gen_interfacet::gen_module(
         gen_module(module_symbol, os);
       }
     }
+    else if(symbol.type.id() == ID_named_block)
+    {
+      const std::string block_scope = block_scope_name(scope_name, symbol);
+      gen_scope(
+        name + ".", block_scope, "block_" + block_scope, "Block " + name, os);
+    }
   }
 
-  os << "// Module " << module.name << '\n'
-      << "\n";
+  os << "// " << heading << '\n' << "\n";
 
-  os << "struct module_" << module.base_name << " {\n";
+  os << "struct " << struct_name << " {\n";
 
   for(const auto &entry : symbol_table.symbols)
   {
     const symbolt &symbol = entry.second;
     const std::string &name = id2string(entry.first);
 
-    if(name.substr(0, instance_prefix.size()) != instance_prefix)
+    if(name.substr(0, prefix.size()) != prefix)
       continue;
 
     // Only direct children
-    if(name.find('.', instance_prefix.size()) != std::string::npos)
+    if(name.find('.', prefix.size()) != std::string::npos)
       continue;
 
     if(symbol.is_auxiliary)
@@ -303,6 +381,11 @@ void gen_interfacet::gen_module(
            << symbol.base_name;
         os << ";\n";
       }
+    }
+    else if(symbol.type.id() == ID_named_block)
+    {
+      os << "  struct block_" << block_scope_name(scope_name, symbol) << " "
+         << symbol.base_name << ";\n";
     }
     else if(symbol.type.id()==ID_primitive_module_instance)
     {
@@ -325,10 +408,6 @@ void gen_interfacet::gen_module(
   }
 
   os << "};\n\n";
-
-  modules_in_progress.erase(in_progress_it);
-
-  modules_done.insert(module.name);
 }
 
 /*******************************************************************\
