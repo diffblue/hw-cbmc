@@ -1,0 +1,36 @@
+design nba_mix
+  input clk : 1
+  input rst : 1
+  input c : 1
+  input d : 8
+  output x : 8
+  output y : 8
+  output z : 8
+  output r : 8
+  %0 : 1 = sig clk
+  %1 : 8 = sig d
+  %2 : 8 = const 8'h0
+  %3 : 8 = const 8'h2
+  %4 : 4 = extract %1 0
+  %5 : 8 = sig y
+  %6 : 1 = sig c
+  %7 : 4 = const 4'hf
+  %8 : 2 = extract %5 6
+  %9 : 2 = extract %5 0
+  %10 : 8 = concat %8 %7 %9
+  %11 : 8 = const 8'h3c
+  %12 : 8 = mux %6 %10 %5
+  %13 : 8 = mux %6 %11 %2
+  %14 : 4 = extract %1 4
+  %15 : 8 = concat %4 %14
+  %16 : 8 = and %12 %13
+  %17 : 8 = not %13
+  %18 : 8 = and %15 %17
+  %19 : 8 = or %16 %18
+  %20 : 1 = sig rst
+  %21 : 8 = const 8'h5
+  dff x = %1 @(posedge %0)
+  dff r = %3 @(posedge %0)
+  dff y = %19 @(posedge %0)
+  dff z = %1 @(posedge %0) arst(%20=1: %21)
+end

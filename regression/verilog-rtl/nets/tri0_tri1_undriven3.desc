@@ -1,4 +1,4 @@
-CORE lean-frontend-verdict
+CORE
 tri0_tri1_undriven3.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$

@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 continuous_assign_concat3.sv
 --module main --bound 1
 ^\[main\.assert\.1\] always .*: PROVED up to bound 1$

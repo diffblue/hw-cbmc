@@ -51,7 +51,9 @@ def Design.target (d : Design) (dr : Driver) : String :=
 def Design.driverText (d : Design) (dr : Driver) : String :=
   let init := match dr.init with
     | some v => s!" init {constText v dr.width}"
-    | none => ""
+    | none => match dr.initNode with
+      | some n => s!" init {ref n}"
+      | none => ""
   match dr.kind with
   | .comb n => s!"  assign {d.target dr} = {ref n}"
   | .reg c pos x as =>
@@ -97,7 +99,9 @@ def Design.driverJson (dr : Driver) : String :=
   let base := s!"\"signal\": {dr.sig}, \"lo\": {dr.lo}, \"width\": {dr.width}"
   let init := match dr.init with
     | some v => s!", \"init\": {jsonStr (hexDigits v)}"
-    | none => ""
+    | none => match dr.initNode with
+      | some n => s!", \"init_node\": {n}"
+      | none => ""
   let k := match dr.kind with
     | .comb n => s!", \"kind\": \"comb\", \"node\": {n}"
     | .reg c pos x as =>

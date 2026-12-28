@@ -1,4 +1,4 @@
-CORE broken-smt-backend lean-frontend-unsupported
+CORE broken-smt-backend
 tri0_tri1_gates2.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$

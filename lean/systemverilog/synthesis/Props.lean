@@ -41,26 +41,31 @@ def wireOf (n : Nat) (name : String) : SM Nat := do
   driveAll s n "assertion"
   return s
 
-/-- `$past(n, k)` (16.9.3): the value of node `n` `k` clock ticks
+/-- `$past(n, k, gate)` (16.9.3): the value of node `n` `k` clock ticks
 earlier, by a chain of `k` registers with the clock of the assertion.
+With a gating expression only the ticks at which it holds count: the
+registers keep their values at the others.
 Before the first ticks the value is 0, as for `$past` in EBMC. -/
-def pastOf (n : Nat) : Nat → SM Nat
+def pastOf (n : Nat) (gate : Option Nat := none) : Nat → SM Nat
   | 0 => return n
   | k + 1 => do
-    if let some r := (← get).pasts.get? (n, k + 1) then return r
-    let prev ← pastOf n k
+    if let some r := (← get).pasts.get? (n, k + 1, gate) then return r
+    let prev ← pastOf n gate k
     let w ← wOf n
     let clk ← match (← get).propClock with
       | some c => pure c
       | none => zero1
     let s ← hiddenSignal s!"$past{(← get).pasts.size}" w
+    let prev ← match gate with
+      | some g => muxN g prev (← mk (.sig s) w)
+      | none => pure prev
     modify fun st => { st with
       pdrvs := st.pdrvs.push { sig := s, lo := 0, width := w, kind := .reg clk true prev [],
                                src := st.srcCount, what := "$past" },
       srcCount := st.srcCount + 1,
       inits := st.inits.insert s (0, mask w) }
     let r ← mk (.sig s) w
-    modify fun st => { st with pasts := st.pasts.insert (n, k + 1) r }
+    modify fun st => { st with pasts := st.pasts.insert (n, k + 1, gate) r }
     return r
 
 /-- Remove the errors reported since there were `d0` diagnostics, keeping
@@ -216,6 +221,8 @@ def ppE (cst : Expr Ann → SM (Option Int)) (fuel : Nat) (e : Expr Ann) : SM PP
     return { prec := Prec.member, ops := 3,
              s := paren (Prec.member > pb.prec) pb.s ++ "[" ++ (← r st).s ++ (if up then "+:" else "-:") ++
                (← bound w) ++ "]" }
+  -- `$root.top.x` is shown as `top.x`
+  | .member _ (.ident _ none "$root") f => return atom f
   | .member _ b f =>
     let pb ← r b
     return { prec := Prec.member, s := paren (Prec.member > pb.prec) pb.s ++ "." ++ f, ops := 1 }

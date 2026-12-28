@@ -1,0 +1,17 @@
+set clk 0
+set rst 0
+set c 0
+set d 10010110
+init
+set clk 1
+settle
+print x y z r
+set clk 0
+settle
+set c 1
+set clk 1
+settle
+print x y z r
+set rst 1
+settle
+print x y z r

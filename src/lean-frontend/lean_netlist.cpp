@@ -214,6 +214,8 @@ lean_netlistt lean_netlistt::from_json(const jsont &json)
     const jsont &init = d["init"];
     if(init.is_string())
       driver.init = hex_value(init.value, "an initial value");
+    else if(!d["init_node"].is_null())
+      driver.init_node = size_member(d, "init_node", "a driver");
 
     netlist.drivers.push_back(std::move(driver));
   }
@@ -771,6 +773,9 @@ void lean_netlist_convertert::build_nodes()
 
   for(auto &driver : netlist.drivers)
   {
+    if(driver.init_node.has_value())
+      use(*driver.init_node);
+
     switch(driver.kind)
     {
     case lean_netlistt::kindt::COMB:
@@ -889,6 +894,15 @@ void lean_netlist_convertert::initial_value(
   // of the design.
   if(options.ignore_initial && hidden.count(driver.signal) == 0)
     return;
+
+  if(driver.init_node.has_value())
+  {
+    const auto &value = node(*driver.init_node);
+    if(width(value) != driver.width)
+      throw ebmc_errort{} << "Lean netlist: initial value of the wrong width";
+    init.push_back(equal_exprt{extract(state, driver.lo, driver.width), value});
+    return;
+  }
 
   std::optional<mp_integer> value = driver.init;
   if(!value.has_value() && options.initial_zero)

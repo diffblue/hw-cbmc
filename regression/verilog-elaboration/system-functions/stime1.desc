@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 stime1.sv
 --bound 1
 ^\[main\.p0\] always \$bits\(\$stime\(\)\) == 32: PROVED up to bound 1$

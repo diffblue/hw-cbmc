@@ -1,7 +1,7 @@
 CORE
 tristate.sv
 --lean-frontend --bound 1 -p "1"
-^file tristate\.sv line 3 column 3: synthesis error: main: the primitive 'bufif1' .* is not synthesized .*$
+^file tristate\.sv line 2 column 1: synthesis error: main: 'y' has several drivers \(gate and gate\): only the first one is synthesized$
 ^error: the Lean front end did not synthesize the design completely$
 ^EXIT=2$
 ^SIGNAL=0$

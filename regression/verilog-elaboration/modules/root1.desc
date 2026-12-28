@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 root1.sv
 --top the_top --bound 0
 ^EXIT=0$

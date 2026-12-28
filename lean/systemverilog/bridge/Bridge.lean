@@ -3,7 +3,6 @@ import elaboration.Validate
 import simulation.Elaborate
 import synthesis.Design
 import synthesis.Print
-import synthesis.Eval
 
 /-!
 # The C interface of the front end for EBMC (`bridge/README.md`)
@@ -130,16 +129,8 @@ def run (args : List String) : IO (Nat × Array String × String × Extra) := do
   if !bad.isEmpty then
     return (3, bad.map fun b =>
       plainDiag true s!"internal error: the netlist is not well-formed: {b}", "null", {})
-  let mut out := diags.map synthDiag
-  let mut errors := diags.any (·.err)
-  -- combinational loops
-  let (_, rest) := Rtl.schedule d
-  unless rest.isEmpty do
-    errors := true
-    let names := Rtl.loopSignals d rest
-    let msg := s!"combinational loop through {", ".intercalate names}"
-    let loop : Synth.Diag := { err := true, pos := top.module.pos, ctx := top.unit, msg }
-    out := out.push (synthDiag loop)
+  let out := diags.map synthDiag
+  let errors := diags.any (·.err)
   let chunks ← IO.mkRef (#[] : Array String)
   d.writeJson fun s => chunks.modify (·.push s)
   let netlist := String.join (← chunks.get).toList

@@ -68,6 +68,9 @@ inductive Ent where
   | const (a : Agg Nat) (ty : Ty) (src : Option (Expr Ann))
   | func (f : Subroutine Ann) (sid : Nat)
   | scope (sid : Nat)
+  /-- a user-defined nettype (6.6.7), and whether it has a resolution
+  function -/
+  | nettype (resolved : Bool)
   /-- a declaration that is not synthesized, with the reason -/
   | bad (why : String)
   deriving Inhabited
@@ -129,7 +132,7 @@ structure PDrv where
 controls, or the initializer of a variable declaration (6.8). -/
 inductive InitWork where
   | proc (s : Stmt Ann)
-  | decl (ag : Agg Nat) (init : Expr Ann)
+  | decl (ag : Agg Nat) (init : Expr Ann) (twoState : Bool)
   deriving Inhabited
 
 /-- Initial-value work deferred to after the design is built, with the
@@ -228,6 +231,12 @@ structure SynSt where
   pdrvs    : Array PDrv := #[]
   /-- initial values: signal ↦ (value, mask of the initialized bits) -/
   inits    : Std.HashMap Nat (Nat × Nat) := {}
+  /-- initial values that are not constants, for model checking: signal ↦
+  (node, mask of the initialized bits), disjoint from `inits` -/
+  initNodes : Std.HashMap Nat (Nat × Nat) := {}
+  /-- the bits of nets that are pulled when nothing drives them (`tri0`,
+  `tri1`, 6.6.5; `pullup`, `pulldown`, 28.10): signal ↦ (value, mask) -/
+  pulls    : Std.HashMap Nat (Nat × Nat) := {}
   srcCount : Nat := 0
   /-- signal names in use -/
   names    : Std.HashSet String := {}
@@ -271,8 +280,9 @@ structure SynSt where
   inAssert : Bool := false
   /-- the clock of the assertion (the clock of the registers of `$past`) -/
   propClock : Option Nat := none
-  /-- the registers of `$past`: (node, ticks) ↦ node of the register -/
-  pasts    : Std.HashMap (Nat × Nat) Nat := {}
+  /-- the registers of `$past`: (node, ticks, gating expression) ↦ node of
+  the register -/
+  pasts    : Std.HashMap (Nat × Nat × Option Nat) Nat := {}
   /-- free signals: not driven, nondeterministic in every state -/
   free     : Array Nat := #[]
   /-- auxiliary signals (not shown in traces) -/
@@ -766,12 +776,27 @@ def time0Value (s w : Nat) : SM Nat := do
   if unk == full then return sg
   orN (← andN sg (← cnst unk w)) (← cnst known w)
 
+/-- `time0Value`, with the initial values that are not constants
+(`initNodes`). -/
+def time0Full (s w : Nat) : SM Nat := do
+  let base ← time0Value s w
+  let st ← get
+  let some (n, nm) := st.initNodes.get? s | return base
+  -- a continuous driver has precedence
+  let driven := (st.drvIndex.getD s #[]).foldl (fun m k =>
+    match st.pdrvs[k]? with
+    | some { kind := .reg .., .. } | none => m
+    | some pd => m ||| (mask pd.width <<< pd.lo)) 0
+  let m := nm &&& (mask w ^^^ (driven &&& mask w))
+  if m == 0 then return base
+  orN base (← andN n (← cnst m w))
+
 /-- The value of variable `v` before the procedure (its signal, or its
 value at time 0 in `initMode`), or the initial value 0 of a temporary. -/
 def oldValue (v : Nat) : SM Nat := do
   let vi ← varInfo v
   match vi.sig with
-  | some s => if (← get).initMode then time0Value s vi.width else mk (.sig s) vi.width
+  | some s => if (← get).initMode then time0Full s vi.width else mk (.sig s) vi.width
   | none => zero vi.width
 
 def staticReadErr (vi : VarInfo) : SM Unit :=
@@ -866,6 +891,20 @@ def writeLeaf (v : Nat) (off : Off) (w : Nat) (part : Nat) (blocking : Bool)
     let k := (p.kinds.getD v 0) ||| (if blocking then 1 else 2)
     { p with touched := p.touched.insert v ((p.touched.getD v 0) ||| tm),
              kinds := if fresh then p.kinds else p.kinds.insert v k }
+
+/-- The value of variable `v` after a procedure, and the bits that it
+assigned: the nonblocking assignments take effect after all blocking ones,
+also those that follow them (4.9.3). -/
+def finalEntry (st : PSt) (v : Nat) : SM (Option Entry) := do
+  match st.env.get? v, st.nba.get? v with
+  | some b, some n =>
+    let w ← wOf n.dfn
+    if (← constOf? n.dfn) == some (mask w) then return some n
+    let val ← match ← opOf? n.dfn with
+      | some (.repl _ c) => muxN c n.val b.val
+      | _ => orN (← andN n.val n.dfn) (← andN b.val (← notN n.dfn))
+    return some { val, dfn := ← orN n.dfn b.dfn }
+  | b, n => return b <|> n
 
 /-- Merge the states of the two branches of a condition `c` (both
 derived from `st0`). -/

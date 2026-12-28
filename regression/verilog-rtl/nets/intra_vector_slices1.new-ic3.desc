@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 intra_vector_slices1.sv
 --ic3
 ^\[main\.p0\] always main\.v == 228: PROVED$

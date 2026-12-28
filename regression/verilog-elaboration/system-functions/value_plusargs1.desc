@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 value_plusargs1.sv
 --module main --bound 0
 ^EXIT=0$
