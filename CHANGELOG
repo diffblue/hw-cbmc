@@ -99,6 +99,8 @@
   void'(f(1));
 * SystemVerilog: triple-quoted string literals (requires --1800-2023)
 * SystemVerilog: forward type restrictions on type parameters
+* SystemVerilog: cover statements in a branch of an if statement are covered
+  only when the branch is taken
 * SVA: the repetition range [*0:0] is the empty match, like [*0]
 * SVA: BMC no longer aborts on [+] as an operand of ##n, and on [*m:$] with
   m > 1

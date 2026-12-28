@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 immediate_cover2.sv
 --bound 10
 ^\[main\.0\.p0\] cover .*: REFUTED up to bound 10$
@@ -9,6 +9,3 @@ immediate_cover2.sv
 --
 ^warning: ignoring
 --
-p0 and p2 are reported as covered: the condition of the if statement implies
-the condition of the cover statement, and the implication holds when the
-condition of the if statement is false.

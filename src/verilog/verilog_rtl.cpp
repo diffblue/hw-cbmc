@@ -3861,6 +3861,24 @@ void verilog_rtl_buildert::build_check(
       std::move(condition),
       verilog_sva_sequence_typet{}};
   }
+  else if(
+    !state.guard.empty() && *kind_opt == verilog_rtl_propertyt::kindt::COVER)
+  {
+    // A cover statement is covered only when it is reached, and hence needs
+    // the conjunction instead of the implication (1800-2017 16.3, 16.14.6).
+    auto guard = conjunction(state.guard);
+    if(condition.type().id() == ID_verilog_sva_property)
+    {
+      condition = sva_and_exprt{
+        std::move(guard), std::move(condition), verilog_sva_property_typet{}};
+    }
+    else
+    {
+      condition = and_exprt{
+        std::move(guard),
+        typecast_exprt::conditional_cast(std::move(condition), bool_typet{})};
+    }
+  }
   else if(!state.guard.empty())
   {
     condition = verilog_implies_exprt{
