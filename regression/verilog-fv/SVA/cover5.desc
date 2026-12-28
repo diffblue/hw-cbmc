@@ -1,0 +1,15 @@
+KNOWNBUG
+cover5.sv
+--bound 10
+^\[main\.0\.p0\] cover .*: REFUTED up to bound 10$
+^\[main\.0\.1\.p1\] cover .*: PROVED$
+^\[main\.0\.1\.p2\] cover .*: REFUTED up to bound 10$
+^\[main\.0\.p3\] cover .*: REFUTED up to bound 10$
+^\[main\.p4\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+p0, p2 and p3 are reported as covered: the condition of the if statement
+implies the property, and the implication holds when the condition is false.
