@@ -14,7 +14,6 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/irep.h>
 
-#include <optional>
 #include <vector>
 
 class exprt;
@@ -22,11 +21,15 @@ class function_call_exprt;
 class symbol_table_baset;
 class transt;
 
+/// Returns true iff the given call is a call to one of the sampled value
+/// functions $past, $stable, $rose, $fell or $changed, 1800-2017 16.9.3.
+bool is_sampled_value_function(const function_call_exprt &);
+
 /// The given call to one of the sampled value functions $past, $stable,
-/// $rose, $fell or $changed, 1800-2017 16.9.3, in terms of
-/// verilog_past_exprt. The arguments of the call are lowered already.
-/// Returns {} for a call to any other function.
-std::optional<exprt> lower_sampled_value_function(const function_call_exprt &);
+/// $rose, $fell or $changed, in terms of verilog_past_exprt.
+/// The arguments of the call are lowered already.
+/// \pre is_sampled_value_function holds for the call
+exprt lower_sampled_value_function(const function_call_exprt &);
 
 /// Replaces $past in the given transition relation and in the values of
 /// the given property symbols by auxiliary state variables, which are

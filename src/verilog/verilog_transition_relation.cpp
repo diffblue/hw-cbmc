@@ -392,10 +392,10 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
       select_one.set(ID_identifier, identifier);
       return select_one.with_source_location(call);
     }
-    else if(auto sampled_value = lower_sampled_value_function(call))
+    else if(is_sampled_value_function(call))
     {
       // $past, $stable, $rose, $fell, $changed
-      return std::move(*sampled_value);
+      return lower_sampled_value_function(call);
     }
     else if(base_name == "$countones")
     {

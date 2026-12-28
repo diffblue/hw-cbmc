@@ -11,6 +11,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/expr_iterator.h>
+#include <util/invariant.h>
 #include <util/mathematical_expr.h>
 #include <util/mathematical_types.h>
 #include <util/prefix.h>
@@ -26,11 +27,21 @@ Author: Daniel Kroening, dkr@amazon.com
 /// the prefix of the identifiers of the auxiliary state variables
 static const char past_prefix[] = "ebmc::$past";
 
-std::optional<exprt>
-lower_sampled_value_function(const function_call_exprt &call)
+bool is_sampled_value_function(const function_call_exprt &call)
 {
   if(!call.is_system_function_call())
-    return {};
+    return false;
+
+  auto base_name = to_verilog_identifier_expr(call.function()).base_name();
+
+  return base_name == "$past" || base_name == "$stable" ||
+         base_name == "$rose" || base_name == "$fell" ||
+         base_name == "$changed";
+}
+
+exprt lower_sampled_value_function(const function_call_exprt &call)
+{
+  PRECONDITION(is_sampled_value_function(call));
 
   auto base_name = to_verilog_identifier_expr(call.function()).base_name();
 
@@ -48,10 +59,9 @@ lower_sampled_value_function(const function_call_exprt &call)
     else
       return verilog_past_exprt{what, ticks}.with_source_location(call);
   }
-  else if(
-    base_name == "$stable" || base_name == "$rose" || base_name == "$fell" ||
-    base_name == "$changed")
+  else
   {
+    // $stable, $rose, $fell, $changed
     DATA_INVARIANT(call.arguments().size() >= 1, "must have argument");
     auto &what = call.arguments()[0];
     auto past = verilog_past_exprt{what, from_integer(1, integer_typet{})}
@@ -71,8 +81,6 @@ lower_sampled_value_function(const function_call_exprt &call)
     else // $fell
       return and_exprt{lsb(past), not_exprt{lsb(what)}};
   }
-  else
-    return {};
 }
 
 /// Rewrites the calls to the sampled value functions in the given
@@ -84,8 +92,9 @@ static exprt lower_sampled_value_functions(exprt expr)
 
   if(expr.id() == ID_function_call && expr.operands().size() == 2)
   {
-    if(auto result = lower_sampled_value_function(to_function_call_expr(expr)))
-      return std::move(*result);
+    auto &call = to_function_call_expr(expr);
+    if(is_sampled_value_function(call))
+      return lower_sampled_value_function(call);
   }
 
   return expr;
