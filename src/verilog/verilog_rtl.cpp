@@ -5941,9 +5941,9 @@ void verilog_rtl_buildert::build_module_item(
   }
   else if(module_item.id() == ID_generate_block)
   {
-    // These have their own 'default disable iff'.
-    auto old_default_disable_iff = std::move(default_disable_iff);
-    default_disable_iff = {};
+    // 1800-2017 16.15: a 'default disable iff' applies to nested generate
+    // blocks, unless these have their own.
+    auto old_default_disable_iff = default_disable_iff;
 
     auto &block = to_verilog_generate_block(module_item);
 
