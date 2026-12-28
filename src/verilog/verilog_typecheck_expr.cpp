@@ -2979,11 +2979,11 @@ exprt verilog_typecheck_exprt::convert_constant(constant_exprt expr)
 
   const std::string &value = id2string(expr.get_value());
 
-  // real or integer?
+  // Real or integer? Based literals have a ', and may have the hexadecimal
+  // digit e. The exponent is e or E (1800-2017 5.7.2).
   if(
-    value.find('.') != std::string::npos ||
-    (value.find('h') == std::string::npos &&
-     value.find('e') != std::string::npos)) // real?
+    value.find('\'') == std::string::npos &&
+    value.find_first_of(".eE") != std::string::npos) // real?
   {
     auto result = convert_real_literal(value);
     result.add_source_location() = source_location;
