@@ -9,6 +9,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "trivial_sva.h"
 
 #include <util/mathematical_types.h>
+#include <util/rewrite_dag.h>
 
 #include <verilog/sva_expr.h>
 
@@ -36,19 +37,18 @@ static std::optional<exprt> is_first_cycle_property(const exprt &expr)
     return {};
 }
 
-exprt trivial_sva(exprt expr)
+static exprt trivial_sva_pre(exprt expr)
 {
-  // pre-traversal
-  if(expr.type().id() == ID_verilog_sva_property)
+  if(std::as_const(expr).type().id() == ID_verilog_sva_property)
   {
     expr.type() = bool_typet{};
   }
 
-  // rewrite the operands, recursively
-  for(auto &op : expr.operands())
-    op = trivial_sva(op);
+  return expr;
+}
 
-  // post-traversal
+static exprt trivial_sva_post(exprt expr)
+{
   if(expr.id() == ID_sva_overlapped_implication)
   {
     // Same as regular implication if lhs is not a proper sequence.
@@ -180,4 +180,9 @@ exprt trivial_sva(exprt expr)
   }
 
   return expr;
+}
+
+exprt trivial_sva(exprt expr)
+{
+  return rewrite_dag(expr, trivial_sva_pre, trivial_sva_post);
 }

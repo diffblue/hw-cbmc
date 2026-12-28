@@ -1,5 +1,8 @@
 # EBMC 6.5
 
+* Verilog: properties over the results of functions that update a variable
+  in a loop no longer take time and memory exponential in the number of
+  iterations
 * EBMC: --aiger writes the state invariant constraints, e.g., the
   connections between the ports of module instances, which were dropped
 * EBMC: --cvc3 and --cvc4 are rejected instead of silently using the

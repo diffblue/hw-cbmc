@@ -17,6 +17,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/mathematical_expr.h>
 #include <util/mathematical_types.h>
 #include <util/namespace.h>
+#include <util/rewrite_dag.h>
 #include <util/simplify_expr.h>
 #include <util/std_expr.h>
 #include <util/symbol_table_base.h>
@@ -1193,25 +1194,47 @@ Function: verilog_transition_relationt::set_default_sequence_semantics
 
 \*******************************************************************/
 
-void verilog_transition_relationt::set_default_sequence_semantics(
-  exprt &expr,
-  bool strong)
+/// The caches hold the results for weak and strong default semantics.
+static exprt default_sequence_semantics(
+  const exprt &src,
+  bool strong,
+  expr_dag_cachet (&caches)[2])
 {
+  auto &cache = caches[strong ? 1 : 0];
+
+  if(auto cached = cache.find(src))
+    return *cached;
+
+  exprt expr = src;
+
   if(expr.id() == ID_sva_sequence_property)
   {
     // apply
     expr.id(strong ? ID_sva_implicit_strong : ID_sva_implicit_weak);
   }
-  else if(expr.id() == ID_sva_not)
-  {
-    // flip
-    set_default_sequence_semantics(to_sva_not_expr(expr).op(), !strong);
-  }
   else
   {
-    for(auto &op : expr.operands())
-      set_default_sequence_semantics(op, strong);
+    // 'not' flips the default
+    bool op_strong = expr.id() == ID_sva_not ? !strong : strong;
+
+    // Only the nodes that change are copied; the values of variables are
+    // shared, and may be exponentially larger when expanded into a tree.
+    rewrite_operands(
+      expr,
+      [op_strong, &caches](const exprt &op)
+      { return default_sequence_semantics(op, op_strong, caches); });
   }
+
+  cache.insert(src, expr);
+  return expr;
+}
+
+void verilog_transition_relationt::set_default_sequence_semantics(
+  exprt &expr,
+  bool strong)
+{
+  expr_dag_cachet caches[2];
+  expr = default_sequence_semantics(expr, strong, caches);
 }
 
 /*******************************************************************\

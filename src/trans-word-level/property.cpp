@@ -13,6 +13,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/expr_iterator.h>
 #include <util/expr_util.h>
 #include <util/format_expr.h>
+#include <util/rewrite_dag.h>
 #include <util/std_expr.h>
 #include <util/symbol_table.h>
 
@@ -1038,7 +1039,7 @@ obligationst property_obligations_lasso(
   };
 
   // Does the property use a lasso? This assumes NNF.
-  if(!has_subexpr(property_expr, uses_lasso_pred))
+  if(!has_shared_subexpr(property_expr, uses_lasso_pred))
     return {};
 
   obligationst obligations;
@@ -1097,7 +1098,11 @@ obligationst property_obligations(
   auto nnf = property_nnf(property_expr);
 
   messaget message{message_handler};
-  message.debug() << "NNF: " << format(nnf) << messaget::eom;
+  // printed as a tree, which may be exponentially larger than the expression
+  message.conditional_output(
+    message.debug(),
+    [&nnf](messaget::mstreamt &mstream)
+    { mstream << "NNF: " << format(nnf) << messaget::eom; });
 
   // A counterexample to an LTL property can have one of two forms.
   // 1. A linear, finite path

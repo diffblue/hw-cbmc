@@ -10,6 +10,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/ebmc_util.h>
 #include <util/expr_util.h>
+#include <util/rewrite_dag.h>
 
 #include <solvers/prop/literal_expr.h>
 #include <temporal-logic/ctl.h>
@@ -39,15 +40,15 @@ void unwind(
   unwind_optionst options,
   std::size_t t)
 {
-  bool first=(t==0);
-  bool last=(t==bmc_map.timeframe_map.size()-1);
+  bool first = (t == 0);
+  bool last = (t == bmc_map.timeframe_map.size() - 1);
 
   if(options.add_initial_state && first)
   {
     // do initial state
     message.progress() << "Initial State" << messaget::eom;
 
-    for(const auto & n : netlist.initial)
+    for(const auto &n : netlist.initial)
       solver.l_set_to(bmc_map.translate(0, n), true);
   }
 
@@ -58,16 +59,16 @@ void unwind(
     message.progress() << "Unwinding transition " << t << "->" << t + 1
                        << messaget::eom;
 
-  const bmc_mapt::timeframet &timeframe=bmc_map.timeframe_map[t];
-  
-  for(std::size_t n=0; n<timeframe.size(); n++)
+  const bmc_mapt::timeframet &timeframe = bmc_map.timeframe_map[t];
+
+  for(std::size_t n = 0; n < timeframe.size(); n++)
   {
-    const aig_nodet &node=netlist.get_node(literalt(n, false));
+    const aig_nodet &node = netlist.get_node(literalt(n, false));
 
     if(node.is_and())
     {
-      literalt la=bmc_map.translate(t, node.a);
-      literalt lb=bmc_map.translate(t, node.b);
+      literalt la = bmc_map.translate(t, node.a);
+      literalt lb = bmc_map.translate(t, node.b);
 
       solver.gate_and(la, lb, timeframe[n].solver_literal);
     }
@@ -182,7 +183,7 @@ bvt unwind_property(const exprt &property_expr, const bmc_mapt &bmc_map)
   for(std::size_t t = 0; t < bmc_map.timeframe_map.size(); t++)
   {
     literalt l = bmc_map.translate(t, p_node);
-    prop_bv[t]=l;
+    prop_bv[t] = l;
   }
 
   return prop_bv;
@@ -203,7 +204,7 @@ Function: netlist_bmc_supports_property
 bool netlist_bmc_supports_property(const exprt &expr)
 {
   // No $past.
-  if(has_subexpr(expr, ID_verilog_past))
+  if(has_shared_subexpr(expr, ID_verilog_past))
     return false;
 
   // We do AG p only.
