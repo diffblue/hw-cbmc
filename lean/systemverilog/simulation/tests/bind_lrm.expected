@@ -1,0 +1,11 @@
+top.cpu1.fpu_rules_1: 1 2 3
+top.cpu1.fpu_rules_2: 1 2 3
+top.cpu1.fpu_rules_3: 1 2 3
+top.cpu2.fpu_rules_1: 2 3 4
+top.cpu2.fpu_rules_3: 2 3 4
+top.cpu3.fpu_rules_1: 3 4 5
+top.cpu3.fpu_rules_3: 3 4 5
+top.cpu4.fpu_rules_1: 4 5 6
+top.tm.i_mycheck: param1=4 param2=44 p1=25 p2=a5 q=0f
+top.u_cr.r1.range_chk failed at 15
+top.u_cr.r1.range_chk failed at 25

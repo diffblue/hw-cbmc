@@ -39,6 +39,10 @@ conditions, case labels) are evaluated with the bit lengths of 11.6 and
 (13.4.3), also of static class methods `C#(...)::f(...)` (13.8); see
 `elaboration/README.md`.
 
+Bind directives (23.11) add their instances to the elaborated design for
+all three tools, with the placement, visibility, defparam and naming
+rules of 23.11; see "Bind directives" in `elaboration/README.md`.
+
 ## Layout
 
 | Directory | Stage | Spec |

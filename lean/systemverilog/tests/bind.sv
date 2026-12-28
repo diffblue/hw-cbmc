@@ -2,7 +2,16 @@
 // added at the end of the target scope, in every instance of it.  The
 // port connections and the parameter values are resolved in the target
 // scope: `cnt`, `MAX`, `st` and `valid` are not visible where the
-// directives are written.
+// directives are written.  A type name that is the value of a type
+// parameter (`tag_t`) is visible in the target scope and in the scope
+// of the directive, here the compilation-unit scope, and denotes the
+// same type in both.
+
+package tag_pkg;
+  typedef logic [3:0] tag_t;
+endpackage
+
+import tag_pkg::tag_t;
 
 module limit_chk #(parameter int LIMIT = 1, parameter type T = logic)
     (input logic clk, input logic [7:0] cnt, input T tag);
@@ -23,7 +32,7 @@ program watch_p (input logic valid);
 endprogram
 
 module counter #(parameter int MAX = 5) (input logic clk);
-  typedef logic [3:0] tag_t;
+  import tag_pkg::tag_t;
   logic [7:0] cnt;
   logic [1:0] st;
   tag_t tag;
@@ -52,16 +61,19 @@ module top (input logic clk);
   bus_if b (clk);
   wire [7:0] q;
   old o (clk, q);
-  // directives in a module; `counter` and `bus_if` are target scopes
+  // directives in a module; `counter` and `bus_if` are target scopes.
+  // Only an interface is bound into an interface (A.1.4, footnote 4); a
+  // program is bound into a module
   bind counter state_chk s_chk (clk, st, bad);
   bind bus_if probe_if #(.W($bits(data))) p (.d(data));
-  bind bus_if watch_p w (.*);
+  bind old watch_p w (.valid(clk));
   // a reference into a bound instance of an instance
   wire [15:0] last = b.p.last;
 endmodule
 
 // directives of the compilation unit: named connections, a parameter
-// value and a type of the target scope, `.name` and `.*` connections
+// value of the target scope and a type name visible in both scopes, and
+// `.name` connections
 bind counter limit_chk #(.LIMIT(MAX), .T(tag_t)) l_chk (.clk(clk), .cnt(cnt), .tag(tag));
 bind old limit_chk #(255) l_chk (.clk, .cnt(q), .tag(clk));
 // two instances in one directive

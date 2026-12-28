@@ -178,8 +178,11 @@ Coverage:
 - bind directives (23.11, A.1.4): `bind bind_target_scope [ :
   bind_target_instance_list ] bind_instantiation ;` and `bind
   bind_target_instance bind_instantiation ;`, in the compilation unit
-  (a `description`, A.1.2) and as an item of a module, an interface, a
-  program or a generate block, but not in a package.  A target is a
+  (a `description`, A.1.2) and as an item of a module, an interface or a
+  generate block of these (a `module_common_item`, A.1.4), also with
+  attribute instances; not in a program or a generate block of a program
+  (A.1.7, footnote 5 of A.10; 23.11 lists a module, an interface and the
+  compilation-unit scope), and not in a package (A.1.11).  A target is a
   hierarchical identifier, also with `$root`, whose components may have
   constant selects, also the last one (`a.b[1]`, an element of an array
   of instances); the target scope before a `:` is a simple identifier.

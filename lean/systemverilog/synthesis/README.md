@@ -215,7 +215,9 @@ right widths and partition the bits of every signal that is not an input.
   `elaboration/README.md`), and are flattened like the others
   (`u1.chk.x`, `synthesis/tests/bind.sv`); in the model-checking mode of
   the EBMC bridge, the assertions of a bound module are properties
-  (`u1.chk.p0`).
+  (`u1.chk.p0`).  The rules of 23.11 (where a directive may be written,
+  what the bound instance sees, defparams below it, references to its
+  parameters) are checked by the elaboration.
 - **Interfaces** (25): an interface instance is flattened like a module
   instance (its signals are named `bus.sig`), with its nets and
   variables, continuous assignments, procedures, generate blocks, nested

@@ -1,0 +1,1 @@
+tests/errors/bind_type_directive.sv:8:3: type error in module 'top': bind 'tgt': 'tt', the value of the type parameter 'T' of 'chk', is not a type name that is visible in the scope of the bind directive (23.11)

@@ -1,0 +1,1 @@
+tests/errors/bind_unit_scope.sv:6:19: type error in module 'tgt', bind 'tgt', instance of 'chk': '$unit::U': the declarations of the compilation-unit scope are not visible in a bind directive (23.11)

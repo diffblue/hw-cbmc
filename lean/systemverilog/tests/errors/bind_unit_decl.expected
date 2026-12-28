@@ -1,0 +1,1 @@
+tests/errors/bind_unit_decl.sv:7:17: type error in module 'tgt', bind 'tgt', instance of 'chk': undeclared identifier 'uw': 'uw' is declared in, or imported into, the compilation-unit scope, which is not visible in a bind directive (23.11)

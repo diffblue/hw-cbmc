@@ -105,22 +105,48 @@ the port list.
 that is not found, `bind_target_instance.sv` and `bind_target_name.sv` a
 target instance that does not exist, `bind_target_other_scope.sv` a
 target instance that is not an instance of the target scope,
-`bind_target_genblock.sv`, `bind_target_program.sv` and
-`bind_target_program_instance.sv` a generate block or a program as the
+`bind_target_genblock.sv`, `bind_target_program.sv`,
+`bind_target_program_unit.sv`, `bind_target_program_instance.sv` and
+`bind_target_udp.sv` a generate block, a program or a primitive as the
 target, `bind_scope_not_identifier.sv` a hierarchical name as the target
-scope.  The instantiation: `bind_module_unknown.sv` an unknown unit,
+scope.  The place: `bind_program.sv` and `bind_program_generate.sv` a
+directive in a program, also in a generate block (23.11, A.1.7).
+`bind_intf_scope.sv`, `bind_intf_instance.sv` and
+`bind_intf_instance_list.sv` a module or program bound into an interface
+or an interface instance (footnote 4 of A.10).  The instantiation: `bind_module_unknown.sv` an unknown unit,
 `bind_udp.sv` a primitive, `bind_checker.sv` a checker (not supported),
 `bind_actual.sv` and `bind_param.sv` that the actuals and the parameter
 values are resolved in the target scope, not where the directive is
 written, `bind_ports.sv` and `bind_drivers.sv` that the connections are
 checked like those of an instantiation in the target scope (also 6.5).
-`bind_name_clash.sv`, `bind_name_clash_bind.sv` and
-`bind_name_clash_twice.sv` check that the name of a bound instance is not
-declared in the target scope, by a declaration, by another directive, or
-by the same directive in a unit with two instances;
-`bind_under_bind.sv`, `bind_under_bind_instance.sv`,
-`bind_under_bind_cached.sv` and `bind_self.sv` that no directive binds
-into or below an instance created by a bind directive.
+Visibility (23.11): `bind_wildcard.sv` and `bind_wildcard_param.sv` a
+wildcard import candidate of the target scope that is not imported,
+`bind_unit_decl.sv`, `bind_unit_param.sv`, `bind_unit_scope.sv` and
+`bind_unit_import.sv` a declaration of, or a name imported into, the
+compilation unit, also as `$unit::U` and also when the target scope
+uses it; `bind_type_directive.sv`, `bind_type_target.sv`,
+`bind_type_unit.sv` and `bind_type_mismatch.sv` a type parameter value
+that is not visible in the scope of the directive or in the target
+scope, or denotes types that do not match.  `bind_defparam.sv` and
+`bind_defparam_below.sv` a defparam in or below a bound instance that
+changes a parameter outside of it; `bind_param_ref_range.sv`,
+`bind_param_ref_param.sv`, `bind_param_ref_generate.sv`,
+`bind_param_ref_shared.sv` and `bind_param_ref_target.sv` a hierarchical
+reference to a parameter of a bound instance in a constant expression
+outside of it (a range, a parameter value, a generate condition, a unit
+instantiated inside and outside of the bound instance, the target
+scope).  `bind_name_clash.sv`, `bind_name_clash_bind.sv`,
+`bind_name_clash_forms.sv`, `bind_name_clash_twice.sv`,
+`bind_name_clash_same.sv`, `bind_name_clash_import.sv` and
+`bind_name_clash_port.sv` check that the name of a bound instance is not
+a name of the target scope (3.13), by a declaration, by another directive
+(also of the other form), by the same directive in a unit with two
+instances, by two instances of one directive, by an imported name or by
+a port; `bind_under_bind.sv`, `bind_under_bind_instance.sv`,
+`bind_under_bind_cached.sv`, `bind_under_bind_scope.sv` and
+`bind_self.sv` that no directive binds into or below an instance created
+by a bind directive, also with a target scope of which only one instance
+is below a bound instance.
 `bind_other_instance.sv` checks that a directive with a target instance
 does not add the instance to the other instances of the unit,
 `bind_array_element.sv` that an element of an array of instances is a

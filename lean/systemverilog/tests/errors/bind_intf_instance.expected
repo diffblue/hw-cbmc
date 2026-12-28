@@ -1,0 +1,1 @@
+tests/errors/bind_intf_instance.sv:8:3: type error: bind 'b': 'top.b' is an instance of an interface: only an interface (or a checker) can be bound into the interface 'bus': 'chk' is a module (23.11; A.1.4, footnote 4 of A.10)

@@ -4,7 +4,9 @@
 // and directives in generate blocks.  Only the named instances get the
 // bound instance: the references `m1.l1.p.ID` etc. are checked, and a
 // reference to a bound instance of another instance would be an error
-// (tests/errors/bind_other_instance.sv).
+// (tests/errors/bind_other_instance.sv).  The references to the
+// parameters of the bound instances are not in constant expressions
+// (23.11, tests/errors/bind_param_ref_*.sv).
 
 module probe #(parameter int ID = 0) (input logic [7:0] val);
 endmodule
@@ -46,7 +48,7 @@ module top;
   bind top.m3.l2 probe p (.*);
   // an element of an array of instances
   bind arr[1] probe p (.val);
-  localparam int id1 = m1.l1.p.ID, id2 = m2.l1.p_list.ID, id3 = m2.big.l.p_big.ID;
+  wire [31:0] id1 = m1.l1.p.ID, id2 = m2.l1.p_list.ID, id3 = m2.big.l.p_big.ID;
   wire [7:0] s1 = m2.l1.t_big.seen, s2 = m3.l1.t_big.seen;
 endmodule
 

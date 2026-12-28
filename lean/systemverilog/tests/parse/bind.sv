@@ -1,6 +1,6 @@
 // Bind directives (A.1.4): the forms of the target and of the
-// instantiation, in the compilation unit, a module, an interface, a
-// program and a generate block.
+// instantiation, in the compilation unit (A.1.2), a module, an interface
+// and a generate block, with attribute instances.
 module chk #(parameter int P = 0, parameter type T = logic) (input logic a, input logic b);
 endmodule
 interface tap (input logic a);
@@ -13,7 +13,6 @@ interface bus;
   bind leaf tap t_bus (.a);
 endinterface
 program prog;
-  bind leaf tap t_prog (a);
 endprogram
 module top;
   leaf u1 (), u2 ();
@@ -30,5 +29,14 @@ module top;
   if (1) begin : g
     (* keep *) bind top.i tap t_gen (.a(a));
   end
+  // a module_or_generate_item with attribute instances (A.1.4)
+  (* keep, mark = 1 *) bind leaf chk c5 (a, b);
+  generate
+    bind leaf chk c6 (a, b);
+  endgenerate
 endmodule
 bind bus tap t_unit [1:0] (.a(a));
+// a description with attribute instances (A.1.2)
+(* keep *) (* mark = 2 *) bind leaf chk c7 (a, b);
+// the instantiation of the grammar ends with a semicolon of its own
+bind leaf chk c8 (a, b);;

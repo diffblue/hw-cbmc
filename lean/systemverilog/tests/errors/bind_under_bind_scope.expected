@@ -1,0 +1,1 @@
+tests/errors/bind_under_bind_scope.sv:13:1: type error in module 'mon', instance of 'ff', bind 'ff': the target scope is, or is below, the instance 'm' that a bind directive creates in 'main': no bind directive can bind underneath it (23.11)

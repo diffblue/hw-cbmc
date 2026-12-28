@@ -1,0 +1,1 @@
+tests/errors/bind_name_clash_same.sv:5:1: type error in compilation unit: bind 'tgt': the directive creates two instances named 'c' in its target scope (23.11)

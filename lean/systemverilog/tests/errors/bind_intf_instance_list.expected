@@ -1,0 +1,1 @@
+tests/errors/bind_intf_instance_list.sv:9:3: type error in module 'top': bind 'bus': only an interface (or a checker) can be bound into the interface 'bus': 'chk' is a program (23.11; A.1.4, footnote 4 of A.10)

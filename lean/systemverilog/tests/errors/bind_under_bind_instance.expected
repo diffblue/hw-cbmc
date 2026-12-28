@@ -1,1 +1,1 @@
-tests/errors/bind_under_bind_instance.sv:11:1: type error in module 'chk', bind 'top.u.c': the target scope is, or is below, an instance created by a bind directive (23.11)
+tests/errors/bind_under_bind_instance.sv:11:1: type error in module 'chk', bind 'top.u.c': the target 'top.u.c' is an instance created by a bind directive, which no bind directive can bind into (23.11)

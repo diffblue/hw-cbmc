@@ -147,7 +147,9 @@ def portConn (sig : Option (Array PortSig × Std.HashMap String PortSig)) (idx :
     return .namedImplicit n
   | .wildcard =>
     -- `.*` connects the ports with the names declared in the scope
-    -- that are not connected by name (23.3.2.4)
+    -- that are not connected by name (23.3.2.4); it is not a reference
+    -- that imports a wildcard import candidate (`Env.wildImported`)
+    let imported := (← get).wildImported
     unless arrayed do
       let byName : Std.HashSet String := conns.foldl (init := {}) fun m c =>
         match c with
@@ -157,6 +159,7 @@ def portConn (sig : Option (Array PortSig × Std.HashMap String PortSig)) (idx :
         if p.name.isEmpty || byName.contains p.name then
           continue
         if (← lookup none p.name).isSome then implicitConnType p p.name false
+    modify fun e => { e with wildImported := imported }
     return .wildcard
 
 /-- Checks of the qualifiers of a class method: methods have automatic
@@ -689,7 +692,9 @@ def dpEnter (x : List String) (m : String) (isArr : Bool) : TC DefparamState := 
   let inGen := e.path.length > 1
   return { e.dp with inst := x, chain := (x.length, m) :: e.dp.chain,
                      fence := if isArr then x.length else if inGen then x.length - 1 else e.dp.fence,
-                     level := e.dp.level + (e.path.length - 1), atInst := true }
+                     level := e.dp.level + (e.path.length - 1), atInst := true,
+                     -- the instance that a bind directive creates (23.11)
+                     bound := if e.dp.underBind && e.dp.bound == 0 then x.length else e.dp.bound }
 
 /-- The defparams and scopes met in the elaboration of an instance with
 the state `st` (`dpEnter`), relative to the instance. -/
@@ -699,6 +704,7 @@ def dpRelative (st : DefparamState) (rs : Array DefparamRec) (ps : Array Defpara
   (rs.map fun r => { r with origin := r.origin.drop n,
                             chain := (r.chain.filter (·.1 > n)).map fun (k, u) => (k - n, u),
                             fence := if r.fence > n then r.fence - n else 0,
+                            bound := if r.bound > n then r.bound - n else 0,
                             level := r.level - st.level },
    ps.map fun q => { q with path := q.path.drop n, level := q.level - st.level })
 
@@ -709,6 +715,7 @@ def dpReplay (st : DefparamState) (c : Array DefparamRec × Array DefparamPath) 
   let rs := c.1.map fun r => { r with origin := st.inst ++ r.origin,
                                       chain := r.chain.map (fun (k, u) => (k + n, u)) ++ st.chain,
                                       fence := if r.fence > 0 then r.fence + n else st.fence,
+                                      bound := if r.bound > 0 then r.bound + n else st.bound,
                                       level := r.level + st.level }
   let ps := c.2.map fun q => { q with path := st.inst ++ q.path, level := q.level + st.level }
   modify fun e => { e with dp := { e.dp with found := e.dp.found ++ rs, paths := e.dp.paths ++ ps } }
@@ -744,12 +751,29 @@ def bindBelow (binds : Std.HashMap String (Array BoundInst)) (x : String) : Stri
     else acc) ([] : List String)
   if es.isEmpty then "" else "[" ++ String.intercalate "," (es.toArray.qsort (· < ·)).toList ++ "]"
 
+/-- The error that the instance of the module or program `m` cannot be
+bound into the interface `u` (A.1.4 with footnote 4 of A.10): if the
+target scope is an interface, or the target instance is an instance of
+one, the instantiation is one of an interface (or of a checker). -/
+def bindIntfMsg (env : Env) (u m : String) : Option String :=
+  let kind (x : String) := (env.unitDecls.get? x).map (·.kind)
+  if kind u == some UnitKind.interface && kind m != some UnitKind.interface then
+    some s!"only an interface (or a checker) can be bound into the interface '{u}': '{m}' is a {((kind m).map (·.name)).getD "unit"} (23.11; A.1.4, footnote 4 of A.10)"
+  else none
+
 /-- The targets of the bind directive `bind t [: ts] m #(ps) is;` (23.11,
 A.1.4): the instances it adds, its target scope, and the hierarchical
-names of its target instances.  A target `t` without `ts` that is the
-name of a design unit is a target scope, otherwise a target instance.
-The target scope is a module or an interface, and `m` a module, an
-interface or a program (the usual lookup of a definition name). -/
+names of its target instances.  With `ts`, `t` is the target scope.
+Without, `t` is a target instance, or, if it is the name of a design
+unit, a target scope; in a design unit, such a name is both, and an
+instance of that name takes precedence (`BindInfo.orInst`,
+`resolveBinds`).  The target scope is a module or an interface, and `m`
+a module, an interface or a program (the usual lookup of a definition
+name); only an interface is bound into an interface.
+
+The user-defined type names that are the values of type parameters of
+`m` are visible in the scope of the directive (23.11); the types they
+denote here are recorded in the instances (`BoundInst.types`). -/
 def bindTargets (p : Pos) (t : Expr Pos) (ts : Option (List (Expr Pos))) (m : String)
     (ps : List (ParamConn Pos)) (is : List (Instance Pos)) :
     TC (BindInfo × List (List String)) := do
@@ -760,54 +784,179 @@ def bindTargets (p : Pos) (t : Expr Pos) (ts : Option (List (Expr Pos))) (m : St
   let text ← match simple with
     | some n => pure n
     | none => do pure (dpJoin (← dpName t))
-  unless env.unitDecls.contains m do
+  let some md := env.unitDecls.get? m | do
     if env.udps.contains m then
       error s!"bind '{text}': '{m}' is a user-defined primitive; a bind directive instantiates a module, an interface or a program (23.11)"
     error s!"bind '{text}': module, interface or program '{m}' not found (checkers are not supported) (23.11)"
-  let insts := is.map fun i => { pos := p, target := text, module := m, params := ps, inst := i : BoundInst }
+  -- the type names in the values of the type parameters
+  let formals := Rewrite.overridableNames md
+  let mut types : List (Option String × String × Ty) := []
+  for (c, k) in ps.zipIdx do
+    let name? : Option (String × Option String × String) := match c with
+      | .ordered (.ident _ s x) =>
+        formals[k]?.bind fun (f, isType) => if isType then some (f, s, x) else none
+      | .named f (some (.ident _ s x)) => if formals.lookup f == some true then some (f, s, x) else none
+      | .orderedType (.named s x _ _) => some ((formals[k]?.map (·.1)).getD "", s, x)
+      | .namedType f (.named s x _ _) => some (f, s, x)
+      | _ => none
+    if let some (f, s, x) := name? then
+      match ← typeName? (.ident p s x) with
+      | some ty => types := types ++ [(s, x, ty)]
+      | none =>
+        error s!"bind '{text}': '{(s.map (· ++ "::")).getD ""}{x}', the value of the type parameter '{f}' of '{m}', is not a type name that is visible in the scope of the bind directive (23.11)"
+  -- two instances of the directive with one name clash in every target
+  -- scope (23.11, 3.13)
+  for (i, k) in is.zipIdx do
+    if (is.take k).any (·.name == i.name) then
+      error s!"bind '{text}': the directive creates two instances named '{i.name}' in its target scope (23.11)"
+  let insts := is.map fun i =>
+    { pos := p, target := text, module := m, params := ps, inst := i, types : BoundInst }
   let scope (n : String) : TC Unit :=
     match (env.unitDecls.get? n).map (·.kind) with
     | some UnitKind.program =>
       error s!"bind '{text}': the target scope '{n}' is a program, not a module or an interface (23.11)"
-    | some _ => pure ()
-    | none => error s!"bind '{text}': the target scope '{n}' is not found (23.11)"
+    | some _ =>
+      match bindIntfMsg env n m with
+      | some msg => error s!"bind '{text}': {msg}"
+      | none => pure ()
+    | none => do
+      if env.udps.contains n then
+        error s!"bind '{text}': the target scope '{n}' is a user-defined primitive, not a module or an interface (23.11)"
+      error s!"bind '{text}': the target scope '{n}' is not found (23.11)"
   match simple, ts with
   | some n, some xs =>
     scope n
     return ({ scope := some n, all := false, insts }, ← xs.mapM dpName)
   | some n, none =>
     if env.unitDecls.contains n then
+      -- in a design unit, the name is also looked up as the name of an
+      -- instance (23.8), which takes precedence (23.11, 23.9); the checks
+      -- of the target scope are those of `resolveBinds`.  In the
+      -- compilation-unit scope, the only instance of that name is that
+      -- of a top-level unit `n` (3.12.1, 23.3.1), the only instance of `n`
+      if env.curUnit.isSome then
+        return ({ scope := some n, all := true, insts, orInst := true }, [[n]])
       scope n
       -- the new instance would itself be a target of the directive
       if n == m then
         error s!"bind '{text}': '{m}' cannot be bound into itself: the directive would bind into the instances it creates (23.11)"
       return ({ scope := some n, all := true, insts }, [])
     -- an instance of the scope of the directive, or an upward name (23.8)
-    if env.curUnit.isNone then error s!"bind '{text}': the target is not found (23.11)"
+    if env.curUnit.isNone then
+      if env.udps.contains n then
+        error s!"bind '{text}': the target scope '{n}' is a user-defined primitive, not a module or an interface (23.11)"
+      error s!"bind '{text}': the target is not found (23.11)"
     return ({ scope := none, all := false, insts }, [[n]])
   | none, _ => return ({ scope := none, all := false, insts }, [← dpName t])
 
+/-- For an error `msg` of the instantiation of a bind directive in its
+target scope (`DefparamState.inBind`): if it says that a name is not
+declared, and a declaration of the name is not visible to the directive
+by the rules of 23.11, the message with this reason. -/
+def bindHiddenNote (msg : String) : TC String := do
+  let env ← get
+  let some sid := bindScope? env | return msg
+  let has (x : String) : Bool := (msg.splitOn x).length > 1
+  -- the names quoted in the message
+  let quoted := ((msg.splitOn "'").zipIdx.filter (·.2 % 2 == 1)).map (·.1)
+  let k := (env.scopeIds.findIdx? (· == sid)).getD 0
+  for q in quoted do
+    unless has s!"undeclared identifier '{q}'" || has s!"'{q}' is not declared" ||
+        has s!"undeclared function '{q}'" || has s!"unknown type '{q}'" ||
+        has s!"'{q}', the value of the type parameter" do continue
+    match env.importedAt.get? (sid, q) with
+    | some (pk, _, false) =>
+      if !env.wildImported.contains (sid, q) && (env.scopes[k]?.any (·.contains q)) then
+        return s!"{msg}: a bind directive does not import '{q}' through the wildcard import of the package '{pk}' in its target scope (23.11)"
+    | _ => pure ()
+    if (env.scopes.drop (k + 1)).any (·.contains q) then
+      return s!"{msg}: '{q}' is declared in, or imported into, the compilation-unit scope, which is not visible in a bind directive (23.11)"
+  return msg
+
+/-- The error that a bind directive binds into the instance `inst`
+(`inside`: into an instance in or below `inst`), which is, or is below, the instance created by a bind directive whose path has
+the length `bound` (`DefparamState.bound`; 0: not known, as in the
+default mode; then `self`, as in `DefparamState.bindSelf`).  23.11 forbids binding underneath the scope of another
+bind instantiation; this includes a directive with a target scope that
+binds into all instances of a unit, one of which is below a bound
+instance. -/
+def underBindMsg (inst : List String) (bound : Nat) (self : String) (inside : Bool := false) :
+    String :=
+  if bound == 0 || inst.length < bound then
+    match self.splitOn "." with
+    | [u, n] => s!"the target scope is, or is below, the instance '{n}' that a bind directive creates in '{u}': no bind directive can bind underneath it (23.11)"
+    | _ => "the target scope is, or is below, an instance created by a bind directive (23.11)"
+  else if inside then
+    s!"the target is in '{dpJoin inst}', which is, or is below, the instance '{dpJoin (inst.take bound)}' created by a bind directive: no bind directive can bind underneath it (23.11)"
+  else if inst.length == bound then
+    s!"the target '{dpJoin inst}' is an instance created by a bind directive, which no bind directive can bind into (23.11)"
+  else
+    s!"the target '{dpJoin inst}' is below the instance '{dpJoin (inst.take bound)}' created by a bind directive: no bind directive can bind underneath it (23.11)"
+
+/-- `m`, an item of a scope into which bind directives add the instances
+`bound` (23.11), with a note for an error that the name of one of these
+instances is not declared: they are elaborated at the end of the scope,
+after the items that need the names they refer to when they are
+elaborated (declarations, parameter values, generate conditions; a
+hierarchical reference to a parameter of such an instance is not a
+constant expression there anyway, 23.11). -/
+def boundNote (bound : Array BoundInst) (m : TC α) : TC α :=
+  if bound.isEmpty then m else
+  tryCatch m fun e => do
+    match bound.find? fun b => (e.splitOn s!"undeclared identifier '{b.inst.name}'").length > 1 with
+    | some b =>
+      throw s!"{e}: '{b.inst.name}' is the instance that the bind directive at {b.pos} adds at the end of the scope (23.11)"
+    | none => throw e
+
 /-- Elaborate (with `check`) an instance that a bind directive adds to
 the current scope (23.11), like an instantiation at the end of the scope.
-Its name must not be declared in the scope (`earlier`: the instances
-bound into the scope before it), and the scope must not be, or be below,
-an instance that a bind directive created. -/
-def boundInst (check : Item Pos → TC (Item Ann)) (earlier : List BoundInst) (b : BoundInst) :
+Its name must not be a name of the scope (`others`: the other instances
+bound into the scope), the scope must not be, or be below, an instance
+that a bind directive created, and only an interface is bound into an
+interface (A.1.4).  The instantiation sees the declarations of the
+target scope and the names imported into it, but neither the
+compilation-unit scope nor the wildcard import candidates that no
+reference of the target scope has imported (`DefparamState.inBind`); the
+type names in the values of type parameters denote types that match
+those of the scope of the directive. -/
+def boundInst (check : Item Pos → TC (Item Ann)) (others : List BoundInst) (b : BoundInst) :
     TC (Item Ann) :=
   withPos b.pos <| withWhere s!"bind '{b.target}'" do
-    if (← get).dp.underBind then
-      error "the target scope is, or is below, an instance created by a bind directive (23.11)"
-    if (← currentScope).contains b.inst.name then
-      let whence := match earlier.find? (·.inst.name == b.inst.name) with
+    let env ← get
+    if env.dp.underBind then error (underBindMsg env.dp.inst env.dp.bound env.dp.bindSelf)
+    let unit := (env.curUnit.map (·.1)).getD ""
+    if let some msg := bindIntfMsg env unit b.module then error msg
+    -- the names of the module name space of the target scope (3.13),
+    -- and the names imported into it (26.3): not a wildcard import
+    -- candidate that is not imported, which the instance hides
+    let sid := env.scopeIds.headD 0
+    let n := b.inst.name
+    let imp := env.importedAt.get? (sid, n)
+    let candidate := imp.any (!·.2.2) && !env.wildImported.contains (sid, n)
+    if (← currentScope).contains n && !candidate then
+      let whence := match others.find? (·.inst.name == n) with
         | some a =>
           if a.pos == b.pos then
             ": the directive binds into the scope more than once (it is in a unit with several instances)"
           else s!" by the bind directive at {a.pos}"
-        | none => ""
-      error s!"the instance name '{b.inst.name}' is already declared in the target scope{whence} (23.11)"
-    modify fun e => { e with dp := { e.dp with underBind := true } }
-    let r ← check (.inst b.pos b.module b.params [b.inst])
-    modify fun e => { e with dp := { e.dp with underBind := false } }
+        | none => match imp with
+          | some (pk, _, _) => s!": it is imported from the package '{pk}' (26.3)"
+          | none => ""
+      error s!"the instance name '{n}' is already declared in the target scope{whence} (23.11)"
+    modify fun e => { e with dp := { e.dp with underBind := true, bindSelf := s!"{unit}.{n}",
+                                               inBind := some sid } }
+    let r ← tryCatch (do
+        for (s, x, t) in b.types do
+          let name := s!"{(s.map (· ++ "::")).getD ""}{x}"
+          match ← typeName? (.ident b.pos s x) with
+          | some t' =>
+            unless t.matching t' do
+              error s!"'{name}', the value of the type parameter of '{b.module}', is {describe t} in the scope of the bind directive and {describe t'} in the target scope: the types do not match (23.11, 6.22.1)"
+          | none =>
+            error s!"'{name}', the value of the type parameter of '{b.module}', is not a type name that is visible in the target scope (23.11)"
+        check (.inst b.pos b.module b.params [b.inst]))
+      fun msg => do throw (← bindHiddenNote msg)
+    modify fun e => { e with dp := { e.dp with underBind := false, bindSelf := "", inBind := none } }
     return r
 
 /-- The terminals of a gate, switch or UDP instance `gi` (28.3.6, 29.3):
@@ -1359,6 +1508,19 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         | _ => pure ()
         cs := cs.push (← portConn portIx idx c i.conns (!i.udims.isEmpty))
         idx := idx + 1
+      -- in the instantiation of a bind directive, `.*` does not connect
+      -- the ports whose names are declared only where the directive does
+      -- not see them (23.11: the compilation-unit scope, wildcard import
+      -- candidates that are not imported): `.*` becomes `.name` for the
+      -- other ports, and these ports are not connected (23.3.2.4)
+      if (bindScope? env).isSome && i.conns.any (· matches .wildcard) then
+        let open_ := (ports.getD []).filter fun p => !p.name.isEmpty && !seen.contains p.name
+        let hidden ← open_.filterM fun p => do
+          return (← lookup none p.name).isNone && env.scopes.any (·.contains p.name)
+        unless hidden.isEmpty do
+          let shown ← open_.filterM fun p => do return (← lookup none p.name).isSome
+          cs := cs.filter (!· matches .wildcard) ++ (shown.map (PortConn.namedImplicit ·.name)).toArray
+          seen := hidden.foldl (·.insert ·.name) seen
       -- `.*` connects the output ports not connected by name (23.3.2.4)
       if i.conns.any (· matches .wildcard) then
         for p in ports.getD [] do
@@ -1644,7 +1806,8 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
           { pos := l.ann, text := String.intercalate "." cs, origin, chain := e.dp.chain,
             fence := if e.path.length > 1 then origin.length else e.dp.fence,
             level := e.dp.level + (e.path.length - 1), comps := cs.dropLast, param := prm,
-            value := .value v t, refs := r.idents.filterMap fun (_, sc, n) => if sc.isNone then some n else none }
+            value := .value v t, refs := r.idents.filterMap fun (_, sc, n) => if sc.isNone then some n else none,
+            bound := e.dp.bound }
         modify fun e => { e with dp := { e.dp with found := e.dp.found.push rec_ } }
       pure (l, ra)
     return .defparam p asa
@@ -1669,7 +1832,7 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         level := if inUnit then e.dp.level + (e.path.length - 1) else 0, comps := cs,
         param := "", value := default, refs := [],
         bind := some { info with insts := info.insts.map ({ · with target := text }) } }
-    let recs := if info.all then [record []] else targets.map record
+    let recs := if info.all && !info.orInst then [record []] else targets.map record
     if !inUnit && info.all then
       -- a directive of the compilation unit that binds into all instances
       -- of a unit
@@ -1750,8 +1913,15 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
           if let some (q, tx) := env1.dp.bindHit.get? key then
             if env1.dp.underBind then
               withPos q <| withWhere s!"bind '{tx}'" <|
-                error "the target scope is, or is below, an instance created by a bind directive (23.11)"
+                error (underBindMsg ((dpSt.map (·.inst)).getD []) ((dpSt.map (·.bound)).getD 0) env1.dp.bindSelf true)
             modify fun e => { e with dp := { e.dp with bindCount := e.dp.bindCount + 1, bindLast := (q, tx) } }
+          -- a specialization that refers to a parameter of the instance
+          -- created by a bind directive that it is in, in a constant
+          -- expression: not elsewhere (23.11)
+          if let some (q, self, msg) := env1.dp.bindRefHit.get? key then
+            unless env1.dp.underBind && env1.dp.bindSelf == self do withPos q (error msg)
+            modify fun e => { e with dp := { e.dp with bindRefs := e.dp.bindRefs + 1,
+                                                       bindRefLast := (q, self, msg) } }
           pure (key, u)
         | none =>
           let env ← get
@@ -1785,6 +1955,8 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
           -- the units with bound instances in the specialization (23.11)
           if (← get).dp.bindCount > env.dp.bindCount && r.isSome then
             modify fun e => { e with dp := { e.dp with bindHit := e.dp.bindHit.insert key e.dp.bindLast } }
+          if (← get).dp.bindRefs > env.dp.bindRefs && r.isSome then
+            modify fun e => { e with dp := { e.dp with bindRefHit := e.dp.bindRefHit.insert key e.dp.bindRefLast } }
           if let some st := dpSt then
             let e ← get
             -- the defparams and scopes met in the specialization
@@ -1792,7 +1964,7 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
               (e.dp.paths.extract env.dp.paths.size e.dp.paths.size)
             modify fun e => { e with dp := { e.dp with inst := env.dp.inst, chain := env.dp.chain,
                                                        fence := env.dp.fence, level := env.dp.level,
-                                                       atInst := false,
+                                                       bound := env.dp.bound, atInst := false,
                                                        cache := if r.isSome then e.dp.cache.insert key c else e.dp.cache } }
           match r with
           | none => pure (m, u0)
@@ -2035,18 +2207,54 @@ def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false
             deferred := deferred.push (out.size, it)
             out := out.push none
             done := true
-      if !done then out := out.push (← probeCatch none (some <$> itemF fuel it))
+      if !done then
+        out := out.push (← probeCatch none (some <$> boundNote bound (itemF fuel it)))
+  let body (it : Item Pos) : TC (Item Ann) :=
+    match it with
+    | .classDecl cd => do pure (Item.classDecl (← classDeclBodyOrStubF fuel cd))
+    | it => itemF fuel it
   -- the instances that bind directives add to the scope (23.11), as if
-  -- they were instantiated at its end
-  for (b, k) in bound.toList.zipIdx do
-    out := out.push (← probeCatch none (some <$> boundInst (itemF fuel) (bound.toList.take k) b))
+  -- they were instantiated at its end: after its other items, which
+  -- import the wildcard import candidates that the instances then see,
+  -- except for the items that refer to the instances
+  unless bound.isEmpty do
+    let bs := bound.toList
+    let refers (e : String) (xs : List BoundInst) : Bool :=
+      xs.any fun b => (e.splitOn s!"undeclared identifier '{b.inst.name}'").length > 1
+    let mut late : Array (Nat × Item Pos) := #[]
+    for (i, it) in deferred do
+      let r ← try some <$> probeCatch none (some <$> itemF fuel it) catch e =>
+        if refers e bs then pure none else throw e
+      match r with
+      | some a => out := out.set! i a
+      | none => late := late.push (i, it)
+    deferred := late
+    late := #[]
+    for (i, it) in bodies do
+      let r ← try some <$> body it catch e => if refers e bs then pure none else throw e
+      match r with
+      | some a => out := out.set! i (some a)
+      | none => late := late.push (i, it)
+    bodies := late
+    -- the order of the directives does not matter (23.11): an instance
+    -- that refers to one of a later directive is elaborated after it
+    let base := out.size
+    let mut again : List (BoundInst × Nat) := []
+    for (b, k) in bs.zipIdx do
+      let r ← try some <$> probeCatch none (some <$> boundInst (itemF fuel) (bs.take k) b) catch e =>
+        if refers e (bs.drop (k + 1)) then pure none else throw e
+      match r with
+      | some a => out := out.push a
+      | none =>
+        out := out.push none
+        again := again ++ [(b, k)]
+    for (b, k) in again do
+      out := out.set! (base + k)
+        (← probeCatch none (some <$> boundInst (itemF fuel) (bs.take k ++ bs.drop (k + 1)) b))
   for (i, it) in deferred do
     out := out.set! i (← probeCatch none (some <$> itemF fuel it))
   for (i, it) in bodies do
-    let ia ← match it with
-      | .classDecl cd => pure (Item.classDecl (← classDeclBodyOrStubF fuel cd))
-      | it => itemF fuel it
-    out := out.set! i (some ia)
+    out := out.set! i (some (← body it))
   checkForwardTypes is
   return out.toList.filterMap id
 
@@ -2108,6 +2316,7 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
   if e0.dp.atInst || !bound.isEmpty then
     modify fun e => { e with dp := { e.dp with
       atInst := false,
+      boundNames := bound.foldl (fun s b => s.insert s!"{m.name}.{b.inst.name}") e.dp.boundNames,
       bindCount := if bound.isEmpty then e.dp.bindCount else e.dp.bindCount + 1,
       bindLast := match bound[0]? with
         | some b => (b.pos, b.target)
@@ -2522,27 +2731,37 @@ name, which may also start with the name of the unit of an enclosing
 instance), then among the top-level units.  Per 23.10.4.1 and 23.10.4.2,
 a defparam is resolved as early as possible: with the scopes of at most
 as many generate blocks as the defparam is in, then with one more, and
-so on. -/
+so on.
+
+With `instOnly`, the first component is looked up as the name of an
+instance only (23.8 a to c), not as the name of a unit: the name of the
+unit of an enclosing instance and the name of a top-level unit do not
+match, and a generate block of that name gives `none` (for a bind
+directive whose target is also the name of a design unit, 23.11). -/
 def dpTarget (paths : Std.HashMap String DefparamPath) (maxLevel : Nat) (tops : List String)
-    (r : DefparamRec) : Option (List String) := Id.run do
+    (r : DefparamRec) (instOnly : Bool := false) : Option (List String) := Id.run do
   let n0 := (r.chain.head?.map (·.1)).getD 0
   let some c0 := r.comps.head? | return some (r.origin.take n0)
   if c0 == "$root" then return some r.comps.tail
   for lv in [r.level : maxLevel + 1] do
     let ok (q : List String) : Bool := (paths.get? (dpJoin q)).any (·.level ≤ lv)
+    -- with `instOnly`, the scope found is an instance
+    let found (q : List String) : Option (List String) :=
+      if instOnly && !(paths.get? (dpJoin (q.take (q.length - r.comps.length + 1)))).any (·.unit.isSome)
+      then none else some q
     -- downwards from the scope of the defparam or an enclosing scope
     for j in [0 : r.origin.length - n0 + 1] do
       let k := r.origin.length - j
-      if ok (r.origin.take k ++ [c0]) then return some (r.origin.take k ++ r.comps)
+      if ok (r.origin.take k ++ [c0]) then return found (r.origin.take k ++ r.comps)
     -- upwards
     for ((len, u), i) in r.chain.zipIdx do
-      if c0 == u then return some (r.origin.take len ++ r.comps.tail)
+      if !instOnly && c0 == u then return some (r.origin.take len ++ r.comps.tail)
       let pl := (r.chain[i+1]?.map (·.1)).getD 0
       for j in [0 : len - pl] do
         let k := len - 1 - j
         if k == 0 then
-          if tops.contains c0 then return some r.comps
-        else if ok (r.origin.take k ++ [c0]) then return some (r.origin.take k ++ r.comps)
+          if !instOnly && tops.contains c0 then return some r.comps
+        else if ok (r.origin.take k ++ [c0]) then return found (r.origin.take k ++ r.comps)
   return none
 
 /-- The values of the defparams met in a pass of the elaboration of the
@@ -2574,6 +2793,8 @@ def resolveDefparams (env : Env) (tops : List String) (order : String → Nat) (
       let tx := dpJoin t
       if r.fence > 0 && !(t.length > r.fence && t.take r.fence == r.origin.take r.fence) then
         fail s!"'{tx}' is outside of the generate block or array of instances '{dpJoin (r.origin.take r.fence)}' of the defparam, which cannot change parameters outside of it (23.10.1)"
+      else if r.bound > 0 && t.take r.bound != r.origin.take r.bound then
+        fail s!"'{tx}' is outside of the instance '{dpJoin (r.origin.take r.bound)}' created by a bind directive: a defparam in or below that instance cannot change parameters outside of it (23.11)"
       else if t == r.origin.take n0 && r.refs.contains r.param then
         fail s!"the value depends on the parameter '{r.param}' that the defparam sets (23.10.1)"
       else match paths.get? tx with
@@ -2643,11 +2864,28 @@ def resolveBinds (env : Env) (tops : List String) (units : Std.HashMap String (A
     seen := seen.insert id
     let fail (msg : String) : Except String Unit :=
       if strict then throw s!"{r.pos}: type error: bind '{r.text}': {msg}" else pure ()
-    if b.all then
+    if b.all && !b.orInst then
       let u := b.scope.getD ""
       units := units.insert u (units.getD u #[] ++ b.insts.toArray)
       continue
-    match dpTarget paths maxLevel tops r with
+    -- `bind name instantiation;` in a design unit, where `name` is the
+    -- name of a design unit: if it is also the name of an instance
+    -- (23.8), the instances are bound into that instance only (23.11;
+    -- instance names take precedence, 23.9); otherwise into all
+    -- instances of the unit
+    let target := dpTarget paths maxLevel tops r b.orInst
+    if b.orInst && target.isNone then
+      let u := b.scope.getD ""
+      if (env.unitDecls.get? u).any (·.kind == .program) then
+        fail s!"the target scope '{u}' is a program, not a module or an interface (23.11)"
+      else if b.insts.any (·.module == u) then
+        fail s!"'{u}' cannot be bound into itself: the directive would bind into the instances it creates (23.11)"
+      else if let some msg := b.insts.findSome? fun i => bindIntfMsg env u i.module then fail msg
+      else units := units.insert u (units.getD u #[] ++ b.insts.toArray)
+      continue
+    -- the target scope of a list of target instances
+    let scope := if b.orInst then none else b.scope
+    match target with
     | none => fail s!"the target instance is not found (23.8, 23.11)"
     | some t =>
       let tx := dpJoin t
@@ -2658,8 +2896,10 @@ def resolveBinds (env : Env) (tops : List String) (units : Std.HashMap String (A
         | some u =>
           if (env.unitDecls.get? u).any (·.kind == .program) then
             fail s!"'{tx}' is an instance of the program '{u}': the target of a bind directive is a module or an interface (23.11)"
-          else if b.scope.any (· != u) then
-            fail s!"'{tx}' is an instance of '{u}', not of the target scope '{b.scope.getD ""}' (23.11)"
+          else if scope.any (· != u) then
+            fail s!"'{tx}' is an instance of '{u}', not of the target scope '{scope.getD ""}' (23.11)"
+          else if let some msg := b.insts.findSome? fun i => bindIntfMsg env u i.module then
+            fail s!"'{tx}' is an instance of an interface: {msg}"
           else insts := insts.insert tx (insts.getD tx #[] ++ b.insts.toArray)
       | none =>
         if !strict then insts := insts.insert tx (insts.getD tx #[] ++ b.insts.toArray)
@@ -2869,7 +3109,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
                                where_ := [], specDepth := 0 }
         let env0 := if env.dp.active then
             { env0 with dp := { env0.dp with inst := [m.name], chain := [(1, m.name)], fence := 0, level := 0,
-                                             atInst := true, underBind := false,
+                                             bound := 0, atInst := true, underBind := false,
                                              paths := env0.dp.paths.push { path := [m.name], unit := some m.name, level := 0 } } }
           else env0
         match (checkUnit m).run env0 with

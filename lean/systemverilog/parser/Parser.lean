@@ -21,6 +21,8 @@ structure PState where
   nettypeNames : List String := []
   /-- names of the user-defined primitives declared so far (29) -/
   udpNames : List String := []
+  /-- the items of a program are being parsed (A.1.7) -/
+  inProgram : Bool := false
 
 abbrev P := StateT PState (Except String)
 
@@ -3180,8 +3182,16 @@ or `bind bind_target_instance bind_instantiation ;`.  The
 instantiation (A.4.1).  Checkers are not supported: a checker
 instantiation with a package scope (`p::c`) is rejected here; one with a
 simple name has the form of a module instantiation and is rejected by
-elaboration, as a unit that is not found. -/
+elaboration, as a unit that is not found.
+
+A bind directive is a `description` (A.1.2) or a `module_common_item`
+(A.1.4), so an item of a module, an interface or a generate block of
+these: it is not a `non_port_program_item` (A.1.7; 23.11 lists a module,
+an interface and a compilation-unit scope), also not in a generate block
+of a program (A.10, footnote 5). -/
 def bindDirective (p : Pos) : P (Item Pos) := do
+  if (← get).inProgram then
+    failAt p "a bind directive is not allowed in a program, only in a module, an interface or the compilation-unit scope (23.11, A.1.7)"
   let t ← bindTarget
   let ts ← if ← isOp ":" then do
       unless t matches .ident _ none _ do
@@ -3867,7 +3877,10 @@ def moduleDecl : P (Module Pos) := do
         ports ← top% sepBy1 (do let _ ← top% attrs; ansiPort) ","
     expectOp ")"
   expectOp ";"
+  let outer := (← get).inProgram
+  modify fun s => { s with inProgram := kind == .program }
   let items ← top% itemsUntil (fun t => t == .kw endKw)
+  modify fun s => { s with inProgram := outer }
   if let .error e := checkTimeunits items then throw e
   expectKw endKw
   optEndLabel
