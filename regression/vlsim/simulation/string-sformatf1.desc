@@ -1,0 +1,12 @@
+CORE
+string-sformatf1.sv
+
+^q is 15$
+^q is 15 \(q is 15\)$
+^15,0f$
+^%0d %0d,%h$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+$sformatf (1800-2017 21.3.3).

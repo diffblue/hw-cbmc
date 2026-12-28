@@ -15,6 +15,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <functional>
 #include <map>
 #include <optional>
+#include <string>
+#include <variant>
 
 class exprt;
 class typet;
@@ -23,8 +25,12 @@ class verilog_declaratort;
 class vl_simulator_statet
 {
 public:
+  /// The value of a variable or an expression: a string for the type
+  /// 'string', and an integer otherwise.
+  using valuet = std::variant<mp_integer, std::string>;
+
   // Runtime variable state: identifier -> value
-  std::map<irep_idt, mp_integer> state;
+  std::map<irep_idt, valuet> state;
 
   // Simulation time
   mp_integer current_time = 0;
@@ -36,7 +42,10 @@ public:
   bool assertion_failure = false;
 
   // Evaluates a call of a user-defined function
-  std::function<mp_integer(const exprt &)> function_call_handler;
+  std::function<valuet(const exprt &)> function_call_handler;
+
+  // Evaluates a call of $sformatf
+  std::function<std::string(const exprt &)> sformatf_handler;
 
   // The most recently declared variable for each base name.  The
   // identifiers in the arguments of system tasks are not resolved by the
@@ -61,6 +70,8 @@ public:
     mp_integer width = 0;
     /// the type of the variable
     const typet *type = nullptr;
+    /// Set for the character of a string with index 'bottom'.
+    bool is_string_character = false;
   };
 
   /// The target of an assignment to \p lhs.  The indices of selects are
@@ -73,11 +84,33 @@ public:
 
   /// Assign to a variable, or to a range of its bits.  Bits outside of
   /// the variable are not written (1800-2017 11.5.1).
-  void assign(const lvaluet &, const mp_integer &value);
-  void assign(const exprt &lhs, const mp_integer &value);
+  void assign(const lvaluet &, const valuet &value);
+  void assign(const exprt &lhs, const valuet &value);
 
-  /// Evaluate an expression to an integer value.
+  /// Evaluate an expression.  The value is a string if and only if
+  /// is_string holds for the expression.
+  valuet eval(const exprt &);
+
+  /// Evaluate an expression to an integer value.  The value of a string is
+  /// that of the string literal with the same characters.
   mp_integer eval_expr(const exprt &);
+
+  /// Evaluate an expression for which is_string holds.
+  std::string eval_string(const exprt &);
+
+  /// Has the expression the type 'string'?  This does not hold for string
+  /// literals, which are integral.
+  static bool is_string(const exprt &);
+
+protected:
+  std::string integral_to_string(const exprt &);
 };
+
+/// The value of a string literal, with or without the type cast added by
+/// the type checker, and nothing for other expressions.
+std::optional<std::string> string_literal_value(const exprt &);
+
+/// Is this a call of $sformatf?
+bool is_sformatf_call(const exprt &);
 
 #endif // CPROVER_VLSIM_VL_SIMULATOR_STATE_H

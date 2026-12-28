@@ -1,0 +1,12 @@
+CORE
+string-fatal1.sv
+
+^file string-fatal1\.sv line 6: WARNING at time 0 in top: the message$
+^file string-fatal1\.sv line 7: ERROR at time 1 in top: the message!$
+^file string-fatal1\.sv line 8: FATAL at time 1 in top: the message$
+^file string-fatal1\.sv line 8: \$fatal called at time 1$
+^EXIT=1$
+^SIGNAL=0$
+--
+--
+A string parameter as the first argument of $fatal starts the message.

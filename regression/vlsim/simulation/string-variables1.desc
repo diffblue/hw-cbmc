@@ -1,0 +1,19 @@
+CORE
+string-variables1.sv
+
+^\[\]$
+^\[initial\]$
+^assigned-assigned$
+^\[    assigned\]$
+^a string literal with more than sixteen characters012301230123$
+^\*\*\*$
+^n1$
+^n2$
+^cast B 66$
+^local$
+^B$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Variables of type string (1800-2017 6.16).

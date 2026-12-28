@@ -14,6 +14,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/mp_arith.h>
 #include <util/std_expr.h>
 
+#include <verilog/convert_literals.h>
 #include <verilog/verilog_expr.h>
 
 #include <algorithm>
@@ -68,6 +69,198 @@ static mp_integer bitwise_twos_complement(
   { return x < 0 ? x + modulus : x; };
   const mp_integer result = f(bits(a), bits(b));
   return result * 2 >= modulus ? result - modulus : result;
+}
+
+std::optional<std::string> string_literal_value(const exprt &expr)
+{
+  const exprt &literal =
+    expr.id() == ID_typecast ? to_typecast_expr(expr).op() : expr;
+
+  if(
+    expr.type().id() != ID_verilog_string && literal.id() == ID_constant &&
+    literal.type().id() == ID_string)
+  {
+    return id2string(to_constant_expr(literal).get_value());
+  }
+
+  return {};
+}
+
+bool is_sformatf_call(const exprt &expr)
+{
+  if(expr.id() != ID_function_call)
+    return false;
+
+  const auto &call = to_verilog_function_call(expr);
+  return call.is_system_function_call() &&
+         to_verilog_identifier_expr(call.function()).base_name() == "$sformatf";
+}
+
+bool vl_simulator_statet::is_string(const exprt &expr)
+{
+  // The arguments of system tasks may be without type.
+  return expr.type().id() == ID_verilog_string || is_sformatf_call(expr);
+}
+
+vl_simulator_statet::valuet vl_simulator_statet::eval(const exprt &expr)
+{
+  if(is_string(expr))
+    return eval_string(expr);
+  else
+    return eval_expr(expr);
+}
+
+/// Converts the value of an integral expression to a string.  The
+/// concatenations, replications and conditionals are converted by operand
+/// where this is possible, as they may be string literals of any length.
+std::string vl_simulator_statet::integral_to_string(const exprt &expr)
+{
+  if(auto literal = string_literal_value(expr))
+  {
+    // a string has no null characters (1800-2017 6.16)
+    literal->erase(
+      std::remove(literal->begin(), literal->end(), '\0'), literal->end());
+    return std::move(*literal);
+  }
+
+  if(expr.id() == ID_concatenation)
+  {
+    const bool has_characters = std::all_of(
+      expr.operands().begin(),
+      expr.operands().end(),
+      [](const exprt &op) { return type_width(op.type()) % 8 == 0; });
+
+    if(has_characters)
+    {
+      std::string result;
+      for(auto &op : expr.operands())
+        result += integral_to_string(op);
+      return result;
+    }
+  }
+  else if(expr.id() == ID_replication)
+  {
+    const auto &replication = to_replication_expr(expr);
+    if(type_width(replication.op().type()) % 8 == 0)
+    {
+      const std::string op = integral_to_string(replication.op());
+      std::string result;
+      for(mp_integer i = eval_expr(replication.times()); i > 0; --i)
+        result += op;
+      return result;
+    }
+  }
+  else if(expr.id() == ID_if)
+  {
+    const auto &if_expr = to_if_expr(expr);
+    return integral_to_string(
+      eval_expr(if_expr.cond()) != 0 ? if_expr.true_case()
+                                     : if_expr.false_case());
+  }
+
+  mp_integer value = eval_expr(expr);
+  const mp_integer modulus = power(2, type_width(expr.type()));
+  value %= modulus;
+  if(value < 0)
+    value += modulus;
+  return integer_to_verilog_string(value);
+}
+
+std::string vl_simulator_statet::eval_string(const exprt &expr)
+{
+  PRECONDITION(is_string(expr));
+
+  const irep_idt &id = expr.id();
+
+  if(id == ID_constant)
+    return id2string(to_constant_expr(expr).get_value());
+  else if(id == ID_symbol)
+  {
+    auto it = state.find(to_symbol_expr(expr).identifier());
+    if(it != state.end())
+    {
+      if(auto string = std::get_if<std::string>(&it->second))
+        return *string;
+    }
+  }
+  else if(id == ID_typecast || id == ID_verilog_explicit_type_cast)
+  {
+    const auto &op = to_unary_expr(expr).op();
+    return is_string(op) ? eval_string(op) : integral_to_string(op);
+  }
+  else if(id == ID_concatenation)
+  {
+    std::string result;
+    for(auto &op : expr.operands())
+      result += eval_string(op);
+    return result;
+  }
+  else if(id == ID_replication)
+  {
+    const auto &replication = to_replication_expr(expr);
+    const std::string op = eval_string(replication.op());
+    std::string result;
+    for(mp_integer i = eval_expr(replication.times()); i > 0; --i)
+      result += op;
+    return result;
+  }
+  else if(id == ID_if)
+  {
+    const auto &if_expr = to_if_expr(expr);
+    return eval_string(
+      eval_expr(if_expr.cond()) != 0 ? if_expr.true_case()
+                                     : if_expr.false_case());
+  }
+  else if(is_sformatf_call(expr))
+  {
+    if(sformatf_handler)
+      return sformatf_handler(expr);
+  }
+  else if(id == ID_function_call)
+  {
+    if(function_call_handler)
+    {
+      const valuet value = function_call_handler(expr);
+      if(auto string = std::get_if<std::string>(&value))
+        return *string;
+    }
+  }
+
+  return {};
+}
+
+static mp_integer to_integer_value(const vl_simulator_statet::valuet &value)
+{
+  if(auto string = std::get_if<std::string>(&value))
+    return verilog_string_to_integer(*string);
+  else
+    return std::get<mp_integer>(value);
+}
+
+/// Evaluates a comparison of strings, 1800-2017 6.16.
+static std::optional<bool> compare_strings(
+  const irep_idt &id,
+  const std::string &lhs,
+  const std::string &rhs)
+{
+  if(
+    id == ID_equal || id == ID_verilog_logical_equality ||
+    id == ID_verilog_case_equality)
+    return lhs == rhs;
+  else if(
+    id == ID_notequal || id == ID_verilog_logical_inequality ||
+    id == ID_verilog_case_inequality)
+    return lhs != rhs;
+  else if(id == ID_lt)
+    return lhs < rhs;
+  else if(id == ID_le)
+    return lhs <= rhs;
+  else if(id == ID_gt)
+    return lhs > rhs;
+  else if(id == ID_ge)
+    return lhs >= rhs;
+  else
+    return {};
 }
 
 irep_idt
@@ -204,6 +397,20 @@ vl_simulator_statet::lvalue(const exprt &lhs)
   }
 
   lvaluet result;
+
+  if(
+    lhs.id() == ID_verilog_bit_select &&
+    is_string(to_verilog_bit_select_expr(lhs).src()))
+  {
+    const auto &bit_select = to_verilog_bit_select_expr(lhs);
+    if(bit_select.src().id() != ID_symbol)
+      return {};
+    result.identifier = lookup_key(bit_select.src());
+    result.is_string_character = true;
+    result.bottom = eval_expr(bit_select.index());
+    return result;
+  }
+
   if(!select_bits(lhs, result.bottom, result.width))
     return {};
 
@@ -218,13 +425,33 @@ vl_simulator_statet::lvalue(const exprt &lhs)
   return result;
 }
 
-void vl_simulator_statet::assign(const lvaluet &lvalue, const mp_integer &value)
+void vl_simulator_statet::assign(const lvaluet &lvalue, const valuet &new_value)
 {
-  if(!lvalue.is_select)
+  if(lvalue.is_string_character)
   {
-    state[lvalue.identifier] = value;
+    // An index that is out of range and the null character leave the
+    // string unchanged (1800-2017 6.16, Table 6-9).
+    mp_integer character = to_integer_value(new_value) % 256;
+    if(character < 0)
+      character += 256;
+    auto string = std::get_if<std::string>(&state[lvalue.identifier]);
+    if(
+      string != nullptr && character != 0 && lvalue.bottom >= 0 &&
+      lvalue.bottom < string->size())
+    {
+      (*string)[numeric_cast_v<std::size_t>(lvalue.bottom)] =
+        static_cast<char>(numeric_cast_v<int>(character));
+    }
     return;
   }
+
+  if(!lvalue.is_select)
+  {
+    state[lvalue.identifier] = new_value;
+    return;
+  }
+
+  const mp_integer value = to_integer_value(new_value);
 
   const std::size_t variable_width = type_width(*lvalue.type);
 
@@ -238,7 +465,7 @@ void vl_simulator_statet::assign(const lvaluet &lvalue, const mp_integer &value)
   mp_integer old_value = 0;
   auto it = state.find(lvalue.identifier);
   if(it != state.end())
-    old_value = it->second;
+    old_value = to_integer_value(it->second);
 
   mp_integer bits = old_value % power(2, variable_width);
   if(bits < 0)
@@ -255,7 +482,7 @@ void vl_simulator_statet::assign(const lvaluet &lvalue, const mp_integer &value)
   state[lvalue.identifier] = normalize(bits, *lvalue.type);
 }
 
-void vl_simulator_statet::assign(const exprt &lhs, const mp_integer &value)
+void vl_simulator_statet::assign(const exprt &lhs, const valuet &value)
 {
   if(auto target = lvalue(lhs))
     assign(*target, value);
@@ -265,11 +492,24 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
 {
   const irep_idt &id = expr.id();
 
+  if(is_string(expr))
+    return verilog_string_to_integer(eval_string(expr));
+
+  if(
+    expr.operands().size() == 2 && is_string(expr.operands()[0]) &&
+    is_string(expr.operands()[1]))
+  {
+    const auto result = compare_strings(
+      id, eval_string(expr.operands()[0]), eval_string(expr.operands()[1]));
+    if(result.has_value())
+      return *result ? 1 : 0;
+  }
+
   if(id == ID_constant)
   {
     const auto &c = to_constant_expr(expr);
     if(c.type().id() == ID_string)
-      return 0;
+      return verilog_string_to_integer(id2string(c.get_value()));
     if(c.type().id() == ID_bool)
     {
       if(c.get_value() == ID_true)
@@ -312,14 +552,14 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
   {
     auto it = state.find(to_symbol_expr(expr).identifier());
     if(it != state.end())
-      return it->second;
+      return to_integer_value(it->second);
     return 0;
   }
   else if(id == ID_verilog_identifier)
   {
     auto it = state.find(lookup_key(expr));
     if(it != state.end())
-      return it->second;
+      return to_integer_value(it->second);
     return 0;
   }
   else if(id == ID_plus)
@@ -450,7 +690,22 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
       eval_expr(expr.operands()[0]), eval_expr(expr.operands()[1]), width);
   }
   else if(id == ID_typecast)
-    return eval_expr(expr.operands()[0]);
+  {
+    const auto &op = to_typecast_expr(expr).op();
+    return is_string(op) ? normalize(eval_expr(op), expr.type())
+                         : eval_expr(op);
+  }
+  else if(id == ID_verilog_explicit_type_cast)
+  {
+    // the type checker has converted the operand to the target type
+    return normalize(
+      eval_expr(to_verilog_explicit_type_cast_expr(expr).op()), expr.type());
+  }
+  else if(id == ID_verilog_explicit_size_cast)
+  {
+    return normalize(
+      eval_expr(to_verilog_explicit_size_cast_expr(expr).op()), expr.type());
+  }
   else if(id == ID_extractbits)
   {
     // the type checker uses these to narrow values
@@ -479,6 +734,19 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     mp_integer shifted =
       logic_right_shift(val, idx, type_width(expr.operands()[0].type()));
     return bitwise_and(shifted, mp_integer{1});
+  }
+  else if(
+    id == ID_verilog_bit_select &&
+    is_string(to_verilog_bit_select_expr(expr).src()))
+  {
+    // a character of a string, or 0 when the index is out of range
+    // (1800-2017 6.16, Table 6-9)
+    const auto &bit_select = to_verilog_bit_select_expr(expr);
+    const std::string string = eval_string(bit_select.src());
+    const mp_integer index = eval_expr(bit_select.index());
+    if(index < 0 || index >= string.size())
+      return 0;
+    return static_cast<signed char>(string[numeric_cast_v<std::size_t>(index)]);
   }
   else if(
     id == ID_verilog_bit_select || id == ID_verilog_non_indexed_part_select ||
@@ -534,7 +802,7 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     if(
       function_call_handler &&
       !to_verilog_function_call(expr).is_system_function_call())
-      return function_call_handler(expr);
+      return to_integer_value(function_call_handler(expr));
     return 0;
   }
   else if(id == ID_if)

@@ -31,6 +31,8 @@ public:
   {
     sim_state.function_call_handler = [this](const exprt &call)
     { return call_function(to_verilog_function_call(call)); };
+    sim_state.sformatf_handler = [this](const exprt &call)
+    { return sformatf(to_verilog_function_call(call)); };
   }
 
   /// Limit on the number of statements executed without simulation time
@@ -62,13 +64,13 @@ private:
   };
   flowt flow = flowt::NORMAL;
   irep_idt disable_target;
-  mp_integer return_value = 0;
+  vl_simulator_statet::valuet return_value = mp_integer{0};
 
   /// Functions and tasks of the top module, by identifier.
   std::map<irep_idt, const verilog_function_or_task_declt *> functions;
   bool loop_exit();
   void declare(const verilog_declt &);
-  mp_integer call_function(const verilog_function_callt &);
+  vl_simulator_statet::valuet call_function(const verilog_function_callt &);
 
   // Event scheduling follows 1800-2017 section 4.4.  Each 'initial' block
   // is a process.  A process runs until it executes a delay, and is then
@@ -110,7 +112,7 @@ private:
     // the blocking assignment with an intra-assignment delay to complete
     // when the process is resumed, with the value of its right-hand side
     const exprt *resume_assignment_lhs = nullptr;
-    mp_integer resume_assignment_value = 0;
+    vl_simulator_statet::valuet resume_assignment_value;
     bool suspended = false;
   };
   std::vector<processt> processes;
@@ -122,7 +124,7 @@ private:
   struct nba_updatet
   {
     vl_simulator_statet::lvaluet lvalue;
-    mp_integer value;
+    vl_simulator_statet::valuet value;
   };
 
   /// The regions of the time slot that is currently executed (1800-2017
@@ -179,12 +181,10 @@ private:
   void run_module(const verilog_module_exprt &);
   void run_system_task(
     const std::string &name,
-    const exprt::operandst &args,
+    exprt::operandst args,
     const source_locationt &,
     const std::string &scope);
-  /// The value of a string literal or of a call of $sformatf, and nothing
-  /// for other expressions.
-  std::optional<std::string> string_value(const exprt &);
+  std::string sformatf(const verilog_function_callt &);
   std::string format_args(
     const exprt::operandst &args,
     std::size_t arg_index,

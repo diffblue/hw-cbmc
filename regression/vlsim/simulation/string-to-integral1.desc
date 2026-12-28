@@ -1,0 +1,10 @@
+CORE
+string-to-integral1.sv
+
+^file string-to-integral1\.sv line 4: failed to convert `string' to `\[15:0\]'$
+^CONVERSION ERROR$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The conversion to an integral type requires a cast (1800-2017 6.16).
