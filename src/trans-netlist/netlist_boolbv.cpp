@@ -13,7 +13,6 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/cprover_prefix.h>
 #include <util/prefix.h>
 
-#include <ebmc/ebmc_error.h>
 #include <verilog/sva_expr.h>
 
 #include <algorithm>
@@ -221,8 +220,9 @@ literalt netlist_boolbvt::convert_bool(const exprt &expr)
   }
   else if(expr.id() == ID_verilog_past)
   {
-    throw ebmc_errort().with_location(expr.source_location())
-      << "no support for $past when using AIG backends";
+    // The Verilog front-end replaces $past by auxiliary state variables,
+    // see instrument_past.
+    PRECONDITION(false);
   }
 
   return SUB::convert_bool(expr);
@@ -275,8 +275,9 @@ bvt netlist_boolbvt::convert_bitvector(const exprt &expr)
   }
   else if(expr.id() == ID_verilog_past)
   {
-    throw ebmc_errort().with_location(expr.source_location())
-      << "no support for $past when using AIG backends";
+    // The Verilog front-end replaces $past by auxiliary state variables,
+    // see instrument_past.
+    PRECONDITION(false);
   }
 
   return SUB::convert_bitvector(expr);
