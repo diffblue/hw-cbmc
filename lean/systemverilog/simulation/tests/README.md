@@ -41,6 +41,7 @@ structures, `inside`, arrays of UDP instances, the UDP tables).
 | `immediate.sv` | immediate assertions: pass action, default failure message, `else $error`, x condition |
 | `sva_pass.sv` | concurrent assertions that hold: `\|->`, `\|=>`, `##[1:3]`, `[*2]`, `$rose`, `$past`, `$stable`, `disable iff` |
 | `sva_fail.sv` | concurrent assertions that fail, with sampled values and an `else` action |
+| `sva_procedural.sv` | concurrent assertions in procedural code (16.14.6): an attempt only when the statement is executed; branches, loops, `initial`, a clock of its own, cover statements |
 | `features.sv` | packages, interfaces with tasks, enums, packed structures, strings, fork/join, events, `disable`, `wait`, `case`/`casez`, formatting, `final` |
 | `features2.sv` | `$monitor`, an inertial delay of a net declaration assignment, `always_latch`, associative and unpacked arrays, unpacked structures, x semantics, operators |
 | `upward.sv` | upward and `$root` hierarchical references, `%m`, `$fatal` |

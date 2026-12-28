@@ -292,6 +292,15 @@ variables of sequences and properties and sequence match items, 16.10,
 16.11) are reported as `unsupported` and the assertion is ignored (exit
 code 3).
 
+A concurrent assertion in procedural code (16.14.6) has an attempt only
+when the procedure executes the statement: the attempt starts at the next
+tick of the clock of the assertion, which is in the same time step if the
+clock triggers the procedure.  The conditions of the procedure use current
+values, the assertion uses sampled values.  A statement that is executed
+several times before the tick (in a loop) has one attempt, and the
+assertion cannot refer to automatic variables of the procedure
+(16.14.6.1).  Assertions in subroutines are not checked.
+
 `expect` statements (16.17) in `initial` and `always` procedures block the
 process; the single attempt starts at the first clocking event after the
 statement, and the process resumes with the pass or `else` statement of
