@@ -1,0 +1,13 @@
+KNOWNBUG
+cover6.sv
+--bound 10
+^\[main\.0\.p0\] cover .*: PROVED$
+^\[main\.0\.p1\] cover .*: REFUTED up to bound 10$
+^\[main\.0\.p2\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+This yields the error 'instantiate_word_level got temporal operator
+sva_implicit_strong'.
