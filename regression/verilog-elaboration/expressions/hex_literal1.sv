@@ -17,5 +17,6 @@ module main;
   p8: assert final (8'Hfd == 253);
 
   p9: assert final (8'Hfe == 0);
+  p10: assert final ($bits(12'Hbee) == 12);
 
 endmodule
