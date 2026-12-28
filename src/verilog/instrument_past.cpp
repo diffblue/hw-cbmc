@@ -48,8 +48,25 @@ exprt lower_sampled_value_function(const function_call_exprt &call)
   if(base_name == "$past")
   {
     auto &what = call.arguments()[0];
-    auto ticks = call.arguments().size() < 2 ? from_integer(1, integer_typet{})
-                                             : call.arguments()[1];
+    exprt ticks = call.arguments().size() < 2 ? from_integer(1, integer_typet{})
+                                              : call.arguments()[1];
+
+    if(auto ticks_int_opt = numeric_cast<mp_integer>(ticks))
+    {
+      if(*ticks_int_opt < 0)
+      {
+        throw ebmc_errort().with_location(call.source_location())
+          << "$past with negative number of ticks";
+      }
+
+      // The value now. The argument may contain further $past.
+      if(*ticks_int_opt == 0)
+        return what;
+
+      // $past(x) and $past(x, 1) are the same
+      ticks = from_integer(*ticks_int_opt, integer_typet{});
+    }
+
     if(call.arguments().size() >= 3)
     {
       // gated, 1800-2017 16.9.3
@@ -173,29 +190,26 @@ static replace_mapt model_past(
     if(!ticks_int_opt.has_value())
       throw ebmc_errort() << "$past with non-constant number of ticks";
 
-    if(*ticks_int_opt == 0)
-    {
-      past_map[past_expr] = past_expr.what();
-    }
-    else if(*ticks_int_opt >= 1)
-    {
-      // construct a fresh symbol
-      number++;
-      const irep_idt identifier = past_prefix + std::to_string(number) + "@" +
-                                  integer2string(*ticks_int_opt);
-      const symbol_exprt symbol_expr(identifier, past_expr.type());
+    // lower_sampled_value_function replaces $past with zero ticks
+    // by its argument, and rejects a negative number of ticks
+    DATA_INVARIANT(*ticks_int_opt >= 1, "$past must have at least one tick");
 
-      // add to symbol table
-      {
-        symbolt symbol{identifier, past_expr.type(), mode};
-        symbol.is_state_var = true;
-        symbol.module = module;
-        symbol.value = past_expr;
-        symbol_table.add(std::move(symbol));
-      }
+    // construct a fresh symbol
+    number++;
+    const irep_idt identifier = past_prefix + std::to_string(number) + "@" +
+                                integer2string(*ticks_int_opt);
+    const symbol_exprt symbol_expr(identifier, past_expr.type());
 
-      past_map[past_expr] = symbol_expr;
+    // add to symbol table
+    {
+      symbolt symbol{identifier, past_expr.type(), mode};
+      symbol.is_state_var = true;
+      symbol.module = module;
+      symbol.value = past_expr;
+      symbol_table.add(std::move(symbol));
     }
+
+    past_map[past_expr] = symbol_expr;
   }
 
   // Now generate constraints
@@ -203,18 +217,11 @@ static replace_mapt model_past(
 
   for(auto &past_expr : new_past_set)
   {
-    auto ticks_int_opt = numeric_cast<mp_integer>(past_expr.ticks());
-    if(!ticks_int_opt.has_value())
-      throw ebmc_errort() << "$past with non-constant number of ticks";
+    auto symbol_expr = past_map[past_expr];
 
-    if(*ticks_int_opt >= 1)
-    {
-      auto symbol_expr = past_map[past_expr];
-
-      // These start with zero
-      init_conjuncts.push_back(
-        equal_exprt{symbol_expr, past_expr.default_value()});
-    }
+    // These start with zero
+    init_conjuncts.push_back(
+      equal_exprt{symbol_expr, past_expr.default_value()});
   }
 
   if(!init_conjuncts.empty())
@@ -228,35 +235,32 @@ static replace_mapt model_past(
     if(!ticks_int_opt.has_value())
       throw ebmc_errort() << "$past with non-constant number of ticks";
 
-    if(*ticks_int_opt >= 1)
+    auto symbol_expr = past_map[past_expr];
+
+    exprt next_symbol_expr = to_symbol_expr(symbol_expr);
+    next_symbol_expr.id(ID_next_symbol);
+
+    exprt rhs;
+
+    if(*ticks_int_opt == 1)
+      rhs = past_expr.what();
+    else
     {
-      auto symbol_expr = past_map[past_expr];
-
-      exprt next_symbol_expr = to_symbol_expr(symbol_expr);
-      next_symbol_expr.id(ID_next_symbol);
-
-      exprt rhs;
-
-      if(*ticks_int_opt == 1)
-        rhs = past_expr.what();
-      else
-      {
-        auto new_past_expr = past_expr;
-        new_past_expr.ticks() =
-          from_integer(*ticks_int_opt - 1, new_past_expr.ticks().type());
-        // Must be in map, guaranteed by complete_past_set
-        auto map_entry = past_map.find(new_past_expr);
-        CHECK_RETURN(map_entry != past_map.end());
-        rhs = map_entry->second;
-      }
-
-      // With a gate, the value only advances at ticks at which the
-      // gate holds, 1800-2017 16.9.3.
-      if(past_expr.has_gate())
-        rhs = if_exprt{past_expr.gate(), rhs, symbol_expr};
-
-      trans_conjuncts.push_back(equal_exprt{next_symbol_expr, rhs});
+      auto new_past_expr = past_expr;
+      new_past_expr.ticks() =
+        from_integer(*ticks_int_opt - 1, new_past_expr.ticks().type());
+      // Must be in map, guaranteed by complete_past_set
+      auto map_entry = past_map.find(new_past_expr);
+      CHECK_RETURN(map_entry != past_map.end());
+      rhs = map_entry->second;
     }
+
+    // With a gate, the value only advances at ticks at which the
+    // gate holds, 1800-2017 16.9.3.
+    if(past_expr.has_gate())
+      rhs = if_exprt{past_expr.gate(), rhs, symbol_expr};
+
+    trans_conjuncts.push_back(equal_exprt{next_symbol_expr, rhs});
   }
 
   if(!trans_conjuncts.empty())
