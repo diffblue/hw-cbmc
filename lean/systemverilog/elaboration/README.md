@@ -471,7 +471,9 @@ subexpression (exit code 3).
   extra arguments, defaults; named arguments are not supported); clocks
   resolve from the explicit clocking event, the enclosing `always` block,
   or `default clocking`;
-  `disable iff` from the property or `default disable iff`; `$past`,
+  `disable iff` from the property or `default disable iff`; the defaults
+  apply to the assertions of their scope and of its generate blocks, also
+  to those that precede the declaration (14.12, 16.15); `$past`,
   `$rose`, `$fell`, `$stable`, `$changed`, `$sampled`;
 - local variables of sequences and properties (16.10): their types (those
   of 16.6), their initializers (in order, each may read the ones before

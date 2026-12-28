@@ -1,0 +1,19 @@
+CORE
+default_position.sv
+--lean-frontend --bound 10
+^\[main\.p0\] always \(disable iff \(main\.x == 3\) main\.x != 3\): PROVED up to bound 10$
+^\[main\.p1\] always \(disable iff \(0\) main\.x != 3\): REFUTED$
+^\[main\.p2\] cover \(disable iff \(main\.x == 3\) main\.x == 3\): REFUTED up to bound 10$
+^\[main\.p3\] always \(disable iff \(main\.x == 3\) main\.x != 3\): PROVED up to bound 10$
+^\[main\.g\.p4\] always \(disable iff \(main\.x == 3\) main\.x != 3\): PROVED up to bound 10$
+^\[main\.g\.p5\] always \(disable iff \(main\.x == 3\) main\.x != 4\): REFUTED$
+^\[main\.own\.p6\] always \(disable iff \(main\.x == 4\) main\.x != 3\): REFUTED$
+^\[main\.own\.p7\] always \(disable iff \(main\.x == 4\) main\.x != 4\): PROVED up to bound 10$
+^\[main\.r\.p8\] always \(disable iff \(main\.x == 3\) main\.x != 3\): PROVED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The default disable iff is declared after the assertions.  It applies to
+them, also in generate blocks, unless the block has a default of its own.

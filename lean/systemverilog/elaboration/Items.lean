@@ -1271,6 +1271,48 @@ def checkSubroutineNames (is : List (Item Pos)) : TC Unit := do
       if isSubr && firstSubr.isNone then seen := seen.insert n (first, some p)
     | none => seen := seen.insert n (p, if isSubr then some p else none)
 
+/-- Do the items `is` of a scope (in a generate region, too) declare a
+default clocking, and a default disable iff? -/
+def scopeDefaults : Nat → List (Item Pos) → Bool × Bool
+  | 0, _ => (false, false)
+  | fuel + 1, is => is.foldl (fun (c, d) it =>
+    match it with
+    | .defaultClocking _ => (true, d)
+    | .defaultDisable _ => (c, true)
+    | .genRegion xs =>
+      let (c', d') := scopeDefaults fuel xs
+      (c || c', d || d')
+    | _ => (c, d)) (false, false)
+
+/-- The default clocking and the default disable iff of a scope apply to
+all concurrent assertions of the scope and of its generate blocks,
+whatever the position of the declaration (14.12, 16.15).  The assertions
+are annotated in the order of the source, with the defaults declared
+before them.  This gives the concurrent assertions in the items `is` that
+have no clocking event the event `clk`, and those that have no disable
+condition the condition `dis`: the defaults declared after them.  The
+assertions of a generate block with a default of its own have that one
+already. -/
+def fillDefaults (clk : Option (Timing Ann)) (dis : Option (Expr Ann)) :
+    Nat → List (Item Ann) → List (Item Ann)
+  | 0, is => is
+  | fuel + 1, is =>
+    let go := fillDefaults clk dis fuel
+    let block : GenBlock Ann → GenBlock Ann := fun | .mk n xs => .mk n (go xs)
+    let stmt := Stmt.fillDefaults clk dis elabDepthLimit
+    is.map fun
+      | .initial s => .initial (stmt s)
+      | .final s => .final (stmt s)
+      | .always k s => .always k (stmt s)
+      | .concurrent (.mk p k l clock d prop pass fail) =>
+        .concurrent (.mk p k l (clock <|> clk) (d <|> dis) prop (pass.map stmt) (fail.map stmt))
+      | .genRegion xs => .genRegion (go xs)
+      | .genFor g v i c st b => .genFor g v i c st (block b)
+      | .genIf c t e => .genIf c (block t) (e.map block)
+      | .genCase e items => .genCase e (items.map fun | .mk ls b => .mk ls (block b))
+      | .genBlock b => .genBlock (block b)
+      | it => it
+
 /-- Can the check of an item be deferred to the end of its scope? -/
 def deferrableItem : Item Pos → Bool
   | .initial _ | .final _ | .always .. | .contAssign .. | .assertion .. | .concurrent _ => true
@@ -2276,6 +2318,13 @@ def genBlockNamedF (fuel : Nat) (name : String) (b : GenBlock Pos) (isArray : Bo
     let n := if (← expanding) then some name else n
     let (r, sc) ← withScope do
       let ia ← withImplicitNets (itemsF fuel is)
+      -- the defaults of the block that are declared after assertions
+      let (clk, dis) := scopeDefaults 16 is
+      let env ← get
+      let ia := if clk || dis then
+          fillDefaults (if clk then env.defaultClock else none)
+            (if dis then env.defaultDisable else none) elabDepthLimit ia
+        else ia
       return (GenBlock.mk n ia, ← currentScope)
     modify fun e => { e with path := e.path.drop 1, counter := savedCounter,
                              defaultClock := savedDefaults.1, defaultDisable := savedDefaults.2 }
@@ -2333,6 +2382,11 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
     if m.ansi then
       let (ports, sigs) ← ansiPorts m.ports
       let is ← withImplicitNets (itemsF fuel m.items (bound := bound))
+      -- the defaults that are declared after assertions
+      let env ← get
+      let is := if env.defaultClock.isSome || env.defaultDisable.isSome then
+          fillDefaults env.defaultClock env.defaultDisable elabDepthLimit is
+        else is
       return ({ pos := m.pos, kind := m.kind, name := m.name, imports := ia, params := pa,
                 ansi := true, ports, items := is, lifetime := m.lifetime,
                 timescale := m.timescale : Module Ann }, sigs, ← currentScope)
@@ -2356,6 +2410,11 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
         declare n (.intfInst i' mp')
         ipTys := ipTys.insert n (.intf i' mp')
       let is ← withImplicitNets (itemsF fuel items (bound := bound))
+      -- the defaults that are declared after assertions
+      let env ← get
+      let is := if env.defaultClock.isSome || env.defaultDisable.isSome then
+          fillDefaults env.defaultClock env.defaultDisable elabDepthLimit is
+        else is
       let is := match m.implicitNet with
         | some nt => if nt == .wire then is else defaultPortNets nt items is
         | none => is
