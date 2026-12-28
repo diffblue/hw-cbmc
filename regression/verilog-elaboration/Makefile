@@ -16,3 +16,7 @@ test-z3:
 
 test-aig:
 	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --aig" -X buechi
+
+# requires ebmc built with LEAN_FRONTEND=1 (see COMPILING.md)
+test-lean-frontend:
+	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --lean-frontend" -X buechi
