@@ -846,6 +846,25 @@ void verilog_typecheck_exprt::assignment_conversion(
       // then cast
       rhs = typecast_exprt::conditional_cast(rhs, lhs_type);
     }
+    else if(lhs_type.id() == ID_struct || lhs_type.id() == ID_union)
+    {
+      // 1800-2017 7.2.1, 7.3.1: packed structs and unions are vectors when
+      // used as a whole. The context is hence the vector of that size.
+      auto width = numeric_cast_v<std::size_t>(lhs_width);
+      typet vector_type = unsignedbv_typet{width};
+
+      if(rhs.type().id() == ID_signedbv)
+        vector_type = signedbv_typet{width};
+      else if(rhs.type().id() == ID_verilog_signedbv)
+        vector_type = verilog_signedbv_typet{width};
+      else if(rhs.type().id() == ID_verilog_unsignedbv)
+        vector_type = verilog_unsignedbv_typet{width};
+
+      downwards_type_propagation(rhs, vector_type);
+
+      // then cast
+      rhs = typecast_exprt{std::move(rhs), lhs_type};
+    }
     else
       downwards_type_propagation(rhs, lhs_type);
   }

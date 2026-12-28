@@ -1,0 +1,15 @@
+CORE
+assignment_context1.sv
+
+^\[main\.p0\] .*: PROVED .*$
+^\[main\.p1\] .*: PROVED .*$
+^\[main\.p2\] .*: PROVED .*$
+^\[main\.p3\] .*: PROVED .*$
+^\[main\.p4\] .*: PROVED .*$
+^\[main\.p5\] .*: PROVED .*$
+^\[main\.p6\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

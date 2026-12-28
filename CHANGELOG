@@ -107,6 +107,8 @@
   bits of wires before they are set when a select with a constant index
   takes only some operands of a concatenation, e.g., in the next state of
   a packed array that is reset element by element
+* Verilog: the width of packed structs and unions is the context of the
+  expressions assigned to them
 
 # EBMC 6.4
 
