@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 assignment_context1.sv
 
 ^\[main\.p0\] .*: PROVED .*$
@@ -13,6 +13,3 @@ assignment_context1.sv
 --
 ^warning: ignoring
 --
-~a and -a yield an invariant violation in boolbvt::convert_bv.  Without
-these, p0, p3 and p4 are refuted: the operands are not extended to the width
-of the struct.

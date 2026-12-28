@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 signed_assignment1.sv
 
 ^\[main\.p0\] .*: PROVED .*$
@@ -12,5 +12,3 @@ signed_assignment1.sv
 --
 ^warning: ignoring
 --
-p0 to p2 are refuted, and p5 is proved: the signed right-hand side is
-extended with zeros.
