@@ -1,0 +1,17 @@
+KNOWNBUG
+conditional_context_width1.sv
+
+^\[main\.p0\] .*: PROVED .*$
+^\[main\.p1\] .*: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Both properties hold, but EBMC refutes them. The counterexample shows
+c = 0, d = 6, w1 = 0 and w2 = 0, but with these inputs w1 is 8 and w2
+is 1 << 6 = 64. In the SMT2 formula (--smt2), the else branches are
+computed with 3 bits and then extended with zeros. The else branch of
+w1 is
+  ((_ zero_extend 5) (bvadd (_ bv7 3) (_ bv1 3)))
+The same design with 8-bit operands gives the expected verdicts.
