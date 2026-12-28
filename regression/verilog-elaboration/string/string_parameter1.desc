@@ -1,0 +1,13 @@
+CORE lean-frontend-unsupported
+string_parameter1.sv
+--bound 5
+^\[main\.s\.p0\] always .*: PROVED up to bound 5$
+^\[main\.s\.p1\] always .*: PROVED up to bound 5$
+^\[main\.s\.p2\] always .*: PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Invariant check failed$
+--
+Parameters of type string (1800-2017 6.16), which are constants.

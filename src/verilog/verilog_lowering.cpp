@@ -2004,6 +2004,28 @@ exprt verilog_lowering(exprt expr)
     auto &bit_select = to_verilog_bit_select_expr(expr);
     auto &src = bit_select.src();
 
+    if(src.type().id() == ID_verilog_string)
+    {
+      // A character of a string, or 0 when the index is out of range
+      // (1800-2017 6.16, Table 6-9).
+      if(!src.is_constant() || !bit_select.index().is_constant())
+        return expr;
+
+      auto index =
+        numeric_cast<mp_integer>(to_constant_expr(bit_select.index()));
+      if(!index.has_value())
+        return expr;
+
+      const std::string string = id2string(to_constant_expr(src).get_value());
+      const mp_integer character =
+        *index >= 0 && *index < string.size()
+          ? static_cast<signed char>(
+              string[numeric_cast_v<std::size_t>(*index)])
+          : 0;
+      return from_integer(character, expr.type())
+        .with_source_location(expr.source_location());
+    }
+
     if(src.type().id() == ID_array)
     {
       // Lower to array index expression

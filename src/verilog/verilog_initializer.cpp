@@ -50,6 +50,11 @@ std::optional<exprt> verilog_default_initializer(const typet &type)
   {
     return constant_exprt{ID_NULL, type};
   }
+  else if(type.id() == ID_verilog_string)
+  {
+    // 1800-2017 Table 6-7
+    return constant_exprt{irep_idt{}, type};
+  }
   else
     return {};
 }

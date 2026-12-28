@@ -29,6 +29,11 @@ public:
 
   std::vector<symbol_exprt> state_variables() const;
   std::vector<symbol_exprt> inputs() const;
+
+  /// Throws ebmc_errort when the transition system or one of the given
+  /// properties depends on a variable of type string, which has no
+  /// encoding for the solvers.
+  void reject_string_variables(const exprt::operandst &properties) const;
 };
 
 #endif // CPROVER_EBMC_TRANSITION_SYSTEM_H

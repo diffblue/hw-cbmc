@@ -30,6 +30,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_initializer.h"
 #include "verilog_lowering.h"
 #include "verilog_rtl.h"
+#include "verilog_simplifier.h"
 #include "verilog_typecheck_base.h"
 #include "verilog_typecheck_expr.h"
 
@@ -527,6 +528,15 @@ exprt verilog_transition_relationt::lower(exprt expr)
   // First lower any Verilog-specific expressions, then rewrite
   // the remaining system function calls, e.g. $past.
   auto l = verilog_lowering(std::move(expr));
+
+  // There is no encoding for strings.  The operators on constant strings,
+  // e.g. string parameters, are evaluated here.
+  if(has_subexpr(
+       l, [](const exprt &e) { return e.type().id() == ID_verilog_string; }))
+  {
+    l = verilog_simplifier(std::move(l), ns);
+  }
+
   auto r = lower_system_functions(std::move(l));
   return r;
 }

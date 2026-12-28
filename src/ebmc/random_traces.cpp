@@ -577,6 +577,8 @@ void random_tracest::operator()(
   std::size_t number_of_traces,
   std::size_t number_of_trace_steps)
 {
+  transition_system.reject_string_variables({});
+
   generator.seed(random_seed);
 
   auto number_of_timeframes = number_of_trace_steps + 1;

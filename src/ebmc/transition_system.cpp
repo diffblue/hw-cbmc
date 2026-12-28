@@ -10,6 +10,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/cmdline.h>
 #include <util/config.h>
+#include <util/expr_util.h>
 #include <util/get_module.h>
 #include <util/message.h>
 #include <util/namespace.h>
@@ -26,6 +27,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "ebmc_error.h"
 #include "ebmc_version.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 
@@ -115,6 +117,47 @@ std::vector<symbol_exprt> transition_systemt::state_variables() const
   }
 
   return state_variables;
+}
+
+void transition_systemt::reject_string_variables(
+  const exprt::operandst &properties) const
+{
+  bool has_string_symbol = false;
+
+  for(const auto &[_, symbol] : symbol_table.symbols)
+  {
+    if(symbol.type.id() != ID_verilog_string || symbol.is_type)
+      continue;
+
+    if(symbol.is_state_var || symbol.is_input)
+    {
+      throw ebmc_errort{}.with_location(symbol.location)
+        << "no support for variables of type string, but got "
+        << symbol.display_name();
+    }
+
+    // The parameters and the variables of constant functions have usually
+    // been replaced by their values.
+    has_string_symbol = true;
+  }
+
+  if(!has_string_symbol)
+    return;
+
+  auto is_string = [](const exprt &expr)
+  { return expr.type().id() == ID_verilog_string; };
+
+  if(
+    has_subexpr(trans_expr, is_string) ||
+    std::any_of(
+      properties.begin(),
+      properties.end(),
+      [&is_string](const exprt &property)
+      { return has_subexpr(property, is_string); }))
+  {
+    throw ebmc_errort{}
+      << "no support for expressions of type string that are not constant";
+  }
 }
 
 std::vector<symbol_exprt> transition_systemt::inputs() const

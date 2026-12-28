@@ -1442,7 +1442,7 @@ expr2verilogt::convert_constant(const constant_exprt &src)
     auto ieee_float = ieee_float_valuet{tmp};
     return {precedence, ieee_float.to_ansi_c_string()};
   }
-  else if(type.id() == ID_string)
+  else if(type.id() == ID_string || type.id() == ID_verilog_string)
   {
     dest = verilog_string_literal(id2string(src.get_value()));
   }

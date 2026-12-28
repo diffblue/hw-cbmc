@@ -657,6 +657,14 @@ property_checker_resultt property_checker(
   ebmc_propertiest &properties,
   message_handlert &message_handler)
 {
+  if(!properties.properties.empty())
+  {
+    exprt::operandst property_exprs;
+    for(auto &property : properties.properties)
+      property_exprs.push_back(property.normalized_expr);
+    transition_system.reject_string_variables(property_exprs);
+  }
+
   if(cmdline.isset("joint-induction"))
   {
     for(auto option :
