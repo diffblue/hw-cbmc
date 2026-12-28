@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 empty_sequence5.sv
 --bound 10
 ^\[main\.p0\] \(\(main\.c == 1 \[\*0:1\]\) ##\[\+\] main\.c == 2\) \|-> main\.c == 9: REFUTED$

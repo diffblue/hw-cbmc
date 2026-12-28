@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 verilog2005_implicit_port_connection.v
 --bound 1
 ^file .*verilog2005_implicit_port_connection\.v line 10: implicit named port connection requires SystemVerilog$

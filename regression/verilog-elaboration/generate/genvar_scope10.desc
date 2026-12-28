@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-assert-syntax
 genvar_scope10.sv
 --bound 0
 ^\[main\.property\.p1\] always main\.some_wire1 == 2'b10: PROVED up to bound 0$

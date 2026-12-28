@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-assert-syntax
 functioncall1.v
 --module main
 ^EXIT=0$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 index-of-real.sv
 
 ^file .* line 5: expected a vector type, but got real$

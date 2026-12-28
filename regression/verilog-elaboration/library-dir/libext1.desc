@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 library_dir1.sv
 -y library_dir1_lib +libext+.vlib --systemverilog --bound 10
 ^\[.*p1\] .* REFUTED$

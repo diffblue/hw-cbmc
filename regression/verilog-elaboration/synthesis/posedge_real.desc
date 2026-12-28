@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 posedge_real.v
 --module main
 ^file posedge_real.v line \d+: edge event controls do not take real operands$

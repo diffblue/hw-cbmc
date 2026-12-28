@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 enum2.sv
 
 ^file .* line 4: assignment to enum requires enum of the same type, but got signed \[31:0\]$

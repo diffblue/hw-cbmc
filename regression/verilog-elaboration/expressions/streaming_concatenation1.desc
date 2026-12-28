@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 streaming_concatenation1.sv
 
 ^\[.*\] always \{<<\{4'b1010\}\} == 4'b0101: PROVED .*$

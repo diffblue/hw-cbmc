@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-assert-syntax
 hierarchical_identifiers1.v
 --module main
 ^EXIT=0$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 endmodule_identifier.sv
 --show-modules
 .*Name:.* some_module$

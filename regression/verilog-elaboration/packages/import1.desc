@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 import1.sv
 
 ^\[.*\] always my_pkg::my_parameter == 1: PROVED \(.*\)$

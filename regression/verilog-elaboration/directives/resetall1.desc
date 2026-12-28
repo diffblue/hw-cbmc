@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 resetall1.sv
 
 ^file resetall1\.sv line 3: syntax error, unexpected `resetall.*$

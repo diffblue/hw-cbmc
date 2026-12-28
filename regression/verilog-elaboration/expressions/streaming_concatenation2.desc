@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 streaming_concatenation2.sv
 
 ^file .* line 4: expected a vector type, but got real$

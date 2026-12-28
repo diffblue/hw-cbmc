@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 port_array1.sv
 --show-modules
 .*Name:.* sub1$

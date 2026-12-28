@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 event1.sv
 --bound 0
 ^EXIT=0$

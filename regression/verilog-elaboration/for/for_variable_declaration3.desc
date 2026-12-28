@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 for_variable_declaration3.sv
 
 ^\[main\.0\.assert\.1\] .*: PROVED .*$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 forward_typedef2.sv
 
 ^file .* line 1: error: forward typedef missing_t does not resolve to a data type$

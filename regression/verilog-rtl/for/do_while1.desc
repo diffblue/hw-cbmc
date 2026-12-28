@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 do_while1.sv
 --bound 2
 ^file .* line 8: statement `do while' is not supported by RTL construction$

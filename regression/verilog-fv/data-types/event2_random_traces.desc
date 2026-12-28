@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE broken-smt-backend lean-frontend-output
 event2.sv
 --random-trace --trace-steps 1
 ^  main\.e = (null|32'h[0-9A-F]+) \([01]+\)$

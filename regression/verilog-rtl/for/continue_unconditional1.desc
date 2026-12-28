@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 continue_unconditional1.sv
 --bound 2
 ^\[main\.0\.p0\] always main\.x == 3: PROVED up to bound 2$

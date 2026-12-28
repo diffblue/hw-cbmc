@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 duplicate1.sv
 --top foo
 ^file .* line 5: error: duplicate definition of module foo$

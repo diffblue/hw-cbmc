@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 property_ports1.sv
 
 ^\[main\.assert\.1\] always main\.x_is\(10\): PROVED

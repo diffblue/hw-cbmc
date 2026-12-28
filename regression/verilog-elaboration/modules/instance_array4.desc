@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 instance_array4.sv
 --bound 1
 ^file .* line 9: cannot split the connection over the 4 elements of the instance array$

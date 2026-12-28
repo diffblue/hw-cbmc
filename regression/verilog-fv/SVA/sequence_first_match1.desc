@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 sequence_first_match1.sv
 --bound 5
 ^\[.*\] first_match\(main\.x == 0\): PROVED up to bound 5$

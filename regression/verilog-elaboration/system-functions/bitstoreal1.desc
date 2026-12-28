@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 bitstoreal1.sv
 --module main
 ^EXIT=0$

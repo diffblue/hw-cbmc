@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 generate_loop_block5.sv
 --module main --bound 0
 ^file .* line 12: failed to find generate block `main\.blk\[2\]'$

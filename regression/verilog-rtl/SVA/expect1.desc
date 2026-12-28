@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 expect1.sv
 
 ^file expect1.sv line \d+: synthesis of expect property not supported$

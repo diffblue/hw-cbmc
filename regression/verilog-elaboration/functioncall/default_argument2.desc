@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 default_argument2.sv
 --module main --bound 0
 ^\[main\.p0\] always main\.f\(1, 10, 20\) == 31: PROVED up to bound 0$

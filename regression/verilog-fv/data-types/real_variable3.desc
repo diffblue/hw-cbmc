@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 real_variable3.sv
 --bound 1 --waveform
 ^\[main\.p0\] always main\.r == 1\.5: REFUTED$

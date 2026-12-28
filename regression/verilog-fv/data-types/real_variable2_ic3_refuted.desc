@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 real_variable2.sv
 --old-ic3 --property main.p1
 ^\[main\.p1\] always main\.r < 3: REFUTED$

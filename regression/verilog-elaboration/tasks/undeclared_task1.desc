@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 undeclared_task1.v
 
 ^file .* line 3: unknown function or task `some_undeclared_task'$

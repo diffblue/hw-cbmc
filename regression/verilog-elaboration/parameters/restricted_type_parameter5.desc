@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 restricted_type_parameter5.sv
 
 ^file restricted_type_parameter5\.sv line 5: type parameter S is restricted to struct types$

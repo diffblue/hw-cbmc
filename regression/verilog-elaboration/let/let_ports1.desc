@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 let_ports1.sv
 
 ^file .* line 5: let ports not supported yet$

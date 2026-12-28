@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 verilog2005_root.v
 --bound 1
 ^file .*verilog2005_root\.v line 7: \$root requires SystemVerilog$

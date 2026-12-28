@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 defparam_hierarchical1.sv
 
 ^\[main\.p0\] .*: PROVED .*$

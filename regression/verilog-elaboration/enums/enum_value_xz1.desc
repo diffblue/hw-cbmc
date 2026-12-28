@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 enum_value_xz1.sv
 
 ^file .* line 2: enum value with x or z requires a four-valued base type$

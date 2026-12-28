@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 functioncall5.v
 --module main
 ^EXIT=0$

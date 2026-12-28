@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 assignment_pattern7.sv
 
 ^file .* line 5: array index 0 is given more than once$

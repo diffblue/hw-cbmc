@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 replication2.v
 
 ^file .* line 6: unsized literals are not allowed in concatenations$

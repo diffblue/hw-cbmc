@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 interface_array_netlist1.sv
 --ic3
 ^\[main\.p0\] .*: PROVED$

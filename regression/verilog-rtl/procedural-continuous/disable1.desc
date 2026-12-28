@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 disable1.sv
 --bound 1
 ^Type-checking Verilog::main$

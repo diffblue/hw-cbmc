@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 defparam_type_parameter1.sv
 
 ^file defparam_type_parameter1\.sv line 10: `T' is a type parameter of module `sub', which a defparam cannot override$

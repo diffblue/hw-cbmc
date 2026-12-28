@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 constraint1.sv
 
 ^error: no module found$

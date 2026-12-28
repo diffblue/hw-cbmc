@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 break_constant_loop_guard1.sv
 --bound 2
 ^\[main\.0\.p0\] always main\.r == 3: PROVED up to bound 2$

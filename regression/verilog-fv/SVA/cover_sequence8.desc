@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-verdict
 cover_sequence8.sv
 --bound 10
 ^\[main\.0\.p0\] cover .*: REFUTED up to bound 10$

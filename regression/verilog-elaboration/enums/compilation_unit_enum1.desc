@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 compilation_unit_enum1.sv
 --bound 3 --numbered-trace
 ^EXIT=10$

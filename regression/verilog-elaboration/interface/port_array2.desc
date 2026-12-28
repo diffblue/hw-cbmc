@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 port_array2.sv
 --top main --show-symbol-table
 ^  Verilog::\$root\.main\.bus\[0\]$

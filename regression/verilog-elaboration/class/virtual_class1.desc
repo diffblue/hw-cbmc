@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 virtual_class1.sv
 --show-symbol-table
 ^  Verilog::myBase::area$

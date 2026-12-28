@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 defparam_generate2.sv
 
 ^file defparam_generate2\.sv line 13: .*$

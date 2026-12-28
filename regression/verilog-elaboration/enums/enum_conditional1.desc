@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 enum_conditional1.sv
 --bound 0
 ^\[main\.1\.assert\.1\] .*: PROVED up to bound 0$

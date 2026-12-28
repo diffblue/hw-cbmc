@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 defparam_unknown_parameter1.sv
 
 ^file defparam_unknown_parameter1\.sv line 11: `Q' is not a parameter of module `sub' .*$

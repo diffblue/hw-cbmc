@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 cycle_delay7.sv
 
 ^file cycle_delay7\.sv line \d+: delay must not be negative$

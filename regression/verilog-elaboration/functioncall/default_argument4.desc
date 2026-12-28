@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 default_argument4.sv
 --module main --bound 0
 ^file .* line 8: no argument for formal `a'$

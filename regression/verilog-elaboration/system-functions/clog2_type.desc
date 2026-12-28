@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 clog2_type.sv
 --module main --bound 0
 ^Type-checking Verilog::main$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 task_ref1.sv
 
 ^\[main\.some_task\.assert\.1\] .*: PROVED .*$

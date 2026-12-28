@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 multiple_top_level_modules1.sv
 
 ^\[moduleA\.a\] 0: REFUTED$

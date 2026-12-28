@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 port_not_declared.v
 
 ^file .* line 1: port `some_port' not declared$

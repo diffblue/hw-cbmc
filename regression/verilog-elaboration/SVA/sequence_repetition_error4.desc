@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 sequence_repetition_error4.sv
 
 ^file sequence_repetition_error4\.sv line 6: failed to convert `4'b001x' into an integer constant$

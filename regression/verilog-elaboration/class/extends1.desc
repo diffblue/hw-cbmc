@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 extends1.sv
 --show-symbol-table
 ^  Verilog::base$

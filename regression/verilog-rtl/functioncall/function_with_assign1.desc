@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 function_with_assign1.sv
 
 ^\[main\.assert\.1\] .*some_function\(\) == 123: PROVED .*$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 type_parameter_port6.sv
 
 ^file .* line 10: parameter port T without value$

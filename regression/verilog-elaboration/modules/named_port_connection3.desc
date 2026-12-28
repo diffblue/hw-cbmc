@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 named_port_connection3.sv
 
 ^\[main\.assert\.1\] main\.m1\.a == 1 && main\.m1\.c == 1: PROVED .*$

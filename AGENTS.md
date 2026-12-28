@@ -157,6 +157,26 @@ exercise; within each, tests are grouped by topic (`expressions/`,
 
 Tests that share a source file live in the same directory.
 
+### Tests with the Lean front end
+
+CI also runs the tests in `regression/verilog-elaboration/`,
+`regression/verilog-rtl/` and `regression/verilog-fv/` with
+`ebmc --lean-frontend`. This requires ebmc built with `LEAN_FRONTEND=1`
+(see `COMPILING.md`):
+
+```bash
+make -C regression/verilog-elaboration test-lean-frontend
+make -C regression/verilog-rtl test-lean-frontend
+make -C regression/verilog-fv test-lean-frontend
+```
+
+A new test in these directories must either pass with the Lean front end,
+or be tagged with the reason why it does not, e.g.,
+`CORE lean-frontend-unsupported`. The tags are documented in the Makefiles
+of these directories. Use `lean-frontend-output` only if the verdicts are
+the same. Tagged tests are not run with the Lean front end; remove the tag
+when a change to the Lean front end makes the test pass.
+
 ### Test descriptor format
 
 Regression tests use `.desc` files. Example:

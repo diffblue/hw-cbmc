@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 package_show_parse1.sv
 --show-parse
 ^Package: my_pkg$

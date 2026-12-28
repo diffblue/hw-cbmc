@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 specialized_class1.sv
 --show-parse
 ^Class: stack$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 checker_keyword1.sv
 --1800-2009
 ^file checker_keyword1\.sv line 3: syntax error, unexpected checker.*$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 hierarchical_identifiers2.v
 --module main --bound 0
 ^\[main\.p0\] main\.y == 1: PROVED up to bound 0$

@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE broken-smt-backend lean-frontend-unsupported
 chandle2.sv
 --bound 1 --trace
 ^\[main\.p0\] always main\.h == null: PROVED up to bound 1$

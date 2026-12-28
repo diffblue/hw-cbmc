@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 hierarchical_task_call1.sv
 
 ^file .* line 11: expected identifier as task$

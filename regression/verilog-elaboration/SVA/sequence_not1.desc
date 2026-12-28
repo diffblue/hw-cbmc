@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 sequence_not1.sv
 
 ^file .* line 9: sequence required, but got property$

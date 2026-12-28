@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 named_property8.sv
 --bound 10
 ^\[main\.assert\.1\] always main\.p: PROVED up to bound 10$

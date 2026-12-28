@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 interface_array1.sv
 --bound 1
 ^\[main\.p1\] always main\.bus\[0\]\.data == 17: PROVED up to bound 1

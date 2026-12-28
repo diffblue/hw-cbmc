@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 two_filesB1.sv
 two_filesA1.sv --show-parse
 ^Interface: bus_if$

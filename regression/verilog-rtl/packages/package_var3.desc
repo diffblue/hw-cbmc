@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 package_var3.sv
 --module main --bound 0
 ^\[main\.p0\] always my_pkg::my_var == 42: PROVED up to bound 0$

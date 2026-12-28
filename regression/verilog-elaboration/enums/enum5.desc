@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 enum5.sv
 
 ^file .* line 6: expected constant expression, but got `main\.some_wire'$

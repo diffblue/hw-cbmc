@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 fibonacci.sv
 
 ^EXIT=0$

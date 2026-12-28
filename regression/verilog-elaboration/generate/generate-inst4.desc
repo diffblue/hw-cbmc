@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 generate-inst4.v
 --module main --bound 0
 ^Type-checking Verilog::main$

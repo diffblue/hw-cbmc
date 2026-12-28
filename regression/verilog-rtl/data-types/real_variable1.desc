@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 real_variable1.sv
 --bound 3
 ^\[main\.p0\] always main\.r == 1\.5 \|\| main\.r == 2\.5: PROVED up to bound 3$

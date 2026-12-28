@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 multiline_string_literal3.v
 
 ^file multiline_string_literal3\.v line 2: triple-quoted string literals require SystemVerilog 2023 before '"""'$

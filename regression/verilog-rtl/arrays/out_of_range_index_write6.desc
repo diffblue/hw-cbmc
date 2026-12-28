@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 out_of_range_index_write6.sv
 --bound 1
 ^\[main\.pa\] .*: PROVED up to bound 1$

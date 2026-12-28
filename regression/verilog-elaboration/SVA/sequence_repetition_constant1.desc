@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 sequence_repetition_constant1.sv
 --bound 10
 ^\[main\.s1\.p0\] .*: PROVED up to bound 10$

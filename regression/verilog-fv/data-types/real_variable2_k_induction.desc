@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 real_variable2.sv
 --k-induction --property main.p0
 ^\[main\.p0\] always main\.r >= 1\.5: PROVED$

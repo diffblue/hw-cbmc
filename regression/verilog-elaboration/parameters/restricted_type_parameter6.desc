@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 restricted_type_parameter6.sv
 
 ^file restricted_type_parameter6\.sv line 4: type parameter U is restricted to union types$

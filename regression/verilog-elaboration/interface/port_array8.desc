@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 port_array8.sv
 --top main
 ^file .* line 12: expected 3 interface instances for this array of interface ports, but got 2$

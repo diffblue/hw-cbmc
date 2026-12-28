@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 chandle2.sv
 --bdd --trace
 ^\[main\.p0\] always main\.h == null: PROVED$

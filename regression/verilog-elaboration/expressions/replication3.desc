@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 replication3.v
 
 ^file .* line 3: operand 1\.1 must have a bit vector type$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 iff1.sv
 --bound 1
 ^file iff1\.sv line 4: conditional event controls are not supported by RTL construction$

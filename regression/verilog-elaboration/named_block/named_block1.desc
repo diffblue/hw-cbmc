@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-assert-syntax
 named_block1.v
 --bound 1
 ^EXIT=0$

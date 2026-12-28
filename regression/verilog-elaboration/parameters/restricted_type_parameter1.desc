@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 restricted_type_parameter1.sv
 --1800-2023
 ^\[main\.p0\] always .*: PROVED .*$

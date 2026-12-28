@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 implicit2.sv
 --warn-implicit-nets
 ^EXIT=0$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 package_var1.sv
 
 ^\[.*\] \$bits\(my_pkg::my_var\) == 32: PROVED \(.*\)$

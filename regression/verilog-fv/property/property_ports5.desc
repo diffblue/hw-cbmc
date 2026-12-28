@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 property_ports5.sv
 
 ^\[main\.assert\.1\] always main\.x_is: REFUTED

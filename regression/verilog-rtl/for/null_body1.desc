@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 null_body1.sv
 
 ^\[main\.1\.assert\.1\] main\.i == 5: PROVED .*$

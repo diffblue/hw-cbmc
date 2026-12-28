@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 enum_typedef_in_block1.sv
 --bound 0
 ^\[main\.1\.assert\.1\] always main\.1\.x == main\.B: PROVED up to bound 0$

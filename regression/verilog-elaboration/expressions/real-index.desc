@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 real-index.sv
 
 ^file .* line 5: real number index is not allowed$

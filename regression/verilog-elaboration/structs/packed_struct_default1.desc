@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 packed_struct_default1.sv
 
 ^file packed_struct_default1\.sv line 3: members of packed structures shall not be assigned individual default member values$

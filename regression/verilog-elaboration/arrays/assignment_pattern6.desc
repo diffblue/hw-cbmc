@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-verdict
 assignment_pattern6.sv
 --bound 0
 ^\[main\..*\.p0\] .* PROVED up to bound 0$

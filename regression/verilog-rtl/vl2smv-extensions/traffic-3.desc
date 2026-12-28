@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 traffic/3.v
 --vl2smv-extensions
 ^file .* line 50: assignment in 'always' context without event guard$

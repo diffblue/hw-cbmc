@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 untyped_real_parameter1.sv
 
 ^\[main\.assert\.1\] main\.P == 1\.5: PROVED .*$

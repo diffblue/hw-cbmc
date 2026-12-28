@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 for_step_list1.sv
 
 ^\[main\.0\.assert\.1\] main\.0\.i == 3: PROVED .*$

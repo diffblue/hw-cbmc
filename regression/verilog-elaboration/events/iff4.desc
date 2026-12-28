@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 iff4.sv
 --bound 5
 ^file iff4\.sv line 8: syntax error, unexpected iff, .*$

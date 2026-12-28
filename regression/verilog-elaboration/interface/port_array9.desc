@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 port_array9.sv
 --top main
 ^file .* line 8: index 2 is out of the range \[0:1\] of the array of interfaces$

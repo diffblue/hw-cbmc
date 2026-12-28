@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 nonblocking_trigger1.sv
 
 ^file nonblocking_trigger1\.sv line 6: statement `verilog_nonblocking_event_trigger' is not supported by RTL construction$

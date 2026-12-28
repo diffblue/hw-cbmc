@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 defparam_instance_array2.sv
 
 ^file defparam_instance_array2\.sv line 11: defparam expected to have a module instance.*$

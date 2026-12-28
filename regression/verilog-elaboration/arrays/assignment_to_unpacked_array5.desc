@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 assignment_to_unpacked_array5.sv
 --bound 0
 ^\[main\.p0\] always main\.A\[10\] == 1: PROVED up to bound 0$

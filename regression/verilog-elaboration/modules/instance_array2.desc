@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 instance_array2.sv
 --bound 1
 ^\[main\.assert\.1\] main\.my_instance\[1\]\.i == 0: PROVED up to bound 1$

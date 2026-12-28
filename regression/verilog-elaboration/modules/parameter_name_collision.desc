@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 parameter_name_collision.v
 
 ^file .* line 4: definition of symbol `p' conflicts with earlier definition at line 3$

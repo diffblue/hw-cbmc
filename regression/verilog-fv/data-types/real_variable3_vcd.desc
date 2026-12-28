@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 real_variable3.sv
 --random-trace --trace-steps 1 --vcd -
 ^  \$var reg 64 main\.r r \[63:0\] \$end$

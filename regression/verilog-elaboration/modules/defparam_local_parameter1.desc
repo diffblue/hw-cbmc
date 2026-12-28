@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 defparam_local_parameter1.sv
 
 ^file defparam_local_parameter1\.sv line 12: `L' is not a parameter of module `sub' .*$
