@@ -502,6 +502,7 @@ structure EnvCore where
   timeScale : Int × Int := (0, 0)
   cuTime : Option Int × Option Int := (none, none)
   invalid : Option String := none
+  srcOrder : Std.HashMap String Nat := {}
 
 /-- An elaborator of the specialization of an interface `md` with the
 parameter values `vals` (23.10) for a virtual interface type (25.9), in
@@ -700,6 +701,9 @@ structure Env where
   /-- the first annotated expression of a constant function that the
   run-time check (`exprCheck`) rejects, as a message (an internal error) -/
   invalid : Option String := none
+  /-- the position of each design unit `m`, and of each package `p` as
+  `package p`, in the source text (26.3) -/
+  srcOrder : Std.HashMap String Nat := {}
   /-- the elaborator of interface specializations for virtual interface
   types: `intfSpecializeImpl` (`Items.lean`), which calls `checkUnit`,
   set by `checkSourceEnv`.  It is a field because the type elaboration
@@ -723,7 +727,7 @@ def Env.toCore (env : Env) : EnvCore :=
    env.deferred, env.elaborated, env.elaboratedKeys, env.fallback, env.unsure, env.counter,
    env.path, env.procPath, env.where_, env.pos, env.funDecls, env.constSteps,
    env.constMemo, env.paramErrors, env.dp, env.typeLog, env.timeScale, env.cuTime,
-   env.invalid⟩
+   env.invalid, env.srcOrder⟩
 
 /-- The environment with the fields of `core` and the specializer `spec`. -/
 def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
@@ -741,7 +745,7 @@ def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
    core.deferred, core.elaborated, core.elaboratedKeys, core.fallback, core.unsure, core.counter,
    core.path, core.procPath, core.where_, core.pos, core.funDecls, core.constSteps,
    core.constMemo, core.paramErrors, core.dp, core.typeLog, core.timeScale, core.cuTime,
-   core.invalid, spec⟩
+   core.invalid, core.srcOrder, spec⟩
 
 /-- `EnvCore` has the fields of `Env` in the same order. -/
 theorem Env.ofCore_toCore (env : Env) : Env.ofCore env.toCore env.intfSpec = env := rfl
@@ -1069,8 +1073,19 @@ def resolveScope? (env : Env) (p : String) : Option String :=
         let k := c ++ "::" ++ m
         if ((env.classes.get? k).bind (·.cover)).isSome then some k else none) start
 
+/-- A reference to the package `p` in a design unit that precedes the
+package is an error: a package is compiled before the scopes that use it
+(26.3). -/
+def checkPackageOrder (p : String) : TC Unit := do
+  let env ← get
+  let some (u, _) := env.curUnit | return
+  if (env.packages.lookup p).isNone then return
+  if let (some i, some k) := (env.srcOrder.get? u, env.srcOrder.get? ("package " ++ p)) then
+    if i < k then error s!"package '{p}' is used before its declaration (26.3)"
+
 def lookup (scope : Option String) (n : String) : TC (Option Sym) := do
   let env ← get
+  if let some p := scope then checkPackageOrder p
   if let some p := scope then
     if p == "$unit" then
       if (bindScope? env).isSome then
@@ -1158,6 +1173,12 @@ def allowRedeclaration (n : String) : TC Unit :=
 /-- The unit of a specialization key `M#(P=v,...)` (23.10), or of the
 key `M@path` of an instance elaborated for simulation. -/
 def unitBase (k : String) : String := (((k.splitOn "#(").headD k).splitOn "@").headD k
+
+/-- Is the design unit being elaborated in SystemVerilog, not Verilog
+(1364)? -/
+def inSV : TC Bool := do
+  let env ← get
+  return (env.curUnit.bind fun (u, _) => (env.unitDecls.get? u).map (·.isSV)).getD true
 
 /-- Assignment compatibility (6.22.3): integral and real types are
 assignment compatible with each other, except that only values of the

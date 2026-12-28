@@ -1,6 +1,11 @@
 // Named types with packed dimensions (A.2.1.1 data_type_or_implicit,
-// A.2.2.1 data_type), and package-scoped types of packages that come later
-// in the compilation unit.
+// A.2.2.1 data_type), and package-scoped types.
+package q;
+  typedef logic [7:0] byte_t;
+  typedef struct packed { byte_t a; byte_t b; } pair_t;
+  localparam pair_t [1:0] Pairs = '{'{a: 1, b: 2}, '{a: 3, b: 4}};
+  parameter pair_t [1:0] Pairs2 = Pairs;
+endpackage
 module user #(parameter q::pair_t [1:0] P = q::Pairs,
               parameter q::pair_t Q = '{a: 5, b: 6},
               localparam q::byte_t [1:0] R = 16'h1234)
@@ -29,9 +34,3 @@ module user #(parameter q::pair_t [1:0] P = q::Pairs,
   assign s = {i, 1'b0};
   assign t = T;
 endmodule
-package q;
-  typedef logic [7:0] byte_t;
-  typedef struct packed { byte_t a; byte_t b; } pair_t;
-  localparam pair_t [1:0] Pairs = '{'{a: 1, b: 2}, '{a: 3, b: 4}};
-  parameter pair_t [1:0] Pairs2 = Pairs;
-endpackage

@@ -4254,6 +4254,7 @@ def moduleDecl : P (Module Pos) := do
   -- the design element
   let implicitNet := netTypeOf (.kw (((← get).toks[(← get).pos]?.map (·.nettype)).getD "wire"))
   let timescale ← curTimescale
+  let isSV := (← curStd).isSV
   let (kind, endKw) ← match ← peek with
     | .kw "interface" => pure (UnitKind.interface, "endinterface")
     | .kw "program" => pure (UnitKind.program, "endprogram")
@@ -4293,7 +4294,7 @@ def moduleDecl : P (Module Pos) := do
   expectKw endKw
   optEndLabel
   return { pos := p, kind, name, imports, params, ansi, ports, items, lifetime, implicitNet,
-           timescale }
+           timescale, isSV }
 
 /-- The kind of a module item that is not a `package_item` (A.1.11), and
 so is allowed neither in a package nor in the compilation unit (A.1.2):

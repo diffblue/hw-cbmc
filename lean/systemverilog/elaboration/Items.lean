@@ -185,6 +185,19 @@ def portDirs (is : List (Item Pos)) : List (String × Dir) :=
     | .portDecl dir _ _ _ ds => ds.map (fun d => (d.name, dir)) ++ acc
     | _ => acc) []
 
+/-- A port declared in the body `is` of a non-ANSI unit, and also as a
+variable, whose direction does not allow it: `inout` (23.3.3), and in
+Verilog also `input` (1364-2005 12.3.3). -/
+def variablePort? (isSV : Bool) (is : List (Item Pos)) : Option (Pos × String × Dir) :=
+  let dirs := portDirs is
+  is.findSome? fun
+    | .decl (.var _ _ _ ds) => ds.findSome? fun d =>
+      match dirs.lookup d.name with
+      | some .inout => some (d.ann, d.name, .inout)
+      | some .input => if isSV then none else some (d.ann, d.name, .input)
+      | _ => none
+    | _ => none
+
 /-- The interface port declarations of a non-ANSI unit (A.2.1.2, 25.3):
 the declarations `I x;` (`I` an interface) and `I.mp x;` of the items
 `is` whose names are all port identifiers of the port list `ports` without
@@ -501,6 +514,13 @@ def ansiPorts (ps : List (Port Pos)) : TC (List (Port Ann) × List PortSig) := d
       | some (.implicit ..) | none => true
       | _ => dir == Dir.input || dir == Dir.inout)
     let (t, ic) ← portNettype nt dt t p.d
+    if let some x := p.d.init then
+      -- the value of a variable output port is its initial value
+      if dir == Dir.inout || dir == Dir.ref || (dir == Dir.output && isNet) then
+        error s!"port '{p.d.name}' with a default value: only input ports have default values (23.2.2.4)"
+      if dir == Dir.input then
+        if let some r ← nonConstRef? x then
+          withPos x.ann (error s!"the default value of port '{p.d.name}' is not a constant expression: it refers to '{r}' (23.2.2.4)")
     let d ← declarator t p.d (fun t => if ic then .interconnect t else .var t isNet)
     -- a variable input port is driven by the port (6.5); so is an input
     -- port of an unresolved nettype (6.6.7)
@@ -571,6 +591,12 @@ def modportsOf (is : List (Item α)) : List (String × List (Dir × String)) :=
 termination_by is
 decreasing_by have := List.sizeOf_lt_of_mem ‹_›; simp_wf; simp at this; omega
 
+/-- Declare the generate block `n`, unless another block of its construct
+has declared the name.  The name is in the name space of the module, with
+its nets and variables (3.13). -/
+def declareGenBlock (n id : String) (isArray : Bool) : TC Unit := do
+  unless (← currentScope).get? n matches some (.block ..) do declare n (.block id isArray)
+
 /-- Check the generate block `b` (named `name`) of a conditional or loop
 generate construct with `m`.  In the default mode, parameters have their
 default values, which need not be those of any instance, and a block that
@@ -586,7 +612,7 @@ def deferGen (name : String) (b : GenBlock Pos) (m : TC (GenBlock Ann)) (isArray
     let base := (name.splitOn "[").headD name
     let id := String.intercalate "." ((← get).path.reverse ++ [name])
     addBlockScope id {}
-    if !(← currentScope).contains base then declare base (.block id (isArray || base != name))
+    declareGenBlock base id (isArray || base != name)
     return .mk n []
 
 /-- Run `m`, a constant evaluation for a generate construct with
@@ -633,6 +659,15 @@ def coverKeyHere (n : String) : TC String := do
   if let some (p, _) := e.curPackage then return s!"{p}::{n}"
   return s!"$unit::{n}"
 
+/-- The path of the scopes of the generate blocks in the current scope.
+In a specialization (parameter values other than the defaults), it starts
+with the specialization, so that the blocks of the specializations of one
+module are different scopes. -/
+def genPath : TC (List String) := do
+  match (← get).path.reverse, (← get).overrides with
+  | m :: rest, ov@(_ :: _) => return specKey m ov :: rest
+  | p, _ => return p
+
 /-- Run `m` in the default mode, without `select` (`Env.fallback`). -/
 def withoutSelect (m : TC α) : TC α := do
   let e0 ← get
@@ -663,6 +698,16 @@ declarations of its body. -/
 def overridable (m : Module Pos) : List (Decl Pos) :=
   if !m.params.isEmpty then m.params else
   m.items.filterMap fun | .decl d@(.param false ..) | .decl d@(.typeParam false ..) => some d | _ => none
+
+/-- The parameters without a default value of a unit (6.20.2) that
+`known` does not override; a unit with such a parameter is not
+implicitly instantiated as a top-level unit. -/
+def missingParams (m : Module Pos) (known : List (String × ParamVal)) : List (String × Pos) :=
+  ((overridable m).flatMap fun
+    | .param false _ ds => ds.filterMap fun (x : Declarator Pos) =>
+      if x.init.isNone then some (x.name, x.ann) else none
+    | .typeParam false n none p => [(n, p)]
+    | _ => []).filter fun (n, _) => (known.lookup n).isNone
 
 /-! ### `defparam` with hierarchical targets (23.10.1, 23.10.4.1)
 
@@ -1082,10 +1127,24 @@ def genNumber : TC Nat := do
   modify fun e => { e with counter := n }
   return n
 
-def blockName (b : GenBlock Pos) (n : Nat) : String :=
+/-- The name of the block `b` of the generate construct number `n`.  An
+unnamed one is `genblk<n>`, with leading zeros added to `n` until the
+name differs from those declared in the scope (27.6). -/
+def blockName (b : GenBlock Pos) (n : Nat) : TC String := do
   match b with
-  | .mk (some name) _ => name
-  | .mk none _ => s!"genblk{n}"
+  | .mk (some name) _ => return name
+  | .mk none _ =>
+    let e ← get
+    let sc ← currentScope
+    let taken (x : String) : Bool := match sc.get? x with
+      -- another block of the same construct
+      | none | some (.block ..) => false
+      | some _ => (e.importedAt.get? (e.scopeIds.headD 0, x)).isNone
+    let mut num := toString n
+    -- one of `sc.size + 1` different names is not declared
+    for _ in [0:sc.size] do
+      if taken ("genblk" ++ num) then num := "0" ++ num else break
+    return "genblk" ++ num
 
 /-- A sequence or property declaration: the body is elaborated with each
 formal as a variable of its type (`logic` if untyped); a body that
@@ -1407,6 +1466,10 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
     let asa ← as.mapM fun a => do
       let (l, r) ← assignment a.lhs a.rhs inferNetLvalue
       recordDriver .cont a.lhs
+      unless ← inSV do
+        for (s, n) in lvRoots a.lhs do
+          if let some (.var _ false) ← lookup s n then
+            withPos a.lhs.ann (error s!"continuous assignment to the variable '{n}': in Verilog, the target must be a net (1364-2005 6.1)")
       unless st.isDefault do
         -- a continuous assignment to a variable takes no drive strength
         -- (A.6.1)
@@ -1491,6 +1554,17 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
     if let some k := u0.nparams then
       if (ps.filter (fun | .ordered .. | .orderedType .. => true | _ => false)).length > k then
         error s!"too many parameter assignments: '{m}' has {k} parameter(s)"
+    -- every parameter without a default value needs one (6.20.1); it may
+    -- come from a defparam
+    if let some md := (← get).unitDecls.get? m then
+      unless (← get).dp.active do
+        let given : List String := ps.zipIdx.filterMap fun (c, k) => match c with
+          | .ordered _ | .orderedType _ => pNames[k]?
+          | .named n (some _) | .namedType n _ => some n
+          | .named _ none => none
+        for (n, _) in missingParams md [] do
+          unless given.contains n do
+            error s!"parameter '{n}' of '{m}' has no default value and is not assigned one (6.20.1)"
     -- an instance with parameter overrides refers to a specialization of
     -- the unit, elaborated on demand with the overridden values (23.10)
     -- with `select`, every instance does, also one without overrides
@@ -1569,6 +1643,13 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
           let k := (i.conns.filter (· matches .ordered _)).length
           if k > ports.length then
             error s!"too many port connections: '{m}' has {ports.length} port(s), got {k}"
+          -- an input port with a default value may be omitted (23.2.2.4),
+          -- and an output may be left unconnected
+          let decls := (((← get).unitDecls.get? m).map (·.ports)).getD []
+          if k > 0 then
+            for (sg, d) in (ports.zip decls).drop k do
+              if sg.dir != .output && d.d.init.isNone then
+                error s!"too few port connections: '{m}' has {ports.length} port(s), got {k}: port '{sg.name}' is not connected"
     let vals ← if (← get).unroll then
         match (← get).unitDecls.get? m with
         | some md => do pure ((← paramVals (overridable md) ps) ++ iv)
@@ -1628,11 +1709,21 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
     return .inst p m psa isa
   | .genRegion is => return .genRegion (← itemsF fuel is (blockEvents := false))
   | .genFor declGv v init c step body => withWhere s!"generate loop over '{v}'" do
+    -- the genvar of the loop header shares the name space of the scope
+    -- enclosing the loop; several loops may use the same genvar
+    if declGv && !(← get).redeclarable.contains v then
+      if let some s := (← currentScope).get? v then
+        -- in an unrolled iteration of a loop over a genvar of the same name,
+        -- `v` is the implicit localparam (`genvarParam`), which the genvar of
+        -- this loop hides
+        let e ← get
+        let implicit := (s matches .param ..) && (e.path.headD "").endsWith "]" &&
+          e.where_[1]? == some s!"generate loop over '{v}'"
+        unless (s matches .genvar _) || implicit do
+          error s!"the genvar '{v}' is already declared in this scope (27.4)"
     let c0 := (← get).counter
     let n ← genNumber
-    let name := match body with
-      | .mk (some b) _ => b
-      | .mk none _ => s!"genblk{n}"
+    let name ← blockName body n
     if (← expanding) then
       -- the values of the genvar (27.4); unknown if the constant evaluator
       -- cannot compute them
@@ -1668,6 +1759,7 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         let blk ← genBlockNamedF fuel s!"{name}[{cur}]" (.mk (some s!"{name}[{cur}]")
           (genvarParam init.ann v cur :: is))
         out := out.push (.genBlock blk)
+      addBlockScope (String.intercalate "." ((← genPath) ++ [name]) ++ "[]") {}
       return .genRegion out.toList
     let r ← withScope do
       let ia ← annSelf init
@@ -1680,7 +1772,7 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
       return .genFor declGv v ia ca sa blk
     -- the block name belongs to the enclosing scope, not the genvar's
     let id := String.intercalate "." ((← get).path.reverse ++ [name])
-    if !(← currentScope).contains name then declare name (.block id true)
+    declareGenBlock name id true
     return r
   | .genIf c t e =>
     -- a condition that the constant evaluator cannot compute: checked as
@@ -1704,7 +1796,7 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
       | some b =>
         match nested b with
         | some it => return .genRegion [← inScope it]
-        | none => return .genBlock (← genBlockNamedF fuel (blockName b n) b)
+        | none => return .genBlock (← genBlockNamedF fuel (← blockName b n) b)
       | none => return .genRegion []
     let ca ← annSelf c
     -- both branches are checked: their writes are exclusive (6.5)
@@ -1712,7 +1804,9 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
     let branch (k : Nat) (b : GenBlock Pos) : TC (GenBlock Ann) :=
       withAlt alt k (match nested b with
         | some it => do return .mk none [← inScope it]
-        | none => deferGen (blockName b n) b (genBlockNamedF fuel (blockName b n) b))
+        | none => do
+          let nm ← blockName b n
+          deferGen nm b (genBlockNamedF fuel nm b))
     let ta ← branch 0 t
     let ea ← match e with
       | some e => pure (some (← branch 1 e))
@@ -1747,19 +1841,19 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
       if chosen.isNone then
         chosen := cs.findSome? fun | .mk [] b => some b | _ => none
       match chosen with
-      | some b => return .genBlock (← genBlockNamedF fuel (blockName b n) b)
+      | some b => return .genBlock (← genBlockNamedF fuel (← blockName b n) b)
       | none => return .genRegion []
     let mut out := []
     let alt ← freshUid
     let mut k := 0
     for (c, ls) in cs.zip lsa do
       match c with
-      | .mk _ b => out := out ++ [GenCaseItem.mk ls (← withAlt alt k (deferGen (blockName b n) b (genBlockNamedF fuel (blockName b n) b)))]
+      | .mk _ b => out := out ++ [GenCaseItem.mk ls (← withAlt alt k (deferGen (← blockName b n) b (genBlockNamedF fuel (← blockName b n) b)))]
       k := k + 1
     return .genCase ea out
   | .genBlock b =>
     let n ← genNumber
-    return .genBlock (← genBlockNamedF fuel (blockName b n) b)
+    return .genBlock (← genBlockNamedF fuel (← blockName b n) b)
   | .elabTask n as =>
     let asa ← as.mapM fun a => do return propagateSelf (← formals) (← inferArg a)
     if (← expanding) && (n == "$error" || n == "$fatal") then
@@ -2406,16 +2500,9 @@ def genBlockNamedF (fuel : Nat) (name : String) (b : GenBlock Pos) (isArray : Bo
       dpAddPath ((← dpScope) ++ [name]) none (e.dp.level + e.path.length)
     -- the scope of a loop block `name[i]` is reachable as `name[...]`
     let base := (name.splitOn "[").headD name
-    -- in a specialization (parameter values other than the defaults), the
-    -- id starts with the specialization, so that the blocks of the
-    -- specializations of one module are different scopes
-    let path := match (← get).path.reverse, (← get).overrides with
-      | m :: rest, ov@(_ :: _) => specKey m ov :: rest
-      | p, _ => p
-    let id := String.intercalate "." (path ++ [name])
+    let id := String.intercalate "." ((← genPath) ++ [name])
     addBlockScope id sc
-    if !(← currentScope).contains base then
-      declare base (.block id (isArray || base != name))
+    declareGenBlock base id (isArray || base != name)
     return r
 
 /-- Check a module, interface or program.  Returns the annotated unit,
@@ -2451,6 +2538,9 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
   let r ← withScope do
     let ia ← m.imports.mapM decl
     let pa ← m.params.mapM fun d => cycleNote m.params d (decl d)
+    if let some (p, n, dir) := variablePort? m.isSV m.items then
+      withPos p (error s!"the {if dir == .inout then "inout" else "input"} port '{n}' cannot be declared as a variable ({
+        if dir == .inout then "23.3.3" else "1364-2005 12.3.3"})")
     if m.ansi then
       let (ports, sigs) ← ansiPorts m.ports
       let is ← withImplicitNets (itemsF fuel m.items (bound := bound))
@@ -2826,16 +2916,6 @@ def registerUnits (src : SourceText Pos) (env : Env) : Env :=
         unitDecls := env.unitDecls.insert m.name m }
     | _ => env) env
 
-/-- The parameters without a default value of a unit (6.20.2) that
-`known` does not override; a unit with such a parameter is not
-implicitly instantiated as a top-level unit. -/
-def missingParams (m : Module Pos) (known : List (String × ParamVal)) : List (String × Pos) :=
-  ((overridable m).flatMap fun
-    | .param false _ ds => ds.filterMap fun x =>
-      if x.init.isNone then some (x.name, x.ann) else none
-    | .typeParam false n none p => [(n, p)]
-    | _ => []).filter fun (n, _) => (known.lookup n).isNone
-
 /-- A parameter override of a top-level unit, e.g. from the command
 line: the unit (all top-level units if `none`), the parameter, and the
 value (a constant expression or a type). -/
@@ -3052,16 +3132,19 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   -- modules, interfaces and programs share the definitions name space;
   -- packages have a name space of their own (3.13)
   let mut defs : Std.HashSet String := {}
+  let mut srcOrder : Std.HashMap String Nat := {}
   for d in src do
     let some (n, p) := (match d with
       | .module m => some (m.name, m.pos)
       | .package p => some ("package " ++ p.name, p.pos)
       | .item _ => none) | continue
     if defs.contains n then throw s!"{p}: type error: duplicate definition of '{(n.dropPrefix "package ").toString}' (3.13)"
+    srcOrder := srcOrder.insert n defs.size
     defs := defs.insert n
   let hier := Rewrite.needsHier src
   let src ← Rewrite.source src
   let mut env : Env := { registerUnits src {} with dp := { active := hier },
+                                                   srcOrder := srcOrder,
                                                    intfSpec := intfSpecializeImpl intfSpecLimit,
                                                    typeLog := if logTypes then some [] else none }
   -- the time unit and precision of the compilation unit (3.14.2.3)

@@ -1,0 +1,7 @@
+CORE
+inout_and_reg2.sv
+
+^(file .* line 4: variable `x' is already declared, at file .* line 3|file .* line 4: the inout port 'x' cannot be declared as a variable \(23\.3\.3\))$
+^EXIT=(1|2)$
+^SIGNAL=0$
+--

@@ -1,5 +1,6 @@
 // Types of a package that comes later in the compilation unit, used through
-// a wildcard import: the parser does not know the names yet.
+// a wildcard import: the parser does not know the names yet, and must get to
+// the error for the order of compilation (26.3).
 module user import q2::*; (input pair_t i, output byte_t o);
   pair_t r;
   pair_t a, b;

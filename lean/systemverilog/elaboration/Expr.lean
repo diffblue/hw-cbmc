@@ -1508,6 +1508,9 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
         | .logic fs _ ds' => .logic fs false (rs ++ ds')
         | .packedArr e ds' => .packedArr e (rs ++ ds')
         | t => .packedArr t rs
+      -- a packed array is made of packed types only (7.4.1)
+      unless rs.isEmpty || ty.intInfo?.isSome do
+        error s!"packed array of {describe t}, which is not a packed type (7.4.1)"
       return (.named scope n psA da, ty)
     | some (.classT c) =>
       unless ds.isEmpty do error "packed dimensions on a class type"
@@ -1655,7 +1658,8 @@ def paramVals (fuel : Nat) (decls : List (Decl Pos)) (ps : List (ParamConn Pos))
           | none => error s!"type parameter '{n}' needs a type"
         else pure (n, ← value n e)
       | .orderedType t => do
-        let some (n, _) := names[i]? | error "too many parameter assignments"
+        let some (n, isType) := names[i]? | error "too many parameter assignments"
+        unless isType do error s!"the value parameter '{n}' cannot be assigned a type (23.10)"
         pure (n, some (.type (← elabType fuel t).2))
       | .named n (some e) => do
         unless names.any (·.1 == n) do error s!"no parameter '{n}'"
@@ -1665,6 +1669,8 @@ def paramVals (fuel : Nat) (decls : List (Decl Pos)) (ps : List (ParamConn Pos))
       | .named n none => do pure (n, some (.value (.bv (Sim.BV.ofInt 32 0)) Ty.int))
       | .namedType n t => do
         unless names.any (·.1 == n) do error s!"no parameter '{n}'"
+        unless names.lookup n == some true do
+          error s!"the value parameter '{n}' cannot be assigned a type (23.10)"
         pure (n, some (.type (← elabType fuel t).2))
     if let some v := v then out := out ++ [(n, v)]
     i := i + 1
@@ -2435,6 +2441,15 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
           let eid := s!"{id}[{v}]"
           pure (if ((← get).blockScopes.get? eid).isSome then eid else id)
         catch _ => pure id
+      -- the scope of an expanded loop is that of its first block
+      -- `stem[k]`; `stem[]` records that all its blocks are elaborated
+      if let _ :: rest := (id.splitOn "[").reverse then
+        let stem := String.intercalate "[" rest.reverse
+        let scs := (← get).blockScopes
+        if id.endsWith "]" && scs.contains (stem ++ "[]") then
+          if let some v ← try pure (some (← evalConst fuel i)) catch _ => pure none then
+            unless scs.contains s!"{stem}[{v}]" do
+              error s!"the generate loop has no block with index {v} (27.4)"
       return .select (.scope elem) bt it
     match bt.ann.selectTy? with
     | some t => return .select t bt it
@@ -2663,6 +2678,11 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
           | x => withPos x.ann (error "invalid clocking event")
         return Expr.sysCall Ty.void "$clocking_event" es
       | _ => inferArg fuel a
+    -- an instance or block has no bit size (20.6.2)
+    if n == "$bits" then
+      for a in ats do
+        if a.ann matches .scope .. | .intf .. then
+          withPos p (error "$bits of an instance or a block (20.6.2)")
     match sysFunTy n (ats.map Expr.ann) with
     | some t => return .sysCall t n ats
     | none =>
@@ -3128,6 +3148,40 @@ def typePattern (fuel : Nat) (t : Ty) (items : List (Expr Pos)) : TC (Expr Ty) :
         | none => error s!"too many items in an assignment pattern of type {describe t}"
     out := out ++ [it']
     i := i + 1
+  -- the default key shall not be used more than once (10.9.1, 10.9.2)
+  let mut sawDefault := false
+  for it in items do
+    if it matches .keyDefault .. then
+      if sawDefault then
+        withPos it.ann (error "the default key is used more than once in an assignment pattern (10.9.1, 10.9.2)")
+      sawDefault := true
+  -- an index shall not be specified more than once (10.9.1)
+  if t.patternElemTy?.isSome then
+    let mut seen : List Int := []
+    for it in items do
+      let k? := match it with
+        | .keyIndex _ k _ =>
+          if k matches .typeArg .. | .ident _ (some _) _ then none else some k
+        | .keyMember p n _ =>
+          if (t.memberTy? n).isSome then none else some (Expr.ident p none n)
+        | _ => none
+      if let some k := k? then
+        -- the key may be a type, not an index (10.9.1)
+        if (← typeName? fuel k).isNone then
+          if let some ix ← try pure (some (← evalConst fuel k)) catch _ => pure none then
+            if seen.contains ix then
+              withPos it.ann
+                (error s!"index {ix} is specified more than once in an array assignment pattern (10.9.1)")
+            seen := ix :: seen
+  if let .struct _ .struct _ _ ms := t then
+    -- a pattern of member keys shall assign every member (10.9.2)
+    let named := items.filterMap fun x => match x with
+      | .keyMember _ m _ => if (t.memberTy? m).isSome then some m else none
+      | _ => none
+    if !items.isEmpty && named.length == items.length then
+      for (n, _) in ms.toList do
+        unless named.contains n do
+          error s!"the assignment pattern does not assign member '{n}' (10.9.2)"
   if let .struct _ _ _ _ ms := t then
     if items.all (fun x => !(x matches .keyMember .. | .keyDefault .. | .keyIndex _ (.typeArg ..) _)) &&
        items.length != ms.toList.length then

@@ -1,0 +1,12 @@
+CORE
+legality.v
+--lean-frontend
+^file legality\.v line 3: inout port 'z': bidirectional .*$
+^error: the Lean front end did not synthesize the design completely$
+^EXIT=2$
+^SIGNAL=0$
+--
+the Lean front end rejected the input
+--
+The design is legal, and passes the type checker. Only the inout port is not
+synthesized.
