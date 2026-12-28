@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 part_select_four_valued_parameter2.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -10,6 +10,6 @@ part_select_four_valued_parameter2.sv
 ^warning: ignoring
 ^Invariant check failed
 --
-As part_select_four_valued_parameter1.sv: the part-selects of the
-parameter override and of the localparam fail the precondition in
-part_select_src_width.
+Part-selects of a module parameter that is overridden with a value with x
+bits, and of a localparam with an x bit, inside a concatenation; the
+selected bits are known.

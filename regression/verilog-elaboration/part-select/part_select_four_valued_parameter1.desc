@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 part_select_four_valued_parameter1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -11,7 +11,8 @@ part_select_four_valued_parameter1.sv
 ^warning: ignoring
 ^Invariant check failed
 --
-A part-select of a value that has x or z bits fails the precondition in
-part_select_src_width (verilog_expr.cpp), which accepts only two-valued
-bit-vector types.  This holds for constant and for indexed part-selects.
-The same design with a two-valued value is fine.
+Constant and indexed part-selects of a localparam whose value has x and z
+bits; the selected bits are known.  The guard of p1 and p2 is written as
+!i[0] || ..., which is what i[0] -> ... stands for (1800-2017 11.4.7).
+EBMC gives x for i[0] -> ... when the right-hand side is x, even if the
+left-hand side is false, which is unrelated to part-selects.

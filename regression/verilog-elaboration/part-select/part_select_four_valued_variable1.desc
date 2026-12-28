@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 part_select_four_valued_variable1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$
@@ -9,7 +9,6 @@ part_select_four_valued_variable1.sv
 ^warning: ignoring
 ^Invariant check failed
 --
-As part_select_four_valued_parameter1.sv: the value {a, 4'bx} reaches
-the indexed part-select, which fails the precondition in
-part_select_src_width.  A constant part-select v[7:4] is fine, and so is
-the indexed part-select when the value has no x bits.
+An indexed part-select with a variable base of a variable that is assigned
+{a, 4'bx} in the same always_comb block; the value with the x bits reaches
+the part-select.
