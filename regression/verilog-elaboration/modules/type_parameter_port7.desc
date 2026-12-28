@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 type_parameter_port7.sv
 
 ^file .* line 1: parameter port T is a type parameter, but a value was given$

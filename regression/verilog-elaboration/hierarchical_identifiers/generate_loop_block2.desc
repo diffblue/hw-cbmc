@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 generate_loop_block2.sv
 --module main --bound 0
 ^\[main\.p0\] main\.outer\[0\]\.inner\[0\]\.x == 10: PROVED up to bound 0$

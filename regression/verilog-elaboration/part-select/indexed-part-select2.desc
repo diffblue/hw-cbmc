@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 indexed-part-select2.v
 
 ^file .* line 4: expected constant expression, but got `main\.width'$

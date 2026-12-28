@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 defparam_hierarchical3.sv
 
 ^file defparam_hierarchical3\.sv line 14: `Q' is not a parameter of module `leaf' .*$

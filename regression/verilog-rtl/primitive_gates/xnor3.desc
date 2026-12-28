@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 xnor3.sv
 
 ^\[main\.xnor_ok\] always main\.xnor_in1 ~\^ main\.xnor_in2 == main\.xnor_out: PROVED .*$

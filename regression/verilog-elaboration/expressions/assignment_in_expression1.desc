@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 assignment_in_expression1.sv
 
 ^file .* line 9: no support for assignments within expressions$

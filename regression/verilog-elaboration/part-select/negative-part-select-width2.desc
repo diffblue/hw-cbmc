@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 negative-part-select-width2.sv
 --bound 1
 ^file .* line 9: width of indexed part select must be positive$

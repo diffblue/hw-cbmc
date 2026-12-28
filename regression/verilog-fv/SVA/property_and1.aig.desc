@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 property_and1.sv
 --aig --bound 5
 ^\[.*\] always \(main\.P1 and main\.P1\): PROVED up to bound 5$

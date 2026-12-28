@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 sequence_repetition6.sv
 
 ^file .* line 4: sequence required, but got property$

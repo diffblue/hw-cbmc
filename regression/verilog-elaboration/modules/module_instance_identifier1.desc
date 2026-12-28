@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 module_instance_identifier1.v
 --show-symbol-table
 module: Verilog::\$root\.main\.m8\$module$

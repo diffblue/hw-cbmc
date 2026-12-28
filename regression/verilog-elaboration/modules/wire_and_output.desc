@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 wire_and_output.v
 --module M1
 ^no properties$

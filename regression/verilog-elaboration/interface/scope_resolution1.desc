@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 scope_resolution1.sv
 --bound 1
 ^\[main\.p1\] always main\.bus\.data == 171: PROVED up to bound 1

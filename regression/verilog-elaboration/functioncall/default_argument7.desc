@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 default_argument7.sv
 --module main --bound 0
 ^\[main\.b\.assert\.1\] main\.g\(5\) == 5: PROVED up to bound 0$

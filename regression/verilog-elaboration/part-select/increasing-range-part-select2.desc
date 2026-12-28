@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 increasing-range-part-select2.sv
 --module main --bound 1
 ^\[main\.p0\] always \(##1 main\.v == 160\): PROVED up to bound 1$

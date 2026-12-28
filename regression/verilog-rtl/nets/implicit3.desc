@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 implicit3.sv
 --warn-implicit-nets
 ^file .* line 6: implicit wire main\.O$

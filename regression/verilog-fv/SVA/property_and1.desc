@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 property_and1.sv
 
 ^\[.*\] always \(main\.P1 and main\.P1\): PROVED \(transition property\)$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 void_cast1.sv
 
 ^\[main\.0\.assert\.1\] main\.count == 3: PROVED .*$

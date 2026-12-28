@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 nexttime_error1.sv
 
 ^file nexttime_error1\.sv line 6: number of clock ticks must not be negative$

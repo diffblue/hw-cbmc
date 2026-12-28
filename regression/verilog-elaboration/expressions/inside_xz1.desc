@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-x-z
 inside_xz1.sv
 --bound 0
 ^\[main\.p1\] .* PROVED up to bound 0$

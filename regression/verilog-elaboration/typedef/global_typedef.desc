@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 global_typedef.sv
 
 ^EXIT=0$

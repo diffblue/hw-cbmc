@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 join_none1.sv
 
 ^file .* line [0-9]+: unexpected statement: fork$

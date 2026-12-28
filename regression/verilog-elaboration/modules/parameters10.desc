@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 parameters10.v
 
 ^file .* line 6: expected constant expression, but got `main\.x'$

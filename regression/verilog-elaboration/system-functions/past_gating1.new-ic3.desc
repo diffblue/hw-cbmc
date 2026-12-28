@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 past_gating1.sv
 --ic3
 ^\[main\.p0\] always \(main\.q == 2 \|-> \$past\(main\.q, 1, !main\.q\[0\]\) == 1\): REFUTED$

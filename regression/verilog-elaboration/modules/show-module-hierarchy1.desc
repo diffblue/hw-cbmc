@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 show-module-hierarchy1.v
 --show-module-hierarchy
 ^\$root:$

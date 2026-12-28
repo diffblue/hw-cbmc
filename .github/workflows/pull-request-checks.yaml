@@ -196,16 +196,11 @@ jobs:
       - name: Run the ebmc tests with SAT
         # the Verilog front end is unaffected by linking the Lean front end
         run: make -C regression/ebmc test
-      # Not all Verilog tests pass with the Lean front end yet; these
-      # steps report the failures without failing the job.
       - name: Run the verilog tests with the Lean front end (elaboration)
-        continue-on-error: true
         run: make -C regression/verilog-elaboration test-lean-frontend
       - name: Run the verilog tests with the Lean front end (rtl)
-        continue-on-error: true
         run: make -C regression/verilog-rtl test-lean-frontend
       - name: Run the verilog tests with the Lean front end (fv)
-        continue-on-error: true
         run: make -C regression/verilog-fv test-lean-frontend
       - name: Print ccache stats
         run: ccache -s

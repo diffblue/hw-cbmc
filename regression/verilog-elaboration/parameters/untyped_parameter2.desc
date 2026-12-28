@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 untyped_parameter2.sv
 --module main
 ^\[main\.s1\.assert\.1\] main\.s1\.p == main\.s1\.expected: PROVED .*$

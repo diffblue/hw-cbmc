@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 combinational_cycle1.sv
 --bound 1
 ^\[main\.p0\] always main\.a == main\.b: PROVED up to bound 1$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 assignment_pattern_expr3.sv
 
 ^file assignment_pattern_expr3\.sv line \d+: the prefix of an assignment pattern must be a type, but got `T'$

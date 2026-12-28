@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 streaming_concatenation_slice_type1.sv
 --bound 0
 ^\[main\.assert\.1\] always \{<<8\{main\.a\}\} == 32'h44434241: PROVED up to bound 0$

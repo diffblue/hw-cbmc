@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 wire_and_wire.v
 
 ^file wire_and_wire\.v line 4: symbol `some_var' is already declared$

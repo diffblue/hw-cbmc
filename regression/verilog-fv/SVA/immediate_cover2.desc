@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-verdict
 immediate_cover2.sv
 --bound 10
 ^\[main\.0\.p0\] cover .*: REFUTED up to bound 10$

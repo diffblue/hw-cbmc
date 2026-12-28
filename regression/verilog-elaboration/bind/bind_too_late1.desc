@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 bind_too_late1.sv
 --bound 1 --module main
 ^file .* line 8: error: bind target `counter' has already been elaborated$

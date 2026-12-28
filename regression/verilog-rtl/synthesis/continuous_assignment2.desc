@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 continuous_assignment2.sv
 --module main
 ^EXIT=0$

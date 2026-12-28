@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 defparam_instance_array1.sv
 
 ^\[main\.p0\] .*: PROVED .*$

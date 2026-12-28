@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 countbits2.sv
 --module main
 ^EXIT=0$

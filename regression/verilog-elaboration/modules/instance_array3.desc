@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 instance_array3.sv
 --bound 1
 ^\[main\.p1\] always .*: PROVED up to bound 1$

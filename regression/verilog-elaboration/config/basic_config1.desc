@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 basic_config1.sv
 --module top
 ^EXIT=10$

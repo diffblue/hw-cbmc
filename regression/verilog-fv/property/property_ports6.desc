@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 property_ports6.sv
 
 ^\[main\.assert\.1\] always main\.x_is\(main\.values_to_try\): REFUTED

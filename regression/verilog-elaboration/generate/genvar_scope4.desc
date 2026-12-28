@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 genvar_scope4.sv
 
 ^file .* line 11: unknown identifier gi$

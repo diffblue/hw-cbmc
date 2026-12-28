@@ -1,4 +1,4 @@
-CORE broken-smt-backend
+CORE broken-smt-backend lean-frontend-unsupported
 cast_to_real3.sv
 
 ^EXIT=0$

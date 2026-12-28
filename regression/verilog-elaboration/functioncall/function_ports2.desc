@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-verdict
 function_ports2.sv
 --module main
 ^\[main\.assert\.1\] main\.incme\(10\) == 11: PROVED .*$

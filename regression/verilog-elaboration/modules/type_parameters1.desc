@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 type_parameters1.sv
 
 ^\[main\.p1\] always \$bits\(bit\) == 1: PROVED .*$

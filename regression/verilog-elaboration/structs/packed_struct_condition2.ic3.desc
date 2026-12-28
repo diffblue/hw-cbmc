@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-x-z
 packed_struct_condition2.sv
 --ic3
 ^\[main\.p0\] .*: PROVED$

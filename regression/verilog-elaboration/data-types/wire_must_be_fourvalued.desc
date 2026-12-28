@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 wire_must_be_fourvalued.sv
 
 ^file .* line 4: nets must have a four-valued data type$

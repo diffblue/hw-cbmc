@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 combinational_cycle1.sv
 --bdd
 ^\[main\.p0\] always main\.a == main\.b: PROVED$

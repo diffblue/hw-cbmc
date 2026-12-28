@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 shr2.v
 
 ^file .* line 4: expected a vector type, but got real$

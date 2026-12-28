@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 typename_dynamic_array1.sv
 
 ^\[main\.p0\] .*: PROVED .*$

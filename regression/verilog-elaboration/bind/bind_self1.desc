@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 bind_self1.sv
 --bound 1 --module main
 ^file .* line 5: error: cannot bind module `main' to itself$

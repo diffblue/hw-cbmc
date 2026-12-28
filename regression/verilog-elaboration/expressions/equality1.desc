@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-assert-syntax
 equality1.v
 
 ^\[.*\] always 10 == 10 === 1: PROVED .*$

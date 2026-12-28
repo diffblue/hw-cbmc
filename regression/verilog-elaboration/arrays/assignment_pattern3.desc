@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 assignment_pattern3.sv
 
 ^file .* line 3: number of expressions does not match number of array elements$

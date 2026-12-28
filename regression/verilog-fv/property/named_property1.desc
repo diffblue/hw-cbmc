@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 named_property1.sv
 
 ^\[main\.assert\.1\] always main\.x_is_ten: PROVED .*$

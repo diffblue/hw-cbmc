@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 input_and_output.v
 
 ^file .* line 4: port `x' is alrady declared$

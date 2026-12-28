@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 this1.sv
 
 ^file .* line 3: 'this' outside of method$

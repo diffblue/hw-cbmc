@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 typename_real1.sv
 
 ^\[.*\] \$typename\(real\) == "real": PROVED .*$

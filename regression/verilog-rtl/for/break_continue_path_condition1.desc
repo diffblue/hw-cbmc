@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 break_continue_path_condition1.sv
 --bound 2
 ^\[main\.0\.2\.1\.p0\] always !main\.c: PROVED up to bound 2$

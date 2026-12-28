@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 port_array3.sv
 --top main
 ^\[main\.sub_inst\.assert\.1\] main\.sub_inst\.bus\[0\]\.i == 123: PROVED

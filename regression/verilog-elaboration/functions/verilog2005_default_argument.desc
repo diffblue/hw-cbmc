@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 verilog2005_default_argument.v
 --bound 1
 ^file .*verilog2005_default_argument\.v line 5: default argument value requires SystemVerilog$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 ansi_port_direction2.sv
 --show-symbol-table
 ^  flags: input output .* pretty_name=main\.a$

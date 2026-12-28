@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-option
 nonblocking_trigger1.sv
 --show-parse
 ^ *0: verilog_nonblocking_event_trigger$

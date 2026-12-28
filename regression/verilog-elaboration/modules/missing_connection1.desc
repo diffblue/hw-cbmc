@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 missing_connection1.v
 
 ^file missing_connection1\.v line 7: wrong number of port connections: expected 2 but got 1$

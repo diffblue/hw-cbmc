@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 task_name_collision.v
 
 ^file .* line 9: definition of symbol `some_task' conflicts with earlier definition at line 5$

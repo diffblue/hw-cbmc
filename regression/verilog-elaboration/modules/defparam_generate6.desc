@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 defparam_generate6.sv
 
 ^file defparam_generate6\.sv line 13: defparam must not change .*$

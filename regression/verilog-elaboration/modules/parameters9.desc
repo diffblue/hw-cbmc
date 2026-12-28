@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 parameters9.v
 
 ^file .* line 9: expected constant expression, but got `main\.some_wire'$

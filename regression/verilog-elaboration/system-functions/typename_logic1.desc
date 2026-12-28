@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 typename_logic1.sv
 
 ^\[.*\] \$typename\(main\.some_bit\) == "logic": PROVED .*$

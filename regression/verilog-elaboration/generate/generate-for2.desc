@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-assert-syntax
 generate-for2.v
 
 ^EXIT=0$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 clocking_signals1.sv
 --bound 3
 ^\[main\.p1\] always main\.x <= 3: PROVED up to bound 3$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-verdict
 initial_element_large1.sv
 --bound 1
 ^\[main\.p0\] always main\.mem\[123\]\[2\] == 125: PROVED up to bound 1$

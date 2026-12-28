@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 error1.v
 --module main
 ^EXIT=10$

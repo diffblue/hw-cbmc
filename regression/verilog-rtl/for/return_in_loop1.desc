@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 return_in_loop1.sv
 --bound 2
 ^\[main\.4\.p0\] always main\.f\(2, main\.c\) == \(main\.c \? 100 : 2\): PROVED up to bound 2$

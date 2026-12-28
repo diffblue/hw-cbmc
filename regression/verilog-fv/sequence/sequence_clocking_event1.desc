@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 sequence_clocking_event1.sv
 --bound 3
 ^\[main\.p1\] main\.seq: PROVED up to bound 3$

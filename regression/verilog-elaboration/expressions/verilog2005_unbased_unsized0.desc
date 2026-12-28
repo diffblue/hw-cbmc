@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 verilog2005_unbased_unsized0.v
 --bound 1
 ^file .*verilog2005_unbased_unsized0\.v line 5: unbased unsized literal requires SystemVerilog$

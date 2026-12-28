@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 real_arithmetic1.sv
 
 ^\[main\.p0\] always main\.A == 2\.5: PROVED .*$

@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 property_ports8.sv
 
 ^\[main\.assert\.1\] always some_package::x_is\(10\): PROVED

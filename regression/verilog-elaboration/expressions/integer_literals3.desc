@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 integer_literals3.sv
 
 ^\[main\.assert\.1\] \(1 \? '0 : 0\) === 0: PROVED \(tautology\)$

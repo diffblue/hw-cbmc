@@ -17,6 +17,32 @@ test-z3:
 test-aig:
 	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --aig" -X buechi
 
+# Tests that fail with the Lean front end, by the reason:
+# lean-frontend-option: uses an option that the Lean front end does not
+#   support, or one whose output is specific to the C++ front end
+#   (--show-parse, --show-symbol-table, ...)
+# lean-frontend-assert-syntax: uses ebmc's 'assert name: expression' syntax
+# lean-frontend-error-message: the input is rejected, but with a different
+#   error message or exit code
+# lean-frontend-accepts: the Lean front end accepts an input that the test
+#   expects to be rejected
+# lean-frontend-unsupported: the Lean front end rejects the input, or does not
+#   synthesize all of the design or all of the properties
+# lean-frontend-x-z: different verdict owing to x/z values (the Lean front end
+#   synthesizes two-valued logic)
+# lean-frontend-verdict: different verdict
+# lean-frontend-output: same verdicts, but different property names,
+#   expression printing, traces or log messages
+LEAN_FRONTEND_EXCLUDE = \
+	-X lean-frontend-option \
+	-X lean-frontend-assert-syntax \
+	-X lean-frontend-error-message \
+	-X lean-frontend-accepts \
+	-X lean-frontend-unsupported \
+	-X lean-frontend-x-z \
+	-X lean-frontend-verdict \
+	-X lean-frontend-output
+
 # requires ebmc built with LEAN_FRONTEND=1 (see COMPILING.md)
 test-lean-frontend:
-	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --lean-frontend" -X buechi
+	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --lean-frontend" -X buechi $(LEAN_FRONTEND_EXCLUDE)

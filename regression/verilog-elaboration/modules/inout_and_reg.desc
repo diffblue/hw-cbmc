@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 inout_and_reg.v
 
 ^file .* line 4: variable `some_var' is already declared, at file .* line 3$

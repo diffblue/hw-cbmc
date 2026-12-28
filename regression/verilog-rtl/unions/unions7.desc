@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-unsupported
 unions7.sv
 
 ^\[main\.p0\] .*: PROVED .*$

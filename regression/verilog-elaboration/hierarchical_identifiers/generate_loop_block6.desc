@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 generate_loop_block6.sv
 --module main --bound 0
 ^file .* line 10: duplicate definition of identifier `blk' in module `main'$

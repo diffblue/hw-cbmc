@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 cycle_delay3.sv
 --bound 10
 ^\[top\.pause_window\] always \(top.pause \|-> \(##\[1:3\] !top\.pause\)\): ASSUMED$

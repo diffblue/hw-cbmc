@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-error-message
 cycle_delay1.sv
 
 ^file cycle_delay1\.sv line \d+: expected constant expression, but got `main.from'$

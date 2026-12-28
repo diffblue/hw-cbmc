@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-x-z
 x_assignment_one_bit1.sv
 --aig --bound 3
 ^\[main\.p0\] .*: PROVED up to bound 3$

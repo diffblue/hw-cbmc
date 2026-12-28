@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-output
 property_ports4.sv
 
 ^\[main\.assert\.1\] always main\.or_property\(main\.x_is\(10\), main\.x == 20\): PROVED
