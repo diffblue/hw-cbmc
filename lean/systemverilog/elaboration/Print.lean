@@ -400,6 +400,12 @@ def item (n : Nat) (it : Item Ann) : Doc :=
   | .defparam _ as =>
     line n "defparam" ++
       (as.map fun (l, r) => line (n + 1) s!"{Show.expr l} =" ++ expr (n + 2) r).joinDoc
+  | .bind _ t ts m _ is =>
+    -- the instantiation is printed in the target scopes, as an instance
+    line n s!"bind {Show.expr t}{match ts with
+      | some xs => " : " ++ String.intercalate ", " (xs.map Show.expr)
+      | none => ""}" ++
+      (is.map fun i => line (n + 1) s!"instance {m} {i.name}").joinDoc
   | .gate _ k st d is | .udpInst _ k st d is =>
     line n s!"{k}{if st.isDefault then "" else " " ++ st.text}" ++
       (d.map fun x => line (n + 1) "delay" ++ expr (n + 2) x).joinDoc ++

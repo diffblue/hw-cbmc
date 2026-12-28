@@ -1,0 +1,1 @@
+tests/errors/bind_target_instance.sv:8:1: type error: bind 'top.no_such_instance': there is no instance 'top.no_such_instance' (23.11)

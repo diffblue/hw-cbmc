@@ -1,0 +1,11 @@
+CORE
+bind.sv
+--lean-frontend --bound 5
+^\[main\.c1\.obs\.p0\] always main\.c1\.obs\.cnt != 3: REFUTED$
+^\[main\.c1\.lim\.p0\] always main\.c1\.lim\.cnt <= main\.c1\.lim\.LIMIT: PROVED up to bound 5$
+^\[main\.c2\.lim\.p0\] always main\.c2\.lim\.cnt <= main\.c2\.lim\.LIMIT: PROVED up to bound 5$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+main\.c2\.obs

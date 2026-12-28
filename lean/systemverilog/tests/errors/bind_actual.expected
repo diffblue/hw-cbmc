@@ -1,0 +1,1 @@
+tests/errors/bind_actual.sv:10:22: type error in module 'leaf', bind 'leaf', instance of 'chk': undeclared identifier 'x'

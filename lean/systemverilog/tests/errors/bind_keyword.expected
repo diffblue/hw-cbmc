@@ -1,0 +1,1 @@
+tests/errors/bind_keyword.sv:3:8: syntax error: expected identifier (found keyword 'bind')

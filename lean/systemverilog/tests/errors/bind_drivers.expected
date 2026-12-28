@@ -1,0 +1,1 @@
+tests/errors/bind_drivers.sv:12:20: type error in module 'leaf': output port connection to variable 'y', which is also driven by the continuous assignment at tests/errors/bind_drivers.sv:6:10 (6.5)

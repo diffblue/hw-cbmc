@@ -1,0 +1,1 @@
+tests/errors/bind_other_instance.sv:9:15: type error in module 'top': 'scope unit:leaf' has no member 'c'

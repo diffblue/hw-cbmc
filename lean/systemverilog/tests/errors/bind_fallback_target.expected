@@ -1,0 +1,1 @@
+tests/errors/bind_fallback_target.sv:12:1: type error: bind 'top.g.u': the target instance 'top.g.u' is in a part of the design that is elaborated with default parameter values (a parameter value or a generate condition cannot be computed), which is not supported (23.11)

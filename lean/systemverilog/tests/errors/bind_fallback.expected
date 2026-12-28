@@ -1,0 +1,1 @@
+tests/errors/bind_fallback.sv:9:5: type error: a bind directive in a part of the design that is elaborated with default parameter values (a parameter value or a generate condition cannot be computed) is not supported (23.11)

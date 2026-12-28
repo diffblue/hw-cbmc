@@ -1,0 +1,1 @@
+tests/errors/bind_name_clash_twice.sv:8:3: type error in module 'leaf', bind 'leaf': the instance name 'c' is already declared in the target scope: the directive binds into the scope more than once (it is in a unit with several instances) (23.11)

@@ -1,0 +1,1 @@
+tests/errors/bind_scope_not_identifier.sv:9:1: syntax error: the target scope of a bind directive with a list of target instances is a module or interface identifier (A.1.4)

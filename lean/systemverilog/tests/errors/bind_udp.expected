@@ -1,0 +1,1 @@
+tests/errors/bind_udp.sv:14:1: type error in compilation unit: bind 'leaf': 'inv' is a user-defined primitive; a bind directive instantiates a module, an interface or a program (23.11)

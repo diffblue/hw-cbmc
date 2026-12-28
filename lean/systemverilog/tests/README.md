@@ -18,6 +18,17 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   - `hier.sv`: hierarchical references, generate block names,
     parameterized instances (23.6, 23.10, 27.6);
   - `keywords_1364.v`: SystemVerilog keywords are identifiers in 1364-2005;
+  - `bind.sv`: bind directives with a target scope (23.11), in the
+    compilation unit and in a module: several instances of the target,
+    named, ordered, `.name` and `.*` connections and parameter values
+    (also a type) that refer to declarations of the target scope, an
+    interface and a program as the bound instance, an interface and a
+    non-ANSI module as the target, references into bound instances;
+  - `bind_instances.sv`: bind directives with target instances: downward
+    and upward names, `$root`, a target scope with a list of instances,
+    targets in generate blocks and in an array of instances, directives
+    in a generate block and in a second top-level module;
+  - `bind_identifier.v`: `bind` is an identifier in 1364-2005 (22.14);
   - `begin_keywords.sv`: `` `begin_keywords `` regions (22.14);
   - `nonansi_net_ports.sv`: non-ANSI ports without a net type and a data
     type are nets (23.2.2.3) unless the body declares them as variables;
@@ -133,6 +144,9 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   --show-parse` must print the parse trees listed in `run.sh` (timing
   controls without parentheses, a generate `if` with one item, unary
   operators, `let`, local variables and match items, `expect`).
+  Likewise `parse/bind.sv` (the forms of a bind directive, A.1.4); for
+  `bind.sv` and `bind_instances.sv`, `run.sh` also lists lines of the
+  typed tree (the directive, and the bound instance in its target unit).
 - `errors/*.sv` and `errors/*.v` must be rejected (exit code 1) with
   exactly the message in the matching `.expected` file, including the
   source position. Two of the tests check positions through a macro and an

@@ -210,6 +210,12 @@ right widths and partition the bits of every signal that is not an input.
   parent with `.*`) is driven by the default value; `.a()` and a blank
   ordered connection leave it unconnected (23.3.2).  Hierarchical
   references downwards (`u1.x`) are resolved, also for writes.
+  The instances that bind directives add (23.11) are instances of their
+  target scopes in the elaborated hierarchy (see "Bind directives" in
+  `elaboration/README.md`), and are flattened like the others
+  (`u1.chk.x`, `synthesis/tests/bind.sv`); in the model-checking mode of
+  the EBMC bridge, the assertions of a bound module are properties
+  (`u1.chk.p0`).
 - **Interfaces** (25): an interface instance is flattened like a module
   instance (its signals are named `bus.sig`), with its nets and
   variables, continuous assignments, procedures, generate blocks, nested
@@ -280,7 +286,7 @@ immediate and concurrent assertions (recorded as properties in the
 model-checking mode of the EBMC bridge, `bridge/README.md`), `final`
 procedures, clocking blocks (also in interfaces).
 Ignored silently: `specify` blocks, timing checks, `timeunit`, `defparam`
-(already applied by the elaboration).
+and `bind` (already applied by the elaboration).
 
 ## Output format
 

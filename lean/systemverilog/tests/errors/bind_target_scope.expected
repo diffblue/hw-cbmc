@@ -1,0 +1,1 @@
+tests/errors/bind_target_scope.sv:6:1: type error in compilation unit: bind 'no_such_module': the target is not found (23.11)

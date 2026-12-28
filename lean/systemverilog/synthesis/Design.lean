@@ -659,7 +659,7 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
       declareIn cur n (.scope cur)
     | .subroutine _ | .dpiImport .. | .elabTask .. | .classDecl _
     | .defaultClocking _ | .defaultDisable _ | .svaDecl _ | .dpiExport .. | .pkgExport ..
-    | .defparam .. | .timeunits .. | .udp _ => pure ()
+    | .defparam .. | .bind .. | .timeunits .. | .udp _ => pure ()
     | .clocking .. => swarn "clocking blocks are ignored by synthesis (14)"
     | .contAssign _ _ as =>
       -- implicit nets of the left-hand sides (6.10)

@@ -689,7 +689,7 @@ def dpEnter (x : List String) (m : String) (isArr : Bool) : TC DefparamState := 
   let inGen := e.path.length > 1
   return { e.dp with inst := x, chain := (x.length, m) :: e.dp.chain,
                      fence := if isArr then x.length else if inGen then x.length - 1 else e.dp.fence,
-                     level := e.dp.level + (e.path.length - 1) }
+                     level := e.dp.level + (e.path.length - 1), atInst := true }
 
 /-- The defparams and scopes met in the elaboration of an instance with
 the state `st` (`dpEnter`), relative to the instance. -/
@@ -712,6 +712,103 @@ def dpReplay (st : DefparamState) (c : Array DefparamRec × Array DefparamPath) 
                                       level := r.level + st.level }
   let ps := c.2.map fun q => { q with path := st.inst ++ q.path, level := q.level + st.level }
   modify fun e => { e with dp := { e.dp with found := e.dp.found ++ rs, paths := e.dp.paths ++ ps } }
+
+/-! ### Bind directives (23.11)
+
+A bind directive adds the instances of its `bind_instantiation` to its
+target scopes, as if they were instantiated at the end of these scopes.
+The targets are kept in two tables of the environment
+(`DefparamState.bindUnits`: the instances bound into all instances of a
+unit; `bindInsts`: those bound into single instances, by instance path),
+and `checkUnit` elaborates the instances of the tables at the end of the
+unit it checks (`boundInst`), in every mode: so the bound instances are
+ordinary `inst` items of the annotated units, also for the simulator and
+the synthesis.
+
+A directive of the compilation unit without target instances is entered
+into `bindUnits` when it is checked.  The others are recorded by the
+elaboration of the design like defparams with hierarchical targets
+(`DefparamRec.bind`), `resolveBinds` resolves their target instances, and
+the design is elaborated again with the tables until they no longer
+change (`checkSourceEnv`). -/
+
+/-- The part of the key of the specialization of the instance `x` for the
+instances bound into it and into the instances below it: two instances
+of a unit with the same parameter values differ if these do. -/
+def bindBelow (binds : Std.HashMap String (Array BoundInst)) (x : String) : String :=
+  if binds.isEmpty then "" else
+  let pre := x ++ "."
+  let es := binds.fold (fun acc k bs =>
+    if k == x || k.startsWith pre then
+      acc ++ bs.toList.map fun b => s!"{(k.drop x.length).toString}<{b.key}"
+    else acc) ([] : List String)
+  if es.isEmpty then "" else "[" ++ String.intercalate "," (es.toArray.qsort (· < ·)).toList ++ "]"
+
+/-- The targets of the bind directive `bind t [: ts] m #(ps) is;` (23.11,
+A.1.4): the instances it adds, its target scope, and the hierarchical
+names of its target instances.  A target `t` without `ts` that is the
+name of a design unit is a target scope, otherwise a target instance.
+The target scope is a module or an interface, and `m` a module, an
+interface or a program (the usual lookup of a definition name). -/
+def bindTargets (p : Pos) (t : Expr Pos) (ts : Option (List (Expr Pos))) (m : String)
+    (ps : List (ParamConn Pos)) (is : List (Instance Pos)) :
+    TC (BindInfo × List (List String)) := do
+  let env ← get
+  let simple := match t with
+    | .ident _ none n => some n
+    | _ => none
+  let text ← match simple with
+    | some n => pure n
+    | none => do pure (dpJoin (← dpName t))
+  unless env.unitDecls.contains m do
+    if env.udps.contains m then
+      error s!"bind '{text}': '{m}' is a user-defined primitive; a bind directive instantiates a module, an interface or a program (23.11)"
+    error s!"bind '{text}': module, interface or program '{m}' not found (checkers are not supported) (23.11)"
+  let insts := is.map fun i => { pos := p, target := text, module := m, params := ps, inst := i : BoundInst }
+  let scope (n : String) : TC Unit :=
+    match (env.unitDecls.get? n).map (·.kind) with
+    | some UnitKind.program =>
+      error s!"bind '{text}': the target scope '{n}' is a program, not a module or an interface (23.11)"
+    | some _ => pure ()
+    | none => error s!"bind '{text}': the target scope '{n}' is not found (23.11)"
+  match simple, ts with
+  | some n, some xs =>
+    scope n
+    return ({ scope := some n, all := false, insts }, ← xs.mapM dpName)
+  | some n, none =>
+    if env.unitDecls.contains n then
+      scope n
+      -- the new instance would itself be a target of the directive
+      if n == m then
+        error s!"bind '{text}': '{m}' cannot be bound into itself: the directive would bind into the instances it creates (23.11)"
+      return ({ scope := some n, all := true, insts }, [])
+    -- an instance of the scope of the directive, or an upward name (23.8)
+    if env.curUnit.isNone then error s!"bind '{text}': the target is not found (23.11)"
+    return ({ scope := none, all := false, insts }, [[n]])
+  | none, _ => return ({ scope := none, all := false, insts }, [← dpName t])
+
+/-- Elaborate (with `check`) an instance that a bind directive adds to
+the current scope (23.11), like an instantiation at the end of the scope.
+Its name must not be declared in the scope (`earlier`: the instances
+bound into the scope before it), and the scope must not be, or be below,
+an instance that a bind directive created. -/
+def boundInst (check : Item Pos → TC (Item Ann)) (earlier : List BoundInst) (b : BoundInst) :
+    TC (Item Ann) :=
+  withPos b.pos <| withWhere s!"bind '{b.target}'" do
+    if (← get).dp.underBind then
+      error "the target scope is, or is below, an instance created by a bind directive (23.11)"
+    if (← currentScope).contains b.inst.name then
+      let whence := match earlier.find? (·.inst.name == b.inst.name) with
+        | some a =>
+          if a.pos == b.pos then
+            ": the directive binds into the scope more than once (it is in a unit with several instances)"
+          else s!" by the bind directive at {a.pos}"
+        | none => ""
+      error s!"the instance name '{b.inst.name}' is already declared in the target scope{whence} (23.11)"
+    modify fun e => { e with dp := { e.dp with underBind := true } }
+    let r ← check (.inst b.pos b.module b.params [b.inst])
+    modify fun e => { e with dp := { e.dp with underBind := false } }
+    return r
 
 /-- The terminals of a gate, switch or UDP instance `gi` (28.3.6, 29.3):
 `outs` tells for each terminal whether it is an output or inout terminal
@@ -1163,9 +1260,10 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
     let xpath := (← dpScope) ++ [iname]
     let isArr := insts.any (!·.udims.isEmpty)
     -- the elements of an array of instances (23.3.2, 28.3.5), and
-    -- whether defparams target them
+    -- whether defparams or bind directives target them
     let elems ← if dpOn && sel0 && isArr then do
         let dv := (← get).dp.vals
+        let bi := (← get).dp.bindInsts
         match insts with
         | [i] =>
           let ds := (← unpackedDims i.udims).2
@@ -1182,7 +1280,7 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
           pure <| suffixes.map fun sfx =>
             let xk := xpath.dropLast ++ [s!"{i.name}{sfx}"]
             let x := dpJoin xk
-            (xk, dv.contains x || !(dpBelow dv x).isEmpty)
+            (xk, dv.contains x || !(dpBelow dv x).isEmpty || !(bindBelow bi x).isEmpty)
         | _ => pure []
       else pure []
     -- if defparams target all elements, the array is the first one
@@ -1198,7 +1296,9 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
           let vals ← paramVals (overridable md) ps (lenient := true)
           let x := dpJoin xpath
           let dv := (← get).dp.vals
-          let (vals, below) := if dpOn then (dpMerge md vals ((dv.get? x).getD []), dpBelow dv x)
+          let bi := (← get).dp.bindInsts
+          let (vals, below) :=
+            if dpOn then (dpMerge md vals ((dv.get? x).getD []), dpBelow dv x ++ bindBelow bi x)
             else (vals, "")
           let key := specKey m (vals ++ iv) ++ below
           match (← get).units.get? key with
@@ -1548,6 +1648,37 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         modify fun e => { e with dp := { e.dp with found := e.dp.found.push rec_ } }
       pure (l, ra)
     return .defparam p asa
+  | .bind p t ts m ps is => withPos p do
+    -- the instantiation is elaborated in the target scopes (`boundInst`);
+    -- here, the directive is checked and recorded for `resolveBinds`
+    let e ← get
+    -- the simulator and the synthesis use the tables of `checkSourceEnv`
+    if e.unroll then return .bind p t ts m ps is
+    let (info, targets) ← bindTargets p t ts m ps is
+    if e.fallback then
+      -- the scopes of this part of the design are not known; reported by
+      -- `checkSourceEnv` (an error here would be one of a generate block
+      -- in the default mode, which is not reported, `deferGen`)
+      modify fun e => { e with dp := { e.dp with bindLost := e.dp.bindLost.push p } }
+      return .bind p t ts m ps is
+    let inUnit := e.curUnit.isSome
+    let origin ← if inUnit then dpScope else pure []
+    let record (cs : List String) : DefparamRec :=
+      let text := if cs.isEmpty then info.scope.getD "" else dpJoin cs
+      { pos := p, text, origin, chain := if inUnit then e.dp.chain else [], fence := 0,
+        level := if inUnit then e.dp.level + (e.path.length - 1) else 0, comps := cs,
+        param := "", value := default, refs := [],
+        bind := some { info with insts := info.insts.map ({ · with target := text }) } }
+    let recs := if info.all then [record []] else targets.map record
+    if !inUnit && info.all then
+      -- a directive of the compilation unit that binds into all instances
+      -- of a unit
+      let u := info.scope.getD ""
+      modify fun e => { e with dp := { e.dp with
+        bindUnits := e.dp.bindUnits.insert u ((e.dp.bindUnits.getD u #[]) ++ info.insts.toArray) } }
+    else if !inUnit || (e.select && e.dp.active) then
+      modify fun e => { e with dp := { e.dp with found := e.dp.found ++ recs.toArray } }
+    return .bind p t ts m ps is
   | .gate p k st d is => withPos p <| withWhere s!"'{k}' instance" do
     let some c := gateClass? k | error s!"unknown gate type '{k}'"
     let da ← d.mapM annSelf
@@ -1593,7 +1724,8 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
             let x := dpJoin xpath
             unless sel do
               modify fun e => { e with dp := { e.dp with unsure := e.dp.unsure.push xpath } }
-            pure (dpMerge md vals ((e.dp.vals.get? x).getD []), dpBelow e.dp.vals x)
+            pure (dpMerge md vals ((e.dp.vals.get? x).getD []),
+                  dpBelow e.dp.vals x ++ bindBelow e.dp.bindInsts x)
           | none => pure (vals, "")
         -- the interfaces connected to the interface ports (`intfArgs`)
         let vals := vals ++ iv
@@ -1613,6 +1745,13 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
           -- instance
           if let some st := dpSt then
             if let some c := env1.dp.cache.get? key then dpReplay st c
+          -- a specialization with bound instances (in it, or below it)
+          -- cannot be below an instance created by a bind directive (23.11)
+          if let some (q, tx) := env1.dp.bindHit.get? key then
+            if env1.dp.underBind then
+              withPos q <| withWhere s!"bind '{tx}'" <|
+                error "the target scope is, or is below, an instance created by a bind directive (23.11)"
+            modify fun e => { e with dp := { e.dp with bindCount := e.dp.bindCount + 1, bindLast := (q, tx) } }
           pure (key, u)
         | none =>
           let env ← get
@@ -1643,6 +1782,9 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
                                    inFunc := env.inFunc, stmtCtx := env.stmtCtx,
                                    where_ := env.where_, pos := env.pos,
                                    redeclarable := env.redeclarable }
+          -- the units with bound instances in the specialization (23.11)
+          if (← get).dp.bindCount > env.dp.bindCount && r.isSome then
+            modify fun e => { e with dp := { e.dp with bindHit := e.dp.bindHit.insert key e.dp.bindLast } }
           if let some st := dpSt then
             let e ← get
             -- the defparams and scopes met in the specialization
@@ -1650,6 +1792,7 @@ def instSpecF (fuel : Nat) (m : String) (md : Module Pos) (u0 : UnitInfo) (ps : 
               (e.dp.paths.extract env.dp.paths.size e.dp.paths.size)
             modify fun e => { e with dp := { e.dp with inst := env.dp.inst, chain := env.dp.chain,
                                                        fence := env.dp.fence, level := env.dp.level,
+                                                       atInst := false,
                                                        cache := if r.isSome then e.dp.cache.insert key c else e.dp.cache } }
           match r with
           | none => pure (m, u0)
@@ -1825,8 +1968,8 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
            isInterface := cd.isInterface, implements := implA,
            stubs := if lenient then some stubNames else none }
 
-def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false) :
-    TC (List (Item Ann)) := do
+def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false)
+    (bound : Array BoundInst := #[]) : TC (List (Item Ann)) := do
   match fuel with
   | 0 => error depthLimitMsg
   | fuel + 1 =>
@@ -1851,7 +1994,7 @@ def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false
   let mut bodies : Array (Nat × Item Pos) := #[]
   -- procedural code and continuous assignments that refer to instances or
   -- generate blocks declared later in the scope are checked at its end
-  let later := scopeItemNames 16 is
+  let later := scopeItemNames 16 is ++ bound.toList.map (·.inst.name)
   let mut deferred : Array (Nat × Item Pos) := #[]
   for it in is do
     unless pending.isEmpty do
@@ -1893,6 +2036,10 @@ def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false
             out := out.push none
             done := true
       if !done then out := out.push (← probeCatch none (some <$> itemF fuel it))
+  -- the instances that bind directives add to the scope (23.11), as if
+  -- they were instantiated at its end
+  for (b, k) in bound.toList.zipIdx do
+    out := out.push (← probeCatch none (some <$> boundInst (itemF fuel) (bound.toList.take k) b))
   for (i, it) in deferred do
     out := out.set! i (← probeCatch none (some <$> itemF fuel it))
   for (i, it) in bodies do
@@ -1954,6 +2101,17 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
   let e0 ← get
   let saved := (e0.path, e0.counter, e0.defaultClock, e0.defaultDisable, e0.curUnit,
     e0.drivers, e0.genAlt, e0.implicitNet, e0.implicitNets, e0.timeScale)
+  -- the instances that bind directives add to the unit (23.11): to all
+  -- instances of the unit, and to the instance that is elaborated
+  let bound := (e0.dp.bindUnits.getD m.name #[]) ++
+    (if e0.dp.atInst then e0.dp.bindInsts.getD (dpJoin e0.dp.inst) #[] else #[])
+  if e0.dp.atInst || !bound.isEmpty then
+    modify fun e => { e with dp := { e.dp with
+      atInst := false,
+      bindCount := if bound.isEmpty then e.dp.bindCount else e.dp.bindCount + 1,
+      bindLast := match bound[0]? with
+        | some b => (b.pos, b.target)
+        | none => e.dp.bindLast } }
   modify fun e => { e with redeclarable := {}, defaultClock := none, defaultDisable := none,
                            drivers := [], genAlt := [],
                            path := [m.name], counter := 0,
@@ -1965,7 +2123,7 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
     let pa ← m.params.mapM decl
     if m.ansi then
       let (ports, sigs) ← ansiPorts m.ports
-      let is ← withImplicitNets (itemsF fuel m.items)
+      let is ← withImplicitNets (itemsF fuel m.items (bound := bound))
       return ({ pos := m.pos, kind := m.kind, name := m.name, imports := ia, params := pa,
                 ansi := true, ports, items := is, lifetime := m.lifetime,
                 timescale := m.timescale : Module Ann }, sigs, ← currentScope)
@@ -1988,7 +2146,7 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
           | _ => (i, mp)
         declare n (.intfInst i' mp')
         ipTys := ipTys.insert n (.intf i' mp')
-      let is ← withImplicitNets (itemsF fuel items)
+      let is ← withImplicitNets (itemsF fuel items (bound := bound))
       let is := match m.implicitNet with
         | some nt => if nt == .wire then is else defaultPortNets nt items is
         | none => is
@@ -2271,10 +2429,13 @@ def checkPackage (p : Package Pos) : TC (Package Ann) := withPos p.pos <|
   return { pos := p.pos, name := p.name, items := is, lifetime := p.lifetime,
            timescale := p.timescale }
 
-/-- Units instantiated by the items of a unit. -/
+/-- Units instantiated by the items of a unit, also by its bind
+directives (23.11). -/
 def instantiated (is : List (Item α)) : List String :=
   is.attach.flatMap fun
     | ⟨.inst _ m _ _, _⟩ => [m]
+    -- a bind directive is an instantiation statement, too (23.3.1, 23.11)
+    | ⟨.bind _ _ _ m _ _, _⟩ => [m]
     | ⟨.genRegion is, _⟩ => instantiated is
     | ⟨.genFor _ _ _ _ _ (.mk _ is), _⟩ => instantiated is
     | ⟨.genIf _ (.mk _ t) e, _⟩ =>
@@ -2285,10 +2446,21 @@ def instantiated (is : List (Item α)) : List String :=
 termination_by is
 decreasing_by all_goals item_decr
 
+/-- The units that are instantiated in a source text: by the items of its
+units, and by the bind directives of the compilation unit (23.11).  The
+other modules and programs are the top-level units (23.3.1). -/
+def instantiatedUnits (src : SourceText α) : List String :=
+  src.flatMap fun
+    | .module m => instantiated m.items
+    | .item (.bind _ _ _ m _ _) => [m]
+    | _ => []
+
 /-- Order design units so that interfaces come first and instantiated
 units precede the units that instantiate them (for port signatures and
-hierarchical references). -/
-def unitOrder (ms : List (Module Pos)) : List (Module Pos) := Id.run do
+hierarchical references); `bound`: the units that bind directives
+instantiate in a unit (23.11). -/
+def unitOrder (ms : List (Module Pos)) (bound : String → List String := fun _ => []) :
+    List (Module Pos) := Id.run do
   -- the first unit of each name, as `find?` would
   let byName : Std.HashMap String (Module Pos) := ms.foldl (fun m u => m.insertIfNew u.name u) {}
   let mut done : Std.HashSet String := {}
@@ -2300,7 +2472,7 @@ def unitOrder (ms : List (Module Pos)) : List (Module Pos) := Id.run do
     | fuel + 1 =>
     if done.contains m.name then (done, out) else
     let done := done.insert m.name
-    let (done, out) := (instantiated m.items).foldl (fun (d, o) n =>
+    let (done, out) := (instantiated m.items ++ bound m.name).foldl (fun (d, o) n =>
       match byName.get? n with
       | some c => visit fuel c d o
       | none => (d, o)) (done, out)
@@ -2389,6 +2561,8 @@ def resolveDefparams (env : Env) (tops : List String) (order : String → Nat) (
     (List.range (t.length + 1)).any fun k => unsure.contains (dpJoin (t.take k))
   let mut sel : Array (DefparamRec × String) := #[]
   for r in env.dp.found do
+    -- bind directives: `resolveBinds`
+    if r.bind.isSome then continue
     let fail (msg : String) : Except String Unit :=
       if strict then throw s!"{r.pos}: type error: defparam '{r.text}': {msg}" else pure ()
     let n0 := (r.chain.head?.map (·.1)).getD 0
@@ -2439,6 +2613,67 @@ def resolveDefparams (env : Env) (tops : List String) (order : String → Nat) (
     last := last.insert k r
     out := out.insert tx (((out.get? tx).getD []).filter (·.1 != r.param) ++ [(r.param, r.value)])
   return out.fold (fun m k vs => m.insert k (vs.toArray.qsort (fun a b => a.1 < b.1)).toList) {}
+
+/-- The instances that the bind directives met in a pass of the
+elaboration of the design (`env.dp.found`) add (23.11): those bound into
+all instances of a unit, by unit (with those of `units`, the directives
+of the compilation unit), and those bound into single instances, by
+instance path.  The target instances are resolved like the targets of
+defparams (`dpTarget`, 23.8).  With `strict`, a target instance that is
+not found, is not an instance of a module or an interface, or is not an
+instance of the target scope of its directive is an error; otherwise the
+directive is ignored (but a target that does not exist yet is kept). -/
+def resolveBinds (env : Env) (tops : List String) (units : Std.HashMap String (Array BoundInst))
+    (strict : Bool) :
+    Except String (Std.HashMap String (Array BoundInst) × Std.HashMap String (Array BoundInst)) := do
+  let paths : Std.HashMap String DefparamPath :=
+    env.dp.paths.foldl (fun m q => m.insert (dpJoin q.path) q) {}
+  let maxLevel := env.dp.paths.foldl (fun m q => max m q.level) 0
+  let unsure := env.dp.unsure.toList.map dpJoin
+  let isUnsure (t : List String) : Bool :=
+    (List.range (t.length + 1)).any fun k => unsure.contains (dpJoin (t.take k))
+  let mut units := units
+  let mut insts : Std.HashMap String (Array BoundInst) := {}
+  -- a directive is recorded once for each instance of its unit
+  let mut seen : Std.HashSet String := {}
+  for r in env.dp.found do
+    let some b := r.bind | continue
+    let id := s!"{r.pos}@{dpJoin r.origin}>{r.text}"
+    if seen.contains id then continue
+    seen := seen.insert id
+    let fail (msg : String) : Except String Unit :=
+      if strict then throw s!"{r.pos}: type error: bind '{r.text}': {msg}" else pure ()
+    if b.all then
+      let u := b.scope.getD ""
+      units := units.insert u (units.getD u #[] ++ b.insts.toArray)
+      continue
+    match dpTarget paths maxLevel tops r with
+    | none => fail s!"the target instance is not found (23.8, 23.11)"
+    | some t =>
+      let tx := dpJoin t
+      match paths.get? tx with
+      | some q =>
+        match q.unit with
+        | none => fail s!"'{tx}' is a generate block, not an instance (23.11)"
+        | some u =>
+          if (env.unitDecls.get? u).any (·.kind == .program) then
+            fail s!"'{tx}' is an instance of the program '{u}': the target of a bind directive is a module or an interface (23.11)"
+          else if b.scope.any (· != u) then
+            fail s!"'{tx}' is an instance of '{u}', not of the target scope '{b.scope.getD ""}' (23.11)"
+          else insts := insts.insert tx (insts.getD tx #[] ++ b.insts.toArray)
+      | none =>
+        if !strict then insts := insts.insert tx (insts.getD tx #[] ++ b.insts.toArray)
+        else if isUnsure t then
+          fail s!"the target instance '{tx}' is in a part of the design that is elaborated with default parameter values (a parameter value or a generate condition cannot be computed), which is not supported (23.11)"
+        else fail s!"there is no instance '{tx}' (23.11)"
+  return (units, insts)
+
+/-- A canonical form of bind tables, for comparison. -/
+def bindSig (t : Std.HashMap String (Array BoundInst) × Std.HashMap String (Array BoundInst)) :
+    List String :=
+  let sig (pre : String) (m : Std.HashMap String (Array BoundInst)) : List String :=
+    m.fold (fun acc k bs => acc ++ bs.toList.map fun b => s!"{pre}{k}<{b.key}") []
+  (sig "u:" t.1 ++ sig "i:" t.2).toArray.qsort (· < ·) |>.toList
 
 /-- A canonical form of defparam values, for comparison. -/
 def dpSig (m : Std.HashMap String (List (String × ParamVal))) : List String :=
@@ -2528,7 +2763,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   env := env'
   let ms := src.filterMap fun | .module m => some m | _ => none
   -- parameter overrides of the top-level units (23.3.1, 23.10)
-  let used : Std.HashSet String := Std.HashSet.ofList (ms.flatMap fun m => instantiated m.items)
+  let used : Std.HashSet String := Std.HashSet.ofList (instantiatedUnits src)
   -- with a selected top-level unit (`--top`), the errors of the other
   -- units that are not instantiated are not reported: they are not part of
   -- the design (23.3.1)
@@ -2572,7 +2807,10 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   let mut results : Std.HashMap String (Module Ann) := {}
   let mut deferredUnits : List String := []
   let mut failed : List (Module Pos × String) := []
-  for m in unitOrder ms do
+  -- (a unit is checked after the units that the bind directives of the
+  -- compilation unit instantiate in it, 23.11)
+  let cuBound := env.dp.bindUnits
+  for m in unitOrder ms (fun u => (cuBound.getD u #[]).toList.map (·.module)) do
     match (checkUnit m).run { env with overrides := (env.topParams.get? m.name).getD [], deferred := 0 } with
     | .ok ((ma, sigs, sc), env') =>
       env := { env' with units := env'.units.modify m.name fun u => { u with ports := sigs, scope := sc } }
@@ -2613,9 +2851,10 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   -- one elaboration of the design, with the values `dv` of the defparams
   -- with hierarchical targets (23.10.1); with `probe`, only to collect
   -- the defparams
-  let runTops (env : Env) (probe : Bool) (dv : Std.HashMap String (List (String × ParamVal))) :
+  let runTops (env : Env) (probe : Bool) (dv : Std.HashMap String (List (String × ParamVal)))
+      (bt : Std.HashMap String (Array BoundInst) × Std.HashMap String (Array BoundInst)) :
       Env × List (Module Pos × String) := Id.run do
-    let mut env := { env with dp := { env.dp with probe, vals := dv } }
+    let mut env := { env with dp := { env.dp with probe, vals := dv, bindUnits := bt.1, bindInsts := bt.2 } }
     let mut topFailed : List (Module Pos × String) := []
     let mut topRuns : List (Module Pos) := unitOrder elabTops
     let mut progress := true
@@ -2630,6 +2869,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
                                where_ := [], specDepth := 0 }
         let env0 := if env.dp.active then
             { env0 with dp := { env0.dp with inst := [m.name], chain := [(1, m.name)], fence := 0, level := 0,
+                                             atInst := true, underBind := false,
                                              paths := env0.dp.paths.push { path := [m.name], unit := some m.name, level := 0 } } }
           else env0
         match (checkUnit m).run env0 with
@@ -2645,14 +2885,17 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   let order (u : String) : Nat := (ms.findIdx? (·.name == u)).getD 0
   let mut topFailed : List (Module Pos × String) := []
   if !env.dp.active then
-    (env, topFailed) := runTops env false {}
+    (env, topFailed) := runTops env false {} (cuBound, {})
   else
     -- defparams with hierarchical targets (23.10.1, 23.10.4.1): the design
     -- is elaborated with the values of the defparams of the previous pass
     -- until they do not change (a pass that fails only collects the
-    -- defparams, ignoring errors)
+    -- defparams, ignoring errors); likewise with the instances that the
+    -- bind directives of the previous pass add (23.11)
     let base := env
     let mut dv : Std.HashMap String (List (String × ParamVal)) := {}
+    let mut bt : Std.HashMap String (Array BoundInst) × Std.HashMap String (Array BoundInst) :=
+      (cuBound, {})
     let mut probe := true
     let mut converged := false
     let mut finished := false
@@ -2662,19 +2905,22 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
     for _ in [0:17] do
       if finished then break
       if iter ≥ 16 then
+        if env.dp.found.any (·.bind.isSome) then
+          throw s!"{firstPos}: type error: the elaboration of the design does not converge: the instances that the bind directives add, or the values of the defparams, change the bind directives, the defparams or their targets (23.10.4.1, 23.11)"
         throw s!"{firstPos}: type error: the values of the defparams do not converge: a defparam changes a parameter that its own value or target depends on (23.10.4.1)"
       iter := iter + 1
-      let (e1, failed1) := runTops base probe dv
+      let (e1, failed1) := runTops base probe dv bt
       env := e1
       let dv1 ← resolveDefparams e1 topNames order false
-      let same := dpSig dv1 == dpSig dv
+      let bt1 ← resolveBinds e1 topNames cuBound false
+      let same := dpSig dv1 == dpSig dv && bindSig bt1 == bindSig bt
       if let some r := e1.dp.found[0]? then firstPos := r.pos
       if !probe then
         if failed1.isEmpty then
           if same then
             topFailed := []; finished := true
           else
-            dv := dv1; converged := false
+            dv := dv1; bt := bt1; converged := false
         else if converged then
           -- the values are a fixed point of the collecting passes
           topFailed := failed1; finished := true
@@ -2683,10 +2929,15 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
           probe := true
       else
         converged := same
-        if !same then dv := dv1
+        if !same then
+          dv := dv1
+          bt := bt1
         probe := false
     if topFailed.isEmpty then
       discard <| resolveDefparams env topNames order true
+      discard <| resolveBinds env topNames cuBound true
+      if let some p := env.dp.bindLost[0]? then
+        throw s!"{p}: type error: a bind directive in a part of the design that is elaborated with default parameter values (a parameter value or a generate condition cannot be computed) is not supported (23.11)"
   if let some (_, e) := (topFailed.filter fun (m, _) => top.all (· == m.name)).head? then throw e
   -- a unit that is instantiated only in generate blocks that are not
   -- selected is not part of the design and is not elaborated (27.5), and
@@ -2719,6 +2970,22 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
     -- (the list is latest first: an older one replaces a later one)
     env.elaborated.foldl (fun m (k, ma) => m.insert (unitBase k) ma) {}
   let deferredSet : Std.HashSet String := Std.HashSet.ofList deferredUnits
+  -- a unit with more bound instances (23.11) in an elaborated
+  -- specialization than in the default mode (the directives that are
+  -- resolved in the elaboration of the design): the first elaborated
+  -- specialization with the most bound instances
+  let boundPos : Std.HashSet String :=
+    let add (s : Std.HashSet String) (m : Std.HashMap String (Array BoundInst)) :=
+      m.fold (fun s _ bs => bs.foldl (fun s b => s.insert (toString b.pos)) s) s
+    add (add {} env.dp.bindUnits) env.dp.bindInsts
+  let nBound (ma : Module Ann) : Nat :=
+    if boundPos.isEmpty then 0 else
+    (ma.items.filter fun | .inst p .. => boundPos.contains (toString p) | _ => false).length
+  let boundSpec : Std.HashMap String (Nat × Module Ann) :=
+    if boundPos.isEmpty then {} else
+    env.elaborated.foldl (fun m (k, ma) =>
+      let n := nBound ma
+      if n > 0 && (m.get? (unitBase k)).all (·.1 ≤ n) then m.insert (unitBase k) (n, ma) else m) {}
   let mut out : Array (Description Ann) := #[]
   for (d, a) in src.zip done.toList do
     match d, a with
@@ -2727,6 +2994,10 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
       -- the annotated unit of the default mode, or else (an error or a
       -- deferred generate block there) the first elaborated one
       let spec := firstSpec.get? m.name
+      if let some (n, ea) := boundSpec.get? m.name then
+        if n > ((results.get? m.name).map nBound).getD 0 then
+          out := out.push (.module ea)
+          continue
       match results.get? m.name, spec with
       | some ma, none => out := out.push (.module ma)
       | some ma, some ea =>

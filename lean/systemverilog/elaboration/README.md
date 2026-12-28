@@ -251,6 +251,9 @@ subexpression (exit code 3).
   parameter (6.20.3); other targets (hierarchical, upward, into instance
   arrays or generate blocks) are resolved during the elaboration of the
   design (see "Defparams with hierarchical targets");
+- bind directives (23.11): the bound instances are type checked in their
+  target scopes like instantiations written there (see "Bind
+  directives");
 - gates and UDP instances (28, 29): terminals are 1-bit (or, for an
   instance array of n instances, 1 or n bits wide); output terminals are
   net lvalues (as for continuous assignments), inputs are expressions;
@@ -683,7 +686,8 @@ of its own instance) is resolved during step 2 above (23.10.1, 23.10.4):
   instances below it (`M#(P=v){a.b.Q=w}`), so two instances of a unit
   with different defparams (also deep below them) are different
   specializations.  With such defparams, an item with several instances is
-  split into one item per instance (`Rewrite.splitInsts`).
+  split into one item per instance (`Rewrite.splitInsts`); likewise with
+  bind directives that are resolved here (see "Bind directives").
 - The design is elaborated again with the values of the previous pass
   until they do not change (`checkSourceEnv`).  The first pass, and a pass
   after one that failed, only collect the defparams: errors in items are
@@ -718,6 +722,117 @@ specialization of its own, but its ports and the hierarchical references
 into it are those of the array; targets below generate constructs or
 instances that are checked in the default mode (`Env.fallback`) are not
 checked; defparams in such regions are ignored.
+
+## Bind directives
+
+A bind directive `bind target [: instances] M #(...) i(...), ...;` (23.11,
+A.1.4) adds the instances of its instantiation to its target scopes.  It
+may be written in the compilation unit, in a module, an interface or a
+program, and in a generate block.
+
+- **Targets.**  With a list of target instances, `target` is the target
+  scope, a module or an interface, and the instances are bound into the
+  listed instances, which must be instances of it.  Without the list, a
+  `target` that is the name of a design unit is a target scope, and the
+  instances are bound into every instance of that unit; any other
+  `target` is one target instance.  (A simple name that is both the name
+  of a design unit and of an instance is taken as the design unit.)  A
+  target instance is a hierarchical name with constant selects,
+  resolved like the target of a defparam (23.8, `dpTarget`): downwards
+  from the scope of the directive or an enclosing scope of its unit,
+  upwards through the enclosing instances (also by the name of the unit
+  of an enclosing instance), among the top-level units, or from `$root`.
+  It may be in generate blocks, also of a loop (`g[1].u`), and it may be
+  an element of an array of instances (`u[1]`).
+- **The bound instance** behaves as if it were instantiated at the end of
+  the target scope: its port connections (ordered, named, `.name`, `.*`)
+  and its parameter values are resolved and type checked in the target
+  scope, an identifier that is not declared there is an implicit net of
+  the target unit (6.10), an output drives the variables and nets of the
+  target scope (6.5), and the instance can be referenced hierarchically
+  (`dut.chk.x`, also from the target unit itself).  `M` is a module, an
+  interface or a program, found by the usual lookup of a definition
+  name.  A unit that is only instantiated by bind directives is not a
+  top-level unit (23.3.1).
+- **Mechanism.**  The elaboration environment has two tables
+  (`DefparamState.bindUnits`: the instances bound into all instances of
+  a unit; `bindInsts`: the instances bound into single instances, by
+  absolute instance path), and `checkUnit` elaborates the instances of
+  the tables at the end of the unit it checks (`itemsF`, `boundInst`),
+  in every mode.  So a bound instance is an ordinary `inst` item of the
+  annotated unit, which is what `svtype` prints and validates and what
+  `svsim` and `svsynth` see (`Sim.elabUnit` gives the path of the
+  instance).  A directive of the compilation unit without target
+  instances is entered into `bindUnits` when it is checked, before the
+  units are.  All other directives are recorded during step 2 of the
+  elaboration of the design, like defparams with hierarchical targets
+  (`DefparamRec.bind`): only the directives of the selected generate
+  blocks of the elaborated instances take effect.  `resolveBinds`
+  resolves the target instances against the scopes of the design, and the
+  design is elaborated again with the tables until they (and the values
+  of the defparams) do not change, so a bound module may itself contain
+  defparams and bind directives, and a defparam may set a parameter of a
+  bound instance or select the generate block of a directive.  The key
+  of a specialization includes the instances bound into its instance and
+  into the instances below it (`M#(P=v)[.u<file:line:col:name]`), so
+  that the instances of a unit with different bound instances are
+  different specializations.  The order of the source text does not
+  matter.
+- **What `svtype` prints.**  The directive is printed where it is
+  written (`bind` with the target as in `--show-parse`, and the names of
+  its instances); the bound instance is printed, with its annotated
+  connections and parameter values, as an `instance` at the end of its
+  target unit.  For a unit with bound instances that only the
+  elaboration of the design adds, the tree of the unit is that of its
+  first elaborated specialization with the most bound instances.
+
+Errors (at the position of the directive): the target scope or the
+target instance is not found; the target is a program, an instance of a
+program or a generate block; a target instance is not an instance of the
+target scope of the directive; the instantiated unit is not found, or is
+a user-defined primitive; the name of a bound instance is already
+declared in the target scope, also by another bind directive, and also by
+the same directive if its unit has several instances that bind into the
+same scope (23.11); the target scope is an instance created by a bind
+directive, or below one (23.11: no bind underneath a bind instantiation;
+this includes binding a unit into itself); and the errors of the
+instantiation in the target scope (an undeclared identifier in an
+expression, port types, driver conflicts).
+
+Deviations from the Verilog front end of EBMC (`src/verilog`): a
+directive takes effect also if its target was elaborated before the unit
+of the directive (there: "bind target has already been elaborated"); a
+directive in a unit with several instances that binds into the same scope
+more than once is an error, as 23.11 says (there, it is applied once);
+a simple name that is not a design unit is looked up as an instance
+(there: "not found").
+
+Limitations:
+
+- Checkers are not supported, so a checker instantiation in a bind
+  directive is rejected: `p::c` as a syntax error, a simple name as a
+  unit that is not found.
+- The type names used in the parameter values of a bound instance are
+  resolved in the target scope only; that they are visible and matching
+  in the scope of the directive (23.11) is not checked.
+- A directive in a part of the design that is checked in the default mode
+  (`Env.fallback`: a generate condition or parameter value that the
+  constant evaluator cannot compute), and a target instance in such a
+  part, are errors ("not supported").
+- A bound instance in an element of an array of instances is type
+  checked (the element is elaborated as a specialization of its own, as
+  for defparams), but `svsim` and `svsynth` do not support arrays of
+  instances at all.  A directive in a unit that is instantiated as an
+  array of instances is recorded once, for the array, not for each
+  element.
+- Step 1 (the default mode) only knows the bound instances of the
+  directives of the compilation unit without target instances.  A unit
+  that refers into another bound instance (`u.chk.x`) fails step 1 and is
+  only checked in step 2; if another unit refers hierarchically into
+  that unit by an upward name (`top.u.x` in a module below `top`), this
+  reference is not resolved (the error is "has no member").
+- As for ordinary instantiations, a module instance in an interface and
+  a connection to a port that does not exist are not rejected.
 
 ## Directly nested conditional generate constructs
 
@@ -763,7 +878,7 @@ to its result variable (13.4.1).
   local variable (no renaming).  Local variable formal arguments (`local
   input`, 16.8.2) are taken as ordinary formals; `.triggered` and
   `.matched` are not supported.
-- Covergroups, checkers and `bind` are not supported.
+- Covergroups and checkers are not supported.
 - The direction and lifetime of a nettype resolution function are not
   checked (only its signature); nettypes of the two sides of a port
   connection are not required to match (23.3.3), and an interconnect that

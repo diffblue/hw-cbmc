@@ -651,6 +651,9 @@ def item (n : Nat) : Item α → Doc
     ind n ++ sexp "dpi_export" [atom sp, opt cn, atom (if t then "task" else "function"), atom nm]
   | .pkgExport _ pk x => ind n ++ sexp "export" [atom (pk.getD "*"), atom (x.getD "*")]
   | .defparam _ as => ind n ++ sexp "defparam" (as.map fun (l, r) => sexp "=" [expr l, expr r])
+  | .bind _ t ts m ps is =>
+    ind n ++ sexp "bind" [expr t, opt (ts.map fun xs => sexp "instances" (xs.map expr)),
+      sexp "inst" (atom m :: sexp "params" (ps.map paramConn) :: is.map instance_)]
   | .gate _ k st d is =>
     ind n ++ sexp "gate" (atom k :: strength st :: delays d :: is.map gateInst)
   | .udpInst _ u st d is =>

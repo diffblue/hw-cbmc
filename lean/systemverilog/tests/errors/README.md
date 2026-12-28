@@ -99,3 +99,33 @@ subroutine calls (16.4).
 the body of a non-ANSI module is reported as not supported (25.5), like
 the arrays of interface instances, and not as a port that is missing from
 the port list.
+
+`bind_*.sv` check bind directives (23.11, A.1.4).  The target:
+`bind_target_scope.sv` and `bind_target_scope_list.sv` a target scope
+that is not found, `bind_target_instance.sv` and `bind_target_name.sv` a
+target instance that does not exist, `bind_target_other_scope.sv` a
+target instance that is not an instance of the target scope,
+`bind_target_genblock.sv`, `bind_target_program.sv` and
+`bind_target_program_instance.sv` a generate block or a program as the
+target, `bind_scope_not_identifier.sv` a hierarchical name as the target
+scope.  The instantiation: `bind_module_unknown.sv` an unknown unit,
+`bind_udp.sv` a primitive, `bind_checker.sv` a checker (not supported),
+`bind_actual.sv` and `bind_param.sv` that the actuals and the parameter
+values are resolved in the target scope, not where the directive is
+written, `bind_ports.sv` and `bind_drivers.sv` that the connections are
+checked like those of an instantiation in the target scope (also 6.5).
+`bind_name_clash.sv`, `bind_name_clash_bind.sv` and
+`bind_name_clash_twice.sv` check that the name of a bound instance is not
+declared in the target scope, by a declaration, by another directive, or
+by the same directive in a unit with two instances;
+`bind_under_bind.sv`, `bind_under_bind_instance.sv`,
+`bind_under_bind_cached.sv` and `bind_self.sv` that no directive binds
+into or below an instance created by a bind directive.
+`bind_other_instance.sv` checks that a directive with a target instance
+does not add the instance to the other instances of the unit,
+`bind_array_element.sv` that an element of an array of instances is a
+target, `bind_fallback.sv` and `bind_fallback_target.sv` the directives
+and targets in generate blocks that the constant evaluator cannot
+select (not supported), `bind_package.sv` that a bind directive is not a
+package item (A.1.11), and `bind_keyword.sv` that `bind` is a keyword in
+SystemVerilog (22.14).

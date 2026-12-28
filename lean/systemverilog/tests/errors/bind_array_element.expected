@@ -1,0 +1,1 @@
+tests/errors/bind_array_element.sv:10:3: type error in module 'leaf', bind 'arr[1]': the instance name 'val' is already declared in the target scope (23.11)

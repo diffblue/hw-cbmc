@@ -235,9 +235,42 @@ structure ClassInfo where
   ifaces    : List String := []
   deriving Inhabited
 
+/-- An instance that a bind directive adds to its target scopes (23.11):
+one `hierarchical_instance` of the `bind_instantiation`, elaborated at
+the end of each target scope like the instantiation
+`module #(params) inst;` written there. -/
+structure BoundInst where
+  /-- the position of the bind directive -/
+  pos    : Pos
+  /-- the target as written, for messages -/
+  target : String
+  module : String
+  params : List (ParamConn Pos)
+  inst   : Instance Pos
+  deriving Inhabited
+
+/-- The key of a bound instance in the keys of specializations and in
+the comparison of the bind tables of two passes: the directive and the
+instance name. -/
+def BoundInst.key (b : BoundInst) : String := s!"{b.pos}:{b.inst.name}"
+
+/-- A bind directive met while elaborating the design (23.11): the
+instances it adds, and its target scope (a module or interface
+identifier), if it has one.  `all`: the directive has no target instance,
+so it binds into all instances of `scope`. -/
+structure BindInfo where
+  scope : Option String
+  all   : Bool
+  insts : List BoundInst
+  deriving Inhabited
+
 /-- A `defparam` assignment met while elaborating the design from the
 top-level units (23.10.1), with the target not yet resolved.  Paths are
-absolute instance and generate block paths (`["top", "g[1]", "u"]`). -/
+absolute instance and generate block paths (`["top", "g[1]", "u"]`).
+
+A bind directive (23.11) is recorded in the same way, once for each of
+its target instances (`bind`): `comps` is the hierarchical name of the
+target instance, and `param`, `value` and `refs` are not used. -/
 structure DefparamRec where
   pos    : Pos
   /-- the hierarchical name as written, for messages -/
@@ -260,6 +293,8 @@ structure DefparamRec where
   value  : ParamVal
   /-- the simple names in the value expression -/
   refs   : List String
+  /-- a bind directive (23.11) instead of a defparam -/
+  bind   : Option BindInfo := none
   deriving Inhabited
 
 /-- A scope of the elaborated design (an instance, with its unit, or a
@@ -271,9 +306,11 @@ structure DefparamPath where
   deriving Inhabited
 
 /-- The state of the elaboration of `defparam` statements with general
-hierarchical targets (23.10.1, 23.10.4.1; `checkSourceEnv`). -/
+hierarchical targets (23.10.1, 23.10.4.1; `checkSourceEnv`), and of bind
+directives (23.11). -/
 structure DefparamState where
-  /-- there are defparams that `Rewrite` does not resolve -/
+  /-- there are defparams that `Rewrite` does not resolve, or bind
+  directives in design units or with target instances -/
   active : Bool := false
   /-- a pass that only collects the defparams: errors in items are
   ignored -/
@@ -297,6 +334,28 @@ structure DefparamState where
   /-- the defparams and scopes met in each specialization, relative to
   its instance, for further instances of it -/
   cache  : Std.HashMap String (Array DefparamRec × Array DefparamPath) := {}
+  /-- the instances bound into all instances of a unit (23.11), by unit;
+  `checkUnit` elaborates them at the end of the unit -/
+  bindUnits : Std.HashMap String (Array BoundInst) := {}
+  /-- the instances bound into single instances, by absolute instance
+  path (joined with `.`) -/
+  bindInsts : Std.HashMap String (Array BoundInst) := {}
+  /-- `inst` is the path of the unit that `checkUnit` is called for (it
+  is not for a unit checked in the default mode); `checkUnit` resets it -/
+  atInst : Bool := false
+  /-- the unit being elaborated is, or is below, an instance created by a
+  bind directive, which no directive can bind into (23.11) -/
+  underBind : Bool := false
+  /-- the number of units elaborated so far that have bound instances,
+  with the position and target of the directive of the last one;
+  `bindHit` has the specializations that have such a unit (themselves,
+  or below) -/
+  bindCount : Nat := 0
+  bindLast  : Pos × String := ({}, "")
+  bindHit   : Std.HashMap String (Pos × String) := {}
+  /-- the bind directives met in scopes checked in the default mode
+  (`Env.fallback`), which are not recorded: an error of `checkSourceEnv` -/
+  bindLost  : Array Pos := #[]
   deriving Inhabited
 
 /-- The context of a statement for the restrictions of the procedures
