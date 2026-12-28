@@ -11,9 +11,15 @@
   * The sampled value functions (`$past`, `$rose`, ...) are registers
     (`pastOf`); clocking events are not part of the property: every
     transition of the model is a clock tick, as for the registers.
-  * An immediate assertion is the Boolean `enabled → condition`; a
-    procedural concurrent assertion (16.14.6) is `enabled |-> property`.
-    The instances of one assertion (in an unrolled loop) are conjoined.
+  * An immediate assertion or assumption is the Boolean `enabled →
+    condition`; a procedural concurrent one (16.14.6) is `enabled |->
+    property`.  The instances of one assertion (in an unrolled loop) are
+    conjoined.
+  * A cover statement is only attempted when it is executed (16.3,
+    16.14.6): an immediate one is the Boolean `enabled && condition`, a
+    procedural concurrent one is `enabled #-# property`, the dual of the
+    implication (16.12.9).  It is covered when one of its instances is:
+    the instances are disjoined.
   * An assertion that uses a construct that is not supported (local
     variables, match items, a construct that is not synthesized) is
     reported (a warning) and left out.
@@ -139,13 +145,24 @@ def clockNode (t : Option (Timing Ann)) : SM (Option Nat) := do
     return some b
   | _ => return none
 
+/-- Is this a cover statement, as opposed to an assertion or an
+assumption? -/
+def isCover (k : AssertKind) : Bool := k == .cover || k == .coverSeq
+
+/-- The condition `n` of an immediate assertion with its enabling
+condition `guard` (16.3): an assertion or assumption holds unless the
+statement is executed and the condition is false; a cover statement is
+covered when the statement is executed and the condition is true. -/
+def immediate (cover : Bool) (guard n : Nat) : SM Nat := do
+  if ← isConst1 guard then return n
+  if cover then andN guard n else orN (← notN guard) n
+
 /-- The property of a recorded assertion, or why it is not supported. -/
 def lowerRec (r : PropRec) : SM (Except String String) := do
   match r.src with
   | .bad why => return .error why
   | .imm _ n =>
-    let c ← if ← isConst1 r.guard then pure n else do orN (← notN r.guard) n
-    return .ok (← leafNode c)
+    return .ok (← leafNode (← immediate (isCover r.kind) r.guard n))
   | .conc c env frames =>
     let .mk _ k _ clock dis prop _ _ := c
     if k == .expect then return .error "expect statements (16.17)"
@@ -160,8 +177,13 @@ def lowerRec (r : PropRec) : SM (Except String String) := do
     let d0 := (← get).diags.size
     let res ← (do
         let pj ← sva synFuel prop
+        -- There is an attempt when the statement is executed (16.14.6):
+        -- an assertion or assumption holds unless there is an attempt
+        -- that fails; a cover statement needs an attempt that passes.
         let pj ← if ← isConst1 r.guard then pure pj
-          else pure (jop "implication" [← leafNode r.guard, pj] [("overlap", "true")])
+          else
+            let op := if isCover k then "followed_by" else "implication"
+            pure (jop op [← leafNode r.guard, pj] [("overlap", "true")])
         match dis with
         | some d => do
           let dn ← truth (← Lower.cE synFuel d)
@@ -203,14 +225,17 @@ def processProps : SM Unit := do
     let some r0 := g[0]? | continue
     let mut parts : Array String := #[]
     let mut bad : Option String := none
+    -- An assertion holds if all its instances do; a cover statement is
+    -- covered if one of its instances is.
+    let cover := PropJ.isCover r0.kind
     -- the immediate assertions of a group: one condition
     let mut immCond : Option Nat := none
     for r in g do
       match r.src with
       | .imm _ n =>
-        let c ← if ← isConst1 r.guard then pure n else do orN (← notN r.guard) n
+        let c ← PropJ.immediate cover r.guard n
         immCond ← match immCond with
-          | some c0 => some <$> andN c0 c
+          | some c0 => some <$> (if cover then orN c0 c else andN c0 c)
           | none => pure (some c)
       | _ =>
         match ← PropJ.lowerRec r with
@@ -223,7 +248,7 @@ def processProps : SM Unit := do
       swarn s!"the {kindName r0.kind} '{top}.{name}' is not supported ({why}): ignored"
     | none, [] => pure ()
     | none, p :: ps =>
-      let json := ps.foldl (fun acc q => PropJ.jop "and" [acc, q]) p
+      let json := ps.foldl (fun acc q => PropJ.jop (if cover then "or" else "and") [acc, q]) p
       let out : PropOut := { name, kind := kindName r0.kind, initial := r0.initial,
                              desc := r0.desc, json, pos := r0.pos }
       modify fun s => { s with propOuts := s.propOuts.push out }

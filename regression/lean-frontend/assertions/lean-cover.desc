@@ -1,0 +1,24 @@
+CORE
+cover.sv
+--lean-frontend --bound 10
+^\[main\.c0\] cover main\.x == 12: REFUTED up to bound 10$
+^\[main\.c1\] cover main\.x == 5: PROVED$
+^\[main\.c2\] cover main\.x == 3: REFUTED up to bound 10$
+^\[main\.c3\] cover main\.x == 5: PROVED$
+^\[main\.c4\] cover main\.x == 3: REFUTED up to bound 10$
+^\[main\.c5\] cover \(main\.x == 5 ##1 main\.x == 6\): PROVED$
+^\[main\.c6\] cover \(main\.x == 5 ##1 main\.x == 7\): REFUTED up to bound 10$
+^\[main\.c7\] cover main\.x == 3: REFUTED up to bound 10$
+^\[main\.c8\] cover main\.x == 5: REFUTED up to bound 10$
+^\[main\.c9\] cover main\.x == 6 \+ main\.i: PROVED$
+^\[main\.c10\] cover main\.x == 6 \+ main\.i: PROVED$
+^\[main\.c11\] cover main\.x == 9: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A cover statement in a branch that is not taken is not covered: the
+path condition is conjoined with the condition of an immediate cover
+statement, and is the antecedent of a followed-by (#-#) for a concurrent
+one.  The instances of a cover statement in a loop are disjoined.

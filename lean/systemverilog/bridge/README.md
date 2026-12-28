@@ -61,6 +61,12 @@ For the bridge, the synthesis runs in a model-checking mode
   property`, at module level and in procedures) are recorded with their
   enabling condition (the path to the statement in the procedure, the
   inactive asynchronous controls of an `always_ff`) instead of ignored.
+  An assertion or assumption holds unless the statement is executed and
+  fails: `enabled → condition` for an immediate one, `enabled |->
+  property` for a concurrent one; its instances in an unrolled loop are
+  conjoined.  A cover statement is covered only when the statement is
+  executed (16.3, 16.14.6): `enabled && condition`, or `enabled #-#
+  property`; its instances are disjoined.
   The Boolean leaves of a property become signals of the netlist (`$prop…`)
   and the property a tree over them: `{"op": "bool", "signal": S}`,
   `delay` (`lhs` or null, `lo`, `hi` (a number or `"$"`), `rhs`), `rep`
