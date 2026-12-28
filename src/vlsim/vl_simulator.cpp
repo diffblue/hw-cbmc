@@ -880,6 +880,56 @@ static typet argument_type(
   return expr.type();
 }
 
+/// The value of a string literal or of a concatenation of string literals,
+/// and nothing for other expressions.
+static std::optional<std::string> string_literal_value(const exprt &expr)
+{
+  if(expr.id() == ID_constant && expr.type().id() == ID_string)
+    return id2string(to_constant_expr(expr).get_value());
+
+  if(expr.id() == ID_concatenation && !expr.operands().empty())
+  {
+    std::string result;
+    for(auto &op : expr.operands())
+    {
+      auto op_value = string_literal_value(op);
+      if(!op_value.has_value())
+        return {};
+      result += op_value.value();
+    }
+    return result;
+  }
+
+  return {};
+}
+
+static bool is_sformatf_call(const exprt &expr)
+{
+  if(expr.id() != ID_function_call)
+    return false;
+
+  const auto &call = to_verilog_function_call(expr);
+  return call.is_system_function_call() &&
+         to_verilog_identifier_expr(call.function()).base_name() == "$sformatf";
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::string_value
+
+\*******************************************************************/
+
+std::optional<std::string> vl_simulatort::string_value(const exprt &expr)
+{
+  if(expr.id() == ID_constant && expr.type().id() == ID_string)
+    return id2string(to_constant_expr(expr).get_value());
+
+  if(is_sformatf_call(expr))
+    return format_args(to_verilog_function_call(expr).arguments(), 0, 'd');
+
+  return {};
+}
+
 /*******************************************************************\
 
 Function: vl_simulatort::run_system_task
@@ -919,15 +969,21 @@ void vl_simulatort::run_system_task(
     name == "$fatal" || name == "$error" || name == "$warning" ||
     name == "$info")
   {
-    // The first argument of $fatal, unless it is a string literal that
-    // starts the message, is the finish number, which is passed to the
-    // implicit call of $finish (1800-2017 20.10).
+    // The first argument of $fatal, unless it is a string that starts the
+    // message, is the finish number, which is passed to the implicit call
+    // of $finish (1800-2017 20.10).
     std::size_t first = 0;
     mp_integer level = 1;
-    if(name == "$fatal" && !args.empty() && args[0].type().id() != ID_string)
+    exprt::operandst message_args = args;
+    if(name == "$fatal" && !args.empty())
     {
-      level = sim_state.eval_expr(args[0]);
-      first = 1;
+      if(auto literal = string_literal_value(args[0]))
+        message_args[0] = constant_exprt{literal.value(), typet{ID_string}};
+      else if(!is_sformatf_call(args[0]))
+      {
+        level = sim_state.eval_expr(args[0]);
+        first = 1;
+      }
     }
 
     const std::string severity = name == "$fatal"     ? "FATAL"
@@ -935,7 +991,7 @@ void vl_simulatort::run_system_task(
                                  : name == "$warning" ? "WARNING"
                                                       : "INFO";
     severity_message(
-      severity, source_location, scope, format_args(args, first, 'd'));
+      severity, source_location, scope, format_args(message_args, first, 'd'));
 
     if(name == "$fatal")
     {
@@ -973,6 +1029,12 @@ std::string vl_simulatort::format_args(
       ++arg_index;
       output += format_display(
         id2string(to_constant_expr(arg).get_value()), args, arg_index);
+    }
+    else if(auto string = string_value(arg))
+    {
+      // a string that is not a literal is not a format string
+      ++arg_index;
+      output += string.value();
     }
     else
       output += format_display({'%', default_format}, args, arg_index);
@@ -1196,8 +1258,8 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          if(arg.type().id() == ID_string)
-            result += id2string(to_constant_expr(arg).get_value());
+          if(auto string = string_value(arg))
+            result += string.value();
           else
           {
             // 8-bit ASCII codes, without leading zeros (1800-2023 21.2.1.7)

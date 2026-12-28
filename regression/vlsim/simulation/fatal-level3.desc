@@ -1,0 +1,8 @@
+CORE
+fatal-level3.v
+
+^file fatal-level3\.v line 4: FATAL at time 1 in top: message$
+^file fatal-level3\.v line 4: \$fatal called at time 1$
+^EXIT=1$
+^SIGNAL=0$
+--

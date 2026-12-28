@@ -1,0 +1,7 @@
+CORE
+fatal_message.sv
+--lean-frontend --k-induction --bound 2
+^\[main\.a\] always main\.q <= 5: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--

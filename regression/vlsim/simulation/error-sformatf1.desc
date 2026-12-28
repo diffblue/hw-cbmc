@@ -1,0 +1,7 @@
+CORE
+error-sformatf1.v
+
+^file error-sformatf1\.v line 4: ERROR at time 0 in top: q=15, 15$
+^EXIT=0$
+^SIGNAL=0$
+--

@@ -1,0 +1,2 @@
+simulation/tests/fatal_string_param.sv:3:30: Fatal at time 1 in top: the message
+simulation/tests/fatal_string_param.sv:3:30: $fatal called at time 1
