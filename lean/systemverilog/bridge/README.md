@@ -66,7 +66,8 @@ For the bridge, the synthesis runs in a model-checking mode
   property` for a concurrent one; its instances in an unrolled loop are
   conjoined.  A cover statement is covered only when the statement is
   executed (16.3, 16.14.6): `enabled && condition`, or `enabled #-#
-  property`; its instances are disjoined.
+  property`, or `enabled ##0 sequence` if the property is a sequence; its
+  instances are disjoined.
   The Boolean leaves of a property become signals of the netlist (`$prop…`)
   and the property a tree over them: `{"op": "bool", "signal": S}`,
   `delay` (`lhs` or null, `lo`, `hi` (a number or `"$"`), `rhs`), `rep`
@@ -75,6 +76,9 @@ For the bridge, the synthesis runs in a model-checking mode
   and `followed_by` (`overlap`), `implies`, `iff`, `if`, `nexttime`,
   `always`, `eventually`, `until` (`strong`, `with`, ranges as `lo`/`hi`),
   `abort` (`accept`, `sync`) and `disable_iff`; operands are in `args`.
+  For a cover statement whose property is a sequence, EBMC applies the
+  condition of `disable_iff` to every cycle of a match (16.12), as the
+  Verilog front end does for `cover sequence`.
   `$past` (and `$rose`, `$fell`, `$stable`, `$changed`) become registers
   (`$past…`) on the clock of the assertion, 0 at time 0; the clocking
   event is otherwise ignored (as by EBMC).  `hidden` lists the auxiliary

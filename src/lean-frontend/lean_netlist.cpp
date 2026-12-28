@@ -370,8 +370,9 @@ protected:
     std::size_t s,
     const std::vector<const lean_netlistt::drivert *> &);
   void initial_value(const exprt &state, const lean_netlistt::drivert &);
-  exprt property_expr(const jsont &);
-  exprt property_expr_rec(const jsont &);
+  /// \param cover: the property is that of a cover statement
+  exprt property_expr(const jsont &, bool cover);
+  exprt property_expr_rec(const jsont &, bool cover);
   void create_properties();
 };
 
@@ -1209,9 +1210,9 @@ static exprt tree_upper(const jsont &tree, const typet &type)
   return tree_number(tree, "hi", type);
 }
 
-exprt lean_netlist_convertert::property_expr(const jsont &tree)
+exprt lean_netlist_convertert::property_expr(const jsont &tree, bool cover)
 {
-  auto result = property_expr_rec(tree);
+  auto result = property_expr_rec(tree, cover);
 
   // the types, as given by the Verilog type checker
   static const std::set<std::string> sequence_operators = {
@@ -1220,13 +1221,17 @@ exprt lean_netlist_convertert::property_expr(const jsont &tree)
   const auto op = string_member(tree, "op", "a property");
   if(sequence_operators.count(op) != 0)
     result.type() = verilog_sva_sequence_typet{};
-  else if(op != "bool" && op != "and" && op != "or")
+  else if(
+    op != "bool" && op != "and" && op != "or" &&
+    result.id() != ID_sva_sequence_disable_iff)
+  {
     result.type() = verilog_sva_property_typet{};
+  }
 
   return result;
 }
 
-exprt lean_netlist_convertert::property_expr_rec(const jsont &tree)
+exprt lean_netlist_convertert::property_expr_rec(const jsont &tree, bool cover)
 {
   const auto op = string_member(tree, "op", "a property");
 
@@ -1234,7 +1239,7 @@ exprt lean_netlist_convertert::property_expr_rec(const jsont &tree)
   if(tree["args"].is_array())
   {
     for(auto &arg : to_json_array(tree["args"]))
-      args.push_back(property_expr(arg));
+      args.push_back(property_expr(arg, cover));
   }
 
   auto arg = [&args, &op](std::size_t k) -> exprt &
@@ -1327,9 +1332,10 @@ exprt lean_netlist_convertert::property_expr_rec(const jsont &tree)
   else if(op == "delay")
   {
     const jsont &lhs_tree = tree["lhs"];
-    exprt lhs = lhs_tree.is_null() ? exprt{nil_exprt{}}
-                                   : require_sequence(property_expr(lhs_tree));
-    auto rhs = require_sequence(property_expr(tree_member(tree, "rhs")));
+    exprt lhs = lhs_tree.is_null()
+                  ? exprt{nil_exprt{}}
+                  : require_sequence(property_expr(lhs_tree, cover));
+    auto rhs = require_sequence(property_expr(tree_member(tree, "rhs"), cover));
     auto from = tree_number(tree, "lo", integer);
     if(!has_hi)
       return sva_cycle_delay_exprt{lhs, from, rhs};
@@ -1443,7 +1449,17 @@ exprt lean_netlist_convertert::property_expr_rec(const jsont &tree)
     return sva_abort_exprt{id, arg(0), require_property(arg(1))};
   }
   else if(op == "disable_iff")
+  {
+    // 1800-2017 16.12: the condition disables an attempt if it holds at
+    // any time during the attempt. For a sequence that is covered, this
+    // is expressed by the operator for sequences, as for cover sequence
+    // in the Verilog front end: a match counts only if the condition does
+    // not hold in any of its cycles.
+    if(cover && !is_sva_property(arg(1)))
+      return sva_sequence_disable_iff_exprt{arg(0), require_sequence(arg(1))};
+
     return sva_disable_iff_exprt{arg(0), require_property(arg(1))};
+  }
   else
     throw lean_unsupported_propertyt{"the operator " + op};
 }
@@ -1459,7 +1475,8 @@ void lean_netlist_convertert::create_properties()
     exprt cond;
     try
     {
-      cond = require_property(property_expr(property.tree));
+      cond = require_property(
+        property_expr(property.tree, property.kind == "cover"));
     }
     catch(const lean_unsupported_propertyt &e)
     {
