@@ -12,6 +12,8 @@
 * SystemVerilog: arrays of interface ports, and interface ports bound to
   elements of arrays of interface instances, have the parameters of the
   bound instances
+* SystemVerilog: interface ports that are declared together, e.g.,
+  I.mp s, t;, each have the parameters of the instance bound to them
 
 # EBMC 6.5
 

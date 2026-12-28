@@ -1,0 +1,13 @@
+CORE
+parameter21.sv
+--bound 1
+^\[main\.u\.p0\] always main\.u\.s\.W == 8: PROVED up to bound 1$
+^\[main\.u\.p1\] always main\.u\.s\.W == 4: REFUTED$
+^\[main\.u\.p2\] always main\.u\.t\.W == 4: PROVED up to bound 1$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Each port has the interface type of the instance that is bound to it, not
+that of the last port of the declaration.
