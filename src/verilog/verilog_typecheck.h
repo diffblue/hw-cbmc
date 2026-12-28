@@ -273,6 +273,7 @@ protected:
     const irep_idt &module_identifier,
     const verilog_instt::instancet &);
   exprt interface_port_actual(const exprt &);
+  const symbolt *interface_port_actual_symbol(const exprt &);
   exprt::operandst interface_port_assignments(
     const irep_idt &module_identifier,
     const verilog_instt::instancet &);

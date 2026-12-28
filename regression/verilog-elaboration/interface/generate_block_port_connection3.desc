@@ -1,0 +1,13 @@
+CORE
+generate_block_port_connection3.sv
+--bound 1
+^file .* line 12: no support for connecting an interface port to `top\.g\.i', which is declared later$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The instances are parameterized in the order of their declaration. The
+interface type of top.g.i is hence not known when top.l is parameterized,
+and the port would get the default parameters. This is rejected rather
+than giving a wrong result.

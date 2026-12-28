@@ -5,6 +5,13 @@
   of an instance or generate block in an enclosing module; a defparam
   whose instance is not in the module that contains the defparam is
   rejected instead of ignored
+* Verilog: an interface port that is connected to an interface instance
+  given by a hierarchical name, e.g., an instance in a generate block or
+  in another module instance, gets the parameters of that instance
+* Verilog: the name of a generate block hides an identifier of the same
+  name in the compilation-unit scope in the whole module, including in
+  the parameter values of instances and in the generate constructs that
+  follow the block
 
 # EBMC 6.5
 

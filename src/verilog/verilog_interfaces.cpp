@@ -191,6 +191,85 @@ static exprt::operandst interface_array_elements(const symbol_exprt &array)
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::interface_port_actual_symbol
+
+  Inputs: a port connection expression
+
+ Outputs: the symbol that the expression denotes when it is the name of
+          an instance or a scope, or nullptr
+
+ Purpose: The name may be hierarchical (1800-2017 23.6), e.g., g.i or
+          g[1].i for an instance in a generate block, h.i for an
+          instance in the module instance h, or $root.top.i, and may
+          select an element of an array of instances.
+
+          This does not raise an error for an expression that does not
+          resolve; that is diagnosed when the port connection is
+          typechecked. Upward name references (23.8) are not resolved
+          yet when the instances are parameterized, see
+          scope_symbols_exist, and are rejected by that typecheck.
+
+\*******************************************************************/
+
+const symbolt *
+verilog_typecheckt::interface_port_actual_symbol(const exprt &expr)
+{
+  std::string identifier;
+
+  if(expr.id() == ID_verilog_identifier)
+  {
+    return resolve(to_verilog_identifier_expr(expr).base_name());
+  }
+  else if(expr.id() == ID_hierarchical_identifier)
+  {
+    auto &hierarchical_identifier = to_hierarchical_identifier_expr(expr);
+    auto &lhs = hierarchical_identifier.lhs();
+    auto &base_name = hierarchical_identifier.item().base_name();
+
+    if(
+      lhs.id() == ID_verilog_identifier &&
+      to_verilog_identifier_expr(lhs).base_name() == verilog_root_module_name())
+    {
+      return top_level_instance(base_name);
+    }
+
+    auto scope = interface_port_actual_symbol(lhs);
+
+    if(
+      scope == nullptr || (scope->type.id() != ID_verilog_module_instance &&
+                           scope->type.id() != ID_named_block))
+    {
+      return nullptr;
+    }
+
+    identifier = id2string(scope->name) + '.' + id2string(base_name);
+  }
+  else if(expr.id() == ID_verilog_bit_select)
+  {
+    // A block of a generate loop (1800-2017 27.4), or an element of an
+    // array of instances (23.3.2); these are symbols of their own.
+    auto &bit_select = to_verilog_bit_select_expr(expr);
+    auto scope = interface_port_actual_symbol(bit_select.src());
+
+    if(
+      scope == nullptr || (scope->type.id() != ID_named_block &&
+                           !is_interface_array_type(scope->type)))
+    {
+      return nullptr;
+    }
+
+    auto index = convert_integer_constant_expression(bit_select.index());
+    identifier = id2string(scope->name) + '[' + integer2string(index) + ']';
+  }
+  else
+    return nullptr;
+
+  const symbolt *symbol;
+  return ns.lookup(identifier, symbol) ? nullptr : symbol;
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::interface_port_actual
 
   Inputs:
@@ -205,13 +284,23 @@ Function: verilog_typecheckt::interface_port_actual
 
 exprt verilog_typecheckt::interface_port_actual(const exprt &expr)
 {
-  if(expr.id() != ID_verilog_identifier)
-    return nil_exprt{};
-
-  auto *symbol = resolve(to_verilog_identifier_expr(expr).base_name());
+  auto *symbol = interface_port_actual_symbol(expr);
 
   if(symbol == nullptr || symbol->type.id() != ID_verilog_module_instance)
     return nil_exprt{};
+
+  // The interface type of the port is that of the instance, which is
+  // known once the instance has been parameterized. An instance that is
+  // given by a hierarchical name must have been parameterized already:
+  // the port would otherwise silently get the default parameters.
+  if(
+    expr.id() != ID_verilog_identifier &&
+    !get_instantiation_record(symbol->name).has_value())
+  {
+    throw errort().with_location(expr.source_location())
+      << "no support for connecting an interface port to `"
+      << symbol->display_name() << "', which is declared later";
+  }
 
   return symbol->symbol_expr();
 }

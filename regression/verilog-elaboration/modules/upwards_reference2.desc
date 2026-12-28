@@ -1,8 +1,13 @@
-KNOWNBUG
+CORE
 upwards_reference2.sv
-
-^EXIT=0$
+--bound 1
+^\[top\.A\.subsub\.assert\.1\] top\.A\.value == 123: PROVED up to bound 1$
+^\[top\.B\.subsub\.assert\.1\] top\.B\.value == 123: REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
+^warning: ignoring
 --
-This does not parse.
+An upward name reference (1800-2017 23.8) by the name of the enclosing
+module, sub.value, which denotes the parameter of the enclosing instance:
+top.A.value and top.B.value.

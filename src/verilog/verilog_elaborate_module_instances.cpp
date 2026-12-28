@@ -65,7 +65,10 @@ void verilog_typecheckt::process_design_element_instantiations(
 
   // defparam. The hierarchical identifiers in these may refer to generate
   // blocks, 1800-2017 27.6, whose symbols are created by
-  // elaborate_generate_block.
+  // elaborate_generate_block. These symbols are also visible when the
+  // instances are parameterized below; interface_port_actual resolves
+  // the hierarchical name of an interface instance in a generate block,
+  // so that a port connected to it gets the parameters of that instance.
   for(auto &module_item : verilog_module_expr.module_items())
     process_parameter_override(module_item);
 
