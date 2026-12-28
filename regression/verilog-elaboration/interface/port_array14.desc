@@ -1,0 +1,13 @@
+CORE lean-frontend-unsupported
+port_array14.sv
+--bound 0
+^\[main\.s1\.p0\] always main\.s1\.b\[0\]\.a == 1 && main\.s1\.b\[1\]\.a == 2: PROVED up to bound 0$
+^\[main\.s2\.p0\] always main\.s2\.b\[0\]\.a == 1 && main\.s2\.b\[1\]\.a == 2: PROVED up to bound 0$
+^\[main\.s3\.p1\] always main\.s3\.b\[1\]\.a == 2 && main\.s3\.b\[0\]\.a == 1: PROVED up to bound 0$
+^\[main\.s3\.p2\] always main\.s3\.b\[1\]\.a == 1: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The elements are bound left index to left index.

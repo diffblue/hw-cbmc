@@ -1,0 +1,10 @@
+CORE lean-frontend-error-message
+port_array15.sv
+
+^file .* line 8: the array of interface ports `main\.v\.b' must be bound to an array of 2 interface instances$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The elements of the port are not left unconnected.

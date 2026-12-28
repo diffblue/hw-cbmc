@@ -280,6 +280,7 @@ protected:
     const irep_idt &module_identifier,
     const verilog_instt::instancet &);
   irept interface_type_of_actual(const exprt &actual) const;
+  static exprt::operandst interface_array_actual_elements(const exprt &);
   void instantiate_interface_ports(const verilog_declt &port_decl);
   void interface_members(
     const irep_idt &identifier,

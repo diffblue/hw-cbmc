@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE lean-frontend-unsupported
 instance_array3.sv
 --bound 0
 ^\[main\.p0\] always main\.o1 == 10: PROVED up to bound 0$
@@ -8,8 +8,6 @@ instance_array3.sv
 --
 ^warning: ignoring
 --
-The interface ports of the elements are left unconnected, and both
-properties are refuted. Each element is given the whole array arr rather
-than one of its elements, and the RTL builder then finds no members of
-arr to connect the members of the port to. The same split works for an
-unpacked array of vectors connected to a vector port.
+Each element of the instance array is bound to one element of the array
+of interface instances, as an unpacked array connected to a vector port is
+split over the elements.

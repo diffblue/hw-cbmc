@@ -1340,6 +1340,21 @@ static std::optional<mp_integer> instance_array_vector_width(const typet &type)
     return {};
 }
 
+/// The number of unpacked dimensions of an array of interface instances
+/// or of interface ports, or zero for an interface instance or port
+static std::size_t interface_dimensions(const typet &type)
+{
+  std::size_t result = 0;
+
+  for(auto *t = &type; t->id() == ID_array;
+      t = &to_array_type(*t).element_type())
+  {
+    result++;
+  }
+
+  return result;
+}
+
 static bool instance_array_types_match(const typet &a, const typet &b)
 {
   if(
@@ -1388,13 +1403,58 @@ exprt verilog_typecheckt::instance_array_element_connection(
   if(instance_array_types_match(connection.type(), port_type))
     return connection;
 
-  // Interface ports, and arrays thereof, are not split: the interface
-  // instances that are connected are bound to every element.
+  // Interface ports, and arrays thereof, are bound to the interface
+  // instances that are connected. When the connection has the dimensions
+  // of the port, these are bound to every element. When it has the
+  // dimensions of the instance array in addition, it is split
+  // element-wise, as an unpacked array below (1800-2017 23.3.3.5).
   if(
     port_type.id() == ID_verilog_module_instance ||
     is_interface_array_type(port_type))
   {
-    return connection;
+    auto connection_dimensions = interface_dimensions(connection.type());
+    auto port_dimensions = interface_dimensions(port_type);
+
+    if(connection_dimensions == port_dimensions)
+      return connection;
+
+    if(connection_dimensions != port_dimensions + dims.size())
+    {
+      throw errort().with_location(source_location)
+        << "instance array connection of an interface port must have the "
+           "dimensions of the port, or those of the instance array in "
+           "addition";
+    }
+
+    exprt result = connection;
+    mp_integer remaining = element_index;
+
+    for(std::size_t d = 0; d < dims.size(); d++)
+    {
+      auto elements = interface_array_actual_elements(result);
+
+      if(elements.size() != dims[d].size())
+      {
+        throw errort().with_location(source_location)
+          << "instance array connection dimension has size " << elements.size()
+          << ", but the instance array has size " << dims[d].size();
+      }
+
+      // the position within this dimension, 0-based from the left
+      mp_integer stride = 1;
+      for(std::size_t d2 = d + 1; d2 < dims.size(); d2++)
+        stride *= dims[d2].size();
+
+      mp_integer position = remaining / stride;
+      remaining %= stride;
+
+      // The leftmost element of the connection connects to the leftmost
+      // instance.
+      result = elements[numeric_cast_v<std::size_t>(position)];
+      result.add_source_location() = source_location;
+    }
+
+    return result;
   }
 
   // Unpacked array connections are split element-wise
