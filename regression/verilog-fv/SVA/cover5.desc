@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 cover5.sv
 --bound 10
 ^\[main\.0\.p0\] cover .*: REFUTED up to bound 10$
@@ -11,5 +11,3 @@ cover5.sv
 --
 ^warning: ignoring
 --
-p0, p2 and p3 are reported as covered: the condition of the if statement
-implies the property, and the implication holds when the condition is false.
