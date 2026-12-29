@@ -40,6 +40,7 @@
   generate blocks, for elements of instance arrays, and for instances below
   instances; a defparam that does not apply to any parameter is rejected
   instead of ignored, as is a defparam for a type parameter
+* Verilog: genvars are 32-bit signed integers, and may have negative values
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
 * Verilog: elements of unpacked arrays with negative indices no longer

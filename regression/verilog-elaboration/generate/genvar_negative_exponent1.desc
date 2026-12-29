@@ -1,0 +1,11 @@
+CORE
+genvar_negative_exponent1.sv
+--bound 0
+^\[main\.g\[0\]\.y\.p\] .*: PROVED up to bound 0$
+^\[main\.g\[1\]\.y\.p\] .*: PROVED up to bound 0$
+^\[main\.g\[2\]\.y\.p\] .*: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A negative exponent is not an error, 2 ** -1 is 0.
