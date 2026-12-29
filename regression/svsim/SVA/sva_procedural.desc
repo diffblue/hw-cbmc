@@ -1,0 +1,12 @@
+CORE
+sva_procedural.sv
+
+activate-multi-line-match
+^sva_procedural\.sv:45:9: assertion a6 failed at time 15\nsva_procedural\.sv:53:11: assertion a8 failed at time 15\nsva_procedural\.sv:19:11: assertion a0 failed at time 25\nsva_procedural\.sv:28:13: assertion a2 failed at time 35\nsva_procedural\.sv:58:11: assertion a9 failed at time 35\nsva_procedural\.sv:34:13: assertion a3 failed at time 45\nsva_procedural\.sv:39:14: assertion a4 failed at time 55\nc0 at 65\nc2 at 75$
+^EXIT=4$
+^SIGNAL=0$
+--
+--
+Concurrent assertions in procedural code (16.14.6): an attempt only when
+the statement is executed; branches, loops, initial, a clock of its own,
+cover statements.

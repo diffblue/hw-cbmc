@@ -1,9 +1,0 @@
-simulation/tests/sva_procedural.sv:45:9: assertion a6 failed at time 15
-simulation/tests/sva_procedural.sv:53:11: assertion a8 failed at time 15
-simulation/tests/sva_procedural.sv:19:11: assertion a0 failed at time 25
-simulation/tests/sva_procedural.sv:28:13: assertion a2 failed at time 35
-simulation/tests/sva_procedural.sv:58:11: assertion a9 failed at time 35
-simulation/tests/sva_procedural.sv:34:13: assertion a3 failed at time 45
-simulation/tests/sva_procedural.sv:39:14: assertion a4 failed at time 55
-c0 at 65
-c2 at 75
