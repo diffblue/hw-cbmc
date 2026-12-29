@@ -39,6 +39,12 @@ the head of #2701:
 * #2701, the push witness, which skips a push query of `propagate()`:
   `IC3/Reuse.lean`.
 
+When the push query of `propagate()` is unsatisfiable, the engine adds the
+clause of its unsatisfiable core, made disjoint from the initial states by
+`repair_init`, at the level above, in place of moving the clause up when
+the core is smaller.  That is `Step.propagateCore` in `IC3/Algorithm.lean`,
+justified by `justified_of_propagate_core`.
+
 The counterexample trace that `src/ic3/ic3_engine.cpp` computes for a
 `REFUTED` property (#2694) is covered by `IC3/Unwinding.lean`, as of the
 commits of #2694; it changes no step of the solver.
