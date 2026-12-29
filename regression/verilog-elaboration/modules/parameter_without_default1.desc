@@ -1,8 +1,8 @@
-CORE lean-frontend-accepts
+CORE
 parameter_without_default1.sv
 
-^file .* line 9: parameter port P without value$
-^EXIT=2$
+^(file .* line 9: parameter port P without value|file .* line 9: parameter 'P' of 'my_module' has no default value and is not assigned one \(6\.20\.1\))$
+^EXIT=(1|2)$
 ^SIGNAL=0$
 --
 ^warning: ignoring

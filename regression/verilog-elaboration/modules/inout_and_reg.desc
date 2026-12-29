@@ -1,7 +1,7 @@
-CORE lean-frontend-accepts
+CORE
 inout_and_reg.v
 
-^file .* line 4: variable `some_var' is already declared, at file .* line 3$
-^EXIT=2$
+^(file .* line 4: variable `some_var' is already declared, at file .* line 3|file .* line 4: the inout port 'some_var' cannot be declared as a variable \(23\.3\.3\))$
+^EXIT=(1|2)$
 ^SIGNAL=0$
 --
