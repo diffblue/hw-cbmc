@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 input_port_xz1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$

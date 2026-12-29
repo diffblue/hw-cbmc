@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 type_parameter_port8.sv
 --bound 0
 ^\[main\.assert\.1\] always main\.egress == main\.ingress: PROVED up to bound 0$

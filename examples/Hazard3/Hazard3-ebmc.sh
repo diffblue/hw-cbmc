@@ -28,7 +28,7 @@ ebmc -I hdl \
   hdl/arith/hazard3_shift_barrel.v
 
 # conflicting assignment types,
-# covered by KNOWNBUG regression/verilog-rtl/synthesis/synthesis3.desc
+# covered by regression/verilog-rtl/synthesis/synthesis3.desc
 if false ; then
 ebmc -I hdl -I test/formal/riscv-formal/tb -I test/formal/instruction_fetch_match \
   -D HAZARD3_ASSERTIONS --systemverilog --bound 0 --top hazard3_core \
@@ -48,7 +48,7 @@ ebmc -I hdl -I test/formal/riscv-formal/tb -I test/formal/instruction_fetch_matc
 fi
 
 # conflicting assignment types,
-# covered by KNOWNBUG regression/verilog-rtl/synthesis/synthesis3.desc
+# covered by regression/verilog-rtl/synthesis/synthesis3.desc
 if false ; then
 ebmc -I hdl -I test/formal/riscv-formal/tb -I test/formal/instruction_fetch_match \
   -D HAZARD3_ASSERTIONS --systemverilog --bound 0 \
@@ -84,7 +84,7 @@ ebmc -I hdl \
   hdl/hazard3_instr_decompress.v
 
 # conflicting assignment types,
-# covered by KNOWNBUG regression/verilog-rtl/synthesis/synthesis3.desc
+# covered by regression/verilog-rtl/synthesis/synthesis3.desc
 # ebmc -I hdl -D HAZARD3_ASSERTIONS --systemverilog --bound 0 hdl/hazard3_frontend.v
 
 # property disabled by config

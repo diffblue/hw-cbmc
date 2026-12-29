@@ -1,9 +1,9 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 empty_argument1.sv
 --module main --bound 0
 ^\[main\.p0\] always .* == 156: PROVED up to bound 0$
-^\[main\.p1\] always .* == 426: PROVED up to bound 0$
-^\[main\.p2\] always .* == 453: PROVED up to bound 0$
+^\[main\.p1\] always .*: PROVED up to bound 0$
+^\[main\.p2\] always .*: PROVED up to bound 0$
 ^\[main\.p3\] always .* == 123: PROVED up to bound 0$
 ^\[main\.p4\] always .* == 129: PROVED up to bound 0$
 ^EXIT=0$

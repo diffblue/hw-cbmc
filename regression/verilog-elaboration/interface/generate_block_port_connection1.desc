@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 generate_block_port_connection1.sv
 
 ^\[main\.p0\] always main\.y == main\.x: PROVED .*$

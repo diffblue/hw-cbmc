@@ -199,8 +199,12 @@ Fields:
 5. `EXIT=N` — expected exit code
 6. `SIGNAL=0` — expected signal
 
-`KNOWNBUG` tests are known failures and are skipped. `FUTURE` tests are
-planned but not yet implemented.
+`KNOWNBUG` tests are known failures and are skipped. In
+`regression/verilog-*`, a test that fails with the C++ Verilog front end but
+passes with the Lean front end is instead tagged `CORE broken-cpp-frontend`;
+it is only run with the Lean front end (see below). A test that fails with
+both front ends is `KNOWNBUG`. `FUTURE` tests are planned but not yet
+implemented.
 
 ---
 

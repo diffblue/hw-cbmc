@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 task_empty_argument1.sv
 --module main --bound 0
 ^\[main\.p0\] always main\.x == 17: PROVED up to bound 0$

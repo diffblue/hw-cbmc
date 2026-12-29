@@ -3,7 +3,7 @@
 // unrolled during RTL construction, just like a for loop. Here the body runs
 // exactly three times, so x becomes 3.
 //
-// KNOWNBUG: verilog_rtl_buildert::build_statement in
+// broken-cpp-frontend: verilog_rtl_buildert::build_statement in
 // src/verilog/verilog_rtl.cpp has no case for ID_repeat and reports
 // "statement `repeat' is not supported by RTL construction" (CONVERSION ERROR).
 module main(input clk);

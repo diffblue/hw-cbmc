@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 interface_in_interface1.sv
 --bound 0
 ^\[main\.p0\] always \$bits\(main\.o\.i\.x\) == 16: PROVED up to bound 0$

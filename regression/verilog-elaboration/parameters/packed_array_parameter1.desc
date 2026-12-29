@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 packed_array_parameter1.sv
 --bound 1
 ^\[main\.p1\] .*: PROVED up to bound 1$

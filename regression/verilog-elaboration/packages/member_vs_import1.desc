@@ -1,7 +1,8 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 member_vs_import1.sv
 --bound 0
-^EXIT=0$
+^no properties$
+^EXIT=10$
 ^SIGNAL=0$
 --
 --

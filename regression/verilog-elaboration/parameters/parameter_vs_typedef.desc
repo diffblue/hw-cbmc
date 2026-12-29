@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 parameter_vs_typedef.sv
 
 ^EXIT=0$

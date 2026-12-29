@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 wildcard_equality3.sv
 
 ^\[main\.p0\] .*: PROVED .*$

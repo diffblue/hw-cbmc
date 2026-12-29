@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 always_latch1.sv
 --bound 2
 ^\[main\.p0\] always \(main\.en \|-> main\.q == main\.d\): PROVED up to bound 2$

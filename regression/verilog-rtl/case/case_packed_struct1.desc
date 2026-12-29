@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 case_packed_struct1.sv
 --bound 0
 ^\[main\.p1\] .*: PROVED up to bound 0$

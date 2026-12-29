@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 shared-loop-variable5.sv
 --bound 0
 ^\[main\.p0\] always main\.a == main\.b: PROVED up to bound 0$

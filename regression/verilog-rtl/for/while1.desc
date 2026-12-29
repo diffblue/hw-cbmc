@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 while1.sv
 --bound 2
 ^\[main\.p0\] always \(##1 main\.x == 3\): PROVED up to bound 2$

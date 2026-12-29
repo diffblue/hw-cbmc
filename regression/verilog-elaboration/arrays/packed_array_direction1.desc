@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 packed_array_direction1.sv
 --bound 1
 ^\[main\.p0\] .*: PROVED up to bound 1$

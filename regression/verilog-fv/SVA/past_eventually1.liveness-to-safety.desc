@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 past_eventually1.sv
 --module main --liveness-to-safety --bound 10
 ^\[main\.p1\] always s_eventually \$past\(main\.c, 4\) == 2 && main\.c == 2: PROVED up to bound 10$
