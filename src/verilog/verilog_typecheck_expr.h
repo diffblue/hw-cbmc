@@ -291,12 +291,7 @@ protected:
   constant_exprt countones(const constant_exprt &);
   constant_exprt countbits(const constant_exprt &, const exprt::operandst &);
   constant_exprt isunknown(const constant_exprt &);
-  constant_exprt left(const exprt &);
-  constant_exprt right(const exprt &);
-  constant_exprt low(const exprt &);
-  constant_exprt high(const exprt &);
-  constant_exprt increment(const exprt &);
-  constant_exprt size(const exprt &);
+  exprt array_query(const function_call_exprt &);
   exprt typename_string(const exprt &);
 };
 

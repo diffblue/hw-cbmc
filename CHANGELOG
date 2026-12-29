@@ -15,6 +15,9 @@
 * SystemVerilog: assignments to realtime variables are no longer ignored,
   and realtime combined with real or shortreal yields real
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
+* SystemVerilog: $dimensions, $unpacked_dimensions, and the dimension
+  argument of $left, $right, $low, $high, $increment and $size; these
+  return 'x for a scalar and for a dimension that does not exist
 
 # EBMC 6.5
 

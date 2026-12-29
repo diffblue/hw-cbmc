@@ -1823,38 +1823,80 @@ exprt verilog_typecheck_exprt::bits(const exprt &expr)
 
 /*******************************************************************\
 
-Function: verilog_typecheck_exprt::left
+Function: verilog_typecheck_exprt::array_query
 
   Inputs:
 
  Outputs:
 
- Purpose:
+ Purpose: evaluate the array query functions, 1800-2017 20.7
 
 \*******************************************************************/
 
-constant_exprt verilog_typecheck_exprt::left(const exprt &expr)
+exprt verilog_typecheck_exprt::array_query(const function_call_exprt &call)
 {
-  return from_integer(
-    verilog_left(expr.type()), verilog_lowering(verilog_integer_typet{}));
-}
+  const auto base_name =
+    to_verilog_identifier_expr(call.function()).base_name();
+  const auto &arguments = call.arguments();
+  PRECONDITION(!arguments.empty());
 
-/*******************************************************************\
+  const auto &type = arguments[0].type();
+  const auto result_type = verilog_lowering(verilog_integer_typet{});
 
-Function: verilog_typecheck_exprt::right
+  if(base_name == "$unpacked_dimensions")
+    return from_integer(verilog_unpacked_dimensions(type), result_type);
 
-  Inputs:
+  const auto dimensions = verilog_dimensions(type);
 
- Outputs:
+  if(base_name == "$dimensions")
+    return from_integer(dimensions.size(), result_type);
 
- Purpose:
+  // The dimensions are numbered from 1, which is the default.
+  std::optional<mp_integer> dimension = 1;
 
-\*******************************************************************/
+  if(arguments.size() >= 2)
+  {
+    auto dimension_expr = elaborate_constant_expression(arguments[1]);
+    if(!dimension_expr.is_constant())
+      return call; // give up
+    dimension = verilog_numeric_cast(to_constant_expr(dimension_expr));
+  }
 
-constant_exprt verilog_typecheck_exprt::right(const exprt &expr)
-{
-  return from_integer(
-    verilog_right(expr.type()), verilog_lowering(verilog_integer_typet{}));
+  // The result is 'x if there is no such dimension.
+  if(!dimension.has_value() || *dimension < 1 || *dimension > dimensions.size())
+  {
+    auto x_type = verilog_signedbv_typet{32};
+    x_type.set(ID_C_verilog_type, ID_integer);
+    return constant_exprt{std::string(32, 'x'), x_type};
+  }
+
+  const auto &range = dimensions[numeric_cast_v<std::size_t>(*dimension) - 1];
+
+  if(!range.has_value())
+  {
+    throw errort().with_location(call.source_location())
+      << base_name << " of a dynamically sized dimension is not supported";
+  }
+
+  const auto &[left, right] = *range;
+
+  if(base_name == "$left")
+    return from_integer(left, result_type);
+  else if(base_name == "$right")
+    return from_integer(right, result_type);
+  else if(base_name == "$low")
+    return from_integer(std::min(left, right), result_type);
+  else if(base_name == "$high")
+    return from_integer(std::max(left, right), result_type);
+  else if(base_name == "$increment")
+    return from_integer(left >= right ? 1 : -1, result_type);
+  else if(base_name == "$size")
+  {
+    return from_integer(
+      std::max(left, right) - std::min(left, right) + 1, result_type);
+  }
+  else
+    UNREACHABLE;
 }
 
 /*******************************************************************\
@@ -1944,104 +1986,6 @@ constant_exprt verilog_typecheck_exprt::countbits(
   }
   else
     return to_constant_expr(simplified);
-}
-
-/*******************************************************************\
-
-Function: verilog_typecheck_exprt::increment
-
-  Inputs:
-
- Outputs:
-
- Purpose:
-
-\*******************************************************************/
-
-constant_exprt verilog_typecheck_exprt::increment(const exprt &expr)
-{
-  // fixed-size dimension: 1 if $left >= $right, -1 otherwise
-  auto increment = [](const typet &type) -> mp_integer {
-    if(
-      type.id() == ID_unsignedbv || type.id() == ID_signedbv ||
-      type.id() == ID_verilog_unsignedbv || type.id() == ID_verilog_signedbv ||
-      type.id() == ID_array)
-    {
-      if(type.get_bool(ID_C_increasing))
-        return -1;
-      else
-        return 1;
-    }
-    else
-      return -1;
-  };
-
-  return from_integer(
-    increment(expr.type()), verilog_lowering(verilog_integer_typet{}));
-}
-
-/*******************************************************************\
-
-Function: verilog_typecheck_exprt::low
-
-  Inputs:
-
- Outputs:
-
- Purpose:
-
-\*******************************************************************/
-
-constant_exprt verilog_typecheck_exprt::low(const exprt &expr)
-{
-  // $left if $increment returns –1
-  // $right otherwise
-  if(numeric_cast_v<mp_integer>(increment(expr)) == -1)
-    return left(expr);
-  else
-    return right(expr);
-}
-
-/*******************************************************************\
-
-Function: verilog_typecheck_exprt::high
-
-  Inputs:
-
- Outputs:
-
- Purpose:
-
-\*******************************************************************/
-
-constant_exprt verilog_typecheck_exprt::high(const exprt &expr)
-{
-  // $right if $increment returns –1
-  // $left otherwise
-  if(numeric_cast_v<mp_integer>(increment(expr)) == -1)
-    return right(expr);
-  else
-    return left(expr);
-}
-
-/*******************************************************************\
-
-Function: verilog_typecheck_exprt::size
-
-  Inputs:
-
- Outputs:
-
- Purpose:
-
-\*******************************************************************/
-
-constant_exprt verilog_typecheck_exprt::size(const exprt &expr)
-{
-  // $size = $high - $low + 1
-  auto h = numeric_cast_v<mp_integer>(high(expr));
-  auto l = numeric_cast_v<mp_integer>(low(expr));
-  return from_integer(h - l + 1, verilog_lowering(verilog_integer_typet{}));
 }
 
 /*******************************************************************\
@@ -2196,10 +2140,7 @@ exprt verilog_typecheck_exprt::convert_system_function(function_call_exprt expr)
     expr.type() = arguments.front().type();
     return std::move(expr);
   }
-  else if(
-    base_name == "$bits" || base_name == "$left" || base_name == "$right" ||
-    base_name == "$increment" || base_name == "$low" || base_name == "$high" ||
-    base_name == "$size")
+  else if(base_name == "$bits")
   {
     if(arguments.size() != 1)
     {
@@ -2207,23 +2148,51 @@ exprt verilog_typecheck_exprt::convert_system_function(function_call_exprt expr)
         << base_name << " takes one argument";
     }
 
-    // Check that the argument type is valid for these functions.
-    if(
-      base_name == "$bits" &&
-      !verilog_bits_opt(arguments[0].type()).has_value())
+    // Check that the argument type is valid.
+    if(!verilog_bits_opt(arguments[0].type()).has_value())
     {
       throw errort().with_location(arguments[0].source_location())
         << "cannot determine the number of bits of " << to_string(arguments[0]);
     }
 
-    if(
-      base_name != "$bits" && arguments[0].type().id() != ID_unsignedbv &&
-      arguments[0].type().id() != ID_signedbv &&
-      arguments[0].type().id() != ID_verilog_unsignedbv &&
-      arguments[0].type().id() != ID_verilog_signedbv &&
-      arguments[0].type().id() != ID_bool &&
-      arguments[0].type().id() != ID_array &&
-      arguments[0].type().id() != ID_verilog_enum)
+    // The return type is integer.
+    expr.type() = verilog_integer_typet{};
+
+    return std::move(expr);
+  }
+  else if(is_verilog_array_query_function(base_name))
+  {
+    const bool counts_dimensions =
+      base_name == "$dimensions" || base_name == "$unpacked_dimensions";
+
+    if(counts_dimensions && arguments.size() != 1)
+    {
+      throw errort().with_location(expr.source_location())
+        << base_name << " takes one argument";
+    }
+    else if(arguments.size() != 1 && arguments.size() != 2)
+    {
+      throw errort().with_location(expr.source_location())
+        << base_name << " takes one or two arguments";
+    }
+
+    // Check that the argument type is valid for these functions.
+    const auto &type = arguments[0].type();
+
+    const bool is_fixed_size =
+      type.id() == ID_unsignedbv || type.id() == ID_signedbv ||
+      type.id() == ID_verilog_unsignedbv || type.id() == ID_verilog_signedbv ||
+      type.id() == ID_bool || type.id() == ID_array ||
+      type.id() == ID_verilog_enum ||
+      ((type.id() == ID_struct || type.id() == ID_union) &&
+       type.get_bool(ID_packed));
+
+    const bool is_dynamically_sized =
+      type.id() == ID_verilog_dynamic_array || type.id() == ID_verilog_queue ||
+      type.id() == ID_verilog_associative_array ||
+      type.id() == ID_verilog_string;
+
+    if(!is_fixed_size && !(counts_dimensions && is_dynamically_sized))
     {
       throw errort().with_location(arguments[0].source_location())
         << base_name << " expects an array or integral argument";
@@ -3255,35 +3224,9 @@ exprt verilog_typecheck_exprt::elaborate_constant_system_function_call(
     DATA_INVARIANT(arguments.size() == 1, "$bits has one argument");
     return bits(arguments[0]);
   }
-  else if(base_name == "$low")
+  else if(is_verilog_array_query_function(base_name))
   {
-    DATA_INVARIANT(arguments.size() == 1, "$low has one argument");
-    return low(arguments[0]);
-  }
-  else if(base_name == "$high")
-  {
-    DATA_INVARIANT(arguments.size() == 1, "$high has one argument");
-    return high(arguments[0]);
-  }
-  else if(base_name == "$left")
-  {
-    DATA_INVARIANT(arguments.size() == 1, "$left has one argument");
-    return left(arguments[0]);
-  }
-  else if(base_name == "$right")
-  {
-    DATA_INVARIANT(arguments.size() == 1, "$right has one argument");
-    return right(arguments[0]);
-  }
-  else if(base_name == "$increment")
-  {
-    DATA_INVARIANT(arguments.size() == 1, "$increment has one argument");
-    return increment(arguments[0]);
-  }
-  else if(base_name == "$size")
-  {
-    DATA_INVARIANT(arguments.size() == 1, "$size has one argument");
-    return size(arguments[0]);
+    return array_query(expr);
   }
   else if(base_name == "$countones")
   {

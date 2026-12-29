@@ -1,4 +1,4 @@
-CORE broken-cpp-frontend
+CORE
 dimensions1.sv
 --bound 0
 ^EXIT=0$
@@ -6,5 +6,3 @@ dimensions1.sv
 --
 ^warning: ignoring
 REFUTED
---
-The C++ front end does not support $dimensions.
