@@ -1,0 +1,9 @@
+CORE
+top_module1.sv
+--lean-frontend --top main --bound 2
+^\[main\.b\.i_c\.p_bad\] always main\.b\.i_c\.v != 0: REFUTED$
+^\[main\.p0\] always 1: PROVED up to bound 2$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring

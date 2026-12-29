@@ -3125,11 +3125,14 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   let ms := src.filterMap fun | .module m => some m | _ => none
   -- parameter overrides of the top-level units (23.3.1, 23.10)
   let used : Std.HashSet String := Std.HashSet.ofList (instantiatedUnits src)
-  -- with a selected top-level unit (`--top`), the errors of the other
-  -- units that are not instantiated are not reported: they are not part of
-  -- the design (23.3.1)
+  -- a selected top-level unit (`--top`) is the only one, also if it is
+  -- instantiated by another unit: the other units that are not
+  -- instantiated are not part of the design (23.3.1), and their errors are
+  -- not reported
   let tops := ms.filter fun m => m.kind != .interface &&
-    (!used.contains m.name || top == some m.name)
+    (match top with
+      | some t => t == m.name
+      | none => !used.contains m.name)
   for tp in params do
     if let some u := tp.unit then
       unless tops.any (·.name == u) do

@@ -153,7 +153,7 @@ def run (args : List String) : IO (Nat × Array String × String × Extra) := do
     | .ok fe => pure fe
     | .error e => return (1, #[inputError e], "null", {})
   let tree := fe.tree
-  let (typed, env) ← match checkSourceEnv tree fe.params with
+  let (typed, env) ← match checkSourceEnv tree fe.params (top := o.top) with
     | .ok r => pure r
     | .error e => return (1, #[inputError e], "null", {})
   if o.common.validate then
