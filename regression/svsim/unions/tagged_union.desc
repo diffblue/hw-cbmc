@@ -1,0 +1,13 @@
+CORE
+tagged_union.sv
+
+^x=42$
+^'\{Invalid\} '\{Valid:42\}$
+^c='\{Valid:42\}$
+^b\.Valid=7$
+^011010101 100000101 85 5$
+^000000000 9$
+^EXIT=3$
+^SIGNAL=0$
+--
+^not reached
