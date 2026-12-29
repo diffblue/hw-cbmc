@@ -1,0 +1,9 @@
+CORE
+condition_bit_when.vhd
+--1076-2008 --show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::condition_bit_when$
+--
+^warning: ignoring
+^CONVERSION ERROR

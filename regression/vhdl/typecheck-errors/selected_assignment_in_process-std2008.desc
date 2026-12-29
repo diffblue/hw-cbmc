@@ -1,0 +1,9 @@
+CORE
+selected_assignment_in_process.vhd
+--1076-2008 --show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::selected_assignment_in_process$
+--
+^warning: ignoring
+^CONVERSION ERROR

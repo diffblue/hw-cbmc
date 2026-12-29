@@ -321,3 +321,30 @@ SCENARIO("Parsing the replacement characters of VHDL-87")
     REQUIRE(error);
   }
 }
+
+SCENARIO("Parsing shared variable declarations")
+{
+  GIVEN("A shared and an ordinary variable declaration")
+  {
+    bool error;
+    auto parse_tree = parse(
+      "entity e is end;\n"
+      "architecture a of e is\n"
+      "  shared variable s : integer;\n"
+      "  variable v : integer;\n"
+      "begin end;\n",
+      error);
+
+    REQUIRE(!error);
+
+    THEN("only the shared one is marked shared (IEEE 1076-2008 6.4.2.4)")
+    {
+      auto &decl = parse_tree.items.back().find(ID_decl).get_sub();
+      REQUIRE(decl.size() == 2);
+      REQUIRE(decl[0].id() == ID_vhdl_variable);
+      REQUIRE(to_vhdl_object_declaration(decl[0]).is_shared());
+      REQUIRE(decl[1].id() == ID_vhdl_variable);
+      REQUIRE(!to_vhdl_object_declaration(decl[1]).is_shared());
+    }
+  }
+}

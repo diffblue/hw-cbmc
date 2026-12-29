@@ -1,0 +1,9 @@
+CORE
+condition_std_logic_wait.vhd
+--1076-2008 --show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::condition_std_logic_wait$
+--
+^warning: ignoring
+^CONVERSION ERROR
