@@ -15,6 +15,6 @@ module main;
     end
   end
 
-  always assert p1: some_wire == 16'h0100;
+  p1: assert property (some_wire == 16'h0100);
 
 endmodule

@@ -12,6 +12,6 @@ module main;
 
   wire [7:0] comp = data0 + 1;
 
-  always assert final1: data1 == comp;
+  final1: assert property (data1 == comp);
 
 endmodule

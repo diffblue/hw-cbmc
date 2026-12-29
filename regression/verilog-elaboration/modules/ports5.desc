@@ -1,4 +1,4 @@
-CORE lean-frontend-assert-syntax
+CORE
 ports5.sv
 
 ^EXIT=0$

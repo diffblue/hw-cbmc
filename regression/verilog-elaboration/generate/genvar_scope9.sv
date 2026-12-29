@@ -18,8 +18,8 @@ module main;
     assign some_wire2[gi*8 +: 8] = w;
   end
 
-  always assert p1: some_wire1 == 16'h0100;
-  always assert p2: some_wire2 == 16'h0b0a;
-  always assert p3: genblk1[1].w == 1 && genblk2[1].w == 11;
+  p1: assert property (some_wire1 == 16'h0100);
+  p2: assert property (some_wire2 == 16'h0b0a);
+  p3: assert property (genblk1[1].w == 1 && genblk2[1].w == 11);
 
 endmodule

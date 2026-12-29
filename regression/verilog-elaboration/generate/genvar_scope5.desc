@@ -1,7 +1,7 @@
-CORE lean-frontend-assert-syntax
+CORE
 genvar_scope5.sv
 --bound 0
-^\[main\.property\.p1\] always main\.some_wire == 16'h100: PROVED up to bound 0$
+^\[main\.p1\] always main\.some_wire == 16'h100: PROVED up to bound 0$
 ^EXIT=0$
 ^SIGNAL=0$
 --
