@@ -40,6 +40,12 @@
   generate blocks, for elements of instance arrays, and for instances below
   instances; a defparam that does not apply to any parameter is rejected
   instead of ignored, as is a defparam for a type parameter
+* Verilog: signed based literals without a size, e.g., 'sb1, are padded with
+  zeros instead of the leftmost digit, and are zero-extended in unsigned
+  expressions unless that digit is x or z
+* Verilog: unsized literals whose leftmost digit is ?, e.g., 'h?0, are
+  z-extended to contexts wider than 32 bits, and 8'dx, 8'dz and 8'd? are
+  no longer extended beyond their size
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
 * Verilog: elements of unpacked arrays with negative indices no longer

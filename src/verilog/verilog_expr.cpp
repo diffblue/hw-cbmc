@@ -632,23 +632,28 @@ constant_exprt verilog_based_unsized_literal_exprt::lower() const
   {
     auto self_determined = std::max(bit_value.size(), std::size_t(32));
 
+    bool msb_is_xz =
+      !bit_value.empty() &&
+      (bit_value[0] == 'x' || bit_value[0] == 'z' || bit_value[0] == '?');
+
     char ext;
 
-    if(bit_value.empty())
-      ext = '0';
-    else
+    if(is_signed)
     {
-      if(is_signed)
-        ext = bit_value[0];
-      else if(
-        width > self_determined && (bit_value[0] == 'x' || bit_value[0] == 'z'))
-      {
-        // IEEE 1800-2017 5.7.1: context extension with x/z MSB
-        ext = bit_value[0];
-      }
-      else
-        ext = '0';
+      // IEEE 1800-2017 5.7.1: the literal has at least 32 bits. The digits
+      // are padded with zeros up to that size, or with x/z; the 's' does not
+      // affect the bit pattern. The sign bit is hence only given by the
+      // digits when there are at least 32 bits.
+      ext =
+        msb_is_xz || bit_value.size() == self_determined ? bit_value[0] : '0';
     }
+    else if(width > self_determined && msb_is_xz)
+    {
+      // IEEE 1800-2017 5.7.1: context extension with x/z MSB
+      ext = bit_value[0];
+    }
+    else
+      ext = '0';
 
     bit_value = std::string(width - bit_value.size(), ext) + bit_value;
   }
