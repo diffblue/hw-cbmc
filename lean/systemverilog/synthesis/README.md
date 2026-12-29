@@ -137,7 +137,7 @@ right widths and partition the bits of every signal that is not an input.
   `repeat` statement whose count is a constant with x or z bits (a
   literal, a parameter whose initializer is one, an expression of
   literals) does not execute its body (12.7.2, warning;
-  `synthesis/tests/repeat_xz.sv`).
+  `regression/lean-frontend/repeat/lean-repeat-xz.desc`).
   Uninitialized registers start at 0 in the evaluator.
 - **Multiple drivers.** Each bit has one driver.  A bit with two drivers
   (two continuous assignments, two procedures, an assignment and a port)
