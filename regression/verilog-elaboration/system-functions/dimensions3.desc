@@ -1,4 +1,4 @@
-CORE lean-frontend-accepts
+CORE
 dimensions3.sv
 
 ^file .* line 6: \$size takes one or two arguments$
