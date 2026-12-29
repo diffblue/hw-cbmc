@@ -1,3 +1,8 @@
+# EBMC 6.6
+
+* Buechi: state predicates with many atomic propositions no longer make
+  ltl2tgba produce huge labels, which overflowed the stack
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the
