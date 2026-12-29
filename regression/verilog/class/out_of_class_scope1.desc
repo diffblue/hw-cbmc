@@ -1,0 +1,10 @@
+CORE
+out_of_class_scope1.sv
+--show-symbol-table
+^  Verilog::myClass::t\.arg$
+^  Verilog::myClass::f\.arg$
+^EXIT=0$
+^SIGNAL=0$
+--
+^  Verilog::\$unit::t
+--

@@ -1,0 +1,9 @@
+CORE
+extends_package_class1.sv
+--show-symbol-table
+^  Verilog::Foo$
+^  Verilog::Bar$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
