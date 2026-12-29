@@ -3,6 +3,9 @@
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now
   named by auxiliary wires
+* netlist conversion: writes to a member of a struct that are not a
+  constant slice, e.g., s.m[i] = e with a variable index i, no longer
+  fail an invariant
 
 # EBMC 6.5
 
