@@ -1,7 +1,7 @@
 CORE
 liveness1.btor2
 --bound 10
-^\[fair7\] : PROVED up to bound 10$
-^EXIT=0$
+^\[fair7\] : REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
