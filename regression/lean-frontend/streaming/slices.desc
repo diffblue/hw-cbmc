@@ -1,0 +1,14 @@
+CORE
+slices.sv
+--lean-frontend --bound 0
+^\[.*p0\] .*: PROVED.*$
+^\[.*p1\] .*: PROVED.*$
+^\[.*p2\] .*: PROVED.*$
+^\[.*p3\] .*: PROVED.*$
+^\[.*p4\] .*: PROVED.*$
+^\[.*p5\] .*: PROVED.*$
+^\[.*p6\] .*: PROVED.*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
