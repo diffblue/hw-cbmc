@@ -77,6 +77,13 @@ std::optional<transition_systemt> ebmc_languagest::transition_system()
     throw ebmc_errort{} << "no support for mixed-language models";
   }
 
+  // the initial-state constraints are expressions in Verilog
+  if(cmdline.isset("initial") && !have_verilog)
+  {
+    throw ebmc_errort{}.with_exit_code(1)
+      << "--initial requires Verilog or SystemVerilog input";
+  }
+
   if(cmdline.isset("lean-frontend"))
   {
     if(!have_verilog)

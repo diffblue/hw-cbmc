@@ -1,0 +1,7 @@
+CORE
+show-modules-smv.smv
+--bound 1 --initial x
+^error: --initial requires Verilog or SystemVerilog input$
+^EXIT=1$
+^SIGNAL=0$
+--

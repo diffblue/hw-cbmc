@@ -644,6 +644,41 @@ void verilog_ebmc_languaget::create_reset_logic(
   transition_system.trans_expr = new_trans_expr;
 }
 
+void add_initial_constraints(
+  const cmdlinet &cmdline,
+  transition_systemt &transition_system,
+  message_handlert &message_handler)
+{
+  if(!cmdline.isset("initial"))
+    return;
+
+  auto language = get_language_from_mode(transition_system.main_symbol->mode);
+  const namespacet ns{transition_system.symbol_table};
+
+  for(auto &constraint_string : cmdline.get_values("initial"))
+  {
+    exprt constraint;
+
+    if(language->to_expr(
+         constraint_string,
+         id2string(transition_system.main_symbol->module),
+         constraint,
+         ns,
+         message_handler))
+    {
+      throw ebmc_errort{} << "failed to parse initial-state constraint";
+    }
+
+    // must be Boolean, and we lower it
+    auto constraint_lowered = verilog_lowering(
+      typecast_exprt::conditional_cast(constraint, bool_typet{}));
+
+    // only in the initial state
+    auto &init = transition_system.trans_expr.init();
+    init = and_exprt{init, std::move(constraint_lowered)};
+  }
+}
+
 std::optional<transition_systemt> verilog_ebmc_languaget::transition_system()
 {
   messaget message(message_handler);
@@ -748,6 +783,9 @@ std::optional<transition_systemt> verilog_ebmc_languaget::transition_system()
   // --reset given?
   if(cmdline.isset("reset"))
     create_reset_logic(cmdline.get_value("reset"), transition_system);
+
+  // --initial given?
+  add_initial_constraints(cmdline, transition_system, message_handler);
 
   // done with the transition system
   return transition_system;

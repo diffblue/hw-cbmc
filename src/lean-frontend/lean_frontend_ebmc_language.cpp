@@ -24,6 +24,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <langapi/language.h>
 #include <langapi/mode.h>
 #include <trans-word-level/next_symbol.h>
+#include <verilog/verilog_ebmc_language.h>
 #include <verilog/verilog_lowering.h>
 #include <verilog/verilog_standard.h>
 
@@ -300,6 +301,8 @@ lean_frontend_ebmc_languaget::transition_system()
 
   if(cmdline.isset("reset"))
     create_reset_logic(cmdline.get_value("reset"), result, message_handler);
+
+  add_initial_constraints(cmdline, result, message_handler);
 
   return result;
 }
