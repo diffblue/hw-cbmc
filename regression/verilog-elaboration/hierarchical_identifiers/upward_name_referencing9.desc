@@ -1,0 +1,17 @@
+KNOWNBUG
+upward_name_referencing9.sv
+--bound 1
+^\[top\.m\.l\.a\] always top\.m\.top\.x == 5: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Upward name referencing (1800-2017 23.8) to a named procedural block in
+an enclosing module. The symbols of the named procedural blocks, functions
+and tasks of a module are created by interface_module_item, after the
+submodules have been elaborated. upward_scope hence does not find the
+block `top' in mid, continues with the enclosing scopes, and resolves the
+reference to the x of the top-level module: the result is REFUTED.
+Without an object of that name further up, the reference is rejected as
+an unknown identifier.

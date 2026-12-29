@@ -33,7 +33,17 @@ void verilog_typecheckt::elaborate_generate_block(
   bool is_named = generate_block.is_named();
 
   if(is_named)
+  {
+    // 1800-2017 27.6: the name of a generate block is part of the
+    // hierarchy, and hence must be visible to hierarchical identifiers.
+    // The symbol is created here, before the submodules are elaborated,
+    // so that upward name references (1800-2017 23.8) from within the
+    // submodules can see it.
+    add_named_block_symbol(
+      generate_block.base_name(), generate_block.source_location());
+
     enter_named_block(generate_block.base_name());
+  }
 
   module_itemst new_module_items;
 

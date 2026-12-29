@@ -2785,6 +2785,96 @@ exprt verilog_typecheck_exprt::convert_verilog_identifier(
 
 /*******************************************************************\
 
+Function: verilog_typecheck_exprt::top_level_instance
+
+  Inputs: the base name of a top-level module
+
+ Outputs: the symbol of the top-level instance of that module, or nullptr
+
+ Purpose: top-level instances are registered under $root (1800-2017 23.3.1)
+
+\*******************************************************************/
+
+const symbolt *
+verilog_typecheck_exprt::top_level_instance(irep_idt base_name) const
+{
+  const irep_idt full_instance_identifier =
+    id2string(verilog_root_module_identifier()) + '.' + id2string(base_name);
+
+  const symbolt *symbol;
+  if(
+    !ns.lookup(full_instance_identifier, symbol) &&
+    symbol->type.id() == ID_verilog_module_instance)
+  {
+    return symbol;
+  }
+  else
+    return nullptr;
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheck_exprt::upward_scope
+
+  Inputs: the first name of a hierarchical reference that is not an
+          identifier in the current scope
+
+ Outputs: the symbol of the scope that the name denotes, or nullptr
+
+ Purpose: Upward name referencing, 1800-2017 23.8: the name is looked
+          for in the enclosing scopes, innermost first, going up from
+          the current module instance to $root. At each level, it may
+          be the name of the design element of the enclosing instance
+          itself (e.g., mid.x used from within a submodule of an
+          instance of module mid), or the name of a module instance or
+          generate block in the enclosing scope. The outermost level
+          covers the names of the top-level modules, whose instances
+          are registered under $root (23.3.1).
+
+\*******************************************************************/
+
+const symbolt *verilog_typecheck_exprt::upward_scope(irep_idt base_name) const
+{
+  const auto root_identifier = id2string(verilog_root_module_identifier());
+
+  for(std::string scope = id2string(module_instance); !scope.empty();)
+  {
+    // The name of the design element of the instance `scope' itself.
+    const symbolt *scope_symbol;
+    if(
+      !ns.lookup(scope, scope_symbol) &&
+      scope_symbol->type.id() == ID_verilog_module_instance &&
+      scope_symbol->value.get(ID_module) == verilog_module_symbol(base_name))
+    {
+      return scope_symbol;
+    }
+
+    // Move up to the enclosing scope.
+    auto dot_pos = scope.rfind('.');
+    if(dot_pos == std::string::npos)
+      return nullptr;
+    scope.resize(dot_pos);
+
+    // A module instance or generate block named base_name in the
+    // enclosing scope.
+    const symbolt *symbol;
+    if(
+      !ns.lookup(scope + '.' + id2string(base_name), symbol) &&
+      (symbol->type.id() == ID_verilog_module_instance ||
+       symbol->type.id() == ID_named_block))
+    {
+      return symbol;
+    }
+
+    if(scope == root_identifier)
+      return nullptr; // the top-level instances have been checked
+  }
+
+  return nullptr;
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheck_exprt::convert_hierarchical_identifier
 
   Inputs:
@@ -2808,12 +2898,8 @@ exprt verilog_typecheck_exprt::convert_hierarchical_identifier(
 
     auto module_base_name = to_verilog_identifier_expr(expr.rhs()).base_name();
 
-    const irep_idt full_instance_identifier =
-      id2string(verilog_root_module_identifier()) + '.' +
-      id2string(module_base_name);
-
-    const symbolt *symbol;
-    if(ns.lookup(full_instance_identifier, symbol))
+    auto symbol = top_level_instance(module_base_name);
+    if(symbol == nullptr)
     {
       throw errort().with_location(expr.source_location())
         << "failed to find top module " << module_base_name;
@@ -2822,7 +2908,40 @@ exprt verilog_typecheck_exprt::convert_hierarchical_identifier(
     return symbol->symbol_expr().with_source_location(expr);
   }
 
-  convert_expr(expr.lhs());
+  // Upward name referencing (1800-2017 23.8): a hierarchical reference may
+  // start at the name of an enclosing or top-level module, or of a scope in
+  // an enclosing module, from where it descends into the instance
+  // hierarchy, e.g. `top.prod.sig' used from within a sibling instance. We
+  // only treat the first name this way when it is not an identifier in the
+  // current scope, which includes the names imported from packages
+  // (1800-2017 26.3), and names that have been resolved already in the
+  // scope of a named property or sequence. The lookup requires the symbols
+  // of the module instances and generate blocks of the current design
+  // element, which a module instance or generate block in the current
+  // scope shadows; before they exist, the reference is rejected by the
+  // ordinary conversion below.
+  if(expr.lhs().id() == ID_verilog_identifier && scope_symbols_exist)
+  {
+    auto &lhs_identifier_expr = to_verilog_identifier_expr(expr.lhs());
+    auto lhs_base_name = lhs_identifier_expr.base_name();
+
+    if(
+      lhs_identifier_expr.import().empty() &&
+      lhs_identifier_expr.preresolved().empty() &&
+      resolve(lhs_base_name) == nullptr)
+    {
+      auto symbol = upward_scope(lhs_base_name);
+      if(symbol != nullptr)
+      {
+        // Replace the leading identifier by the instance or generate
+        // block, then fall through to the ordinary handling below.
+        expr.lhs() = symbol->symbol_expr().with_source_location(expr.lhs());
+      }
+    }
+  }
+
+  if(expr.lhs().id() != ID_symbol)
+    convert_expr(expr.lhs());
 
   DATA_INVARIANT(
     expr.rhs().id() == ID_verilog_identifier,

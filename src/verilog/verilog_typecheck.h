@@ -153,9 +153,6 @@ protected:
 
   // instances
   void process_design_element_instantiations(verilog_module_exprt &);
-  void add_generate_block_symbols(
-    const verilog_module_itemt &,
-    std::vector<irep_idt> &dest);
   // The scope that a prefix of the hierarchical name of a defparam refers
   // to: a symbol, or an instance in a design element that is not
   // instantiated yet.
@@ -276,6 +273,7 @@ protected:
     const irep_idt &module_identifier,
     const verilog_instt::instancet &);
   exprt interface_port_actual(const exprt &);
+  const symbolt *interface_port_actual_symbol(const exprt &);
   exprt::operandst interface_port_assignments(
     const irep_idt &module_identifier,
     const verilog_instt::instancet &);

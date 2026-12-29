@@ -1,0 +1,14 @@
+KNOWNBUG
+upward_name_referencing4.sv
+--bound 5
+^\[top\.cons\.p_ok\] always top\.cons\.probe == top\.prod\.cnt: PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Upward name referencing (1800-2017 23.8) into a sibling instance that is
+instantiated after the referencing instance. The design elements are
+elaborated in the order of the instantiations, so the contents of the
+sibling do not exist yet when the reference is resolved, giving
+"identifier `cnt' not found in module `Verilog::$root.top.prod'".

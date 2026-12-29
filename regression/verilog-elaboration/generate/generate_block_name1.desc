@@ -1,0 +1,12 @@
+CORE
+generate_block_name1.sv
+--bound 1
+^file .* line 14: expected constant expression, but got `top\.N'$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The name of a generate block hides an identifier of the same name in the
+compilation-unit scope (1800-2017 3.12.1), including in the parameter
+value assignments of the instances of the module.

@@ -1,0 +1,13 @@
+CORE
+upward_name_referencing5.sv
+--bound 1
+^\[top\.m\.l\.a\] always top\.m\.top\.x == 5: PROVED up to bound 1$
+^\[top\.m\.l\.b\] always top\.m\.top\.x == 9: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An instance in an enclosing module takes precedence over the name of the
+top-level module: upward name referencing (1800-2017 23.8) looks for the
+first name in the enclosing scopes, innermost first.

@@ -1,0 +1,13 @@
+CORE
+hierarchical_port_connection1.sv
+--bound 1
+^\[top\.l1\.a\] always top\.l1\.b\.P == 8: PROVED up to bound 1$
+^\[top\.l1\.b1\] always top\.l1\.b\.P == 1: REFUTED$
+^\[top\.l2\.a\] always top\.l2\.b\.P == 8: PROVED up to bound 1$
+^\[top\.l2\.b1\] always top\.l2\.b\.P == 1: REFUTED$
+^\[top\.l3\.a\] always top\.l3\.b\.P == 8: PROVED up to bound 1$
+^\[top\.l3\.b1\] always top\.l3\.b\.P == 1: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
