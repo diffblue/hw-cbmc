@@ -4,20 +4,20 @@ module main(input[31:0] in1, in2, in3);
   // http://www.asic-world.com/verilog/operators1.html
 
   // bit-wise
-  always assert bit_p1:  ~4'b0001             === 4'b1110;
-  always assert bit_p2:  ~4'bx001             === 4'bx110;
-  always assert bit_p3:  ~4'bz001             === 4'bx110;
-  always assert bit_p4:  (4'b0001 &  4'b1001) === 4'b0001;
-  always assert bit_p5:  (4'b1001 &  4'bx001) === 4'bx001;
-  always assert bit_p6:  (4'b1001 &  4'bz001) === 4'bx001;
-  always assert bit_p7:  (4'b0001 |  4'b1001) === 4'b1001;
-  always assert bit_p8:  (4'b0001 |  4'bx001) === 4'bx001;
-  always assert bit_p9:  (4'b0001 |  4'bz001) === 4'bx001;
-  always assert bit_p10: (4'b0001 ^  4'b1001) === 4'b1000;
-  always assert bit_p11: (4'b0001 ^  4'bx001) === 4'bx000;
-  always assert bit_p12: (4'b0001 ^  4'bz001) === 4'bx000;
-  always assert bit_p13: (4'b0001 ~^ 4'b1001) === 4'b0111;
-  always assert bit_p14: (4'b0001 ~^ 4'bx001) === 4'bx111;
-  always assert bit_p15: (4'b0001 ~^ 4'bz001) === 4'bx111;
+  bit_p1:  assert property (~4'b0001             === 4'b1110);
+  bit_p2:  assert property (~4'bx001             === 4'bx110);
+  bit_p3:  assert property (~4'bz001             === 4'bx110);
+  bit_p4:  assert property ((4'b0001 &  4'b1001) === 4'b0001);
+  bit_p5:  assert property ((4'b1001 &  4'bx001) === 4'bx001);
+  bit_p6:  assert property ((4'b1001 &  4'bz001) === 4'bx001);
+  bit_p7:  assert property ((4'b0001 |  4'b1001) === 4'b1001);
+  bit_p8:  assert property ((4'b0001 |  4'bx001) === 4'bx001);
+  bit_p9:  assert property ((4'b0001 |  4'bz001) === 4'bx001);
+  bit_p10: assert property ((4'b0001 ^  4'b1001) === 4'b1000);
+  bit_p11: assert property ((4'b0001 ^  4'bx001) === 4'bx000);
+  bit_p12: assert property ((4'b0001 ^  4'bz001) === 4'bx000);
+  bit_p13: assert property ((4'b0001 ~^ 4'b1001) === 4'b0111);
+  bit_p14: assert property ((4'b0001 ~^ 4'bx001) === 4'bx111);
+  bit_p15: assert property ((4'b0001 ~^ 4'bz001) === 4'bx111);
 
 endmodule

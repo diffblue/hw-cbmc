@@ -19,9 +19,9 @@ module main;
   end
 
   // main.b1[0].w is 0 and main.b1[1].w is 1
-  always assert p1: some_wire1 == 16'h0100;
+  p1: assert property (some_wire1 == 16'h0100);
 
   // main.b2[0].w is 10 and main.b2[1].w is 11
-  always assert p2: some_wire2 == 16'h0b0a;
+  p2: assert property (some_wire2 == 16'h0b0a);
 
 endmodule

@@ -9,6 +9,6 @@ module main;
   endgenerate
 
   // should pass
-  always assert property1: some_wire == 'b0101_0101_0101_0101;
+  property1: assert property (some_wire == 'b0101_0101_0101_0101);
 
 endmodule

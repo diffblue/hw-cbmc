@@ -12,7 +12,7 @@ module main;
   for (genvar gi = 0; gi < 2; gi++)
     assign some_wire2[gi] = gi == 0;
 
-  always assert p1: some_wire1 == 2'b10;
-  always assert p2: some_wire2 == 2'b01;
+  p1: assert property (some_wire1 == 2'b10);
+  p2: assert property (some_wire2 == 2'b01);
 
 endmodule

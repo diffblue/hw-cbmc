@@ -1,4 +1,4 @@
-CORE lean-frontend-assert-syntax
+CORE
 equality.sv
 --module main --bound 0
 ^EXIT=0$

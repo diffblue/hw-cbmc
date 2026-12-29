@@ -21,6 +21,6 @@ module main;
     child #(.P(g)) c(.i(d[g]), .o(q[g]));
   end
 
-  always assert p1: q == 4'b0010;
+  p1: assert property (q == 4'b0010);
 
 endmodule

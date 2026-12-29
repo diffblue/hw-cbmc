@@ -12,6 +12,6 @@ module main;
     endcase
   endgenerate
 
-  always assert p1: out == 8'hff;
+  p1: assert property (out == 8'hff);
 
 endmodule

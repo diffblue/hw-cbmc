@@ -4,12 +4,12 @@ module main(input[31:0] in1, in2, in3);
   // http://www.asic-world.com/verilog/operators2.html
 
   // logical left shift
-  always assert shift_p1:  4'b1001 << 1 === 4'b0010;
-  always assert shift_p2:  4'b10x1 << 1 === 4'b0x10;
-  always assert shift_p3:  4'b10z1 << 1 === 4'b0z10;
+  shift_p1: assert property (4'b1001 << 1 === 4'b0010);
+  shift_p2: assert property (4'b10x1 << 1 === 4'b0x10);
+  shift_p3: assert property (4'b10z1 << 1 === 4'b0z10);
   // right shift
-  always assert shift_p4:  4'b1001 >> 1 === 4'b0100;
-  always assert shift_p5:  4'b10x1 >> 1 === 4'b010x;
-  always assert shift_p6:  4'b10z1 >> 1 === 4'b010z;
+  shift_p4: assert property (4'b1001 >> 1 === 4'b0100);
+  shift_p5: assert property (4'b10x1 >> 1 === 4'b010x);
+  shift_p6: assert property (4'b10z1 >> 1 === 4'b010z);
 
 endmodule

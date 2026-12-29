@@ -1,4 +1,4 @@
-CORE lean-frontend-assert-syntax
+CORE
 variable_module_port1.sv
 
 ^EXIT=0$

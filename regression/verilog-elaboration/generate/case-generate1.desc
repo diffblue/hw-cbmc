@@ -1,6 +1,6 @@
-CORE lean-frontend-assert-syntax
+CORE
 case-generate1.sv
 --module main --bound 0
-^\[main\.property\.p1\] always main\.out == 255: PROVED up to bound 0$
+^\[main\.p1\] always main\.out == 255: PROVED up to bound 0$
 ^EXIT=0$
 ^SIGNAL=0$
