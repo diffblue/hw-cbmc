@@ -1,0 +1,33 @@
+CORE vlsim-unsupported
+pattern_const_types.sv
+
+^byte 1 1$
+^case -1$
+^255 is not -1$
+^narrow signed pattern$
+^unsigned value$
+^zero-extended$
+^unsigned pattern$
+^fill 1$
+^fill x$
+^packed$
+^named$
+^no match$
+^unpacked$
+^member zero-extended$
+^real$
+^c1: 1xx0$
+^c2: 1xx0$
+^c3: 1xx0$
+^c4: 1010$
+^c5: 1xx0$
+^c6: 00x1$
+^c7: 1010$
+^if x is false$
+^filter x is false$
+^c8: 9$
+^c9: x0x1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^wrong

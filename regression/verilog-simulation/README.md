@@ -42,3 +42,13 @@ variables of type `string`, so these are `vlsim-unsupported`.
 | Test | Checks |
 |---|---|
 | `string_conv.sv` | the conversion methods `atoi`, `atohex`, `atooct`, `atobin`, `atoreal`, `itoa`, `hextoa`, `octtoa`, `bintoa` and `realtoa` (6.16.9 to 6.16.15) |
+
+## patterns
+
+Pattern matching (IEEE 1800-2017 12.6).  vlsim does not support
+`matches`, so these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `pattern_matching.sv` | `case`, `casez` and `casex` with `matches`, `if` with `matches`, `&&&`, conditional expressions; constant, wildcard, variable and structure patterns |
+| `pattern_const_types.sv` | constant patterns are compared at the common type of the pattern and the value (12.5, 12.6); predicates with an unknown value (11.4.11) |

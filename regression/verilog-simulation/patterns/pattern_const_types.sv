@@ -44,20 +44,20 @@ module top;
     else $display("member zero-extended");
     if (re matches 3) $display("real"); else $display("wrong");
     // unknown predicates
-    $display("%b", a ? 4'b1100 : 4'b1010);
-    $display("%b", a &&& t ? 4'b1100 : 4'b1010);
-    $display("%b", t &&& a ? 4'b1100 : 4'b1010);
-    $display("%b", a &&& f ? 4'b1100 : 4'b1010);
-    $display("%b", v matches .n &&& a ? 4'b1100 : 4'b1010);
-    $display("%b", a &&& v matches .n ? n : 4'b0001);
-    $display("%b", a &&& v matches 4 ? 4'b1100 : 4'b1010);
+    $display("c1: %b", a ? 4'b1100 : 4'b1010);
+    $display("c2: %b", a &&& t ? 4'b1100 : 4'b1010);
+    $display("c3: %b", t &&& a ? 4'b1100 : 4'b1010);
+    $display("c4: %b", a &&& f ? 4'b1100 : 4'b1010);
+    $display("c5: %b", v matches .n &&& a ? 4'b1100 : 4'b1010);
+    $display("c6: %b", a &&& v matches .n ? n : 4'b0001);
+    $display("c7: %b", a &&& v matches 4 ? 4'b1100 : 4'b1010);
     if (t &&& a) $display("wrong"); else $display("if x is false");
     case (v) matches
       .m &&& a: $display("wrong");
       default: $display("filter x is false");
     endcase
     // the pattern identifiers are not visible in the false branch
-    $display("%0d", v matches .n &&& n == 4 ? n : n);
-    $display("%b", v matches .n &&& a ? n : n);
+    $display("c8: %0d", v matches .n &&& n == 4 ? n : n);
+    $display("c9: %b", v matches .n &&& a ? n : n);
   end
 endmodule
