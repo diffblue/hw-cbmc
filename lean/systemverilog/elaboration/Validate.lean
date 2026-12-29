@@ -262,7 +262,10 @@ def item (acc : Acc) : Item Ann → Acc
       | .ordered e | .named _ e => optE acc e
       | _ => acc) (dims acc i.udims)) acc
   | .genRegion is => (sized is).foldl (fun acc x => item acc x.1) acc
-  | .genFor _ _ i c s b => genBlock (((acc.push i).push c).push s) b
+  | .genFor declGv v i c s b =>
+    -- a genvar that is declared in the loop (27.4)
+    let acc := if declGv then acc.mark (.decl v Ty.int) else acc
+    genBlock (((acc.push i).push c).push s) b
   | .genIf c t e =>
     let acc := genBlock (acc.push c) t
     match e with | some y => genBlock acc y | none => acc
