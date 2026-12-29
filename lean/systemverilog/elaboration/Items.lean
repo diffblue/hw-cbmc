@@ -1046,7 +1046,7 @@ def svaDeclAnn (d : SvaDecl Pos) : TC (SvaDecl Ann) := do
             | .sequence => pure (.sequence, Ty.logic true false [])
             | .property => pure (.property, Ty.logic true false [])
           declare p.name (.var t false)
-          pure { kind, name := p.name, dflt := none : SvaPort Ann }
+          pure { kind, name := p.name, dflt := none, ann := some (.same t) : SvaPort Ann }
         let dis ← d.disableIff.mapM svaBool
         let body ← svaElab d.body
         modify fun e => { e with svaLocals := e.svaLocals.drop d.ports.length }
