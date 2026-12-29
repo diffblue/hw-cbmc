@@ -16,7 +16,10 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <sstream>
 
 /// parse the given VHDL text; returns the parse tree
-static vhdl_parse_treet parse(const std::string &text, bool &error)
+static vhdl_parse_treet parse(
+  const std::string &text,
+  bool &error,
+  vhdl_standardt standard = default_vhdl_standard)
 {
   null_message_handlert message_handler;
   vhdl_parsert parser{message_handler};
@@ -24,6 +27,7 @@ static vhdl_parse_treet parse(const std::string &text, bool &error)
   parser.set_file("test.vhd");
   parser.in = &in;
   parser.grammar = vhdl_parsert::LANGUAGE;
+  parser.standard = standard;
   error = parser.parse();
   return std::move(parser.parse_tree);
 }
@@ -252,5 +256,68 @@ SCENARIO("Parsing simulation-only constructs")
       to_vhdl_signal_assign(static_cast<const exprt &>(body[0]));
     REQUIRE(assignment.target().id() == ID_vhdl_slice);
     REQUIRE(assignment.value().id() == ID_vhdl_slice);
+  }
+}
+
+SCENARIO("Parsing the replacement characters of VHDL-87")
+{
+  // IEEE 1076-1987 13.10 (IEEE 1076-2008 15.10): % for the quotation
+  // marks of string and bit string literals, : for the # of based
+  // literals, ! for | between choices
+  const std::string text =
+    "entity e is end;\n"
+    "architecture a of e is\n"
+    "  constant one : integer := 16:E:E1;\n"
+    "  constant s : string := %a%%b%;\n"
+    "  constant v : bit_vector := X%F0%;\n"
+    "begin\n"
+    "  with sel select q <= '1' when 0 ! 1, '0' when others;\n"
+    "end;\n";
+
+  GIVEN("--1076-1987")
+  {
+    bool error;
+    auto parse_tree = parse(text, error, vhdl_standardt::VHDL87);
+    REQUIRE(!error);
+
+    THEN("the literals are those written with the standard characters")
+    {
+      auto &decl = parse_tree.items.back().find(ID_decl).get_sub();
+      REQUIRE(decl.size() == 3);
+      REQUIRE(decl[0].find(ID_init).get(ID_value) == "16#E#E1");
+      REQUIRE(decl[1].find(ID_init).get(ID_value) == "a%b");
+      REQUIRE(decl[2].find(ID_init).get(ID_value) == "X\"F0\"");
+    }
+
+    THEN("! separates the choices")
+    {
+      auto &body = parse_tree.items.back().find(ID_body).get_sub();
+      REQUIRE(body.size() == 1);
+      auto &selected =
+        to_vhdl_selected_assign(static_cast<const exprt &>(body[0]));
+      REQUIRE(selected.alternatives().size() == 2);
+      REQUIRE(
+        selected.alternatives()[0].find(ID_vhdl_choices).get_sub().size() == 2);
+    }
+  }
+
+  GIVEN("--1076-1993 and --1076-2008")
+  {
+    bool error;
+    parse(text, error, vhdl_standardt::VHDL93);
+    REQUIRE(error);
+    parse(text, error, vhdl_standardt::VHDL2008);
+    REQUIRE(error);
+  }
+
+  GIVEN("a quotation mark inside a string delimited by %")
+  {
+    bool error;
+    parse(
+      "entity e is end;\n"
+      "architecture a of e is constant s : string := %a\"b%; begin end;\n",
+      error,
+      vhdl_standardt::VHDL87);
+    REQUIRE(error);
   }
 }
