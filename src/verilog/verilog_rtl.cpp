@@ -616,9 +616,13 @@ protected:
 
   /// Replace the blocking-assignment values of the slices of the given
   /// symbol that overlap the given slice, and that exceed
-  /// \ref auxiliary_wire_threshold, by auxiliary wires.
-  void
-  name_large_values(const symbol_exprt &, const verilog_rtl_slicet &, statet &);
+  /// \ref auxiliary_wire_threshold, by auxiliary wires. With
+  /// blocking == false, the committed values instead.
+  void name_large_values(
+    const symbol_exprt &,
+    const verilog_rtl_slicet &,
+    statet &,
+    bool blocking = true);
 
   /// Create an auxiliary wire with the given value, and record
   /// its definition.
@@ -1183,9 +1187,11 @@ exprt verilog_rtl_buildert::read_lhs(exprt expr, statet &state, bool blocking)
     const auto &value_map = blocking ? state.blocking_values : state.values;
 
     // Large values that are read back are named, to avoid
-    // exponential growth of the defining expressions.
-    if(blocking)
-      name_large_values(symbol_expr, whole_slice(symbol_expr), state);
+    // exponential growth of the defining expressions. A non-blocking
+    // write reads back the committed value, e.g., ram[addr][i] <= d[i]
+    // in a loop, which reads the value of ram that the previous
+    // iterations wrote.
+    name_large_values(symbol_expr, whole_slice(symbol_expr), state, blocking);
 
     return composed_value(
       slice_values_of(value_map, symbol_expr.identifier()), symbol_expr);
@@ -2089,24 +2095,30 @@ Function: verilog_rtl_buildert::name_large_values
 void verilog_rtl_buildert::name_large_values(
   const symbol_exprt &symbol_expr,
   const verilog_rtl_slicet &slice,
-  statet &state)
+  statet &state,
+  bool blocking)
 {
   if(!auxiliary_wires_enabled)
     return;
 
   auto &identifier = symbol_expr.identifier();
-  auto blocking_it = state.blocking_values.find(identifier);
 
-  if(blocking_it == state.blocking_values.end())
+  // the values that are read, and the other ones
+  auto &read_values = blocking ? state.blocking_values : state.values;
+  auto &other_values = blocking ? state.values : state.blocking_values;
+
+  auto read_it = read_values.find(identifier);
+
+  if(read_it == read_values.end())
     return;
 
   const symbolt *symbol;
   if(ns.lookup(identifier, symbol))
     return;
 
-  auto values_it = state.values.find(identifier);
+  auto other_it = other_values.find(identifier);
 
-  for(auto &slice_entry : blocking_it->second)
+  for(auto &slice_entry : read_it->second)
   {
     if(!slice_entry.first.overlaps(slice))
       continue;
@@ -2117,16 +2129,12 @@ void verilog_rtl_buildert::name_large_values(
     if(!name_large_value(*symbol, named_value))
       continue;
 
-    // Update the committed value, too, if it is the same.
-    if(values_it != state.values.end())
+    // Update the other value, too, if it is the same.
+    if(other_it != other_values.end())
     {
-      auto committed_it = values_it->second.find(slice_entry.first);
-      if(
-        committed_it != values_it->second.end() &&
-        committed_it->second == value)
-      {
-        committed_it->second = named_value;
-      }
+      auto same_it = other_it->second.find(slice_entry.first);
+      if(same_it != other_it->second.end() && same_it->second == value)
+        same_it->second = named_value;
     }
 
     value = std::move(named_value);

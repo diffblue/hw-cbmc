@@ -1,0 +1,12 @@
+CORE
+bit_writes_in_loop1.sv
+--bound 2
+^\[main\.p0\] .*: PROVED up to bound 2$
+^\[main\.p1\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+Each write in the loop reads back the value of ram that the previous
+iterations wrote. The value of ram grew exponentially in the number of
+iterations, and this ran out of memory.

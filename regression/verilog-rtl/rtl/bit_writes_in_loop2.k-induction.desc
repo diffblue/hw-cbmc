@@ -1,0 +1,10 @@
+CORE
+bit_writes_in_loop2.sv
+--k-induction
+^\[main\.p0\] always main\.ram\[3\]\[0\] -> main\.seen: PROVED$
+^\[main\.p1\] always !main\.ram\[3\]\[0\]: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+As bit_writes_in_loop2, with k-induction.
