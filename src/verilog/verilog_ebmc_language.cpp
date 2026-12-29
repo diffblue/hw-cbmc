@@ -405,8 +405,8 @@ static void make_next_state(exprt &expr)
 }
 
 /// extract the list of modules from the Verilog parse trees
-static show_modulest
-show_modules(const verilog_ebmc_languaget::parse_treest &parse_trees)
+show_modulest
+verilog_ebmc_languaget::show_modules(const parse_treest &parse_trees)
 {
   show_modulest result;
 

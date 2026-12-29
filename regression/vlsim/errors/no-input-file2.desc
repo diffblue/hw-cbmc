@@ -1,0 +1,7 @@
+CORE
+
+--show-parse
+^error: no input file given$
+^EXIT=1$
+^SIGNAL=0$
+--

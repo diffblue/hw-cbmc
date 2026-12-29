@@ -1,0 +1,10 @@
+CORE
+verilog-standard1.sv
+--1364-2005
+^logic is 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^CONVERSION ERROR$
+--
+The option takes precedence over the file name extension.

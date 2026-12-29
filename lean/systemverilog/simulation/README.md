@@ -8,7 +8,7 @@ type rules.
 
 ```
 lake build
-.lake/build/bin/svsim [options] [--top NAME] [--max-time T] FILE...
+.lake/build/bin/svsim [options] [-E] [--show-modules] [--top NAME] [--max-time T] FILE...
 ```
 
 The files form one compilation unit, as with `svtype`. The options for
@@ -18,6 +18,9 @@ top-level units are the modules and programs that are not instantiated
 anywhere; with `--top NAME`, only `NAME` is, and the units that it does
 not instantiate are not checked with their default parameter values.  `--max-time T` stops before the first time step after `T`
 (in steps of the global time precision, see "Time units" below).
+`-E` (or `--preprocess`) prints the preprocessed text, as with `svtype`,
+and `--show-modules` prints the name and the position of each module in
+the source text; neither elaborates or simulates the design.
 
 Exit codes: 0 normal completion (no more events, `$finish`, `$stop`, or the
 time limit); 1 error in the input (preprocessing, parsing, type checking,
