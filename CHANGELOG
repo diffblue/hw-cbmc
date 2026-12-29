@@ -3,6 +3,10 @@
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now
   named by auxiliary wires
+* Verilog: writes into memories with a variable index in loops, e.g.,
+  ram[addr][i] <= din[i], no longer take exponential time and memory;
+  large committed values that such writes read back are named by
+  auxiliary wires
 
 # EBMC 6.5
 

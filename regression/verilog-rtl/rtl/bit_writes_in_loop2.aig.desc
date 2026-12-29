@@ -1,0 +1,10 @@
+CORE
+bit_writes_in_loop2.sv
+--aig --bound 2
+^\[main\.p0\] always main\.ram\[3\]\[0\] -> main\.seen: PROVED up to bound 2$
+^\[main\.p1\] always !main\.ram\[3\]\[0\]: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+As bit_writes_in_loop2, with netlist BMC.
