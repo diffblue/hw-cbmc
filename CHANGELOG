@@ -3,6 +3,8 @@
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now
   named by auxiliary wires
+* Verilog: initial values assigned through an interface port or a ref port
+  no longer contradict the initial value of the bound variable
 
 # EBMC 6.5
 
