@@ -168,6 +168,12 @@ decreasing_by all_goals sv_decreasing
 def tfPorts (acc : Acc) (ps : List (TfPort Ann)) : Acc :=
   ps.foldl (fun acc p => declarator (dataType acc p.dt) p.d) acc
 
+/-- The formals of a sequence or property declaration. -/
+def svaPorts (acc : Acc) (ps : List (SvaPort Ann)) : Acc :=
+  ps.foldl (fun acc p =>
+    let acc := match p.kind with | .data dt => dataType acc dt | _ => acc
+    match p.ann with | some a => declMarks acc p.name a.self | none => acc) acc
+
 /-- The initializations of a `for` loop. -/
 def forInits (acc : Acc) (is : List (ForInit Ann)) : Acc :=
   is.foldl (fun acc x => match x with
@@ -273,7 +279,7 @@ def item (acc : Acc) : Item Ann → Acc
   | .elabTask _ as => pushAll acc as
   | .assertion _ s => stmt acc s
   | .concurrent c => stmt.conc acc c
-  | .svaDecl d => sva (optE acc d.disableIff) d.body
+  | .svaDecl d => sva (optE (svaPorts acc d.ports) d.disableIff) d.body
   | .defaultClocking t => timing acc t
   | .clocking _ _ _ t sk sigs =>
     sigs.foldl (fun acc s => pushAll (optE acc s.e) s.skews) (pushAll (timing acc t) sk)

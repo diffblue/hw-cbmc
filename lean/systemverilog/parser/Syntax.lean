@@ -530,6 +530,9 @@ structure SvaPort (α : Type) where
   kind : SvaPortKind α
   name : String
   dflt : Option (Sva α)
+  /-- the type of the formal in the body of the declaration (`none` in a
+  parse tree, and if the body is elaborated per instance only) -/
+  ann  : Option α := none
   deriving Inhabited
 
 /-- `sequence_declaration` / `property_declaration` (16.8, 16.12). -/
