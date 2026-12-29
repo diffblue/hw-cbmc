@@ -626,7 +626,7 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
           if(osymbol.is_input || osymbol.is_output)
           {
             throw errort().with_location(declarator.source_location())
-              << "port `" << symbol.base_name << "' is alrady declared";
+              << "port `" << symbol.base_name << "' is already declared";
           }
 
           if(symbol.type != osymbol.type)
