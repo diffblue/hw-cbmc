@@ -197,7 +197,8 @@ inductive Expr (α : Type) where
   /-- `e matches pattern` (12.6); in a pattern-matching case item the
   expression is `empty`.  A pattern is a `patVar`, `patWild`, constant
   expression, `tagged m p` (with `p` empty for a void member), or an
-  assignment pattern of patterns (`keyMember m p` for `m : p`) -/
+  assignment pattern of patterns (`keyMember m p` for `m : p`); the type
+  checker turns a constant nested in a pattern into `matchPat empty c` -/
   | matchPat (a : α) (e : Expr α) (pat : Expr α)
   /-- `l &&& r` of a conditional predicate (12.6) -/
   | guarded (a : α) (l r : Expr α)

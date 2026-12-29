@@ -313,7 +313,7 @@ def PropRule (fm : Formals) : Expr Ann → Prop
   | .stream _ _ s es => s.SelfDet ∧ ∀ y ∈ es, y.SelfDet
   | .tagged a m x => x.fin = assignCtx ((a.self.memberTy? m).getD x.slf) x.slf
   | .withCall _ o _ _ w => o.SelfDet ∧ w.SelfDet
-  | .matchPat _ x p => x.SelfDet ∧ p.SelfDet
+  | .matchPat _ x p => x.SelfDet ∧ p.fin = matchCtx x.slf p.slf
   | .guarded _ l r => l.SelfDet ∧ r.SelfDet
   | .patVar .. | .patWild _ => True
   | .lit .. | .ident .. | .dollar _ | .typeArg .. | .empty _ => True

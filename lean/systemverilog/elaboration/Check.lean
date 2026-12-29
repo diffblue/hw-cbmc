@@ -218,9 +218,9 @@ typed during elaboration). -/
 def DeclTable.none : DeclTable := { ident := fun _ _ => true, ret := fun _ _ => true }
 
 /-- The expression and the labels of a case statement (12.5): compared
-at their common type, as the operands of `inside`; the expression and
-the patterns of a pattern-matching case statement (12.6.1) are
-self-determined. -/
+at their common type, as the operands of `inside`; the expression of
+a pattern-matching case statement (12.6.1) is self-determined, and each
+constant pattern is typed on its own (`matchCtx`). -/
 def caseRoot (e : Expr Ann) (labels : List (Expr Ann)) : List (Expr Ann) :=
   if labels.any (fun l => l matches .matchPat .. | .guarded ..) then e :: labels
   else

@@ -3160,6 +3160,15 @@ def matchPattern (fuel : Nat) (t : Ty) (pat : Expr Pos) : TC (Expr Ty) :=
   checkPattern fuel t pat
 termination_by structural fuel
 
+/-- The pattern `p` of a member of type `t` in a structure or tagged
+pattern: a constant expression becomes `matchPat (.empty t) p`, the form of
+a case item, so that it is evaluated at its common type with the member
+(`matchCtx`) and not as an item of an assignment pattern. -/
+def memberPattern (t : Ty) (p : Expr Ty) : Expr Ty :=
+  match p with
+  | .patVar .. | .patWild _ | .pattern .. | .tagged .. => p
+  | _ => .matchPat (.bit1 false) (.empty t) p
+
 /-- Check the pattern `pat` against a value of type `t` (12.6, A.6.7.1):
 `.v` matches any value, `.*` too; a constant expression pattern is an
 integral constant assignment compatible with `t`; `tagged m [p]` needs a
@@ -3185,7 +3194,7 @@ def checkPattern (fuel : Nat) (t : Ty) (pat : Expr Pos) : TC (Expr Ty) :=
       error s!"member '{m}' of {describe t} is not void: the pattern 'tagged {m}' needs a nested pattern (12.6)"
     | _, .void =>
       error s!"member '{m}' of {describe t} is void: the pattern 'tagged {m}' takes no nested pattern (12.6)"
-    | _, _ => return .tagged t m (← checkPattern fuel mt x)
+    | _, _ => return .tagged t m (memberPattern mt (← checkPattern fuel mt x))
   | .pattern _ items =>
     let .struct _ k _ _ ms := t |
       error s!"structure pattern matched against {describe t}, which is not a structure (12.6)"
@@ -3202,7 +3211,7 @@ def checkPattern (fuel : Nat) (t : Ty) (pat : Expr Pos) : TC (Expr Ty) :=
         if seen.contains n then
           withPos it.ann (error s!"member '{n}' is matched more than once in a structure pattern (12.6)")
         seen := n :: seen
-        out := out ++ [Expr.keyMember mt n (← checkPattern fuel mt x)]
+        out := out ++ [Expr.keyMember mt n (memberPattern mt (← checkPattern fuel mt x))]
       return .pattern t out
     if items.any (· matches .keyMember ..) then
       error "the patterns of a structure pattern must be all positional or all named (12.6)"
@@ -3210,7 +3219,7 @@ def checkPattern (fuel : Nat) (t : Ty) (pat : Expr Pos) : TC (Expr Ty) :=
       error s!"structure pattern has {items.length} patterns, type {describe t} has {mems.length} members (12.6)"
     let mut out := []
     for (it, (_, mt)) in items.zip mems do
-      out := out ++ [← checkPattern fuel mt it]
+      out := out ++ [memberPattern mt (← checkPattern fuel mt it)]
     return .pattern t out
   | x =>
     if let some n ← nonConstRef? x then

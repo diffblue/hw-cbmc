@@ -621,7 +621,7 @@ theorem no_truncation (fm : Formals) : ∀ (f : Ty) (e : Expr Ty),
   | f, .matchPat a x p, hs, hf => by
     simp only [Expr.Forall] at hs
     exact ⟨hf, no_truncation fm _ x hs.2.1 (NoTrunc.refl _),
-      no_truncation fm _ p hs.2.2 (NoTrunc.refl _)⟩
+      no_truncation fm _ p hs.2.2 (ctxOperand_noTrunc (NoTrunc.refl _) (cmpCtx_dom _ _).2)⟩
   | f, .guarded a l r, hs, hf => by
     simp only [Expr.Forall] at hs
     exact ⟨hf, no_truncation fm _ l hs.2.1 (NoTrunc.refl _),
