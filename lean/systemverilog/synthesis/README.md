@@ -268,11 +268,11 @@ Each of these is a `synthesis error` (exit code 4) unless noted:
   `disable`;
 - loops whose condition is not a constant after unrolling, loops
   (including `foreach`) that exceed the iteration limit
-  (`synthesis/tests/err_foreach.sv`), recursion deeper than the call
-  limit;
-- array query functions with a dimension argument that is not a
-  constant (`synthesis/tests/err_query.sv`) or about a dynamically sized
-  dimension;
+  (`regression/lean-frontend/foreach/foreach_budget.desc`), recursion
+  deeper than the call limit;
+- array query functions with a dimension argument that is not a constant
+  (`regression/lean-frontend/system-functions/array_query_dimension.desc`)
+  or about a dynamically sized dimension;
 - actuals of `ref` arguments that are not a variable, an element with
   constant indices or a member (`synthesis/tests/err_ref.sv`); initial
   values that depend on inputs or continuous drivers at time 0 (see

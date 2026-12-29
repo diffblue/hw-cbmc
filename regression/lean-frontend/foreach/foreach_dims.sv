@@ -1,7 +1,9 @@
 // foreach (12.7.3) over the dimensions of a multidimensional array: the
 // first dimension varies slowest, each from its left to its right bound; a
 // dimension without a loop variable is not iterated; break leaves the loop.
-module foreach_dims(output int n, nb, nk, output logic [47:0] ord);
+module main;
+  int n, nb, nk;
+  logic [47:0] ord;
   logic [3:0] u [2:1][0:1][3:1];
   always_comb begin
     n = 0;
@@ -18,4 +20,9 @@ module foreach_dims(output int n, nb, nk, output logic [47:0] ord);
       nk++;
     end
   end
+
+  p0: assert final (n == 12);
+  p1: assert final (nb == 6);
+  p2: assert final (nk == 3);
+  p3: assert final (ord == 48'h321765ba9fed);
 endmodule
