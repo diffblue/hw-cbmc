@@ -1,3 +1,8 @@
+# EBMC 6.6
+
+* IC3: clause propagation skips the SAT query for a clause for as long as
+  the state that prevented pushing the clause is still in the frame
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the

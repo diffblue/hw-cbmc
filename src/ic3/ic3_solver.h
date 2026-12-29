@@ -133,7 +133,58 @@ private:
   cubet generalize(std::size_t level, cubet cube);
   bool init_intersects(const cubet &);
   bool is_blocked(const cubet &, std::size_t level);
-  void add_clause(std::size_t level, const clauset &clause);
+  /// A partial assignment to a sequence of variables, the latches or the
+  /// inputs: bit i of val is the value of variable i, and is meaningful
+  /// only if bit i of known is set. It stands for the set of its
+  /// completions.
+  struct partial_assignmentt
+  {
+    std::vector<uint64_t> val, known;
+
+    static std::size_t words(std::size_t size)
+    {
+      return (size + 63) / 64;
+    }
+
+    static uint64_t bit(std::size_t i)
+    {
+      return uint64_t(1) << (i & 63);
+    }
+
+    /// Makes all \p size values unknown.
+    void clear(std::size_t size)
+    {
+      val.assign(words(size), 0);
+      known.assign(words(size), 0);
+    }
+
+    void set(std::size_t i, bool value)
+    {
+      known[i >> 6] |= bit(i);
+      if(value)
+        val[i >> 6] |= bit(i);
+    }
+
+    bool is_known(std::size_t i) const
+    {
+      return (known[i >> 6] & bit(i)) != 0;
+    }
+
+    bool value(std::size_t i) const
+    {
+      return (val[i >> 6] & bit(i)) != 0;
+    }
+  };
+
+  /// Adds the clause to the delta of F_level, unless a clause of F_level
+  /// subsumes it. \p witness, if any, becomes the push witness of the
+  /// added clause (see frame_clauset::witness): every completion must be
+  /// a state of F_level before the call, with a successor that violates
+  /// the clause, and one completion must satisfy the clause.
+  void add_clause(
+    std::size_t level,
+    const clauset &clause,
+    std::shared_ptr<const partial_assignmentt> witness = nullptr);
   void new_frame();
   bool propagate();
 
@@ -254,11 +305,10 @@ private:
   // which this has been established, with respect to the first log_pos
   // entries of lemma_log.
   //
-  // Bit i of s_val and t_val is the value of the VARIABLE
+  // Value i of s and of t is the value of the VARIABLE
   // latches[i].current.var_no() (not of the literal latches[i].current)
-  // in s and in t, respectively; bit i of i_val is the value of the
-  // literal input_lits[i]. A value is meaningful only if the same bit of
-  // the corresponding known mask is set.
+  // in s and in t, respectively; value i of inputs is the value of the
+  // literal input_lits[i].
   //
   // A frame solver only decides the latches and inputs that its query
   // depends on, so its models are partial and bits can be unknown; see
@@ -274,7 +324,8 @@ private:
   // that latch is a model of the query.
   struct ctit
   {
-    std::vector<uint64_t> s_val, s_known, t_val, t_known, i_val, i_known;
+    // s and t are indexed like latches, inputs like input_lits
+    partial_assignmentt s, t, inputs;
     std::size_t vlevel = 0;  // s is in F_i for all i >= vlevel
     std::size_t log_pos = 0; // with respect to lemma_log[0..log_pos)
   };
@@ -348,6 +399,26 @@ private:
   /// the literals \p roots. Called by solve_query only.
   void prepare_query(std::size_t level, const cubet &cube, const bvt &roots);
 
+  /// The values of the latch variables in the model of \p S, indexed like
+  /// \ref latches. A value is unknown if the model does not assign the
+  /// variable.
+  partial_assignmentt latch_values(const IctMinisat::Solver &S) const;
+
+  /// The literals of the latches that \p s assigns, as extract_state
+  /// would return them.
+  cubet to_cube(const partial_assignmentt &s) const;
+
+  /// Whether the known values of \p s, indexed like \ref latches, make a
+  /// literal of \p clause true, which then holds in every completion.
+  bool known_values_satisfy(const partial_assignmentt &s, const clauset &clause)
+    const;
+
+  /// Whether the push witness of \p fc, a clause in the delta of
+  /// F_level, still shows that the clause cannot be pushed: its known
+  /// values satisfy the entries of lemma_log from fc.log_pos onwards
+  /// that belong to F_level.
+  bool push_witness_is_valid(const frame_clauset &fc, std::size_t level) const;
+
   std::vector<std::vector<frame_clauset>> frame_clauses;
 
   static constexpr std::size_t SOLVER_RECYCLE_LIMIT = 500;
@@ -411,11 +482,19 @@ private:
     const cubet &full_state,
     const bvt &target_clause);
 
+  /// Whether F_level ∧ ¬cube ∧ T ∧ cube' is unsatisfiable. If it is
+  /// satisfiable, \p predecessor, if not null, receives a state of
+  /// F_level with a successor in the cube, lifted if \p lift_predecessor
+  /// is set, and \p witness, if not null, the latch values of a model of
+  /// the query (from a SAT call or a pool entry): every completion is a
+  /// state of F_level with a successor in the cube, and one completion is
+  /// outside the cube.
   bool relative_induction(
     std::size_t level,
     const cubet &cube,
     cubet *predecessor,
-    bool lift_predecessor);
+    bool lift_predecessor,
+    std::shared_ptr<const partial_assignmentt> *witness = nullptr);
 
   void repair_init(const cubet &cube, cubet &reduced);
 
