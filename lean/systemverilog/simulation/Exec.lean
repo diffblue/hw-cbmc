@@ -1521,10 +1521,17 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     if c.hasMatch then
       -- the pattern identifiers of the predicate are visible in `t` (12.6.3)
       pushLocals
+      -- but not in `f`
       let ok ← (matchPred fuel .case none c)
-      let r ← (eval fuel) (if ok then t else f)
+      let tv ← if ok == .f then pure none else some <$> (eval fuel) t
       popLocalsM true
-      return condBranch r (if ok then t else f).ann.final a.final
+      let tv := tv.map (condBranch · t.ann.final a.final)
+      if let (.t, some tv) := (ok, tv) then return tv
+      let fv := condBranch (← (eval fuel) f) f.ann.final a.final
+      -- an unknown predicate combines the branches (11.4.11)
+      return match tv with
+        | some tv => condMerge tv fv
+        | none => fv
     match truthOf (← (eval fuel) c) with
     | .t => return condBranch (← (eval fuel) t) t.ann.final a.final
     | .f => return condBranch (← (eval fuel) f) f.ann.final a.final
@@ -1625,7 +1632,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     return toFinal (← (builtinMethod fuel) o n args a.self) a.self a.final
   | .withCall _ _ _ "{}" _ => unsupported "randomize with inline constraints (18.7)"
   | .matchPat .. | .guarded .. =>
-    return .bv (BV.ofB3 (if ← (matchPred fuel .case none e) then .t else .f))
+    return .bv (BV.ofB3 (← (matchPred fuel .case none e)))
   | .patVar .. | .patWild _ => simError "pattern used as a value"
   | .newCopy _ x =>
     -- shallow copy (8.12): a new object of the class of the handle, with
@@ -3427,11 +3434,11 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
       suspendOn [] #[]
 termination_by (fuel, 9)
 
-/-- Does value `v` match the pattern `pat` (12.6)?  The pattern
+/-- Does value `v` of type `t` match the pattern `pat` (12.6)?  The pattern
 identifiers are bound as local variables of the innermost frame.  `kind`
 makes `x` and `z` bits of constant patterns wildcards for `casex` and
 `casez` (12.6.1). -/
-def patMatch (fuel : Nat) (kind : CaseKind) (v : Val) (pat : Expr Ann) : SimM Bool := do
+def patMatch (fuel : Nat) (kind : CaseKind) (v : Val) (t : Ty) (pat : Expr Ann) : SimM Bool := do
   let fuel + 1 := fuel | outOfFuel
   let a := pat.ann
   match pat with
@@ -3464,31 +3471,39 @@ def patMatch (fuel : Nat) (kind : CaseKind) (v : Val) (pat : Expr Ann) : SimM Bo
         | .keyMember _ n p => (n, p)
         | p => (names[i]!, p)
       i := i + 1
-      let (mv, _) ← member f
-      ok ← (patMatch fuel kind mv p)
+      let (mv, mt) ← member f
+      ok ← (patMatch fuel kind mv mt p)
     return ok
+  -- a constant nested in a structure pattern
+  | .matchPat _ (.empty _) p => (patMatch fuel kind v t p)
   | _ =>
-    -- a constant expression pattern
+    -- a constant expression pattern, evaluated at its common type with `v`
+    -- (`matchCtx`)
     let pv ← (eval fuel) pat
     match v, pv with
-    | .bv x, .bv y => return caseEqBV kind x y
+    | .bv x, .bv y => return caseEqBV kind (x.resize y.w (t.signed && a.final.signed)) y
+    | .real x, y => return x == y.toReal a.final.signed
     | x, y => return x == y
 termination_by (fuel, 1)
 
 /-- Evaluate a predicate (12.6.2) or a pattern-matching case item label
 (12.6.1): the clauses `e` and `e matches p` joined by `&&&`, from left to
-right.  The value of `e` is `v` in a case item. -/
-def matchPred (fuel : Nat) (kind : CaseKind) (v : Option Val) (c : Expr Ann) : SimM Bool := do
+right.  As for `&&` (11.4.7), a false clause ends the evaluation and an
+unknown one makes the result unknown unless a later one is false.  The
+value of `e` is `v` in a case item. -/
+def matchPred (fuel : Nat) (kind : CaseKind) (v : Option Val) (c : Expr Ann) : SimM B3 := do
   let fuel + 1 := fuel | outOfFuel
   match c with
   | .guarded _ l r =>
-    if ← (matchPred fuel kind v l) then (matchPred fuel kind none r) else return false
+    let lv ← (matchPred fuel kind v l)
+    if lv == .f then return .f
+    return lv.and (← (matchPred fuel kind none r))
   | .matchPat _ x pat =>
     let val ← match x, v with
       | .empty _, some v => pure v
       | x, _ => (eval fuel) x
-    (patMatch fuel kind val pat)
-  | e => return isTrue (← (eval fuel) e)
+    return .ofBool (← (patMatch fuel kind val x.ann.self pat))
+  | e => return truthOf (← (eval fuel) e)
 termination_by (fuel, 1)
 
 /-- Does case item label `l` match value `v` (12.5, 12.5.1)? -/
@@ -3650,7 +3665,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     if c.hasMatch then
       -- the pattern identifiers are visible in the true branch (12.6.2)
       pushLocals
-      if ← (matchPred fuel .case none c) then pushK [.stmt t, .popLocals true]
+      if (← (matchPred fuel .case none c)) == .t then pushK [.stmt t, .popLocals true]
       else
         popLocalsM true
         if let some e := e then pushK [.stmt e]
@@ -3685,7 +3700,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
           pushLocals
           let mut ok := false
           for l in ls do
-            if !ok then ok ← (matchPred fuel k (some v) l)
+            if !ok then ok := (← (matchPred fuel k (some v) l)) == .t
           if ok then
             pushK [.stmt b, .popLocals true]
             return

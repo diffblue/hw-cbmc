@@ -467,6 +467,11 @@ def cmpCtx (l r : Ty) : Ty :=
   | some t => t
   | none => if l.isIntegral then r else l
 
+/-- Type at which a constant pattern of type `pat` is evaluated when it is
+matched against a value of type `t` (12.6): the common type of the two, as
+for a label of a `case` statement (12.5). -/
+def matchCtx (t pat : Ty) : Ty := ctxOperand (cmpCtx t pat) pat
+
 /-- Type at which the right-hand side of an assignment is evaluated
 (11.6, 11.8.3): an integral RHS is evaluated at the maximum of its width
 and the width of the left-hand side, keeping its own signedness.  A real
@@ -760,11 +765,11 @@ def propagate (fm : Formals) (f : Ty) : Expr Ty → Expr Ann
   -- array method with a `with` clause: the array and the `with`
   -- expression are self-determined (7.12)
   | .withCall a o n i w => .withCall ⟨a, f⟩ (propagate fm o.ann o) n i (propagate fm w.ann w)
-  -- pattern matching: the expression and the pattern, and the operands
-  -- of `&&&`, are self-determined (12.6)
+  -- pattern matching: the expression and the operands of `&&&` are
+  -- self-determined; a constant pattern takes the common type (12.6)
   | .patVar a n => .patVar ⟨a, f⟩ n
   | .patWild a => .patWild ⟨a, f⟩
-  | .matchPat a e p => .matchPat ⟨a, f⟩ (propagate fm e.ann e) (propagate fm p.ann p)
+  | .matchPat a e p => .matchPat ⟨a, f⟩ (propagate fm e.ann e) (propagate fm (matchCtx e.ann p.ann) p)
   | .guarded a l r => .guarded ⟨a, f⟩ (propagate fm l.ann l) (propagate fm r.ann r)
 
 /-- Self-determined list elements (concatenation operands, system

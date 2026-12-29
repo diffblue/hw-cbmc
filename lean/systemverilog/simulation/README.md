@@ -127,8 +127,12 @@ are woken in the order in which they started waiting).
   the instance; empty ports connect nothing.
 * Pattern matching (12.6): `case`/`casez`/`casex ... matches`, `if (e matches
   p)`, `&&&` and conditional expressions with predicates.  Constant
-  patterns compare with `===`; for `casez`/`casex` the `z` (and `x`) bits of
-  either side are wildcards, as in 12.5.1.  `.name` binds a local constant
+  patterns compare with `===` at the common type of the pattern and the
+  matched value, like the labels of a plain `case` (so `-1` matches a
+  `byte` of value -1, and `'1` takes the width of the value); for `casez`/`casex` the `z` (and `x`) bits of
+  either side are wildcards, as in 12.5.1.  A conditional
+  expression whose predicate is unknown combines its branches (11.4.11); an
+  `if` takes the `else` branch.  `.name` binds a local constant
   that lives for the branch; `.*` and structure patterns (positional or
   named, packed or unpacked) are supported.  `tagged` patterns report
   `unsupported`.
