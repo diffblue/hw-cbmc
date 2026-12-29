@@ -16,6 +16,6 @@ module main;
     assign some_wire[i*2 +: 2] = w;
   end
 
-  always assert p1: some_wire == 4'b1010;
+  p1: assert property (some_wire == 4'b1010);
 
 endmodule

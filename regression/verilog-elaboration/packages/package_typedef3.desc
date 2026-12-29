@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 package_typedef3.sv
 --bound 1
 ^\[main\.p0\] always main\.y == p::C: PROVED up to bound 1$

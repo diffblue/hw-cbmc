@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 member_write_netlist1.sv
 --aig --bound 2
 ^\[main\.p0\] .*: PROVED up to bound 2$

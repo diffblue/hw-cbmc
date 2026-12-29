@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 defparam_absolute1.sv
 --bound 0
 ^\[main\.p0\] .*: PROVED .*$

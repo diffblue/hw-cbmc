@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 unbased_unsized1.sv
 
 ^\[main\.p0\] .*: PROVED .*$

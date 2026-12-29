@@ -6,7 +6,7 @@
 //
 // EBMC currently rejects the construct outright: verilog_rtl_buildert::build_always
 // in src/verilog/verilog_rtl.cpp throws
-// "always_latch is not supported by RTL construction", so this is a KNOWNBUG.
+// "always_latch is not supported by RTL construction", hence broken-cpp-frontend.
 module main(input clk, input en, input [3:0] d);
 
   reg [3:0] q;

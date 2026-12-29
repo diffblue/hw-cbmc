@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 port10.sv
 --bound 0
 ^\[main\.p0\] always main\.shared\.value == 1 \|\| main\.shared\.value == 2: PROVED up to bound 0$

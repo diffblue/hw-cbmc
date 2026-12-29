@@ -1,6 +1,6 @@
 module main;
 
-  function [7:0] f(input [7:0] a = 1, input [7:0] b = 2, input [7:0] c = 3);
+  function [9:0] f(input [7:0] a = 1, input [7:0] b = 2, input [7:0] c = 3);
     f = a * 100 + b * 10 + c;
   endfunction
 

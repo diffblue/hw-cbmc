@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 bit_select_arithmetic1.sv
 --bound 0
 ^\[main\.p0\] .*: PROVED up to bound 0$
