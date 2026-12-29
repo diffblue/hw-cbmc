@@ -23,6 +23,7 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 #include <temporal-logic/temporal_logic.h>
 #include <trans-netlist/aig_prop.h>
 #include <trans-netlist/instantiate_netlist.h>
+#include <trans-netlist/netlist_coi.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
 
@@ -68,6 +69,13 @@ protected:
   messaget message;
   const namespacet ns;
   netlistt netlist;
+
+  // the cone of influence of the properties and assumptions; the BDDs are
+  // built for the nodes in the cone only
+  netlist_coit coi;
+
+  // the netlist literals of the supported 'always p' assumptions
+  std::vector<literalt> assumption_netlist_literals() const;
 
   static std::optional<exprt> property_supported(const exprt &);
 
@@ -310,6 +318,23 @@ property_checker_resultt bdd_enginet::operator()()
       }
     }
 
+    // the cone of influence of the atomic propositions and the assumptions
+    if(cmdline.isset("no-coi"))
+    {
+      coi.nodes.assign(netlist.number_of_nodes(), true);
+      coi.initial = netlist.initial;
+    }
+    else
+    {
+      bvt roots = assumption_netlist_literals();
+      for(const auto &[_, a] : atomic_propositions)
+        roots.push_back(a.l);
+      coi = netlist_coi(netlist, roots);
+      message.statistics() << "Cone of influence: " << coi.number_of_nodes()
+                           << " of " << netlist.number_of_nodes() << " nodes"
+                           << messaget::eom;
+    }
+
     message.status() << "Building BDD for netlist" << messaget::eom;
 
     allocate_vars(netlist.var_map);
@@ -429,6 +454,10 @@ void bdd_enginet::allocate_vars(const var_mapt &var_map)
           bit_nr<it.second.bits.size();
           bit_nr++)
       {
+        // variables outside of the cone of influence get no BDD variable
+        if(!coi.contains(it.second.bits[bit_nr].current))
+          continue;
+
         bv_varidt bv_varid{it.first, bit_nr};
         auto &var = vars[bv_varid];
         var.is_input = it.second.is_input() || it.second.is_nondet();
@@ -1406,7 +1435,11 @@ void bdd_enginet::build_BDDs()
   for(std::size_t i=0; i<netlist.nodes.size(); i++)
   {
     const netlistt::nodet &n=netlist.nodes[i];
-  
+
+    // nodes outside of the cone of influence get no BDD
+    if(!coi.nodes[i])
+      continue;
+
     // A node is either an 'and' or a variable/nondet
     if(n.is_and())
     {
@@ -1444,8 +1477,8 @@ void bdd_enginet::build_BDDs()
   for(literalt l : netlist.constraints)
     transition_relation.constraint_conjuncts.push_back(aig2bdd(l, BDDs));
 
-  // initial state conditions
-  for(literalt l : netlist.initial)
+  // initial state conditions, the conjuncts that mention the cone
+  for(literalt l : coi.initial)
     initial_BDDs.push_back(aig2bdd(l, BDDs));
     
   // transition conditions
@@ -1481,6 +1514,41 @@ void bdd_enginet::build_BDDs()
         assumption_literals.push_back(l);
       }
     }
+}
+
+/*******************************************************************\
+
+Function: bdd_enginet::assumption_netlist_literals
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: the netlist literals of the assumptions that build_BDDs adds
+          to the in-state constraints
+
+\*******************************************************************/
+
+std::vector<literalt> bdd_enginet::assumption_netlist_literals() const
+{
+  std::vector<literalt> result;
+
+  for(auto &property : properties.properties)
+  {
+    auto &expr = property.normalized_expr;
+    if(
+      property.is_assumed() && expr.id() == ID_sva_always &&
+      !has_temporal_operator(to_unary_expr(expr).op()))
+    {
+      auto netlist_property = netlist.properties.find(property.identifier);
+      CHECK_RETURN(netlist_property != netlist.properties.end());
+      CHECK_RETURN(netlist_property->second.has_value());
+      auto &p = to_G_expr(netlist_property->second.value()).op();
+      result.push_back(to_literal_expr(p).get_literal());
+    }
+  }
+
+  return result;
 }
 
 /*******************************************************************\

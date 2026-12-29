@@ -1,0 +1,12 @@
+CORE
+bdd_init_conflict1.smv
+--bdd --verbosity 9
+^Cone of influence: 4 of 4 nodes$
+^\[spec1\] AG !y: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The initial-state conjuncts for x share no variable with the cone of the
+property, but are unsatisfiable; the cone is the whole netlist.

@@ -1,0 +1,7 @@
+CORE
+unrelated1.sv
+--coi --no-coi
+^error: --coi and --no-coi are mutually exclusive$
+^EXIT=6$
+^SIGNAL=0$
+--
