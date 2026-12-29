@@ -11,7 +11,6 @@ part_select_four_valued_parameter1.sv
 ^warning: ignoring
 ^Invariant check failed
 --
-A part-select of a value that has x or z bits fails the precondition in
-part_select_src_width (verilog_expr.cpp), which accepts only two-valued
-bit-vector types.  This holds for constant and for indexed part-selects.
-The same design with a two-valued value is fine.
+An indexed part-select with a variable base of a constant that has x or z
+bits is rejected.  Part-selects with a constant base are fine, and so is the
+same design with a two-valued value.

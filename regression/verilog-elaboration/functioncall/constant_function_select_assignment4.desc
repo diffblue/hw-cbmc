@@ -1,0 +1,13 @@
+CORE
+constant_function_select_assignment4.sv
+
+^\[main\.p0\] .*: PROVED .*$
+^\[main\.p1\] .*: PROVED .*$
+^\[main\.genblk1\.p2\] .*: PROVED .*$
+^\[main\.sub\.p4\] .*: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+^CONVERSION ERROR$
+--

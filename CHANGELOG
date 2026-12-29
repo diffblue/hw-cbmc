@@ -40,6 +40,12 @@
   generate blocks, for elements of instance arrays, and for instances below
   instances; a defparam that does not apply to any parameter is rejected
   instead of ignored, as is a defparam for a type parameter
+* Verilog: constant functions: a call in an argument no longer changes the
+  arguments of the outer call, the variables no longer keep their values from
+  one call to the next, and initial values of variables are supported
+* Verilog: assignments to bit-selects, part-selects and concatenations in
+  constant functions, which were ignored
+* Verilog: selects of the known bits of a constant that has x or z bits
 * Verilog: an x assigned to an element of an unpacked array, or to a member
   of a struct, no longer displaces the other elements or members
 * Verilog: elements of unpacked arrays with negative indices no longer

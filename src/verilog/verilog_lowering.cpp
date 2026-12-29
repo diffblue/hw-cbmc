@@ -15,8 +15,12 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/expr_util.h>
 #include <util/floatbv_expr.h>
 #include <util/ieee_float.h>
+#include <util/namespace.h>
+#include <util/simplify_expr.h>
 #include <util/std_expr.h>
-#include <util/symbol_table_base.h>
+#include <util/symbol_table.h>
+
+#include <ebmc/ebmc_error.h>
 
 #include "aval_bval_encoding.h"
 #include "convert_literals.h"
@@ -990,6 +994,58 @@ static void set_select_source_range(exprt &src, const typet &verilog_type)
   set_declared_range(src.type(), verilog_type);
 }
 
+/// The type of a select is two-valued, and hence the x and z bits of a
+/// four-valued constant cannot be selected. Given the source \p src of a
+/// select of the declared indices \p index + \p from .. \p index + \p to,
+/// returns the two-valued source if all selected bits are known.
+/// Otherwise, this is an error.
+static exprt known_select_source(
+  const exprt &src,
+  const typet &verilog_type,
+  const exprt &index,
+  const mp_integer &from,
+  const mp_integer &to)
+{
+  PRECONDITION(is_aval_bval(src));
+
+  // the index may be an expression over constants
+  const symbol_tablet symbol_table;
+  auto simplified_index = simplify_expr(index, namespacet{symbol_table});
+  auto index_int = numeric_cast<mp_integer>(simplified_index);
+
+  if(src.is_constant() && index_int.has_value())
+  {
+    const auto width = aval_bval_width(src.type());
+    auto range_type = src.type();
+    set_declared_range(range_type, verilog_type);
+    auto &vector_type = to_verilog_vector_type(range_type);
+    auto range = verilog_vector_bit_range(
+      width,
+      vector_type.offset(),
+      vector_type.increasing(),
+      *index_int + from,
+      *index_int + to);
+
+    auto value =
+      bvrep2integer(to_constant_expr(src).get_value(), 2 * width, false);
+    auto bval = value / power(2, width);
+
+    // the selected bits of the bval; there are none outside of the constant
+    auto lower = std::max(range.lower, mp_integer{0});
+    auto upper = std::min(range.upper, mp_integer{width} - 1);
+
+    if(
+      lower > upper ||
+      (bval / power(2, lower)) % power(2, upper - lower + 1) == 0)
+    {
+      return from_integer(value % power(2, width), unsignedbv_typet{width});
+    }
+  }
+
+  throw ebmc_errort{}.with_location(index.source_location())
+    << "no support for selecting x or z bits of a constant";
+}
+
 /// Cast the lowered expression \p op to the lowered type \p type, if both
 /// are Booleans or two-valued vectors of the same width. A cast that
 /// undoes a cast of the same width is dropped.
@@ -1506,6 +1562,16 @@ exprt verilog_lowering(exprt expr)
         src, src_array_type, lsb, msb, verilog_lowering(part_select.type()));
     }
 
+    if(is_aval_bval(src))
+    {
+      src = known_select_source(
+        src,
+        verilog_operand_type(0),
+        part_select.lsb(),
+        0,
+        verilog_bits(part_select.type()) - 1);
+    }
+
     // The source must be a vector.
     src = coerce_two_valued(src, verilog_operand_type(0));
     set_select_source_range(src, verilog_operand_type(0));
@@ -1552,6 +1618,18 @@ exprt verilog_lowering(exprt expr)
 
       return lower_unpacked_array_slice(
         src, src_array_type, lsb, msb, verilog_lowering(part_select.type()));
+    }
+
+    if(is_aval_bval(src))
+    {
+      auto last = verilog_bits(part_select.type()) - 1;
+      bool plus = expr.id() == ID_verilog_indexed_part_select_plus;
+      src = known_select_source(
+        src,
+        verilog_operand_type(0),
+        part_select.index(),
+        plus ? mp_integer{0} : -last,
+        plus ? last : mp_integer{0});
     }
 
     // The source must be a vector, and so must be the index.
@@ -2172,6 +2250,12 @@ exprt verilog_lowering(exprt expr)
     }
     else
     {
+      if(is_aval_bval(src))
+      {
+        src = known_select_source(
+          src, verilog_operand_type(0), bit_select.index(), 0, 0);
+      }
+
       // Lower to extractbit. The source and the index must be vectors.
       coerce_operands();
       set_select_source_range(src, verilog_operand_type(0));

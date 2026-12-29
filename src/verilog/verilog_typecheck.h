@@ -48,6 +48,12 @@ symbolt &copy_module_source(
 
 \*******************************************************************/
 
+/// The base type of an enum type, and the given type otherwise
+const typet &vector_type(const typet &);
+
+/// True iff the type is Boolean or a vector of bits, or an enum of these
+bool is_vector_or_bool(const typet &);
+
 class verilog_typecheckt:
   public verilog_typecheck_exprt,
   public verilog_symbol_tablet
@@ -467,7 +473,9 @@ protected:
   elaborate_constant_function_call(const class function_call_exprt &) override;
 
   void verilog_interpreter(const class verilog_statementt &);
-  
+  std::string interpreter_rhs_digits(const exprt &rhs);
+  void interpreter_assign(const exprt &lhs, const std::string &digits);
+
   // counter for assertions
   unsigned assertion_counter;
 };
