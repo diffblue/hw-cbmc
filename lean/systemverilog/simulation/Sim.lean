@@ -200,6 +200,8 @@ def runReport (r : DReport) (now : Bool) : SimM Unit := do
 /-- The Postponed region: the reports of final deferred assertions
 (16.4.1), `$strobe` and `$monitor` (21.2.2, 21.2.3). -/
 def postponed : SimM Unit := do
+  -- the covergroups with `type_option.strobe` (19.7.1)
+  Cov.sampleStrobed covHooks
   let s ← get
   if !s.deferred.isEmpty then
     let (fin, rest) := s.deferred.partition (·.final)
@@ -312,7 +314,8 @@ def runDesign (src : SourceText Ann) (tops : List InstNode)
     | .module m => min pg (timeScaleOf m.items m.timescale cu).2
     | .package p => min pg (timeScaleOf p.items p.timescale cu).2
     | .item _ => pg) unitTS.2
-  modify fun s => { s with unitScope := unitSid, rootScope := rootSid, cuTime := cu, prec := pg }
+  modify fun s => { s with unitScope := unitSid, rootScope := rootSid, cuTime := cu, prec := pg,
+                           cov := { s.cov with blockEvents := designBlockEvents src tops specs } }
   setTimeScale unitSid unitTS
   setTimeScale rootSid (pg, pg)
   let build : BM Unit := do
@@ -347,6 +350,11 @@ def runDesign (src : SourceText Ann) (tops : List InstNode)
   let ((), b) ← build.run { udpDecls, classFacts := facts }
   linkClasses
   for w in b.warnings do IO.eprintln s!"warning: {w}"
+  -- the type options of the covergroup declarations (19.7.1)
+  for (tid, m, lvl, e, sc) in (← get).cov.typeInits do
+    if let some t := (Cover.typeOptionMembers lvl).lookup m then
+      let v := convert (← withCtx sc [] (eval e)) e.ann.final t
+      writeSig tid (Cov.optSet lvl true (← readSig tid) m v)
   -- variable initializers, before any process starts (6.8, 10.5)
   for (id, init, sid) in b.inits do
     -- the initializer of a static property of a class that cannot be
@@ -437,6 +445,8 @@ def runDesign (src : SourceText Ann) (tops : List InstNode)
   simulate
   finishAsserts
   runFinals
+  -- the coverage report (`svsim --coverage`)
+  if (← get).cov.report then emit (← Cov.report covHooks)
   return b.warnings
 
 end SV.Sim

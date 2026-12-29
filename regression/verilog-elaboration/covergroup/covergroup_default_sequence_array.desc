@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_default_sequence_array.sv
+
+^covergroup_default_sequence_array\.sv:6:20: syntax error: 'default sequence' bins 'd' cannot be an array of bins \(A\.2\.11, 19\.5\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_select_matches.sv
+
+^covergroup_select_matches\.sv:7:62: type error in module 'm', covergroup 'cg': the number of a 'matches' clause of a bins selection has the non-integral type 'real' \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

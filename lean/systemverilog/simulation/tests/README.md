@@ -6,9 +6,12 @@ Run from `lean/systemverilog` after `lake build`:
 sh simulation/tests/run.sh
 ```
 
-Each `NAME.sv` is simulated with `.lake/build/bin/svsim`; its standard output
-must equal `NAME.expected` and its exit code must be 0, or the number in
-`NAME.exit` (4 for assertion failures and `$error`/`$fatal`).
+Each `NAME.sv` is simulated with `.lake/build/bin/svsim`, with the options
+in `NAME.args` (if it exists); its standard output must equal
+`NAME.expected` and its exit code must be 0, or the number in `NAME.exit`
+(4 for assertion failures and `$error`/`$fatal`, 3 for run-time errors).
+If `NAME.stderr` exists, the standard error output (the warnings and the
+message of a run-time error) must equal it.
 
 The expected outputs were checked by hand against the semantics of IEEE
 1800-2023 (the comments in the tests explain the expected values where
@@ -110,3 +113,7 @@ structures, `inside`, arrays of UDP instances, the UDP tables).
 | `bind_param_ref.sv` | references to a parameter of a bound instance outside of it that are not constant expressions, and one inside of it in a constant expression (23.11) |
 | `bind_order.sv` | the instance of a directive connected to a variable of the instance of a later directive (23.11: the order does not matter) |
 | `*_unsupported.sv` | constructs that are type-checked but not simulated stop with `unsupported` (exit code 3) after the output before them: clocking variables, a `tran` terminal that is not a net, `randsequence`, pattern matching, `->>`, DPI calls, nets of a nettype with a resolution function, interconnect nets; assertions with local variables or sequence match items are ignored (16.10, 16.11) |
+
+The tests of covergroups (Clause 19) are `.desc` tests in
+`regression/verilog-simulation/covergroup`, run with
+`make -C regression/verilog-simulation test-svsim` (see the README there).

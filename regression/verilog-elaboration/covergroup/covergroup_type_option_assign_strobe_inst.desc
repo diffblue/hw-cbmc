@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_type_option_assign_strobe_inst.sv
+
+^covergroup_type_option_assign_strobe_inst\.sv:8:24: type error in module 'm', initial: 'type_option\.strobe' can only be set in the covergroup definition \(19\.7\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

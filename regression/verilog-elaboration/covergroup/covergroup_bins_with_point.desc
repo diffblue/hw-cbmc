@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_with_point.sv
+
+^covergroup_bins_with_point\.sv:7:25: type error in module 'm', covergroup 'cg': 'ca with \(\.\.\.\)' in bins 'x': 'ca' is not the coverpoint that declares the bins, 'cb' \(19\.5\.1\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

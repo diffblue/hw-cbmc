@@ -16,7 +16,8 @@ def usage : String :=
   "  -E, --preprocess                             print the preprocessed text only\n" ++
   "  --show-modules                               print the list of the modules only\n" ++
   "  --top NAME                                   simulate the given top-level module\n" ++
-  "  --max-time T                                 stop after time T\n\n" ++
+  "  --max-time T                                 stop after time T\n" ++
+  "  --coverage                                   print the coverage of the covergroups at the end\n\n" ++
   "Exit codes: 0 ok (including $finish), 1 error in the input, 2 usage,\n" ++
   "3 runtime error or unsupported construct, 4 assertion failures or $error/$fatal."
 
@@ -26,6 +27,8 @@ structure CmdOpts where
   showModules := false
   top : Option String := none
   maxTime : Option Nat := none
+  /-- print the coverage report of the covergroups (Clause 19) -/
+  coverage : Bool := false
 
 /-- Each option consumes at least one argument, so `args.length + 1`
 rounds suffice. -/
@@ -47,6 +50,7 @@ where
       match t.toNat? with
       | some n => go fuel r { o with maxTime := some n }
       | none => throw s!"invalid time '{t}'"
+    | "--coverage" :: r => go fuel r { o with coverage := true }
     | a :: r =>
       if a.startsWith "-" && a != "-" then throw s!"unknown option {a}"
       go fuel r { o with common.files := o.common.files.push a }
@@ -102,7 +106,7 @@ def main (args : List String) : IO UInt32 := do
     | .error e => IO.eprintln e; return 1
   if tops.isEmpty then
     IO.eprintln "warning: no top-level module: only the initializers of packages, classes and the compilation unit are run"
-  let st0 : State := { opts := { maxTime := o.maxTime } }
+  let st0 : State := { opts := { maxTime := o.maxTime }, cov := { report := o.coverage } }
   try
     let (warnings, st) ← (runDesign typed tops (specializationBodies env) (classFacts env)).run st0
     (← IO.getStdout).flush

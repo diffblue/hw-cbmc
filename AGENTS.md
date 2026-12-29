@@ -48,6 +48,7 @@ hw-cbmc/
 │   ├── verilog-elaboration/   # Verilog parsing, type checking, elaboration
 │   ├── verilog-rtl/           # Verilog RTL construction (synthesis)
 │   ├── verilog-fv/            # Verilog through the verification engines
+│   ├── verilog-simulation/    # Verilog simulation (vlsim, svsim)
 │   ├── smv/                # Tests for SMV input
 │   └── vlindex/            # Tests for the Verilog indexer
 ├── unit/                   # Unit tests (built with `make -C unit`)
@@ -154,6 +155,17 @@ exercise; within each, tests are grouped by topic (`expressions/`,
 - `regression/verilog-fv/` — the verification engines (`src/ebmc/`,
   `src/temporal-logic/`, `src/trans-word-level/`, `src/trans-netlist/`,
   IC3, BDDs): SVA/LTL semantics, BMC, k-induction, netlists, traces.
+- `regression/verilog-simulation/` — simulation, run with both simulators:
+  `make -C regression/verilog-simulation test-vlsim` (`src/vlsim`) and
+  `test-svsim` (svsim of `lean/systemverilog`). A test that a simulator
+  does not pass is tagged `vlsim-unsupported` or `svsim-unsupported`.
+
+Tests of the tools of the SystemVerilog front end in Lean
+(`lean/systemverilog`, built with `lake build`) are tagged with the tool
+and run by their own targets: `svtype` in
+`regression/verilog-elaboration/` (`make test-svtype`), `svsynth` in
+`regression/verilog-rtl/` (`make test-svsynth`); the other targets skip
+them.
 
 Tests that share a source file live in the same directory.
 

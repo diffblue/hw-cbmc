@@ -1,0 +1,30 @@
+CORE vlsim-unsupported
+cover_lrm_coverage.sv
+
+^cv1\.x: 0\.0000 0/2$
+^cv1: 0\.0000 0/5$
+^cg::x: 0\.0000 0/6$
+^cg: 0\.0000 0/16$
+^gt: 66\.6667 2/3$
+^gv1: 100\.0000 2/2$
+^gv2: 50\.0000 1/2$
+^ml: 0\.0000 0/1$
+^ml: 100\.0000 1/1$
+^none: 0\.0000 0/0$
+^none type: 0\.0000 0/0$
+^none, weight 0: 100\.0000 0/0$
+^none type, weight 0: 100\.0000 0/0$
+^zw: 0\.0000 0/0$
+^zw\.ce: 100\.0000 0/0$
+^zw\.cz: 100\.0000 1/1$
+^nobins\.ce: 0\.0000 0/0$
+^nobins\.x: 0\.0000 0/0$
+^nobins::x: 0\.0000 0/0$
+^nobins: 0\.0000 0/1$
+^nobins: 100\.0000 1/1$
+^\$get_coverage: 66\.6667$
+^cover_lrm_coverage\.sv:44:44: warning: the range \[5:4\] of bins 'e' of coverpoint 'ce' is empty \(19\.5\.1\)$
+^cover_lrm_coverage\.sv:47:25: warning: the range \[5:4\] of bins 'e' of coverpoint 'ce' is empty \(19\.5\.1\)$
+^EXIT=0$
+^SIGNAL=0$
+--

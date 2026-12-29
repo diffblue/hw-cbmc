@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_reserved_name.sv
+
+^covergroup_reserved_name\.sv:6:14: type error in module 'm', covergroup 'cg': 'option' cannot be the name of a coverpoint or cross: it is a predefined member of a covergroup \(19\.7, 19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--

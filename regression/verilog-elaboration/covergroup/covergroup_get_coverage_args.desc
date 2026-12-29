@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_get_coverage_args.sv
+
+^covergroup_get_coverage_args\.sv:4:15: type error in module 'm', initial: '\$get_coverage' takes no arguments \(19\.9\)$
+^EXIT=1$
+^SIGNAL=0$
+--

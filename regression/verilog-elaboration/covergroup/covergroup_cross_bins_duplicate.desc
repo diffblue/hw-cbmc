@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_bins_duplicate.sv
+
+^covergroup_cross_bins_duplicate\.sv:8:38: type error in module 'm', covergroup 'cg': bins 'x' is already declared in the cross of a, b \(19\.6\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

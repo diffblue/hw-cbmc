@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_embedded_assign.sv
+
+^covergroup_embedded_assign\.sv:12:5: type error in compilation unit, class 'C', function 'again': assignment to the embedded covergroup 'cov': it may only be assigned in the constructor of its class \(19\.4\)$
+^EXIT=1$
+^SIGNAL=0$
+--

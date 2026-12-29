@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_expr_hier.sv
+
+^covergroup_expr_hier\.sv:10:34: type error in module 'm', covergroup 'cg': a hierarchical name through 's' is used in a bound of bins 'lo': only constant expressions, constants of the enclosing class and non-ref arguments of the covergroup can be used \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

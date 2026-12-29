@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_guard.sv
+
+^covergroup_bins_guard\.sv:7:38: type error in module 'm', covergroup 'cg': the condition of the guard of bins 'x' has type 'event' \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

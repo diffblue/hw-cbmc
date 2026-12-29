@@ -1,0 +1,54 @@
+CORE vlsim-unsupported
+cover_block_begin_end.sv
+--coverage
+^0 begin blk: 0$
+^0 begin or end blk: 0$
+^0 end blk: 1$
+^0 begin or end blk: 1$
+^0 begin blk: 1$
+^0 end blk: 2$
+^0 begin or end blk: 2$
+^0 begin blk: 2$
+^0 end blk: 3$
+^0 begin or end blk: 3$
+^1 ablk: 1$
+^1 ablk: 3$
+^2 end g\[1\]\.gblk: 1$
+^3 ablk: 4$
+^3 ablk: 6$
+^4 end g\[1\]\.gblk: 2$
+^Coverage report: overall coverage 66\.67%$
+^covergroup top\.cg_begin: coverage 75\.00% \(3/4 bins\)$
+^  instance top\.cg_begin_0: coverage 75\.00% \(3/4 bins\)$
+^    coverpoint va: coverage 75\.00% \(3/4 bins\)$
+^      bins v\[0\]: 1$
+^      bins v\[1\]: 1$
+^      bins v\[2\]: 1$
+^      bins v\[3\]: 0$
+^covergroup top\.cg_end: coverage 75\.00% \(3/4 bins\)$
+^  instance top\.cg_end_0: coverage 75\.00% \(3/4 bins\)$
+^      bins v\[0\]: 0$
+^      bins v\[3\]: 1$
+^covergroup top\.cg_both: coverage 100\.00% \(4/4 bins\)$
+^  instance top\.cg_both_0: coverage 100\.00% \(4/4 bins\)$
+^    coverpoint va: coverage 100\.00% \(4/4 bins\)$
+^      bins v\[1\]: 2$
+^      bins v\[2\]: 2$
+^covergroup top\.cg_twice: coverage 75\.00% \(3/4 bins\)$
+^  instance top\.cg_twice_0: coverage 75\.00% \(3/4 bins\)$
+^covergroup top\.cg_always: coverage 50\.00% \(4/8 bins\)$
+^  instance top\.cg_always_0: coverage 50\.00% \(4/8 bins\)$
+^    coverpoint vb: coverage 50\.00% \(4/8 bins\)$
+^      bins v\[2\]: 0$
+^      bins v\[4\]: 1$
+^      bins v\[5\]: 0$
+^      bins v\[6\]: 1$
+^      bins v\[7\]: 0$
+^covergroup top\.cg_gen: coverage 25\.00% \(2/8 bins\)$
+^  instance top\.cg_gen_0: coverage 25\.00% \(2/8 bins\)$
+^    coverpoint vc: coverage 25\.00% \(2/8 bins\)$
+^      bins v\[4\]: 0$
+^      bins v\[6\]: 0$
+^EXIT=0$
+^SIGNAL=0$
+--

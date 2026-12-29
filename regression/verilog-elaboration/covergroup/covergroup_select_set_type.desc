@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_select_set_type.sv
+
+^covergroup_select_set_type\.sv:6:31: type error in module 'm', covergroup 'cg': a value of type 'int unpacked\[\$\]' cannot be assigned to type 'struct CrossValType unpacked\[\$\]' \(6\.22\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

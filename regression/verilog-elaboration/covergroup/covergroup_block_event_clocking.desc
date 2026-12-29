@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_clocking.sv
+
+^covergroup_block_event_clocking\.sv:14:24: type error in module 'm', covergroup 'cg': the block event 'end cb': 'cb' is a clocking block \(14\.3\), not a named block, task, function or class method \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

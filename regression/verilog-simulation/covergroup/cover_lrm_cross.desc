@@ -1,0 +1,100 @@
+CORE vlsim-unsupported
+cover_lrm_cross.sv
+--coverage
+^cov\.aXb: 256$
+^cov2\.aXb: 256$
+^cov3\.CC: 160$
+^cg\.c: 9$
+^cg\.c: 44\.44 4/9$
+^Coverage report: overall coverage 31\.20%$
+^covergroup top\.cov: coverage 4\.30% \(3/288 bins\)$
+^  instance top\.cov_0: coverage 4\.30% \(3/288 bins\)$
+^    coverpoint a: coverage 6\.25% \(1/16 bins\)$
+^      bins auto\[0\]: 0$
+^      bins auto\[1\]: 1$
+^      bins auto\[2\]: 0$
+^      bins auto\[3\]: 0$
+^      bins auto\[4\]: 0$
+^      bins auto\[5\]: 0$
+^      bins auto\[6\]: 0$
+^      bins auto\[7\]: 0$
+^      bins auto\[8\]: 0$
+^      bins auto\[9\]: 0$
+^      bins auto\[10\]: 0$
+^      bins auto\[11\]: 0$
+^      bins auto\[12\]: 0$
+^      bins auto\[13\]: 0$
+^      bins auto\[14\]: 0$
+^      bins auto\[15\]: 0$
+^    coverpoint b: coverage 6\.25% \(1/16 bins\)$
+^      bins auto\[1\]: 0$
+^      bins auto\[2\]: 1$
+^    cross aXb: coverage 0\.39% \(1/256 bins\)$
+^      bins <auto\[1\],auto\[2\]>: 1$
+^      automatic cross bins: 1 of 256 hit$
+^covergroup top\.cov2: coverage 0\.00% \(0/288 bins\)$
+^  instance top\.cov2_0: coverage 0\.00% \(0/288 bins\)$
+^    coverpoint BC: coverage 0\.00% \(0/16 bins\)$
+^    coverpoint a: coverage 0\.00% \(0/16 bins\)$
+^    cross aXb: coverage 0\.00% \(0/256 bins\)$
+^      automatic cross bins: 0 of 256 hit$
+^covergroup top\.cov3: coverage 7\.71% \(4/186 bins\)$
+^  instance top\.cov3_0: coverage 7\.71% \(4/186 bins\)$
+^    coverpoint A: coverage 10\.00% \(1/10 bins\)$
+^      bins yy\[0\]: 0$
+^      bins yy\[1\]: 0$
+^      bins yy\[2\]: 0$
+^      bins yy\[3\]: 0$
+^      bins yy\[4\]: 0$
+^      bins yy\[5\]: 0$
+^      bins yy\[6\]: 0$
+^      bins yy\[7\]: 0$
+^      bins yy\[8\]: 0$
+^      bins yy\[9\]: 1$
+^    coverpoint b_var: coverage 12\.50% \(2/16 bins\)$
+^      bins auto\[0\]: 1$
+^      bins auto\[15\]: 1$
+^    cross CC: coverage 0\.63% \(1/160 bins\)$
+^      bins <auto\[15\],yy\[9\]>: 1$
+^      automatic cross bins: 1 of 160 hit$
+^covergroup top\.ct: coverage 79\.17% \(8/11 bins\)$
+^  instance top\.ct_0: coverage 79\.17% \(8/11 bins\)$
+^    coverpoint i: coverage 100\.00% \(2/2 bins\)$
+^      bins i\[0\]: 1$
+^      bins i\[1\]: 1$
+^    coverpoint j: coverage 100\.00% \(2/2 bins\)$
+^      bins j\[0\]: 1$
+^      bins j\[1\]: 2$
+^    cross x1: coverage 50\.00% \(2/4 bins\)$
+^      bins <i\[0\],j\[1\]>: 1$
+^      bins <i\[1\],j\[1\]>: 1$
+^      automatic cross bins: 2 of 4 hit$
+^    cross x2: coverage 66\.67% \(2/3 bins\)$
+^      bins i_zero: 1 \(2 cross products\)$
+^      automatic cross bins: 1 of 2 hit$
+^covergroup top\.cg: coverage 64\.81% \(10/17 bins\)$
+^  instance top\.cg_0: coverage 64\.81% \(10/17 bins\)$
+^    coverpoint a: coverage 75\.00% \(3/4 bins\)$
+^      bins a1: 2$
+^      bins a2: 0$
+^      bins a3: 1$
+^      bins a4: 1$
+^    coverpoint b: coverage 75\.00% \(3/4 bins\)$
+^      bins b1: 1$
+^      bins b2: 2$
+^      bins b3: 0$
+^      bins b4: 1$
+^    cross c: coverage 44\.44% \(4/9 bins\)$
+^      bins c1: 2 \(4 cross products\)$
+^      bins c2: 2 \(7 cross products\)$
+^      bins c3: 1 \(1 cross product\)$
+^      bins <a3,b1>: 1$
+^      automatic cross bins: 1 of 6 hit$
+^      missing <a3,b3>$
+^      missing <a3,b4>$
+^      missing <a4,b1>$
+^      missing <a4,b3>$
+^      missing <a4,b4>$
+^EXIT=0$
+^SIGNAL=0$
+--

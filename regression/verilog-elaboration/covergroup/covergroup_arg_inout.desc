@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_arg_inout.sv
+
+^covergroup_arg_inout\.sv:5:28: type error in module 'm', covergroup 'cg': argument 'x' of the covergroup is an inout: only input and ref arguments are allowed \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_coverage_db_args.sv
+
+^covergroup_coverage_db_args\.sv:3:11: type error in module 'm', initial: '\$set_coverage_db_name' takes one argument, the file name of the coverage database \(19\.9\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_instance.sv
+
+^covergroup_block_event_instance\.sv:14:26: type error in module 'm', covergroup 'cg': the block event 'begin u1': 'u1' is an instance, not a named block, task, function or class method \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

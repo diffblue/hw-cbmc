@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_weight_negative.sv
+
+^covergroup_weight_negative\.sv:6:36: type error in module 'm', covergroup 'cg': 'option\.weight' is -2: a weight is a non-negative integer \(19\.7, Table 19-1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

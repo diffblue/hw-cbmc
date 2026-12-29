@@ -220,6 +220,12 @@ structure UnitInfo where
   modports : List (String × List (Dir × String)) := []
   deriving Inhabited
 
+/-- The syntactic levels of coverage options (19.7): a covergroup, a
+coverpoint, a cross. -/
+inductive CoverLevel where
+  | group | point | cross
+  deriving DecidableEq, Repr, Inhabited
+
 /-- An elaborated class specialization (8.25). -/
 structure ClassInfo where
   name      : String
@@ -233,6 +239,12 @@ structure ClassInfo where
   /-- the implemented interface classes of a class, or the extended
   interface classes of an interface class (8.26) -/
   ifaces    : List String := []
+  /-- a covergroup type, or the type of one of its coverpoints or
+  crosses (Clause 19, `elaboration/Cover.lean`): its level -/
+  cover     : Option CoverLevel := none
+  /-- the class of an embedded covergroup (19.4), and of its coverpoints
+  and crosses -/
+  coverOwner : Option String := none
   deriving Inhabited
 
 /-- An instance that a bind directive adds to its target scopes (23.11):
@@ -434,6 +446,7 @@ structure EnvCore where
   instUnits : Std.HashMap String String := {}
   blockScopes : Std.TreeMap String Scope compare := {}
   newBlocks : List (String × Scope) := []
+  stmtBlocks : Std.TreeSet String compare := {}
   curUnit : Option (String × Nat) := none
   specDepth : Nat := 0
   topParams : Std.HashMap String (List (String × ParamVal)) := {}
@@ -542,6 +555,10 @@ structure Env where
   elaboration of the design hierarchy by `svsim`, which collects those of
   each instance) -/
   newBlocks : List (String × Scope) := []
+  /-- the ids of the scopes of `blockScopes` that are named blocks of
+  statements (9.3.4), not generate or clocking blocks: what a block
+  event expression of a covergroup may name (19.3) -/
+  stmtBlocks : Std.TreeSet String compare := {}
   /-- The unit being elaborated and the depth of the scope stack below its
   body scope (for references to the unit's own members by full name). -/
   curUnit : Option (String × Nat) := none
@@ -695,7 +712,7 @@ def Env.toCore (env : Env) : EnvCore :=
   ⟨env.scopes, env.unresolvedNets, env.inConn, env.implicitNet,
    env.implicitNets, env.scopeIds, env.uid,
    env.drivers, env.genAlt, env.packages, env.units, env.unitDecls,
-   env.instances, env.instUnits, env.blockScopes, env.newBlocks, env.curUnit,
+   env.instances, env.instUnits, env.blockScopes, env.newBlocks, env.stmtBlocks, env.curUnit,
    env.specDepth, env.topParams, env.classDecls, env.adornedScope,
    env.genericTypes, env.curPackage, env.importedAt, env.wildImported, env.pkgExports,
    env.exportOrigin, env.udps, env.pendingSpecs, env.classAlias,
@@ -713,7 +730,7 @@ def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
   ⟨core.scopes, core.unresolvedNets, core.inConn, core.implicitNet,
    core.implicitNets, core.scopeIds, core.uid,
    core.drivers, core.genAlt, core.packages, core.units, core.unitDecls,
-   core.instances, core.instUnits, core.blockScopes, core.newBlocks, core.curUnit,
+   core.instances, core.instUnits, core.blockScopes, core.newBlocks, core.stmtBlocks, core.curUnit,
    core.specDepth, core.topParams, core.classDecls, core.adornedScope,
    core.genericTypes, core.curPackage, core.importedAt, core.wildImported, core.pkgExports,
    core.exportOrigin, core.udps, core.pendingSpecs, core.classAlias,
@@ -1025,6 +1042,16 @@ def classOfName? (env : Env) (scope : Option String) (n : String) : Option Strin
     if (env.classes.get? k).isSome then some k else none
   | _ => none
 
+/-- The covergroup type (its key) that the name `n` denotes in the
+current scopes (19.3).  The key of a covergroup is qualified by its
+scope (`coverKeyHere`), and the name is visible where the scoping rules
+make it visible (3.13, 23.9), so it is looked up there, before the
+classes, whose keys are their names. -/
+def coverOfName? (env : Env) (n : String) : Option String :=
+  match (env.scopes.findSome? (·.get? n) : Option Sym) with
+  | some (.classT k) => if ((env.classes.get? k).bind (·.cover)).isSome then some k else none
+  | _ => none
+
 /-- Resolve a scope prefix: a package or class name, a type name of a
 class type, or a chain `A::B` of those (8.23); `none` if it is not one. -/
 def resolveScope? (env : Env) (p : String) : Option String :=
@@ -1032,9 +1059,15 @@ def resolveScope? (env : Env) (p : String) : Option String :=
   | [] => none
   | first :: rest =>
     let start : Option String :=
-      if (env.packages.lookup first).isSome || (env.classes.get? first).isSome then some first
+      if (env.packages.lookup first).isSome then some first
+      else if let some k := coverOfName? env first then some k
+      else if (env.classes.get? first).isSome then some first
       else classOfName? env none first
-    rest.foldl (fun cur m => cur.bind fun c => classOfName? env (some c) m) start
+    rest.foldl (fun cur m => cur.bind fun c =>
+      (classOfName? env (some c) m).orElse fun _ =>
+        -- a coverpoint or cross of a covergroup type (19.7.1, 19.8)
+        let k := c ++ "::" ++ m
+        if ((env.classes.get? k).bind (·.cover)).isSome then some k else none) start
 
 def lookup (scope : Option String) (n : String) : TC (Option Sym) := do
   let env ← get
@@ -1052,6 +1085,9 @@ def lookup (scope : Option String) (n : String) : TC (Option Sym) := do
     -- a reference `p::x` inside package `p` itself
     if let some (cp, len) := env.curPackage then
       if cp == p then return env.scopes[env.scopes.length - len]?.bind (·.get? n)
+    -- a covergroup type visible here (19.3)
+    if (env.packages.lookup p).isNone then
+      if let some k := coverOfName? env p then return lookupIn env (some k) n
     if (env.packages.lookup p).isNone && (env.classes.get? p).isNone then
       match resolveScope? env p with
       | some k => return lookupIn env (some k) n

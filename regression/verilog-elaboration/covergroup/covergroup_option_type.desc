@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_type.sv
+
+^covergroup_option_type\.sv:7:21: type error in module 'm', covergroup 'cg': a value of type 'event' cannot be assigned to type 'int' \(6\.22\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

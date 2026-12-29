@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_not_scope.sv
+
+^covergroup_block_event_not_scope\.sv:13:27: type error in module 'm', covergroup 'cg': the block event 'begin a\.b': 'a' is of type 'int', not a scope or a class handle \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

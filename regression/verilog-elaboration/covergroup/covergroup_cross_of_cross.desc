@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_of_cross.sv
+
+^covergroup_cross_of_cross\.sv:9:18: type error in module 'm', covergroup 'cg': item 'x' of cross 'y' is a cross: the items of a cross are coverpoints or variables \(19\.6\)$
+^EXIT=1$
+^SIGNAL=0$
+--

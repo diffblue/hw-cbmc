@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+cover_event.sv
+
+^12: cn 100 0 25  cs 0 0 25  ce 0  cr 25$
+^32: cn 100 0 75  cs 0 100 75  ce 50  cr 75$
+^42: cn 100 100 100  cs 100 100 100  ce 75  cr 100$
+^cover_event\.sv:59:5: \$finish called at time 42$
+^EXIT=0$
+^SIGNAL=0$
+--

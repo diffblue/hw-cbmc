@@ -1,0 +1,9 @@
+CORE vlsim-unsupported
+cover_lrm_empty.sv
+
+^100\.0$
+^0\.0 0/0$
+^0\.0$
+^EXIT=0$
+^SIGNAL=0$
+--

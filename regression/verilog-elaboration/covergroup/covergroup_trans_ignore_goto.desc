@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_trans_ignore_goto.sv
+
+^covergroup_trans_ignore_goto\.sv:5:39: type error in module 'm', covergroup 'cg': ignore_bins 'i' has a transition with a goto repetition '\[->': the transitions of ignore_bins have a bounded length \(19\.5\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

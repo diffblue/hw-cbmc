@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_select_set_variable.sv
+
+^covergroup_select_set_variable\.sv:7:36: type error in module 'm', covergroup 'cg': variable 'k' is used in the cross set expression of a bins selection: only constant expressions, constants of the enclosing class and non-ref arguments of the covergroup can be used \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

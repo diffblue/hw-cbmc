@@ -96,6 +96,11 @@ For the bridge, the synthesis runs in a model-checking mode
   `expect`, sequence match items, goto repetition of a sequence) are
   reported as warnings ("is not supported (...): ignored") and are not
   checked.
+- **Covergroups.** Covergroups (19), their instances, and the statements
+  that construct, sample or configure them are ignored with a warning, as
+  by `svsynth` (`synthesis/README.md`); a skipped statement that may have
+  a side effect (`c.sample(f())`, `c = new(++n)`,
+  `c.get_inst_coverage(covered, total)`) is an error (status 4).
 
 Why JSON: the format exists, is documented and tested
 (`synthesis/tests/json.expected`), the netlist is flat (arrays of

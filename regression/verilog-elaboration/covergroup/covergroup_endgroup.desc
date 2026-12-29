@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_endgroup.sv
+
+^covergroup_endgroup\.sv:7:3: syntax error: expected a coverpoint, a cross, a coverage option or 'endgroup' \(A\.2\.11\) \(found keyword 'endmodule'\)$
+^EXIT=1$
+^SIGNAL=0$
+--

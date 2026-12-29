@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_static_coverage_args.sv
+
+^covergroup_static_coverage_args\.sv:11:9: type error in module 'm', initial: method 'get_coverage' takes no arguments, or the two arguments 'covered_bins' and 'total_bins' \(19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--

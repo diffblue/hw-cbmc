@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_static_method.sv
+
+^covergroup_static_method\.sv:11:5: type error in module 'm', initial: 'sample' is a method of the instances of the covergroup 'm\.cg': only 'get_coverage' can be called on the type \(19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--

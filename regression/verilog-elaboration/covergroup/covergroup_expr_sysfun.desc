@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_expr_sysfun.sv
+
+^covergroup_expr_sysfun\.sv:6:30: type error in module 'm', covergroup 'cg': '\$urandom_range' is called in a value of bins 'r': only constant system function calls are allowed \(19\.5, 11\.2\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

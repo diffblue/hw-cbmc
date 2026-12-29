@@ -131,6 +131,369 @@ def lookupFunc (pkg : Option String) (n : String) : SM (Option Ent) := do
     if let some e@(.func ..) := lookupChain s.scopes s.cur n then return some e
   lookup pkg n
 
+/-! ### Side effects of the parts of covergroups that synthesis skips (19)
+
+Synthesis skips the statements that construct, sample or configure
+covergroups, so it must not skip a side effect with them.  A part of an
+expression has a side effect if it writes a variable that is not local to
+the function being checked (an assignment or increment operator), calls a
+task, a method, a system function or task other than the pure ones and
+those that only print, or a function that has one (or that has an output,
+inout or ref argument), or contains `new`.  The variables local to a
+function are its arguments, its return variable, and the variables that
+are automatic: those of an automatic function, those declared
+`automatic`, and loop variables (12.7); writing a static variable of a
+function is a side effect, since the next call can read it (13.3.1). -/
+
+/-- The nesting budget of `exprEffect` (expressions, statements and
+calls); deeper nesting, e.g. a recursive function, counts as a side
+effect. -/
+def effectFuel : Nat := 4096
+
+/-- The root variable of the lvalue `e` (`x` of `x[i].m`), if it is a
+simple identifier. -/
+def lvalueRoot? : Expr Ann → Option String
+  | .ident _ none n => some n
+  | .select _ b _ | .range _ b _ _ | .indexed _ b _ _ _ | .member _ b _ => lvalueRoot? b
+  | _ => none
+
+/-- The function `[pkg::]n` called in scope `sid` (`none`: the current
+scope). -/
+def calledFunc (sid : Option Nat) (pkg : Option String) (n : String) : SM (Option Ent) := do
+  match sid, pkg with
+  | some sc, none =>
+    match lookupChain (← get).scopes sc n with
+    | some e@(.func ..) => return some e
+    | _ => lookup none n
+  | _, _ => lookupFunc pkg n
+
+/-- The built-in methods of an object of type `t` that only read it
+(7.12, 6.16, 6.19.5): those of enums, strings and arrays, not those of
+classes.  Methods that change the object (`delete`, `push_back`, `sort`,
+`putc`, ...) and the `first`/`last`/`next`/`prev` of associative arrays,
+which write their argument (7.9.4 to 7.9.7), are not. -/
+def pureBuiltinMethod (t : Ty) (n : String) : Bool :=
+  match t with
+  | .enum .. => ["name", "first", "last", "next", "prev", "num"].contains n
+  | .string =>
+    ["len", "getc", "toupper", "tolower", "compare", "icompare", "substr", "atoi", "atohex",
+     "atooct", "atobin", "atoreal"].contains n
+  | .unpacked .. =>
+    ["size", "num", "exists", "sum", "product", "and", "or", "xor", "min", "max", "unique",
+     "unique_index", "find", "find_index", "find_first", "find_first_index", "find_last",
+     "find_last_index"].contains n
+  | _ => false
+
+/-- A described side effect `m` of a call of the function `f`: `m` itself
+if it is already about a call of a function (so that a chain of calls, or
+a recursive function, is not described once for each call). -/
+def callEffect (f : String) (m : String) : String :=
+  if m.startsWith "a call of the function" then m else s!"a call of the function '{f}' ({m})"
+
+/-- Does the expression `e` mention the simple identifier `n`? -/
+def mentions (n : String) : Nat → Expr Ann → Bool
+  | 0, _ => true
+  | fuel + 1, e =>
+    match e with
+    | .ident _ none m => m == n
+    | e => e.children.any (mentions n fuel)
+
+mutual
+/-- A part of the expression `e` that may have a side effect, described,
+or `none`.  `locals` are the variables whose writes are not side effects
+(those of the function being checked); calls are looked up in scope `sid`
+(`none`: the current scope). -/
+def exprEffect (fuel : Nat) (sid : Option Nat) (locals : List String) (e : Expr Ann) :
+    SM (Option String) := do
+  match fuel with
+  | 0 => return some "calls nested too deeply"
+  | fuel + 1 =>
+    let own ← match e with
+      | .incDec _ _ x =>
+        pure (if (lvalueRoot? x).any locals.contains then none
+              else some "an increment or decrement operator")
+      | .assign _ _ l _ =>
+        pure (if (lvalueRoot? l).any locals.contains then none else some "an assignment operator")
+      | .call _ pkg n _ => do
+        match ← calledFunc sid pkg n with
+        | some (.func f fs) => subEffect fuel f fs
+        | _ => pure (some s!"a call of the subroutine '{n}'")
+      | .methodCall _ o n _ | .withCall _ o n _ _ =>
+        pure (if pureBuiltinMethod o.ann.self n then none else some s!"a call of the method '{n}'")
+      | .ident _ pkg n => do
+        -- a function called without parentheses (13.5.5)
+        if pkg.isNone && locals.contains n then pure none
+        else match ← calledFunc sid pkg n with
+          | some (.func f fs) => subEffect fuel f fs
+          | _ => pure none
+      | .sysCall _ n _ =>
+        pure (if pureSysFuns.contains n then none else some s!"a call of {n}")
+      | .newObj .. | .newArray .. | .newCopy .. => pure (some "a 'new' expression")
+      | _ => pure none
+    if own.isSome then return own
+    for c in e.children do
+      if let some m ← exprEffect fuel sid locals c then return some m
+    return none
+termination_by structural fuel
+
+/-- A part of the statement `s` of a function, in scope `sid`, that may
+have a side effect (see `exprEffect`).  `auto`: the function is
+automatic, so the variables of its blocks are too. -/
+def stmtEffect (fuel : Nat) (sid : Nat) (auto : Bool) (locals : List String) (s : Stmt Ann) :
+    SM (Option String) := do
+  match fuel with
+  | 0 => return some "calls nested too deeply"
+  | fuel + 1 =>
+    let ex (e : Expr Ann) := exprEffect fuel (some sid) locals e
+    let exs (es : List (Expr Ann)) : SM (Option String) := do
+      for e in es do
+        if let some m ← ex e then return some m
+      return none
+    let write (l : Expr Ann) : SM (Option String) := do
+      match lvalueRoot? l with
+      | some n =>
+        if locals.contains n then exs (lvalueOperands l)
+        else return some s!"an assignment to '{n}'"
+      | none => return some "an assignment to a variable that is not local to the function"
+    match s with
+    | .null | .brk | .cont => return none
+    | .blocking l _ ctl r =>
+      if ctl.isSome then return some "a timing control"
+      if let some m ← write l then return some m
+      ex r
+    | .expr (.sysCall a n args) _ =>
+      if printSysTasks.contains n then exs args
+      else ex (.sysCall a n args)
+    | .expr e _ => ex e
+    | .ifStmt _ c t e =>
+      if let some m ← ex c then return some m
+      if let some m ← stmtEffect fuel sid auto locals t then return some m
+      match e with
+      | some e => stmtEffect fuel sid auto locals e
+      | none => return none
+    | .caseStmt _ _ _ e items =>
+      if let some m ← ex e then return some m
+      for it in items do
+        let .mk ls b := it
+        if let some m ← exs ls then return some m
+        if let some m ← stmtEffect fuel sid auto locals b then return some m
+      return none
+    | .block _ par decls body =>
+      if par.isSome then return some "a fork-join block"
+      let mut locals := locals
+      for d in decls do
+        if let .var _ lt _ xs := d then
+          for x in xs do
+            if let some i := x.init then
+              if let some m ← exprEffect fuel (some sid) locals i then return some m
+            if auto || lt == some .automatic then locals := x.name :: locals
+      for b in body do
+        if let some m ← stmtEffect fuel sid auto locals b then return some m
+      return none
+    | .forLoop init c step body =>
+      let mut locals := locals
+      for i in init do
+        match i with
+        | .decl _ d =>
+          if let some e := d.init then
+            if let some m ← exprEffect fuel (some sid) locals e then return some m
+          -- a loop variable declared in the loop is automatic (12.7.1)
+          locals := d.name :: locals
+        | .assign l r =>
+          if let some m ← exprEffect fuel (some sid) locals r then return some m
+          match lvalueRoot? l with
+          | some n => if !locals.contains n then
+              return some s!"an assignment to '{n}'"
+          | none => return some "an assignment to a variable that is not local to the function"
+      if let some c := c then
+        if let some m ← exprEffect fuel (some sid) locals c then return some m
+      for e in step do
+        if let some m ← exprEffect fuel (some sid) locals e then return some m
+      stmtEffect fuel sid auto locals body
+    | .whileLoop c b | .doWhile b c | .repeatLoop c b =>
+      if let some m ← ex c then return some m
+      stmtEffect fuel sid auto locals b
+    | .forever b => stmtEffect fuel sid auto locals b
+    | .foreach arr vars b =>
+      if let some m ← ex arr then return some m
+      -- the loop variables are automatic (12.7.3)
+      stmtEffect fuel sid auto (vars.filterMap id ++ locals) b
+    | .ret _ (some e) => ex e
+    | .ret _ none => return none
+    | .nonblocking .. => return some "a nonblocking assignment"
+    | .timed .. | .wait .. | .waitFork => return some "a timing control"
+    | _ => return some "a statement that synthesis does not analyze"
+termination_by structural fuel
+
+/-- What a call of the function `f`, declared in scope `sid`, may do as a
+side effect (see `exprEffect`), described, or `none`. -/
+def subEffect (fuel : Nat) (f : Subroutine Ann) (sid : Nat) : SM (Option String) := do
+  match fuel with
+  | 0 => return some "calls nested too deeply"
+  | fuel + 1 =>
+    if f.isTask then return some s!"a call of the task '{f.name}'"
+    if f.ports.any (·.dir != .input) then
+      return some s!"a call of the function '{f.name}', which has an output, inout or ref argument"
+    -- the default values of the arguments, evaluated for an omitted
+    -- argument (13.5.3)
+    for p in f.ports do
+      if let some i := p.d.init then
+        if let some m ← exprEffect fuel (some sid) [] i then
+          return some (callEffect f.name m)
+    let auto := f.lifetime == some .automatic
+    let mut locals : List String := f.name :: f.ports.map (·.d.name)
+    let mut statics : List String := []
+    for d in f.decls do
+      if let .var _ lt _ xs := d then
+        for x in xs do
+          if let some i := x.init then
+            if let some m ← exprEffect fuel (some sid) locals i then
+              return some (callEffect f.name m)
+          if auto || lt == some .automatic then locals := x.name :: locals
+          else if x.init.isNone then statics := x.name :: statics
+    -- a static variable without an initializer that every call assigns
+    -- before it reads it, by one of the assignments that the body starts
+    -- with, keeps no state between calls (13.3.1)
+    let mut seen : List (Expr Ann) := []
+    for b in f.body do
+      match b with
+      | .blocking (.ident _ none n) .eq none r =>
+        if statics.contains n && !(r :: seen).any (mentions n fuel) then
+          locals := n :: locals
+        seen := r :: seen
+      | _ => break
+    for b in f.body do
+      if let some m ← stmtEffect fuel sid auto locals b then
+        return some (callEffect f.name m)
+    return none
+termination_by structural fuel
+end
+
+/-- The first part with a possible side effect of the expressions `es`,
+evaluated in the current scope (see `exprEffect`). -/
+def effectOfList (es : List (Expr Ann)) : SM (Option String) := do
+  for e in es do
+    if let some m ← exprEffect effectFuel none [] e then return some m
+  return none
+
+/-- A statement or declaration of a covergroup that synthesis skips:
+an error if the parts `es` that it skips have a side effect (19.3,
+19.7, 19.8), else the warning `msg`.  `what` names the parts. -/
+def skipCover (msg what clause : String) (es : List (Expr Ann)) : SM Unit := do
+  match ← effectOfList es with
+  | some x =>
+    serr s!"{what} {x}, which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect ({clause})"
+  | none => swarn msg
+
+/-- The construction `e` of a covergroup of type `ty`, which synthesis
+skips: an error if the declaration of the covergroup has a part with a
+possible side effect (`coverFx`), as the construction would let it
+sample (19.3). -/
+def skipCoverNew (ty : Ty) (e : Expr Ann) : SM Unit := do
+  let .newObj .. := e | return
+  let .cls k := ty | return
+  if let some m := (← get).coverFx.get? k then
+    serr s!"the covergroup '{k}' has {m}, which may have a side effect: synthesis skips the construction and the sampling of covergroups, so it would skip the side effect (19.3)"
+
+/-- The constructions of covergroups in the initializer `e` of a variable
+of another type, e.g. an array or a structure of covergroup handles: each
+is skipped as the construction of a covergroup instance (19.3). -/
+def skipCoverNews (fuel : Nat) (e : Expr Ann) : SM Unit := do
+  match fuel with
+  | 0 => serr "an initializer nested too deeply"
+  | fuel + 1 =>
+    if let .newObj _ _ args := e then
+      if ← isCoverTy e.ann.self then
+        skipCover "covergroup instances are ignored by synthesis (19)"
+          "the construction of a covergroup has" "19.3" args
+        skipCoverNew e.ann.self e
+    for c in e.children do skipCoverNews fuel c
+termination_by structural fuel
+
+/-- Can a value of type `t` hold a covergroup handle: is it a covergroup
+handle, or an unpacked array or a structure with one? -/
+def tyHasCover : Nat → Ty → SM Bool
+  | 0, _ => pure true
+  | k + 1, t => do
+    match t with
+    | .cls c => return (← get).covers.contains c
+    | .unpacked e _ => tyHasCover k e
+    | .struct _ _ _ _ ms =>
+      for (_, mt) in ms.toList do
+        if ← tyHasCover k mt then return true
+      return false
+    | _ => return false
+
+/-- The constructions of covergroups in the initializer `e` of a variable
+of type `t` that is not a covergroup handle (19.3): only searched for if
+`t` can hold a handle. -/
+def skipCoverNewsIn (t : Ty) (e : Expr Ann) : SM Unit := do
+  if ← tyHasCover aggFuel t then skipCoverNews effectFuel e
+
+/-- The call of the method `n` of a covergroup, coverpoint or cross with
+the arguments `args` (19.8), on an object with the operands `obj`
+(`lvalueOperands`; none for a call on the type): `get_coverage` and
+`get_inst_coverage` write their arguments (the numbers of covered bins
+and of bins), which is not synthesized; the other methods are skipped,
+with their arguments. -/
+def skipCoverMethod (n : String) (obj args : List (Expr Ann)) : SM Unit := do
+  if (n == "get_coverage" || n == "get_inst_coverage") && args.any (!· matches .empty _) then
+    serr s!"the method '{n}' of a covergroup writes its arguments (the numbers of covered bins and of bins), which is not synthesized (19.8)"
+  else
+    skipCover s!"the method '{n}' of a covergroup is ignored by synthesis (19.8)"
+      s!"the call of the method '{n}' of a covergroup has" "19.8" (obj ++ args)
+
+/-- The expressions of the covergroup declaration `cg` that its
+construction and sampling evaluate (19.3, 19.5, 19.6, 19.7): the default
+values of its arguments and of the arguments of `sample`, the clocking
+event, the options, the coverpoint and cross expressions, guards and
+bins. -/
+def coverDeclExprs (cg : Covergroup Ann) : List (Expr Ann) :=
+  let ports := (cg.ports.getD []).filterMap (·.d.init)
+  let ev := match cg.event with
+    | .sample ps => ps.filterMap (·.d.init)
+    | .clocking (.event evs) => evs.flatMap fun ev => ev.e :: ev.iff.toList
+    | _ => []
+  let rec sel : Nat → SelectExpr Ann → List (Expr Ann)
+    | 0, _ => []
+    | k + 1, s => match s with
+      | .binsof _ _ _ i => i.getD []
+      | .not s => sel k s
+      | .and l r | .or l r => sel k l ++ sel k r
+      | .withE _ s e m => sel k s ++ [e] ++ m.toList
+      | .setExpr _ e m => e :: m.toList
+      | .name .. => []
+  let items := cg.items.flatMap fun
+    | .option o => [o.value]
+    | .point cp =>
+      cp.e :: cp.iff.toList ++ cp.items.flatMap fun
+        | .option o => [o.value]
+        | .bins b =>
+          b.iff.toList ++ ((b.array.bind id).toList) ++ match b.rhs with
+            | .ranges is f => is ++ f.toList
+            | .cpWith _ f => [f]
+            | .setExpr e => [e]
+            | .trans sets => sets.flatMap fun ts => ts.flatMap fun t =>
+                t.items ++ (match t.rep with
+                  | some (_, a, b) => a :: b.toList
+                  | none => [])
+            | .default | .defaultSeq => []
+    | .cross x =>
+      x.iff.toList ++ x.body.flatMap fun
+        | .option o => [o.value]
+        | .bins b => b.iff.toList ++ sel 64 b.sel
+        | .func _ => []
+  ports ++ ev ++ items
+
+/-- Record the covergroup declaration `cg` (`noteCover`), and whether it
+has a part with a possible side effect (`coverFx`), in the current
+scope. -/
+def noteCoverDecl (cg : Covergroup Ann) : SM Unit := do
+  noteCover cg
+  let .cls k := cg.ann.self | return
+  if let some m ← effectOfList (coverDeclExprs cg) then
+    modify fun s => { s with coverFx := s.coverFx.insert k m }
+
 /-- Narrow the targets `bs` (each a whole value of width `wb`) to bits
 `[off, off+w)`, clipped to the value. -/
 def clip (bs : List LT) (off : Int) (w wb : Nat) : SM (List LT) := do
@@ -1434,7 +1797,15 @@ def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
             let vi ← varInfo var
             writeLeaf var (.c 0) vi.width (← resize y vi.width init.ann.final.signed) true (fresh := true)
             pure 0) ag v
-      | none => declare x.name (.bad (typeWhy ty))
+      | none =>
+        if ← isCoverTy ty then
+          -- an instance of a covergroup (19.3), with its construction
+          skipCover s!"the covergroup instance '{x.name}' is ignored by synthesis (19)"
+            s!"the initializer of the covergroup instance '{x.name}' has" "19.3"
+            ((x.init.map coverValueParts).getD [])
+          if let some i := x.init then skipCoverNew ty i
+        else if let some i := x.init then skipCoverNewsIn ty i
+        declare x.name (.bad (typeWhy ty))
   | .param _ _ ds =>
     for x in ds do
       let ty := x.ann.self
@@ -1460,9 +1831,19 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
   match s with
   | .null => pure ()
   | .blocking lhs op ctl rhs =>
+    if ← coverRooted lhs then
+      skipCoverNew lhs.ann.self rhs
+      return ← skipCover "assignments to covergroup instances and their options are ignored by synthesis (19)"
+        "the assignment to a covergroup instance or option has" "19.3, 19.7"
+        (lvalueOperands lhs ++ coverValueParts rhs)
     if ctl.isSome then swarn "intra-assignment timing controls are ignored by synthesis"
     discard (assignOpE fuel lhs op rhs true)
   | .nonblocking lhs ctl rhs =>
+    if ← coverRooted lhs then
+      skipCoverNew lhs.ann.self rhs
+      return ← skipCover "assignments to covergroup instances and their options are ignored by synthesis (19)"
+        "the assignment to a covergroup instance or option has" "19.3, 19.7"
+        (lvalueOperands lhs ++ coverValueParts rhs)
     if ctl.isSome then swarn "intra-assignment timing controls are ignored by synthesis"
     discard (assignOpE fuel lhs .eq rhs false)
   | .expr e _ => execExpr fuel e
@@ -1576,6 +1957,8 @@ def execExpr (fuel : Nat) (e : Expr Ann) : SM Unit := do
   let fuel + 1 := fuel | outOfFuel
   match e with
   | .call _ s n args =>
+    if (s.map (← get).covers.contains).getD false then
+      return ← skipCoverMethod n [] args
     match ← lookupFunc s n with
     | some (.func f sid) => discard (callSub fuel f sid args)
     | _ => serr s!"unknown or unsupported subroutine '{n}'"
@@ -1590,6 +1973,8 @@ def execExpr (fuel : Nat) (e : Expr Ann) : SM Unit := do
       match ← hierEnt fuel (.member a o n) with
       | some (.func f sid) => discard (callSub fuel f sid args)
       | _ => serr s!"unknown subroutine '{Sim.hierName o}.{n}'"
+    else if ← coverRooted o then
+      skipCoverMethod n (lvalueOperands o) args
     else serr s!"the method '{n}' is not synthesized"
   | e => discard (cE fuel e)
 termination_by structural fuel

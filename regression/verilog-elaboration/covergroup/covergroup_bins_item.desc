@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_item.sv
+
+^covergroup_bins_item\.sv:6:20: syntax error: expected a bins declaration, a coverage option or '\}' \(A\.2\.11\) \(found identifier 'bin'\)$
+^EXIT=1$
+^SIGNAL=0$
+--

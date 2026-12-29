@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_scope_assign.sv
+
+^covergroup_scope_assign\.sv:11:15: type error in module 'm', initial: a value of type 'class p::cg' cannot be assigned to type 'class m\.cg' \(6\.22\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

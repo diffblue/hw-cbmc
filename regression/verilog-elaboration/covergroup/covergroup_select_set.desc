@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_select_set.sv
+
+^covergroup_select_set\.sv:9:53: type error in module 'm', covergroup 'cg': too many items in an assignment pattern of type 'struct CrossValType'$
+^EXIT=1$
+^SIGNAL=0$
+--

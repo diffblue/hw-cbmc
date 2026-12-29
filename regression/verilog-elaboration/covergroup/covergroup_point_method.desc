@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_point_method.sv
+
+^covergroup_point_method\.sv:12:9: type error in module 'm', initial: a coverpoint has no method 'sample' \(19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--

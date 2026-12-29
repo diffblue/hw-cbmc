@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_undeclared.sv
+
+^covergroup_block_event_undeclared\.sv:13:26: type error in module 'm', covergroup 'cg': the block event 'begin nosuch': 'nosuch' is not declared \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

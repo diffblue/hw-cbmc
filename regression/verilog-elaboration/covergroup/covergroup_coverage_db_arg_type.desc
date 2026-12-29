@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_coverage_db_arg_type.sv
+
+^covergroup_coverage_db_arg_type\.sv:4:11: type error in module 'm', initial: the argument of '\$load_coverage_db' is the file name of the coverage database: it has type 'real' \(19\.9\)$
+^EXIT=1$
+^SIGNAL=0$
+--

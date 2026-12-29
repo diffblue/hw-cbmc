@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_default_sequence_wildcard.sv
+
+^covergroup_default_sequence_wildcard\.sv:6:20: syntax error: 'default sequence' bins 'd' cannot be wildcard bins \(A\.2\.11\)$
+^EXIT=1$
+^SIGNAL=0$
+--

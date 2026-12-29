@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_type_option_level.sv
+
+^covergroup_type_option_level\.sv:6:20: type error in module 'm', covergroup 'cg': 'type_option\.strobe' is not a coverage type option of a coverpoint \(19\.7\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

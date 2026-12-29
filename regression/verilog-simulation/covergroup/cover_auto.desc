@@ -1,0 +1,25 @@
+CORE vlsim-unsupported
+cover_auto.sv
+
+^1: 18\.33%$
+^  cs: 0\.00% \(0/4\)$
+^  cw: 25\.00% \(1/4\)$
+^  ct: 33\.33% \(1/3\)$
+^  cc: 33\.33% \(1/3\)$
+^  cx: 0\.00% \(0/2\)$
+^2: 51\.67%$
+^  cs: 25\.00% \(1/4\)$
+^  cw: 50\.00% \(2/4\)$
+^  ct: 66\.67% \(2/3\)$
+^  cc: 66\.67% \(2/3\)$
+^  cx: 50\.00% \(1/2\)$
+^3: 68\.33%$
+^  cs: 50\.00% \(2/4\)$
+^  cw: 75\.00% \(3/4\)$
+^  ct: 100\.00% \(3/3\)$
+^4: 78\.33%$
+^  cx: 100\.00% \(2/2\)$
+^cover_auto\.sv:34:7: warning: the value 4'b111x of bins 'x1' of coverpoint 'cx' has x or z bits, and the bins are not wildcard bins: it is in no bin \(19\.5\.7\)$
+^EXIT=0$
+^SIGNAL=0$
+--

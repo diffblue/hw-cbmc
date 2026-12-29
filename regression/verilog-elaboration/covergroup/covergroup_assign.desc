@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_assign.sv
+
+^covergroup_assign\.sv:13:16: type error in module 'm', initial: a value of type 'class m\.c1' cannot be assigned to type 'class m\.c2' \(6\.22\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

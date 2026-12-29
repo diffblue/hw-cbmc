@@ -1,0 +1,26 @@
+CORE vlsim-unsupported
+cover_lrm_ignore.sv
+--coverage
+^cg23: 5 bins$
+^cw: 0\.0 0/0$
+^rm: 100\.0 1/1$
+^Coverage report: overall coverage 100\.00%$
+^covergroup top\.cg23: coverage 100\.00% \(5/5 bins\)$
+^  instance top\.cg23_0: coverage 100\.00% \(5/5 bins\)$
+^    coverpoint cv: coverage 100\.00% \(5/5 bins\)$
+^      ignore_bins ignore_vals: 3$
+^      ignore_bins ignore_trans: 1$
+^      bins arr\[0\]: 12$
+^      bins arr\[1\]: 5$
+^      bins t67: 1$
+^      bins some: 2$
+^      bins go: 1$
+^covergroup top\.rm: coverage 100\.00% \(1/1 bins\)$
+^  instance top\.rm_0: coverage 100\.00% \(1/1 bins\)$
+^    coverpoint cw: coverage 0\.00% \(0/0 bins\)$
+^      ignore_bins i: 3$
+^    coverpoint cx: coverage 100\.00% \(1/1 bins\)$
+^      bins lo: 19$
+^EXIT=0$
+^SIGNAL=0$
+--

@@ -8,7 +8,7 @@ and produces a parse tree with type annotations. Parts of the typing rules are p
 ```
 lake build
 .lake/build/bin/svtype [options] [-E] [--parse-only] [--show-parse] [--stats] [--show-types] [--quiet] FILE...
-.lake/build/bin/svsim  [options] [-E] [--show-modules] [--top NAME] [--max-time T] FILE...
+.lake/build/bin/svsim  [options] [-E] [--show-modules] [--top NAME] [--max-time T] [--coverage] FILE...
 .lake/build/bin/svsynth [options] [--top NAME] [--json] [--stats] [--quiet] [--sim FILE] FILE...
 ```
 
@@ -49,9 +49,9 @@ rules of 23.11; see "Bind directives" in `elaboration/README.md`.
 |---|---|---|
 | `preprocessor/` | compiler directives: macros, conditionals, includes; emits `` `line `` | 22 |
 | `lexer/` | tokens with source positions | 5, Annex B |
-| `parser/` | AST, generic in the annotation; parser → `SourceText Pos` | Annex A (subset), 16 |
-| `elaboration/` | types, type checking, SVA, classes, interfaces, hierarchy, defparams and bind directives → `SourceText Ann`; proofs; `svtype` | 6–13, 16, 23, 25, 27 |
-| `simulation/` | design hierarchy, 4-state values, event-driven scheduler, assertions, strengths, gates, switches, UDPs; `svsim` | 4, 6.6, 9–13, 16, 21, 28, 29 |
+| `parser/` | AST, generic in the annotation; parser → `SourceText Pos` | Annex A (subset), 16, 19 |
+| `elaboration/` | types, type checking, SVA, classes, covergroups, interfaces, hierarchy, defparams and bind directives → `SourceText Ann`; proofs; `svtype` | 6–13, 16, 19, 23, 25, 27 |
+| `simulation/` | design hierarchy, 4-state values, event-driven scheduler, assertions, covergroups, strengths, gates, switches, UDPs; `svsim` | 4, 6.6, 9–13, 16, 19, 21, 28, 29 |
 | `synthesis/` | partial synthesis into a flattened word-level RTL netlist; netlist evaluator; `svsynth` | 1364.1, 6–13, 23, 28 |
 | `bridge/` | the C interface for EBMC (`ebmc --lean-frontend`) | |
 | `tests/` | `svtype` regression tests (`tests/run.sh`) | |
@@ -119,7 +119,7 @@ on a failure; `--no-validate` skips the check).  See
 
 ```
 tests/run.sh               # svtype: accepted inputs and expected error messages
-simulation/tests/run.sh    # svsim: expected output and exit codes
+simulation/tests/run.sh    # svsim: expected output, exit codes, warnings and run-time errors
 synthesis/tests/run.sh     # svsynth: expected netlists, diagnostics, evaluator output
 preprocessor/tests/README.md
 ```

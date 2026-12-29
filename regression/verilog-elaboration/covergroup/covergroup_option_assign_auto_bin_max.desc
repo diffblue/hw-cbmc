@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_assign_auto_bin_max.sv
+
+^covergroup_option_assign_auto_bin_max\.sv:9:22: type error in module 'm', initial: 'option\.auto_bin_max' can only be set in the covergroup or coverpoint definition \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

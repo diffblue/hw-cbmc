@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_guard.sv
+
+^covergroup_cross_guard\.sv:9:21: type error in module 'm', covergroup 'cg': the condition of the guard of the cross of a, b has type 'event' \(19\.6\)$
+^EXIT=1$
+^SIGNAL=0$
+--

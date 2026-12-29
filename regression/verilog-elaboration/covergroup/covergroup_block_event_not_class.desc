@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_not_class.sv
+
+^covergroup_block_event_not_class\.sv:13:26: type error in module 'm', covergroup 'cg': the block event 'begin q::m': 'q' is not a class \(19\.3, A\.2\.11\)$
+^EXIT=1$
+^SIGNAL=0$
+--

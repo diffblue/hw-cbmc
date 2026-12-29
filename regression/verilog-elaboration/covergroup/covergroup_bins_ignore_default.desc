@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_ignore_default.sv
+
+^covergroup_bins_ignore_default\.sv:6:34: type error in module 'm', covergroup 'cg': ignore_bins 'd' cannot be 'default' \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

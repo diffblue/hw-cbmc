@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_binsof_bins.sv
+
+^covergroup_binsof_bins\.sv:8:29: type error in module 'm', covergroup 'cg': binsof\(ca\.hi\): coverpoint 'ca' has no bins 'hi' \(19\.6\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

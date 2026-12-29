@@ -556,6 +556,15 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
       if x.ann.self matches .intf .. then
         serr s!"'{x.name}': virtual interfaces are not synthesized (25.9)"
         continue
+      if ← isCoverTy x.ann.self then
+        -- an instance of a covergroup (19.3), with its construction
+        skipCover s!"the covergroup instance '{x.name}' is ignored by synthesis (19)"
+          s!"the initializer of the covergroup instance '{x.name}' has" "19.3"
+          ((x.init.map coverValueParts).getD [])
+        if let some i := x.init then skipCoverNew x.ann.self i
+      else if let some i := x.init then
+        -- constructions of covergroups in an array or structure of handles
+        skipCoverNewsIn x.ann.self i
       let existing := (← curScope).names.get? x.name
       let ag? ← match existing with
         | some (.var ag _) => pure (some ag)
@@ -657,10 +666,18 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
       -- signals accessed through it are those of the instance
       let cur := (← get).cur
       declareIn cur n (.scope cur)
-    | .subroutine _ | .dpiImport .. | .elabTask .. | .classDecl _
+    | .subroutine _ | .dpiImport .. | .elabTask ..
     | .defaultClocking _ | .defaultDisable _ | .svaDecl _ | .dpiExport .. | .pkgExport ..
     | .defparam .. | .bind .. | .timeunits .. | .udp _ => pure ()
+    -- classes are not synthesized; their covergroups are recorded (19.4)
+    | .classDecl c => noteClassCovers c
     | .clocking .. => swarn "clocking blocks are ignored by synthesis (14)"
+    | .covergroup c =>
+      noteCoverDecl c
+      let pos0 := (← get).pos
+      modify fun s => { s with pos := c.pos }
+      swarn s!"covergroup '{c.name}' is ignored by synthesis (19)"
+      modify fun s => { s with pos := pos0 }
     | .contAssign _ _ as =>
       -- implicit nets of the left-hand sides (6.10)
       for a in as do

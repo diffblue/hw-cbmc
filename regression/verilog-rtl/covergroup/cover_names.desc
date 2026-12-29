@@ -1,0 +1,19 @@
+CORE svsynth
+cover_names.sv
+
+^design cover_names$
+^  input clk : 1$
+^  output q : 32$
+^  signal o\.clk : 1$
+^  signal o\.v : 1$
+^  %0 : 1 = const 1'h0$
+^  %1 : 1 = sig clk$
+^  %2 : 32 = const 32'h5$
+^  assign o\.clk = %1$
+^  dff q = %2 @\(posedge %1\)$
+^  assign o\.v = %0$
+^end$
+^cover_names\.sv:12:3: synthesis warning: cover_names\.o: covergroup 'util' is ignored by synthesis \(19\)$
+^EXIT=0$
+^SIGNAL=0$
+--

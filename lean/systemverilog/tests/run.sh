@@ -127,6 +127,18 @@ for l in "  bind (id leaf) : (. (. (id top) m2) l1), (. (index (. (. (id top) m3
          "    instance probe p_list" "  instance probe p_list" "  instance probe p_other"; do
   grep -qxF -- "$l" $out || { echo "FAIL: svtype tests/bind_instances.sv: missing '$l'"; fail=1; }
 done
+# block event expressions of covergroups (19.3): what the names denote
+$B tests/covergroup_block_events.sv >$out 2>&1
+for l in "      begin (id blk) : named block" "      begin (. (id blk) nested) : named block" \
+         "      end (id t) : task" "      begin (. (id t) inner) : named block" "      end (id f) : function" \
+         "      begin (. (id h) m) : method m through a handle of class C" "        ident h : class C" \
+         "      end (id C::m) : method C::m" "      begin (. (id hd) sf) : method D::sf" \
+         "      end (. (id u1) cblk) : named block" "      begin (. (id u1) t2) : task" \
+         "      end (. (index (id g) (num 1)) gb) : named block" "      end (. (id bus) ping) : task" \
+         "      begin (id loop_body) : named block" \
+         "        begin (id m) : method m through a handle of class C" "          ident this : class C"; do
+  grep -qxF -- "$l" $out || { echo "FAIL: svtype tests/covergroup_block_events.sv: missing '$l'"; fail=1; }
+done
 # the bind tests of the Verilog front end of EBMC
 # (regression/verilog-elaboration/bind): the same designs are accepted
 # and rejected, except bind_too_late1.sv, which is accepted here (the

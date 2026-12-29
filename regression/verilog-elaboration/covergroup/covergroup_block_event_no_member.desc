@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_no_member.sv
+
+^covergroup_block_event_no_member\.sv:14:26: type error in module 'm', covergroup 'cg': the block event 'end u1\.nosuch': 'u1' has no member 'nosuch' \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

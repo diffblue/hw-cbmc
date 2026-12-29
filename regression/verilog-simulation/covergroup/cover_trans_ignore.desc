@@ -1,0 +1,12 @@
+CORE vlsim-unsupported
+cover_trans_ignore.sv
+
+^0: cv 0/5 x 0/10$
+^1: cv 0/5 x 0/10$
+^2: cv 1/5 x 1/10$
+^3: cv 2/5 x 2/10$
+^4: cv 3/5 x 3/10$
+^5: cv 4/5 x 4/10$
+^EXIT=0$
+^SIGNAL=0$
+--

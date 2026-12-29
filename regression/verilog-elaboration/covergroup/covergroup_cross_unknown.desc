@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_unknown.sv
+
+^covergroup_cross_unknown\.sv:7:14: type error in module 'm', covergroup 'cg': item 'c' of the cross of a, c is not a coverpoint of the covergroup or a variable \(19\.6\)$
+^EXIT=1$
+^SIGNAL=0$
+--

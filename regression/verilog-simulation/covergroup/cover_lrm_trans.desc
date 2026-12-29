@@ -1,0 +1,48 @@
+CORE vlsim-unsupported
+cover_lrm_trans.sv
+--coverage
+^sample 1: 0 of 5 bins$
+^sample 2: 0 of 5 bins$
+^sample 3: 0 of 5 bins$
+^sample 4: 0 of 5 bins$
+^sample 5: 0 of 5 bins$
+^sample 6: 1 of 5 bins$
+^sample 7: 1 of 5 bins$
+^sample 8: 2 of 5 bins$
+^sample 9: 2 of 5 bins$
+^sample 10: 2 of 5 bins$
+^sample 11: 2 of 5 bins$
+^sample 12: 3 of 5 bins$
+^sample 13: 4 of 5 bins$
+^sample 14: 4 of 5 bins$
+^sample 15: 5 of 5 bins$
+^sample 16: 5 of 5 bins$
+^sample 17: 5 of 5 bins$
+^sample 18: 5 of 5 bins$
+^Coverage report: overall coverage 68\.18%$
+^covergroup top\.cg: coverage 36\.36% \(4/11 bins\)$
+^  instance top\.cg_0: coverage 36\.36% \(4/11 bins\)$
+^    coverpoint v_a: coverage 36\.36% \(4/11 bins\)$
+^      bins sa: 2$
+^      bins sb\[4=>5=>6\]: 0$
+^      bins sb\[7=>11\]: 1$
+^      bins sb\[7=>12\]: 0$
+^      bins sb\[8=>11\]: 0$
+^      bins sb\[8=>12\]: 1$
+^      bins sb\[9=>11\]: 0$
+^      bins sb\[9=>12\]: 0$
+^      bins sb\[10=>11\]: 0$
+^      bins sb\[10=>12\]: 0$
+^      bins sc: 1$
+^      bins allother \(default sequence\): 2$
+^covergroup top\.sg: coverage 100\.00% \(5/5 bins\)$
+^  instance top\.sg_0: coverage 100\.00% \(5/5 bins\)$
+^    coverpoint v: coverage 100\.00% \(5/5 bins\)$
+^      bins b2: 2$
+^      bins b3: 3$
+^      bins b5: 4$
+^      bins b6: 1$
+^      bins b7: 1$
+^EXIT=0$
+^SIGNAL=0$
+--

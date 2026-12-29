@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_assign_detect_overlap.sv
+
+^covergroup_option_assign_detect_overlap\.sv:9:19: type error in module 'm', initial: 'option\.detect_overlap' can only be set in the covergroup or coverpoint definition \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

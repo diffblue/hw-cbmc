@@ -1,0 +1,46 @@
+CORE vlsim-unsupported
+cover_block_method.sv
+--coverage
+^0 begin Base::put: 1$
+^0 end h1\.put: 5$
+^0 end this\.put: 5$
+^0 begin Base::put: 2$
+^0 end this\.put: 6$
+^0 end this\.put: 107$
+^0 end h1\.put: 108$
+^0 end this\.put: 108$
+^0 begin Base::put: 5$
+^0 end this\.put: 9$
+^1 end Base::run: 1$
+^2 end Base::run: 2$
+^Coverage report: overall coverage 83\.33%$
+^covergroup Base::own: coverage 33\.33% \(5/15 bins\)$
+^  instance Base::own_0: coverage 20\.00% \(1/5 bins\)$
+^    coverpoint cv: coverage 20\.00% \(1/5 bins\)$
+^      bins b\[5\]: 1$
+^      bins b\[6\]: 0$
+^      bins b\[9\]: 0$
+^      bins b\[107\]: 0$
+^      bins b\[108\]: 0$
+^  instance Base::own_1: coverage 40\.00% \(2/5 bins\)$
+^    coverpoint cv: coverage 40\.00% \(2/5 bins\)$
+^      bins b\[5\]: 0$
+^      bins b\[6\]: 1$
+^      bins b\[9\]: 1$
+^  instance Base::own_2: coverage 40\.00% \(2/5 bins\)$
+^      bins b\[107\]: 1$
+^      bins b\[108\]: 1$
+^covergroup top\.cg_handle: coverage 100\.00% \(2/2 bins\)$
+^  instance top\.cg_handle_0: coverage 100\.00% \(2/2 bins\)$
+^    coverpoint cv: coverage 100\.00% \(2/2 bins\)$
+^covergroup top\.cg_class: coverage 100\.00% \(3/3 bins\)$
+^  instance top\.cg_class_0: coverage 100\.00% \(3/3 bins\)$
+^    coverpoint cw: coverage 100\.00% \(3/3 bins\)$
+^      bins b\[1\]: 1$
+^      bins b\[2\]: 1$
+^covergroup top\.cg_run: coverage 100\.00% \(2/2 bins\)$
+^  instance top\.cg_run_0: coverage 100\.00% \(2/2 bins\)$
+^    coverpoint ct: coverage 100\.00% \(2/2 bins\)$
+^EXIT=0$
+^SIGNAL=0$
+--

@@ -8,7 +8,8 @@ parse tree annotated with source positions.
   `SourceText Pos`; elaboration produces `SourceText Ann`. Constructs that
   report errors outside expressions store a `Pos` explicitly (modules,
   packages, classes, instances, assertions, sequence/property declarations
-  and instances).
+  and instances, covergroups with their coverpoints, crosses, bins and
+  options).
 - `Parser.lean` (`parser.Parser`): `SV.parse (src : String) (file := "") :
   Except String (SourceText Pos)`.
 - `Show.lean` (`parser.Show`): `SV.Show.source`, the canonical
@@ -46,6 +47,7 @@ digits and `_$'.:+-*/%<>=!~&|^?#` are quoted.  The vocabulary:
 | statements | `(= l r [CTL])`, `(+= l r)`, ..., `(nb<= l r [CTL])`, `(do e)`, `(void e)`, `(proc_assign l r)`, `(deassign l)`, `(force l r)`, `(release l)`, `(if Q c S S)`, `(case\|casez\|casex Q inside\|_ e (item (labels...) S)... (default S))`, `(begin name decl... S...)`, `(fork join\|join_any\|join_none name ...)`, `(for (init...) c (step...) S)`, `(while c S)`, `(do_while c S)`, `(repeat n S)`, `(forever S)`, `(timed CTL S)`, `(wait c S)`, `(return [e])`, `(disable x)`, `(-> e)`, `(null)`, `(randsequence TOP (production T name (ports (tfport DIR T dcl)...) (rule WEIGHT P...)...)...)` |
 | timing controls | `(# e)`, `(@ (ev posedge\|negedge\|edge\|_ e [iff])...)`, `(@*)`, `(repeat_ctl n CTL)` |
 | classes | `(class virtual\|_ name (extends B (params...) arg...)\|_ (class_param decl)... item...)` with items `(property (quals...) decl)`, `(method (quals...) S)`, `(prototype (quals...) S)`, `(constraint (quals...) name C...)` and nested classes |
+| covergroups | `(covergroup name (ports (tfport ...)...)\|_ EVENT item...)`, EVENT `_`, `(@ (ev ...)...)`, `(with_sample (ports ...))` or `(@@ (begin e)\|(end e)...)`; items `(option m e)`, `(type_option m e)`, `(coverpoint T\|_ label\|_ e IFF item...)` and `(cross label\|_ (items x...) IFF item...)`, IFF `_` or `(iff e)`; bins of a coverpoint `(bins\|illegal_bins\|ignore_bins wildcard\|_ name ARRAY RHS IFF)`, ARRAY `_`, `(array)` for `[]` or `(array n)`, RHS `(ranges item... [(with e)])`, `(cp_with cp e)`, `(set e)`, `(trans (set (t item... [(rep *\|->\|= lo hi\|_)])...)...)`, `default` or `default_sequence`; bins of a cross `(bins\|... name SEL IFF)`, SEL `(binsof cp bin\|_ [(intersect item...)])`, `(! SEL)`, `(&& SEL SEL)`, `(\|\| SEL SEL)`, `(with SEL e [(matches m)])`, `(cross_id x)` or `(cross_set e [(matches m)])`; a function of a cross body is a `(function ...)` |
 | constraints | `e`, `(soft C)`, `(dist e (item r)\|(:= r w)\|(:/ r w)\|(default w)...)`, `(unique e...)`, `(c_implies c C...)`, `(c_if c (set C...) (set C...)\|_)`, `(c_foreach arr (vars x\|_...) C...)`, `(disable_soft e)`, `(solve (set e...) (set e...))`; inline constraints `(with (method o randomize) randomize (constraint_block (ids x...)\|_ C...))` |
 | design units | `(module m (imports...) (params decl...) (ansi_ports\|ports (port DIR NETTYPE VAR T dcl)...) item...)`, `(package p item...)`, `(unit_item item)` |
 
@@ -117,6 +119,52 @@ Coverage:
   `local::this` (18.7.1); a `{` after `->`, `if (...)` or `else` starts a
   constraint set unless it does not parse as one (then it is a
   concatenation);
+- covergroups (Clause 19, A.2.11): `covergroup name [(tf_port_list)]
+  [coverage_event]; ... endgroup [: name]` as a package, module,
+  interface, program, generate or compilation-unit item (`Item.covergroup`)
+  and as a class item (an embedded covergroup, 19.4,
+  `ClassItem.covergroup`); the coverage event is a clocking event,
+  `with function sample (...)` or a block event expression `@@(begin x or
+  end y)` (each `BlockEvent` with its position and the name as written,
+  a hierarchical name or `C::m`; the type checker adds what it denotes,
+  `BlockTarget`); `option.m = e;` and `type_option.m = e;` in the covergroup, in
+  a coverpoint and in a cross; coverpoints `[[data_type_or_implicit]
+  label :] coverpoint e [iff (g)]` with bins `[wildcard] bins |
+  illegal_bins | ignore_bins name [[ [n] ]] = ... [iff (g)]` for a
+  `covergroup_range_list` in braces (ranges with `$` bounds) with an
+  optional `with (e)`, `cp with (e)`, a set expression, a `trans_list`
+  (`(a => b, [c:d] => e)`, repetitions `[* n]`, `[* n:m]`, `[-> n]`,
+  `[= n]`), `default` and `default sequence`; crosses `[label :] cross x,
+  y, ... [iff (g)]` with `bins`/`ignore_bins`/`illegal_bins name =
+  select_expression [iff (g)]`, options and function declarations.
+  Notes: `=>` is the two tokens `=` and `>` without white space between
+  them; in a `select_expression`, `&&` binds tighter than `||` (as in
+  expressions, 11.3.2; A.2.11 gives no precedence for the two),
+  `matches` binds tighter than both (A.10, footnote 24: its operand, and
+  a cross set expression before it, has no `&&` or `||` outside of
+  parentheses) and its operand may be `$` (19.6.1.2), `!` applies to a
+  `binsof` condition, and `with` to the selection before it (as in the
+  example of 19.6.1.2); a bins selection or option of a cross may be
+  followed by a second `;` (`cross_body_item ::=
+  bins_selection_or_option ;` in `{ cross_body_item ; }`); a bins value
+  in parentheses is a `trans_list` if it has a `=>` or parses as one
+  (the type checker takes `( e )` for an array `e` as a set expression,
+  and rejects other transitions of the length 0, 19.5.2); the ranges of
+  a `covergroup_range_list` are `[a:b]` with `$` for a bound (footnote
+  25; not the tolerance ranges of 1800-2023); an item of a cross is an
+  identifier (an expression is reported as such, 19.6); a `wildcard`
+  `default`, a number of bins for transitions (`b[3] = (1 => 2)`) and an
+  array of
+  `default sequence` bins are syntax errors (the forms of
+  `bins_or_options`).  `option.cross_auto_bin_max` under
+  `` `begin_keywords "1800-2005" `` (or `--1800-2005`) is rejected as not
+  supported: it is an option of 1800-2005 that 1800-2017 does not have
+  (Table 19-1, 19.10); under the other standards the type checker
+  rejects it as it rejects any name that is not an option.  A covergroup
+  declaration is not a block item (A.2.8); anonymous programs (A.1.11,
+  another place of covergroup declarations) are not parsed.  The name of
+  a covergroup that is not embedded in a class is remembered as a type
+  name;
 - DPI (Clause 35): `import "DPI-C"` with `pure`/`context` and C names,
   prototypes with unnamed formals, `export "DPI-C"`;
 - tagged unions and pattern matching (11.9, 12.6): `tagged m [primary]`,

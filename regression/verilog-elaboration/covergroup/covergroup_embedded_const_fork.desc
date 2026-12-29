@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_embedded_const_fork.sv
+
+^covergroup_embedded_const_fork\.sv:13:11: type error in compilation unit, class 'C': the embedded covergroup 'cov' is constructed in the body of a fork-join_none that also has the initializer of the instance constant 'k', which an expression of its bins uses \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

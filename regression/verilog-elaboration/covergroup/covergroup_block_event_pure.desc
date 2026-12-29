@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_pure.sv
+
+^covergroup_block_event_pure\.sv:13:24: type error in module 'm', covergroup 'cg': the block event 'end V::pm': 'V::pm' is a pure virtual method: it has no statements \(8\.21\)$
+^EXIT=1$
+^SIGNAL=0$
+--

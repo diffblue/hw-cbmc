@@ -1,0 +1,8 @@
+CORE vlsim-unsupported
+cover_err_repetition.sv
+
+^before$
+^simulation error: cover_err_repetition\.sv:9:25: the repetition counts 2 and 1 of a transition of bins 'b' of coverpoint 'ca': a count is positive, and the first is not larger than the second \(19\.5\.2\)$
+^EXIT=3$
+^SIGNAL=0$
+--

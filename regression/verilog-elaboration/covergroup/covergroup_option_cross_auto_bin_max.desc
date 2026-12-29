@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_cross_auto_bin_max.sv
+
+^covergroup_option_cross_auto_bin_max\.sv:5:5: type error in module 'm', covergroup 'cg': 'option\.cross_auto_bin_max' is not a coverage option of a covergroup \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

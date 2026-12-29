@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_assign_get_inst_coverage.sv
+
+^covergroup_option_assign_get_inst_coverage\.sv:8:19: type error in module 'm', initial: 'option\.get_inst_coverage' can only be set in the covergroup definition \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

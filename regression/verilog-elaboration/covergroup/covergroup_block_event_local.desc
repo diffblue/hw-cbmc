@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_local.sv
+
+^covergroup_block_event_local\.sv:14:27: type error in module 'm', covergroup 'cg': the block event 'begin h\.lm': 'lm' is a local member of class 'C': it is not visible here \(8\.18\)$
+^EXIT=1$
+^SIGNAL=0$
+--

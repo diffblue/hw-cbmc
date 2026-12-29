@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_bound.sv
+
+^covergroup_bins_bound\.sv:6:33: type error in module 'm', covergroup 'cg': a bound of bins 'x' has type 'string': an integral or real value is expected \(19\.5\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_trans_illegal_nonconsecutive.sv
+
+^covergroup_trans_illegal_nonconsecutive\.sv:5:39: type error in module 'm', covergroup 'cg': illegal_bins 'i' has a transition with a nonconsecutive repetition '\[=': the transitions of illegal_bins have a bounded length \(19\.5\.6\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_static_member.sv
+
+^covergroup_static_member\.sv:11:9: type error in module 'm', initial: 'option' is a member of the instances of the covergroup 'm\.cg': only 'type_option' and 'get_coverage' are members of the type \(19\.7\.1, 19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_trans_repetition.sv
+
+^covergroup_trans_repetition\.sv:6:36: syntax error: expected ',', '=>' or a repetition '\[\*', '\[->' or '\[=' in a transition \(19\.5\.2\) \(found '\['\)$
+^EXIT=1$
+^SIGNAL=0$
+--

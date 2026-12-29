@@ -1,13 +1,17 @@
 #!/bin/sh
 # Regression tests for svsim.  Run from lean/systemverilog after `lake build`.
-# Each tests/NAME.sv is simulated; its standard output must equal
-# NAME.expected, and its exit code must be 0, or the number in NAME.exit.
+# Each tests/NAME.sv is simulated, with the options in NAME.args (if any);
+# its standard output must equal NAME.expected, its exit code must be
+# 0, or the number in NAME.exit, and its standard error output (warnings,
+# the message of a run-time error) must equal NAME.stderr, if that exists.
 B=.lake/build/bin/svsim
 D=simulation/tests
 fail=0
 for f in $D/*.sv; do
   n=${f%.sv}
-  $B "$f" >/tmp/svsim_out.$$ 2>/tmp/svsim_err.$$
+  args=""
+  [ -f "$n.args" ] && args=$(cat "$n.args")
+  $B $args "$f" >/tmp/svsim_out.$$ 2>/tmp/svsim_err.$$
   code=$?
   want=0
   [ -f "$n.exit" ] && want=$(cat "$n.exit")
@@ -15,6 +19,8 @@ for f in $D/*.sv; do
     echo "FAIL (exit $code, expected $want): $f"; cat /tmp/svsim_err.$$; fail=1
   elif ! cmp -s /tmp/svsim_out.$$ "$n.expected"; then
     echo "FAIL (output): $f"; diff "$n.expected" /tmp/svsim_out.$$; fail=1
+  elif [ -f "$n.stderr" ] && ! cmp -s /tmp/svsim_err.$$ "$n.stderr"; then
+    echo "FAIL (stderr): $f"; diff "$n.stderr" /tmp/svsim_err.$$; fail=1
   fi
 done
 # an explicit --top must name an existing module, even without any module

@@ -17,6 +17,7 @@
 import elaboration.Env
 import elaboration.ConstEval
 import elaboration.Builtins
+import elaboration.Cover
 import elaboration.Check
 import parser.Show
 
@@ -83,8 +84,10 @@ def canonScope (scope : Option String) : TC (Option String) := do
     -- inside a class, its name denotes the current specialization (8.25)
     if let some c := env.curClass then
       if c != p && (c.splitOn "#(").headD c == p then return some c
-    if p == "$unit" || p == "local" || (env.packages.lookup p).isSome || (env.classes.get? p).isSome then
-      return scope
+    if p == "$unit" || p == "local" || (env.packages.lookup p).isSome then return scope
+    -- a covergroup type visible here (19.3), by its key
+    if let some k := coverOfName? env p then return some k
+    if (env.classes.get? p).isSome then return scope
     return (resolveScope? env p).orElse fun _ => scope
   | none => return none
 
@@ -548,6 +551,31 @@ def needsTarget : Expr Pos → Bool
 
 def checkIntegral (what : String) (e : Expr Ty) : TC Unit := do
   unless e.ann.isIntegral do error s!"{what} has non-integral type {describe e.ann}"
+
+/-- The arguments of `get_coverage` and `get_inst_coverage` of a
+covergroup, coverpoint or cross (19.8): none, or the two arguments
+`covered_bins` and `total_bins`, variables of type `int` that are passed
+by reference. -/
+def coverageArgs (n : String) (ts : List (Expr Ty)) : TC Unit := do
+  let given := ts.filter (!· matches .empty _)
+  unless given.isEmpty || given.length == 2 do
+    error s!"method '{n}' takes no arguments, or the two arguments 'covered_bins' and 'total_bins' (19.8)"
+  for t in given do
+    let isVar := match t with
+      | .ident .. | .select .. | .member .. => true
+      | _ => false
+    unless isVar && t.ann == Ty.int do
+      error s!"the arguments of '{n}' are passed by reference: a variable of type int is expected, not an expression of type {describe t.ann} (19.8)"
+
+/-- A call `k::n(...)` with a class scope `k` that is a covergroup type
+(or one of its coverpoints or crosses): only `get_coverage` is a method
+of the type (19.8); `ts` are its typed arguments. -/
+def coverScopeCall (sc : Option String) (n : String) (ts : List (Expr Ty)) : TC Unit := do
+  let some k := sc | return
+  let some l := ((← get).classes.get? k).bind (·.cover) | return
+  unless n == "get_coverage" do
+    error s!"'{n}' is a method of the instances of the {l.text} '{k}': only 'get_coverage' can be called on the type (19.8)"
+  coverageArgs n ts
 
 /-- The scope of a subroutine for hierarchical references to its
 variables (23.6), as registered by the elaborator of the subroutine: the
@@ -1986,6 +2014,19 @@ def classSig (fuel : Nat) (cd : ClassDecl Pos) (key : String) (vals : List (Stri
       modify fun e => { e with classDecls := e.classDecls.insert ik (icd', e.scopes) }
       declare icd.name (.classT ik)
       classSig fuel icd' ik []
+    | .covergroup cg =>
+      -- an embedded covergroup (19.4): an anonymous covergroup type with
+      -- the key `key::name`, and a property of its name
+      let ck := key ++ "::" ++ cg.name
+      let sigOf (ps : List (TfPort Pos)) : TC Cover.Formals := do
+        let (_, fs, nreq, nms) ← subroutineSig fuel
+          { isTask := false, lifetime := none, ret := .void, name := "new", ports := ps,
+            decls := [], body := [], ann := cg.pos }
+        pure (fs, nreq, nms)
+      let newSig ← sigOf (cg.ports.getD [])
+      let sampleSig ← sigOf (match cg.event with | .sample ps => ps | _ => [])
+      modify fun e => { e with classes := Cover.register e.classes ck cg newSig sampleSig (some key) }
+      declare cg.name (.var (.cls ck) false)
   let members ← currentScope
   -- a type or parameter inherited from two interface classes is declared
   -- again in the interface class (8.26.6.2)
@@ -2317,7 +2358,11 @@ def memberOf (fuel : Nat) (bt : Expr Ty) (f : String) : TC (Expr Ty) :=
       if bt.ann matches .cls _ then (methodCallTy fuel) bt f [] false
       else error s!"function '{f}' called without parentheses: only class methods and void functions may omit them (13.5.5)"
     | some sym => return .member (← symTy f sym) bt f
-    | none => error s!"{describe bt.ann} has no member '{f}'"
+    | none =>
+      if let .cls c := bt.ann then
+        if let some l := ((← get).classes.get? c).bind (·.cover) then
+          error s!"the {l.text} '{c}' has no member '{f}' (19.7, 19.8)"
+      error s!"{describe bt.ann} has no member '{f}'"
   | t =>
     match t.memberTy? f with
     | some mt => return .member mt bt f
@@ -2358,7 +2403,15 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     match ← lookup s n with
     | some (.letActual x) => return x
     | some (.letDecl k) => letExpand fuel k []
-    | some sym => return .ident (← symTy n sym) (← canonScope s) n
+    | some sym =>
+      let sc ← canonScope s
+      -- `cg::type_option` of a covergroup type (19.7.1); its other
+      -- members are those of its instances
+      if let some k := sc then
+        if let some l := ((← get).classes.get? k).bind (·.cover) then
+          unless n == "type_option" || sym matches .subr .. do
+            error s!"'{n}' is a member of the instances of the {l.text} '{k}': only 'type_option' and 'get_coverage' are members of the type (19.7.1, 19.8)"
+      return .ident (← symTy n sym) sc n
     | none =>
       -- a non-static member of the class containing a nested class (8.23)
       if let (none, some k) := (s, (← get).curClass) then
@@ -2552,7 +2605,11 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     match ← lookupSubr s n with
     | some (.letDecl k) => letExpand fuel k as
     | some (.subr false ret fs nreq nms) =>
-      return .call ret (← canonScope s) n (← callArgs fuel s!"function '{n}'" fs nreq true as nms)
+      let sc ← canonScope s
+      let ts ← callArgs fuel s!"function '{n}'" fs nreq true as nms
+      -- `cg::get_coverage()` of a covergroup type (19.8)
+      coverScopeCall sc n ts
+      return .call ret sc n ts
     | some (.subr true _ _ _ _) => error s!"task '{n}' called as a function"
     | some (.svaDecl _) => error s!"sequence or property '{n}' used in an expression"
     | some _ => error s!"'{n}' is not a function"
@@ -2610,6 +2667,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     | some t => return .sysCall t n ats
     | none =>
       if isSysTask n then return .sysCall .void n ats
+      if n == "$get_coverage" then error "'$get_coverage' takes no arguments (19.9)"
       -- the array query functions (20.7)
       if !ats.isEmpty then
         if ["$size", "$left", "$right", "$low", "$high", "$increment", "$dimensions",
@@ -2760,11 +2818,20 @@ def methodCallTy (fuel : Nat) (ot : Expr Ty) (n : String) (as : List (Expr Pos))
       if isTask && (← get).inFunc then
         let (w, c, _) ← funcCtx
         error s!"task '{n}' called from {w} ({c})"
-      return .methodCall ret ot n (← callArgs fuel s!"method '{n}'" fs nreq true as nms)
+      let ts ← callArgs fuel s!"method '{n}'" fs nreq true as nms
+      -- the built-in methods of covergroups (19.8)
+      if let .cls c := ot.ann then
+        if Cover.isCover (← get) c then
+          if ret matches .void && !asStmt then error s!"method '{n}' returns no value (19.8)"
+          if n == "get_coverage" || n == "get_inst_coverage" then coverageArgs n ts
+      return .methodCall ret ot n ts
     | none, "new" => return .methodCall .void ot n (← callArgs fuel "constructor" [] 0 true as)
     | some _, _ => error s!"'{n}' is not a method"
     | none, _ =>
-      if ot.ann matches .cls _ then
+      if let .cls c := ot.ann then
+        -- a covergroup has only the methods of 19.8
+        if let some l := ((← get).classes.get? c).bind (·.cover) then
+          error s!"a {l.text} has no method '{n}' (19.8)"
         if let some r ← classBuiltin fuel ot n as asStmt then return r
       error s!"{describe ot.ann} has no method '{n}'"
   | t =>
@@ -3193,6 +3260,43 @@ def casePattern (fuel : Nat) (t : Ty) (l : Expr Pos) : TC (Expr Ty) :=
   | _ => error "an item of a pattern-matching case statement must be a pattern (12.6.1)"
 termination_by structural fuel
 
+/-- The assignments that Clause 19 does not allow, for the lvalue `e`
+with the type `t`: to `option.per_instance` and
+`option.get_inst_coverage`, which "can only be set in the covergroup
+definition", to `option.auto_bin_max` and `option.detect_overlap`
+("only ... in the covergroup or coverpoint definition", 19.7), to
+`type_option.strobe` (19.7.1), and to the variable of an embedded
+covergroup outside of the constructor of its class (19.4;
+`Env.ctorConsts` has `covergroup NAME` in the constructor). -/
+def coverLvalue (e : Expr Pos) (t : Expr Ty) : TC Unit := do
+  let env ← get
+  let level (k : String) : Option CoverLevel := (env.classes.get? k).bind (·.cover)
+  let ofCover (x : Expr Ty) : Bool := match x.ann with
+    | .cls k => (level k).isSome
+    | _ => false
+  match t with
+  | .member _ (.member _ o "option") m =>
+    if ofCover o then
+      if m == "per_instance" || m == "get_inst_coverage" then
+        error s!"'option.{m}' can only be set in the covergroup definition (19.7)"
+      if m == "auto_bin_max" || m == "detect_overlap" then
+        error s!"'option.{m}' can only be set in the covergroup or coverpoint definition (19.7)"
+  | .member _ (.member _ o "type_option") "strobe" =>
+    if ofCover o then error "'type_option.strobe' can only be set in the covergroup definition (19.7.1)"
+  | .member _ (.ident _ (some k) "type_option") "strobe" =>
+    if (level k).isSome then
+      error "'type_option.strobe' can only be set in the covergroup definition (19.7.1)"
+  | _ => pure ()
+  if let .cls k := t.ann then
+    if level k == some .group && ((env.classes.get? k).bind (·.coverOwner)).isSome then
+      let (inCtor, n) := match e with
+        | .ident _ none n | .member _ (.ident _ none "this") n =>
+          (env.ctorConsts.contains ("covergroup " ++ n), n)
+        | .member _ _ n => (false, n)
+        | _ => (false, k)
+      unless inCtor do
+        error s!"assignment to the embedded covergroup '{n}': it may only be assigned in the constructor of its class (19.4)"
+
 /-- Type of an lvalue (variable or net, selects of it, concatenations).
 Procedural assignments may only assign to variables (10.4); no assignment
 may target a constant or a `const` variable (6.20.6), or a member of an
@@ -3225,7 +3329,9 @@ def inferLvalueAs (fuel : Nat) (procedural : Bool) (e : Expr Pos) : TC (Expr Ty)
         if let some (.constVar _) := ((← get).blockScopes.get? id).bind (·.get? f) then
           error s!"assignment to '{n}.{f}', an input clockvar or a const variable (14.3, 6.20.6)"
     | _ => pure ()
-  if e.isStream then (inferStream fuel) e else (infer fuel) e
+  let t ← if e.isStream then (inferStream fuel) e else (infer fuel) e
+  coverLvalue e t
+  return t
 termination_by structural fuel
 
 def inferLvalue (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=

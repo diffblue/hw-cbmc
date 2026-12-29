@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_sample_arg_output.sv
+
+^covergroup_sample_arg_output\.sv:5:49: type error in module 'm', covergroup 'cg': argument 'x' of the sample function is an output: only input and ref arguments are allowed \(19\.8\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_interface_class.sv
+
+^covergroup_interface_class\.sv:2:3: type error in compilation unit, class 'I': covergroup in interface class 'I': only pure virtual methods, types and parameters are allowed \(8\.26\)$
+^EXIT=1$
+^SIGNAL=0$
+--

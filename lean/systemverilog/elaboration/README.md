@@ -23,7 +23,9 @@ The printer shows `node : self ⇒ final` where the two differ.
 | `Expr.lean` | constant evaluation (front end), constant function calls, data types, class specialization, expressions, lvalues | 6–8, 10, 11, 13, 23.6 |
 | `ConstEval.lean` | evaluation of annotated constant expressions with 4-state values (`simulation/Value.lean`); the interpreter of constant functions | 11.2.1, 11.6–11.8, 13.4.3, 6.12.2 |
 | `Sva.lean` | sequence and property instances (expansion by substitution), SVA checks, local variables and their flow | 16, F.4.1, F.5.4 |
+| `Cover.lean` | covergroups as types: the predefined members of covergroups, coverpoints and crosses, and their classes | 19.7, 19.8, 19.10 |
 | `Stmt.lean` | declarations, statements, assertions, subroutines | 6, 10, 12, 13, 16 |
+| `Covergroup.lean` | covergroup declarations: arguments, coverage events, options, coverpoints, bins, crosses | 19, A.2.11 |
 | `Items.lean` | module items, generate, instances, classes, design units, `checkSource` | 8, 23, 25, 27 |
 | `Validate.lean` | translation validation: the walk over the annotated design, the declarations | |
 | `Print.lean` | printer for the annotated tree, as a document (`parser/Doc.lean`) that `svtype` writes piece by piece | |
@@ -172,7 +174,12 @@ specializations elaborated for the design (`Env.elaborated`); with
   the name), and names without declarations in the tree (instances,
   blocks, loop variables of `foreach`, iterators of `with` clauses,
   pattern identifiers, implicit nets) and names with a package or class
-  scope are not checked;
+  scope are not checked.  The formal arguments of a covergroup and of
+  its sample function are declarations; the iterator `item` of the `with`
+  expressions of bins, and the items of a cross in the `with` expression
+  of a bins selection, are names whose types are not recorded.  The
+  bounds of a range of bins are checked as two self-determined
+  expressions;
 - `NT`: no truncation at the node (`NoTrunc final self`);
 - `PropRule`: the final types of the operands follow from the final type
   of the node (11.8.2), with the formal argument types of calls read back
@@ -355,6 +362,157 @@ subexpression (exit code 3).
   `C`, has the access rights of the methods of `C` to `local` and
   `protected` members, and no unqualified access to the non-static
   members of `C`; `C::D`, `C::D::t` and `P::C#(...)::D` denote it;
+- covergroups (19, `Cover.lean`, `Covergroup.lean`): a covergroup `cg`
+  is a type of handles.  It is entered into `Env.classes` like a class
+  (`ClassInfo.cover`), under a key qualified by the scope of the
+  declaration (`coverKeyHere`): `p::cg` in a package `p`, `$unit::cg` in
+  the compilation unit, `m.cg` in a module, interface or program `m`,
+  `m.g.cg` in its generate block `g` (without the indices of a generate
+  loop), `m#(W=8).cg` in a specialization (as in the ids of blocks); each
+  of its coverpoints and crosses `x` is entered under `K::x` for the key
+  `K`, as a nested class.  A covergroup embedded in a class `C` (19.4)
+  has the key `C::cg` (`ClassInfo.coverOwner`) and declares the property
+  `cg` of that anonymous type.  The scope declares the name `cg` as the
+  type with its key, so `cg`, `p::cg`, `$unit::cg`, `cg::type_option` and
+  `cg::x::type_option` denote the covergroup that the scoping rules make
+  visible (3.13, 23.9, 26.3): a covergroup that is visible hides a class
+  of the name that is declared elsewhere (`coverOfName?`), and a package
+  or class of the name of a covergroup of another scope (`stats::total`
+  of a package `stats`) is not affected (`covergroup_scopes.sv` in
+  `regression/verilog-elaboration/covergroup`).
+  Two covergroups of one name in different scopes are different types,
+  and a hierarchical reference `i_a.c.sample(...)` is checked against the
+  covergroup of the module of `i_a` (with the parameter values of the
+  instance, if the default mode checked it with them).  The types of
+  handles are printed with the key (`class m.cg`, `class p::cg`).  So `cg c = new(args);`, `c = new;`,
+  `c == null`, handle assignments (only between handles of the same
+  covergroup) and handles as arguments or array elements are typed as
+  for classes, and the arguments of `new` and of `sample` are checked
+  against the formal arguments of the covergroup and of `with function
+  sample`.  The predefined members (19.7, 19.8, 19.10):
+  `option` and `type_option`, unpacked structures with the members and
+  types of 19.10 (covergroup: `name`, `weight`, `goal`, `comment`,
+  `at_least`, `auto_bin_max`, `cross_num_print_missing`,
+  `detect_overlap`, `per_instance`, `get_inst_coverage`; coverpoint:
+  `weight`, `goal`, `comment`, `at_least`, `auto_bin_max`,
+  `detect_overlap`; cross: `weight`, `goal`, `comment`, `at_least`,
+  `cross_num_print_missing`; type options: `weight`, `goal`, `comment`,
+  and for a covergroup `strobe`, `merge_instances`, `distribute_first`;
+  `string` for `name` and `comment`, `bit` for `detect_overlap`,
+  `per_instance`, `get_inst_coverage`, `strobe`, `merge_instances` and
+  `distribute_first`, `int` otherwise), readable as `c.option.at_least`,
+  `c.cp.option.weight`, `cg::type_option.goal` and
+  `cg::cp::type_option.weight`, and assignable except for
+  `option.per_instance` and `option.get_inst_coverage` ("can only be set
+  in the covergroup definition"), `option.auto_bin_max` and
+  `option.detect_overlap` ("only ... in the covergroup or coverpoint
+  definition", 19.7) and `type_option.strobe` (19.7.1); the coverpoints
+  and crosses as members (`c.cp`); the methods of Table 19-5:
+  `sample(...)`, `get_coverage([covered_bins, total_bins])`,
+  `get_inst_coverage([...])` (no arguments, or two variables of type
+  `int`, which are passed by reference), `set_inst_name(string)`,
+  `start()` and `stop()` of a covergroup, and `get_coverage`,
+  `get_inst_coverage`, `start` and `stop` of a coverpoint or cross;
+  `cg::get_coverage()` on the type.  Through the type, only
+  `type_option` and `get_coverage` are accessible; a covergroup has no
+  other members or methods (the formal arguments are not members, 19.3,
+  and the methods of classes such as `randomize` do not apply).
+  `$get_coverage()` returns a real; `$set_coverage_db_name` and
+  `$load_coverage_db` take one argument, the file name (19.9).
+  Checked in a declaration:
+  the formal arguments (no `output` or `inout`, 19.3); the arguments of
+  the sample function (no name of a covergroup argument, no `output` or
+  `inout`, used only in the expressions of coverpoints and in guards,
+  19.8.1); the clocking event; the options (the members that the level
+  has in Table 19-2 and Table 19-4, the type of the value, a constant
+  expression for a type option, 19.7.1; a weight that is a constant is
+  not negative as an `int`, Table 19-1, Table 19-3, while one that
+  depends on an argument is checked by `svsim`; no option set twice in
+  the covergroup, in a coverpoint or in a cross, 19.7); coverpoints (an
+  integral expression, also if a type is given for the coverpoint, to
+  which it is then converted as in an assignment; the type is integral,
+  19.5); guards (a condition); bins (integral or real values,
+  which the simulator casts to the type of the coverpoint, 19.5.7;
+  ranges whose bounds may be `$`, but not both; an integral number of
+  bins and repetition counts; a `with` expression on the iterator `item`
+  of the type of the coverpoint, `cp with` only for the coverpoint
+  itself, 19.5.1.1; a set expression that is an array, not an
+  associative one, of integral or real elements, 19.5.1.2; no
+  `ignore_bins` that is `default` or `default sequence`, 19.5; no
+  transition of the length 0: a single set of values, also with a
+  repetition whose (first) count is the constant 1, `(v)`, `(v, w)` or
+  `(v [* 1])`; no array of bins and
+  no `ignore_bins` or `illegal_bins` with a goto or nonconsecutive
+  repetition, 19.5.2, 19.5.5, 19.5.6); the expressions of bins
+  (`covergroup_expression`, footnote 28 of A.10: values, bounds, numbers
+  of bins, repetition counts, `with` and set expressions, also in a
+  cross): their variables are non-ref arguments of the covergroup or
+  constants (`const` properties) of the class of an embedded covergroup,
+  everything else is a constant expression (no other variable or net,
+  no hierarchical name), their system function calls are constant
+  system function calls (19.5, 11.2.1), and the functions that they call
+  have only `input` and `const ref` arguments (19.5); in a class, the
+  constructor initializes an instance constant that such an expression
+  of an embedded covergroup uses before the (first) constructor call of
+  the covergroup, and not with it in the body of a loop or of a
+  fork-join_none (19.5); crosses
+  (items that are coverpoints of the covergroup or integral variables,
+  for which the cross declares an implicit coverpoint, listed in the
+  tree as `implicit coverpoint`; `binsof(x)` of an item, `binsof(x.b)`
+  of bins of its coverpoint, the `intersect` list, a `with` expression
+  on the items as variables of the types of their coverpoints, an
+  integral number or `$` after `matches`, 19.6.1.2; a cross set
+  expression that is assignment compatible with `CrossQueueType`, the
+  queue of the structure `CrossValType` with a member for each item of
+  the cross, of its name and of the type of its coverpoint; the two
+  types are implicit typedefs in the body of the cross, so that
+  `CrossQueueType'(q)` casts a queue of another type; an identifier that
+  is not the name of the cross is a cross set expression, 19.6.1.3,
+  19.6.1.4); no two coverpoints,
+  crosses or bins of a name, no coverpoint or cross with the name of a
+  predefined member.  The variable of an embedded covergroup is assigned
+  only in the constructor of its class (19.4).  A coverpoint without a
+  label has the name of the variable that is its expression (19.5),
+  otherwise no name (`<N>` in the tree, for the `N`-th item of the
+  covergroup), as a cross without a label;
+- block event expressions of covergroups (19.3, A.2.11): `@@(begin X or
+  end Y ...)`, where each name is a `hierarchical_btf_identifier`,
+  resolved in the scope of the covergroup declaration
+  (`Cover.blockTarget`): a named block of a statement (9.3.4, a `begin`
+  or `fork` block, also of a procedure, a subroutine or a generate
+  block, reached by a hierarchical name, `blk.inner`, `t.blk`,
+  `g[1].blk`, `u1.blk`, `top.blk`), a task or function (also of an
+  instance or interface instance, `u1.t`, `bus.t`), or a class method:
+  `C::m` (the method that class `C` declares or inherits, on any
+  object), `h.m` through a class handle
+  `h` (the method that `h.m()` calls, on the object of `h`), and in a
+  covergroup embedded in a class (19.4) a method `m` of the class, which
+  is `this.m`.  A static method has no object: `h.sm` is the method of
+  the class.  Rejected, with the position of the name and the section:
+  a name that is not declared, one that denotes something else (a
+  variable, an instance, a generate block, 27.6, a clocking block, 14.3,
+  a type, a property of a class), a member of a package, a scope `q::`
+  that is not a class, a class without the method, a method that is not
+  visible (8.18), a pure virtual method or a method of an interface
+  class without a handle (8.21, 8.26), a method of a covergroup (they
+  are built-in, 19.8), a prefix that is neither a scope nor a class
+  handle, and a scope without the member.  Since hierarchical names are
+  not resolved in the order of the declarations, the names of a
+  covergroup that is not embedded in a class are resolved at the end of
+  its scope (the module, generate block, package or compilation unit,
+  `itemsF`), so that a covergroup may name the blocks of procedures that
+  follow it.  A named block in an unnamed block without declarations,
+  or in a `for` loop that declares no loop variable, is a name of the
+  enclosing scope (9.3.5, 12.7.1), also for other hierarchical
+  references; the named blocks are told from generate and clocking
+  blocks by `Env.stmtBlocks`.  The typed tree keeps the name as written
+  with what it denotes (`BlockTarget`: `named block`, `task`,
+  `function`, `method C::m`, or `method m through a handle of class C`
+  with the annotated handle, which translation validation checks): the
+  name is resolved again by `svsim` in each instance of the scope of the
+  declaration, so that the covergroup of `top.u1` names the blocks of
+  `top.u1` (`simulation/README.md`).  There is no `iff` in a block event
+  expression (A.2.11);
 - `extern` methods and constraints with out-of-block declarations (8.24,
   18.5.1) whose prototypes must match; `pure` constraints (18.5.2);
 - constraint blocks and inline constraints (18.5, 18.7, 18.12.1): the
@@ -975,7 +1133,48 @@ to its result variable (13.4.1).
   local variable (no renaming).  Local variable formal arguments (`local
   input`, 16.8.2) are taken as ordinary formals; `.triggered` and
   `.matched` are not supported.
-- Covergroups and checkers are not supported.
+- Checkers are not supported.
+- Covergroups (19): function declarations in a cross (19.6.1.4) are
+  parsed and rejected as not supported, so a cross set expression cannot
+  call a function that returns the `CrossQueueType` of the cross (no
+  other function can name the type, 19.6.1.3).  Not checked: that
+  a function that an expression of bins calls is automatic or keeps no
+  state, has no side effects and refers to no variables outside of the
+  function (19.5; only the directions of its arguments are checked, and
+  only for a function, not for a method called through a handle); the
+  order of the initializer of an instance constant and of the
+  constructor call of the covergroup in a constructor that calls other
+  methods to do one of them, or on the paths of its `if` statements (the
+  check compares the positions of the first assignments in the source,
+  19.5); that the actual of a `ref` argument of `new` or `sample` is a
+  variable (as for the `ref` arguments of subroutines).  A transition
+  `(v, w)` of a single set of several values is rejected as one of the
+  length 0, although 19.5.2 describes these as "a single
+  covergroup_value_range" (it has one sample).  An assignment to the whole
+  structure `c.option` is not rejected (`svsim` reports a change of
+  `per_instance`, `get_inst_coverage` and `auto_bin_max` that it makes).
+  An `inout` argument of the sample function is rejected like an
+  `output` (19.8.1: no "output direction").  A value of bins has an
+  integral or real type (19.5.7 casts it to the type of the coverpoint;
+  the text does not name the types).  `option.cross_auto_bin_max` is not
+  an option of 1800-2017 (Table 19-1, 19.10) and is rejected under every
+  standard (under 1800-2005, where it is an option, by the parser as not
+  supported; the text of 1800-2009 and 1800-2012 was not consulted).
+  A coverpoint of a signal of a clocking block (19.5) is typed, but
+  `svsim` does not simulate clocking blocks with clockvars.
+  The features of 1800-2023 are not supported: real coverpoints,
+  tolerance ranges `[a +/- b]` in bins, and covergroups that extend an
+  embedded covergroup.  The keys of covergroups follow their scopes, but
+  those of classes are their names (the key of a nested class is `C::D`):
+  two classes of one name in different modules are one class for the
+  type checker, and so are the embedded covergroups of such classes.  A
+  package `p` and a class `p` with a nested class `cg` would have the
+  key `p::cg` of a covergroup `cg` of the package.  The covergroups of
+  generate blocks of the same name in the branches of one generate `if`
+  or `case` (which the default mode checks all) have one key, and so
+  have the covergroups of the iterations of a generate loop.  A
+  covergroup in a checker or an anonymous program (19.3, A.1.11) cannot
+  be written: checkers and anonymous programs are not supported.
 - The direction and lifetime of a nettype resolution function are not
   checked (only its signature); nettypes of the two sides of a port
   connection are not required to match (23.3.3), and an interconnect that

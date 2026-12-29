@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_outside.sv
+
+^covergroup_option_outside\.sv:9:6: syntax error: expected ':' \(found '\.'\)$
+^EXIT=1$
+^SIGNAL=0$
+--

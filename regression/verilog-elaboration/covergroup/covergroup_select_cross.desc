@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_select_cross.sv
+
+^covergroup_select_cross\.sv:8:33: type error in module 'm', covergroup 'cg': 'z' in a bins selection of cross 'x' is not the name of the cross \(19\.6\.1\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

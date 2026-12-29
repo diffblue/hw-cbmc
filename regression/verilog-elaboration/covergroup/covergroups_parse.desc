@@ -1,0 +1,33 @@
+CORE svtype
+covergroups_parse.sv
+--show-parse
+^  \(covergroup blk _ \(@@ \(begin \(id t\)\) \(end \(id f\)\) \(begin \(\. \(id top\) t\)\)\)$
+^    \(coverpoint _ _ \(id a\) _\)\)$
+^  \(covergroup cg \(ports \(tfport ref \(packed \(vec logic _\) \(r \(num 3\) \(num 0\)\)\) \(dcl v \(udims\) _\)\) \(tfport input \(atom int _\) \(dcl n \(udims\) \(num 2\)\)\)\) \(@ \(ev posedge \(id clk\) \(index \(id a\) \(num 0\)\)\)\)$
+^    \(option at_least \(id n\)\)$
+^    \(type_option weight \(num 2\)\)$
+^    \(coverpoint \(packed \(implicit _\) \(r \(num 1\) \(num 0\)\)\) ca \(range \(id a\) \(num 1\) \(num 0\)\) \(iff \(!= \(id b\) \(num 0\)\)\)$
+^      \(bins wildcard w \(array\) \(ranges \(num 4'b1zz0\) \(range_item \(num 2\) \$\) \(with \(> \(id item\) \(id n\)\)\)\) \(iff \(id clk\)\)\)$
+^      \(illegal_bins _ i \(array \(num 3\)\) \(cp_with ca \(< \(id item\) \(num 2\)\)\) _\)$
+^      \(ignore_bins _ s _ \(set \(id v\)\) _\)$
+^      \(bins _ t \(array\) \(trans \(set \(t \(num 1\) \(range_item \(num 2\) \(num 3\)\)\) \(t \(num 4\) \(rep \* \(num 2\) _\)\) \(t \(num 5\) \(rep -> \(num 1\) \(num 2\)\)\) \(t \(num 6\) \(rep = \(num 3\) _\)\)\) \(set \(t \(num 7\)\) \(t \(num 8\)\)\)\) _\)$
+^      \(bins _ d \(array\) default _\)$
+^      \(bins _ q _ default_sequence \(iff \(id clk\)\)\)$
+^    \(cross x \(items ca cb\) \(iff \(id clk\)\)$
+^      \(function _ \(named CrossQueueType \(params\)\) pick \(ports \(tfport input \(atom int _\) \(dcl lim \(udims\) _\)\)\)$
+^      \(bins s1 \(\|\| \(&& \(binsof ca w \(intersect \(num 1\) \(range_item \(num 2\) \(num 3\)\)\)\) \(! \(binsof cb _\)\)\) \(binsof cb auto\)\) _\)$
+^      \(bins s2 \(with \(cross_id x\) \(< \(\+ \(id ca\) \(id cb\)\) \(num 3\)\) \(matches \(num 2\)\)\) _\)$
+^      \(bins s3 \(with \(binsof ca _\) \(> \(id ca\) \(num 1\)\)\) \(iff \(id clk\)\)\)$
+^      \(ignore_bins s4 \(cross_set \(call pick \(num 3\)\) \(matches \(num 1\)\)\) _\)$
+^      \(illegal_bins s5 \(cross_set \(pattern \(pattern \(num 0\) \(num 0\)\)\)\) _\)$
+^      \(bins s6 \(&& \(with \(cross_id x\) \(> \(id ca\) \(id cb\)\) \(matches \$\)\) \(binsof cb _\)\) _\)$
+^      \(bins s7 \(\|\| \(cross_set \(call pick \(num 1\)\) \(matches \(num 2\)\)\) \(&& \(with \(binsof ca _\) \(== \(id ca\) \(num 0\)\) \(matches \(\+ \(num 1\) \(num 1\)\)\)\) \(binsof cb _\)\)\) _\)$
+^      \(type_option goal \(num 10\)\)\)\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The parse trees of covergroups (A.2.11), printed by svtype --show-parse:
+block event expressions, also the syntax that the elaboration does not
+support (functions in a cross), and the precedence of 'matches' (A.10,
+footnote 24).

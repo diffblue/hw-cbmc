@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_expr_function.sv
+
+^covergroup_expr_function\.sv:10:30: type error in module 'm', covergroup 'cg': function 'f' is called in a value of bins 'b': its argument 'o' is an output argument; a function in an expression of bins has only input and const ref arguments \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

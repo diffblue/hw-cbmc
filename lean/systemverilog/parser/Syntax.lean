@@ -797,6 +797,200 @@ def decodeBlock? : Expr α → Option (Option (List String) × List (ConstraintI
 
 end ConstraintItem
 
+/-! ## Covergroups (Clause 19, A.2.11) -/
+
+/-- `coverage_option` (A.2.11, 19.7): `option.name = value` or
+(`isType`) `type_option.name = value`. -/
+structure CovOption (α : Type) where
+  pos    : Pos
+  isType : Bool
+  name   : String
+  value  : Expr α
+  deriving Inhabited
+
+/-- `bins_keyword` (A.2.11). -/
+inductive BinsKind where
+  | bins | illegal | ignore
+  deriving DecidableEq, Repr, Inhabited
+
+def BinsKind.text : BinsKind → String
+  | .bins => "bins" | .illegal => "illegal_bins" | .ignore => "ignore_bins"
+
+/-- `trans_range_list` (A.2.11, 19.5.2): a `covergroup_range_list` with an
+optional repetition `[* n]`, `[* n:m]`, `[-> n]`, `[-> n:m]`, `[= n]` or
+`[= n:m]`. -/
+structure TransItem (α : Type) where
+  items : List (Expr α)
+  rep   : Option (RepKind × Expr α × Option (Expr α))
+  deriving Inhabited
+
+/-- The right-hand side of a bins declaration of a coverpoint (A.2.11
+`bins_or_options`). -/
+inductive BinsRhs (α : Type) where
+  /-- `{ covergroup_range_list } [ with ( e ) ]`; the items are
+  expressions or `rangeItem`s -/
+  | ranges (items : List (Expr α)) (filter : Option (Expr α))
+  /-- `cover_point_identifier with ( e )` -/
+  | cpWith (cp : String) (filter : Expr α)
+  /-- `set_covergroup_expression` -/
+  | setExpr (e : Expr α)
+  /-- `trans_list`: `( trans_set ) {, ( trans_set )}`, each set a list of
+  `trans_range_list`s joined by `=>` -/
+  | trans (sets : List (List (TransItem α)))
+  /-- `default` -/
+  | default
+  /-- `default sequence` -/
+  | defaultSeq
+  deriving Inhabited
+
+/-- A bins declaration of a coverpoint (A.2.11 `bins_or_options`, 19.5):
+`[wildcard] bins_keyword name [ [ [size] ] ] = rhs [iff ( e )]`.  `array`
+is `none` without brackets, `some none` for `[]` and `some (some n)` for
+`[n]`. -/
+structure CovBins (α : Type) where
+  pos      : Pos
+  wildcard : Bool
+  kind     : BinsKind
+  name     : String
+  array    : Option (Option (Expr α))
+  rhs      : BinsRhs α
+  iff      : Option (Expr α)
+  deriving Inhabited
+
+/-- `bins_or_options` (A.2.11). -/
+inductive CpItem (α : Type) where
+  | option (o : CovOption α)
+  | bins (b : CovBins α)
+  deriving Inhabited
+
+/-- `cover_point` (A.2.11, 19.5): `[ [data_type_or_implicit] label : ]
+coverpoint e [ iff ( guard ) ] bins_or_empty`.  `name` is the label, or
+the name the elaborator gives a coverpoint without a label (19.5: the
+name of the variable, if the expression is one); `implicit` marks the
+coverpoint that a cross declares for a variable (19.6). -/
+structure Coverpoint (α : Type) where
+  pos      : Pos
+  dt       : Option (DataType α)
+  label    : Option String
+  e        : Expr α
+  iff      : Option (Expr α)
+  items    : List (CpItem α)
+  /-- the annotation of the coverpoint: its type (that of `dt`, or of
+  the expression) -/
+  ann      : α
+  name     : String := ""
+  implicit : Bool := false
+  deriving Inhabited
+
+/-- `select_expression` of the bins of a cross (A.2.11, 19.6.1). -/
+inductive SelectExpr (α : Type) where
+  /-- `binsof ( cp [ . bin ] ) [ intersect { covergroup_range_list } ]` -/
+  | binsof (pos : Pos) (cp : String) (bin : Option String) (intersect : Option (List (Expr α)))
+  /-- `! select_condition` -/
+  | not (s : SelectExpr α)
+  | and (l r : SelectExpr α)
+  | or (l r : SelectExpr α)
+  /-- `select_expression with ( e ) [ matches m ]` -/
+  | withE (pos : Pos) (s : SelectExpr α) (e : Expr α) (matches_ : Option (Expr α))
+  /-- `cross_identifier` -/
+  | name (pos : Pos) (n : String)
+  /-- `cross_set_expression [ matches m ]` -/
+  | setExpr (pos : Pos) (e : Expr α) (matches_ : Option (Expr α))
+  deriving Inhabited
+
+/-- `bins_selection` (A.2.11): `bins_keyword name = select_expression
+[ iff ( e ) ]`. -/
+structure CrossBins (α : Type) where
+  pos  : Pos
+  kind : BinsKind
+  name : String
+  sel  : SelectExpr α
+  iff  : Option (Expr α)
+  deriving Inhabited
+
+/-- `cross_body_item` (A.2.11). -/
+inductive CrossItem (α : Type) where
+  | option (o : CovOption α)
+  | bins (b : CrossBins α)
+  /-- a function declaration (19.6.1.3); kept as parsed -/
+  | func (f : Subroutine Pos)
+  deriving Inhabited
+
+/-- `cover_cross` (A.2.11, 19.6): `[ label : ] cross item, item {, item}
+[ iff ( guard ) ] cross_body`.  `name` is the label, or the name the
+elaborator gives a cross without a label. -/
+structure Cross (α : Type) where
+  pos   : Pos
+  label : Option String
+  items : List (Pos × String)
+  iff   : Option (Expr α)
+  body  : List (CrossItem α)
+  name  : String := ""
+  deriving Inhabited
+
+/-- `coverage_spec_or_option` (A.2.11). -/
+inductive CovItem (α : Type) where
+  | option (o : CovOption α)
+  | point (c : Coverpoint α)
+  | cross (c : Cross α)
+  deriving Inhabited
+
+/-- What the `hierarchical_btf_identifier` of a block event expression
+(A.2.11, 19.3) denotes, as the elaborator resolves it (`unresolved` in
+the parse tree).  The names are those of the scope of the covergroup
+declaration: the simulator resolves them in each instance of the scope,
+so that a covergroup of one instance of a module samples the blocks and
+subroutines of that instance. -/
+inductive BlockTarget (α : Type) where
+  | unresolved
+  /-- a named block (9.3.4): its hierarchical name, with annotated
+  selects -/
+  | block (name : Expr α)
+  /-- a task or function (Clause 13), not a method: its hierarchical
+  name, with annotated selects -/
+  | subr (isTask : Bool) (name : Expr α)
+  /-- the method `name` of a class (Clause 8).  Without `obj`, the method
+  declared by the class `cls` (`C::m`, or a static method), on any
+  object.  With `obj`, the method that a call `obj.name()` executes, on
+  the object that `obj` refers to: `cls` is the class type of `obj` (for
+  a method of the class of an embedded covergroup, `obj` is `this`) -/
+  | method (cls : String) (name : String) (obj : Option (Expr α))
+  deriving Inhabited
+
+/-- `begin X` (`isBegin`) or `end X` of a block event expression
+(A.2.11, 19.3): the name `X` as written, at `pos`, and what it denotes. -/
+structure BlockEvent (α : Type) where
+  pos     : Pos
+  isBegin : Bool
+  name    : Expr Pos
+  target  : BlockTarget α := .unresolved
+  deriving Inhabited
+
+/-- `coverage_event` (A.2.11, 19.3). -/
+inductive CovEvent (α : Type) where
+  /-- no event: the covergroup is sampled by calls of `sample()` -/
+  | none
+  /-- `clocking_event` -/
+  | clocking (ev : Timing α)
+  /-- `with function sample ( [ tf_port_list ] )` -/
+  | sample (ports : List (TfPort α))
+  /-- `@@( block_event_expression )`: the `begin` and `end` events joined
+  by `or` -/
+  | block (evs : List (BlockEvent α))
+  deriving Inhabited
+
+/-- `covergroup_declaration` (A.2.11, 19.3).  `ports` is `none` without a
+port list.  `ann` is the annotation of the covergroup type (the type of
+its handles). -/
+structure Covergroup (α : Type) where
+  pos   : Pos
+  name  : String
+  ports : Option (List (TfPort α))
+  event : CovEvent α
+  items : List (CovItem α)
+  ann   : α
+  deriving Inhabited
+
 mutual
 /-- `class_item` (A.1.9). -/
 inductive ClassItem (α : Type) where
@@ -813,6 +1007,9 @@ inductive ClassItem (α : Type) where
   | constraint (q : Quals) (name : String) (proto : Option Bool) (body : List (ConstraintItem α))
   /-- a nested class declaration (8.23) -/
   | cls (c : ClassDecl α)
+  /-- an embedded covergroup (19.4): an anonymous covergroup type and a
+  property of its name -/
+  | covergroup (c : Covergroup α)
 
 /-- `class_declaration` (A.1.2). -/
 structure ClassDecl (α : Type) where
@@ -1019,6 +1216,8 @@ inductive Item (α : Type) where
   | timeunits (pos : Pos) (unit : Option String) (prec : Option String)
   /-- a user-defined primitive (29), in the compilation-unit scope -/
   | udp (u : Udp)
+  /-- a covergroup declaration (19.3) -/
+  | covergroup (c : Covergroup α)
 
 /-- `generate_block` (A.4.2). -/
 inductive GenBlock (α : Type) where

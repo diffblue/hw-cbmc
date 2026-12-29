@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+cover_block_fork.sv
+
+^0 fj: 0$
+^2 fj: 1$
+^3 end fa: 3$
+^3 end fn: 3$
+^8 d 5$
+^EXIT=0$
+^SIGNAL=0$
+--

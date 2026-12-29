@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+cover_lrm_class.sv
+
+^xyz: 2/16$
+^MC: 1/16 1$
+^MyClass: 1/64$
+^C1: 0/64 4$
+^C1: 1/64$
+^EXIT=0$
+^SIGNAL=0$
+--

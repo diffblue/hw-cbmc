@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_twice_point.sv
+
+^covergroup_option_twice_point\.sv:6:41: type error in module 'm', covergroup 'cg': 'option\.at_least' is set more than once in coverpoint 'a' \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

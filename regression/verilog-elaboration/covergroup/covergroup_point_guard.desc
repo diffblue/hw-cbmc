@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_point_guard.sv
+
+^covergroup_point_guard\.sv:7:23: type error in module 'm', covergroup 'cg': the condition of the guard of coverpoint 'a' has type 'event' \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

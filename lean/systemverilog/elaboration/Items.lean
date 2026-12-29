@@ -16,6 +16,7 @@
   simulator.
 -/
 import elaboration.Stmt
+import elaboration.Covergroup
 import elaboration.Rewrite
 
 namespace SV
@@ -610,6 +611,27 @@ def genValue? (c : Expr Pos) (m : TC α) : TC (Option α) := do
 `vals` (23.10). -/
 def specKey (m : String) (vals : List (String × ParamVal)) : String :=
   s!"{m}#({String.intercalate "," (vals.map fun (n, v) => s!"{n}={v.key}")})"
+
+/-- The key in `Env.classes` of the covergroup type `n` declared in the
+current scope (19.3).  It is qualified by the scope of the declaration,
+so that covergroups of one name in different scopes are different
+types, and a class, package or covergroup of the name elsewhere is not
+affected (3.13, 23.9, 26.3): `p::n` in a package `p`, `$unit::n` in the
+compilation unit, and in a module, interface or program the path of the
+enclosing generate blocks, as in the ids of blocks (`m.n`, `m.g.n`;
+`m#(W=8).n` in a specialization), without the indices of generate loops
+(the default mode checks the body of a loop once).  A covergroup
+embedded in a class `C` has the key `C::n` (`classSig`). -/
+def coverKeyHere (n : String) : TC String := do
+  let e ← get
+  if e.curUnit.isSome then
+    let path := match e.path.reverse, e.overrides with
+      | m :: rest, ov@(_ :: _) => specKey m ov :: rest
+      | p, _ => p
+    let strip (c : String) : String := (c.splitOn "[").headD c
+    return String.intercalate "." ((path.take 1 ++ (path.drop 1).map strip) ++ [n])
+  if let some (p, _) := e.curPackage then return s!"{p}::{n}"
+  return s!"$unit::{n}"
 
 /-- Run `m` in the default mode, without `select` (`Env.fallback`). -/
 def withoutSelect (m : TC α) : TC α := do
@@ -1289,6 +1311,7 @@ def scopeDeclNames : Nat → List (Item Pos) → List (String × Pos × Bool)
     | .dpiImport p _ _ _ f => [(f.name, p, true)]
     | .genRegion xs => scopeDeclNames fuel xs
     | .classDecl cd => [(cd.name, cd.pos, false)]
+    | .covergroup cg => [(cg.name, cg.pos, false)]
     | .svaDecl d => [(d.name, d.pos, false)]
     | .clocking p (some n) .. => [(n, p, false)]
     | .modport n .. => [(n, {}, false)]
@@ -1321,6 +1344,20 @@ def deferrableItem : Item Pos → Bool
   -- a net declaration assignment (the net is predeclared)
   | .decl (.net ..) => true
   | _ => false
+
+/-- The items `is` with the block events of their covergroups resolved
+(`Cover.resolveBlockEvents`), also in generate regions. -/
+def resolveBlockEvents : Nat → List (Item Ann) → TC (List (Item Ann))
+  | 0, is => pure is
+  | fuel + 1, is => is.mapM fun
+    | .covergroup cg =>
+      -- (when only the defparams are collected, a block of an item that
+      -- failed may be missing)
+      if Cover.unresolvedEvents cg then
+        probeCatch (.covergroup cg) do pure (.covergroup (← Cover.resolveBlockEvents cg))
+      else pure (.covergroup cg)
+    | .genRegion xs => do pure (.genRegion (← resolveBlockEvents fuel xs))
+    | it => pure it
 
 mutual
 
@@ -1589,7 +1626,7 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         modify fun e => { e with instances := e.instances.push (path, m, vals) }
       pure { name := i.name, udims := uda, conns := cs.toList : Instance Ann }
     return .inst p m psa isa
-  | .genRegion is => return .genRegion (← itemsF fuel is)
+  | .genRegion is => return .genRegion (← itemsF fuel is (blockEvents := false))
   | .genFor declGv v init c step body => withWhere s!"generate loop over '{v}'" do
     let c0 := (← get).counter
     let n ← genNumber
@@ -1834,6 +1871,13 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
       | _ => error s!"modport '{n}': '{x}' is not a subroutine of the interface (25.5)"
     return .modport n ports imports
   | .classDecl cd => return .classDecl (← classDeclF fuel cd)
+  | .covergroup cg => withPos cg.pos do
+    -- a covergroup type (19.3): a type of handles, as a class, with a
+    -- key qualified by the scope (`coverKeyHere`)
+    let key ← coverKeyHere cg.name
+    covergroupSig key cg
+    declare cg.name (.classT key)
+    return .covergroup (← covergroupBody key cg)
   | .pkgExport p pk x => withPos p do
     -- a package item (A.1.11), checked with the package (26.6)
     let env ← get
@@ -2133,9 +2177,16 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       let consts := if f.name == "new" then
           cd.items.flatMap fun
             | .prop _ (.var true _ _ ds) => (ds.filter (·.init.isNone)).map (·.name)
+            -- an embedded covergroup is constructed here (19.4)
+            | .covergroup cg => ["covergroup " ++ cg.name]
             | _ => []
         else []
       modify fun e => { e with ctorConsts := consts }
+      -- the instance constants that the bins of an embedded covergroup
+      -- use are initialized before the covergroup is constructed (19.5)
+      if f.name == "new" then
+        Cover.ctorOrder (cd.items.filterMap fun | .covergroup cg => some cg | _ => none)
+          (consts.filter fun n => !n.startsWith "covergroup ") f.body
       -- in the generic body of a class with type parameters, a method is
       -- checked only as far as the default types allow: an expression may
       -- depend on the actual types, such as `T::f()` or `m.f()` for a
@@ -2185,6 +2236,12 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       let ia ← classDeclBodyF fuel { icd with name := cd.name ++ "::" ++ icd.name }
       modify fun e' => { e' with scopes := e.scopes }
       itemsA := itemsA ++ [ClassItem.cls { ia with name := icd.name }]
+    | .covergroup cg =>
+      -- an embedded covergroup (19.4), declared by `classSig` under
+      -- `C::name`: it samples the properties of the object
+      if cd.isInterface then
+        withPos cg.pos <| error s!"covergroup in interface class '{cd.name}': only pure virtual methods, types and parameters are allowed (8.26)"
+      itemsA := itemsA ++ [ClassItem.covergroup (← covergroupBody (cd.name ++ "::" ++ cg.name) cg)]
   -- no circular `solve ... before` orderings among the constraints of the
   -- class (18.5.9)
   unless lenient do
@@ -2198,7 +2255,7 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
            stubs := if lenient then some stubNames else none }
 
 def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false)
-    (bound : Array BoundInst := #[]) : TC (List (Item Ann)) := do
+    (bound : Array BoundInst := #[]) (blockEvents : Bool := true) : TC (List (Item Ann)) := do
   match fuel with
   | 0 => error depthLimitMsg
   | fuel + 1 =>
@@ -2316,7 +2373,11 @@ def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false
   for (i, it) in bodies do
     out := out.set! i (some (← body it))
   checkForwardTypes is
-  return out.toList.filterMap id
+  let res := out.toList.filterMap id
+  -- the block events of the covergroups of the scope (19.3), resolved at
+  -- its end: also those of a generate region, which has no scope (27.3)
+  if blockEvents then resolveBlockEvents 16 res else return res
+
 
 /-- A generate block (27.5); its scope is registered under `name` for
 hierarchical references (27.6). -/

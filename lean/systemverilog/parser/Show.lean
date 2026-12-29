@@ -567,6 +567,81 @@ def quals (q : Quals) : String :=
     (if q.isProtected then ["protected"] else []) ++
     (if q.isRandc then ["randc"] else if q.isRand then ["rand"] else []))
 
+/-! ## Covergroups (A.2.11) -/
+
+def covOption (o : CovOption α) : String :=
+  sexp (if o.isType then "type_option" else "option") [atom o.name, expr o.value]
+
+def covIff : Option (Expr α) → String
+  | some e => sexp "iff" [expr e]
+  | none => "_"
+
+def repKind : RepKind → String
+  | .consecutive => "*" | .goto => "->" | .nonconsecutive => "="
+
+def transItem (t : TransItem α) : String :=
+  sexp "t" (t.items.map expr ++ match t.rep with
+    | some (k, lo, hi) => [sexp "rep" [repKind k, expr lo, optExpr hi]]
+    | none => [])
+
+def binsRhs : BinsRhs α → String
+  | .ranges items w =>
+    sexp "ranges" (items.map expr ++ match w with | some e => [sexp "with" [expr e]] | none => [])
+  | .cpWith cp w => sexp "cp_with" [atom cp, expr w]
+  | .setExpr e => sexp "set" [expr e]
+  | .trans sets => sexp "trans" (sets.map fun s => sexp "set" (s.map transItem))
+  | .default => "default"
+  | .defaultSeq => "default_sequence"
+
+def covBins (b : CovBins α) : String :=
+  sexp b.kind.text [if b.wildcard then "wildcard" else "_", atom b.name,
+    match b.array with
+    | none => "_"
+    | some none => "(array)"
+    | some (some n) => sexp "array" [expr n],
+    binsRhs b.rhs, covIff b.iff]
+
+def selectExpr : SelectExpr α → String
+  | .binsof _ cp bin isect =>
+    sexp "binsof" ([atom cp, opt (bin.map atom)] ++ match isect with
+      | some rs => [sexp "intersect" (rs.map expr)]
+      | none => [])
+  | .not s => sexp "!" [selectExpr s]
+  | .and l r => sexp "&&" [selectExpr l, selectExpr r]
+  | .or l r => sexp "||" [selectExpr l, selectExpr r]
+  | .withE _ s e m =>
+    sexp "with" ([selectExpr s, expr e] ++ match m with | some m => [sexp "matches" [expr m]] | none => [])
+  | .name _ n => sexp "cross_id" [atom n]
+  | .setExpr _ e m =>
+    sexp "cross_set" (expr e :: match m with | some m => [sexp "matches" [expr m]] | none => [])
+
+/-- A covergroup declaration at indentation `n`. -/
+def covergroup (n : Nat) (c : Covergroup α) : Doc :=
+  let ports := match c.ports with
+    | some ps => sexp "ports" (ps.map tfPort)
+    | none => "_"
+  let event := match c.event with
+    | .none => "_"
+    | .clocking t => timing t
+    | .sample ps => sexp "with_sample" [sexp "ports" (ps.map tfPort)]
+    | .block evs => sexp "@@" (evs.map fun ev => sexp (if ev.isBegin then "begin" else "end") [expr ev.name])
+  block n "covergroup" [atom c.name, ports, event] (c.items.map fun
+    | .option o => ind (n + 1) ++ covOption o
+    | .point cp =>
+      block (n + 1) "coverpoint"
+        [match cp.dt with | some t => dataType t | none => "_", opt (cp.label.map atom),
+         expr cp.e, covIff cp.iff]
+        (cp.items.map fun
+          | .option o => ind (n + 2) ++ covOption o
+          | .bins b => ind (n + 2) ++ covBins b)
+    | .cross x =>
+      block (n + 1) "cross"
+        [opt (x.label.map atom), sexp "items" (x.items.map fun (_, i) => atom i), covIff x.iff]
+        (x.body.map fun
+          | .option o => ind (n + 2) ++ covOption o
+          | .bins b => ind (n + 2) ++ sexp b.kind.text [atom b.name, selectExpr b.sel, covIff b.iff]
+          | .func f => subroutine (n + 2) f))
+
 mutual
 /-- A class declaration at indentation `n`. -/
 def cls (n : Nat) (c : ClassDecl α) : Doc :=
@@ -593,6 +668,7 @@ def classItem (n : Nat) : ClassItem α → Doc
   | .constraint q nm _ b =>
     ind (n + 1) ++ sexp "constraint" (quals q :: atom nm :: b.map constraint)
   | .cls c => cls (n + 1) c
+  | .covergroup c => covergroup (n + 1) c
 termination_by i => sizeOf i
 end
 
@@ -667,6 +743,7 @@ def item (n : Nat) : Item α → Doc
     ind n ++ sexp "modport" [atom nm, sexp "ports" (ps.map fun (d, x) => sexp (dir d) [atom x]),
       sexp "import" (is.map atom)]
   | .classDecl c => cls n c
+  | .covergroup c => covergroup n c
 termination_by i => sizeOf i
 
 def genBlock (n : Nat) : GenBlock α → Doc
