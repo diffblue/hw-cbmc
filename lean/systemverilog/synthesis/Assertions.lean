@@ -18,7 +18,8 @@
   * A cover statement is only attempted when it is executed (16.3,
     16.14.6): an immediate one is the Boolean `enabled && condition`, a
     procedural concurrent one is `enabled #-# property`, the dual of the
-    implication (16.12.9).  It is covered when one of its instances is:
+    implication (16.12.9), or the sequence `enabled ##0 sequence` if the
+    property is a sequence.  It is covered when one of its instances is:
     the instances are disjoined.
   * An assertion that uses a construct that is not supported (local
     variables, match items, a construct that is not synthesized) is
@@ -181,6 +182,12 @@ def lowerRec (r : PropRec) : SM (Except String String) := do
         -- an assertion or assumption holds unless there is an attempt
         -- that fails; a cover statement needs an attempt that passes.
         let pj ← if ← isConst1 r.guard then pure pj
+          else if isCover k && prop.isSeq then
+            -- `enabled ##0 sequence`, which is `enabled #-# sequence`
+            -- (16.12.9), remains a sequence: the disable condition of a
+            -- cover statement then applies to the cycles of each match
+            pure (jobj [("op", Rtl.jsonStr "delay"), ("lhs", ← leafNode r.guard),
+                        ("lo", "0"), ("rhs", pj)])
           else
             let op := if isCover k then "followed_by" else "implication"
             pure (jop op [← leafNode r.guard, pj] [("overlap", "true")])
