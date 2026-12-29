@@ -6,6 +6,8 @@ on:
       - 'lean/**'
       # run by smv-lean, see below
       - 'regression/smv/**'
+      # run by svsim, see below
+      - 'regression/svsim/**'
       - '.github/workflows/lean-proof.yaml'
   pull_request:
     branches: [ main ]
@@ -13,6 +15,8 @@ on:
       - 'lean/**'
       # run by smv-lean, see below
       - 'regression/smv/**'
+      # run by svsim, see below
+      - 'regression/svsim/**'
       - '.github/workflows/lean-proof.yaml'
 
 # Cancel the runs of a pull request that a newer push to it supersedes.
@@ -43,8 +47,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # lib/cbmc/regression/test.pl runs the SMV regression tests; the
-          # submodules of CBMC are not needed
+          # lib/cbmc/regression/test.pl runs the SMV and svsim regression
+          # tests; the submodules of CBMC are not needed
           submodules: true
       - name: Install elan
         # The Lean version is pinned per proof by its lean-toolchain file,
@@ -125,6 +129,8 @@ jobs:
       - name: Run the SMV regression tests with smv-lean
         # Runs the tests in regression/smv, except those tagged broken-smv-lean.
         run: make -C regression/smv smv-lean
+      - name: Run the svsim regression tests
+        run: make -C regression/svsim test
       - name: Save lake cache
         # Skip on an exact hit: the restore step above already got this
         # build's cache, so saving again would just collide with it.

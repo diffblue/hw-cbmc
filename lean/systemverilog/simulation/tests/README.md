@@ -69,7 +69,6 @@ structures, `inside`, arrays of UDP instances, the UDP tables).
 | `strengths.sv` | strengths and their combination: the examples of 28.12.1-28.12.3, ambiguous strengths, the `%v` format (21.2.1.4) |
 | `default_nettype.sv` | `` `default_nettype `` (22.8): implicit `wor` nets of continuous assignments, gate terminals and generate blocks (6.10), `wand` ports without a net type (ANSI and non-ANSI, 23.2.2.3), an implicit `tri1` net after `` `resetall `` (the output was cross-checked with Icarus Verilog 13.0, which gives the same output; slang agrees that ports without a net type get the default net type) |
 | `nonansi_net_ports.sv` | non-ANSI ports without a net type and data type are `wire` nets (23.2.2.3): two drivers of an output port, an undriven output; `output r; reg r;` (23.2.2.1) (cross-checked with Icarus Verilog 13.0) |
-| `string_escapes.sv` | escape sequences in string literals: `\xdd` with one or two hexadecimal digits, `\ddd` octal, `\t`, `\\`, `\"` (5.9.1, Table 5-1; cross-checked with Icarus Verilog 13.0) |
 | `wired_nets.sv` | resolution of `wire`/`tri`, `wand`/`triand`, `wor`/`trior`, `tri0`, `tri1`, `supply0`, `supply1` (6.6, Tables 6-2 to 6-4) |
 | `trireg.sv` | `trireg` nets: charge storage, charge sharing through switches (Figures 6-2 and 6-3), charge decay (28.16.2) |
 | `switches.sv` | MOS switches (Table 28-6), resistive switches (Table 28-8), `cmos`, `tran`/`tranif0`/`tranif1` and their resistive forms, `pullup`/`pulldown` (28.7-28.10) |
