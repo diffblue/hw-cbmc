@@ -1179,6 +1179,79 @@ def frameObj (obj : Option (Std.HashMap String Nat)) : SimM (Option Nat) := do
   | .obj o => return some o
   | _ => return none
 
+/-- `string.atoi` and friends (6.16.9): the digits of `base` and
+underscores; scanning stops at any other character, including white
+space.  As an extension, a leading sign is accepted: 6.16.9 does not
+parse the sign, size, apostrophe or base of an integer literal. -/
+def strToInt (s : String) (base : Nat) : Int := Id.run do
+  let cs := s.toList
+  let (neg, cs) := match cs with
+    | '-' :: r => (true, r)
+    | '+' :: r => (false, r)
+    | _ => (false, cs)
+  let mut acc : Nat := 0
+  for c in cs do
+    if c == '_' then continue
+    let d := if c.isDigit then c.toNat - '0'.toNat
+      else if 'a' ≤ c && c ≤ 'f' then c.toNat - 'a'.toNat + 10
+      else if 'A' ≤ c && c ≤ 'F' then c.toNat - 'A'.toNat + 10
+      else base
+    if d ≥ base then break
+    acc := acc * base + d
+  return if neg then -(acc : Int) else (acc : Int)
+
+/-- `string.atoreal` (6.16.10): the longest leading real number. -/
+def strToReal (s : String) : Float := Id.run do
+  let cs := s.toList
+  let (neg, cs) := match cs with
+    | '-' :: r => (true, r)
+    | '+' :: r => (false, r)
+    | _ => (false, cs)
+  let isNum (c : Char) := c.isDigit || c == '_'
+  let ip := cs.takeWhile isNum
+  let r1 := cs.drop ip.length
+  let (fp, r2) := match r1 with
+    | '.' :: r => let f := r.takeWhile isNum; ('.' :: f, r.drop f.length)
+    | _ => ([], r1)
+  let ep := match r2 with
+    | e :: r => if e == 'e' || e == 'E' then
+        let (sg, r') := match r with
+          | '-' :: q => (['-'], q)
+          | '+' :: q => ([], q)
+          | _ => ([], r)
+        let ds := r'.takeWhile isNum
+        if !ds.any Char.isDigit then [] else ['e'] ++ sg ++ ds
+      else []
+    | [] => []
+  let t := String.ofList ((ip ++ fp ++ ep).filter (· != '_'))
+  if ip.isEmpty && fp.length ≤ 1 then return 0.0
+  let f := parseReal t
+  return if neg then -f else f
+
+/-- The value of the string method `n`, one of `atoi`, `atohex`,
+`atooct`, `atobin` and `atoreal`, for the string `s`. -/
+def strToNum (n s : String) : Val :=
+  match n with
+  | "atoreal" => .real (strToReal s)
+  | "atohex" => .bv (BV.ofInt 32 (strToInt s 16))
+  | "atooct" => .bv (BV.ofInt 32 (strToInt s 8))
+  | "atobin" => .bv (BV.ofInt 32 (strToInt s 2))
+  | _ => .bv (BV.ofInt 32 (strToInt s 10))
+
+/-- The string that the method `n`, one of `itoa`, `hextoa`, `octtoa`,
+`bintoa` and `realtoa`, stores for the argument `v` of type `t`.  The
+formal argument is a `real` for `realtoa` (6.16.15) and an `integer` for
+the others (6.16.11-6.16.14). -/
+def numToStr (n : String) (v : Val) (t : Ty) : String :=
+  -- 15 decimal digits are always preserved by a double
+  if n == "realtoa" then fmtGenP (v.toReal t.signed) 15 else
+  let i := (convert v t (.atom .integer true)).toBV 32
+  match n with
+  | "hextoa" => fmtRadix i 4 false
+  | "octtoa" => fmtRadix i 3 false
+  | "bintoa" => fmtRadix i 1 false
+  | _ => toString ((valInt? (.bv i) true).getD 0)
+
 -- the compiler needs more than the default for the interpreter block
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
@@ -2570,17 +2643,18 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
         | none => pure ""
       let (a, b) := if n == "icompare" then (s.toLower, t.toLower) else (s, t)
       return .bv (BV.ofInt 32 (if a < b then -1 else if a == b then 0 else 1))
-    | "atoi" => return .bv (BV.ofInt 32 (s.trimAscii.toString.toInt?.getD 0))
+    | "atoi" | "atohex" | "atooct" | "atobin" | "atoreal" => return strToNum n s
     | "putc" =>
       let i ← argInt 0
       let c ← argInt 1
       let r ← (lref fuel) o
       (writeRef fuel) r (updatePath v [.char i] (.bv (BV.ofInt 8 c)))
       return .null
-    | "itoa" =>
-      let i ← argInt 0
+    | "itoa" | "hextoa" | "octtoa" | "bintoa" | "realtoa" =>
+      let some x := args[0]? | return .null
+      let t := numToStr n (← (eval fuel) x) x.ann.final
       let r ← (lref fuel) o
-      (writeRef fuel) r (.str (toString i))
+      (writeRef fuel) r (.str t)
       return .null
     | _ => unsupported s!"string method '{n}'"
   | .enum _ _ items | .packedArr (.enum _ _ items) _ =>

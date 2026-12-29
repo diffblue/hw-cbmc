@@ -386,9 +386,13 @@ def parseRealParts (s : String) : Nat × Int := Id.run do
     scale := scale + (if neg then -(e : Int) else e)
   return (mant, scale)
 
-/-- `mant * 10^scale` as a real. -/
+/-- `mant * 10^scale` as a real.  Exponents far outside the range of a
+double (about 1e-324 to 1e308) are not computed: `mant < 10^(log2 mant + 1)`. -/
 def sciToFloat (mant : Nat) (scale : Int) : Float :=
-  if scale ≥ 0 then Float.ofNat (mant * 10 ^ scale.toNat)
+  if mant == 0 then 0
+  else if scale > 400 then 1.0 / 0.0
+  else if scale < -400 - (mant.log2 : Int) then 0
+  else if scale ≥ 0 then Float.ofNat (mant * 10 ^ scale.toNat)
   else Float.ofScientific mant true scale.natAbs
 
 /-- `$random` (20.14.1): `rtl_dist_uniform(seed, LONG_MIN, LONG_MAX)` of
