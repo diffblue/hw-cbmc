@@ -331,19 +331,74 @@ theorem leaves_foldl_addShared :
       · exact Or.inl h
     · exact Or.inr h
 
+/-! ## Colored lemmas -/
+
+/-- The clauses `F` imply the clause `c`. -/
+def Entails (F : Cnf) (c : Clause) : Prop := ∀ σ, CnfSat σ F → ClauseSat σ c
+
+/-- A chain that the forward loop accepts is a valid unit-propagation
+derivation: an assignment cannot make the trail true and satisfy all
+antecedents. -/
+theorem forward_sound (σ : Nat → Bool) :
+    ∀ (ants : List (Clause × Formula)) (τ : List Lit) r,
+      forward τ ants = some r → (∀ l ∈ τ, l.eval σ = true) →
+      (∀ a ∈ ants, ClauseSat σ a.1) → False
+  | [], _, _, h, _, _ => by simp [forward] at h
+  | (c, p) :: rest, τ, r, h, hτ, hants => by
+    obtain ⟨l, hl, he⟩ := hants (c, p) List.mem_cons_self
+    simp only [forward] at h
+    split at h
+    · next hconf =>
+      have := hτ _ (unitOf_conflict hconf l hl)
+      rw [Lit.eval_neg, he] at this
+      cases this
+    · next u hunit =>
+      cases hf : forward (u :: τ) rest with
+      | none => simp [hf] at h
+      | some r' =>
+        have hu : u.eval σ = true := by
+          by_cases hlu : l = u
+          · rw [← hlu]; exact he
+          · have := hτ _ (unitOf_unit hunit l hl hlu)
+            rw [Lit.eval_neg, he] at this
+            cases this
+        refine forward_sound σ rest (u :: τ) r' hf ?_
+          (fun a ha => hants a (List.mem_cons_of_mem _ ha))
+        intro l' hl'
+        rcases List.mem_cons.1 hl' with rfl | hl'
+        · exact hu
+        · exact hτ l' hl'
+    · cases h
+
+/-- The lemma `D` that a chain derives is implied by any clauses that imply
+the antecedents. -/
+theorem entails_of_forward {F : Cnf} {D : Clause} {ants : List (Clause × Formula)} {r}
+    (h : forward (D.map Lit.neg) ants = some r) (hants : ∀ a ∈ ants, Entails F a.1) :
+    Entails F D := by
+  intro σ hσ
+  apply Classical.byContradiction
+  intro hD
+  refine forward_sound σ ants _ r h ?_ (fun a ha => hants a ha σ hσ)
+  intro l hl
+  obtain ⟨d, hd, rfl⟩ := List.mem_map.1 hl
+  cases he : d.eval σ
+  · simp [he]
+  · exact absurd ⟨d, hd, he⟩ hD
+
 theorem shared_aLocal {v : Nat} (h : L.shared v = true) : L.aLocal v = false := by
   simp only [Labels.shared, Bool.and_eq_true] at h
   simp [Labels.aLocal, h.1, h.2]
 
-/-- The partial interpolant of an A clause. -/
-theorem inv_originalA {c : Clause} (hc : c ∈ A)
-    (hlab : ∀ v, Occurs A v → L.inA v = true) : Inv L A B c (originalItp L .A c) where
+/-- The partial interpolant of an A clause is sound for any clause that A
+implies, over variables of A: `shared_literals`. -/
+theorem inv_coloredA {c : Clause} (hent : Entails A c)
+    (hvars : ∀ l ∈ c, L.inA l.var = true) : Inv L A B c (originalItp L .A c) where
   fromA σ hσ := by
-    obtain ⟨l, hl, he⟩ := hσ c hc
+    obtain ⟨l, hl, he⟩ := hent σ hσ
     by_cases ha : L.aLocal l.var = true
     · exact Or.inr ⟨l, hl, ha, he⟩
     · left
-      have hin : L.inA l.var = true := hlab _ ⟨c, hc, l, hl, rfl⟩
+      have hin : L.inA l.var = true := hvars l hl
       have hB : L.inB l.var = true := by
         simp only [Labels.aLocal, hin, Bool.true_and, Bool.not_eq_true'] at ha
         simpa using ha
@@ -358,24 +413,40 @@ theorem inv_originalA {c : Clause} (hc : c ∈ A)
     · cases h
     · exact h
 
-/-- The partial interpolant of a B clause. -/
-theorem inv_originalB {c : Clause} (hc : c ∈ B)
-    (hlab : ∀ v, Occurs B v → L.inB v = true) : Inv L A B c (originalItp L .B c) where
+/-- `true` is a sound partial interpolant for any clause that B implies,
+over variables of B. -/
+theorem inv_coloredB {c : Clause} (hent : Entails B c)
+    (hvars : ∀ l ∈ c, L.inB l.var = true) : Inv L A B c (.const true) where
   fromA _ _ := Or.inl rfl
   fromB σ hσ _ := by
-    obtain ⟨l, hl, he⟩ := hσ c hc
-    have hin : L.inB l.var = true := hlab _ ⟨c, hc, l, hl, rfl⟩
-    exact ⟨l, hl, by simp [Labels.aLocal, hin], he⟩
+    obtain ⟨l, hl, he⟩ := hent σ hσ
+    exact ⟨l, hl, by simp [Labels.aLocal, hvars l hl], he⟩
   leaves v hv := by cases hv
+
+/-- The partial interpolant of an A clause. -/
+theorem inv_originalA {c : Clause} (hc : c ∈ A)
+    (hlab : ∀ v, Occurs A v → L.inA v = true) : Inv L A B c (originalItp L .A c) :=
+  inv_coloredA (fun _ hσ => hσ c hc) (fun l hl => hlab _ ⟨c, hc, l, hl, rfl⟩)
+
+/-- The partial interpolant of a B clause. -/
+theorem inv_originalB {c : Clause} (hc : c ∈ B)
+    (hlab : ∀ v, Occurs B v → L.inB v = true) : Inv L A B c (originalItp L .B c) :=
+  inv_coloredB (fun _ hσ => hσ c hc) (fun l hl => hlab _ ⟨c, hc, l, hl, rfl⟩)
 
 /-! ## The proof -/
 
-/-- All clauses of the environment satisfy the invariant. -/
-def EnvInv (L : Labels) (A B : Cnf) (env : Env) : Prop :=
-  ∀ e ∈ env, Inv L A B e.2.1 e.2.2
+/-- What is known about an entry: the invariant, and what its color
+says. -/
+structure EntryOk (L : Labels) (A B : Cnf) (e : Entry) : Prop where
+  inv : Inv L A B e.clause e.itp
+  colorA : e.color = .A → Entails A e.clause
+  colorB : e.color = .B → Entails B e.clause
 
-theorem Env.find_inv {env : Env} {id : Nat} {r : Clause × Formula}
-    (henv : EnvInv L A B env) (h : env.find id = some r) : Inv L A B r.1 r.2 := by
+/-- All entries of the environment are sound. -/
+def EnvInv (L : Labels) (A B : Cnf) (env : Env) : Prop := ∀ e ∈ env, EntryOk L A B e.2
+
+theorem Env.find_ok {env : Env} {id : Nat} {r : Entry}
+    (henv : EnvInv L A B env) (h : env.find id = some r) : EntryOk L A B r := by
   unfold Env.find at h
   cases hf : env.find? (fun e => e.1 == id) with
   | none => simp [hf] at h
@@ -384,9 +455,9 @@ theorem Env.find_inv {env : Env} {id : Nat} {r : Clause × Formula}
     subst h
     exact henv e (List.mem_of_find?_eq_some hf)
 
-theorem Env.findAll_inv {env : Env} (henv : EnvInv L A B env) :
-    ∀ (ids : List Nat) (ants : List (Clause × Formula)),
-      env.findAll ids = some ants → ∀ a ∈ ants, Inv L A B a.1 a.2
+theorem Env.findAll_ok {env : Env} (henv : EnvInv L A B env) :
+    ∀ (ids : List Nat) (ants : List Entry),
+      env.findAll ids = some ants → ∀ a ∈ ants, EntryOk L A B a
   | [], ants, h => by
     simp only [Env.findAll, Option.some.injEq] at h
     subst h
@@ -400,9 +471,87 @@ theorem Env.findAll_inv {env : Env} (henv : EnvInv L A B env) :
       subst h
       intro a' ha'
       rcases List.mem_cons.1 ha' with rfl | ha'
-      · exact Env.find_inv henv ha
-      · exact Env.findAll_inv henv ids as has a' ha'
+      · exact Env.find_ok henv ha
+      · exact Env.findAll_ok henv ids as has a' ha'
     · cases h
+
+theorem colorOf_A {D : Clause} {ants : List Entry} (h : colorOf L D ants = .A) :
+    (∀ a ∈ ants, a.color = .A) ∧ ∀ l ∈ D, L.inA l.var = true := by
+  unfold colorOf at h
+  split at h
+  · next hc =>
+    simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hc
+    exact hc
+  · split at h <;> cases h
+
+theorem colorOf_B {D : Clause} {ants : List Entry} (h : colorOf L D ants = .B) :
+    (∀ a ∈ ants, a.color = .B) ∧ ∀ l ∈ D, L.inB l.var = true := by
+  unfold colorOf at h
+  split at h
+  · cases h
+  · split at h
+    · next hc =>
+      simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hc
+      exact hc
+    · cases h
+
+theorem stepItp_ok {pick : Pick} {env : Env} {id : Nat} {s : Step} {r : Entry}
+    (hlA : ∀ v, Occurs A v → L.inA v = true) (hlB : ∀ v, Occurs B v → L.inB v = true)
+    (hs : ∀ k c, s = .original k c → (k = .A → c ∈ A) ∧ (k = .B → c ∈ B))
+    (henv : EnvInv L A B env) (h : stepItp L pick env id s = some r) : EntryOk L A B r := by
+  cases s with
+  | original k c =>
+    simp only [stepItp, Option.some.injEq] at h
+    subst h
+    have := hs k c rfl
+    cases k with
+    | A => exact ⟨inv_originalA (this.1 rfl) hlA, fun _ _ hσ => hσ c (this.1 rfl),
+        fun h => (nomatch h)⟩
+    | B => exact ⟨inv_originalB (this.2 rfl) hlB, fun h => (nomatch h),
+        fun _ _ hσ => hσ c (this.2 rfl)⟩
+  | derived c chain =>
+    simp only [stepItp] at h
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · next ants hants =>
+        have hok := Env.findAll_ok henv _ ants hants
+        have hps : ∀ a ∈ ants.map (fun e => (e.clause, e.itp)), Inv L A B a.1 a.2 := by
+          intro a ha
+          obtain ⟨e, he, rfl⟩ := List.mem_map.1 ha
+          exact (hok e he).inv
+        split at h
+        · next hcol =>
+          obtain ⟨hcA, hvA⟩ := colorOf_A hcol
+          cases hf : forward (c.map Lit.neg) (ants.map fun e => (e.clause, e.itp)) with
+          | none => simp [hf] at h
+          | some _ =>
+            simp only [hf, Option.map_some, Option.some.injEq] at h
+            subst h
+            have hent : Entails A c := entails_of_forward hf (by
+              intro a ha
+              obtain ⟨e, he, rfl⟩ := List.mem_map.1 ha
+              exact (hok e he).colorA (hcA e he))
+            exact ⟨inv_coloredA hent hvA, fun _ => hent, fun h => (nomatch h)⟩
+        · next hcol =>
+          obtain ⟨hcB, hvB⟩ := colorOf_B hcol
+          cases hf : forward (c.map Lit.neg) (ants.map fun e => (e.clause, e.itp)) with
+          | none => simp [hf] at h
+          | some _ =>
+            simp only [hf, Option.map_some, Option.some.injEq] at h
+            subst h
+            have hent : Entails B c := entails_of_forward hf (by
+              intro a ha
+              obtain ⟨e, he, rfl⟩ := List.mem_map.1 ha
+              exact (hok e he).colorB (hcB e he))
+            exact ⟨inv_coloredB hent hvB, fun h => (nomatch h), fun _ => hent⟩
+        · cases hp : replayItp L c (ants.map fun e => (e.clause, e.itp)) with
+          | none => simp [hp] at h
+          | some p =>
+            simp only [hp, Option.map_some, Option.some.injEq] at h
+            subst h
+            exact ⟨replay_inv hps hp, fun h => (nomatch h), fun h => (nomatch h)⟩
 
 /-- What the code relies on about the proof: an original clause of kind A
 (B) is one of the clauses that `lcnf` added in the A (B) partition. -/
@@ -410,10 +559,10 @@ def ProofOk (A B : Cnf) (proof : List (Nat × Step)) : Prop :=
   ∀ id k c, (id, Step.original k c) ∈ proof →
     (k = .A → c ∈ A) ∧ (k = .B → c ∈ B)
 
-theorem run_inv (hlA : ∀ v, Occurs A v → L.inA v = true)
+theorem run_ok (pick : Pick) (hlA : ∀ v, Occurs A v → L.inA v = true)
     (hlB : ∀ v, Occurs B v → L.inB v = true) :
     ∀ (proof : List (Nat × Step)) (env : Env),
-      ProofOk A B proof → EnvInv L A B env → EnvInv L A B (run L proof env)
+      ProofOk A B proof → EnvInv L A B env → EnvInv L A B (run L pick proof env)
   | [], _, _, henv => henv
   | (id, s) :: rest, env, hok, henv => by
     have hok' : ProofOk A B rest :=
@@ -421,52 +570,36 @@ theorem run_inv (hlA : ∀ v, Occurs A v → L.inA v = true)
     simp only [run]
     split
     · next r hr =>
-      apply run_inv hlA hlB rest _ hok'
+      apply run_ok pick hlA hlB rest _ hok'
       intro e he
       rcases List.mem_cons.1 he with rfl | he
-      · cases s with
-        | original k c =>
-          simp only [stepItp, Option.some.injEq] at hr
-          subst hr
-          have := hok id k c (List.mem_cons_self)
-          cases k with
-          | A => exact inv_originalA (this.1 rfl) hlA
-          | B => exact inv_originalB (this.2 rfl) hlB
-        | derived c chain =>
-          simp only [stepItp] at hr
-          split at hr
-          · cases hr
-          · split at hr
-            · cases hr
-            · next ants hants =>
-              cases hp : replayItp L c ants with
-              | none => simp [hp] at hr
-              | some p =>
-                simp only [hp, Option.map_some, Option.some.injEq] at hr
-                subst hr
-                exact replay_inv (Env.findAll_inv henv chain ants hants) hp
+      · exact stepItp_ok hlA hlB
+          (fun k c hs => by subst hs; exact hok id k c List.mem_cons_self) henv hr
       · exact henv e he
-    · exact run_inv hlA hlB rest env hok' henv
+    · exact run_ok pick hlA hlB rest env hok' henv
 
 /-- **Soundness of the interpolant.**  If `cadical_itpt::interpolant`
 returns `p`, then `p` is a Craig interpolant of the clauses that were added
 in the A partition and those that were added in the B partition, provided
 that the labels are the occurrence marks of these clauses and that the
-original clauses of the proof are clauses that were added. -/
-theorem interpolant_sound {proof : List (Nat × Step)} {emptyId : Nat} {p : Formula}
+original clauses of the proof are clauses that were added.  This holds for
+any choice of the chains (`pick`): the trimming and the replay cannot make
+the interpolant unsound. -/
+theorem interpolant_sound {pick : Pick} {proof : List (Nat × Step)} {emptyId : Nat}
+    {p : Formula}
     (hok : ProofOk A B proof)
     (hlA : ∀ v, L.inA v = true ↔ Occurs A v)
     (hlB : ∀ v, L.inB v = true ↔ Occurs B v)
-    (h : interpolant L proof emptyId = some p) :
+    (h : interpolant L pick proof emptyId = some p) :
     IsInterpolant A B (fun σ => p.eval σ) := by
   unfold interpolant at h
   split at h
-  · next p' hfind =>
+  · next p' _ hfind =>
     simp only [Option.some.injEq] at h
     subst h
-    have henv := run_inv (L := L) (fun v hv => (hlA v).2 hv) (fun v hv => (hlB v).2 hv)
+    have henv := run_ok (L := L) pick (fun v hv => (hlA v).2 hv) (fun v hv => (hlB v).2 hv)
       proof [] hok (fun _ h => by cases h)
-    have hinv : Inv L A B [] p' := Env.find_inv henv hfind
+    have hinv : Inv L A B [] p' := (Env.find_ok henv hfind).inv
     refine ⟨fun σ hσ => ?_, fun σ hσ hp => ?_, fun σ τ hστ => ?_⟩
     · rcases hinv.fromA σ hσ with h | ⟨_, h, _⟩
       · exact h

@@ -26,13 +26,14 @@ bool cadical_itpt::is_shared(literalt::var_not var) const
 { return var < occurrence.size() && occurrence[var] == (in_A | in_B); }
 ```
 
-The partial interpolant of an original clause:
+The partial interpolant of an original clause: `const_true` for a B
+clause, and for an A clause
 
 ```cpp
-if(clause.kind == kindt::B)
-  return itp_aigt::const_true;
+auto shared_literals = [&](const std::vector<int> &literals)
+{
 auto result = itp_aigt::const_false;
-for(auto lit : clause.literals)
+for(auto lit : literals)
 {
   auto var = var_of(lit);
   if(is_shared(narrow_cast<literalt::var_not>(var)))
@@ -42,17 +43,18 @@ for(auto lit : clause.literals)
   }
 }
 return result;
+};
 ```
 
-The partial interpolant of a derived clause, from its chain of antecedents
+The partial interpolant of a mixed lemma, from its chain of antecedents
 (`derived_interpolant`): first, forward, the unit literal of each
 antecedent under the negation of the clause and the earlier units, up to the
 conflict; then, backward from the conflict, a resolution step on the unit
 literal of each antecedent whose complement is in the resolvent:
 
 ```cpp
-for(auto lit : clause.literals)
-  assign(-lit);
+for(auto lit : D)
+  assign(-lit, 0);
 for(std::size_t i = 0; i < chain.size(); i++)
 {
   const auto &antecedent = clauses.at(chain[i]);
@@ -66,13 +68,13 @@ for(std::size_t i = 0; i < chain.size(); i++)
   }
   if(unit == 0) { conflict = i; break; }
   units.push_back(unit);
-  assign(unit);
+  assign(unit, chain[i]);
 }
 INVARIANT(conflict < chain.size(), "chain must end in a conflict");
 
 for(auto lit : clauses.at(chain[conflict]).literals)
   add_to_resolvent(lit);
-auto result = itp.at(chain[conflict]);
+auto result = itp.at(chain[conflict]).second;
 for(std::size_t i = conflict; i-- > 0;)
 {
   int unit = units[i];
@@ -82,7 +84,7 @@ for(std::size_t i = conflict; i-- > 0;)
   for(auto lit : clauses.at(chain[i]).literals)
     if(lit != unit)
       add_to_resolvent(lit);
-  auto antecedent_itp = itp.at(chain[i]);
+  auto antecedent_itp = itp.at(chain[i]).second;
   if(is_A_local(var_of(unit)))
     result = dest.lor(result, antecedent_itp);
   else
@@ -108,23 +110,49 @@ clauses[id] = clauset{kind, literals, {}};
 clauses[id] = clauset{kindt::DERIVED, literals, chain};
 ```
 
-`interpolant` computes the partial interpolants of the cone of the empty
-clause by a memoizing depth-first traversal.  Each one is a function of the
-clause and of the partial interpolants of its antecedents, so the
-traversal computes the same values as `run` below, which goes through the
-proof in the order in which CaDiCaL reports it (antecedents first) and
-skips a clause whose partial interpolant cannot be computed; the C++ fails
-an INVARIANT if such a clause is in the cone of the empty clause.
+`interpolant` first trims the proof: backward from the empty clause, it
+derives each lemma of the core again by unit propagation (`derive`) over
+the antecedents of its chain, and only the antecedents that this derivation
+needs join the core.  It then computes the color and the partial interpolant
+of each clause of the core by a memoizing depth-first traversal; for a
+lemma, from a derivation over the antecedents that the trimming kept:
+
+```cpp
+if(auto chain_A = colored_chain(D, candidates, colort::A))
+{
+  forward(D, *chain_A); // the check of the chain
+  itp[id] = {colort::A, shared_literals(D)};
+}
+else if(auto chain_B = colored_chain(D, candidates, colort::B))
+{
+  forward(D, *chain_B); // the check of the chain
+  itp[id] = {colort::B, itp_aigt::const_true};
+}
+else
+{
+  // propagate with the A-colored clauses first
+  auto chain = derive(D, candidates, ...).value_or(candidates);
+  itp[id] = {colort::MIXED, derived_interpolant(D, chain)};
+}
+```
+
+where `colored_chain` requires the variables of `D` to occur in the
+partition of the color, and a derivation over the antecedents of that color
+only.  Each entry is a function of the clause and of the entries of the
+antecedents of the chosen chain, so the traversal computes the same entries
+as `run` below, which goes through the proof in the order in which CaDiCaL
+reports it (antecedents first), with the chosen chains given by `Pick`, and
+skips a clause whose entry cannot be computed; the C++ fails an INVARIANT if
+such a clause is in the core.
 
 ```cpp
 INVARIANT(
-  clauses.at(tracer->empty_clause_id).literals.empty(),
+  clauses.at(empty_id).literals.empty(),
   "the refutation must end in the empty clause");
 ...
 INVARIANT(!clause.chain.empty(), "antecedent must have a chain");
-itp[id] = derived_interpolant(clause);
 ...
-return itp.at(tracer->empty_clause_id);
+return itp.at(empty_id).second;
 ```
 
 Not modelled: clauses that CaDiCaL restores after weakening them
@@ -230,48 +258,94 @@ inductive Step where
   | original (k : Kind) (c : Clause)
   | derived (c : Clause) (chain : List Nat)
 
-/-- The clauses whose partial interpolants are known, by id. -/
-abbrev Env := List (Nat × Clause × Formula)
+/-- The color of a clause: `colort`.  An A-colored clause is implied by the
+A clauses, a B-colored one by the B clauses. -/
+inductive Color where
+  | A
+  | B
+  | mixed
+  deriving DecidableEq, Repr
 
-/-- The clause and partial interpolant with the given id. -/
-def Env.find (env : Env) (id : Nat) : Option (Clause × Formula) :=
+/-- The color of an original clause. -/
+def Kind.color : Kind → Color
+  | .A => .A
+  | .B => .B
+
+/-- What `interpolant` knows about a clause of the core: its literals, its
+partial interpolant and its color. -/
+structure Entry where
+  clause : Clause
+  itp : Formula
+  color : Color
+
+/-- The clauses whose partial interpolants are known, by id. -/
+abbrev Env := List (Nat × Entry)
+
+/-- The entry with the given id: `clauses.at(id)` and `itp.at(id)`. -/
+def Env.find (env : Env) (id : Nat) : Option Entry :=
   (env.find? (fun e => e.1 == id)).map (·.2)
 
-/-- The antecedents with the given ids: `clauses.at(chain[i])` and
-`itp.at(chain[i])`. -/
-def Env.findAll (env : Env) : List Nat → Option (List (Clause × Formula))
+/-- The antecedents with the given ids. -/
+def Env.findAll (env : Env) : List Nat → Option (List Entry)
   | [] => some []
   | id :: ids =>
     match env.find id, env.findAll ids with
     | some a, some as => some (a :: as)
     | _, _ => none
 
-/-- The partial interpolant of one clause of the proof.  A derived clause
-without a chain (a tautology) gets none. -/
-def stepItp (L : Labels) (env : Env) : Step → Option (Clause × Formula)
-  | .original k c => some (c, originalItp L k c)
+/-- The color of the lemma `D` derived from the antecedents `ants`
+(`colored_chain`): A if all antecedents are A-colored and the variables of
+`D` occur in A, B likewise, and mixed otherwise.
+
+The C++ tries an A-colored derivation first, by unit propagation over the
+A-colored antecedents only, and a B-colored one next.  Unit propagation
+reaches a conflict over a set of clauses iff it does so over a superset that
+it uses only the clauses of, so the derivation that the C++ uses for a mixed
+lemma is never all A-colored (or all B-colored) when the variables of the
+lemma allow the color: `colorOf` of the chain that the C++ uses is the color
+that the C++ gives the lemma. -/
+def colorOf (L : Labels) (D : Clause) (ants : List Entry) : Color :=
+  if ants.all (fun e => e.color == .A) && D.all (fun l => L.inA l.var) then .A
+  else if ants.all (fun e => e.color == .B) && D.all (fun l => L.inB l.var) then .B
+  else .mixed
+
+/-- A choice of the chain for each lemma: the result of the trimming and
+of the replay (`derive`).  These are a search, which the model does not
+describe; the theorems hold for any choice, since `forward` checks the
+chain that is chosen. -/
+abbrev Pick := Nat → Env → Clause → List Nat → List Nat
+
+/-- The entry of one clause of the proof.  A derived clause without a chain
+(a tautology) gets none. -/
+def stepItp (L : Labels) (pick : Pick) (env : Env) (id : Nat) : Step → Option Entry
+  | .original k c => some ⟨c, originalItp L k c, k.color⟩
   | .derived c chain =>
     if chain = [] then none
     else
-      match env.findAll chain with
+      match env.findAll (pick id env c chain) with
       | none => none
-      | some ants => (replayItp L c ants).map fun p => (c, p)
+      | some ants =>
+        let ps := ants.map fun e => (e.clause, e.itp)
+        match colorOf L c ants with
+        | .A => (forward (c.map Lit.neg) ps).map fun _ => ⟨c, originalItp L .A c, .A⟩
+        | .B => (forward (c.map Lit.neg) ps).map fun _ => ⟨c, .const true, .B⟩
+        | .mixed => (replayItp L c ps).map fun p => ⟨c, p, .mixed⟩
 
-/-- The partial interpolants of all clauses of the proof, in the order in
-which they are reported. -/
-def run (L : Labels) : List (Nat × Step) → Env → Env
+/-- The entries of all clauses of the proof, in the order in which they are
+reported. -/
+def run (L : Labels) (pick : Pick) : List (Nat × Step) → Env → Env
   | [], env => env
   | (id, s) :: rest, env =>
-    match stepItp L env s with
-    | some r => run L rest ((id, r) :: env)
-    | none => run L rest env
+    match stepItp L pick env id s with
+    | some r => run L pick rest ((id, r) :: env)
+    | none => run L pick rest env
 
 /-- `cadical_itpt::interpolant`: the partial interpolant of the empty
 clause with id `emptyId`. -/
-def interpolant (L : Labels) (proof : List (Nat × Step)) (emptyId : Nat) :
+def interpolant (L : Labels) (pick : Pick) (proof : List (Nat × Step)) (emptyId : Nat) :
     Option Formula :=
-  match (run L proof []).find emptyId with
-  | some ([], p) => some p
+  match (run L pick proof []).find emptyId with
+  | some ⟨[], p, _⟩ => some p
   | _ => none
 
 end Interpolation
