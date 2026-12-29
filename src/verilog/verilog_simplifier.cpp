@@ -11,16 +11,19 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/expr_util.h>
 #include <util/mathematical_types.h>
 #include <util/simplify_expr.h>
 
 #include <ebmc/ebmc_error.h>
 
 #include "aval_bval_encoding.h"
+#include "convert_literals.h"
 #include "verilog_expr.h"
 #include "verilog_types.h"
 
 #include <algorithm>
+#include <optional>
 
 static constant_exprt
 countones(const constant_exprt &expr, const namespacet &ns)
@@ -67,6 +70,81 @@ static constant_exprt onehot0(const constant_exprt &expr, const namespacet &ns)
     return true_exprt();
   else
     return false_exprt();
+}
+
+/// Constant folding for the operators on strings, 1800-2017 6.16.
+/// \pre All operands are constants.
+/// \return nothing when \p expr is not one of these operators
+static std::optional<exprt> simplify_string_operator(const exprt &expr)
+{
+  auto &operands = expr.operands();
+
+  auto string_operand = [&operands](std::size_t i) -> std::string
+  { return id2string(to_constant_expr(operands[i]).get_value()); };
+
+  if(expr.type().id() == ID_verilog_string)
+  {
+    std::string result;
+
+    if(expr.id() == ID_typecast)
+    {
+      auto value = numeric_cast<mp_integer>(to_constant_expr(operands[0]));
+      if(!value.has_value())
+        return {};
+      if(*value < 0)
+        *value += power(2, to_bitvector_type(operands[0].type()).get_width());
+      result = integer_to_verilog_string(*value);
+    }
+    else if(expr.id() == ID_concatenation)
+    {
+      for(std::size_t i = 0; i < operands.size(); i++)
+        result += string_operand(i);
+    }
+    else if(expr.id() == ID_replication)
+    {
+      auto times = numeric_cast<mp_integer>(to_constant_expr(operands[0]));
+      if(!times.has_value())
+        return {};
+      for(mp_integer i = 0; i < *times; ++i)
+        result += string_operand(1);
+    }
+    else
+      return {};
+
+    return constant_exprt{result, expr.type()};
+  }
+
+  if(
+    expr.id() == ID_typecast && operands[0].type().id() == ID_verilog_string &&
+    (expr.type().id() == ID_unsignedbv || expr.type().id() == ID_signedbv))
+  {
+    const auto width = to_bitvector_type(expr.type()).get_width();
+    return constant_exprt{
+      integer2bvrep(verilog_string_to_integer(string_operand(0)), width),
+      expr.type()};
+  }
+
+  if(
+    operands.size() == 2 && operands[0].type().id() == ID_verilog_string &&
+    operands[1].type().id() == ID_verilog_string)
+  {
+    const int comparison = string_operand(0).compare(string_operand(1));
+
+    if(expr.id() == ID_equal || expr.id() == ID_verilog_case_equality)
+      return make_boolean_expr(comparison == 0);
+    else if(expr.id() == ID_notequal || expr.id() == ID_verilog_case_inequality)
+      return make_boolean_expr(comparison != 0);
+    else if(expr.id() == ID_lt)
+      return make_boolean_expr(comparison < 0);
+    else if(expr.id() == ID_le)
+      return make_boolean_expr(comparison <= 0);
+    else if(expr.id() == ID_gt)
+      return make_boolean_expr(comparison > 0);
+    else if(expr.id() == ID_ge)
+      return make_boolean_expr(comparison >= 0);
+  }
+
+  return {};
 }
 
 static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
@@ -148,6 +226,9 @@ static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
   // Are all operands constants now?
   if(!operands_are_constant)
     return expr; // give up
+
+  if(auto string_result = simplify_string_operator(expr))
+    return restore_annotations(std::move(*string_result));
 
   auto make_all_ones = [](const typet &type) -> exprt
   {

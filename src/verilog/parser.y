@@ -2246,7 +2246,7 @@ casting_type:
         | TOK_STRING
                 {
                   init($$, ID_verilog_explicit_type_cast);
-                  stack_expr($$).type() = stack_type($1);
+                  stack_expr($$).type() = typet{ID_verilog_string};
                 }
         | TOK_CONST
                 {

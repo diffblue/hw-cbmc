@@ -1,0 +1,13 @@
+CORE
+string-parameters1.sv
+
+^text text-abab yes$
+^text$
+^up 30064 6$
+^text\|text-abab$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Parameters of type string, and parameters in the arguments of system tasks.
+A parameter without a type whose value is a string literal is a number.

@@ -1,0 +1,16 @@
+CORE
+string-operators1.sv
+
+^1 1 0$
+^1 1 0 1$
+^equal$
+^prefix is less$
+^less$
+^abcabc\|\|$
+^97 0 0$
+^axc$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The operators on strings (1800-2017 6.16, Table 6-9, 11.4.12.2).

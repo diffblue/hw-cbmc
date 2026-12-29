@@ -7,5 +7,4 @@ string_variable_property1.sv
 --
 ^Invariant check failed$
 --
-Fails with "unimplemented boolbv_widtht::get_entry" for the type of the
-variable.
+The engines reject any variable of type string.

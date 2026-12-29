@@ -11,12 +11,16 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/exit_codes.h>
 #include <util/expr_iterator.h>
+#include <util/memory_info.h>
 #include <util/std_expr.h>
 
 #include <verilog/verilog_expr.h>
 #include <verilog/verilog_typecheck_expr.h>
 
+#include <algorithm>
+#include <ctime>
 #include <iostream>
+#include <sstream>
 
 /// Formats \p value in decimal.  Per 1800-2023 21.2.1.2, the result is
 /// padded with leading spaces to the number of characters needed for the
@@ -81,6 +85,25 @@ int vl_simulatort::simulate(const irep_idt &module_symbol)
 
   const auto &module_expr =
     static_cast<const verilog_module_exprt &>(sym->value);
+
+  module_name = id2string(sym->base_name);
+
+  // The initial value of a string is empty (1800-2017 Table 6-7).  The
+  // parameters are used in the arguments of system tasks only; elsewhere,
+  // the type checker has replaced them by their value.
+  for(const auto &[identifier, symbol] : symbol_table.symbols)
+  {
+    if(symbol.is_type || symbol.is_property || symbol.mode != sym->mode)
+      continue;
+
+    if(symbol.is_macro)
+    {
+      if(symbol.value.is_constant())
+        sim_state.state[identifier] = sim_state.eval(symbol.value);
+    }
+    else if(symbol.type.id() == ID_verilog_string)
+      sim_state.state[identifier] = std::string{};
+  }
 
   run_module(module_expr);
 
@@ -304,7 +327,7 @@ void vl_simulatort::declare(const verilog_declt &decl)
     const irep_idt identifier = sim_state.declarator_identifier(d);
     sim_state.visible[d.base_name()] = identifier;
     if(d.has_value())
-      sim_state.state[identifier] = sim_state.eval_expr(d.value());
+      sim_state.state[identifier] = sim_state.eval(d.value());
   }
 }
 
@@ -377,7 +400,7 @@ vl_simulatort::enter_function(const verilog_function_callt &call)
   // evaluate the arguments in the caller's context, then bind them to the
   // input ports
   std::size_t arg_index = 0;
-  std::vector<std::pair<irep_idt, mp_integer>> bindings;
+  std::vector<std::pair<irep_idt, vl_simulator_statet::valuet>> bindings;
   auto bind = [&](const verilog_declt &port)
   {
     if(port.get_class() == ID_output || port.get_class() == ID_inout)
@@ -390,7 +413,7 @@ vl_simulatort::enter_function(const verilog_function_callt &call)
       if(arg_index < call.arguments().size())
         bindings.emplace_back(
           sim_state.declarator_identifier(d),
-          sim_state.eval_expr(call.arguments()[arg_index]));
+          sim_state.eval(call.arguments()[arg_index]));
       ++arg_index;
     }
   };
@@ -414,15 +437,16 @@ Function: vl_simulatort::call_function
 
 \*******************************************************************/
 
-mp_integer vl_simulatort::call_function(const verilog_function_callt &call)
+vl_simulator_statet::valuet
+vl_simulatort::call_function(const verilog_function_callt &call)
 {
   const auto *decl = enter_function(call);
   if(decl == nullptr)
-    return 0;
+    return mp_integer{0};
 
   // A function is evaluated within an expression, and runs to completion.
   // It has its own stack, and cannot be suspended.
-  return_value = 0;
+  return_value = mp_integer{0};
   processt process;
   framet frame{framet::kindt::FUNCTION};
   frame.function = decl;
@@ -476,7 +500,7 @@ void vl_simulatort::start(
   {
     const auto &ret = to_verilog_return(statement);
     if(ret.has_value())
-      return_value = sim_state.eval_expr(ret.value());
+      return_value = sim_state.eval(ret.value());
     flow = flowt::RETURN;
   }
   else if(id == ID_disable)
@@ -497,7 +521,7 @@ void vl_simulatort::start(
   else if(id == ID_verilog_blocking_assign)
   {
     const auto &assign = to_verilog_blocking_assign(statement);
-    mp_integer value = sim_state.eval_expr(assign.rhs());
+    auto value = sim_state.eval(assign.rhs());
     const auto delay = intra_assignment_delay(assign);
 
     if(delay.has_value() && synchronous == 0)
@@ -583,14 +607,18 @@ void vl_simulatort::start(
     {
       const auto base_name =
         id2string(to_verilog_identifier_expr(call.function()).base_name());
-      run_system_task(base_name, call.arguments());
+      run_system_task(
+        base_name,
+        call.arguments(),
+        statement.source_location(),
+        scope_name(process));
     }
     else if(const auto *decl = enter_function(call))
     {
       framet frame{framet::kindt::FUNCTION};
       frame.function = decl;
       frame.children = &decl->body().operands();
-      return_value = 0;
+      return_value = mp_integer{0};
       process.stack.push_back(frame);
     }
   }
@@ -603,8 +631,12 @@ void vl_simulatort::start(
       mp_integer cond = sim_state.eval_expr(statement.operands()[0]);
       if(cond == 0)
       {
-        log.error().source_location = statement.source_location();
-        log.error() << "assertion violation" << messaget::eom;
+        // the default action is a call of $error (1800-2017 16.3)
+        severity_message(
+          "ERROR",
+          statement.source_location(),
+          scope_name(process),
+          "assertion violation");
         sim_state.assertion_failure = true;
       }
     }
@@ -620,7 +652,7 @@ void vl_simulatort::start(
     // slot given by an intra-assignment delay (9.4.5, 10.4.2).  The
     // process is not suspended.
     const auto &assign = to_verilog_non_blocking_assign(statement);
-    mp_integer value = sim_state.eval_expr(assign.rhs());
+    auto value = sim_state.eval(assign.rhs());
     const auto delay = intra_assignment_delay(assign);
     if(auto lvalue = sim_state.lvalue(assign.lhs()))
       schedule(nba_updatet{*lvalue, std::move(value)}, delay.value_or(0));
@@ -808,28 +840,23 @@ void vl_simulatort::step(processt &process)
   }
 }
 
-/// The self-determined type of an argument of a display task, or nil when
-/// it is not known.  The arguments of system tasks are not type checked,
-/// and hence, the variables are resolved here, and the type checker is run
-/// on a copy of the argument.
-static typet argument_type(
+/// An argument of a system task after type checking, or nil when it has
+/// a type error.  The arguments of system tasks are not type checked, and
+/// hence, the variables are resolved here, and the type checker is run on
+/// a copy of the argument.
+static exprt type_checked_argument(
   exprt expr,
   const symbol_tablet &symbol_table,
   const vl_simulator_statet &sim_state)
 {
-  if(expr.type().id() == ID_bool || can_cast_type<bitvector_typet>(expr.type()))
-  {
-    return expr.type();
-  }
-
   for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
   {
     if(
       it->id() == ID_function_call &&
       it->operands()[0].id() == ID_verilog_identifier)
     {
-      // A call of a user-defined function has its return type.  The scope
-      // of an unresolved call is that of the function itself, i.e., 'm.f.'.
+      // A call of a user-defined function.  The scope of an unresolved
+      // call is that of the function itself, i.e., 'm.f.'.
       std::string scope =
         id2string(to_verilog_identifier_expr(it->operands()[0]).scope());
       if(!scope.empty() && scope.back() == '.')
@@ -838,11 +865,14 @@ static typet argument_type(
       const symbolt *symbol = symbol_table.lookup(key);
       if(symbol != nullptr && symbol->type.id() == ID_code)
       {
-        it.mutate() =
-          symbol_exprt{key, to_code_type(symbol->type).return_type()};
+        // this makes the type checker look up the given identifier
+        to_verilog_identifier_expr(it.mutate().operands()[0])
+          .import_package("$root." + scope);
       }
     }
-    else if(it->id() == ID_verilog_identifier)
+    else if(
+      it->id() == ID_verilog_identifier &&
+      to_verilog_identifier_expr(*it).import().empty())
     {
       const irep_idt key = sim_state.lookup_key(*it);
       const symbolt *symbol = symbol_table.lookup(key);
@@ -861,10 +891,77 @@ static typet argument_type(
        null_message_handler,
        ns))
   {
-    return typet{ID_nil};
+    return nil_exprt{};
   }
 
-  return expr.type();
+  return expr;
+}
+
+/// The self-determined type of an argument of a display task, or nil when
+/// it is not known.
+static typet argument_type(
+  const exprt &expr,
+  const symbol_tablet &symbol_table,
+  const vl_simulator_statet &sim_state)
+{
+  if(expr.type().id() == ID_bool || can_cast_type<bitvector_typet>(expr.type()))
+    return expr.type();
+
+  return type_checked_argument(expr, symbol_table, sim_state).type();
+}
+
+/// Does the expression have strings or string literals as operands?
+static bool has_string_operand(const exprt &expr)
+{
+  return std::any_of(
+    expr.depth_begin(),
+    expr.depth_end(),
+    [](const exprt &e)
+    {
+      return vl_simulator_statet::is_string(e) ||
+             string_literal_value(e).has_value();
+    });
+}
+
+/// The value of a string literal or of a concatenation of string literals,
+/// and nothing for other expressions.
+static std::optional<std::string> string_literals_value(const exprt &expr)
+{
+  if(expr.id() != ID_concatenation || expr.operands().empty())
+    return string_literal_value(expr);
+
+  std::string result;
+  for(auto &op : expr.operands())
+  {
+    auto op_value = string_literals_value(op);
+    if(!op_value.has_value())
+      return {};
+    result += op_value.value();
+  }
+  return result;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::sformatf
+
+\*******************************************************************/
+
+std::string vl_simulatort::sformatf(const verilog_function_callt &call)
+{
+  // The first argument is the format string, which need not be a literal,
+  // and the others are not format strings (1800-2017 21.3.3).
+  const auto &arguments = call.arguments();
+  if(arguments.empty())
+    return {};
+
+  const exprt &format = arguments.front();
+  auto literal = string_literals_value(format);
+  std::size_t arg_index = 1;
+  return format_display(
+    literal.has_value() ? *literal : sim_state.eval_string(format),
+    arguments,
+    arg_index);
 }
 
 /*******************************************************************\
@@ -875,8 +972,22 @@ Function: vl_simulatort::run_system_task
 
 void vl_simulatort::run_system_task(
   const std::string &name,
-  const exprt::operandst &args)
+  exprt::operandst args,
+  const source_locationt &source_location,
+  const std::string &scope)
 {
+  // The operators on strings and string literals depend on the types of
+  // their operands.
+  for(auto &arg : args)
+  {
+    if(arg.id() == ID_constant)
+      continue;
+
+    auto type_checked = type_checked_argument(arg, symbol_table, sim_state);
+    if(has_string_operand(type_checked))
+      arg = std::move(type_checked);
+  }
+
   if(
     name == "$display" || name == "$displayb" || name == "$displayh" ||
     name == "$displayo" || name == "$write" || name == "$writeb" ||
@@ -886,118 +997,180 @@ void vl_simulatort::run_system_task(
     if(name.back() == 'b' || name.back() == 'h' || name.back() == 'o')
       default_format = name.back();
 
-    // The string literal arguments are format strings.  The other
-    // arguments that have no corresponding format specification are
-    // displayed in the default format of the task (1800-2023 21.2.1.1).
-    std::string output;
-    std::size_t arg_index = 0;
-    while(arg_index < args.size())
-    {
-      const auto &arg = args[arg_index];
-      if(arg.id() == ID_constant && arg.type().id() == ID_string)
-      {
-        ++arg_index;
-        output += format_display(
-          id2string(to_constant_expr(arg).get_value()), args, arg_index);
-      }
-      else
-        output += format_display({'%', default_format}, args, arg_index);
-    }
-
-    std::cout << output;
+    std::cout << format_args(args, 0, default_format);
     if(name.compare(0, 8, "$display") == 0)
       std::cout << '\n';
   }
-  else if(name == "$finish")
+  else if(name == "$finish" || name == "$stop")
   {
-    int code = 0;
+    // The optional argument selects the diagnostic messages; it does not
+    // set the exit code (1800-2017 20.2).  $stop suspends the simulation;
+    // as there is no interactive mode, it ends it.
+    mp_integer level = 1;
     if(!args.empty())
-    {
-      mp_integer n = sim_state.eval_expr(args[0]);
-      code = numeric_cast_v<int>(n);
-    }
-    sim_state.finish_code = code;
+      level = sim_state.eval_expr(args[0]);
+    finish(name, level, source_location);
   }
-  else if(name == "$fatal")
+  else if(
+    name == "$fatal" || name == "$error" || name == "$warning" ||
+    name == "$info")
   {
-    if(!args.empty() && args.size() >= 2 && args[1].type().id() == ID_string)
+    // The first argument of $fatal, unless it is a string that starts the
+    // message, is the finish number, which is passed to the implicit call
+    // of $finish (1800-2017 20.10).
+    std::size_t first = 0;
+    mp_integer level = 1;
+    if(name == "$fatal" && !args.empty())
     {
-      std::size_t arg_index = 2;
-      std::cerr << "FATAL: "
-                << format_display(
-                     id2string(to_constant_expr(args[1]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
+      if(auto literal = string_literals_value(args[0]))
+        args[0] = constant_exprt{literal.value(), typet{ID_string}};
+      else if(!vl_simulator_statet::is_string(args[0]))
+      {
+        level = sim_state.eval_expr(args[0]);
+        first = 1;
+      }
     }
-    else if(!args.empty() && args[0].type().id() == ID_string)
+
+    const std::string severity = name == "$fatal"     ? "FATAL"
+                                 : name == "$error"   ? "ERROR"
+                                 : name == "$warning" ? "WARNING"
+                                                      : "INFO";
+    severity_message(
+      severity, source_location, scope, format_args(args, first, 'd'));
+
+    if(name == "$fatal")
     {
-      std::size_t arg_index = 1;
-      std::cerr << "FATAL: "
-                << format_display(
-                     id2string(to_constant_expr(args[0]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
+      finish(name, level, source_location);
+      sim_state.finish_code = 1;
     }
-    else
-    {
-      std::cerr << "FATAL\n";
-    }
-    sim_state.finish_code = 1;
-  }
-  else if(name == "$error")
-  {
-    if(!args.empty() && args[0].type().id() == ID_string)
-    {
-      std::size_t arg_index = 1;
-      std::cerr << "ERROR: "
-                << format_display(
-                     id2string(to_constant_expr(args[0]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
-    }
-    else
-    {
-      std::cerr << "ERROR\n";
-    }
-  }
-  else if(name == "$warning")
-  {
-    if(!args.empty() && args[0].type().id() == ID_string)
-    {
-      std::size_t arg_index = 1;
-      std::cout << "WARNING: "
-                << format_display(
-                     id2string(to_constant_expr(args[0]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
-    }
-  }
-  else if(name == "$info")
-  {
-    if(!args.empty() && args[0].type().id() == ID_string)
-    {
-      std::size_t arg_index = 1;
-      std::cout << "INFO: "
-                << format_display(
-                     id2string(to_constant_expr(args[0]).get_value()),
-                     args,
-                     arg_index)
-                << '\n';
-    }
-  }
-  else if(name == "$stop")
-  {
-    sim_state.finish_code = 0;
   }
   else if(name == "$time" || name == "$realtime" || name == "$stime")
   {
     // These are functions, not tasks; ignore as tasks
   }
   // silently ignore other system tasks
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::format_args
+
+\*******************************************************************/
+
+std::string vl_simulatort::format_args(
+  const exprt::operandst &args,
+  std::size_t arg_index,
+  char default_format)
+{
+  // The string literal arguments are format strings.  The other
+  // arguments that have no corresponding format specification are
+  // displayed in the default format of the task (1800-2023 21.2.1.1).
+  std::string output;
+  while(arg_index < args.size())
+  {
+    const auto &arg = args[arg_index];
+    if(auto literal = string_literal_value(arg))
+    {
+      ++arg_index;
+      output += format_display(*literal, args, arg_index);
+    }
+    else if(vl_simulator_statet::is_string(arg))
+    {
+      // a string that is not a literal is not a format string
+      ++arg_index;
+      output += sim_state.eval_string(arg);
+    }
+    else
+      output += format_display({'%', default_format}, args, arg_index);
+  }
+  return output;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::scope_name
+
+\*******************************************************************/
+
+std::string vl_simulatort::scope_name(const processt &process) const
+{
+  // The hierarchical name of the scope of the statement that is
+  // executed: the module, then the task or function, then the named
+  // blocks.  A function call has a stack of its own.
+  std::string result = module_name;
+  for(const auto &frame : process.stack)
+  {
+    if(frame.kind == framet::kindt::FUNCTION)
+      result = module_name + '.' + id2string(frame.function->base_name());
+    else if(
+      frame.kind == framet::kindt::BLOCK &&
+      !frame.statement->get(ID_base_name).empty())
+    {
+      result += '.' + id2string(frame.statement->get(ID_base_name));
+    }
+  }
+  return result;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::severity_message
+
+\*******************************************************************/
+
+void vl_simulatort::severity_message(
+  const std::string &severity,
+  const source_locationt &source_location,
+  const std::string &scope,
+  const std::string &message)
+{
+  // The message has the file name and line number of the call, the
+  // hierarchical name of its scope, and the simulation time
+  // (1800-2017 20.10).
+  std::cout << "file " << source_location.get_file() << " line "
+            << source_location.get_line() << ": " << severity << " at time "
+            << sim_state.current_time << " in " << scope;
+  if(!message.empty())
+    std::cout << ": " << message;
+  std::cout << std::endl;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::finish
+
+\*******************************************************************/
+
+void vl_simulatort::finish(
+  const std::string &name,
+  const mp_integer &level,
+  const source_locationt &source_location)
+{
+  // The diagnostic messages of $finish (1800-2017 20.2, Table 20-2):
+  // 0 prints nothing, 1 prints the simulation time and location,
+  // 2 also prints statistics about memory and CPU time.  Other values
+  // count as 1.
+  if(level != 0)
+  {
+    log.status().source_location = source_location;
+    log.status() << name << " called at time " << sim_state.current_time
+                 << messaget::eom;
+  }
+
+  if(level == 2)
+  {
+    log.status() << "CPU time: "
+                 << static_cast<double>(std::clock()) / CLOCKS_PER_SEC << "s"
+                 << messaget::eom;
+    std::ostringstream memory;
+    memory_info(memory);
+    std::string text = memory.str();
+    if(!text.empty() && text.back() == '\n')
+      text.pop_back();
+    log.status() << "Memory:\n" << text << messaget::eom;
+  }
+
+  sim_state.finish_code = 0;
 }
 
 /// Formats \p value in binary, octal or hexadecimal, given the number of
@@ -1129,8 +1302,10 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          if(arg.type().id() == ID_string)
-            result += id2string(to_constant_expr(arg).get_value());
+          if(auto literal = string_literal_value(arg))
+            result += *literal;
+          else if(vl_simulator_statet::is_string(arg))
+            result += sim_state.eval_string(arg);
           else
           {
             // 8-bit ASCII codes, without leading zeros (1800-2023 21.2.1.7)

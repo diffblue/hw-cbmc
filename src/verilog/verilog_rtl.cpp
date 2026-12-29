@@ -892,6 +892,11 @@ verilog_rtl_buildert::decompose(const exprt &lhs, const index_functiont &index)
       return lhst{
         sub_opt->symbol, verilog_rtl_slicet{lower, lower + element_width - 1}};
     }
+    else if(src.type().id() == ID_verilog_string)
+    {
+      // a string has no bit-level layout
+      return {};
+    }
     else
     {
       // The bit-level layout is defined in verilog_layout.h.

@@ -652,7 +652,10 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
   // not-yet-assigned return value sees a constant.
   irep_idt return_identifier = id2string(function_symbol.name) + "." +
                                id2string(function_symbol.base_name);
-  vars[return_identifier] = verilog_from_integer(0, code_type.return_type());
+  if(code_type.return_type().id() == ID_verilog_string)
+    vars[return_identifier] = constant_exprt{"", code_type.return_type()};
+  else
+    vars[return_identifier] = verilog_from_integer(0, code_type.return_type());
 
   // interpret it
   for(auto &statement : function_body.statements())

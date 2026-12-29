@@ -31,6 +31,8 @@ public:
   {
     sim_state.function_call_handler = [this](const exprt &call)
     { return call_function(to_verilog_function_call(call)); };
+    sim_state.sformatf_handler = [this](const exprt &call)
+    { return sformatf(to_verilog_function_call(call)); };
   }
 
   /// Limit on the number of statements executed without simulation time
@@ -46,6 +48,8 @@ public:
 private:
   messaget log;
   const symbol_tablet &symbol_table;
+  /// the base name of the top-level module, for scope names
+  std::string module_name;
   vl_simulator_statet sim_state;
 
   /// How control leaves a statement.  Everything but 'normal' unwinds
@@ -60,13 +64,13 @@ private:
   };
   flowt flow = flowt::NORMAL;
   irep_idt disable_target;
-  mp_integer return_value = 0;
+  vl_simulator_statet::valuet return_value = mp_integer{0};
 
   /// Functions and tasks of the top module, by identifier.
   std::map<irep_idt, const verilog_function_or_task_declt *> functions;
   bool loop_exit();
   void declare(const verilog_declt &);
-  mp_integer call_function(const verilog_function_callt &);
+  vl_simulator_statet::valuet call_function(const verilog_function_callt &);
 
   // Event scheduling follows 1800-2017 section 4.4.  Each 'initial' block
   // is a process.  A process runs until it executes a delay, and is then
@@ -108,7 +112,7 @@ private:
     // the blocking assignment with an intra-assignment delay to complete
     // when the process is resumed, with the value of its right-hand side
     const exprt *resume_assignment_lhs = nullptr;
-    mp_integer resume_assignment_value = 0;
+    vl_simulator_statet::valuet resume_assignment_value;
     bool suspended = false;
   };
   std::vector<processt> processes;
@@ -120,7 +124,7 @@ private:
   struct nba_updatet
   {
     vl_simulator_statet::lvaluet lvalue;
-    mp_integer value;
+    vl_simulator_statet::valuet value;
   };
 
   /// The regions of the time slot that is currently executed (1800-2017
@@ -175,7 +179,26 @@ private:
   mp_integer steps_in_time_step = 0;
 
   void run_module(const verilog_module_exprt &);
-  void run_system_task(const std::string &name, const exprt::operandst &args);
+  void run_system_task(
+    const std::string &name,
+    exprt::operandst args,
+    const source_locationt &,
+    const std::string &scope);
+  std::string sformatf(const verilog_function_callt &);
+  std::string format_args(
+    const exprt::operandst &args,
+    std::size_t arg_index,
+    char default_format);
+  std::string scope_name(const processt &) const;
+  void severity_message(
+    const std::string &severity,
+    const source_locationt &,
+    const std::string &scope,
+    const std::string &message);
+  void finish(
+    const std::string &name,
+    const mp_integer &level,
+    const source_locationt &);
   std::string format_display(
     const std::string &fmt,
     const exprt::operandst &args,

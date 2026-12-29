@@ -1,0 +1,11 @@
+CORE lean-frontend-error-message
+string_variable_property2.sv
+--bound 1
+^file string_variable_property2\.sv line 2: error: no support for variables of type string, but got main\.s$
+^EXIT=6$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Invariant check failed$
+--
+The engines have no encoding for variables of type string.

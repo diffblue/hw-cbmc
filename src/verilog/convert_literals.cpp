@@ -34,6 +34,29 @@ constant_exprt convert_string_literal(const irep_idt &value)
   return from_integer(new_value, type);
 }
 
+std::string integer_to_verilog_string(mp_integer value)
+{
+  std::string result;
+
+  for(; value > 0; value /= 256)
+  {
+    const auto character =
+      static_cast<char>(numeric_cast_v<int>(mp_integer{value % 256}));
+    if(character != 0)
+      result += character;
+  }
+
+  return {result.rbegin(), result.rend()};
+}
+
+mp_integer verilog_string_to_integer(const std::string &string)
+{
+  mp_integer result = 0;
+  for(const char character : string)
+    result = result * 256 + static_cast<unsigned char>(character);
+  return result;
+}
+
 constant_exprt convert_real_literal(const irep_idt &value)
 {
   // first, get rid of whitespace and underscores

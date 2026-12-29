@@ -1,0 +1,2 @@
+simulation/tests/fatal_sformatf.sv:3:14: Fatal at time 1 in top: q is 15, 100%d end
+simulation/tests/fatal_sformatf.sv:3:14: $fatal called at time 1

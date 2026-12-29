@@ -776,6 +776,23 @@ void verilog_typecheck_exprt::assignment_conversion(
       << to_string(lhs_type) << "'";
   }
 
+  if(lhs_type.id() == ID_verilog_string)
+  {
+    // 1800-2017 6.16: a string literal is converted implicitly.  In line
+    // with common usage, this is done for any integral value.
+    require_vector(rhs);
+    rhs = typecast_exprt{rhs, lhs_type};
+    return;
+  }
+
+  if(rhs.type().id() == ID_verilog_string)
+  {
+    // 1800-2017 6.16: this requires a cast
+    throw errort().with_location(rhs.source_location())
+      << "failed to convert `" << to_string(original_rhs_type) << "' to `"
+      << to_string(lhs_type) << "'";
+  }
+
   // Implements 1800-2017 10.7 and 1800-2017 11.8.3.
 
   if(
@@ -1252,6 +1269,7 @@ exprt verilog_typecheck_exprt::convert_expr_concatenation(
 
   mp_integer width = 0;
   bool has_verilogbv = false;
+  bool has_string = false;
 
   Forall_operands(it, expr)
   {
@@ -1273,6 +1291,12 @@ exprt verilog_typecheck_exprt::convert_expr_concatenation(
         << "unsized literals are not allowed in concatenations";
     }
 
+    if(it->type().id() == ID_verilog_string)
+    {
+      has_string = true;
+      continue;
+    }
+
     decay_to_vector(*it);
     must_be_bit_vector(*it);
 
@@ -1284,6 +1308,16 @@ exprt verilog_typecheck_exprt::convert_expr_concatenation(
     }
 
     width += get_width(*it);
+  }
+
+  if(has_string)
+  {
+    // String concatenation, 1800-2017 11.4.12.2.
+    const typet string_type{ID_verilog_string};
+    for(auto &op : expr.operands())
+      op = typecast_exprt::conditional_cast(op, string_type);
+    expr.type() = string_type;
+    return std::move(expr);
   }
 
   // A zero-width operand is only allowed when at least one of the operands
@@ -2505,6 +2539,21 @@ exprt verilog_typecheck_exprt::convert_system_function(function_call_exprt expr)
 
     return std::move(expr);
   }
+  else if(base_name == "$sformatf")
+  {
+    // 1800-2017 21.3.3
+    if(arguments.empty())
+    {
+      throw errort().with_location(expr.source_location())
+        << "$sformatf takes at least one argument";
+    }
+
+    const typet string_type{ID_verilog_string};
+    assignment_conversion(arguments.front(), string_type);
+    expr.type() = string_type;
+
+    return std::move(expr);
+  }
   else
   {
     throw errort().with_location(expr.function().source_location())
@@ -2969,7 +3018,8 @@ exprt verilog_typecheck_exprt::convert_constant(constant_exprt expr)
     expr.type().id() == ID_verilog_unsignedbv || expr.type().id() == ID_bool ||
     expr.type().id() == ID_verilog_real ||
     expr.type().id() == ID_verilog_shortreal ||
-    expr.type().id() == ID_verilog_realtime)
+    expr.type().id() == ID_verilog_realtime ||
+    expr.type().id() == ID_verilog_string)
   {
     // Done already. Literals from the parser do not have a type; a typed
     // constant has been converted, e.g. the value of a parameter that is
@@ -3599,6 +3649,11 @@ void verilog_typecheck_exprt::make_boolean(exprt &expr)
     throw errort{}.with_location(expr.source_location())
       << "cannot use SVA property as an expression";
   }
+  else if(expr.type().id() == ID_verilog_string)
+  {
+    throw errort{}.with_location(expr.source_location())
+      << "cannot use a string as a condition";
+  }
   else if(expr.type().id() != ID_bool)
   {
     // Packed structs, packed unions and packed arrays are treated as a
@@ -3903,7 +3958,7 @@ typet verilog_typecheck_exprt::max_type(
   if(
     (vt0.is_signed_bit() || vt0.is_unsigned_bit() || vt0.is_signed_logic() ||
      vt0.is_unsigned_logic()) &&
-    vt0.is_string())
+    vt1.is_string())
   {
     return t1;
   }
@@ -4049,6 +4104,15 @@ exprt verilog_typecheck_exprt::convert_unary_expr(unary_exprt expr)
     if(expr.type().id() == ID_verilog_enum)
     {
       expr.op() = typecast_exprt::conditional_cast(expr.op(), expr.type());
+    }
+    else if(
+      expr.op().type().id() == ID_verilog_string &&
+      (expr.type().id() == ID_bool ||
+       can_cast_type<bitvector_typet>(expr.type()) ||
+       expr.type().id() == ID_verilog_integer))
+    {
+      // 1800-2017 6.16: a string can be cast to an integral type
+      expr.op() = typecast_exprt{expr.op(), expr.type()};
     }
     else
     {
@@ -4264,6 +4328,12 @@ exprt verilog_typecheck_exprt::convert_bit_select_expr(
   {
     expr.type() = to_array_type(src.type()).element_type();
   }
+  else if(src.type().id() == ID_verilog_string)
+  {
+    // 1800-2017 6.16: a character of a string, which is a 'byte'
+    require_vector(index);
+    expr.type() = verilog_byte_typet{}.lower();
+  }
   else
   {
     // extractbit works on bit vectors only
@@ -4388,6 +4458,17 @@ exprt verilog_typecheck_exprt::convert_replication_expr(
   exprt &op1=expr.op1();
 
   convert_expr(op1);
+
+  if(op1.type().id() == ID_verilog_string)
+  {
+    // 1800-2017 11.4.12.2: the multiplier may be zero, and need not be
+    // constant.
+    convert_expr(expr.op0());
+    require_vector(expr.op0());
+    expr.type() = op1.type();
+    return std::move(expr);
+  }
+
   require_vector(op1);
 
   // The parser wraps the replicated expression in a concatenation node.

@@ -1,0 +1,1 @@
+tests/errors/finish_two_args.sv:2:11: type error in module 'm', initial: $finish has at most one argument (20.2)

@@ -1,0 +1,12 @@
+CORE
+string-functions1.sv
+
+^''a''$
+^'b' '''a'''$
+^1 0$
+^show ''a''!$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Strings as arguments and results of functions and tasks.
