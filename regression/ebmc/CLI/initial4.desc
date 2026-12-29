@@ -1,0 +1,8 @@
+CORE
+initial1.sv
+--bound 1 --initial top.nosuch
+^line 1: identifier `nosuch' not found in module `Verilog::\$root\.top'$
+^error: failed to parse initial-state constraint$
+^EXIT=6$
+^SIGNAL=0$
+--

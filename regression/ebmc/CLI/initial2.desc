@@ -1,0 +1,9 @@
+CORE
+initial1.sv
+--bound 4
+^\[top\.p0\] always top\.x\[0\]: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+Without --initial, the initial value of x is not constrained.

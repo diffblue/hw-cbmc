@@ -1,0 +1,11 @@
+CORE
+initial1.sv
+--bound 4 --initial top.x --initial 'top.x != 2'
+^\[top\.p0\] always top\.x\[0\]: PROVED up to bound 4$
+^\[top\.p1\] always top\.x != 3: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+Two --initial constraints, both of which apply; the first is not Boolean,
+and is cast to Boolean, i.e., x is nonzero.

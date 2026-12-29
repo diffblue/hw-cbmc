@@ -92,4 +92,13 @@ protected:
   void create_reset_logic(const std::string &, transition_systemt &);
 };
 
+/// Conjoins each condition given with --initial, an expression over the
+/// variables of the main module, with the initial-state predicate of the
+/// given transition system. Unlike --reset, this does not constrain the
+/// states after the initial one.
+void add_initial_constraints(
+  const cmdlinet &,
+  transition_systemt &,
+  message_handlert &);
+
 #endif // EBMC_VERILOG_LANGUAGE_H

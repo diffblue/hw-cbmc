@@ -1,0 +1,10 @@
+CORE
+initial1.sv
+--ic3 --initial 'top.x == 1'
+^\[top\.p0\] always top\.x\[0\]: PROVED$
+^\[top\.p1\] always top\.x != 3: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+As initial1, with IC3, on the netlist.

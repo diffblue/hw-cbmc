@@ -511,6 +511,7 @@ void ebmc_parse_optionst::help()
     " {y--1364-2005}, {y--1364-2001}, {y--1364-2001-noconfig}, {y--1364-1995}\n"
     "                             \t use the given Verilog standard\n"
     " {y--reset} {uexpr}             \t set up module reset\n"
+    " {y--initial} {uexpr}           \t constrain the initial state\n"
     " {y--ignore-initial}            \t disregard initial blocks\n"
     " {y--initial-zero}              \t initialize variables with zero\n"
     " {y--lean-frontend}             \t use the SystemVerilog front end written in Lean (experimental)\n"
