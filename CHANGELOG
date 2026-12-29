@@ -3,6 +3,10 @@
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now
   named by auxiliary wires
+* SystemVerilog: the interface ports of the elements of an array of
+  instances are bound to the elements of a connected array of interface
+  instances (1800-2017 23.3.3.5), and arrays of interface ports to the
+  elements of part-selects, e.g., q[1:2]; these were left unconnected
 
 # EBMC 6.5
 

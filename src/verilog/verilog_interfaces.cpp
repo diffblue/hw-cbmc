@@ -191,6 +191,52 @@ static exprt::operandst interface_array_elements(const symbol_exprt &array)
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::interface_array_actual_elements
+
+  Inputs: an array of interface instances or of interface ports, given
+          by its name or by a part-select, or an assignment pattern of
+          interface instances
+
+ Outputs: its elements, in the order of the range, i.e., starting
+          from the left index, or nothing for an expression of another
+          kind
+
+ Purpose: The elements of an array of interface ports, and the elements
+          of an array of instances (1800-2017 23.3.3.5), are bound to
+          these pairwise.
+
+\*******************************************************************/
+
+exprt::operandst
+verilog_typecheckt::interface_array_actual_elements(const exprt &actual)
+{
+  if(actual.id() == ID_verilog_assignment_pattern)
+    return actual.operands();
+
+  if(!is_interface_array_type(actual.type()))
+    return {};
+
+  if(actual.id() == ID_symbol)
+    return interface_array_elements(to_symbol_expr(actual));
+
+  // A part-select, e.g., q[1:2] or q[1+:2], 1800-2017 7.4.6. Its type has
+  // the range of the selected elements, which are elements of the array.
+  if(
+    (actual.id() == ID_verilog_non_indexed_part_select ||
+     actual.id() == ID_verilog_indexed_part_select_plus ||
+     actual.id() == ID_verilog_indexed_part_select_minus) &&
+    actual.operands().front().id() == ID_symbol)
+  {
+    auto &array = to_symbol_expr(actual.operands().front());
+    return interface_array_elements(
+      symbol_exprt{array.identifier(), actual.type()});
+  }
+
+  return {};
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::interface_port_actual
 
   Inputs:
@@ -795,18 +841,19 @@ void verilog_typecheckt::connect_interface_members(
 {
   if(is_interface_array_type(port.type()))
   {
-    exprt::operandst actual_elements;
-
-    if(actual.id() == ID_verilog_assignment_pattern)
-      actual_elements = actual.operands();
-    else if(actual.id() == ID_symbol && is_interface_array_type(actual.type()))
-      actual_elements = interface_array_elements(to_symbol_expr(actual));
-
+    auto actual_elements = interface_array_actual_elements(actual);
     auto port_elements = interface_array_elements(port);
 
-    for(std::size_t i = 0;
-        i < port_elements.size() && i < actual_elements.size();
-        i++)
+    if(actual_elements.size() != port_elements.size())
+    {
+      throw errort().with_location(actual.source_location())
+        << "the array of interface ports `"
+        << strip_verilog_root_prefix(port.identifier())
+        << "' must be bound to an array of " << port_elements.size()
+        << " interface instances";
+    }
+
+    for(std::size_t i = 0; i < port_elements.size(); i++)
     {
       connect_interface_members(
         to_symbol_expr(port_elements[i]), actual_elements[i], members, dest);
@@ -815,8 +862,14 @@ void verilog_typecheckt::connect_interface_members(
     return;
   }
 
-  if(actual.id() != ID_symbol)
-    return;
+  if(
+    actual.id() != ID_symbol ||
+    actual.type().id() != ID_verilog_module_instance)
+  {
+    throw errort().with_location(actual.source_location())
+      << "the interface port `" << strip_verilog_root_prefix(port.identifier())
+      << "' must be bound to an interface instance";
+  }
 
   // The members of the port are those of its interface, and the actual
   // is an instance of the same interface, with the same members.
