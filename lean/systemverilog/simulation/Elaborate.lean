@@ -160,7 +160,13 @@ def elaborate (src : SourceText Pos) (env : Env) (top : Option String) :
       if (env.unitDecls.get? t).isNone then throw s!"top unit '{t}' not found"
       pure [t]
     | none => pure (topUnits src env)
-  if tops.isEmpty then throw "no top-level module"
+  -- a compilation unit without modules is legal (3.12), although a design
+  -- has at least one top-level module (23.3.1).  svsim accepts it, and runs
+  -- the initializers only.  Only an explicit `--top` must name an existing unit, and
+  -- modules that cannot be top units (missing parameter values) are an error.
+  if tops.isEmpty && top.isNone &&
+      src.any (fun | .module m => m.kind != .interface | _ => false) then
+    throw "no top-level module"
   tops.mapM fun t => do return (← elabInst env 0 t t t ((env.topParams.get? t).getD [])).1
 
 end SV.Sim

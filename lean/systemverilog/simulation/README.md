@@ -16,7 +16,13 @@ include directories, macros, the standard and top-level parameters
 (`-P [TOP.]NAME=VALUE`) are those of `svtype`; see the top-level README.  Without `--top`, the
 top-level units are the modules and programs that are not instantiated
 anywhere; with `--top NAME`, only `NAME` is, and the units that it does
-not instantiate are not checked with their default parameter values.  `--max-time T` stops before the first time step after `T`
+not instantiate are not checked with their default parameter values.
+A compilation unit without a module (only packages, classes,
+interfaces, or nothing) is accepted with a warning on stderr: svsim runs
+only the initializers of the variables of packages, classes and the
+compilation unit, and the exit code is 0 unless one of them fails (see
+below).  `--top NAME` must name an existing unit.
+`--max-time T` stops before the first time step after `T`
 (in steps of the global time precision, see "Time units" below).
 `-E` (or `--preprocess`) prints the preprocessed text, as with `svtype`,
 and `--show-modules` prints the name and the position of each module in
