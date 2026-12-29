@@ -5,6 +5,7 @@
 -/
 import synthesis.Lower
 import synthesis.Assertions
+import synthesis.Eval
 
 namespace SV.Synth
 
@@ -143,10 +144,7 @@ def finishProc (k : PKind) (st : PSt) : SM Unit := do
     let tm := st.touched.getD v 0
     if tm == 0 then continue
     let kd := st.kinds.getD v 0
-    if kd == 3 then
-      serr s!"'{vi.name}' is written with both blocking and nonblocking assignments in one procedure"
-    let e? := if kd &&& 2 != 0 then st.nba.get? v else st.env.get? v
-    let some e := e? | continue
+    let some e ← finalEntry st v | continue
     -- a temporary: written with blocking assignments only, on all paths
     -- before any read
     let dfnAll := match ← constOf? e.dfn with
@@ -179,7 +177,7 @@ def finishProc (k : PKind) (st : PSt) : SM Unit := do
           let mut assignedAny := false
           let mut bad := false
           for (c, high, sk) in resets do
-            let ek := if kd &&& 2 != 0 then sk.nba.get? v else sk.env.get? v
+            let ek ← finalEntry sk v
             let hold ← mk (.extract (← mk (.sig sid) vi.width) lo) w
             match ek with
             | some ek =>
@@ -243,7 +241,10 @@ asynchronous controls); the event that is not tested is the clock. -/
 def synthFF (evs : List (EventExpr Ann)) (body : Stmt Ann) : SM Unit := do
   for ev in evs do
     if ev.iff.isSome then serr "event expressions with iff are not synthesized"; return
-    if !(ev.edge matches some .posedge || ev.edge matches some .negedge) then
+    -- for model checking every transition is a tick of every clock, so that
+    -- a register with both edges is one with either
+    let both := ev.edge matches some .edge && evs.length == 1 && (← get).mc.nondet
+    if !(ev.edge matches some .posedge || ev.edge matches some .negedge || both) then
       serr "an edge-triggered procedure with an event without posedge or negedge is not synthesized"
       return
   let mut evn : List (Nat × Bool) := []
@@ -358,9 +359,14 @@ def runInit (w : InitWork) : SM PSt := do
     let (_, st) ← inContext true (Lower.exec synFuel s)
     modify fun s => { s with propInitial := init0 }
     return st
-  | .decl ag init =>
+  | .decl ag init twoState =>
     let (_, st) ← inContext true do
+      -- x and z bits become 0 in a variable of a 2-state type (6.3.1)
+      let two := (init matches .lit ..) && ((ag.leaves aggFuel).length == 1) && twoState
+      let noFree0 := (← get).noFree
+      modify fun s => { s with noFree := noFree0 || two }
       let v ← Lower.cA synFuel init
+      modify fun s => { s with noFree := noFree0 }
       let r ← Agg.zipM aggFuel (fun var x => do
           let vi ← varInfo var
           writeLeaf var (.c 0) vi.width (← resize x vi.width init.ann.final.signed) true
@@ -378,7 +384,7 @@ def initValues (st : PSt) : SM (Array (Nat × Nat × VarInfo × Option (Nat × N
   for (v, tm) in st.touched.toList do
     let vi ← varInfo v
     let some sid := vi.sig | continue
-    let some e := st.env.get? v <|> st.nba.get? v | continue
+    let some e ← finalEntry st v | continue
     let some m := ← constOf? e.dfn | out := out.push (v, sid, vi, none); continue
     let m := m &&& tm
     -- only the assigned bits need to be constants
@@ -424,9 +430,26 @@ def recordInits (st : PSt) : SM Unit := do
     | some (x, m) =>
       modify fun s =>
         let (ov, om) := s.inits.getD sid (0, 0)
-        { s with inits := s.inits.insert sid ((ov &&& (Rtl.mask vi.width ^^^ m)) ||| (x &&& m), om ||| m) }
+        { s with inits := s.inits.insert sid ((ov &&& (Rtl.mask vi.width ^^^ m)) ||| (x &&& m), om ||| m),
+                 initNodes := match s.initNodes.get? sid with
+                   | some (n, nm) => s.initNodes.insert sid (n, nm &&& (Rtl.mask vi.width ^^^ m))
+                   | none => s.initNodes }
     | none =>
-      let e := (st.env.get? v <|> st.nba.get? v).map (·.val)
+      let e? ← finalEntry st v
+      -- for model checking: a constraint on the initial state
+      if let (true, some e) := ((← get).mc.nondet, e?) then
+        if let some m ← constOf? e.dfn then
+          let m := m &&& st.touched.getD v 0
+          let w := vi.width
+          let other := Rtl.mask w ^^^ m
+          let (on, onm) := (← get).initNodes.getD sid (e.val, 0)
+          let n ← orN (← andN e.val (← cnst m w)) (← andN on (← cnst (onm &&& other) w))
+          modify fun s =>
+            let (ov, om) := s.inits.getD sid (0, 0)
+            { s with initNodes := s.initNodes.insert sid (n, onm ||| m),
+                     inits := s.inits.insert sid (ov &&& other, om &&& other) }
+          continue
+      let e := e?.map (·.val)
       let net := (← get).net
       let deps := ((e.map net.sigNames).getD []).filter (· != vi.name)
       let on := if deps.isEmpty then "signals"
@@ -487,8 +510,7 @@ def synthInitial (s : Stmt Ann) : SM Unit := withWhat "initial" do
 
 /-- Initial values of variable declarations (6.8). -/
 def synthVarInit (ag : Agg Nat) (ty : Ty) (init : Expr Ann) : SM Unit := withWhat "initializer" do
-  let _ := ty
-  initWork (.decl ag init)
+  initWork (.decl ag init ((ty.intInfo?).any (!·.fs)))
 
 /-! ## Gates (28.4) -/
 
@@ -508,6 +530,38 @@ def gateOp (k : String) (ins : List Nat) : SM Nat := do
   | "not" => notN (ins.headD 0)
   | _ => zero1
 
+/-- The bit that terminal `lhs` of a net has when its driver is off (z): its
+pull, or any value. -/
+def offValue (t : LT) : SM Nat := do
+  let vi ← varInfo t.var
+  if let (some s, .c lo) := (vi.sig, t.off) then
+    let (pv, pm) := (← get).pulls.getD s (0, 0)
+    if pm.testBit lo then return ← cnst (if pv.testBit lo then 1 else 0) 1
+  freeNode 1
+
+/-- Drive terminal `lhs` with the 1-bit node `v` while `en` is 1. -/
+def driveTri (lhs : Expr Ann) (v en : Nat) : SM Unit := do
+  let src ← newSrc
+  discard <| inContext false do
+    for t in ← Lower.lvBits synFuel lhs do
+      addComb t (← muxN en v (← offValue t)) src
+
+/-- Record the pulls of `pullup` and `pulldown` instances (28.10), before
+the drivers of the nets are built. -/
+def declPulls (k : String) (insts : List (GateInst Ann)) : SM Unit := do
+  for i in insts do
+    if i.range.isSome then continue
+    discard <| inContext false do
+      for x in i.terms do
+        for t in ← Lower.lvBits synFuel x do
+          let vi ← varInfo t.var
+          if let (some s, .c lo) := (vi.sig, t.off) then
+            let m := Rtl.mask t.w <<< lo
+            modify fun st =>
+              let (pv, pm) := st.pulls.getD s (0, 0)
+              let v := if k == "pullup" then pv ||| m else pv ^^^ (pv &&& m)
+              { st with pulls := st.pulls.insert s (v, pm ||| m) }
+
 def synthGate (k : String) (delay : List (Expr Ann)) (insts : List (GateInst Ann)) : SM Unit := do
   if !delay.isEmpty then swarn "gate delays are ignored by synthesis"
   let some c := gateClass? k | serr s!"gate '{k}'"; return
@@ -526,7 +580,22 @@ def synthGate (k : String) (delay : List (Expr Ann)) (insts : List (GateInst Ann
       let inp ← bit (ts.getLast?.getD default)
       let v ← gateOp k [inp]
       for o in ts.dropLast do driveLhs o (.leaf v) (Ty.bv 1 false false)
-    | _ => serr s!"the primitive '{k}' (tri-state, switch or pull) is not synthesized (28)"
+    | .pull => pure ()
+    | _ =>
+    if (← get).mc.nondet then
+      -- for model checking: a net that no driver drives (z) has any value
+      swarn s!"the primitive '{k}': z is a nondeterministic value"
+      let high (x : Nat) (on : Bool) : SM Nat := if on then pure x else notN x
+      match c, ts with
+      | .enable, [o, d, e] =>
+        let v ← high (← bit d) (k.startsWith "buf")
+        driveTri o v (← high (← bit e) (k.endsWith "1"))
+      | .mos, [o, d, e] => driveTri o (← bit d) (← high (← bit e) (k == "nmos" || k == "rnmos"))
+      | .cmos, [o, d, n, p] => driveTri o (← bit d) (← orN (← bit n) (← notN (← bit p)))
+      | _, _ =>
+        -- a bidirectional switch: the values of both nets are not known
+        for x in ts.take 2 do driveTri x (← freeNode 1) (← one1)
+    else serr s!"the primitive '{k}' (tri-state, switch or pull) is not synthesized (28)"
 
 /-! ## Declarations and instances -/
 
@@ -543,6 +612,15 @@ structure InstCtx where
   /-- the prefix of the signal names of the instance -/
   pfx : String
   isTop : Bool
+
+/-- Record the pull of a net `ag` of type `nt` (`tri0`, `tri1`, 6.6.5). -/
+def declPull (nt : Option NetType) (ag : Agg Nat) : SM Unit := do
+  if nt == some .tri0 || nt == some .tri1 then
+    for v in ag.leaves aggFuel do
+      let vi ← varInfo v
+      if let some sid := vi.sig then
+        let m := Rtl.mask vi.width
+        modify fun s => { s with pulls := s.pulls.insert sid (if nt == some .tri1 then m else 0, m) }
 
 /-- Declarations of nets, variables and parameters in the current scope;
 returns the initializers of variables. -/
@@ -565,7 +643,9 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
     if !delay.isEmpty then swarn "net delays are ignored by synthesis"
     match nt with
     | .interconnect => serr "interconnect nets are not synthesized (6.6.8)"
-    | .user .. => serr "nets of user-defined nettypes are not synthesized (6.6.7)"
+    | .user sc n =>
+      if !((← lookup sc n) matches some (.nettype false)) then
+        serr "nets of user-defined nettypes with a resolution function are not synthesized (6.6.7)"
     | .trireg => swarn "trireg nets are synthesized as wires (no charge storage)"
     | _ => pure ()
     for x in xs do
@@ -584,7 +664,13 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
             let vi ← varInfo v
             addComb { var := v, off := .c 0, w := vi.width, cond := none, voff := 0 }
               (← cnst (if nt == .supply1 then Rtl.mask vi.width else 0) vi.width) src
-        | _ => pure ()
+        | _ => declPull (some nt) ag
+  | .nettype dt n r _ =>
+    -- the alias form has the resolution function of the other nettype
+    let other ← match dt with
+      | .named sc o _ _ => lookup sc o
+      | _ => pure none
+    declare n (.nettype (r.isSome || other matches some (.nettype true)))
   | .param _ _ xs =>
     for x in xs do
       let ty := x.ann.self
@@ -617,6 +703,12 @@ def predeclare (is : List (Item Ann)) : SM Unit := do
     | .dpiImport _ _ _ _ f => declare f.name (.bad "DPI functions are not synthesized (35)")
     | _ => pure ()
 
+/-- The operands of a concatenation, also of nested ones. -/
+def lhsParts (fuel : Nat) (e : Expr Ann) : List (Expr Ann) :=
+  match fuel, e with
+  | fuel + 1, .concat _ es => es.flatMap (lhsParts fuel)
+  | _, e => [e]
+
 /-- Phase 1: the declarations of a list of items, in scope `cur`;
 generate blocks get scopes. -/
 def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
@@ -631,9 +723,10 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
       let (ds', is') ← declDecl d ds pre
       ds := ds'
       inits := inits ++ is'
-    | .portDecl _ _ _ _ xs =>
+    | .portDecl _ nt _ _ xs =>
       for x in xs do
         if ((← curScope).names.get? x.name).isNone then discard (declVar x.name x.ann.self)
+        if let some (.var ag _) := (← curScope).names.get? x.name then declPull nt ag
         if let some init := x.init then
           if let some (.var ag _) := (← curScope).names.get? x.name then
             inits := inits.push (ag, x.ann.self, init)
@@ -664,10 +757,7 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
     | .contAssign _ _ as =>
       -- implicit nets of the left-hand sides (6.10)
       for a in as do
-        let ids := match a.lhs with
-          | .concat _ es => es
-          | e => [e]
-        for e in ids do
+        for e in lhsParts synFuel a.lhs do
           if let .ident an none n := e then
             if (← lookup none n).isNone then discard (declVar n an.self)
       ds := ds.push { sid := (← get).cur, item := it, pre }
@@ -730,7 +820,9 @@ def connectPorts (node : InstNode) (psid : Option Nat) (isTop : Bool) :
       serr s!"interface port '{ps.name}': arrays of interface ports are not synthesized (25.3)"
       continue
     if ps.interconnect then serr "interconnect ports are not synthesized (6.6.8)"; continue
-    if ps.dir == .inout then
+    -- an inout port of the top module that the design does not drive is an
+    -- input
+    if ps.dir == .inout && !isTop then
       serr s!"inout port '{ps.name}': bidirectional (tri-state) ports are not synthesized; treated as an input"
     if ps.dir == .ref then serr s!"ref port '{ps.name}' is not synthesized"; continue
     let dir : PortDir := if !isTop then .none else if ps.dir == .output then .output else .input
@@ -741,6 +833,7 @@ def connectPorts (node : InstNode) (psid : Option Nat) (isTop : Bool) :
       else declVar name ps.ty dir
     let some ag := ag? | serr s!"port '{name}': {typeWhy ps.ty}"; continue
     if let some ie := ps.inner then inner := inner.push (ag, ps.dir, ie)
+    declPull ((node.module.ports.find? (·.d.name == ps.name)).bind (·.nt)) ag
     -- an initializer of an ANSI port: the initial value of a variable, a
     -- net declaration assignment of a net (23.2.2.2)
     if let some p := node.module.ports.find? (·.d.name == ps.name) then
@@ -868,6 +961,12 @@ def buildInst (fuel : Nat) (node : InstNode) (pfx : String) (psid : Option Nat) 
         | some c => c.module.kind == .interface
         | none => false
     | _ => false
+  for d in ds do
+    if let .gate p k _ _ insts := d.item then
+      if gateClass? k == some .pull then
+        modify fun s => { s with pos := p }
+        withScope d.sid (declPulls k insts)
+        modify fun s => { s with pos := node.module.pos }
   let order := ds.filter isIntf ++ ds.filter (fun d => !isIntf d)
   for d in order do
     if let .inst p _ _ insts := d.item then
@@ -878,8 +977,8 @@ def buildInst (fuel : Nat) (node : InstNode) (pfx : String) (psid : Option Nat) 
           -- the scope of the child (created first by `buildInst`), for
           -- hierarchical references
           let csid := (← get).scopes.size
-          buildInst fuel child (pfx ++ d.pre ++ i.name ++ ".") (some d.sid)
           declareIn d.sid i.name (.scope csid)
+          buildInst fuel child (pfx ++ d.pre ++ i.name ++ ".") (some d.sid)
           modify fun s => { s with pos := node.module.pos, inst := node.path }
         | none => serr s!"instance '{d.pre ++ i.name}' was not elaborated"
   for d in ds do
@@ -929,6 +1028,17 @@ def elemPattern (n : String) : String := Id.run do
       inIdx := c == '['
   return out ++ digits
 
+/-- The initial value of signal `s`, as a node (`inits`, `initNodes`); the
+bits without an initial value are 0. -/
+def initNodeOf (s : Nat) : SM Nat := do
+  let st ← get
+  let w := ((st.net.sigs[s]?).map (·.width)).getD 1
+  let (iv, im) := st.inits.getD s (0, 0)
+  let c ← cnst (iv &&& im) w
+  match st.initNodes.get? s with
+  | some (n, nm) => orN (← andN n (← cnst nm w)) c
+  | none => return c
+
 /-- Merge the drivers: each bit of a signal has at most one driver;
 undriven bits are tied to 0. -/
 def mergeDrivers : SM (Array Rtl.Driver) := do
@@ -971,12 +1081,24 @@ def mergeDrivers : SM (Array Rtl.Driver) := do
     let sg := net.sigs[i]!
     if sg.dir == .input || freeSet.contains i then continue
     let free := Rtl.mask sg.width &&& (Rtl.mask sg.width ^^^ cover[i]!)
+    -- nothing drives these bits of a net with a pull
+    let (pv, pm) := s.pulls.getD i (0, 0)
+    for (lo, w) in runs (free &&& pm) sg.width do
+      out := out.push ({ sig := i, lo, width := w, kind := .comb (← cnst ((pv >>> lo) &&& Rtl.mask w) w) } : Rtl.Driver)
+    let free := free &&& (Rtl.mask sg.width ^^^ (pm &&& Rtl.mask sg.width))
     if free == 0 then continue
     -- a variable that is only initialized is a constant (a ROM)
     let (iv, im) := (s.inits.get? i).getD (0, 0)
     if free &&& im == free then
       for (lo, w) in runs free sg.width do
         out := out.push ({ sig := i, lo, width := w, kind := .comb (← cnst ((iv >>> lo) &&& Rtl.mask w) w) } : Rtl.Driver)
+      continue
+    -- with an initial value that is not a constant: it keeps that value
+    let (_, nm) := (s.initNodes.get? i).getD (0, 0)
+    if free &&& (im ||| nm) == free then
+      for (lo, w) in runs free sg.width do
+        let hold ← mk (.extract (← mk (.sig i) sg.width) lo) w
+        out := out.push ({ sig := i, lo, width := w, kind := .reg (← zero1) true hold [] } : Rtl.Driver)
       continue
     let read := net.memo.contains { op := .sig i, width := sg.width }
     let nondet := s.mc.nondet
@@ -997,6 +1119,154 @@ def mergeDrivers : SM (Array Rtl.Driver) := do
       out := out.push ({ sig := i, lo, width := w, kind := .comb (← zero w) } : Rtl.Driver)
   return out
 
+/-- `op` with the operands renamed by `r`. -/
+def _root_.SV.Rtl.Op.mapArgs (r : Nat → Nat) (op : Op) : Op :=
+  match op with
+  | .const v => .const v
+  | .sig s => .sig s
+  | .not a => .not (r a)
+  | .neg a => .neg (r a)
+  | .redAnd a => .redAnd (r a)
+  | .redOr a => .redOr (r a)
+  | .redXor a => .redXor (r a)
+  | .bin k a b => .bin k (r a) (r b)
+  | .cmp k a b => .cmp k (r a) (r b)
+  | .shift k a b => .shift k (r a) (r b)
+  | .pow sa sb a b => .pow sa sb (r a) (r b)
+  | .mux c a b => .mux (r c) (r a) (r b)
+  | .concat as => .concat (as.map r)
+  | .extract a lo => .extract (r a) lo
+  | .zext a => .zext (r a)
+  | .sext a => .sext (r a)
+  | .repl k a => .repl k (r a)
+  | .amux i as d => .amux (r i) (as.map r) (r d)
+
+/-! ## Combinational loops (for model checking)
+
+The model checker takes the drivers as constraints, so that the signals
+on a loop have any values that are consistent with their drivers
+(`assign a = b; assign b = a;`).  As in the Verilog front end of EBMC, a
+range of a signal that depends on itself through ranges of the same signal
+only (`assign u[1:0] = ~u[1:0];`) is nondeterministic instead: the
+constraint could have no solution. -/
+
+/-- The nodes that node `x` depends on, up to the reads of signals; an
+`extract` of a `sig` node is one read. -/
+def coneOf (nodes : Array Node) (x : Nat) : Array Nat := Id.run do
+  let mut seen : Std.HashSet Nat := {}
+  let mut out : Array Nat := #[]
+  let mut stack : List Nat := [x]
+  -- each node is expanded once, and has its operands pushed once
+  let steps := (List.range (x + 1)).foldl (fun n i =>
+    n + 1 + ((nodes[i]?).map (·.op.args.length)).getD 0) 1
+  for _ in [0:steps] do
+    match stack with
+    | [] => break
+    | j :: rest =>
+      stack := rest
+      if seen.contains j then continue
+      seen := seen.insert j
+      out := out.push j
+      let some nd := nodes[j]? | continue
+      let isRead : Bool := match nd.op with
+        | .extract a _ => (nodes[a]?).any (·.op matches .sig _)
+        | _ => false
+      unless isRead do stack := nd.op.args ++ stack
+  return out
+
+/-- The bits `(lo, width)` of signal `s` that node `nd` reads, if it is a
+read of `s`. -/
+def readOf (nodes : Array Node) (s : Nat) (nd : Node) : Option (Nat × Nat) :=
+  match nd.op with
+  | .sig t => if t == s then some (0, nd.width) else none
+  | .extract a lo =>
+    match (nodes[a]?).map Node.op with
+    | some (.sig t) => if t == s then some (lo, nd.width) else none
+    | _ => none
+  | _ => none
+
+/-- The vertices reachable from `k` in the graph `succ`. -/
+def reachable (succ : Array (Array Nat)) (k : Nat) : Std.HashSet Nat := Id.run do
+  let mut seen : Std.HashSet Nat := {}
+  let mut stack := (succ[k]?.getD #[]).toList
+  for _ in [0:succ.foldl (· + ·.size + 1) 1] do
+    match stack with
+    | [] => break
+    | j :: rest =>
+      stack := rest
+      if seen.contains j then continue
+      seen := seen.insert j
+      stack := (succ[j]?.getD #[]).toList ++ stack
+  return seen
+
+/-- Replace, in the drivers `drivers` of signal `s`, the reads of a driven
+range of `s` that depends on the range being driven. -/
+def freeSelfReads (s : Nat) (drivers : Array Rtl.Driver) : SM (Array Rtl.Driver) := do
+  let nodes := (← get).net.nodes
+  let mut ks : Array Nat := #[]
+  for k in [0:drivers.size] do
+    if drivers[k]!.sig == s && drivers[k]!.kind matches .comb _ then ks := ks.push k
+  let rootOf (k : Nat) : Nat := match drivers[k]!.kind with
+    | .comb x => x
+    | _ => 0
+  let cones := ks.map fun k => coneOf nodes (rootOf k)
+  let reads := cones.map fun c => c.filterMap fun j => do
+    let (lo, w) ← readOf nodes s (← nodes[j]?)
+    return (j, lo, w)
+  -- driver `i` depends on the drivers of the ranges that it reads
+  let succ := reads.map fun rs => (Array.range ks.size).filter fun i =>
+    let d := drivers[ks[i]!]!
+    rs.any fun (_, lo, w) => lo < d.lo + d.width && d.lo < lo + w
+  let reach := (Array.range ks.size).map (reachable succ)
+  let mut out := drivers
+  for i in [0:ks.size] do
+    if !(reach[i]!.contains i) then continue
+    let mut subst : Std.HashMap Nat Nat := {}
+    for (j, lo, w) in reads[i]! do
+      let loops := (Array.range ks.size).any fun h =>
+        let d := drivers[ks[h]!]!
+        d.lo == lo && d.width == w && (h == i || reach[h]!.contains i)
+      if loops then subst := subst.insert j (← freeNode w)
+    if subst.isEmpty then continue
+    for j in cones[i]!.qsort (· < ·) do
+      if subst.contains j then continue
+      let some nd := nodes[j]? | continue
+      if nd.op.args.any (fun a => subst.getD a a != a) then
+        subst := subst.insert j (← mk (nd.op.mapArgs fun a => subst.getD a a) nd.width)
+    let x := rootOf ks[i]!
+    out := out.modify ks[i]! fun d => { d with kind := .comb (subst.getD x x) }
+  return out
+
+/-- The combinational loops of the netlist with the drivers `drivers`: the
+signals on them, or after them. -/
+def loopSigs (drivers : Array Rtl.Driver) : SM (Array Nat) := do
+  let net := (← get).net
+  let d : Design := { name := "", nodes := net.nodes, sigs := net.sigs, drivers }
+  if (Rtl.schedule d).2.isEmpty then return #[]
+  let d := Rtl.splitDrivers d
+  let n := d.nodes.size
+  let mut seen : Std.HashSet Nat := {}
+  let mut out := #[]
+  for v in (Rtl.schedule d).2 do
+    if v < n then continue
+    let some dr := d.drivers[v - n]? | continue
+    unless seen.contains dr.sig do
+      seen := seen.insert dr.sig
+      out := out.push dr.sig
+  return out
+
+/-- Report the combinational loops, and make the ranges of signals that
+depend on themselves nondeterministic. -/
+def relaxLoops (drivers : Array Rtl.Driver) : SM (Array Rtl.Driver) := do
+  let sigs ← loopSigs drivers
+  if sigs.isEmpty then return drivers
+  let net := (← get).net
+  let hidden : Std.HashSet Nat := (← get).hidden.foldl (·.insert ·) {}
+  let names := sigs.toList.filterMap fun s =>
+    if hidden.contains s then none else (net.sigs[s]?).map (·.name)
+  swarn s!"combinational loop through {", ".intercalate names}: the values are nondeterministic"
+  sigs.foldlM (fun ds s => freeSelfReads s ds) drivers
+
 /-- Keep the nodes used by the drivers, renumbered in order. -/
 def compact (nodes : Array Node) (drivers : Array Rtl.Driver) : Array Node × Array Rtl.Driver := Id.run do
   let n := nodes.size
@@ -1009,6 +1279,7 @@ def compact (nodes : Array Node) (drivers : Array Rtl.Driver) : Array Node × Ar
       used := mark (mark used c) x
       for a in as do used := mark (mark used a.cond) a.val
     | .latch en x => used := mark (mark used en) x
+    if let some n := d.initNode then used := mark used n
   -- operands are earlier nodes
   for k in [0:n] do
     let i := n - 1 - k
@@ -1021,32 +1292,13 @@ def compact (nodes : Array Node) (drivers : Array Rtl.Driver) : Array Node × Ar
       idx := idx.set! i out.size
       out := out.push nodes[i]!
   let r (j : Nat) : Nat := idx[j]?.getD 0
-  let remap (op : Op) : Op :=
-    match op with
-    | .const v => .const v
-    | .sig s => .sig s
-    | .not a => .not (r a)
-    | .neg a => .neg (r a)
-    | .redAnd a => .redAnd (r a)
-    | .redOr a => .redOr (r a)
-    | .redXor a => .redXor (r a)
-    | .bin k a b => .bin k (r a) (r b)
-    | .cmp k a b => .cmp k (r a) (r b)
-    | .shift k a b => .shift k (r a) (r b)
-    | .pow sa sb a b => .pow sa sb (r a) (r b)
-    | .mux c a b => .mux (r c) (r a) (r b)
-    | .concat as => .concat (as.map r)
-    | .extract a lo => .extract (r a) lo
-    | .zext a => .zext (r a)
-    | .sext a => .sext (r a)
-    | .repl k a => .repl k (r a)
-    | .amux i as d => .amux (r i) (as.map r) (r d)
-  let nodes' := out.map fun nd => { nd with op := remap nd.op }
+  let nodes' := out.map fun nd => { nd with op := nd.op.mapArgs r }
   let drivers' := drivers.map fun d =>
     { d with kind := match d.kind with
       | .comb x => .comb (r x)
       | .reg c p x as => .reg (r c) p (r x) (as.map fun a => { a with cond := r a.cond, val := r a.val })
-      | .latch en x => .latch (r en) (r x) }
+      | .latch en x => .latch (r en) (r x),
+             initNode := d.initNode.map r }
   return (nodes', drivers')
 
 /-- Synthesize the design with top-level instance `top`. -/
@@ -1076,6 +1328,17 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
   resolveInits
   if (← get).mc.asserts then processProps
   let drivers ← mergeDrivers
+  modify fun s => { s with inst := top.unit, pos := top.module.pos }
+  let drivers ← if (← get).mc.nondet then relaxLoops drivers else pure drivers
+  let nodeInits := (← get).initNodes
+  let drivers ← drivers.mapM fun d => do
+    if d.kind matches .comb _ then return d
+    let some (_, nm) := nodeInits.get? d.sig | return d
+    let m := Rtl.mask d.width
+    let (_, im) := (← get).inits.getD d.sig (0, 0)
+    -- the constant initial values are added below
+    if (nm >>> d.lo) &&& m == 0 || ((nm ||| im) >>> d.lo) &&& m != m then return d
+    return { d with initNode := some (← mk (.extract (← initNodeOf d.sig) d.lo) d.width) }
   let s ← get
   -- initial values of registers and latches
   let drivers := drivers.map fun d =>

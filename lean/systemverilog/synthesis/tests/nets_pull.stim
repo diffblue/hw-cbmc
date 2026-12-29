@@ -1,0 +1,5 @@
+set a 1111
+set b 0010
+set io 1
+settle
+print p q w s k o

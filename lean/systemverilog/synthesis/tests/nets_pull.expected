@@ -1,0 +1,39 @@
+design nets_pull
+  input a : 4
+  input b : 4
+  output p : 4
+  output q : 1
+  output w : 2
+  output s : 4
+  output k : 1
+  input io : 1
+  output o : 1
+  signal n : 4
+  signal carry : 1
+  %0 : 1 = const 1'h1
+  %1 : 1 = const 1'h0
+  %2 : 4 = sig a
+  %3 : 4 = sig b
+  %4 : 4 = xor %2 %3
+  %5 : 4 = sig n
+  %6 : 1 = extract %5 0
+  %7 : 5 = zext %2
+  %8 : 5 = zext %3
+  %9 : 5 = add %7 %8
+  %10 : 1 = extract %9 4
+  %11 : 4 = extract %9 0
+  %12 : 1 = sig carry
+  %13 : 1 = sig io
+  %14 : 2 = const 2'h3
+  %15 : 2 = const 2'h2
+  assign n = %4
+  assign p[1:1] = %6
+  assign carry = %10
+  assign s = %11
+  assign k = %12
+  assign o = %13
+  assign p[0:0] = %0
+  assign p[3:2] = %14
+  assign q = %1
+  assign w = %15
+end

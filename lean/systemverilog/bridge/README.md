@@ -45,7 +45,7 @@ message, as `svsynth` prints them.  Exceptions of `IO` (unreadable files)
 become diagnostics with status 1.
 
 For the bridge, the synthesis runs in a model-checking mode
-(`Synth.synthesizeMc`), which differs from `svsynth` in two ways:
+(`Synth.synthesizeMc`), which differs from `svsynth` as follows:
 
 - **Nondeterminism.** Undriven bits (nets that are never assigned,
   unconnected input ports, the bits of a partly assigned variable) and the
@@ -54,6 +54,22 @@ For the bridge, the synthesis runs in a model-checking mode
   `"nondet"` of the netlist, which EBMC leaves unconstrained in every
   state.  The values of parameters and other constants stay 2-state (x is
   0).  Registers without an initial value are free at time 0, as before.
+  `$time` and `$stime` are free.  An initial value that is not a constant
+  (`logic q = i;`) is the member `init_node` of the driver, a node that is
+  evaluated in the initial state.
+- **Tri-state drivers.** The primitives of 28.6 to 28.9 are synthesized if
+  they are the only driver of the net: while it is off (z), the net has the
+  value of its pull, or is free.  The nets of a bidirectional switch are
+  free.
+- **Combinational loops.** A loop is reported with a warning.  The drivers
+  are constraints, so that the signals on the loop have any consistent
+  values (`assign a = b; assign b = a;`).  If there are none (`assign a =
+  !b; assign b = a;`), the model has no traces and every property holds
+  vacuously, as with the Verilog front end.  A range of a signal that
+  depends on itself through ranges of the same signal only (`assign u[1:0]
+  = ~u[1:0];`) is free instead.
+- **Clocks.** Every transition is a tick of every clock, so that
+  `@(edge clk)` is a clock too.
   `svsynth` (text, `--json`, `--sim`) keeps the 2-state reading (x and
   undriven bits 0).
 - **Assertions.** Immediate assertions (`assert`, `assume`, `cover`, also
@@ -70,14 +86,15 @@ For the bridge, the synthesis runs in a model-checking mode
   `always`, `eventually`, `until` (`strong`, `with`, ranges as `lo`/`hi`),
   `abort` (`accept`, `sync`) and `disable_iff`; operands are in `args`.
   `$past` (and `$rose`, `$fell`, `$stable`, `$changed`) become registers
-  (`$past…`) on the clock of the assertion, 0 at time 0; the clocking
+  (`$past…`) on the clock of the assertion, 0 at time 0, that keep their
+  values while the gating expression of `$past`, if any, is 0; the clocking
   event is otherwise ignored (as by EBMC).  `hidden` lists the auxiliary
   signals, which EBMC does not show in traces.  The names are those of
   EBMC: the label with the path of instances, generate blocks and named
   blocks (`main.s.chk.q0`), else `assert.N`, `assume.N`, `cover.N`,
   numbered per module in source order; the description follows EBMC's
   `expr2verilog`.  Assertions with constructs the bridge does not
-  translate (`$past` with a gating expression or a clocking event,
+  translate (`$past` with a clocking event,
   `expect`, sequence match items, goto repetition of a sequence) are
   reported as warnings ("is not supported (...): ignored") and are not
   checked.
@@ -239,8 +256,8 @@ Lean front end.
 - **Signedness.** All signals are unsigned bit vectors, also in the
   expressions of `-p` (use `$signed`), and signed values are shown as
   unsigned in traces.
-- **Partial netlists** (status 4: constructs that are not synthesized,
-  combinational loops) are rejected; the diagnostics are shown.
+- **Partial netlists** (status 4: constructs that are not synthesized) are
+  rejected; the diagnostics are shown.
 - **Options.** `--preprocess`, `--show-parse`, `--show-modules`,
   `--show-module-hierarchy`, library files and directories, and
   `--vl2smv-extensions` are not supported with `--lean-frontend`.

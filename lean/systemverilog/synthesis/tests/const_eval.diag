@@ -1,0 +1,1 @@
+synthesis/tests/const_eval.sv:3:1: synthesis warning: const_eval: $test$plusargs is 0 in synthesis: there are no plusargs

@@ -1,0 +1,14 @@
+CORE
+loop.sv
+--lean-frontend --bound 1
+^file loop\.sv line 1 column 1: synthesis warning: main: combinational loop through .*: the values are nondeterministic$
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: REFUTED$
+^\[main\.p2\] .*: REFUTED$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: PROVED up to bound 1$
+^\[main\.p5\] .*: REFUTED$
+^\[main\.p6\] .*: PROVED up to bound 1$
+^EXIT=10$
+^SIGNAL=0$
+--

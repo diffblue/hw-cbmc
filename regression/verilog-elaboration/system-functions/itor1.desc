@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 itor1.sv
 --module main
 ^EXIT=0$

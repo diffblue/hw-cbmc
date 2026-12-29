@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 test_plusargs2.sv
 --bound 3
 ^\[main\.p0\] .*: PROVED up to bound 3$

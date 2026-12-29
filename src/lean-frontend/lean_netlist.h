@@ -83,6 +83,8 @@ public:
     std::vector<asynct> async; // dff, in priority order
     std::size_t enable = 0;    // latch
     std::optional<mp_integer> init;
+    // an initial value that is not a constant
+    std::optional<std::size_t> init_node;
   };
 
   /// An assertion, assumption or cover property of the design

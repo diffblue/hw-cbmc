@@ -142,7 +142,10 @@ right widths and partition the bits of every signal that is not an input.
   synthesized.  A variable that several procedures use only as a
   temporary (written before it is read, on all paths, with blocking
   assignments) gets a warning and the value of the first procedure.
-  Undriven bits are tied to 0 (warning, if they are read or are outputs;
+  Undriven bits of `tri0` and `tri1` nets and of nets with a `pullup` or
+  `pulldown` have the value of the pull (6.6.5, 28.10; the pull of a net
+  that is connected to an undriven output port is not seen).  Other
+  undriven bits are tied to 0 (warning, if they are read or are outputs;
   in the model-checking mode of the EBMC bridge they are free instead, see
   `bridge/README.md`);
   a variable that is never written but has an initial value is a
@@ -182,8 +185,9 @@ right widths and partition the bits of every signal that is not an input.
   controls (the event signal for `posedge`, its negation for `negedge`);
   the last `else` is the clocked behavior.  A register that the branch of
   a control does not assign holds its value while that control is active
-  (a control without a value).  Variables written with both blocking and
-  nonblocking assignments in one procedure are reported.  A clock may be
+  (a control without a value).  The nonblocking assignments to a variable
+  take effect after all blocking ones, also those that follow them (4.9.3);
+  reads in the procedure see the blocking ones only.  A clock may be
   any 1-bit expression of the event list (derived clocks become nodes).
 - **Latch procedures** (`always_latch`): variables not assigned on all
   paths are latches with the "assigned" condition as the enable;
@@ -236,22 +240,25 @@ right widths and partition the bits of every signal that is not an input.
   instances, also upwards from the top (`top.bus.sig`, 23.8), are
   resolved.
 - **Gates** (28.4, 28.5) `and`, `nand`, `or`, `nor`, `xor`, `xnor`, `buf`,
-  `not` are operators.
+  `not` are operators.  An `inout` port of the top module that the design
+  does not drive is an input.
 - **Types**: integral types of any width (packed arrays, packed structures
   and unions, enums), unpacked arrays with constant ranges and unpacked
   structures (flattened), with assignment patterns (10.9) and unpacked
   array concatenation.  `$signed`, `$unsigned`, `$clog2`, `$bits`,
-  `$countones`, `$onehot`, `$onehot0`, `$isunknown` (0) and the array query
+  `$countones`, `$countbits`, `$onehot`, `$onehot0`, `$isunknown` (0) and the array query
   functions with constant arguments are evaluated or synthesized; casts
-  (6.24) are explicit extensions or truncations.
+  (6.24) are explicit extensions or truncations.  Operators and casts of
+  `real` constants are evaluated.  `$test$plusargs` and `$value$plusargs`
+  are 0 (warning).
 
 ## Not synthesized (reported)
 
 Each of these is a `synthesis error` (exit code 4) unless noted:
 
-- tri-state primitives, switches, pulls (28.6-28.8) and user-defined
+- tri-state primitives and switches (28.6-28.9) and user-defined
   primitives (29): their outputs are not resolved logic functions in a
-  2-state netlist; `inout` ports (treated as inputs) and `ref` ports
+  2-state netlist; `inout` ports of instances (treated as inputs) and `ref` ports
   (of modules; `ref` arguments of subroutines are synthesized);
   arrays of gate instances;
 - interface ports of the top module (only an interface instance in the
@@ -259,7 +266,7 @@ Each of these is a `synthesis error` (exit code 4) unless noted:
   virtual interfaces (25.9; dynamic references), arrays of interface
   instances and interface port arrays (rejected by the elaboration, like
   arrays of module instances), `interconnect` (6.6.8),
-  user-defined nettypes (6.6.7), classes (8), `real`, `string`, `event`,
+  user-defined nettypes with a resolution function (6.6.7), classes (8), `real`, `string`, `event`,
   `chandle` variables, dynamic arrays, queues, associative arrays;
 - procedures with timing controls other than the event control at the
   start (`#`, `@`, `wait` inside, `fork`), `always` without an event
@@ -336,7 +343,8 @@ end
 `signal`, `lo`, `count`, `index`/`default` where applicable) and `drivers`
 (`signal`, `lo`, `width`, `kind` = `comb`/`dff`/`latch`, and `node`, or
 `clock`, `edge`, `d`, `async` (`cond`, `active`, `value`), or `en`, `d`,
-and `init`); see `synthesis/tests/json.expected`.  `--stats` prints the
+and `init`, or `init_node` for the initial value given by a node, in the
+model-checking mode of the bridge only); see `synthesis/tests/json.expected`.  `--stats` prints the
 number of inputs, outputs, signals, nodes, combinational drivers,
 registers, latches and flattened arrays with their bits.
 

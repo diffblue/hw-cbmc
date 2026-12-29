@@ -132,6 +132,9 @@ structure Driver where
   /-- the initial value of a register or latch (6.8, 1364.1 initial
   values), if given -/
   init  : Option Nat := none
+  /-- the initial value if it is not a constant: a node, evaluated in the
+  initial state (for model checking) -/
+  initNode : Option Nat := none
   deriving Inhabited
 
 /-- A flattened unpacked array: its name, element count and the width of
@@ -384,6 +387,8 @@ def checkDrivers (d : Design) : Array String := Id.run do
     unless good do errs := errs.push s!"driver of '{s.name}': bad node or width"
     if let some v := dr.init then
       unless v < 2 ^ dr.width do errs := errs.push s!"initial value of '{s.name}' too wide"
+    if let some n := dr.initNode then
+      unless ok n dr.width do errs := errs.push s!"initial value of '{s.name}': bad node or width"
   let mut isFree : Array Bool := Array.replicate d.sigs.size false
   for i in d.free do
     if cover[i]? != some 0 then errs := errs.push s!"free signal {i} is driven or unknown"

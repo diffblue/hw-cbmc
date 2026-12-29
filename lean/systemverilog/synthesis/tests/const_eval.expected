@@ -1,0 +1,77 @@
+design const_eval
+  input a : 8
+  output i : 32
+  output n1 : 8
+  output n0 : 8
+  output n2 : 8
+  output t : 1
+  output x : 32
+  output y : 32
+  output z : 32
+  signal s.u : 32
+  signal s.v : 32
+  signal n.k : 8
+  signal n.s.u : 32
+  signal n.s.v : 32
+  signal n.arr[0] : 32
+  signal n.arr[1] : 32
+  %0 : 1 = const 1'h0
+  %1 : 32 = const 32'h4
+  %2 : 32 = const 32'h2
+  %3 : 32 = sig s.u
+  %4 : 32 = const 32'hffffffff
+  %5 : 32 = sig s.v
+  %6 : 32 = const 32'h9
+  %7 : 8 = const 8'h1
+  %8 : 8 = sig n.k
+  %9 : 32 = sig n.s.v
+  %10 : 32 = sig n.arr[1]
+  %11 : 8 = sig a
+  %12 : 1 = extract %11 0
+  %13 : 4 = zext %12
+  %14 : 1 = extract %11 1
+  %15 : 4 = zext %14
+  %16 : 4 = add %13 %15
+  %17 : 1 = extract %11 2
+  %18 : 4 = zext %17
+  %19 : 4 = add %16 %18
+  %20 : 1 = extract %11 3
+  %21 : 4 = zext %20
+  %22 : 4 = add %19 %21
+  %23 : 1 = extract %11 4
+  %24 : 4 = zext %23
+  %25 : 4 = add %22 %24
+  %26 : 1 = extract %11 5
+  %27 : 4 = zext %26
+  %28 : 4 = add %25 %27
+  %29 : 1 = extract %11 6
+  %30 : 4 = zext %29
+  %31 : 4 = add %28 %30
+  %32 : 1 = extract %11 7
+  %33 : 4 = zext %32
+  %34 : 4 = add %31 %33
+  %35 : 4 = const 4'h8
+  %36 : 4 = sub %35 %34
+  %37 : 8 = zext %34
+  %38 : 8 = zext %36
+  %39 : 4 = add %34 %36
+  %40 : 8 = zext %39
+  %41 : 32 = zext %8
+  %42 : 32 = add %41 %9
+  %43 : 32 = add %42 %10
+  assign i = %4
+  assign n1 = %37
+  assign n0 = %38
+  assign n2 = %40
+  assign t = %0
+  assign x = %3
+  assign y = %5
+  assign z = %43
+  assign s.u = %1
+  assign s.v = %2
+  assign n.k = %7
+  assign n.s.u = %6
+  assign n.s.v = %6
+  assign n.arr[0] = %6
+  assign n.arr[1] = %6
+end

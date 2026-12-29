@@ -90,6 +90,59 @@ def popCount (n : Nat) : SM Nat := do
     acc ← mk (.bin .add acc (← resize b rw false)) rw
   return acc
 
+/-- `$countbits` (20.9) of the 2-state value `v`: the number of its bits
+that are equal to one of the control bits `ctl` (1-bit nodes). -/
+def countBits (v : Nat) (ctl : List Nat) : SM Nat := do
+  let ones ← popCount v
+  let w ← wOf ones
+  let mut any1 ← zero1
+  let mut any0 ← zero1
+  for c in ctl do
+    any1 ← orN any1 c
+    any0 ← orN any0 (← notN c)
+  let zeros ← mk (.bin .sub (← cnst (← wOf v) w) ones) w
+  mk (.bin .add (← muxN any1 ones (← zero w)) (← muxN any0 zeros (← zero w))) w
+
+/-- The value of the name `n` of an enumeration (6.19) of type `t`. -/
+def enumItem? (t : Ty) (n : String) : Option Int :=
+  match t with
+  | .enum _ _ is | .packedArr (.enum _ _ is) _ => is.lookup n
+  | _ => none
+
+/-- The scope of the top-level instance if its name is `n` (`$root.n`,
+23.3.1). -/
+def rootScope? (scopes : Array ScopeInfo) (n : String) : Option Nat :=
+  scopes.findIdx? fun sc => sc.instParent.isNone && match sc.unit with
+    | some (m, i) => m == n || i == n
+    | none => false
+
+/-- The value `n` in every integral part of a value of type `t` (the
+default of an assignment pattern, 10.9.1, 10.9.2). -/
+def fillShape (fuel : Nat) (t : Ty) (n : Nat) (signed : Bool) : SM (Option (Agg Nat)) := do
+  let fuel + 1 := fuel | outOfFuel
+  match t.intInfo? with
+  | some i => return some (.leaf (← resize n (max 1 i.width) signed))
+  | none =>
+    match t with
+    | .unpacked et (.range r) =>
+      let some d ← fillShape fuel et n signed | return none
+      return some (.arr r (Array.replicate r.width d))
+    | .struct _ _ false _ ms =>
+      let mut fs := #[]
+      for (_, ft) in ms.toList do
+        let some d ← fillShape fuel ft n signed | return none
+        fs := fs.push d
+      return some (.strct (ms.toList.map (·.1)) fs)
+    | _ => return none
+
+/-- Does an operator or a cast have a `real` operand? -/
+def realOperand (e : Expr Ann) : Bool :=
+  let real (x : Expr Ann) : Bool := x.ann.final matches .real _
+  match e with
+  | .unary _ _ x | .castSimple _ _ x | .castPrimary _ _ x => real x
+  | .binary _ _ l r => real l || real r
+  | _ => false
+
 /-- The latch enable for the written bits `df` of a range: a 1-bit node if
 all bits are written together. -/
 def enableOf (df : Nat) : SM Nat := do
@@ -237,6 +290,8 @@ def hierEnt (fuel : Nat) (e : Expr Ann) : SM (Option Ent) := do
       if s.isSome then return none
       let st ← get
       return (upward st.scopes st.cur n).map Ent.scope
+  | .member _ (.ident _ none "$root") f =>
+    return (rootScope? (← get).scopes f).map Ent.scope
   | .member _ b f =>
     match ← hierEnt fuel b with
     | some (.scope sid) => return (← get).scopes[sid]?.bind (·.names.get? f)
@@ -283,7 +338,7 @@ def entValue (fuel : Nat) (en : Ent) (a : Ann) (n : String) : SM (Agg Nat) := do
   | .bad why =>
     serr s!"'{n}': {why}"
     return .leaf (← zero a.final.width)
-  | .scope _ =>
+  | .scope _ | .nettype _ =>
     serr s!"'{n}' is not a value"
     return .leaf (← zero a.final.width)
 termination_by structural fuel
@@ -380,8 +435,16 @@ def patternA (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM (Agg Nat) := d
   let fuel + 1 := fuel | outOfFuel
   let itemVal (x : Expr Ann) (et : Ty) : SM (Agg Nat) := do
     match ← cA fuel x with
-    | .leaf n => return .leaf (← resize n (max 1 et.width) x.ann.final.signed)
+    | .leaf n =>
+      match ← fillShape aggFuel et n x.ann.final.signed with
+      | some v => return v
+      | none => return .leaf (← resize n (max 1 et.width) x.ann.final.signed)
     | v => return v
+  -- type keys (10.9.1, 10.9.2): the parts of that type, before the other
+  -- keys
+  let typeKeys := items.filterMap fun
+    | .keyIndex _ (.typeArg kt _) x => some (kt.self, x)
+    | _ => none
   match t with
   | .unpacked et (.range r) =>
     let dflt ← match ← allocShape fuel et with
@@ -392,6 +455,8 @@ def patternA (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM (Agg Nat) := d
       if let .keyDefault _ x := it then
         let v ← itemVal x et
         es := Array.replicate r.width v
+    for (kt, x) in typeKeys do
+      if decide (kt = et) then es := Array.replicate r.width (← itemVal x et)
     let mut i := 0
     for it in items do
       match it with
@@ -424,6 +489,11 @@ def patternA (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM (Agg Nat) := d
         for (_, mt) in l do
           vals := vals.set! j (← itemVal x mt)
           j := j + 1
+    for (kt, x) in typeKeys do
+      let mut j := 0
+      for (_, mt) in l do
+        if decide (mt = kt) then vals := vals.set! j (← itemVal x mt)
+        j := j + 1
     let mut i := 0
     for it in items do
       match it with
@@ -471,6 +541,9 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
   if fi.width == 0 then
     serr "an expression of width 0"
     return ← zero 1
+  -- operators and casts of real constants (`integer'(1.5)`) are evaluated
+  if realOperand e then
+    if let some v := constFold4 e then return ← cnst v fw
   match e with
   | .lit _ l =>
     match Sim.evalLit l a with
@@ -493,11 +566,7 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
       | _ => serr s!"'{n}' is not an integral value"; zero fw
     | none =>
       -- an enum name (6.19)
-      let items := match a.self with
-        | .enum _ _ is => is
-        | .packedArr (.enum _ _ is) _ => is
-        | _ => []
-      match items.lookup n with
+      match enumItem? a.self n with
       | some v =>
         if isEnumXZValue v then serr "enum names with x or z values"
         toFinalN (← cnst (ofInt v a.self.width) (max a.self.width 1)) a
@@ -592,7 +661,13 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
         match ← entValue fuel en a (Sim.hierName e) with
         | .leaf x => return ← resize x fw a.final.signed
         | _ => serr "not an integral value"; return ← zero fw
-      | none => serr s!"unresolved hierarchical reference '{Sim.hierName e}'"; return ← zero fw
+      | none =>
+        -- an enum name of another instance
+        match enumItem? a.self f with
+        | some v =>
+          if isEnumXZValue v then serr "enum names with x or z values"
+          return ← toFinalN (← cnst (ofInt v a.self.width) (max a.self.width 1)) a
+        | none => serr s!"unresolved hierarchical reference '{Sim.hierName e}'"; return ← zero fw
     match b.ann.self with
     | t@(.struct _ _ true _ _) =>
       let nb ← resize (← cE fuel b) (max t.width 1) false
@@ -944,6 +1019,24 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SM Nat
     | none => serr "$clog2 of a non-constant value"; zero fw
   | "$bits" => toFinalN (← cnst (Sim.bitsOf arg0.ann.self) (max a.self.width 1)) a
   | "$countones" => toFinalN (← resize (← popCount (← cE fuel arg0)) (max a.self.width 1) false) a
+  | "$countbits" =>
+    let v ← cE fuel arg0
+    -- a control bit x or z matches no bit of a 2-state value
+    let mut ctl := []
+    for c in args.drop 1 do
+      if let some b := litBV? c then
+        if b.b % 2 == 1 then continue
+      ctl := (← mk (.extract (← cE fuel c) 0) 1) :: ctl
+    toFinalN (← resize (← countBits v ctl) (max a.self.width 1) false) a
+  | "$test$plusargs" | "$value$plusargs" =>
+    swarn s!"{n} is 0 in synthesis: there are no plusargs"
+    zero fw
+  | "$time" | "$stime" =>
+    if !(← get).mc.nondet then
+      serr s!"the system function {n} is not synthesized"
+      return ← zero fw
+    -- for model checking: there is no simulation time, any value
+    toFinalN (← freeNode (max a.self.width 1)) a
   | "$onehot" | "$onehot0" =>
     let c ← popCount (← cE fuel arg0)
     let wc ← wOf c
@@ -958,16 +1051,20 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SM Nat
       return ← zero fw
     let v ← resize (← cE fuel arg0) (max arg0.ann.self.width 1) arg0.ann.final.signed
     if n == "$past" then
-      if args.length > 2 then
-        serr "$past with a gating expression or a clocking event is not supported"
+      if args.length > 3 then
+        serr "$past with a clocking event is not supported"
         return ← zero fw
+      let gate ← match args[2]? with
+        | none | some (Expr.empty _) => pure none
+        | some g => some <$> (do truth (← cE fuel g))
       let k ← match args[1]? with
+        | some (Expr.empty _) => pure 1
         | some d => do
           match ← constIntOf fuel d with
           | some k => if k ≥ 0 then pure k.toNat else do serr "$past with a negative number of ticks"; pure 1
           | none => serr "$past with a non-constant number of ticks"; pure 1
         | none => pure 1
-      return ← toFinalN (← resize (← pastOf v k) (max a.self.width 1) arg0.ann.final.signed) a
+      return ← toFinalN (← resize (← pastOf v gate k) (max a.self.width 1) arg0.ann.final.signed) a
     if args.length > 1 then
       serr s!"{n} with a clocking event is not supported"
       return ← zero fw
@@ -975,10 +1072,10 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SM Nat
     let r ← match n with
       | "$rose" | "$fell" => do
         let b ← if (← wOf v) == 1 then pure v else mk (.extract v 0) 1
-        let pb ← pastOf b 1
+        let pb ← pastOf b none 1
         if n == "$rose" then andN b (← notN pb) else andN (← notN b) pb
       | _ => do
-        let eq ← mk (.cmp .eq v (← pastOf v 1)) 1
+        let eq ← mk (.cmp .eq v (← pastOf v none 1)) 1
         if n == "$stable" then pure eq else notN eq
     toFinalN r a
   | "$size" | "$left" | "$right" | "$high" | "$low" | "$increment" | "$dimensions"

@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 time1.sv
 --bound 1
 ^\[main\.p0\] always \$bits\(\$time\(\)\) == 64: PROVED up to bound 1$
