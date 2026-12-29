@@ -124,10 +124,10 @@ def scope (mods : Std.HashMap String (Module Pos)) (udps : List String)
   -- the values set by the defparams, by instance
   let mut vals : List (String × List (String × Expr Pos)) := []
   for (p, l, r) in scopeDefparams is do
-    let err (m : String) : Except String Unit :=
-      throw s!"{p}: type error: defparam '{Show.expr l}': {m}"
     match l with
     | .member _ (.ident _ none i) n =>
+      let err (m : String) : Except String Unit :=
+        throw s!"{p}: type error: defparam '{i}.{n}': {m}"
       match insts.find? (·.1 == i) with
       | none =>
         -- another target: resolved during the elaboration of the design

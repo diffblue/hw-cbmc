@@ -1517,7 +1517,7 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
     | _ =>
       serr "event controls inside a procedure are not synthesized (only one clocking event per procedure)"
   | .wait .. => serr "wait statements are not synthesized (9.4.3)"
-  | .ret e =>
+  | .ret _ e =>
     if let some e := e then
       match (← get).retVar with
       | some (ag, ty) =>
@@ -1713,7 +1713,9 @@ def loopN (fuel : Nat) (cond : Option (Expr Ann)) (body : Stmt Ann) (step : List
   for _ in [0:maxIterations + 1] do
     if done then break
     if (← get).iterBudget == 0 then
-      serr s!"a loop runs more than {maxIterations} iterations in one procedure"
+      serr (if cond.isNone then
+          s!"an endless loop ('forever', or 'for' without a condition) is not synthesized: it runs more than {maxIterations} iterations"
+        else s!"a loop runs more than {maxIterations} iterations in one procedure")
       ok := false
       done := true
       continue

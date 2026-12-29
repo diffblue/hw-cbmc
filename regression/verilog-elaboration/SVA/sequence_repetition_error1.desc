@@ -1,4 +1,4 @@
-CORE lean-frontend-error-message
+CORE
 sequence_repetition_error1.sv
 
 ^file sequence_repetition_error1\.sv line 6: number of repetitions must not be negative$

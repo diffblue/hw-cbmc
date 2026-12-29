@@ -1,4 +1,4 @@
-CORE lean-frontend-error-message
+CORE
 cyclic_parameter_dependencies.v
 
 ^file .* line 2: cyclic dependency when elaborating my_module\.p$

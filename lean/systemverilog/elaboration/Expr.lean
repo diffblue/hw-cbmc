@@ -1163,8 +1163,8 @@ def constType (fuel : Nat) (s : Stmt Pos) : TC CEval.CStmt :=
       for v in vars do
         if let some n := v then declare n (.var Ty.int false)
       return .at arr.ann (.foreach aa vars (← constType fuel body))
-  | .ret none => return .ret none
-  | .ret (some e) =>
+  | .ret _ none => return .ret none
+  | .ret _ (some e) =>
     match (← get).retTy with
     | some t => return .at e.ann (.ret (some (← annAssign fuel t e)))
     | none => withPos e.ann (error "return with a value outside of a function")
@@ -2385,7 +2385,10 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
       return .select (.scope elem) bt it
     match bt.ann.selectTy? with
     | some t => return .select t bt it
-    | none => error s!"cannot select from an expression of type {describe bt.ann}"
+    | none =>
+      if bt.ann matches .intf .. then
+        error s!"cannot select an element of {describe bt.ann}: arrays of interfaces are not supported"
+      error s!"cannot select from an expression of type {describe bt.ann}"
   | .range _ b m l =>
     let bt ← infer fuel b
     if let .unpacked _ .queue := bt.ann then
@@ -2607,6 +2610,11 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     | some t => return .sysCall t n ats
     | none =>
       if isSysTask n then return .sysCall .void n ats
+      -- the array query functions (20.7)
+      if !ats.isEmpty then
+        if ["$size", "$left", "$right", "$low", "$high", "$increment", "$dimensions",
+            "$unpacked_dimensions"].contains n then
+          error s!"{n} expects an array or integral argument"
       error s!"unsupported system function '{n}' with {as.length} argument(s)"
   | .castSimple _ st x =>
     let t := st.ty
@@ -2621,6 +2629,12 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
         | _ => Expr.dollar t
       return .castPrimary t tp' xt
     | none =>
+      if x matches .pattern .. then
+        let what := match tp with
+          | .ident _ none n => s!"`{n}'"
+          | .ident _ (some s) n => s!"`{s}::{n}'"
+          | _ => "an expression"
+        error s!"the prefix of an assignment pattern must be a type, but got {what}"
       let tt ← infer fuel tp
       let w ← evalConst fuel tp
       if w ≤ 0 then error "size of a cast must be positive (6.24.1)"
@@ -3032,7 +3046,7 @@ def typePattern (fuel : Nat) (t : Ty) (items : List (Expr Pos)) : TC (Expr Ty) :
           let kt ← infer fuel k
           let xt ← inferWith fuel et x
           pure (Expr.keyIndex et kt xt)
-        | none => error s!"index key in a pattern of type {describe t}"
+        | none => error s!"the key of an assignment pattern of type {describe t} must be a member name, a type, or default (10.9.2)"
       | .repl _ n xs =>
         match t.patternElemTy? with
         | some et => do
@@ -3188,6 +3202,8 @@ def inferLvalueAs (fuel : Nat) (procedural : Bool) (e : Expr Pos) : TC (Expr Ty)
   | 0 => elabOutOfFuel
   | fuel + 1 => withPos e.ann do
   unless isLv e do error "invalid left-hand side of an assignment"
+  if e matches .pattern .. then
+    error "an assignment pattern as the left-hand side of an assignment is not supported (10.9)"
   for (s, n) in lvRoots e do
     match ← lookup s n with
     | some (.param ..) | some (.enumConst ..) => error s!"cannot assign to constant '{n}'"

@@ -255,7 +255,7 @@ def stmt (n : Nat) (s : Stmt Ann) : Doc :=
   | .forever b => line n "forever" ++ stmt (n + 1) b
   | .timed t b => line n "timing control" ++ timing (n + 1) t ++ stmt (n + 1) b
   | .wait c b => line n "wait" ++ expr (n + 1) c ++ stmt (n + 1) b
-  | .ret e => line n "return" ++ (match e with | some e => expr (n + 1) e | none => Doc.nil)
+  | .ret _ e => line n "return" ++ (match e with | some e => expr (n + 1) e | none => Doc.nil)
   | .brk => line n "break"
   | .cont => line n "continue"
   | .disable nm => line n s!"disable {nm}"

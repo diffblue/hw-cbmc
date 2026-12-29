@@ -115,12 +115,12 @@ def svaTiming (t : Timing Pos) : TC (Timing Ann) := do
         | none => pure none
       pure { edge := ev.edge, e, iff })
 
-/-- A delay or repetition range (16.7, 16.9.2): constant bounds with
-`0 ≤ lo ≤ hi`. -/
-def svaRange (r : SRange Pos) : TC (SRange Ann) := do
+/-- A delay, repetition or cycle range (16.7, 16.9.2, 16.12.11): constant
+bounds with `0 ≤ lo ≤ hi`; `what` is what they give, for the errors. -/
+def svaRange (what : String) (r : SRange Pos) : TC (SRange Ann) := do
   let lo ← annSelf r.lo
   let lv ← evalConst r.lo
-  if lv < 0 then withPos r.lo.ann (error "negative bound in a delay or repetition range")
+  if lv < 0 then withPos r.lo.ann (error s!"{what} must not be negative")
   let hi ← match r.hi with
     | none => pure none
     | some none => pure (some none)
@@ -177,6 +177,22 @@ def svaInstanceS? (e : Expr Pos) :
 /-- A named sequence or property instance `e`, if any. -/
 def svaInstance? (e : Expr Pos) : TC (Option (Pos × SvaDecl Pos × List (Sva Pos))) := do
   return (← svaInstanceS? e).map fun (p, d, as) => (p, d, as.map (·.1))
+
+/-- The identifier of `d`, a sequence or property of an enclosing scope, as
+the Verilog front end of EBMC gives it in its messages. -/
+def svaIdentifier (d : SvaDecl Pos) : TC String := do
+  let e ← get
+  -- the number of scopes from the outermost one to that of `d`
+  let level := e.scopes.length - (e.scopes.findIdx fun sc =>
+    match sc.get? d.name with
+    | some (.svaDecl d') => d'.pos == d.pos
+    | _ => false)
+  let unitLevel := (e.curUnit.map (·.2)).getD 0 + 1
+  if level < unitLevel then return s!"Verilog::$unit::{d.name}"
+  -- the generate blocks around the use of `d` that are not around `d`
+  let path ← designPath
+  let inner := (e.path.length - 1) - (level - unitLevel)
+  return s!"Verilog::$root.{".".intercalate (path.take (path.length - inner) ++ [d.name])}"
 
 /-- A local variable declaration of a sequence or property
 (`assertion_variable_declaration`, 16.10): the variables are declared in
@@ -244,8 +260,8 @@ def svaElabD (depth : Nat) (s : Sva Pos) : TC (Sva Ann) := do
     let la ← match l with
       | some x => some <$> do seqOp "##" (← svaElabD depth x)
       | none => pure none
-    return .delay la (← svaRange r) (← seqOp "##" (← svaElabD depth rhs))
-  | .rep k x r => return .rep k (← seqOp "a repetition" (← svaElabD depth x)) (← svaRange r)
+    return .delay la (← svaRange "delay" r) (← seqOp "##" (← svaElabD depth rhs))
+  | .rep k x r => return .rep k (← seqOp "a repetition" (← svaElabD depth x)) (← svaRange "number of repetitions" r)
   | .and_ l r => return .and_ (← svaElabD depth l) (← svaElabD depth r)
   | .or_ l r => return .or_ (← svaElabD depth l) (← svaElabD depth r)
   | .intersect l r =>
@@ -272,11 +288,11 @@ def svaElabD (depth : Nat) (s : Sva Pos) : TC (Sva Ann) := do
   | .nexttime st n p =>
     let na ← n.mapM fun x => do
       let v ← evalConst x
-      if v < 0 then error "negative nexttime count"
+      if v < 0 then withPos x.ann (error "number of clock ticks must not be negative")
       annSelf x
     return .nexttime st na (← svaElabD depth p)
-  | .always st r p => return .always st (← r.mapM svaRange) (← svaElabD depth p)
-  | .eventually st r p => return .eventually st (← r.mapM svaRange) (← svaElabD depth p)
+  | .always st r p => return .always st (← r.mapM (svaRange "number of clock ticks")) (← svaElabD depth p)
+  | .eventually st r p => return .eventually st (← r.mapM (svaRange "number of clock ticks")) (← svaElabD depth p)
   | .until st o l r => return .until st o (← svaElabD depth l) (← svaElabD depth r)
   | .abort a sy c p => return .abort a sy (← svaBool c) (← svaElabD depth p)
   | .matchItems x is =>
@@ -295,9 +311,12 @@ where
     if d.disableIff.isSome then
       withPos p (error s!"property '{d.name}' with 'disable iff' used as an operand (16.12.1)")
     let body ← svaExpand p d as
-    withWhere s!"instance of '{d.name}'" do
-      if h : depth + 1 > 64 then error "recursive sequence or property instances (16.8)"
-      else svaElabD (depth + 1) body
+    if h : depth + 1 > 64 then
+      -- the error is for the declaration: without the 64 enclosing instances
+      modify fun e => { e with where_ := e.where_.drop depth }
+      let id ← svaIdentifier d
+      withPos p (error s!"recursive property/sequence `{id}' is not supported")
+    else withWhere s!"instance of '{d.name}'" (svaElabD (depth + 1) body)
   termination_by (65 - depth, 0)
   decreasing_by all_goals sva_decreasing
 

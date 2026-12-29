@@ -1,0 +1,1 @@
+tests/errors/defparam_array_no_index.sv:11:3: type error: defparam 'a.P': 'a' is an array of instances (23.10.1)

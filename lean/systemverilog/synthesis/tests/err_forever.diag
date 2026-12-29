@@ -1,0 +1,1 @@
+synthesis/tests/err_forever.sv:2:1: synthesis error: main: an endless loop ('forever', or 'for' without a condition) is not synthesized: it runs more than 262144 iterations

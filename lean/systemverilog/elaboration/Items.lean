@@ -108,6 +108,8 @@ def portConn (sig : Option (Array PortSig × Std.HashMap String PortSig)) (idx :
     match portTy with
     | some { ty := .intf i _, .. } =>
       -- an interface port takes an interface instance or port (25.3)
+      if e matches .pattern .. then
+        error "an assignment pattern connected to an interface port: arrays of interfaces are not supported"
       let ea ← annSelf e
       match ea.ann.self with
       | .intf j _ =>
@@ -908,6 +910,42 @@ def boundNote (bound : Array BoundInst) (m : TC α) : TC α :=
       throw s!"{e}: '{b.inst.name}' is the instance that the bind directive at {b.pos} adds at the end of the scope (23.11)"
     | none => throw e
 
+/-- The parameters and enum names that the declaration `d` declares, with
+the unscoped names that their values refer to. -/
+def constDeps (d : Decl Pos) : List (String × List String) :=
+  let names (e : Expr Pos) : List String :=
+    e.idents.filterMap fun (_, s, n) => if s.isNone then some n else none
+  let enumDeps : DataType Pos → List (String × List String)
+    | .enum _ items _ => items.map fun | .mk n v => (n, (v.map names).getD [])
+    | _ => []
+  match d with
+  | .param _ dt ds => enumDeps dt ++ ds.map fun x => (x.name, (x.init.map names).getD [])
+  | .var _ _ dt _ | .typedef dt .. => enumDeps dt
+  | _ => []
+
+/-- `m`, the elaboration of `d`, one of the declarations `ds` of a scope:
+if it fails as the value of a parameter `p` refers to a name declared
+later, whose value depends on `p`, the error is that of the cycle. -/
+def cycleNote (ds : List (Decl Pos)) (d : Decl Pos) (m : TC α) : TC α :=
+  match d with
+  | .param _ _ ps => tryCatch m fun e => do
+    let deps := ds.flatMap constDeps
+    for p in ps do
+      let mut seen : List String := []
+      let mut todo := ((constDeps d).lookup p.name).getD []
+      unless todo.any fun n => (e.splitOn s!"undeclared identifier '{n}'").length > 1 do continue
+      -- each step adds a name of `deps` to `seen`
+      for _ in [0:deps.length + 1] do
+        let next := (todo.filter fun n => (deps.lookup n).isSome && !seen.contains n).eraseDups
+        seen := seen ++ next
+        todo := next.flatMap fun n => (deps.lookup n).getD []
+      if seen.contains p.name then
+        withPos p.ann do
+          let id := ".".intercalate ((← designPath) ++ [p.name])
+          error s!"cyclic dependency when elaborating {id}"
+    throw e
+  | _ => m
+
 /-- Elaborate (with `check`) an instance that a bind directive adds to
 the current scope (23.11), like an instantiation at the end of the scope.
 Its name must not be a name of the scope (`others`: the other instances
@@ -1048,6 +1086,12 @@ def svaDeclAnn (d : SvaDecl Pos) : TC (SvaDecl Ann) := do
           declare p.name (.var t false)
           pure { kind, name := p.name, dflt := none : SvaPort Ann }
         let dis ← d.disableIff.mapM svaBool
+        -- a property is no sequence, also if its body is one (16.8)
+        if !d.isProperty then
+          if let .bool e := d.body then
+            if let some (p, d', _) ← svaInstance? e then
+              if d'.isProperty then
+                withPos p (error "sequence required, but got property")
         let body ← svaElab d.body
         modify fun e => { e with svaLocals := e.svaLocals.drop d.ports.length }
         pure (some { pos := d.pos, isProperty := d.isProperty, name := d.name, ports,
@@ -1360,6 +1404,19 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
   | .subroutine f => return .subroutine (← subroutine f)
   | .inst p m ps insts => withPos p <| withWhere s!"instance of '{m}'" do
     let some u0 := (← get).units.get? m | error s!"module '{m}' not found"
+    -- a type parameter without a default needs a type (6.20.3, 23.10); a
+    -- defparam cannot give it
+    if let some md := (← get).unitDecls.get? m then
+      let given (k : Nat) (n : String) : Bool := ps.zipIdx.any fun
+        | (.ordered _, j) | (.orderedType _, j) => j == k
+        | (.named n' v, _) => n' == n && v.isSome
+        | (.namedType n' _, _) => n' == n
+      let noDflt := (overridable md).filterMap fun
+        | .typeParam false n none _ => some n
+        | _ => none
+      for ((n, _), k) in (Rewrite.overridableNames md).zipIdx do
+        if noDflt.contains n && !given k n then
+          error s!"type parameter '{n}' of '{m}' has no default type and is not given a type (6.20.3)"
     -- an assignment pattern as a parameter value takes the type of the
     -- parameter (10.9, 23.10)
     let pTys : List (String × Ty) ← match (← get).unitDecls.get? m with
@@ -2208,7 +2265,10 @@ def itemsF (fuel : Nat) (is : List (Item Pos)) (deferSubroutines : Bool := false
             out := out.push none
             done := true
       if !done then
-        out := out.push (← probeCatch none (some <$> boundNote bound (itemF fuel it)))
+        let r := boundNote bound (itemF fuel it)
+        out := out.push (← probeCatch none (some <$> match it with
+          | .decl d => cycleNote (is.filterMap fun | .decl d => some d | _ => none) d r
+          | _ => r))
   let body (it : Item Pos) : TC (Item Ann) :=
     match it with
     | .classDecl cd => do pure (Item.classDecl (← classDeclBodyOrStubF fuel cd))
@@ -2329,7 +2389,7 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
                            timeScale := Sim.timeScaleOf m.items m.timescale e.cuTime }
   let r ← withScope do
     let ia ← m.imports.mapM decl
-    let pa ← m.params.mapM decl
+    let pa ← m.params.mapM fun d => cycleNote m.params d (decl d)
     if m.ansi then
       let (ports, sigs) ← ansiPorts m.ports
       let is ← withImplicitNets (itemsF fuel m.items (bound := bound))

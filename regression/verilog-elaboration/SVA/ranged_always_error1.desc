@@ -1,4 +1,4 @@
-CORE lean-frontend-error-message
+CORE
 ranged_always_error1.sv
 
 ^file ranged_always_error1\.sv line 6: number of clock ticks must not be negative$

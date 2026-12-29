@@ -1,0 +1,1 @@
+tests/errors/pattern_struct_index_key.sv:7:12: type error in module 'main': the key of an assignment pattern of type 'struct st' must be a member name, a type, or default (10.9.2)

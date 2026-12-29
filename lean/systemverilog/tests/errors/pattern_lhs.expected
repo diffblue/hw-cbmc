@@ -1,0 +1,1 @@
+tests/errors/pattern_lhs.sv:9:5: type error in module 'main', initial: an assignment pattern as the left-hand side of an assignment is not supported (10.9)

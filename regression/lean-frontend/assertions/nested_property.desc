@@ -1,0 +1,11 @@
+CORE
+nested_property.sv
+--lean-frontend --bound 5
+^\[main\.p0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+is not supported
+--
+A property instance as the argument of an instance of the same property is
+not recursive.  The default front end rejects it.

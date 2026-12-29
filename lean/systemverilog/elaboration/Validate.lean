@@ -186,9 +186,9 @@ def caseAcc (acc : Acc) (e : Expr Ann) (labels : List (Expr Ann)) : Acc :=
   pushAll acc (caseRoot e labels)
 
 def stmt (acc : Acc) : Stmt Ann → Acc
-  | .null | .brk | .cont | .disable _ | .waitFork | .disableFork | .ret none => acc
+  | .null | .brk | .cont | .disable _ | .waitFork | .disableFork | .ret _ none => acc
   | .blocking l _ c r | .nonblocking l c r => (optTiming (acc.push l) c).push r
-  | .expr e _ | .trigger e | .ret (some e) => acc.push e
+  | .expr e _ | .trigger e | .ret _ (some e) => acc.push e
   | .ntrigger c e => (optTiming acc c).push e
   | .ifStmt _ c t (some y) => stmt (stmt (acc.push c) t) y
   | .ifStmt _ c t none => stmt (acc.push c) t

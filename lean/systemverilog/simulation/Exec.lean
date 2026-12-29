@@ -3143,7 +3143,7 @@ def stmtReads (fuel : Nat) (s : Stmt Ann) : SimM (List Nat × List Nat) := do
     | .indexed _ _ st _ w => return (← (exprSigs fuel) st) ++ (← (exprSigs fuel) w)
     | _ => return []
   match s with
-  | .null | .brk | .cont | .disable _ | .waitFork | .disableFork | .ret none | .concurrent _ => return ([], [])
+  | .null | .brk | .cont | .disable _ | .waitFork | .disableFork | .ret _ none | .concurrent _ => return ([], [])
   | .blocking l _ _ r | .nonblocking l _ r =>
     return ((← (exprSigs fuel) r) ++ (← lvIdx l), ← lvSigs l)
   | .expr e _ =>
@@ -3202,7 +3202,7 @@ def stmtReads (fuel : Nat) (s : Stmt Ann) : SimM (List Nat × List Nat) := do
   | .foreach a _ b =>
     let (r, w) ← (stmtReads fuel) b
     return ((← (exprSigs fuel) a) ++ r, w)
-  | .ret (some e) | .trigger e | .ntrigger _ e => return (← (exprSigs fuel) e, [])
+  | .ret _ (some e) | .trigger e | .ntrigger _ e => return (← (exprSigs fuel) e, [])
   | .assertion _ _ _ c pa fa =>
     let (r1, w1) ← match pa with
       | some x => (stmtReads fuel) x
@@ -3349,7 +3349,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     | .repeat_ .. => simError "repeat event control outside of an intra-assignment timing control"
   | .wait c body => pushK [.waitK c body]
   | .procAssign k lhs rhs => (procAssign fuel) k lhs rhs
-  | .ret e =>
+  | .ret _ e =>
     if let some e := e then
       let v ← (eval fuel) e
       modify fun s => { s with retVal := some (v, e.ann.final) }
