@@ -1,0 +1,46 @@
+CORE vlsim-unsupported
+string_conv.sv
+
+^atoi 123abc: 123$
+^atoi -42: -42$
+^atoi 1_000x: 1000$
+^atohex ff_zz: 255$
+^atooct 777: 511$
+^atobin 1011z: 11$
+^atoreal 3\.25e2xyz: 325\.00$
+^atoi abc: 0$
+^hextoa\(255\): ff$
+^octtoa\(64\): 100$
+^bintoa\(10\): 1010$
+^itoa\(-7\): -7$
+^realtoa\(2\.5\): 2\.5$
+^hextoa\(b\): ffffffff$
+^octtoa\(b\): 37777777777$
+^bintoa\(-2\): 11111111111111111111111111111110$
+^hextoa\(2\.5\): 3$
+^hextoa\(255\.0\): ff$
+^hextoa\(64'h1_0000_00ff\): ff$
+^itoa\(b\): -1$
+^itoa\(2\.5\): 3$
+^itoa\(64'h1_0000_00ff\): 255$
+^hextoa\(u\): xxxxxxxx$
+^hextoa\(32'bz\): zzzzzzzz$
+^bintoa\(4'b1x0z\): 1x0z$
+^realtoa\(1e-7\): 1e-07 1e-07$
+^realtoa\(1e300\): 1e\+300 1e\+300$
+^realtoa\(3\.14159265358979\): 3\.14159265358979$
+^realtoa\(-0\.1\): -0\.1$
+^atoi \+42: 42$
+^atoi  42: 0$
+^atoi 12\.9: 12$
+^atoreal 1e1_0: 1e\+10$
+^atoreal 1e_: 1$
+^atoreal 1e999999999: inf$
+^atoreal 1e-999999999: 0$
+^atoreal 0e999999999: 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The conversion methods of strings (1800-2017 6.16.9 to 6.16.15). As an
+extension, atoi accepts a sign.
