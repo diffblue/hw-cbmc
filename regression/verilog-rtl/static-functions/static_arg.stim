@@ -1,0 +1,23 @@
+# acc.o accumulates over the calls in both branches: cycle 1 (sel = 1)
+# o = 0 + 1 = 1 = s; cycle 2 (sel = 0) o = 1 + 2 = 3 = r; cycle 3
+# (sel = 1) o = 3 + 1 = 4 = s.  w = twice(s) = 2 * s, with the new value
+# of s (copied out by a blocking assignment): 2, 2, 8.
+set clk 0
+set sel 1
+init
+print s r w acc.o
+set clk 1
+settle
+print s r w acc.o
+set clk 0
+set sel 0
+settle
+set clk 1
+settle
+print s r w acc.o
+set clk 0
+set sel 1
+settle
+set clk 1
+settle
+print s r w acc.o

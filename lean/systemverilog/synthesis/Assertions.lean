@@ -154,7 +154,7 @@ def lowerRec (r : PropRec) : SM (Except String String) := do
     let fresh ← freshPSt
     modify fun s => { s with cur := r.scope, inst := r.inst, pos := r.pos, frames,
                              p := { fresh with env }, inProc := true, inAssert := true,
-                             blocks := r.blocks }
+                             blocks := r.blocks, procCtx := false }
     let clk ← clockNode clock
     modify fun s => { s with propClock := clk }
     let d0 := (← get).diags.size
@@ -170,7 +170,7 @@ def lowerRec (r : PropRec) : SM (Except String String) := do
     let errs ← takeErrors d0
     modify fun s => { s with cur := s0.cur, inst := s0.inst, pos := s0.pos, frames := s0.frames,
                              p := s0.p, inProc := s0.inProc, inAssert := false, propClock := none,
-                             blocks := s0.blocks }
+                             blocks := s0.blocks, procCtx := s0.procCtx }
     match errs, res with
     | some why, _ => return .error why
     | none, .error why => return .error why

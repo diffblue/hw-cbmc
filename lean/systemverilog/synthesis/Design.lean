@@ -11,18 +11,20 @@ namespace SV.Synth
 open SV SV.Rtl SV.Sim
 
 /-- Run `m` in a fresh procedure state (`proc`: a procedure, else a
-static expression); returns the final state. -/
-def inContext (proc : Bool) (m : SM α) : SM (α × PSt) := do
+static expression; `drivers`: the final state gives the drivers of the
+variables, see `SynSt.procCtx`); returns the final state. -/
+def inContext (proc : Bool) (m : SM α) (drivers := proc) : SM (α × PSt) := do
   -- the fields that are restored (keeping the whole state would share it)
-  let (p0, inProc0, frames0, budget0, retVar0) :=
-    ((← get).p, (← get).inProc, (← get).frames, (← get).iterBudget, (← get).retVar)
+  let (p0, inProc0, frames0, budget0, retVar0, procCtx0) :=
+    ((← get).p, (← get).inProc, (← get).frames, (← get).iterBudget, (← get).retVar,
+     (← get).procCtx)
   let fresh ← freshPSt
   modify fun s => { s with p := fresh, inProc := proc, frames := [], iterBudget := maxIterations,
-                           retVar := none }
+                           retVar := none, procCtx := drivers }
   let r ← m
   let st := (← get).p
   modify fun s => { s with p := p0, inProc := inProc0, frames := frames0,
-                           iterBudget := budget0, retVar := retVar0 }
+                           iterBudget := budget0, retVar := retVar0, procCtx := procCtx0 }
   return (r, st)
 
 /-- Run `m` in scope `sid`. -/
@@ -40,7 +42,9 @@ def newSrc : SM Nat := do
 def staticA (e : Expr Ann) : SM (Agg Nat) := do
   let (v, st) ← inContext false (Lower.cA synFuel e)
   for (var, _) in st.touched.toList do
-    if ((← varInfo var).sig).isSome then
+    let vi ← varInfo var
+    -- (the static variables of subroutines are reported by `writeLeaf`)
+    if vi.sig.isSome && vi.slot.isNone then
       serr "a function called in a continuous assignment or port connection assigns a variable of the design"
   return v
 
@@ -343,7 +347,7 @@ def synthAlways (k : AlwaysKind) (s : Stmt Ann) : SM Unit := do
       withWhat kw do serr "an always procedure with a delay (a clock generator?) is not synthesized"
     | .assertion .. | .concurrent _ =>
       withWhat kw do
-        if (← get).mc.asserts then discard (inContext true (Lower.exec synFuel s))
+        if (← get).mc.asserts then discard (inContext true (Lower.exec synFuel s) (drivers := false))
         else swarn "assertions are not synthesized (ignored)"
     | _ =>
       withWhat kw do serr "an always procedure without an event control at the start is not synthesized"
@@ -602,10 +606,10 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
         if !init.ann.final.isIntegral && !(init.ann.final matches .unpacked ..) then
           declare x.name (.bad s!"parameters of type '{ty}' are not synthesized")
           continue
-        let noFree0 := (← get).noFree
-        modify fun s => { s with noFree := true }
+        let (noFree0, constEval0) := ((← get).noFree, (← get).constEval)
+        modify fun s => { s with noFree := true, constEval := true }
         let (v, _) ← inContext false (Lower.cA synFuel init)
-        modify fun s => { s with noFree := noFree0 }
+        modify fun s => { s with noFree := noFree0, constEval := constEval0 }
         let v ← match v with
           | .leaf n => pure (Agg.leaf (← resize n (max ty.width 1) init.ann.final.signed))
           | v => pure v
@@ -616,13 +620,113 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
   | _ => pure ()
   return (ds, inits)
 
+/-! ## Static variables of subroutines -/
+
+/-- A new static variable of a subroutine of the current scope (`Slot`):
+signals if a previous run found that its value is kept
+(`SynSt.stateful`), else a temporary. -/
+def newSlot (name sub var : String) (ty : Ty) (init : Option (Expr Ann)) : SM Nat := do
+  let k := (← get).slots.size
+  let sig := (← get).stateful.contains k
+  let ag ← allocVar aggFuel name ty sig (slot := some k)
+  if sig && ag.isSome then addArrayInfo name ty
+  let sid := (← get).cur
+  modify fun s => { s with slots := s.slots.push { name, sub, var, ty, sid, init, ag } }
+  return k
+
+/-- Allocate the static variables among the declarations `ds` of
+subroutine `sub` or of a block in it (`auto`: the default lifetime is
+automatic; `pre`: the prefix of the names), and mark them with the
+initializer `Sim.staticRef` (6.21).  A declaration of a type that is not
+synthesized (a covergroup instance, a string, ...) stays unmarked: it is
+declared as before, with its diagnostics (`Lower.declLocal`). -/
+def staticDecls (pre sub : String) (auto : Bool) (ds : List (Decl Ann)) : SM (List (Decl Ann)) :=
+  ds.mapM fun d => do
+    match d with
+    | .var c lt dt items =>
+      if !Sim.isStaticDecl auto lt then return d
+      let items' ← items.mapM fun x => do
+        let k ← newSlot (pre ++ x.name) sub x.name x.ann.self x.init
+        if ((← get).slots[k]!.ag).isNone then return x
+        pure { x with init := some (Sim.staticRef k x.ann) }
+      return .var c lt dt items'
+    | d => return d
+
+/-- Allocate and mark the static variables of the blocks of statement
+`s` of subroutine `sub` (`staticDecls`); the variables of a named block
+are named after it.  The loop variables of `for` and `foreach` are
+automatic (12.7.1, 12.7.3). -/
+def staticStmt (fuel : Nat) (pre sub : String) (auto : Bool) (s : Stmt Ann) : SM (Stmt Ann) := do
+  let fuel + 1 := fuel | outOfFuel
+  let go := staticStmt fuel pre sub auto
+  match s with
+  | .block name par decls body =>
+    let pre' := match name with
+      | some n => pre ++ n ++ "."
+      | none => pre
+    let decls' ← staticDecls pre' sub auto decls
+    return .block name par decls' (← body.mapM (staticStmt fuel pre' sub auto))
+  | .ifStmt q c t e =>
+    return .ifStmt q c (← go t) (← match e with | some e => some <$> go e | none => pure none)
+  | .caseStmt q k ins e items =>
+    return .caseStmt q k ins e (← items.mapM fun | .mk ls b => do pure (.mk ls (← go b)))
+  | .forLoop i c st b => return .forLoop i c st (← go b)
+  | .whileLoop c b => return .whileLoop c (← go b)
+  | .doWhile b c => return .doWhile (← go b) c
+  | .repeatLoop n b => return .repeatLoop n (← go b)
+  | .forever b => return .forever (← go b)
+  | .timed ctl b => return .timed ctl (← go b)
+  | .wait c b => return .wait c (← go b)
+  | .foreach a vs b => return .foreach a vs (← go b)
+  | .assertion p k d c pass fail =>
+    let opt (s? : Option (Stmt Ann)) : SM (Option (Stmt Ann)) := do
+      match s? with
+      | some s => return some (← go s)
+      | none => return none
+    return .assertion p k d c (← opt pass) (← opt fail)
+  | s => return s
+termination_by structural fuel
+
+/-- The static variables of subroutine `f` of the current scope (13.3.1,
+13.4.2, 6.21): of a static subroutine (the default, unless the unit is
+declared `automatic`), the formals (other than `ref` ones, 13.5.2), the
+result variable (13.4.1) and the locals not declared `automatic`; of an
+automatic one, the locals declared `static`.  Returns `f` with its
+lifetime and its static declarations marked. -/
+def staticSub (f : Subroutine Ann) : SM (Subroutine Ann) := do
+  let auto := f.lifetime == some .automatic || (f.lifetime.isNone && (← get).dfltAuto)
+  let pre := (← curScope).path ++ f.name ++ "."
+  let mut ss : SubSlots := {}
+  if !auto then
+    for tp in f.ports do
+      if tp.dir != .ref then
+        let k ← newSlot (pre ++ tp.d.name) f.name tp.d.name tp.d.ann.self none
+        ss := { ss with ports := ss.ports.insert tp.d.name k }
+    if !f.isTask && !(f.ann.self matches .void) then
+      ss := { ss with result := some (← newSlot (pre ++ f.name) f.name f.name f.ann.self none) }
+  let decls ← staticDecls pre f.name auto f.decls
+  let body ← f.body.mapM (staticStmt synFuel pre f.name auto)
+  let sid := (← get).cur
+  if !auto then modify fun s => { s with subSlots := s.subSlots.insert (sid, f.name) ss }
+  return { f with lifetime := some (if auto then .automatic else .static), decls, body }
+
+/-- The initializers of the static variables of subroutines `[n0, n1)`
+(all from `n0` by default) that keep their values: executed once, at
+time 0 (6.21, 6.8). -/
+def slotInits (n0 : Nat) (n1 : Option Nat := none) : SM Unit := do
+  let slots := (← get).slots
+  for k in [n0:n1.getD slots.size] do
+    let sl := slots[k]!
+    if let (some ag, some init) := (sl.ag, sl.init) then
+      if (← get).stateful.contains k then withScope sl.sid (synthVarInit ag sl.ty init)
+
 /-- Declare the subroutines of a list of items (visible before their
 declaration). -/
 def predeclare (is : List (Item Ann)) : SM Unit := do
   let sid := (← get).cur
   for it in is do
     match it with
-    | .subroutine f => declare f.name (.func f sid)
+    | .subroutine f => declare f.name (.func (← staticSub f) sid)
     | .dpiImport _ _ _ _ f => declare f.name (.bad "DPI functions are not synthesized (35)")
     | _ => pure ()
 
@@ -806,7 +910,7 @@ def buildItem1 (it : Item Ann) : SM Unit := do
       let s := match l with
         | some n => Stmt.block (some n) none [] [s]
         | none => s
-      discard (inContext true (Lower.exec synFuel s))
+      discard (inContext true (Lower.exec synFuel s) (drivers := false))
     else swarn "assertions are not synthesized (ignored)"
   | .concurrent c =>
     if (← get).mc.asserts then recordConc (fun e => Lower.constIntOf synFuel e) c true
@@ -864,10 +968,14 @@ def buildInst (fuel : Nat) (node : InstNode) (pfx : String) (psid : Option Nat) 
   -- the parameter port list (23.2.3)
   for d in node.module.params do discard (declDecl d #[] "")
   let (inner, defaults) ← connectPorts node psid psid.isNone
+  let (n0, auto0) := ((← get).slots.size, (← get).dfltAuto)
+  modify fun s => { s with dfltAuto := node.module.lifetime == some .automatic }
   let (ds, inits) ← declItems synFuel "" node.module.items
+  modify fun s => { s with dfltAuto := auto0 }
   for (ag, d) in defaults do
     let v ← withWhat "default port value" (staticA d)
     driveAgg ag v d.ann.final.signed
+  slotInits n0
   for (ag, ty, init) in inits do withScope sid (synthVarInit ag ty init)
   -- non-ANSI port expressions (23.2.2.1)
   for (ag, dir, ie) in inner do
@@ -1078,15 +1186,22 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
     | _ => pure ()
   modify fun s => { s with inst := "$unit" }
   let (uds, uinits) ← declItems synFuel "" unitItems.toList
+  let un := (← get).slots.size
   for d in src do
     match d with
     | .package p =>
       let sid ← newScope (p.name ++ "::") (some unitSid)
       modify fun s => { s with packages := s.packages ++ [(p.name, sid)], inst := p.name, pos := p.pos }
+      let n0 := (← get).slots.size
+      modify fun s => { s with dfltAuto := p.lifetime == some .automatic }
       let (ds, inits) ← withScope sid (declItems synFuel "" p.items)
+      modify fun s => { s with dfltAuto := false }
+      slotInits n0
       for (ag, ty, init) in inits do withScope sid (synthVarInit ag ty init)
       for d in ds do withScope d.sid (buildItem d.item)
     | _ => pure ()
+  -- (the static variables of the subroutines of the compilation unit)
+  slotInits 0 (some un)
   for (ag, ty, init) in uinits do withScope unitSid (synthVarInit ag ty init)
   for d in uds do withScope d.sid (buildItem d.item)
   buildInst synFuel top "" none
@@ -1106,10 +1221,25 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
   return { name := top.unit, nodes, sigs := s.net.sigs, drivers, arrays := s.net.arrays,
            free := s.free }
 
+/-- Run the synthesis from the state `init` until the static variables
+of subroutines that keep their values are known: a run in which a
+procedure reads the value from before of a static variable that is a
+temporary (`SynSt.staticReads`) is repeated with that variable made of
+signals (`SynSt.stateful`).  Each repetition adds a static variable, so
+there are at most as many as there are static variables. -/
+def runSynth (src : SourceText Ann) (top : InstNode) (init : SynSt) : Except String (Design × SynSt) := do
+  let mut r ← (synthesizeM src top).run init
+  for _ in [0:r.2.slots.size] do
+    let st := r.2.stateful
+    let new := r.2.staticReads.toList.filter (!st.contains ·)
+    if new.isEmpty then break
+    r ← (synthesizeM src top).run { init with stateful := new.foldl (·.insert ·) st }
+  return r
+
 /-- Synthesize the design with top-level instance `top`: the netlist and
 the diagnostics. -/
 def synthesize (src : SourceText Ann) (top : InstNode) : Except String (Design × Array Diag) :=
-  match (synthesizeM src top).run {} with
+  match runSynth src top {} with
   | .ok (d, s) => .ok (d, s.diags)
   | .error e => .error e
 
@@ -1124,7 +1254,7 @@ structure McResult where
 /-- Synthesize the design for model checking (`McOpts`): also the
 properties of the assertions and the auxiliary signals. -/
 def synthesizeMc (opts : McOpts) (src : SourceText Ann) (top : InstNode) : Except String McResult :=
-  match (synthesizeM src top).run { mc := opts, topName := top.unit } with
+  match runSynth src top { mc := opts, topName := top.unit } with
   | .ok (d, s) => .ok { design := d, diags := s.diags, props := s.propOuts, hidden := s.hidden }
   | .error e => .error e
 

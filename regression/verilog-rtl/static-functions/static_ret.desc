@@ -1,0 +1,10 @@
+CORE svsynth
+static_ret.sv
+--sim static_ret.stim
+^x=0000 z=0000 cnt\.cnt=0000 cnt2\.cnt2=0001$
+^x=0010 z=0010 cnt\.cnt=0010 cnt2\.cnt2=0010$
+^x=0100 z=0011 cnt\.cnt=0100 cnt2\.cnt2=0011$
+^x=0110 z=0100 cnt\.cnt=0110 cnt2\.cnt2=0100$
+^EXIT=0$
+^SIGNAL=0$
+--

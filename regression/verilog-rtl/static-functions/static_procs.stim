@@ -1,0 +1,19 @@
+# a = 4, b = 3: y1 = a + 1 = 5; y3 counts up to the first 1 bit of a
+# (bit 2): 2; y4 = sat(7) = 7; after the edge y2 = b + 1 = 4.
+# a = b = 15: y1 = 0; y3 = 0 (bit 0 is 1); y4 = sat(14) = 12; y2 = 0.
+set clk 0
+set a 0100
+set b 0011
+init
+print y1 y3 y4
+set clk 1
+settle
+print y2
+set clk 0
+set a 1111
+set b 1111
+settle
+print y1 y3 y4
+set clk 1
+settle
+print y2

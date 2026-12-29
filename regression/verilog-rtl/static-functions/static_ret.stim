@@ -1,0 +1,19 @@
+# Registers start at 0.  cnt is called twice per cycle: cnt.cnt is 2, 4,
+# 6 after the edges, x the value of the second call.  The initial
+# procedure calls cnt2 once: cnt2.cnt2 starts at 1, then 2, 3, 4 (z).
+set clk 0
+init
+print x z cnt.cnt cnt2.cnt2
+set clk 1
+settle
+print x z cnt.cnt cnt2.cnt2
+set clk 0
+settle
+set clk 1
+settle
+print x z cnt.cnt cnt2.cnt2
+set clk 0
+settle
+set clk 1
+settle
+print x z cnt.cnt cnt2.cnt2

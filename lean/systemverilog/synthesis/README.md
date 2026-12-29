@@ -167,13 +167,53 @@ right widths and partition the bits of every signal that is not an input.
   their condition is a constant, at most 262144 iterations per procedure;
   `break`, `continue` and `return` are path conditions.  Functions and
   tasks without timing controls are inlined (up to a call depth of 64);
-  their arguments and locals are temporaries, except the formals of `ref`
-  and `const ref` arguments, which are aliases of the actuals (13.5.2: a
-  variable, an element with constant indices, a member; an actual that is
-  anything else, such as an element selected by a variable index, is
-  reported).  A static variable of a
-  block that is read before it is written in an activation would keep its
-  value from the previous activation: this is reported.
+  the formals of `ref` and `const ref` arguments are aliases of the
+  actuals (13.5.2: a variable, an element with constant indices, a
+  member; an actual that is anything else, such as an element selected
+  by a variable index, is reported).  The other formals and the locals of
+  an automatic subroutine, and the locals declared `automatic` and the
+  loop variables (12.7.1, 12.7.3) of a static one, are temporaries, fresh
+  at each call.  A static variable of a block of a procedure that is read
+  before it is written in an activation would keep its value from the
+  previous activation: this is reported.
+- **Static subroutines** (13.3.1, 13.3.2, 13.4.2): a function or task of a
+  module, interface, program, package or `$unit` without `automatic` (and
+  not in a unit declared `automatic`) is static.  Its formals (other than
+  `ref` ones), its result variable (13.4.1) and its locals that are not
+  declared `automatic` are its static variables, as are the locals
+  declared `static` in an automatic subroutine.  Each exists once per
+  instance of the declaring scope (`u1.cnt.cnt` and `u2.cnt.cnt` for two
+  instances of a module, one for a package: `pkg::f.k`), and keeps its
+  value between calls and clock cycles.  A static variable is a variable of
+  the declaring scope, named `<scope>.<subroutine>.<variable>` (`f.blk.k`
+  in the named block `blk`): every call writes it in execution order
+  within its procedure (a call that is not executed, such as one in the
+  other branch of an `if`, does not), and between procedures and time
+  steps it holds its value as any variable that procedures assign, so it
+  becomes a register, combinational logic or a latch, and a static
+  variable written by calls in several procedures has several drivers,
+  which is reported like any variable written by several procedures.  Its
+  initializer is its initial value, executed once at time 0 (6.21, 6.8),
+  not at each call; a call in an `initial` procedure gives initial values
+  like the other assignments there.  Only a static variable whose value
+  from before some call reads (a call in which it is not written on all
+  paths before it is read) gets signals: the synthesis then runs again
+  with it made a variable of the scope (`Design.runSynth`).  The others
+  (inputs, which each call writes first; a result variable that each call
+  assigns before it reads it) stay temporaries.  A call outside of a
+  procedure (a continuous assignment, a port connection, a concurrent
+  assertion, an immediate assertion that is a module item) may use static
+  variables only as temporaries: one that reads a value from a previous
+  call, or writes a static variable that keeps its value, is reported.  A
+  constant function call (13.4.3, in a parameter value, a range or another
+  constant expression) gets fresh variables, initialized as at the start
+  of the simulation: it does not see or change the values of other
+  calls.  A delay or an intra-assignment timing control in a static task is
+  reported: its calls could overlap in time and share its static variables
+  (event controls and `wait` inside procedures are not synthesized
+  anyway).  svsynth does not resolve hierarchical references to the
+  variables of subroutines (`cnt.k`): they are reported.  Tests:
+  `regression/verilog-rtl/static-functions/`.
 - **Clocked procedures** (`always_ff`, `always @(posedge clk ...)`): the
   values of the nonblocking (and blocking) assignments at the end of the
   procedure are the inputs of registers.  With several edges in the event
@@ -323,12 +363,23 @@ strings and arrays that only read the object (`name`, `len`, `size`,
 `sum`, `find`, ...), or of a function that may have one or that has an
 output, inout or ref argument.  A function called without parentheses
 (13.5.5) is a call too.  The body of a called function is
-analyzed: the variables local to it are its arguments, its return
-variable, and its automatic variables (all variables of an automatic
-function, those declared `automatic`, and loop variables, 12.7); writing
-a static variable of a function is a side effect, since a later call
-reads it (13.3.1), unless the variable has no initializer and one of the
-assignments that the body starts with assigns it before it is read.  The
+analyzed: the variables local to it are those whose writes no later call
+can observe: its arguments (each call writes them before its body runs;
+svsynth does not resolve hierarchical references to them), its automatic
+variables (all variables of an automatic function, those declared
+`automatic`, and loop variables, 12.7), the result variable of an
+automatic function, and a static variable (13.3.1, 13.3.2: the result
+variable of a static function, a local of a static function not
+declared `automatic`, a local declared `static`) whose value from a
+previous call no call reads: the result variable if the body does not
+mention it (only `return` writes it, as in `return v + 1;`), or a
+variable that one of the assignments (or the `return`) that the body
+starts with assigns before it is read.  Writing any other static
+variable of a function is a side effect, since a later call reads it
+(`regression/verilog-rtl/covergroup/err_cover_static.sv`: `cnt++` on the
+result variable, `return acc + v;`, a static local of an automatic
+function).  The initializer of a static variable is executed once at
+time 0, not by the call, so it is no part of the call.  The
 default values of the arguments of the function count as its parts.  Printing system tasks in a function are ignored, as
 everywhere in synthesis; any other statement that synthesis does not
 analyze (a fork, a timing control, an assertion, ...) counts as a side
