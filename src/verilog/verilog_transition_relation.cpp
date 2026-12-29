@@ -777,21 +777,35 @@ void verilog_transition_relationt::convert_definitions(
 
         if(!cyclic_slices.empty())
         {
-          // the wire, with the bits of the cyclic slices replaced
+          // The variable whose reads are replaced. This differs from
+          // the identifier for the copies of auxiliary wires.
+          const auto &read_identifier =
+            slice_entry.second.cyclic_identifier.empty()
+              ? identifier
+              : slice_entry.second.cyclic_identifier;
+          const auto &read_type = symbol_table.lookup_ref(read_identifier).type;
+          const symbol_exprt read_symbol{read_identifier, read_type};
+          const auto read_whole = whole_slice(read_type);
+
+          exprt read_nondet = read_symbol;
+          read_nondet.id(ID_nondet_symbol);
+
+          // the variable, with the bits of the cyclic slices replaced
           // by non-determinism
           std::map<verilog_rtl_slicet, exprt> cyclic_values;
 
           for(auto &cyclic_slice : cyclic_slices)
             cyclic_values.emplace(
-              cyclic_slice, extract_range(nondet, whole, cyclic_slice));
+              cyclic_slice,
+              extract_range(read_nondet, read_whole, cyclic_slice));
 
           auto replacement = compose_values(
             cyclic_values,
-            symbol_expr_raw,
-            [&symbol_expr_raw, &whole](const verilog_rtl_slicet &fragment)
-            { return extract_range(symbol_expr_raw, whole, fragment); });
+            read_symbol,
+            [&read_symbol, &read_whole](const verilog_rtl_slicet &fragment)
+            { return extract_range(read_symbol, read_whole, fragment); });
 
-          replace_symbol(identifier, replacement, slice_value);
+          replace_symbol(read_identifier, replacement, slice_value);
         }
 
         slice_values.emplace(slice_entry.first, std::move(slice_value));

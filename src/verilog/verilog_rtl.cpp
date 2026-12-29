@@ -16,6 +16,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/find_symbols.h>
 #include <util/mathematical_types.h>
 #include <util/namespace.h>
+#include <util/replace_symbol.h>
 #include <util/simplify_expr.h>
 #include <util/std_expr.h>
 #include <util/symbol_table_base.h>
@@ -472,15 +473,21 @@ protected:
   /// selected, using the given function to evaluate indices
   std::optional<lhst> decompose(const exprt &, const index_functiont &);
 
+  /// the bits of one identifier that each auxiliary wire reads, directly
+  /// or via further auxiliary wires
+  using auxiliary_readst = std::map<irep_idt, std::vector<verilog_rtl_slicet>>;
+
   /// The slices of the given identifier that the given expression reads.
   /// Selects with constant indices yield the bits they read; any other
   /// read of the identifier, including one that cannot be resolved,
-  /// yields the whole slice given.
+  /// yields the whole slice given. A read of an auxiliary wire yields
+  /// the bits that are given for it.
   void collect_reads(
     const exprt &,
     const irep_idt &,
     const verilog_rtl_slicet &whole,
-    std::vector<verilog_rtl_slicet> &dest);
+    std::vector<verilog_rtl_slicet> &dest,
+    const auxiliary_readst &);
 
   /// mark the wire slices that depend on themselves
   void mark_self_dependent_wires();
@@ -624,9 +631,21 @@ protected:
   /// its definition.
   symbol_exprt auxiliary_wire(const symbolt &base, exprt value);
 
-  /// Replace the auxiliary wires in the definition of a wire by their
-  /// value when that value reads the wire that is being defined.
-  void expand_cyclic_auxiliary_wires();
+  /// the value of the given auxiliary wire
+  const exprt &auxiliary_wire_value(const irep_idt &) const;
+
+  /// A read of a variable in its own definition is non-determinism, also
+  /// when it is in an auxiliary wire that the definition refers to. Such
+  /// wires are copied for the definition, and the copies are marked to
+  /// have the same reads replaced as the definition itself.
+  void copy_cyclic_auxiliary_wires(
+    const symbolt &,
+    verilog_rtlt::slice_mapt &,
+    const auxiliary_readst &,
+    const std::map<irep_idt, std::size_t> &creation_order);
+
+  /// remove the auxiliary wires that nothing refers to
+  void remove_unused_auxiliary_wires();
 
   /// inline a function call in an rvalue
   exprt expand_function_call(const function_call_exprt &, statet &);
@@ -2130,130 +2149,6 @@ void verilog_rtl_buildert::name_large_values(
     }
 
     value = std::move(named_value);
-  }
-}
-
-/*******************************************************************\
-
-Function: verilog_rtl_buildert::expand_cyclic_auxiliary_wires
-
-  Inputs:
-
- Outputs:
-
- Purpose: The value of a variable that is assigned by a combinational
-          process may read that variable, e.g., q = q + 1. Such a
-          read is non-determinism (see mark_self_dependent_wires).
-          It is not visible when it is in the value of an auxiliary
-          wire that the definition of the variable refers to. Such
-          auxiliary wires are replaced by their value in the
-          definition of the variable. The auxiliary wire remains
-          for the other definitions that refer to it, where the read
-          yields the value of the variable.
-
-\*******************************************************************/
-
-void verilog_rtl_buildert::expand_cyclic_auxiliary_wires()
-{
-  if(auxiliary_wires.empty())
-    return;
-
-  auto is_auxiliary = [this](const irep_idt &identifier)
-  { return auxiliary_symbols.has_symbol(identifier); };
-
-  auto value_of = [this](const irep_idt &auxiliary_wire) -> const exprt &
-  { return rtl.identifier_map.at(auxiliary_wire).begin()->second.value; };
-
-  // the wires that may depend on themselves
-  std::set<irep_idt> wires;
-
-  for(auto &identifier_entry : rtl.identifier_map)
-  {
-    if(
-      identifier_entry.second.begin()->second.is_wire() &&
-      !is_auxiliary(identifier_entry.first))
-    {
-      wires.insert(identifier_entry.first);
-    }
-  }
-
-  // The wires that the value of an auxiliary wire reads, directly or
-  // via further auxiliary wires. The value of an auxiliary wire only
-  // refers to auxiliary wires that have been created before it.
-  std::map<irep_idt, std::set<irep_idt>> reads;
-
-  for(auto &auxiliary_wire : auxiliary_wires)
-  {
-    auto &dest = reads[auxiliary_wire];
-
-    for(auto &identifier : find_symbol_identifiers(value_of(auxiliary_wire)))
-    {
-      auto reads_it = reads.find(identifier);
-      if(reads_it != reads.end())
-        dest.insert(reads_it->second.begin(), reads_it->second.end());
-      else if(wires.find(identifier) != wires.end())
-        dest.insert(identifier);
-    }
-  }
-
-  for(auto &wire : wires)
-  {
-    // does the given auxiliary wire read the wire that is being defined?
-    auto is_cyclic = [&reads, &wire](const irep_idt &identifier)
-    {
-      auto reads_it = reads.find(identifier);
-      return reads_it != reads.end() &&
-             reads_it->second.find(wire) != reads_it->second.end();
-    };
-
-    // the values of the auxiliary wires, with the cyclic ones expanded
-    std::map<irep_idt, exprt> expanded;
-
-    // returns true iff the expression has been changed
-    std::function<bool(exprt &)> expand =
-      [&expand, &expanded, &is_cyclic, &value_of](exprt &expr) -> bool
-    {
-      if(expr.id() == ID_symbol)
-      {
-        auto &identifier = to_symbol_expr(expr).identifier();
-
-        if(!is_cyclic(identifier))
-          return false;
-
-        auto expanded_it = expanded.find(identifier);
-
-        if(expanded_it == expanded.end())
-        {
-          exprt value = value_of(identifier);
-          expand(value);
-          expanded_it = expanded.emplace(identifier, std::move(value)).first;
-        }
-
-        expr = expanded_it->second;
-        return true;
-      }
-
-      // Expressions without a cyclic auxiliary wire are not written,
-      // which retains the sharing.
-      std::vector<std::pair<std::size_t, exprt>> expanded_operands;
-      auto &operands = std::as_const(expr).operands();
-
-      for(std::size_t i = 0; i < operands.size(); i++)
-      {
-        exprt op = operands[i];
-        if(expand(op))
-          expanded_operands.emplace_back(i, std::move(op));
-      }
-
-      for(auto &expanded_operand : expanded_operands)
-        expr.operands()[expanded_operand.first] =
-          std::move(expanded_operand.second);
-
-      return !expanded_operands.empty();
-    };
-
-    for(auto &slice_entry : rtl.identifier_map.at(wire))
-      expand(slice_entry.second.value);
   }
 }
 
@@ -4677,6 +4572,25 @@ void verilog_rtl_buildert::commit(
   }
 }
 
+/// the union of the given slices, as sorted and disjoint slices
+static std::vector<verilog_rtl_slicet>
+union_of_slices(std::vector<verilog_rtl_slicet> slices)
+{
+  std::sort(slices.begin(), slices.end());
+
+  std::vector<verilog_rtl_slicet> result;
+
+  for(auto &slice : slices)
+  {
+    if(!result.empty() && slice.lower <= result.back().higher + 1)
+      result.back().higher = std::max(result.back().higher, slice.higher);
+    else
+      result.push_back(std::move(slice));
+  }
+
+  return result;
+}
+
 /*******************************************************************\
 
 Function: verilog_rtl_buildert::mark_self_dependent_wires
@@ -4698,6 +4612,36 @@ Function: verilog_rtl_buildert::mark_self_dependent_wires
 
 void verilog_rtl_buildert::mark_self_dependent_wires()
 {
+  // For each variable, the auxiliary wires that read it, directly or via
+  // further auxiliary wires, in the order of creation. The value of an
+  // auxiliary wire only refers to wires that have been created before it.
+  std::map<irep_idt, std::set<irep_idt>> variables_read;
+  std::map<irep_idt, std::vector<irep_idt>> readers;
+
+  std::map<irep_idt, std::size_t> creation_order;
+
+  for(auto &auxiliary_wire : auxiliary_wires)
+  {
+    creation_order.emplace(auxiliary_wire, creation_order.size());
+
+    auto &dest = variables_read[auxiliary_wire];
+
+    for(auto &identifier :
+        find_symbol_identifiers(auxiliary_wire_value(auxiliary_wire)))
+    {
+      auto read_it = variables_read.find(identifier);
+      if(read_it != variables_read.end())
+        dest.insert(read_it->second.begin(), read_it->second.end());
+      else if(rtl.identifier_map.find(identifier) != rtl.identifier_map.end())
+        dest.insert(identifier);
+    }
+
+    for(auto &identifier : dest)
+      readers[identifier].push_back(auxiliary_wire);
+  }
+
+  // copies of auxiliary wires are added to the map while iterating, which
+  // does not invalidate the iterators
   for(auto &identifier_entry : rtl.identifier_map)
   {
     auto &identifier = identifier_entry.first;
@@ -4707,11 +4651,35 @@ void verilog_rtl_buildert::mark_self_dependent_wires()
     if(!slice_map.begin()->second.is_wire())
       continue;
 
+    // auxiliary wires do not read themselves
+    if(auxiliary_symbols.has_symbol(identifier))
+      continue;
+
     const symbolt *symbol;
     if(ns.lookup(identifier, symbol))
       continue;
 
     auto whole = whole_slice(symbol_exprt{identifier, symbol->type});
+
+    // the bits of the wire that are read by the auxiliary wires
+    auxiliary_readst auxiliary_reads;
+    auto readers_it = readers.find(identifier);
+
+    if(readers_it != readers.end())
+    {
+      for(auto &auxiliary_wire : readers_it->second)
+      {
+        std::vector<verilog_rtl_slicet> reads;
+        collect_reads(
+          auxiliary_wire_value(auxiliary_wire),
+          identifier,
+          whole,
+          reads,
+          auxiliary_reads);
+        auxiliary_reads.emplace(
+          auxiliary_wire, union_of_slices(std::move(reads)));
+      }
+    }
 
     // The dependency graph: the slices that a slice reads. The reads
     // are collected once per definition, and then matched against the
@@ -4722,7 +4690,8 @@ void verilog_rtl_buildert::mark_self_dependent_wires()
     for(auto &entry : slice_map)
     {
       std::vector<verilog_rtl_slicet> reads;
-      collect_reads(entry.second.value, identifier, whole, reads);
+      collect_reads(
+        entry.second.value, identifier, whole, reads, auxiliary_reads);
 
       auto &dest = successors[&entry.first];
 
@@ -4775,6 +4744,203 @@ void verilog_rtl_buildert::mark_self_dependent_wires()
           entry.second.cyclic_slices.push_back(*other);
       }
     }
+
+    if(!auxiliary_reads.empty())
+    {
+      copy_cyclic_auxiliary_wires(
+        *symbol, slice_map, auxiliary_reads, creation_order);
+    }
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::auxiliary_wire_value
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+const exprt &
+verilog_rtl_buildert::auxiliary_wire_value(const irep_idt &auxiliary_wire) const
+{
+  return rtl.identifier_map.at(auxiliary_wire).begin()->second.value;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::copy_cyclic_auxiliary_wires
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: The value of a variable that is assigned by a combinational
+          process may read that variable, e.g., q = q + 1. Such a
+          read is non-determinism (see mark_self_dependent_wires),
+          also when it is in the value of an auxiliary wire that the
+          definition of the variable refers to. The auxiliary wire
+          cannot be changed, as it yields the value of the variable
+          for the other definitions that refer to it. Copies of the
+          auxiliary wires that read a cyclic slice are made for the
+          slices in the cycle. Replacing the auxiliary wires by their
+          values instead would undo the sharing, which makes the
+          definition grow exponentially.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::copy_cyclic_auxiliary_wires(
+  const symbolt &symbol,
+  verilog_rtlt::slice_mapt &slice_map,
+  const auxiliary_readst &auxiliary_reads,
+  const std::map<irep_idt, std::size_t> &creation_order)
+{
+  // the slices of the variable that are in the same cycle share the copies
+  std::map<std::set<verilog_rtl_slicet>, std::vector<verilog_rtl_definitiont *>>
+    cycles;
+
+  for(auto &slice_entry : slice_map)
+  {
+    auto &cyclic_slices = slice_entry.second.cyclic_slices;
+
+    if(!cyclic_slices.empty())
+    {
+      cycles[{cyclic_slices.begin(), cyclic_slices.end()}].push_back(
+        &slice_entry.second);
+    }
+  }
+
+  if(cycles.empty())
+    return;
+
+  for(auto &[cyclic_slices, definitions] : cycles)
+  {
+    // the auxiliary wires that read a slice in the cycle, and that the
+    // definitions of these slices refer to
+    std::map<std::size_t, irep_idt> to_copy;
+    std::vector<const exprt *> worklist;
+
+    for(auto definition : definitions)
+      worklist.push_back(&definition->value);
+
+    while(!worklist.empty())
+    {
+      auto &value = *worklist.back();
+      worklist.pop_back();
+
+      for(auto &identifier : find_symbol_identifiers(value))
+      {
+        auto reads_it = auxiliary_reads.find(identifier);
+
+        if(reads_it == auxiliary_reads.end())
+          continue;
+
+        bool reads_cycle = std::any_of(
+          reads_it->second.begin(),
+          reads_it->second.end(),
+          [&cyclic_slices = cyclic_slices](const verilog_rtl_slicet &read)
+          {
+            return std::any_of(
+              cyclic_slices.begin(),
+              cyclic_slices.end(),
+              [&read](const verilog_rtl_slicet &slice)
+              { return read.overlaps(slice); });
+          });
+
+        if(
+          reads_cycle &&
+          to_copy.emplace(creation_order.at(identifier), identifier).second)
+        {
+          worklist.push_back(&auxiliary_wire_value(identifier));
+        }
+      }
+    }
+
+    // in the order of creation, so that the wires that a copy refers to
+    // have been copied already
+    replace_symbolt copies;
+
+    for(auto &[_, original] : to_copy)
+    {
+      exprt value = auxiliary_wire_value(original);
+      const auto type = value.type();
+      copies.replace(value);
+
+      auto copy = auxiliary_wire(symbol, std::move(value));
+
+      auto &definition =
+        rtl.identifier_map.at(copy.identifier()).begin()->second;
+      definition.cyclic_identifier = symbol.name;
+      definition.cyclic_slices = {cyclic_slices.begin(), cyclic_slices.end()};
+
+      copies.insert(symbol_exprt{original, type}, copy);
+    }
+
+    for(auto definition : definitions)
+      copies.replace(definition->value);
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::remove_unused_auxiliary_wires
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: An auxiliary wire is unused when the value that refers to it
+          has been overwritten, or when the definitions refer to a
+          copy instead. It would still be converted.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::remove_unused_auxiliary_wires()
+{
+  if(auxiliary_wires.empty())
+    return;
+
+  std::set<irep_idt> used;
+
+  auto use = [&used](const exprt &expr)
+  {
+    for(auto &identifier : find_symbol_identifiers(expr))
+      used.insert(identifier);
+  };
+
+  for(auto &identifier_entry : rtl.identifier_map)
+  {
+    if(!auxiliary_symbols.has_symbol(identifier_entry.first))
+    {
+      for(auto &slice_entry : identifier_entry.second)
+        use(slice_entry.second.value);
+    }
+  }
+
+  for(auto &initial_entry : rtl.initial_values)
+    for(auto &slice_entry : initial_entry.second)
+      use(slice_entry.second);
+
+  for(auto &constraint : rtl.constraints)
+    use(constraint);
+
+  for(auto &property : rtl.properties)
+    use(property.condition);
+
+  // an auxiliary wire is referred to by later ones only
+  for(auto it = auxiliary_wires.rbegin(); it != auxiliary_wires.rend(); ++it)
+  {
+    if(used.find(*it) != used.end())
+      use(auxiliary_wire_value(*it));
+    else
+    {
+      rtl.identifier_map.erase(*it);
+      auxiliary_symbols.remove(*it);
+    }
   }
 }
 
@@ -4797,8 +4963,21 @@ void verilog_rtl_buildert::collect_reads(
   const exprt &expr,
   const irep_idt &identifier,
   const verilog_rtl_slicet &whole,
-  std::vector<verilog_rtl_slicet> &dest)
+  std::vector<verilog_rtl_slicet> &dest,
+  const auxiliary_readst &auxiliary_reads)
 {
+  // yields true iff the given symbol is an auxiliary wire with reads
+  auto read_auxiliary = [&dest, &auxiliary_reads](const irep_idt &symbol)
+  {
+    auto reads_it = auxiliary_reads.find(symbol);
+
+    if(reads_it == auxiliary_reads.end())
+      return false;
+
+    dest.insert(dest.end(), reads_it->second.begin(), reads_it->second.end());
+    return true;
+  };
+
   if(
     expr.id() == ID_symbol || expr.id() == ID_verilog_bit_select ||
     expr.id() == ID_verilog_non_indexed_part_select ||
@@ -4831,6 +5010,8 @@ void verilog_rtl_buildert::collect_reads(
         if(lower <= higher)
           dest.emplace_back(lower, higher);
       }
+      else
+        read_auxiliary(read_opt->symbol.identifier());
 
       return;
     }
@@ -4841,11 +5022,13 @@ void verilog_rtl_buildert::collect_reads(
   {
     if(to_symbol_expr(expr).identifier() == identifier)
       dest.push_back(whole);
+    else
+      read_auxiliary(to_symbol_expr(expr).identifier());
     return;
   }
 
   for(auto &op : expr.operands())
-    collect_reads(op, identifier, whole, dest);
+    collect_reads(op, identifier, whole, dest, auxiliary_reads);
 }
 
 /*******************************************************************\
@@ -6461,8 +6644,8 @@ verilog_rtlt verilog_rtl_buildert::build()
   // now that all drivers are known
   force_interface_port_connections();
   pull_undriven_nets();
-  expand_cyclic_auxiliary_wires();
   mark_self_dependent_wires();
+  remove_unused_auxiliary_wires();
 
   return std::move(rtl);
 }
