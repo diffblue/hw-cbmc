@@ -1,0 +1,14 @@
+CORE
+string_escapes.sv
+
+^41046707$
+^ff0a00$
+^413007$
+^\[a	b\\c"d\]$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Escape sequences in string literals: \xdd with one or two hexadecimal
+digits, \ddd octal, \t, \\, \" (5.9.1, Table 5-1; cross-checked with
+Icarus Verilog 13.0).

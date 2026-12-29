@@ -49,6 +49,7 @@ hw-cbmc/
 │   ├── verilog-rtl/           # Verilog RTL construction (synthesis)
 │   ├── verilog-fv/            # Verilog through the verification engines
 │   ├── smv/                # Tests for SMV input
+│   ├── svsim/              # Tests for svsim, the simulator in lean/systemverilog
 │   └── vlindex/            # Tests for the Verilog indexer
 ├── unit/                   # Unit tests (built with `make -C unit`)
 ├── lib/
@@ -121,6 +122,7 @@ make -C regression/verilog-fv test-z3
 make -C regression/smv test
 make -C regression/smv test-z3
 make -C regression/vlindex test
+make -C regression/svsim test         # needs lake, see lean/README.md
 ```
 
 Run all regression tests (matches CI):
