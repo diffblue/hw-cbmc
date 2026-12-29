@@ -39,10 +39,25 @@ names.  The result is one JSON object:
 
 `status` is the exit code of `svsynth` (0 complete, 1 error in the input,
 2 usage, 3 internal error, 4 partial); `NETLIST` is the output of `svsynth
---json` (`synthesis/README.md`).  The diagnostics of the synthesis carry
-their position as fields; those of the earlier stages carry it in the
-message, as `svsynth` prints them.  Exceptions of `IO` (unreadable files)
-become diagnostics with status 1.
+--json` (`synthesis/README.md`).  The diagnostics carry their position and
+their context (the path of the instance, or the enclosing constructs, such
+as `module 'main', initial`) as fields; `Bridge.lean` takes them from the
+messages of the stages before the synthesis, which `svsynth` prints as
+`file:line:col: type error in CONTEXT: MESSAGE`.  Messages without a
+position, e.g., those of internal errors, do not have these fields.
+The errors that have a position and are not from the synthesis also have a
+member `"kind"`: `"syntax"` for syntax errors, `"input"` for the others.
+Exceptions of `IO` (unreadable files) become diagnostics with status 1.
+
+EBMC prints the errors like those of its own Verilog front end, with the
+context on a second line, and exits with code 2 (1 for syntax errors):
+
+```
+file design.sv line 6: assignment to 'a', an input of modport 'simple_if.rd' (25.5)
+in module 'user'
+```
+
+Errors in the options (status 2) give exit code 1.
 
 For the bridge, the synthesis runs in a model-checking mode
 (`Synth.synthesizeMc`), which differs from `svsynth` in two ways:

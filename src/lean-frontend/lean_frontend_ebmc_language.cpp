@@ -30,6 +30,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "lean_bridge.h"
 #include "lean_netlist.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -113,7 +114,9 @@ std::vector<std::string> lean_frontend_ebmc_languaget::arguments() const
   return args;
 }
 
-/// prints the diagnostics of the result object of the Lean front end
+/// prints the diagnostics of the result object of the Lean front end,
+/// in the format of the Verilog front end: the position is given as
+/// "file ... line ...", and the context of an error on a line of its own
 static void show_diagnostics(const jsont &diagnostics, messaget &message)
 {
   if(!diagnostics.is_array())
@@ -129,14 +132,24 @@ static void show_diagnostics(const jsont &diagnostics, messaget &message)
       source_locationt location;
       location.set_file(diagnostic["file"].value);
       location.set_line(diagnostic["line"].value);
-      location.set_column(diagnostic["column"].value);
       stream.source_location = location;
-      stream << "synthesis " << (error ? "error" : "warning") << ": ";
-      if(!diagnostic["context"].value.empty())
-        stream << diagnostic["context"].value << ": ";
     }
 
-    stream << diagnostic["message"].value << messaget::eom;
+    const auto &context = diagnostic["context"].value;
+
+    if(!error)
+    {
+      stream << "synthesis warning: ";
+      if(!context.empty())
+        stream << context << ": ";
+    }
+
+    stream << diagnostic["message"].value;
+
+    if(error && !context.empty())
+      stream << "\nin " << context;
+
+    stream << messaget::eom;
   }
 }
 
@@ -226,10 +239,25 @@ lean_frontend_ebmc_languaget::transition_system()
   // svsynth: 0 complete, 1 error in the input, 2 usage, 3 internal error,
   // 4 partial (constructs that are not synthesized, combinational loops)
   const auto &status = json["status"].value;
-  if(status == "1" || status == "2")
+  if(status == "1")
+  {
+    // syntax errors have exit code 1, as with the Verilog front end
+    const auto &diagnostics = json["diagnostics"];
+    const bool syntax_error =
+      diagnostics.is_array() && std::any_of(
+                                  to_json_array(diagnostics).begin(),
+                                  to_json_array(diagnostics).end(),
+                                  [](const jsont &diagnostic) {
+                                    return diagnostic["kind"].value == "syntax";
+                                  });
+
+    throw ebmc_errort{}.with_exit_code(syntax_error ? 1 : 2)
+      << "the Lean front end rejected the input";
+  }
+  else if(status == "2")
   {
     throw ebmc_errort{}.with_exit_code(1)
-      << "the Lean front end rejected the input";
+      << "the Lean front end rejected the options";
   }
   else if(status == "4")
   {
