@@ -1,0 +1,11 @@
+CORE
+sva_default_position.sv
+
+activate-multi-line-match
+^sva_default_position\.sv:21:7: assertion a2 failed at time 25\nsva_default_position\.sv:29:9: assertion a5 failed at time 25\nsva_default_position\.sv:21:7: assertion a2 failed at time 35\nsva_default_position\.sv:29:9: assertion a5 failed at time 35\nsva_default_position\.sv:20:7: assertion a1 failed at time 55\nsva_default_position\.sv:25:9: assertion a4 failed at time 55$
+^EXIT=4$
+^SIGNAL=0$
+--
+--
+A default clocking and default disable iff declared after the
+assertions, also for generate blocks (14.12, 16.15).

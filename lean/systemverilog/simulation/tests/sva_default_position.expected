@@ -1,6 +1,0 @@
-simulation/tests/sva_default_position.sv:21:7: assertion a2 failed at time 25
-simulation/tests/sva_default_position.sv:29:9: assertion a5 failed at time 25
-simulation/tests/sva_default_position.sv:21:7: assertion a2 failed at time 35
-simulation/tests/sva_default_position.sv:29:9: assertion a5 failed at time 35
-simulation/tests/sva_default_position.sv:20:7: assertion a1 failed at time 55
-simulation/tests/sva_default_position.sv:25:9: assertion a4 failed at time 55
