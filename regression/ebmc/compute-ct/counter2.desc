@@ -1,0 +1,7 @@
+CORE
+counter2.sv
+--compute-ct
+^CT >= 1000$
+^EXIT=0$
+^SIGNAL=0$
+--
