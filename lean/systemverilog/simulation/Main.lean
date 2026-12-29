@@ -100,6 +100,8 @@ def main (args : List String) : IO UInt32 := do
   let tops ← match elaborate tree env o.top with
     | .ok t => pure t
     | .error e => IO.eprintln e; return 1
+  if tops.isEmpty then
+    IO.eprintln "warning: no top-level module: only the initializers of packages, classes and the compilation unit are run"
   let st0 : State := { opts := { maxTime := o.maxTime } }
   try
     let (warnings, st) ← (runDesign typed tops (specializationBodies env) (classFacts env)).run st0

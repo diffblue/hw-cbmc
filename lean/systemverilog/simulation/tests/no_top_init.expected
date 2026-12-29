@@ -1,0 +1,3 @@
+initializer of p::x
+simulation/tests/no_top_init.sv:5:5: Fatal at time 0 in p.f: in the initializer
+simulation/tests/no_top_init.sv:5:5: $fatal called at time 0
