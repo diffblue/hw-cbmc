@@ -1,0 +1,13 @@
+CORE
+packed_array_parameter15.sv
+
+^\[main\.p1\] .*: PROVED .*$
+^\[main\.p2\] .*: PROVED .*$
+^\[main\.p3\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Assignment patterns as values of packed array parameters, where an element
+has x/z only in a part that is not selected.

@@ -150,6 +150,7 @@ std::optional<mp_integer> verilog_typecheck_exprt::convert_sva_upper_bound(
 {
   auto tmp = expr;
   convert_expr(tmp);
+  array_decay(tmp); // a packed array is the vector of its bits
   tmp = elaborate_constant_expression_check(std::move(tmp));
 
   if(tmp.id() == ID_infinity)

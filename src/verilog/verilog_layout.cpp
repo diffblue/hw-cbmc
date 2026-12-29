@@ -35,6 +35,41 @@ bool verilog_array_element_zero_is_msb(const array_typet &array_type)
          array_type.get_bool(ID_C_increasing);
 }
 
+bool verilog_same_layout(const typet &a, const typet &b)
+{
+  if(a.id() == ID_array && b.id() == ID_array)
+  {
+    auto &a_array = to_array_type(a);
+    auto &b_array = to_array_type(b);
+
+    return verilog_array_element_zero_is_msb(a_array) ==
+             verilog_array_element_zero_is_msb(b_array) &&
+           verilog_same_layout(a_array.element_type(), b_array.element_type());
+  }
+  else if(
+    (a.id() == ID_struct || a.id() == ID_union) && a.id() == b.id() &&
+    a.get_bool(ID_packed) && b.get_bool(ID_packed))
+  {
+    auto &a_components = to_struct_union_type(a).components();
+    auto &b_components = to_struct_union_type(b).components();
+
+    if(a_components.size() != b_components.size())
+      return false;
+
+    for(std::size_t i = 0; i < a_components.size(); i++)
+    {
+      if(!verilog_same_layout(a_components[i].type(), b_components[i].type()))
+      {
+        return false;
+      }
+    }
+
+    return true;
+  }
+  else
+    return true;
+}
+
 mp_integer verilog_array_element_lower_bit(
   const array_typet &array_type,
   const mp_integer &array_index)

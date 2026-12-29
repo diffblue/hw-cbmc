@@ -1,0 +1,23 @@
+CORE
+packed_array_parameter10.sv
+--bound 1
+^\[main\.p1\] .*: PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\.p3\] .*: PROVED up to bound 1$
+^\[main\.p4\] .*: PROVED up to bound 1$
+^\[main\.p5\] .*: PROVED up to bound 1$
+^\[main\.p6\] .*: PROVED up to bound 1$
+^\[main\.p7\] .*: PROVED up to bound 1$
+^\[main\.p8\] .*: PROVED up to bound 1$
+^\[main\.p9\] .*: PROVED up to bound 1$
+^\[main\.p10\] .*: PROVED up to bound 1$
+^\[main\.p11\] .*: PROVED up to bound 1$
+^\[main\.p12\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The value of a parameter of a packed array type is extended, with the
+sign if it is signed, or truncated to the size of the array, which is
+the context for the value. p12 is refuted on purpose.

@@ -1,0 +1,10 @@
+CORE
+packed_array_parameter13.sv
+
+^file .* line 5: no support for x/z in a parameter of packed array type$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+As packed_array_parameter11, for an assignment pattern. Its elements are
+checked one by one, as the pattern is converted to the two-valued vector.

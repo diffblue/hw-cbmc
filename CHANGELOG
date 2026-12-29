@@ -58,6 +58,13 @@
 * SystemVerilog: enum names and parameters with enum type as constant
   expressions, e.g., as the bounds of part-selects, cycle delays and ranged
   always
+* SystemVerilog: parameters of packed array types with two or more
+  dimensions
+* SystemVerilog: a packed array with two or more dimensions is the vector
+  of its bits when it is assigned a value of another size, e.g., '1 sets
+  all bits, when it is used as an index, as a case expression or as the
+  operand of ~, and when it is assigned, connected to a port or compared
+  with an array with another range direction
 * SystemVerilog: cover sequence with default disable iff, and cover sequence
   statements that are guarded by a condition, e.g., in an if statement
 * SystemVerilog: disable iff in a cover sequence now disables the attempt if
