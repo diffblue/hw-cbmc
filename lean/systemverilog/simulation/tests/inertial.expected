@@ -86,3 +86,4 @@
 440 x=0 y=0 v=2 w=1
 441 x=0 y=0 v=3 w=1
 446 x=0 y=0 v=3 w=3
+simulation/tests/inertial.sv:46:9: $finish called at time 461

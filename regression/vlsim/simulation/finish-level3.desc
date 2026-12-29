@@ -1,0 +1,7 @@
+CORE
+finish-level3.v
+
+^file finish-level3\.v line 3: \$finish called at time 1$
+^EXIT=0$
+^SIGNAL=0$
+--

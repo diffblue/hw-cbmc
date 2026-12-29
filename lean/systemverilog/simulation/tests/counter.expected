@@ -16,3 +16,4 @@ t=156 q=15 (1111, f)
 t=166 q=0 (0000, 0)
 t=176 q=1 (0001, 1)
 t=186 q=2 (0010, 2)
+simulation/tests/counter.sv:25:5: $finish called at time 186

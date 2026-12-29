@@ -1,3 +1,4 @@
+simulation/tests/sva_strong_finish.sv:18:9: $finish called at time 92
 p1 failed at 92
-simulation/tests/sva_strong_finish.sv:11:7: assertion p4 failed at time 92
+simulation/tests/sva_strong_finish.sv:11:7: Error at time 92 in m: assertion p4 failed
 final at 92

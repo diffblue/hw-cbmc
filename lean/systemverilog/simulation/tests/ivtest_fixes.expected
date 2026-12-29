@@ -11,3 +11,4 @@ y=1
 t=1 ga=2 at 8.30 ns
                    8  1
                    9  7
+simulation/tests/ivtest_fixes.sv:65:8: $finish called at time 103

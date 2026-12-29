@@ -1,0 +1,2 @@
+simulation/tests/fatal_concat.sv:3:14: Fatal at time 1 in top: q is 15
+simulation/tests/fatal_concat.sv:3:14: $fatal called at time 1

@@ -1,0 +1,7 @@
+CORE
+finish_fatal_args.sv
+--lean-frontend --bound 0
+^\[m\.assert\.1\] m\.k == 0: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

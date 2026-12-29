@@ -1,0 +1,16 @@
+CORE
+severity-scope1.sv
+
+^file severity-scope1\.sv line 8: INFO at time 2 in top\.outer\.inner: nested$
+^file severity-scope1\.sv line 2: WARNING at time 2 in top\.t: in task 3$
+^file severity-scope1\.sv line 3: INFO at time 2 in top\.f$
+^file severity-scope1\.sv line 12: ERROR at time 2 in top\.outer: plain$
+^file severity-scope1\.sv line 13: FATAL at time 2 in top\.outer: bye$
+^EXIT=1$
+^SIGNAL=0$
+--
+--
+The messages of the severity tasks have the file name and line number
+of the call, the simulation time and the hierarchical name of the scope
+of the call: the module, a task or function, and the named blocks
+(1800-2017 20.10).  A task without a message prints one, too.
