@@ -687,6 +687,32 @@ def concAssert (f : Stmt Pos → TC (Stmt Ann)) (c : ConcAssert Pos) : TC (ConcA
     if k == .coverSeq && !propA.isSeq then error "'cover sequence' requires a sequence (16.14.3)"
     return .mk p k label clocka disa propA (← optStmt f pa) (← optStmt f fa)
 
+/-- Give the concurrent assertions in the statement `s` that have no
+clocking event the event `clk`, and those that have no disable condition
+the condition `dis` (see `fillDefaults` in `Items.lean`). -/
+def Stmt.fillDefaults (clk : Option (Timing Ann)) (dis : Option (Expr Ann)) :
+    Nat → Stmt Ann → Stmt Ann
+  | 0, s => s
+  | fuel + 1, s =>
+    let go := Stmt.fillDefaults clk dis fuel
+    match s with
+    | .ifStmt q c t e => .ifStmt q c (go t) (e.map go)
+    | .caseStmt q k i e items => .caseStmt q k i e (items.map fun | .mk ls b => .mk ls (go b))
+    | .randcase items => .randcase (items.map fun | .mk ls b => .mk ls (go b))
+    | .block n par ds body => .block n par ds (body.map go)
+    | .forLoop i c st b => .forLoop i c st (go b)
+    | .whileLoop c b => .whileLoop c (go b)
+    | .doWhile b c => .doWhile (go b) c
+    | .repeatLoop n b => .repeatLoop n (go b)
+    | .forever b => .forever (go b)
+    | .timed ctl b => .timed ctl (go b)
+    | .wait c b => .wait c (go b)
+    | .foreach a vs b => .foreach a vs (go b)
+    | .assertion p k d c pass fail => .assertion p k d c (pass.map go) (fail.map go)
+    | .concurrent (.mk p k l clock d prop pass fail) =>
+      .concurrent (.mk p k l (clock <|> clk) (d <|> dis) prop (pass.map go) (fail.map go))
+    | s => s
+
 /-- Register a named block's scope for hierarchical references (23.6). -/
 def registerBlock (name : String) (sc : Scope) (isArray : Bool := false) : TC Unit := do
   let id := String.intercalate "." ((← get).path.reverse ++ [name])
