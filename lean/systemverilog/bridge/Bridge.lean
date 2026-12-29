@@ -22,9 +22,12 @@ string:
 
 `status` is the exit code of `svsynth` (0 complete, 1 error in the input,
 2 usage, 3 internal error, 4 partial); `NETLIST` is the output of
-`svsynth --json`.  `file`, `line`, `column` and `context` are present for
-the diagnostics of the synthesis only; the messages of the earlier stages
-carry their position in the text, as with `svsynth`.
+`svsynth --json`.  `file`, `line` and `column` are present for the
+diagnostics that have a position, and `context` if there is one: the path
+of the instance for the synthesis, and the enclosing constructs (`module
+'main', initial`) for the errors of the type checker.  The errors of the
+stages before the synthesis that have a position also have a member
+`"kind"`, which is `"syntax"` for syntax errors and `"input"` otherwise.
 
 This module does not import `synthesis.Main` (or any other module with a
 `main`), so that the static library that contains it can be linked into a
@@ -59,11 +62,57 @@ where
       if a.startsWith "-" && a != "-" then throw s!"unknown option {a}"
       go fuel r { o with common.files := o.common.files.push a }
 
-/-- A diagnostic of a stage before synthesis: the message carries its
-position. -/
-def plainDiag (err : Bool) (msg : String) : String :=
-  let sev := if err then "error" else "warning"
-  s!"\{\"severity\": {Rtl.jsonStr sev}, \"message\": {Rtl.jsonStr msg}}"
+/-- An error without a position. -/
+def plainError (msg : String) : String :=
+  s!"\{\"severity\": \"error\", \"message\": {Rtl.jsonStr msg}}"
+
+/-- The position at the start of an error message of the stages before the
+synthesis (`file:line:col: ...`), and the rest of the message. -/
+def splitPos (msg : String) : Option (Pos × String) :=
+  match msg.splitOn ": " with
+  | [] | [_] => none
+  | p :: rest =>
+    match (p.splitOn ":").reverse with
+    | c :: l :: f :: fs =>
+      match l.toNat?, c.toNat? with
+      | some line, some col =>
+        some ({ file := ":".intercalate (f :: fs).reverse, line, col }, ": ".intercalate rest)
+      | _, _ => none
+    | _ => none
+
+/-- The context and the message of `CONTEXT: MESSAGE`.  The context may
+quote source text (`bind 'a[1 : 0]'`): the separator is the first `": "`
+after an even number of quotes. -/
+def splitContext (s : String) : String × String :=
+  go [] (s.splitOn ": ")
+where
+  go (ctx : List String) : List String → String × String
+    | [] => ("", s)
+    | p :: rest =>
+      let ctx := p :: ctx
+      let c := ": ".intercalate ctx.reverse
+      if rest.isEmpty then ("", s)
+      else if (c.toList.filter (· == '\'')).length % 2 == 0 then (c, ": ".intercalate rest)
+      else go ctx rest
+
+/-- An error of a stage before the synthesis: `file:line:col: KIND:
+MESSAGE` or `file:line:col: type error in CONTEXT: MESSAGE`.  As in the
+Verilog front end of EBMC, only syntax errors are marked as such. -/
+def inputError (msg : String) : String :=
+  match splitPos msg with
+  | none => plainError msg
+  | some (pos, rest) =>
+    let after (pfx : String) : Option String :=
+      if rest.startsWith pfx then some (rest.drop pfx.length).toString else none
+    let (ctx, m) :=
+      match after "type error in " with
+      | some r => splitContext r
+      | none =>
+        ("", (["type error: ", "lexical error: ", "preprocessor error: "].findSome? after).getD rest)
+    let kind := if rest.startsWith "syntax error: " then "syntax" else "input"
+    s!"\{\"severity\": \"error\", \"kind\": {Rtl.jsonStr kind}, \"message\": {Rtl.jsonStr m}, " ++
+    s!"\"file\": {Rtl.jsonStr pos.file}, \"line\": {pos.line}, " ++
+    s!"\"column\": {pos.col}, \"context\": {Rtl.jsonStr ctx}}"
 
 /-- A diagnostic of the synthesis. -/
 def synthDiag (d : Synth.Diag) : String :=
@@ -97,39 +146,39 @@ the properties of the assertions and the auxiliary signals. -/
 def run (args : List String) : IO (Nat × Array String × String × Extra) := do
   let o ← match parseArgs args {} with
     | .ok o => pure o
-    | .error e => return (2, #[plainDiag true s!"error: {e}"], "null", {})
+    | .error e => return (2, #[plainError s!"error: {e}"], "null", {})
   if o.common.files.isEmpty then
-    return (2, #[plainDiag true "error: no input file"], "null", {})
+    return (2, #[plainError "error: no input file"], "null", {})
   let fe ← match ← runFrontEnd o.common with
     | .ok fe => pure fe
-    | .error e => return (1, #[plainDiag true e], "null", {})
+    | .error e => return (1, #[inputError e], "null", {})
   let tree := fe.tree
   let (typed, env) ← match checkSourceEnv tree fe.params with
     | .ok r => pure r
-    | .error e => return (1, #[plainDiag true e], "null", {})
+    | .error e => return (1, #[inputError e], "null", {})
   if o.common.validate then
     if let some msg := env.invalid then
-      return (3, #[plainDiag true s!"internal error: {msg}"], "null", {})
+      return (3, #[plainError s!"internal error: {msg}"], "null", {})
     let elaborated := env.elaborated.reverse.map (Description.module ·.2)
     if let .error (rule, _, _) := Validate.check (typed ++ elaborated) env.classes then
-      return (3, #[plainDiag true s!"internal error: an annotated expression violates {rule}"], "null", {})
+      return (3, #[plainError s!"internal error: an annotated expression violates {rule}"], "null", {})
   let tops ← match elaborate tree env o.top with
     | .ok t => pure t
-    | .error e => return (1, #[plainDiag true e], "null", {})
+    | .error e => return (1, #[inputError e], "null", {})
   let top ← match tops with
     | [t] => pure t
-    | [] => return (1, #[plainDiag true "error: no top-level module"], "null", {})
+    | [] => return (1, #[plainError "error: no top-level module"], "null", {})
     | ts =>
       let names := ", ".intercalate (ts.map (·.unit))
-      return (1, #[plainDiag true s!"error: several top-level modules ({names}); use --top"], "null", {})
+      return (1, #[plainError s!"error: several top-level modules ({names}); use --top"], "null", {})
   let mc : Synth.McOpts := { asserts := true, nondet := true }
   let (d, diags, extra) ← match Synth.synthesizeMc mc typed top with
     | .ok r => pure (r.design, r.diags, ({ props := r.props, hidden := r.hidden } : Extra))
-    | .error e => return (3, #[plainDiag true s!"internal error: {e}"], "null", {})
+    | .error e => return (3, #[plainError s!"internal error: {e}"], "null", {})
   let bad := Rtl.checkDesign d
   if !bad.isEmpty then
     return (3, bad.map fun b =>
-      plainDiag true s!"internal error: the netlist is not well-formed: {b}", "null", {})
+      plainError s!"internal error: the netlist is not well-formed: {b}", "null", {})
   let mut out := diags.map synthDiag
   let mut errors := diags.any (·.err)
   -- combinational loops
@@ -153,7 +202,7 @@ diagnostics with status 1. -/
 def synthesizeForEbmc (args : Array String) : IO String := do
   let (status, diags, netlist, extra) ←
     try run args.toList
-    catch e => pure (1, #[plainDiag true s!"error: {e}"], "null", {})
+    catch e => pure (1, #[plainError s!"error: {e}"], "null", {})
   return result status diags netlist extra
 
 end SV.Bridge

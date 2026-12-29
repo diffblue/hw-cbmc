@@ -1,8 +1,9 @@
 CORE
 fatal_finish_real.sv
 --lean-frontend
-^fatal_finish_real\.sv:2:18: type error in module 'm', initial: the finish number of \$fatal has type 'real', not an integral type \(20\.10\)$
+^file fatal_finish_real\.sv line 2: the finish number of \$fatal has type 'real', not an integral type \(20\.10\)$
+^in module 'm', initial$
 ^error: the Lean front end rejected the input$
-^EXIT=1$
+^EXIT=2$
 ^SIGNAL=0$
 --

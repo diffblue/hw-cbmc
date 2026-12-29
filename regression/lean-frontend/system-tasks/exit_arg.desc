@@ -1,8 +1,9 @@
 CORE
 exit_arg.sv
 --lean-frontend
-^exit_arg\.sv:2:11: type error in program 'p', initial: \$exit has no arguments \(24\.7\)$
+^file exit_arg\.sv line 2: \$exit has no arguments \(24\.7\)$
+^in program 'p', initial$
 ^error: the Lean front end rejected the input$
-^EXIT=1$
+^EXIT=2$
 ^SIGNAL=0$
 --

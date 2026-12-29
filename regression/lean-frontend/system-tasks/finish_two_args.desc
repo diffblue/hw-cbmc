@@ -1,8 +1,9 @@
 CORE
 finish_two_args.sv
 --lean-frontend
-^finish_two_args\.sv:2:11: type error in module 'm', initial: \$finish has at most one argument \(20\.2\)$
+^file finish_two_args\.sv line 2: \$finish has at most one argument \(20\.2\)$
+^in module 'm', initial$
 ^error: the Lean front end rejected the input$
-^EXIT=1$
+^EXIT=2$
 ^SIGNAL=0$
 --
