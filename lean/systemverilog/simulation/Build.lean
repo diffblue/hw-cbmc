@@ -578,7 +578,7 @@ termination_by structural fuel
 def procAsserts (fuel : Nat) (sid : Nat) (s : Stmt Ann) : BM Unit := do
   let fuel + 1 := fuel | outOfFuel
   match s with
-  | .concurrent c => (registerAssert fuel) sid c
+  | .concurrent c => registerAssert fuel sid c true
   | .ifStmt _ _ t e =>
     (procAsserts fuel) sid t
     if let some e := e then (procAsserts fuel) sid e
@@ -607,8 +607,10 @@ def procAsserts (fuel : Nat) (sid : Nat) (s : Stmt Ann) : BM Unit := do
   | _ => pure ()
 termination_by structural fuel
 
-/-- Register a concurrent assertion. -/
-def registerAssert (fuel : Nat) (sid : Nat) (c : ConcAssert Ann) : BM Unit := do
+/-- Register a concurrent assertion; `procedural` if it is a statement of
+a procedure, which starts an attempt only when it is executed (16.14.6). -/
+def registerAssert (fuel : Nat) (sid : Nat) (c : ConcAssert Ann) (procedural : Bool := false) :
+    BM Unit := do
   let fuel + 1 := fuel | outOfFuel
   match c with
   | .mk p k label clock dis prop pa fa =>
@@ -628,11 +630,11 @@ def registerAssert (fuel : Nat) (sid : Nat) (c : ConcAssert Ann) : BM Unit := do
     | .ok (sp, cs) =>
       let ca : CAssert := { pos := p, kind := k, label, scope := sid, clock := evs.toArray,
                             disableIff := dis, prop := sp, leaves := cs.leaves, sargs := cs.sargs,
-                            pass := pa, fail := fa }
+                            pass := pa, fail := fa, procedural }
       let aid := (← getThe State).asserts.size
       modifyThe State fun s => { s with asserts := s.asserts.push ca }
-      if k == .expect then
-        modifyThe State fun s => { s with expects := s.expects.insert s!"{sid}:{p}" aid }
+      if procedural then
+        modifyThe State fun s => { s with procAsserts := s.procAsserts.insert s!"{sid}:{p}" aid }
     | .error msg => warn s!"{p}: unsupported: {msg}; assertion ignored"
 
 /-- Build an instance (and its sub-hierarchy).  Returns its scope. -/

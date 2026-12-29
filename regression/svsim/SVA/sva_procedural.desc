@@ -1,0 +1,12 @@
+CORE
+sva_procedural.sv
+
+activate-multi-line-match
+^sva_procedural\.sv:45:9: Error at time 15 in tb: assertion a6 failed\nsva_procedural\.sv:53:11: Error at time 15 in tb: assertion a8 failed\nsva_procedural\.sv:19:11: Error at time 25 in tb: assertion a0 failed\nsva_procedural\.sv:28:13: Error at time 35 in tb: assertion a2 failed\nsva_procedural\.sv:58:11: Error at time 35 in tb: assertion a9 failed\nsva_procedural\.sv:34:13: Error at time 45 in tb\.g: assertion a3 failed\nsva_procedural\.sv:39:14: Error at time 55 in tb: assertion a4 failed\nc0 at 65\nc2 at 75\nsva_procedural\.sv:70:15: \$finish called at time 80$
+^EXIT=4$
+^SIGNAL=0$
+--
+--
+Concurrent assertions in procedural code (16.14.6): an attempt only when
+the statement is executed; branches, loops, initial, a clock of its own,
+cover statements.

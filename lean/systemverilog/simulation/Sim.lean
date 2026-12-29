@@ -99,9 +99,9 @@ def assertTick (aid : Nat) : SimM Unit := do
       modify fun s => { s with svaCtx := none }
       throw e
   modify fun s => { s with svaCtx := none }
-  -- an `expect` statement (16.17) starts one attempt, at the first tick
-  -- after it is executed
-  let start := !disabled && (ca.kind != .expect || ca.armed)
+  -- a procedural concurrent assertion (16.14.6) and an `expect` statement
+  -- (16.17) start one attempt, at the first tick after they are executed
+  let start := !disabled && (!ca.procedural || ca.armed)
   modify fun s => { s with asserts := s.asserts.modify aid fun c =>
     { c with hist := c.hist.push lrow, armed := false,
              pending := if disabled then #[] else if start then c.pending.push t else c.pending } }

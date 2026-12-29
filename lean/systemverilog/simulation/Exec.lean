@@ -1972,7 +1972,10 @@ def notify (fuel : Nat) (id : Nat) : SimM Unit := do
       modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with clockOld := olds } }
       if fired && !ca.tickQueued then
         modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with tickQueued := true } }
-        pushActive (.atick aid)
+        -- The tick of a procedural assertion follows the procedures that
+        -- the clock triggers in this time step: these decide whether
+        -- there is an attempt (16.14.6).
+        if ca.procedural then pushInactive (.atick aid) else pushActive (.atick aid)
     | .adisable aid =>
       keep := w :: keep
       let ca := (← get).asserts[aid]!
@@ -3396,14 +3399,19 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     -- `expect` (16.17): block until the single attempt, started at the
     -- next clock tick, succeeds or fails; the assertion resumes the process
     let s ← get
-    let some aid := s.expects.get? s!"{s.scope}:{p}" |
+    let some aid := s.procAsserts.get? s!"{s.scope}:{p}" |
       unsupported s!"{p}: expect statement outside of an initial or always procedure, or with an unsupported property (16.17)"
     let pid := s.cur
     let tok := s.procs[pid]!.token + 1
     set { s with procs := s.procs.modify pid fun q => { q with token := tok, status := .waiting },
                  suspended := true,
                  asserts := s.asserts.modify aid fun c => { c with armed := true, waiter := some pid } }
-  | .concurrent _ => pure ()
+  | .concurrent (.mk p ..) =>
+    -- a procedural concurrent assertion (16.14.6): there is an attempt at
+    -- the next tick of its clock, which may be in this time step
+    let s ← get
+    if let some aid := s.procAsserts.get? s!"{s.scope}:{p}" then
+      set { s with asserts := s.asserts.modify aid fun c => { c with armed := true } }
   | .foreach arr vars body =>
     let tuples ← (foreachTuples fuel) arr vars
     pushLocals

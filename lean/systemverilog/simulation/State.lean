@@ -411,9 +411,13 @@ structure CAssert where
   /-- for `@s` with a named sequence `s` (9.4.2.4): the event signal that
   each match triggers -/
   trigger : Option Nat := none
-  /-- an `expect` statement (16.17): the process it blocks, and whether
-  its single attempt starts at the next tick -/
+  /-- an `expect` statement (16.17): the process it blocks -/
   waiter : Option Nat := none
+  /-- in procedural code (16.14.6, 16.17): an attempt only starts at a
+  tick when the statement has been executed since the tick before -/
+  procedural : Bool := false
+  /-- a procedural assertion that has been executed: an attempt starts at
+  the next tick -/
   armed : Bool := false
   deriving Inhabited
 
@@ -570,8 +574,9 @@ structure State where
   monitorOn : Bool := true
   finished : Bool := false
   stopReq  : Bool := false
-  /-- the assertions of `expect` statements (16.17), by scope and position -/
-  expects  : Std.HashMap String Nat := {}
+  /-- the concurrent assertions in procedural code (16.14.6), including
+  `expect` statements (16.17), by scope and position -/
+  procAsserts : Std.HashMap String Nat := {}
   /-- number of assertion failures and `$error`/`$fatal` calls -/
   failures : Nat := 0
   fatal    : Bool := false
