@@ -1,0 +1,11 @@
+CORE
+struct_constant_member1.sv
+--bound 0
+^\[main\.p0\] always main\.y == 8'\(main\.packet\.data \+ 4 \* main\.a\): PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The operands of a struct expression are named separately, and the
+member that is a constant can hence still be used as a loop bound.

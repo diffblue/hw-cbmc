@@ -1,0 +1,12 @@
+CORE
+constant_table1.sv
+--bound 0
+^\[main\.p0\] always main\.y == 8'\(5 \* main\.a\): PROVED up to bound 0$
+^\[main\.p1\] always main\.index < 70 -> main\.z == main\.index: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A table of constants is not named by an auxiliary wire when it is read,
+and its elements can hence still be used as loop bounds.

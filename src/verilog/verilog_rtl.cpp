@@ -35,6 +35,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "verilog_types.h"
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <ostream>
 #include <set>
@@ -54,12 +55,14 @@ public:
   verilog_rtl_buildert(
     verilog_standardt _standard,
     const symbol_table_baset &_symbol_table,
+    symbol_table_baset &_auxiliary_symbols,
     const namespacet &_ns,
     const irep_idt &_module,
     message_handlert &_message_handler)
     : verilog_typecheck_baset(_standard, _ns, _message_handler),
       module(_module),
       symbol_table(_symbol_table),
+      auxiliary_symbols(_auxiliary_symbols),
       message_handler(_message_handler)
   {
   }
@@ -74,6 +77,11 @@ public:
 protected:
   const irep_idt module;
   const symbol_table_baset &symbol_table;
+
+  /// The symbols of the auxiliary wires created so far. These are
+  /// not in \ref symbol_table, but are visible via the namespace.
+  symbol_table_baset &auxiliary_symbols;
+
   message_handlert &message_handler;
   verilog_rtlt rtl;
 
@@ -562,6 +570,53 @@ protected:
   /// apply the blocking-assignment values to the given rvalue,
   /// and expand function calls
   exprt substitute(exprt, statet &);
+
+  /// The number of nodes beyond which the value of a variable
+  /// that is read back is replaced by an auxiliary wire. Reading a
+  /// value back duplicates it in the subsequent values, e.g. in the
+  /// condition and in the else-branch of a conditional assignment,
+  /// which otherwise grows the defining expressions exponentially
+  /// in the number of loop iterations.
+  static const std::size_t auxiliary_wire_threshold = 64;
+
+  /// An auxiliary wire holds its value in the current state. A read of
+  /// a variable in an initial construct or in an initializer yields the
+  /// value before the initial state instead, and hence the values in
+  /// these are not named.
+  bool auxiliary_wires_enabled = true;
+
+  /// the auxiliary wires, in the order in which they are created
+  std::vector<irep_idt> auxiliary_wires;
+
+  /// the number of names tried so far for the auxiliary wires of a symbol
+  std::map<irep_idt, std::size_t> auxiliary_wire_counts;
+
+  /// does the given expression have more than the given number of nodes?
+  static bool exceeds_size(const exprt &, std::size_t limit);
+
+  /// Can an auxiliary wire hold the given value? This requires a value
+  /// with a known number of bits that is not a constant and that is
+  /// neither x nor z.
+  static bool can_be_named(const exprt &);
+
+  /// Replace the given value by an auxiliary wire if it exceeds
+  /// \ref auxiliary_wire_threshold. Returns true iff the value
+  /// has been changed.
+  bool name_large_value(const symbolt &base, exprt &value);
+
+  /// Replace the blocking-assignment values of the slices of the given
+  /// symbol that overlap the given slice, and that exceed
+  /// \ref auxiliary_wire_threshold, by auxiliary wires.
+  void
+  name_large_values(const symbol_exprt &, const verilog_rtl_slicet &, statet &);
+
+  /// Create an auxiliary wire with the given value, and record
+  /// its definition.
+  symbol_exprt auxiliary_wire(const symbolt &base, exprt value);
+
+  /// Replace the auxiliary wires in the definition of a wire by their
+  /// value when that value reads the wire that is being defined.
+  void expand_cyclic_auxiliary_wires();
 
   /// inline a function call in an rvalue
   exprt expand_function_call(const function_call_exprt &, statet &);
@@ -1116,6 +1171,11 @@ exprt verilog_rtl_buildert::read_lhs(exprt expr, statet &state, bool blocking)
     // value, so it uses the values recorded so far, which include
     // earlier non-blocking updates in the same block.
     const auto &value_map = blocking ? state.blocking_values : state.values;
+
+    // Large values that are read back are named, to avoid
+    // exponential growth of the defining expressions.
+    if(blocking)
+      name_large_values(symbol_expr, whole_slice(symbol_expr), state);
 
     return composed_value(
       slice_values_of(value_map, symbol_expr.identifier()), symbol_expr);
@@ -1828,6 +1888,367 @@ static exprt cast_with_range(exprt expr, const typet &type)
 
 /*******************************************************************\
 
+Function: verilog_rtl_buildert::exceeds_size
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Does the given expression have more than the given
+          number of nodes? The traversal stops as soon as the
+          limit is exceeded.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::exceeds_size(const exprt &expr, std::size_t limit)
+{
+  std::size_t count = 0;
+
+  for(auto it = expr.depth_cbegin(); it != expr.depth_cend(); ++it)
+  {
+    if(++count > limit)
+      return true;
+  }
+
+  return false;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::can_be_named
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: An auxiliary wire is a net with a fixed number of bits.
+          Nets are two-valued, and can hence not hold a value that
+          may be x or z; such a value is lowered to the aval/bval
+          encoding. A value without any symbol is a constant, and is
+          kept as it is: loop bounds, indices and the conditions that
+          end a recursion need to be evaluated.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::can_be_named(const exprt &value)
+{
+  if(!verilog_bits_opt(value.type()).has_value())
+    return false;
+
+  auto is_symbol = [](const exprt &expr)
+  { return expr.id() == ID_symbol || expr.id() == ID_nondet_symbol; };
+
+  if(!has_subexpr(value, is_symbol))
+    return false;
+
+  const auto lowered_type = verilog_lowering(value).type();
+
+  return !is_aval_bval(lowered_type) && !is_four_valued(lowered_type);
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::auxiliary_wire
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Creates an auxiliary wire that holds the given value,
+          and records its definition in the RTL representation.
+          The symbol is added to the symbol table when the
+          transition relation is constructed.
+
+\*******************************************************************/
+
+symbol_exprt
+verilog_rtl_buildert::auxiliary_wire(const symbolt &base, exprt value)
+{
+  // The wires are named x_aux, x_aux$0, x_aux$1, and so on. The name
+  // must be in neither the symbol table nor among the auxiliary wires
+  // created so far.
+  auto &count = auxiliary_wire_counts[base.name];
+  std::string suffix;
+  irep_idt name;
+
+  do
+  {
+    suffix = count == 0 ? "_aux" : "_aux$" + std::to_string(count - 1);
+    name = id2string(base.name) + suffix;
+    count++;
+  } while(symbol_table.has_symbol(name) || auxiliary_symbols.has_symbol(name));
+
+  auxiliary_symbolt aux_symbol{name, value.type(), base.mode};
+  aux_symbol.base_name = id2string(base.base_name) + suffix;
+  aux_symbol.pretty_name = strip_verilog_root_prefix(name);
+  aux_symbol.module = base.module;
+  aux_symbol.location = base.location;
+  // a combinational wire, not a variable
+  aux_symbol.is_lvalue = false;
+  aux_symbol.is_state_var = false;
+
+  symbol_exprt aux_expr = aux_symbol.symbol_expr();
+
+  auto insert_result = auxiliary_symbols.insert(std::move(aux_symbol));
+  CHECK_RETURN(insert_result.second);
+
+  rtl.identifier_map[name].emplace(
+    whole_slice(aux_expr),
+    verilog_rtl_definitiont{kindt::WIRE, std::move(value)});
+
+  auxiliary_wires.push_back(name);
+
+  return aux_expr;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::name_large_value
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Replaces the given value by an auxiliary wire if it exceeds
+          the size threshold. The operands of a struct, an array or a
+          concatenation are named instead of the entire value, so
+          that the operands that are constants, or that may be x or
+          z, remain visible to a select from the value.
+
+\*******************************************************************/
+
+bool verilog_rtl_buildert::name_large_value(const symbolt &base, exprt &value)
+{
+  if(!exceeds_size(value, auxiliary_wire_threshold))
+    return false;
+
+  auto has_named_operands = [](const exprt &expr)
+  {
+    return expr.id() == ID_struct || expr.id() == ID_array ||
+           expr.id() == ID_concatenation;
+  };
+
+  // a value that is composed from slices is cast to the type of the symbol
+  if(
+    value.id() == ID_typecast &&
+    has_named_operands(to_typecast_expr(std::as_const(value)).op()))
+  {
+    return name_large_value(base, to_typecast_expr(value).op());
+  }
+
+  if(has_named_operands(value))
+  {
+    bool changed = false;
+
+    for(auto &op : value.operands())
+      if(name_large_value(base, op))
+        changed = true;
+
+    return changed;
+  }
+
+  if(!can_be_named(value))
+    return false;
+
+  value = auxiliary_wire(base, std::move(value));
+
+  return true;
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::name_large_values
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Replaces the blocking-assignment values of the given
+          symbol that exceed the size threshold by auxiliary wires.
+          The values that are read back are duplicated in the
+          subsequent values, e.g., in the condition and the
+          else-branch of a conditional assignment, and would
+          otherwise grow exponentially in the number of loop
+          iterations. Only the slices that overlap the given slice,
+          i.e., the ones that are read, are considered. The
+          committed values are updated alongside when they are the
+          same.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::name_large_values(
+  const symbol_exprt &symbol_expr,
+  const verilog_rtl_slicet &slice,
+  statet &state)
+{
+  if(!auxiliary_wires_enabled)
+    return;
+
+  auto &identifier = symbol_expr.identifier();
+  auto blocking_it = state.blocking_values.find(identifier);
+
+  if(blocking_it == state.blocking_values.end())
+    return;
+
+  const symbolt *symbol;
+  if(ns.lookup(identifier, symbol))
+    return;
+
+  auto values_it = state.values.find(identifier);
+
+  for(auto &slice_entry : blocking_it->second)
+  {
+    if(!slice_entry.first.overlaps(slice))
+      continue;
+
+    exprt &value = slice_entry.second;
+    exprt named_value = value;
+
+    if(!name_large_value(*symbol, named_value))
+      continue;
+
+    // Update the committed value, too, if it is the same.
+    if(values_it != state.values.end())
+    {
+      auto committed_it = values_it->second.find(slice_entry.first);
+      if(
+        committed_it != values_it->second.end() &&
+        committed_it->second == value)
+      {
+        committed_it->second = named_value;
+      }
+    }
+
+    value = std::move(named_value);
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_rtl_buildert::expand_cyclic_auxiliary_wires
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: The value of a variable that is assigned by a combinational
+          process may read that variable, e.g., q = q + 1. Such a
+          read is non-determinism (see mark_self_dependent_wires).
+          It is not visible when it is in the value of an auxiliary
+          wire that the definition of the variable refers to. Such
+          auxiliary wires are replaced by their value in the
+          definition of the variable. The auxiliary wire remains
+          for the other definitions that refer to it, where the read
+          yields the value of the variable.
+
+\*******************************************************************/
+
+void verilog_rtl_buildert::expand_cyclic_auxiliary_wires()
+{
+  if(auxiliary_wires.empty())
+    return;
+
+  auto is_auxiliary = [this](const irep_idt &identifier)
+  { return auxiliary_symbols.has_symbol(identifier); };
+
+  auto value_of = [this](const irep_idt &auxiliary_wire) -> const exprt &
+  { return rtl.identifier_map.at(auxiliary_wire).begin()->second.value; };
+
+  // the wires that may depend on themselves
+  std::set<irep_idt> wires;
+
+  for(auto &identifier_entry : rtl.identifier_map)
+  {
+    if(
+      identifier_entry.second.begin()->second.is_wire() &&
+      !is_auxiliary(identifier_entry.first))
+    {
+      wires.insert(identifier_entry.first);
+    }
+  }
+
+  // The wires that the value of an auxiliary wire reads, directly or
+  // via further auxiliary wires. The value of an auxiliary wire only
+  // refers to auxiliary wires that have been created before it.
+  std::map<irep_idt, std::set<irep_idt>> reads;
+
+  for(auto &auxiliary_wire : auxiliary_wires)
+  {
+    auto &dest = reads[auxiliary_wire];
+
+    for(auto &identifier : find_symbol_identifiers(value_of(auxiliary_wire)))
+    {
+      auto reads_it = reads.find(identifier);
+      if(reads_it != reads.end())
+        dest.insert(reads_it->second.begin(), reads_it->second.end());
+      else if(wires.find(identifier) != wires.end())
+        dest.insert(identifier);
+    }
+  }
+
+  for(auto &wire : wires)
+  {
+    // does the given auxiliary wire read the wire that is being defined?
+    auto is_cyclic = [&reads, &wire](const irep_idt &identifier)
+    {
+      auto reads_it = reads.find(identifier);
+      return reads_it != reads.end() &&
+             reads_it->second.find(wire) != reads_it->second.end();
+    };
+
+    // the values of the auxiliary wires, with the cyclic ones expanded
+    std::map<irep_idt, exprt> expanded;
+
+    // returns true iff the expression has been changed
+    std::function<bool(exprt &)> expand =
+      [&expand, &expanded, &is_cyclic, &value_of](exprt &expr) -> bool
+    {
+      if(expr.id() == ID_symbol)
+      {
+        auto &identifier = to_symbol_expr(expr).identifier();
+
+        if(!is_cyclic(identifier))
+          return false;
+
+        auto expanded_it = expanded.find(identifier);
+
+        if(expanded_it == expanded.end())
+        {
+          exprt value = value_of(identifier);
+          expand(value);
+          expanded_it = expanded.emplace(identifier, std::move(value)).first;
+        }
+
+        expr = expanded_it->second;
+        return true;
+      }
+
+      // Expressions without a cyclic auxiliary wire are not written,
+      // which retains the sharing.
+      std::vector<std::pair<std::size_t, exprt>> expanded_operands;
+      auto &operands = std::as_const(expr).operands();
+
+      for(std::size_t i = 0; i < operands.size(); i++)
+      {
+        exprt op = operands[i];
+        if(expand(op))
+          expanded_operands.emplace_back(i, std::move(op));
+      }
+
+      for(auto &expanded_operand : expanded_operands)
+        expr.operands()[expanded_operand.first] =
+          std::move(expanded_operand.second);
+
+      return !expanded_operands.empty();
+    };
+
+    for(auto &slice_entry : rtl.identifier_map.at(wire))
+      expand(slice_entry.second.value);
+  }
+}
+
+/*******************************************************************\
+
 Function: verilog_rtl_buildert::substitute
 
   Inputs:
@@ -1854,6 +2275,10 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
           substitute(symbol->value, state), expr.type());
       }
     }
+
+    // Large values that are read back are named, to avoid
+    // exponential growth of the defining expressions.
+    name_large_values(symbol_expr, whole_slice(symbol_expr), state);
 
     auto value_it = state.blocking_values.find(symbol_expr.identifier());
 
@@ -1915,6 +2340,10 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
         // generic path below
         if(whole.lower <= slice.lower && slice.higher <= whole.higher)
         {
+          // The values that are read are named, as for a read of
+          // the entire symbol.
+          name_large_values(symbol, slice, state);
+
           auto slice_value = sub_slice_value(value_it->second, slice, symbol);
 
           // The range of a member is needed when selecting from it.
@@ -4126,11 +4555,18 @@ void verilog_rtl_buildert::build_statement(
           if(lhs.type().id() == ID_verilog_realtime)
             continue;
 
+          // A read of a variable yields the value before the initial
+          // state.
+          auto old_auxiliary_wires_enabled = auxiliary_wires_enabled;
+          auxiliary_wires_enabled = false;
+
           statet init_state;
           write_slice(
             rtl.initial_values[lhs.identifier()],
             whole_slice(lhs),
             substitute(declarator.value(), init_state));
+
+          auxiliary_wires_enabled = old_auxiliary_wires_enabled;
         }
       }
     }
@@ -4647,12 +5083,19 @@ void verilog_rtl_buildert::build_module_item_decl(
       }
       else
       {
-        // a variable declaration with a value yields an initial value
+        // A variable declaration with a value yields an initial value.
+        // A read of a variable yields the value before the initial
+        // state.
+        auto old_auxiliary_wires_enabled = auxiliary_wires_enabled;
+        auxiliary_wires_enabled = false;
+
         statet state;
         write_slice(
           rtl.initial_values[lhs.identifier()],
           whole_slice(lhs),
           substitute(declarator.value(), state));
+
+        auxiliary_wires_enabled = old_auxiliary_wires_enabled;
       }
     }
   }
@@ -5871,9 +6314,14 @@ void verilog_rtl_buildert::build_initial(const verilog_initialt &module_item)
   auto old_context = property_context;
   property_context = verilog_rtl_propertyt::contextt::INITIAL;
 
+  // A read of a variable yields the value before the initial state.
+  auto old_auxiliary_wires_enabled = auxiliary_wires_enabled;
+  auxiliary_wires_enabled = false;
+
   statet state;
   build_statement(module_item.statement(), state, framest{});
 
+  auxiliary_wires_enabled = old_auxiliary_wires_enabled;
   property_context = old_context;
 
   // record the assigned values as initial values
@@ -6003,6 +6451,7 @@ verilog_rtlt verilog_rtl_buildert::build()
   // now that all drivers are known
   force_interface_port_connections();
   pull_undriven_nets();
+  expand_cyclic_auxiliary_wires();
   mark_self_dependent_wires();
 
   return std::move(rtl);
@@ -6116,14 +6565,25 @@ verilog_rtlt verilog_rtl(
   verilog_standardt standard,
   message_handlert &message_handler)
 {
-  const namespacet ns(symbol_table);
+  // The auxiliary wires are created during RTL construction. They are
+  // not added to the given symbol table, but need to be visible to the
+  // builder, e.g., for constant folding.
+  symbol_tablet auxiliary_symbols;
+  const namespacet ns(symbol_table, auxiliary_symbols);
 
   verilog_rtl_buildert builder(
-    standard, symbol_table, ns, module_identifier, message_handler);
+    standard,
+    symbol_table,
+    auxiliary_symbols,
+    ns,
+    module_identifier,
+    message_handler);
 
   try
   {
-    return builder.build();
+    auto rtl = builder.build();
+    rtl.auxiliary_symbols = std::move(auxiliary_symbols);
+    return rtl;
   }
   catch(verilog_rtl_buildert::errort error)
   {

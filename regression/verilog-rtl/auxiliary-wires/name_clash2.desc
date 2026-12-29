@@ -1,0 +1,14 @@
+CORE
+name_clash2.sv
+--bound 0
+^\[main\.p0\] always main\.t_aux == main\.a && main\.t_aux\$1 == main\.b: PROVED up to bound 0$
+^\[main\.p1\] always main\.b == 255 -> main\.y == 8'\(8 \* main\.a\): PROVED up to bound 0$
+^\[main\.p2\] always main\.b == 0 -> main\.y == 8'\(0 - 8 \* main\.a\): PROVED up to bound 0$
+^\[main\.p3\] always main\.b == 15 -> main\.y == 0: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The names of the auxiliary wires must differ from the names that
+are declared in the design.

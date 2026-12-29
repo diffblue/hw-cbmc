@@ -1,3 +1,9 @@
+# EBMC 6.6
+
+* Verilog: fix exponential blow-up when a variable is read back and
+  conditionally updated in a loop; large intermediate values are now
+  named by auxiliary wires
+
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the
