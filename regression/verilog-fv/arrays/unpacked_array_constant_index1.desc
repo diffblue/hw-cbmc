@@ -1,0 +1,13 @@
+CORE
+unpacked_array_constant_index1.sv
+--aiger
+^aag 8 8 0 0 0 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A select of an element of an unpacked array with a constant index is
+lowered with a constant internal index. The internal index of w[0] used
+to be the expression 1'b0 + 1'b0 - 1'b1 - 1'b0, i.e., offset + size - 1 -
+index in the 1-bit index type, which the netlist conversion treats as a
+variable index: the netlist had 16 inputs and 91 AND gates.
