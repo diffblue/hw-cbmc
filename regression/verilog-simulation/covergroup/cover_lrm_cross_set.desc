@@ -1,0 +1,68 @@
+CORE vlsim-unsupported
+cover_lrm_cross_set.sv
+--coverage
+^aXb: 229 bins$
+^Coverage report: overall coverage 57\.87%$
+^covergroup top\.cg: coverage 20\.49% \(12/261 bins\)$
+^  instance top\.cg_0: coverage 20\.49% \(12/261 bins\)$
+^    coverpoint a: coverage 36\.36% \(4/11 bins\)$
+^      bins x\[0\]: 0$
+^      bins x\[1\]: 1$
+^      bins x\[2\]: 1$
+^      bins x\[3\]: 1$
+^      bins x\[4\]: 0$
+^      bins x\[5\]: 2$
+^      bins x\[6\]: 0$
+^      bins x\[7\]: 0$
+^      bins x\[8\]: 0$
+^      bins x\[9\]: 0$
+^      bins x\[10\]: 0$
+^    coverpoint b: coverage 23\.81% \(5/21 bins\)$
+^      bins y\[0\]: 0$
+^      bins y\[1\]: 1$
+^      bins y\[2\]: 1$
+^      bins y\[3\]: 0$
+^      bins y\[4\]: 1$
+^      bins y\[5\]: 1$
+^      bins y\[6\]: 1$
+^      bins y\[7\]: 0$
+^      bins y\[8\]: 0$
+^      bins y\[9\]: 0$
+^      bins y\[10\]: 0$
+^      bins y\[11\]: 0$
+^      bins y\[12\]: 0$
+^      bins y\[13\]: 0$
+^      bins y\[14\]: 0$
+^      bins y\[15\]: 0$
+^      bins y\[16\]: 0$
+^      bins y\[17\]: 0$
+^      bins y\[18\]: 0$
+^      bins y\[19\]: 0$
+^      bins y\[20\]: 0$
+^    cross aXb: coverage 1\.31% \(3/229 bins\)$
+^      bins one: 3 \(3 cross products\)$
+^      bins <x\[2\],y\[1\]>: 1$
+^      bins <x\[5\],y\[5\]>: 1$
+^      automatic cross bins: 2 of 228 hit$
+^covergroup top\.sets: coverage 95\.24% \(12/13 bins\)$
+^  instance top\.sets_0: coverage 95\.24% \(12/13 bins\)$
+^    coverpoint cc: coverage 100\.00% \(2/2 bins\)$
+^      bins lo: 4$
+^      bins hi: 2$
+^    coverpoint cd: coverage 100\.00% \(4/4 bins\)$
+^      bins auto\[0\]: 2$
+^      bins auto\[1\]: 1$
+^      bins auto\[2\]: 1$
+^      bins auto\[3\]: 2$
+^    cross x: coverage 85\.71% \(6/7 bins\)$
+^      bins two: 1 \(1 cross product\)$
+^      bins all: 1 \(1 cross product\)$
+^      bins arg: 1 \(1 cross product\)$
+^      bins fromq: 1 \(1 cross product\)$
+^      bins fromp: 2 \(2 cross products\)$
+^      ignore_bins ig: 1 \(2 cross products\)$
+^      bins <lo,auto\[3\]>: 1$
+^      automatic cross bins: 1 of 2 hit$
+^EXIT=0$
+^SIGNAL=0$
+--

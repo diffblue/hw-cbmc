@@ -1,0 +1,21 @@
+CORE vlsim-unsupported
+cover_block_disable.sv
+
+^0 begin body: 0$
+^0 end body: 1$
+^0 begin body: 1$
+^0 begin body: 2$
+^0 end body: 3$
+^0 begin body: 3$
+^0 end body: 4$
+^0 begin tk: 4$
+^0 end tk: 6$
+^0 begin tk: 6$
+^0 begin tk: 7$
+^0 end tk: 8$
+^0 begin slow: 8$
+^5 begin inner: 8$
+^body 25\.00 18\.75, tk 18\.75 12\.50, slow 6\.25 0\.00, inner 6\.25 0\.00, step 9$
+^EXIT=0$
+^SIGNAL=0$
+--

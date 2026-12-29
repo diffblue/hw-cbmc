@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_void_method.sv
+
+^covergroup_void_method\.sv:12:10: type error in module 'm', initial: method 'start' returns no value \(19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--

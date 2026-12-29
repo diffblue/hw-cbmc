@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_set_assoc.sv
+
+^covergroup_bins_set_assoc\.sv:5:31: type error in module 'm', covergroup 'cg': the set expression of bins 'x' is an associative array: associative arrays are not permitted \(19\.5\.1\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

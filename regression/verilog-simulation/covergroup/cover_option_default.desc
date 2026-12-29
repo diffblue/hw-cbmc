@@ -1,0 +1,9 @@
+CORE vlsim-unsupported
+cover_option_default.sv
+
+^50\.0 0\.0 0\.0$
+^50\.0 50\.0 0\.0$
+^50\.0 50\.0 50\.0$
+^EXIT=0$
+^SIGNAL=0$
+--

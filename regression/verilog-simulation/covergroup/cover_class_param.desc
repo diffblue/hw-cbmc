@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+cover_class_param.sv
+
+^50\.00 50\.00 6\.25$
+^EXIT=0$
+^SIGNAL=0$
+--

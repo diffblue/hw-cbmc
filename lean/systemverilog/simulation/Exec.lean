@@ -17,6 +17,7 @@
 -/
 import simulation.Assert
 import simulation.Net
+import simulation.CoverRun
 import elaboration.Expr
 import Std.Async.Process
 
@@ -436,6 +437,41 @@ def lookupChain (sid : Nat) (n : String) : SimM (Option (Ent × Nat)) := do
     | none => return none
 termination_by sid
 
+/-- The class of the simulator for the covergroup (or one of its
+coverpoints or crosses, `K::item`) that the class `k` of the type
+checker denotes in the current scope (Clause 19); `none` if `k` is not
+a covergroup.  The class `K` of the type checker is qualified by the
+scope of the declaration (`coverKeyHere`).  A covergroup is declared in
+each scope of the design that declares it, under the name `covergroup
+K` (`Build.declCovergroup`): it is looked up in the enclosing scopes,
+the compilation unit and the packages.  Otherwise (an embedded
+covergroup, or a hierarchical reference to a covergroup of another
+instance) it is the only covergroup type of `K`; with several, it is
+not known which. -/
+def coverKey? (k : String) : SimM (Option String) := do
+  let s ← get
+  if s.cov.types.isEmpty then return none
+  -- the covergroup `g` and the item
+  let (g, rest) ← match s.cov.byTc.get? k with
+    | some _ => pure (k, "")
+    | none =>
+      let parts := k.splitOn "::"
+      let g := String.intercalate "::" parts.dropLast
+      if parts.length < 2 || (s.cov.byTc.get? g).isNone then return none
+      pure (g, "::" ++ parts.getLast!)
+  let name := "covergroup " ++ g
+  let keyOf (e : Ent) : Option String :=
+    match e with
+    | .scope sid => (s.scopes[sid]?.bind (·.cls)).map (· ++ rest)
+    | _ => none
+  if let some (e, _) ← lookupChain s.scope name then return keyOf e
+  if let some e := (s.scopes[s.unitScope]!).names.get? name then return keyOf e
+  for (_, sid) in s.packages.toList do
+    if let some e := (s.scopes[sid]!).names.get? name then return keyOf e
+  match s.cov.byTc.get? g with
+  | some #[r] => return some (r ++ rest)
+  | _ => unsupported s!"the covergroup '{g}' outside of the scopes that declare it: it has a type in each instance of its module ({String.intercalate ", " ((s.cov.byTc.getD g #[]).toList)}), and it is not known which (19.3)"
+
 /-- Resolve an identifier (with an optional package scope). -/
 def resolve (pkg : Option String) (n : String) : SimM (Option Ent) := do
   let s ← get
@@ -445,6 +481,9 @@ def resolve (pkg : Option String) (n : String) : SimM (Option Ent) := do
     match s.packages.get? p with
     | some sid => return (s.scopes[sid]!).names.get? n
     | none =>
+      -- a member of a covergroup type `cg::n`, `cg::item::n` (19.7.1, 19.8)
+      if let some ci := (← coverKey? p).bind (s.classes.get? ·) then
+        return (s.scopes[ci.scope]!).names.get? n
       -- a static member of a class `C::n` (8.10, 8.9)
       if let some msg := s.brokenClasses.get? p then simError msg
       match s.classes.get? p with
@@ -761,8 +800,12 @@ def suspendOn (sens : List Nat) (evs : Array (EventExpr Ann × Val)) : SimM Unit
   for id in sens.eraseDups do
     modify fun s => { s with watchers := s.watchers.modify id fun l => .proc pid tok :: l }
 
-/-- Unwind the stack to the first frame satisfying `stop`. -/
-def unwind (stop : K → Bool) (drop : Bool) (what : String) : SimM Unit := do
+/-- Unwind the stack to the first frame satisfying `stop`.  Returns the
+ends of the named blocks and tasks left (`K.coverEnd`), innermost first,
+for the block events of covergroups (19.3). -/
+def unwind (stop : K → Bool) (drop : Bool) (what : String) :
+    SimM (List (Nat × String × Option Nat)) := do
+  let mut ends := []
   -- each round pops a frame
   for _ in [0:(← get).stack.length + 1] do
     let s ← get
@@ -771,9 +814,10 @@ def unwind (stop : K → Bool) (drop : Bool) (what : String) : SimM Unit := do
     | k :: rest =>
       if stop k then
         if drop then set { s with stack := rest }
-        return
+        return ends.reverse
       set { s with stack := rest }
       match k with
+      | .coverEnd sid n obj => ends := (sid, n, obj) :: ends
       | .popLocals free => popLocalsM free
       | .funRet => simError s!"{what} outside of its context"
       | .taskRet _ scope locals frame =>
@@ -815,7 +859,8 @@ def disableBlock (n : String) : SimM Unit := do
     let ks := if r.pid == st.cur then st.stack else (st.procs[r.pid]!).stack
     if outerBlock ks == some n then flushDeferred r.pid
   if st.stack.any isEnd then
-    unwind isEnd true "disable"
+    -- the end of a disabled block or task is not an event (19.3)
+    discard (unwind isEnd true "disable")
     return
   for pid in [0:st.procs.size] do
     if pid == st.cur then continue
@@ -982,9 +1027,23 @@ def allocObject (k : String) : SimM Nat := do
   modify fun s => { s with objs := s.objs.push { cls := k, fields, self } }
   return id
 
+/-- The class of the simulator of a handle `v` of the class type `k`:
+an object of a covergroup (or of a coverpoint or cross) is handled by
+its own class, the covergroup of its scope (Clause 19). -/
+def coverClass (k : String) (v : Val) : SimM String := do
+  let s ← get
+  if s.cov.types.isEmpty then return k
+  match v with
+  | .obj id =>
+    match s.objs[id]? with
+    | some o => return if (s.classes.get? o.cls).any (·.cover) then o.cls else k
+    | none => return k
+  | _ => return (← coverKey? k).getD k
+
 /-- The signal of the property `f` of the object `v` of static class type
 `k`, or of the static property `f` of `k` (8.5, 8.9). -/
 def classFieldSig (k : String) (v : Val) (f : String) : SimM (Option Nat) := do
+  let k ← coverClass k v
   let ci ← classR k
   match ci.vis.get? f with
   | some i =>
@@ -1000,9 +1059,134 @@ is `k`, derived from `k`, or implements `k` (8.16, 8.26.5). -/
 def isDerivedFrom (r k : String) : SimM Bool := do
   return (classAncestors (← get).classes r).contains k
 
+/-! ### Covergroups (Clause 19) -/
+
+/-- The covergroup type with the class `key`. -/
+def covType (key : String) : SimM Cov.TypeR := do
+  match (← get).cov.types.get? key with
+  | some ty => return ty
+  | none => simError s!"internal error: covergroup '{key}'"
+
+/-- The constructor of a covergroup: its formal arguments (19.3). -/
+def covCtor (ty : Cov.TypeR) : Subroutine Ann :=
+  { isTask := false, lifetime := some .automatic, ret := .void, name := "new",
+    ports := ty.decl.ports.getD [], decls := [], body := [], ann := Ann.same .void }
+
+/-- The properties of the object that constructs an instance of a
+covergroup embedded in a class (19.4), which the covergroup samples:
+those that the methods of the class see. -/
+def covEnclosing (ty : Cov.TypeR) : SimM (List (Std.HashMap String Nat)) := do
+  let some c := ty.owner | return []
+  let st ← get
+  if (st.locals.findSome? (·.get? "this")).isNone then
+    simError s!"the embedded covergroup '{ty.name}' of class '{c}' is constructed outside of a method of the class (19.4)"
+  let oid ← thisObj
+  return [objFrame st.classes st.objs[oid]! c]
+
+/-- Construct an instance of the covergroup with the class `key`
+(19.3): the formal arguments are bound to the arguments of `new` (a
+`ref` argument is an alias of its actual, 13.5.2); a covergroup embedded
+in a class also sees the properties of the object that constructs it
+(`covEnclosing`).  An instance with a clocking event is sampled when the
+event occurs (`Cov.eventChanged`, 19.3). -/
+def covNew (h : Cov.Hooks) (key : String) (args : List (Expr Ann)) : SimM Val := do
+  let ty ← covType key
+  let frame ← h.bind (covCtor ty) args
+  let locals := frame :: (← covEnclosing ty)
+  let oid ← allocObject key
+  Cov.construct h key oid locals
+  return .obj oid
+
+/-- The built-in methods of covergroups, coverpoints and crosses (19.8)
+and `$get_coverage` (19.9), called by the bodies of the methods that
+`Build.declCovergroup` declares, as `$covergroup:method[:argument]`:
+`msample` is the method `sample` with its arguments in the innermost
+local variables, which samples at once, also with `type_option.strobe`
+(19.3); `get_coverage:class` is the coverage of a type.  The other
+methods apply to the object `this`.  The arguments of `get_coverage`
+and `get_inst_coverage` get the numbers of covered bins and of bins. -/
+def covCall (h : Cov.Hooks) (n : String) : SimM Val := do
+  let rest := (n.drop 12).toString
+  let op := (rest.takeWhile (· != ':')).toString
+  let arg := (rest.drop (op.length + 1)).toString
+  -- the arguments `covered_bins` and `total_bins`, passed by reference
+  let coverage (r : Cov.Res) : SimM Val := do
+    let st ← get
+    for (name, v) in [("covered_bins", r.cnt.covered), ("total_bins", r.cnt.total)] do
+      if let some id := st.locals.findSome? (·.get? name) then
+        h.write id (.bv (BV.ofNat 32 v))
+    return .real r.pct
+  match op with
+  | "msample" =>
+    Cov.sampleNow h (← thisObj) ((← get).locals.take 1)
+    return .null
+  | "get_coverage" => coverage (← Cov.getCoverage h arg)
+  | "get_inst_coverage" => coverage (← Cov.getInstCoverage h (← thisObj))
+  | "start" => Cov.setEnabled (← thisObj) true; return .null
+  | "stop" => Cov.setEnabled (← thisObj) false; return .null
+  | "set_inst_name" =>
+    let name ← match (← get).locals.findSome? (·.get? "name") with
+      | some id => readSig id
+      | none => pure (.str "")
+    Cov.setInstName h (← thisObj) (match name with | .str s => s | v => (v.toBV 8).toStr)
+    return .null
+  | "overall" => return .real (← Cov.overall h)
+  | _ => simError s!"internal error: {n}"
+
+/-- The block events (19.3) of `begin` (`isBegin`) or `end` of the named
+block with the runtime scope `sid` (`n = ""`), or of the subroutine `n`
+declared in the scope `sid`, run by the object `obj` (a method): the
+covergroup instances with a block event that names it are sampled now,
+in the running process, as if it called `sample()` (19.3); each once,
+in the order of their construction. -/
+def blockTrigger (h : Cov.Hooks) (sid : Nat) (n : String) (obj : Option Nat) (isBegin : Bool) :
+    SimM Unit := do
+  let st ← get
+  if st.cov.blockWatch.isEmpty && st.cov.methodWatch.isEmpty then return
+  let mut oids : Array Nat := #[]
+  if let some ws := st.cov.blockWatch.get? (sid, n) then
+    for w in ws do
+      if w.isBegin == isBegin && !oids.contains w.oid then oids := oids.push w.oid
+  if let (some o, some ws) := (obj, if n.isEmpty then none else st.cov.methodWatch.get? n) then
+    -- a method named through a handle: the method that a call through
+    -- the handle executes (8.20), on the object that the handle refers to
+    let owner := st.scopes[sid]?.bind (·.cls)
+    for w in ws do
+      if w.isBegin != isBegin || oids.contains w.oid then continue
+      let some (e, c) := w.via | continue
+      let inst ← Cov.instOf w.oid
+      let v ← Cov.inCtx inst.scope inst.locals (h.eval e)
+      unless v == .obj o do continue
+      let st ← get
+      let cs := st.classes
+      let start := if isVirtualMeth cs c n then (st.objs[o]?.map (·.cls)).getD c else c
+      if (findMethod cs start n).map (·.1) == owner then oids := oids.push w.oid
+  for oid in oids.qsort (· < ·) do Cov.sampleNow h oid []
+
+/-- The marker of a named block that `Build.staticStmt` puts first in
+its body when the design has block events (19.3): the runtime scope of
+the block, and the statements of the block. -/
+def coverMark? (body : List (Stmt Ann)) : Option Nat × List (Stmt Ann) :=
+  match body with
+  | .expr (.sysCall _ n []) _ :: rest =>
+    if n.startsWith "$coverblock:" then ((n.drop 12).toString.toNat?, rest) else (none, body)
+  | _ => (none, body)
+
+/-- The object `this` of the frame of a method (`objFrame`). -/
+def frameObj (obj : Option (Std.HashMap String Nat)) : SimM (Option Nat) := do
+  let some id := obj.bind (·.get? "this") | return none
+  match ← readSig id with
+  | .obj o => return some o
+  | _ => return none
+
 -- the compiler needs more than the default for the interpreter block
 set_option maxHeartbeats 2000000
 set_option maxRecDepth 8192
+-- the termination measures of the interpreter block are the nesting
+-- budget (`fuel`), which needs no preprocessing of the definitions
+-- (`wf_preprocess`, for measures on the elements of lists); its
+-- simplifier has a step limit that the size of the block exceeds
+set_option wf.preprocess false
 
 namespace Fuel
 
@@ -1194,7 +1378,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       match ← classFieldSig k bv f with
       | some id => return toFinal (← readSig id) a.self a.final
       | none =>
-        match ((← get).scopes[(← classR k).scope]!).names.get? f with
+        match ((← get).scopes[(← classR (← coverClass k bv)).scope]!).names.get? f with
         | some (.const v _) => return toFinal v a.self a.final
         | some (.subr ..) =>
           -- a method called without parentheses (13.5.5)
@@ -1386,6 +1570,8 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
   | .newObj _ _ args =>
     -- construction (8.7): allocate, then run the constructor
     let .cls k := a.self | simError "new of a non-class type"
+    -- an instance of a covergroup (19.3)
+    if let some ck ← coverKey? k then return ← covNew (covHooks fuel) ck args
     let oid ← allocObject k
     (runCtor fuel) k oid args
     return .obj oid
@@ -1979,6 +2165,14 @@ def notify (fuel : Nat) (id : Nat) : SimM Unit := do
       if let some d := ca.disableIff then
         if isTrue (← withCtx ca.scope [] ((eval fuel) d)) then
           modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with pending := #[] } }
+    | .coverOpt oid =>
+      -- `option` of a covergroup instance was written (19.7)
+      keep := w :: keep
+      Cov.optionChanged (covHooks fuel) oid
+    | .coverEv oid =>
+      -- the clocking event of a covergroup instance (19.3)
+      keep := w :: keep
+      Cov.eventChanged (covHooks fuel) oid
   modify fun s => { s with watchers := s.watchers.modify id fun l => l ++ keep }
 termination_by (fuel, 1)
 
@@ -2170,8 +2364,14 @@ def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : Lis
           | _ => allocSig f.name retTy false (defaultVal retTy)
         addLocal f.name id
         pure (some id)
+    -- the block events of the function (19.3): `begin` with the
+    -- arguments bound, `end` after its last statement or a `return`
+    let watched := (← get).cov.blockEvents
+    let self ← if watched then frameObj obj else pure none
+    if watched then blockTrigger (covHooks fuel) defScope f.name self true
     modify fun s => { s with stack := f.body.map K.stmt ++ [K.funRet] }
     (runUntilFunRet fuel)
+    if watched && !(← get).finished then blockTrigger (covHooks fuel) defScope f.name self false
     let st ← get
     let res ← match st.retVal, retId with
       | some (v, t), _ => pure (convert v t retTy)
@@ -2231,9 +2431,17 @@ def callTaskO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (E
   set { s with scope := defScope, locals := frame :: obj.toList }
   (declLocals fuel) f.decls
   let fr := (← get).locals.headD {}
+  -- the block events of the task (19.3): `begin` with the arguments
+  -- bound; `end` after its last statement or a `return`, not when it is
+  -- disabled
+  let cend ← if (← get).cov.blockEvents then do
+      let self ← frameObj obj
+      blockTrigger (covHooks fuel) defScope f.name self true
+      pure [K.coverEnd defScope f.name self]
+    else pure []
   modify fun s => { s with
     -- `disable` of the task (9.6.2) ends it like a block of its name
-    stack := f.body.map K.stmt ++ [K.blockEnd f.name, K.taskRet outs callerScope callerLocals fr] ++ s.stack }
+    stack := f.body.map K.stmt ++ cend ++ [K.blockEnd f.name, K.taskRet outs callerScope callerLocals fr] ++ s.stack }
 termination_by (fuel, 5)
 
 /-- Call the subroutine `f` found in scope `sc`: a method of a class is
@@ -2265,6 +2473,8 @@ def callMethodOn (fuel : Nat) (oid : Nat) (k n : String) (args : List (Expr Ann)
   let st ← get
   let cs := st.classes
   let o := st.objs[oid]!
+  -- an object of a covergroup has the methods of its own class (19.8)
+  let k := if (cs.get? o.cls).any (·.cover) then o.cls else k
   let _ ← classR k
   let start := if !viaSuper && isVirtualMeth cs k n then o.cls else k
   match findMethod cs start n with
@@ -2303,6 +2513,27 @@ def callClassMethod (fuel : Nat) (o : Expr Ann) (k n : String) (args : List (Exp
     let (oid, _) ← objOf (← (eval fuel) o)
     (callMethodOn fuel) oid k n args false
 termination_by (fuel, 6)
+
+/-- The functions of the interpreter that the covergroups use
+(`Cov.Hooks`), with one less of the nesting budget. -/
+def covHooks (fuel : Nat) : Cov.Hooks :=
+  match fuel with
+  | 0 =>
+    { eval := fun _ => outOfFuel, read := readSig, write := fun _ _ => outOfFuel,
+      alloc := fun _ _ _ => outOfFuel, allocObj := fun _ => outOfFuel, bind := fun _ _ => outOfFuel,
+      sigs := fun _ => outOfFuel, edge := edgeFired, hier := fun _ => outOfFuel }
+  | fuel + 1 =>
+    { eval := fun e => (eval fuel) e, read := readSig,
+      write := fun id v => (writeSig fuel) id v,
+      alloc := fun n t v => allocSig n t false v, allocObj := allocObject,
+      bind := fun f args => do return (← (bindArgs fuel) f args none).1,
+      sigs := fun e => (exprSigs fuel) e, edge := edgeFired,
+      hier := fun e => do
+        match ← (resolveHier fuel) e with
+        | .ent (.scope sid) => return some (sid, "")
+        | .ent (.subr f sc) => return some (sc, f.name)
+        | _ => return none }
+termination_by (fuel, 0)
 
 /-- Built-in methods of strings, enums and arrays (6.16, 6.19.5, 7.5,
 7.10, 7.12). -/
@@ -2640,6 +2871,9 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
     | none => pure none
   let st ← get
   if n.startsWith "$unsupported:" then unsupported (n.drop 13).toString
+  -- the built-in methods of covergroups and `$get_coverage` (19.8, 19.9)
+  if n.startsWith "$covergroup:" then return ← covCall (covHooks fuel) n
+  if n == "$get_coverage" then return ← covCall (covHooks fuel) "$covergroup:overall"
   if n.contains '#' then return ← sampledFun n args a
   match n with
   | "$cast" =>
@@ -2921,6 +3155,8 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
     emit s!"Time scale of ({sc.name}) is {fmtTimeUnit u} / {fmtTimeUnit p}\n"
   | "$dumpfile" | "$dumpvars" | "$dumpon" | "$dumpoff"
   | "$dumpall" | "$fclose" | "$assertoff" | "$asserton" | "$assertkill" => pure ()
+  -- there is no coverage database (19.9)
+  | "$set_coverage_db_name" | "$load_coverage_db" => pure ()
   | _ => unsupported s!"system task '{n}'"
 termination_by (fuel, 2)
 
@@ -3071,6 +3307,7 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
     for (x, v, t) in outVals do (assignTo fuel) x v t
     for (_, id) in frame.toList do freeSig id
   | .funRet => pure ()
+  | .coverEnd sid n o => blockTrigger (covHooks fuel) sid n o false
   | .forkDone fid =>
     let s ← get
     let fk := s.forks[fid]!
@@ -3294,18 +3531,32 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
       chosen := items.findSome? fun | .mk [] b => some b | _ => none
     if let some b := chosen then pushK [.stmt b]
   | .block name none decls body =>
+    -- a named block that a block event may name (19.3): `begin` before
+    -- its first statement, `end` after its last one, unless it is
+    -- disabled
+    let (mark, body) := coverMark? body
     let ends := match name with
       | some n => [K.blockEnd n]
       | none => []
-    if decls.isEmpty then pushK (body.map K.stmt ++ ends)
+    let cend := match mark with
+      | some sid => [K.coverEnd sid "" none]
+      | none => []
+    if decls.isEmpty then
+      if let some sid := mark then blockTrigger (covHooks fuel) sid "" none true
+      pushK (body.map K.stmt ++ cend ++ ends)
     else
       pushLocals
       (declLocals fuel) decls
-      pushK (body.map K.stmt ++ ends ++ [.popLocals true])
+      if let some sid := mark then blockTrigger (covHooks fuel) sid "" none true
+      pushK (body.map K.stmt ++ cend ++ ends ++ [.popLocals true])
   | .block name (some jk) decls body =>
+    let (mark, body) := coverMark? body
     if !decls.isEmpty then
       pushLocals
       (declLocals fuel) decls
+    -- a named fork block (19.3): `begin` before its processes start,
+    -- `end` when the parent process leaves it (after the join)
+    if let some sid := mark then blockTrigger (covHooks fuel) sid "" none true
     let st ← get
     let fid := st.forks.size
     modify fun s => { s with forks := s.forks.push { parent := st.cur, total := body.length, kind := jk } }
@@ -3317,6 +3568,9 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     let ends := match name with
       | some n => [K.blockEnd n]
       | none => []
+    let ends := match mark with
+      | some sid => K.coverEnd sid "" none :: ends
+      | none => ends
     pushK ((if jk == .join_none then [] else [K.joinK fid]) ++ ends ++
       (if decls.isEmpty then [] else [.popLocals false]))
   | .forLoop init c step body =>
@@ -3353,9 +3607,14 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     if let some e := e then
       let v ← (eval fuel) e
       modify fun s => { s with retVal := some (v, e.ann.final) }
-    unwind (fun | .funRet | .taskRet .. => true | _ => false) false "return"
-  | .brk => unwind isLoopK true "break"
-  | .cont => unwind isLoopK false "continue"
+    let ends ← unwind (fun | .funRet | .taskRet .. => true | _ => false) false "return"
+    -- a jump statement leaves the named blocks and the task: their end
+    -- (19.3)
+    for (sid, n, o) in ends do blockTrigger (covHooks fuel) sid n o false
+  | .brk =>
+    for (sid, n, o) in ← unwind isLoopK true "break" do blockTrigger (covHooks fuel) sid n o false
+  | .cont =>
+    for (sid, n, o) in ← unwind isLoopK false "continue" do blockTrigger (covHooks fuel) sid n o false
   | .disable n => disableBlock n
   | .waitFork => unsupported "wait fork (9.6.1)"
   | .ntrigger .. => unsupported "nonblocking event trigger ->> (15.5.1)"
@@ -3863,6 +4122,7 @@ end
 end Fuel
 
 set_option maxHeartbeats 200000
+set_option wf.preprocess true
 
 /-! ### Entry points of the interpreter, with the full nesting budget -/
 
@@ -3918,6 +4178,10 @@ set_option maxHeartbeats 200000
 @[inline] def applyPCA := Fuel.applyPCA topFuel
 @[inline] def reestablish := Fuel.reestablish topFuel
 @[inline] def procAssign := Fuel.procAssign topFuel
+
+/-- The functions of the interpreter that the covergroups use
+(`CoverRun.lean`). -/
+def covHooks : Cov.Hooks := Fuel.covHooks topFuel
 
 /-- The charge of a `trireg` net decays to x (28.16.2): the bits in the
 capacitive state become x. -/

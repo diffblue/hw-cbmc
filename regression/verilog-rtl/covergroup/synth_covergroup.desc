@@ -1,0 +1,35 @@
+CORE svsynth
+synth_covergroup.sv
+
+^design counter$
+^  input clk : 1$
+^  input rst : 1$
+^  input en : 1$
+^  output q : 4$
+^  %0 : 1 = sig clk$
+^  %1 : 1 = sig rst$
+^  %2 : 4 = const 4'h0$
+^  %3 : 4 = sig q$
+^  %4 : 1 = sig en$
+^  %5 : 4 = const 4'h1$
+^  %6 : 4 = add %3 %5$
+^  %7 : 4 = mux %4 %6 %3$
+^  %8 : 4 = mux %1 %2 %7$
+^  dff q = %8 @\(posedge %0\)$
+^end$
+^synth_covergroup\.sv:5:3: synthesis warning: cov_pkg: covergroup 'level_cg' is ignored by synthesis \(19\)$
+^synth_covergroup\.sv:12:3: synthesis warning: counter: covergroup 'count_cg' is ignored by synthesis \(19\)$
+^synth_covergroup\.sv:25:3: synthesis warning: counter: covergroup 'en_cg' is ignored by synthesis \(19\)$
+^synth_covergroup\.sv:31:3: synthesis warning: counter: covergroup 'upd_cg' is ignored by synthesis \(19\)$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: the covergroup instance 'cov' is ignored by synthesis \(19\)$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: the covergroup instance 'ecov' is ignored by synthesis \(19\)$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: the covergroup instance 'lcov' is ignored by synthesis \(19\)$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: the covergroup instance 'ucov' is ignored by synthesis \(19\)$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: assignments to covergroup instances and their options are ignored by synthesis \(19\)$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: system tasks such as \$set_coverage_db_name are ignored by synthesis$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: the method 'stop' of a covergroup is ignored by synthesis \(19\.8\)$
+^synth_covergroup\.sv:10:1: synthesis warning: counter: the method 'start' of a covergroup is ignored by synthesis \(19\.8\)$
+^EXIT=0$
+^SIGNAL=0$
+--

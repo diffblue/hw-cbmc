@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_set.sv
+
+^covergroup_bins_set\.sv:5:31: type error in module 'm', covergroup 'cg': the set expression of bins 'x' has type 'logic \[3:0\]': an array is expected \(19\.5\.1\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

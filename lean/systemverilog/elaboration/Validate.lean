@@ -253,6 +253,96 @@ def subroutine (acc : Acc) (f : Subroutine Ann) : Acc :=
   let acc := tfPorts (dataType acc f.ret) f.ports
   f.body.foldl stmt (decls acc f.decls)
 
+/-- The values and ranges of bins (`covergroup_range_list`): a range is
+its two bounds, each self-determined (`$` is not an expression). -/
+def covRanges (acc : Acc) (items : List (Expr Ann)) : Acc :=
+  items.foldl (fun acc x => match x with
+    | .rangeItem _ lo hi =>
+      let bound (acc : Acc) (b : Expr Ann) : Acc := match b with
+        | .dollar _ => acc
+        | b => acc.push b
+      bound (bound acc lo) hi
+    | x => acc.push x) acc
+
+def covOptions (acc : Acc) (o : CovOption Ann) : Acc := acc.push o.value
+
+def covSelect (acc : Acc) : SelectExpr Ann → Acc
+  | .binsof _ _ _ isect => match isect with | some rs => covRanges acc rs | none => acc
+  | .not s => covSelect acc s
+  | .and l r | .or l r => covSelect (covSelect acc l) r
+  | .withE _ s e m =>
+    -- `matches $` is not an expression
+    match m with
+    | some (.dollar _) => (covSelect acc s).push e
+    | m => optE ((covSelect acc s).push e) m
+  | .name .. => acc
+  | .setExpr _ e m =>
+    match m with
+    | some (.dollar _) => acc.push e
+    | m => optE (acc.push e) m
+
+/-- Does a bins selection have a `with` expression? -/
+def covSelectWith : SelectExpr Ann → Bool
+  | .withE .. => true
+  | .not s => covSelectWith s
+  | .and l r | .or l r => covSelectWith l || covSelectWith r
+  | _ => false
+
+/-- A covergroup declaration (Clause 19): its formal arguments are
+declarations; the iterator `item` of the `with` filters of bins, and the
+items of a cross in the `with` expressions of its bins selections, are
+names whose types are not recorded. -/
+def covergroup (acc : Acc) (c : Covergroup Ann) : Acc :=
+  let acc := tfPorts acc (c.ports.getD [])
+  let acc := match c.event with
+    | .clocking t => timing acc t
+    | .sample ps => tfPorts acc ps
+    | .block evs =>
+      -- the handles of methods, and the indices of the names (19.3)
+      let rec idx : Nat → Expr Ann → Acc → Acc
+        | 0, _, acc => acc
+        | k + 1, .member _ b _, acc => idx k b acc
+        | k + 1, .select _ b i, acc => idx k b (acc.push i)
+        | _, _, acc => acc
+      evs.foldl (fun acc ev => match ev.target with
+        | .method _ _ (some o) => acc.push o
+        | .block e | .subr _ e => idx 64 e acc
+        | _ => acc) acc
+    | _ => acc
+  c.items.foldl (fun acc it => match it with
+    | .option o => covOptions acc o
+    | .point cp =>
+      let acc := optE (acc.push cp.e) cp.iff
+      let acc := match cp.dt with | some t => dataType acc t | none => acc
+      cp.items.foldl (fun acc x => match x with
+        | .option o => covOptions acc o
+        | .bins b =>
+          let acc := match b.array with | some (some n) => acc.push n | _ => acc
+          let acc := match b.rhs with
+            | .ranges items w =>
+              let acc := covRanges acc items
+              (match w with | some x => (acc.mark (.wild "item")).push x | none => acc)
+            | .cpWith _ w => (acc.mark (.wild "item")).push w
+            | .setExpr e => acc.push e
+            | .trans sets =>
+              sets.foldl (fun acc s => s.foldl (fun acc t =>
+                let acc := covRanges acc t.items
+                match t.rep with
+                | some (_, lo, hi) => optE (acc.push lo) hi
+                | none => acc) acc) acc
+            | .default | .defaultSeq => acc
+          optE acc b.iff) acc
+    | .cross x =>
+      let acc := optE acc x.iff
+      x.body.foldl (fun acc y => match y with
+        | .option o => covOptions acc o
+        | .bins b =>
+          let acc := if covSelectWith b.sel then
+              x.items.foldl (fun acc (_, n) => acc.mark (.wild n)) acc
+            else acc
+          optE (covSelect acc b.sel) b.iff
+        | .func _ => acc) acc) acc
+
 def item (acc : Acc) : Item Ann → Acc
   | .decl d => decl acc d
   | .portDecl _ _ _ dt ds => declarators (dataType acc dt) ds
@@ -294,6 +384,7 @@ def item (acc : Acc) : Item Ann → Acc
       pushAll (match i.range with | some (m, l) => (acc.push m).push l | none => acc) i.terms) (pushAll acc d)
   | .dpiImport _ _ _ _ f => subroutine acc f
   | .classDecl c => cls acc c
+  | .covergroup c => covergroup acc c
 decreasing_by all_goals sv_decreasing
 where
   cls (acc : Acc) (c : ClassDecl Ann) : Acc :=
@@ -301,7 +392,8 @@ where
       | ⟨.prop _ d, _⟩ => decl acc d
       | ⟨.method _ f, _⟩ | ⟨.proto _ f, _⟩ => subroutine acc f
       | ⟨.constraint _ _ _ b, _⟩ => (sized b).foldl (fun acc x => constraint acc x.1) acc
-      | ⟨.cls c', _⟩ => cls acc c') (pushAll (decls acc c.params) c.baseArgs)
+      | ⟨.cls c', _⟩ => cls acc c'
+      | ⟨.covergroup g, _⟩ => covergroup acc g) (pushAll (decls acc c.params) c.baseArgs)
   termination_by sizeOf c
   decreasing_by all_goals (cases c; simp_all; omega)
   constraint (acc : Acc) : ConstraintItem Ann → Acc

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_embedded_const_order.sv
+
+^covergroup_embedded_const_order\.sv:10:5: type error in compilation unit, class 'C': the embedded covergroup 'cov' is constructed before the initializer of the instance constant 'k', which an expression of its bins uses \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

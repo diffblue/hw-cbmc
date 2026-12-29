@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_builtin.sv
+
+^covergroup_block_event_builtin\.sv:16:27: type error in module 'm', covergroup 'cg': the block event 'begin o\.sample': 'sample' is a member of the covergroup 'm\.other': the methods of a covergroup are built-in, they have no statements \(19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--

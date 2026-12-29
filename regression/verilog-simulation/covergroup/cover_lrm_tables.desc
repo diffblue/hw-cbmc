@@ -1,0 +1,15 @@
+CORE vlsim-unsupported
+cover_lrm_tables.sv
+
+^1 100 '' 1 64 0 0 0 0$
+^1 100 '' 1 64 0$
+^1 100 '' 1 0$
+^1 100 '' 0 0 0$
+^1 100 '' 1 100 ''$
+^top\.cg_0 top\.cg_1$
+^18\.75$
+^29\.17$
+^g 2 50 inst 3 1 c 20 10 t$
+^EXIT=0$
+^SIGNAL=0$
+--

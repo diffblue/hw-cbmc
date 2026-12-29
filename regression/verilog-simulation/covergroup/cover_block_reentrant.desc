@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+cover_block_reentrant.sv
+
+^simulation error: a covergroup instance is sampled or queried while its coverpoints are sampled \(19\.8\)$
+^EXIT=3$
+^SIGNAL=0$
+--

@@ -5,6 +5,7 @@
 -/
 import simulation.Value
 import simulation.Strength
+import simulation.Cover
 import Std.Data.HashMap
 import Std.Data.TreeMap
 
@@ -103,6 +104,10 @@ base class, 8.14) -/
   layout    : Array PropR := #[]
   vis       : Std.HashMap String Nat := {}
   linked    : Bool := false
+  /-- a covergroup, or a coverpoint or cross of one (Clause 19,
+`CoverRun.lean`): its objects are handled by their own class, the
+covergroup of their scope, not by the class of the type of the handle -/
+  cover     : Bool := false
   deriving Inhabited
 
 /-- A class object: its class, the signals of its properties (in the order
@@ -165,6 +170,11 @@ inductive K where
   /-- return from a task: copy out output arguments, restore the caller -/
   | taskRet (outs : List (Expr Ann × Nat × Ty)) (scope : Nat)
       (locals : List (Std.HashMap String Nat)) (frame : Std.HashMap String Nat)
+  /-- the end of a named block (`sid`, `name = ""`) or of the task `name`
+of the scope `sid`, run by the object `obj`, that a block event of a
+covergroup may name (19.3): reached unless the block or task is
+disabled -/
+  | coverEnd (sid : Nat) (name : String) (obj : Option Nat)
   /-- return from a function (nested run) -/
   | funRet
   /-- end of a forked child process -/
@@ -205,6 +215,13 @@ inductive Watch where
   | aclock (aid : Nat)
   /-- `disable iff` condition of a concurrent assertion -/
   | adisable (aid : Nat)
+  /-- the member `option` of the covergroup instance `oid` (19.7): an
+  option set at the covergroup level is set for its coverpoints and
+  crosses -/
+  | coverOpt (oid : Nat)
+  /-- a signal of the clocking event of the covergroup instance `oid`
+  (19.3): the instance is sampled when the event occurs -/
+  | coverEv (oid : Nat)
   deriving Inhabited
 
 /-- A terminal of a gate, switch or UDP instance (28.3.6): an expression
@@ -584,6 +601,8 @@ structure State where
   opts     : Opts := {}
   /-- resolved nets, switches, UDPs, procedural continuous assignments -/
   ns       : NetSt := {}
+  /-- the covergroups and their instances (Clause 19) -/
+  cov      : Cov.St := {}
   deriving Inhabited
 
 abbrev SimM := StateT State IO

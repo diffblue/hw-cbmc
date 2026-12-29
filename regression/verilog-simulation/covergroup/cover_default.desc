@@ -1,0 +1,45 @@
+CORE vlsim-unsupported
+cover_default.sv
+--coverage
+^cv: 100 1/1$
+^co: 0 0/0$
+^Coverage report: overall coverage 78\.57%$
+^covergroup top\.cg: coverage 78\.57% \(10/16 bins\)$
+^  instance top\.cg_0: coverage 78\.57% \(10/16 bins\)$
+^    comment: an instance$
+^    coverpoint cv: coverage 100\.00% \(1/1 bins\)$
+^      bins lo: 1$
+^      ignore_bins ig: 1$
+^      bins d \(default\): 4$
+^        bins d\[5\]: 2$
+^        bins d\['b1x0\]: 1$
+^        bins d\[3\]: 1$
+^    coverpoint cn: coverage 100\.00% \(1/1 bins\)$
+^      bins d\[0\] \(default\): 2$
+^      bins d\[1\] \(default\): 2$
+^    coverpoint co: coverage 0\.00% \(0/0 bins\)$
+^      bins all \(default\): 6$
+^    coverpoint cw: coverage 85\.71% \(6/7 bins\)$
+^      comment: overlapping bins$
+^      bins a: 3$
+^      bins b: 4$
+^      bins e\[0\]: 2$
+^      bins e\[1\]: 2$
+^      bins t1: 1$
+^      bins t2: 1$
+^      bins t3: 0$
+^    cross x: coverage 28\.57% \(2/7 bins\)$
+^      bins <lo,a>: 1$
+^      bins <lo,e\[0\]>: 1$
+^      automatic cross bins: 2 of 7 hit$
+^      missing <lo,b>$
+^      missing <lo,e\[1\]>$
+^cover_default\.sv:33:10: warning: the bins 'a' and 'b' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^cover_default\.sv:33:10: warning: the bins 'a' and 'e\[0\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^cover_default\.sv:33:10: warning: the bins 'a' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^cover_default\.sv:33:10: warning: the bins 'b' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^cover_default\.sv:33:10: warning: the bins 'e\[0\]' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^cover_default\.sv:33:10: warning: the bins 't1' and 't2' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^EXIT=0$
+^SIGNAL=0$
+--

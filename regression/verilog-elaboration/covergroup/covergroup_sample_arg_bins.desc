@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_sample_arg_bins.sv
+
+^covergroup_sample_arg_bins\.sv:6:34: type error in module 'm', covergroup 'cg': argument 'x' of the sample function is used in a bound of bins 'lo': it can only be used in the expression of a coverpoint and in a guard \(19\.8\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

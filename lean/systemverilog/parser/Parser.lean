@@ -2750,6 +2750,408 @@ def subroutine : P (Subroutine Pos) := do
   optEndLabel
   return { h with ports := h.ports ++ ps, decls, body }
 
+/-! ### Covergroups (A.2.11, 19) -/
+
+/-- `covergroup_range_list` (A.2.11): values and ranges `[lo:hi]`, where
+a bound may be `$` (19.5.1). -/
+def covRangeList : P (List (Expr Pos)) := top% sepBy1 (top% valueRange) ","
+
+/-- `iff ( expression )`, if present (A.2.11). -/
+def covIff? : P (Option (Expr Pos)) := do
+  unless ← acceptKw "iff" do return none
+  expectOp "("
+  let e ← top% expr
+  expectOp ")"
+  return some e
+
+/-- `with ( with_covergroup_expression )`, if present (A.2.11). -/
+def covWith? : P (Option (Expr Pos)) := do
+  unless ← acceptKw "with" do return none
+  expectOp "("
+  let e ← top% expr
+  expectOp ")"
+  return some e
+
+/-- `coverage_option` (A.2.11), if the next tokens are `option .` or
+`type_option .`. -/
+def covOption? : P (Option (CovOption Pos)) := do
+  let p ← curPos
+  match ← peek, ← peekN 1 with
+  | .ident n, .op "." =>
+    unless n == "option" || n == "type_option" do return none
+    advance; advance
+    let m ← ident
+    -- an option of 1800-2005 that the later standards do not have
+    -- (1800-2017, Table 19-1 and 19.10)
+    if n == "option" && m == "cross_auto_bin_max" && (← curStd) == .sv2005 then
+      failAt p "'option.cross_auto_bin_max' of 1800-2005 is not supported: 1800-2017 has no such option (19.7)"
+    expectOp "="
+    let e ← top% expr
+    return some { pos := p, isType := n == "type_option", name := m, value := e }
+  | _, _ => return none
+
+def binsKindOf : Tok → Option BinsKind
+  | .kw "bins" => some .bins
+  | .kw "illegal_bins" => some .illegal
+  | .kw "ignore_bins" => some .ignore
+  | _ => none
+
+/-- Is the current token `=` directly followed by `>` (the `=>` of a
+transition, 19.5.2)? -/
+def atArrow : P Bool := do
+  let s ← get
+  match s.toks[s.pos]?, s.toks[s.pos + 1]? with
+  | some a, some b =>
+    return a.tok == .op "=" && b.tok == .op ">" && a.pos.line == b.pos.line &&
+      b.pos.col == a.pos.col + 1
+  | _, _ => return false
+
+/-- Is there a `=>` between the `(` at the current position and its
+matching `)`, not inside nested brackets? -/
+def arrowInParens : P Bool := do
+  let s ← get
+  let tok (i : Nat) : Tok := (s.toks[i]?.map (·.tok)).getD .eof
+  let mut depth := 0
+  for i in [s.pos:s.toks.size] do
+    match tok i with
+    | .op "(" | .op "[" | .op "{" => depth := depth + 1
+    | .op ")" | .op "]" | .op "}" =>
+      depth := depth - 1
+      if depth == 0 then return false
+    | .op "=" => if depth == 1 && tok (i + 1) == .op ">" then return true
+    | .eof => return false
+    | _ => pure ()
+  return false
+
+/-- `trans_range_list` (A.2.11): a range list with an optional repetition
+`[* r]`, `[-> r]` or `[= r]`. -/
+def transItem : P (TransItem Pos) := do
+  let items ← covRangeList
+  unless (← peek) == .op "[" do return { items, rep := none }
+  let k ← match ← peekN 1 with
+    | .op "*" => pure RepKind.consecutive
+    | .op "->" => pure RepKind.goto
+    | .op "=" => pure RepKind.nonconsecutive
+    | _ => fail "expected ',', '=>' or a repetition '[*', '[->' or '[=' in a transition (19.5.2)"
+  advance; advance
+  let lo ← top% expr
+  let hi ← if ← acceptOp ":" then pure (some (← top% expr)) else pure none
+  expectOp "]"
+  return { items, rep := some (k, lo, hi) }
+
+/-- `trans_list` (A.2.11): `( trans_set ) {, ( trans_set )}`. -/
+def transList : P (List (List (TransItem Pos))) := do
+  let mut sets := []
+  repeat
+    expectOp "("
+    let mut set := [← transItem]
+    while ← atArrow do
+      advance; advance
+      set := set ++ [← transItem]
+    expectOp ")"
+    sets := sets ++ [set]
+    unless ← acceptOp "," do break
+  return sets
+
+/-- The right-hand side of a bins declaration of a coverpoint, after `=`
+(A.2.11 `bins_or_options`). -/
+def binsRhs : P (BinsRhs Pos) := do
+  match ← peek, ← peekN 1 with
+  | .op "{", _ =>
+    advance
+    let items ← covRangeList
+    expectOp "}"
+    return .ranges items (← covWith?)
+  | .kw "default", _ =>
+    advance
+    if ← acceptKw "sequence" then return .defaultSeq
+    return .default
+  | .ident n, .kw "with" =>
+    advance
+    let some w ← covWith? | fail "expected 'with'"
+    return .cpWith n w
+  | .op "(", _ =>
+    -- a `trans_list`; otherwise, without a `=>`, a set expression that
+    -- starts with `(`
+    if ← arrowInParens then return .trans (← transList)
+    let t? ← try
+        let t ← transList
+        unless (← peek) == .op ";" || (← peek) == .kw "iff" do fail "expected ';'"
+        pure (some t)
+      catch _ => pure none
+    match t? with
+    | some t => return .trans t
+    | none => return .setExpr (← top% expr)
+  | _, _ => return .setExpr (← top% expr)
+
+/-- `bins_or_empty` (A.2.11): `{ { bins_or_options ; } }` or `;`. -/
+def binsOrEmpty : P (List (CpItem Pos)) := do
+  if ← acceptOp ";" then return []
+  expectOp "{"
+  let mut items := []
+  repeat
+    let _ ← top% attrs
+    if ← acceptOp "}" then break
+    if let some o ← covOption? then
+      expectOp ";"
+      items := items ++ [CpItem.option o]
+      continue
+    let p ← curPos
+    let wildcard ← acceptKw "wildcard"
+    let some kind := binsKindOf (← peek) |
+      fail "expected a bins declaration, a coverage option or '}' (A.2.11)"
+    advance
+    let name ← ident
+    let array ← if ← acceptOp "[" then
+        if ← acceptOp "]" then pure (some none)
+        else
+          let n ← top% expr
+          expectOp "]"
+          pure (some (some n))
+      else pure none
+    expectOp "="
+    let rhs ← binsRhs
+    -- the forms of `bins_or_options` (A.2.11)
+    match rhs with
+    | .trans _ =>
+      if array matches some (some _) then
+        failAt p s!"bins '{name}' with transitions take '[]', not a number of bins (A.2.11, 19.5.2)"
+    | .default =>
+      if wildcard then failAt p s!"'default' bins '{name}' cannot be wildcard bins (A.2.11)"
+    | .defaultSeq =>
+      if wildcard then failAt p s!"'default sequence' bins '{name}' cannot be wildcard bins (A.2.11)"
+      if array.isSome then
+        failAt p s!"'default sequence' bins '{name}' cannot be an array of bins (A.2.11, 19.5.2)"
+    | _ => pure ()
+    let iff ← covIff?
+    expectOp ";"
+    items := items ++ [CpItem.bins { pos := p, wildcard, kind, name, array, rhs, iff }]
+  return items
+
+/-- `cover_point` (A.2.11): `[ [ data_type_or_implicit ] label : ]
+coverpoint expression [ iff ( expression ) ] bins_or_empty`. -/
+def coverPoint : P (Coverpoint Pos) := do
+  let mut dt := none
+  let mut label := none
+  unless (← peek) == .kw "coverpoint" do
+    match ← peek, ← peekN 1 with
+    | .ident n, .op ":" => advance; advance; label := some n
+    | _, _ =>
+      dt := some (← dataTypeOrImplicit)
+      label := some (← ident)
+      expectOp ":"
+  let p ← curPos
+  expectKw "coverpoint"
+  let e ← top% expr
+  let iff ← covIff?
+  let items ← binsOrEmpty
+  return { pos := p, dt, label, e, iff, items, ann := p, name := label.getD "" }
+
+/-- `select_expression` (A.2.11, 19.6.1).  `&&` binds tighter than `||`,
+as in expressions (11.3.2; A.2.11 gives no precedence for the two), and
+`matches` tighter than both (footnote 24 of A.10); `!` applies to a
+`binsof` condition, and `with` to the select expression before it (as
+in the example of 19.6.1.2). -/
+def selectExpr (rem lvl : Nat) (level : Nat := 0) : P (SelectExpr Pos) := do
+  match level with
+  | 0 =>
+    let mut l ← rc% selectExpr 1
+    while ← acceptOp "||" do l := .or l (← rc% selectExpr 1)
+    return l
+  | 1 =>
+    let mut l ← rc% selectExpr 2
+    while ← acceptOp "&&" do l := .and l (← rc% selectExpr 2)
+    return l
+  | _ =>
+    let p ← curPos
+    let binsof : P (SelectExpr Pos) := do
+      let q ← curPos
+      expectKw "binsof"
+      expectOp "("
+      let cp ← ident
+      let bin ← if ← acceptOp "." then pure (some (← ident)) else pure none
+      expectOp ")"
+      let isect ← if ← acceptKw "intersect" then
+          expectOp "{"
+          let rs ← covRangeList
+          expectOp "}"
+          pure (some rs)
+        else pure none
+      return .binsof q cp bin isect
+    -- `matches` binds tighter than `&&` and `||` (footnote 24 of A.10):
+    -- its operand has no such operator; it may be `$` (19.6.1.2)
+    let matches? : P (Option (Expr Pos)) := do
+      unless ← acceptKw "matches" do return none
+      if ← isOp "$" then
+        let q ← curPos
+        advance
+        return some (.dollar q)
+      return some (← top% binary 3)
+    -- a cross set expression: `&&` and `||` after it are operators of
+    -- the select expression
+    let setExpr : P (SelectExpr Pos) := do
+      let e ← top% binary 3
+      return .setExpr p e (← matches?)
+    let ends (t : Tok) : Bool :=
+      t == .op ";" || t == .op ")" || t == .op "&&" || t == .op "||" || t == .kw "iff" ||
+      t == .kw "with"
+    let mut s ← match ← peek, ← peekN 1 with
+      | .kw "binsof", _ => binsof
+      | .op "!", .kw "binsof" => advance; pure (.not (← binsof))
+      | .op "(", _ =>
+        -- a parenthesized select expression, or a cross set expression
+        -- that starts with `(`
+        let s? ← try
+            advance
+            let s ← rc% selectExpr 0
+            expectOp ")"
+            unless ends (← peek) do fail "expected ';'"
+            pure (some s)
+          catch _ => pure none
+        match s? with
+        | some s => pure s
+        | none =>
+          setExpr
+      | .ident n, t =>
+        if ends t then advance; pure (.name p n)
+        else
+          setExpr
+      | _, _ => setExpr
+    while (← peek) == .kw "with" do
+      let q ← curPos
+      let some w ← covWith? | fail "expected 'with'"
+      s := .withE q s w (← matches?)
+    return s
+termination_by (rem, lvl)
+decreasing_by all_goals (simp_wf; omega)
+
+/-- `cover_cross` (A.2.11): `[ label : ] cross item, item {, item}
+[ iff ( expression ) ] cross_body`. -/
+def coverCross : P (Cross Pos) := do
+  let label ← match ← peek, ← peekN 1 with
+    | .ident n, .op ":" => advance; advance; pure (some n)
+    | _, _ => pure none
+  let p ← curPos
+  expectKw "cross"
+  let item : P (Pos × String) := do return (← curPos, ← ident)
+  let items ← top% sepBy1 item ","
+  -- "expressions cannot be used directly in a cross" (19.6)
+  unless (← peek) == .op ";" || (← peek) == .op "{" || (← peek) == .kw "iff" do
+    fail "expected ',', 'iff', '{' or ';' after an item of a cross: the items are coverpoints or variables, not expressions (A.2.11, 19.6)"
+  if items.length < 2 then fail "a cross has at least two items (A.2.11, 19.6)"
+  let iff ← covIff?
+  let mut body := []
+  unless ← acceptOp ";" do
+    expectOp "{"
+    repeat
+      let _ ← top% attrs
+      if ← acceptOp "}" then break
+      if (← peek) == .kw "function" then
+        body := body ++ [CrossItem.func (← subroutine)]
+        let _ ← acceptOp ";"
+        continue
+      if let some o ← covOption? then
+        expectOp ";"
+        let _ ← acceptOp ";"
+        body := body ++ [CrossItem.option o]
+        continue
+      let q ← curPos
+      let some kind := binsKindOf (← peek) |
+        fail "expected a bins selection, a coverage option, a function declaration or '}' (A.2.11)"
+      advance
+      let name ← ident
+      expectOp "="
+      let sel ← top% selectExpr
+      let iff ← covIff?
+      expectOp ";"
+      -- `cross_body_item ::= bins_selection_or_option ;` in `{ cross_body_item ; }`
+      let _ ← acceptOp ";"
+      body := body ++ [CrossItem.bins { pos := q, kind, name, sel, iff }]
+  return { pos := p, label, items, iff, body, name := label.getD "" }
+
+/-- `block_event_expression` (A.2.11) after `@@(`: `begin` or `end` of
+a task, function, method or block, joined by `or`. -/
+def blockEvents : P (List (BlockEvent Pos)) := do
+  let mut evs := []
+  repeat
+    let p ← curPos
+    let isBegin ← if ← acceptKw "begin" then pure true
+      else if ← acceptKw "end" then pure false
+      else fail "expected 'begin' or 'end' in a block event expression (A.2.11)"
+    evs := evs ++ [{ pos := p, isBegin, name := ← eventName : BlockEvent Pos }]
+    unless ← acceptKw "or" do break
+  return evs
+
+/-- `covergroup_declaration` (A.2.11): `covergroup name [ ( [ tf_port_list
+] ) ] [ coverage_event ] ; { coverage_spec_or_option } endgroup [ : name ]`. -/
+def covergroupDecl (embedded : Bool := false) : P (Covergroup Pos) := do
+  let p ← curPos
+  expectKw "covergroup"
+  let name ← ident
+  -- the name of a covergroup embedded in a class is a property (19.4)
+  unless embedded do addTypeName name
+  let ports ← if ← acceptOp "(" then
+      let ps ← if ← isOp ")" then pure [] else do
+        let _ ← top% attrs
+        top% tfPorts .input (.vec .logic none [])
+      expectOp ")"
+      pure (some ps)
+    else pure none
+  if let some q := (ports.getD []).find? (·.d.name == "") then
+    failAt q.d.ann "a port of a covergroup has a name (A.2.11)"
+  let event ← match ← peek, ← peekN 1 with
+    | .op "@", .op "@" =>
+      advance; advance
+      expectOp "("
+      let evs ← blockEvents
+      expectOp ")"
+      pure (CovEvent.block evs)
+    | .op "@", _ | .op "@*", _ =>
+      let some ev ← timing? | fail "expected a clocking event"
+      unless ev matches .event _ do
+        failAt p "the coverage event of a covergroup is a clocking event, not '@*' (A.2.11)"
+      pure (CovEvent.clocking ev)
+    | .kw "with", _ =>
+      advance
+      expectKw "function"
+      let q ← curPos
+      let n ← ident
+      unless n == "sample" do
+        failAt q "expected 'sample': the coverage event is 'with function sample (...)' (A.2.11)"
+      expectOp "("
+      let ps ← if ← isOp ")" then pure [] else do
+        let _ ← top% attrs
+        top% tfPorts .input (.vec .logic none [])
+      expectOp ")"
+      if let some x := ps.find? (·.d.name == "") then
+        failAt x.d.ann "a port of the sample function has a name (A.2.11)"
+      pure (CovEvent.sample ps)
+    | _, _ => pure CovEvent.none
+  expectOp ";"
+  let mut items := []
+  repeat
+    let _ ← top% attrs
+    if (← peek) == .kw "endgroup" || (← peek) == .eof then break
+    if let some o ← covOption? then
+      expectOp ";"
+      items := items ++ [CovItem.option o]
+      continue
+    -- `[ label : ] cross`, otherwise a coverpoint
+    let isCross := (← peek) == .kw "cross" ||
+      ((← peek) matches .ident _) && (← peekN 1) == .op ":" && (← peekN 2) == .kw "cross"
+    if isCross then items := items ++ [CovItem.cross (← coverCross)]
+    else
+      -- a coverpoint starts with `coverpoint`, a label or a data type
+      let starts ← match ← peek with
+        | .kw "coverpoint" | .ident _ | .op "[" | .kw "signed" | .kw "unsigned" => pure true
+        | _ => startsDataType
+      unless starts do
+        fail "expected a coverpoint, a cross, a coverage option or 'endgroup' (A.2.11)"
+      items := items ++ [CovItem.point (← coverPoint)]
+  expectKw "endgroup"
+  optEndLabel
+  return { pos := p, name, ports, event, items, ann := p }
+
 /-! ### Sequence and property declarations (16.8, 16.12) -/
 
 def svaPorts : P (List (SvaPort Pos)) := do
@@ -2828,6 +3230,8 @@ def classItem (rem lvl : Nat) : P (List (ClassItem Pos)) := do
     if q.isPure then fail "a pure constraint has no body (18.5.2)"
     return [.constraint q n none (← rc% constraintBlock)]
   if (← peek) == .kw "constraint" then return ← constraintItem {} false
+  -- an embedded covergroup (19.4)
+  if (← peek) == .kw "covergroup" then return [.covergroup (← covergroupDecl true)]
   -- a nested class (8.23)
   match ← peek, ← peekN 1 with
   | .kw "class", _ | .kw "virtual", .kw "class" | .kw "interface", .kw "class" =>
@@ -3612,6 +4016,7 @@ def item (rem lvl : Nat) : P (List (Item Pos)) := do
                           name := s!"constraint {c}::{n}", ports := [], decls := [],
                           body := [.expr (ConstraintItem.encodeBlock p none cs) false],
                           ann := p }]
+  | .kw "covergroup" => return [.covergroup (← covergroupDecl)]
   | .kw "class" => return [.classDecl (← rc% classDecl)]
   | .kw "interface" =>
     if (← peekN 1) == .kw "class" then return [.classDecl (← rc% classDecl)]

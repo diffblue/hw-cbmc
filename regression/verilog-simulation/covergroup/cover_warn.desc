@@ -1,0 +1,24 @@
+CORE vlsim-unsupported
+cover_warn.sv
+--coverage
+^Coverage report: overall coverage 75\.00%$
+^covergroup top\.cg: coverage 75\.00% \(5/6 bins\)$
+^  instance top\.cg_0: coverage 75\.00% \(5/6 bins\)$
+^    coverpoint ca: coverage 100\.00% \(4/4 bins\)$
+^      bins w2: 1$
+^      bins r: 2$
+^      bins x: 1$
+^      bins wr: 1$
+^    coverpoint cs: coverage 50\.00% \(1/2 bins\)$
+^      bins m: 0$
+^      bins neg: 1$
+^cover_warn\.sv:12:7: warning: the wildcard value 4'b1z0z of bins 'w1' of coverpoint 'ca' stands for no value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^cover_warn\.sv:13:7: warning: the wildcard value 3'bz01 of bins 'w2' of coverpoint 'ca' also stands for values that the type of the coverpoint does not have: they are in no bin \(19\.5\.7\)$
+^cover_warn\.sv:15:7: warning: the bound 0\.500000 of a range of bins 'r' of coverpoint 'ca' is not an integer: the range has the integers that it includes \(19\.5\.7\)$
+^cover_warn\.sv:15:7: warning: the bound 2\.500000 of a range of bins 'r' of coverpoint 'ca' is not an integer: the range has the integers that it includes \(19\.5\.7\)$
+^cover_warn\.sv:17:7: warning: the bound 2'b1x of a range of bins 'x' of coverpoint 'ca' has x or z bits, and the bins are not wildcard bins: the range is in no bin \(19\.5\.7\)$
+^cover_warn\.sv:22:7: warning: the range \[3:2\] of bins 'e' of coverpoint 'ca' is empty \(19\.5\.1\)$
+^cover_warn\.sv:29:7: warning: the value 4 of bins 'big' of coverpoint 'cs' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^EXIT=0$
+^SIGNAL=0$
+--

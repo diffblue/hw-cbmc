@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_name.sv
+
+^covergroup_option_name\.sv:6:5: type error in module 'm', covergroup 'cg': 'option\.at_most' is not a coverage option of a covergroup \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

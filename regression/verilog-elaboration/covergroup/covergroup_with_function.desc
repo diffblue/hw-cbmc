@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_with_function.sv
+
+^covergroup_with_function\.sv:5:31: syntax error: expected 'sample': the coverage event is 'with function sample \(\.\.\.\)' \(A\.2\.11\)$
+^EXIT=1$
+^SIGNAL=0$
+--

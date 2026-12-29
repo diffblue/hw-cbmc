@@ -286,7 +286,62 @@ Each of these is a `synthesis error` (exit code 4) unless noted:
 Ignored with a warning: delays, system tasks such as `$display`,
 immediate and concurrent assertions (recorded as properties in the
 model-checking mode of the EBMC bridge, `bridge/README.md`), `final`
-procedures, clocking blocks (also in interfaces).
+procedures, clocking blocks (also in interfaces), and covergroups (19;
+`regression/verilog-rtl/covergroup/synth_covergroup.sv`): covergroup declarations (also in
+packages), variables of covergroup types with their initializers, and the
+statements that construct, sample or configure an instance (`c = new(...)`,
+`c.sample(...)`, `c.stop()`, `c.option.at_least = 2`,
+`cg::type_option.weight = 2`).  The rest of the design is synthesized;
+the EBMC bridge does the same.  A covergroup handle or a coverage value
+that is used in other logic (`if (c == null)`, `x = c.get_coverage()`) is
+a synthesis error, as class handles and reals are.  So that skipping a
+statement of a covergroup does not skip a side effect, these are
+synthesis errors (`regression/verilog-rtl/covergroup/err_cover_effects.sv`):
+`get_coverage` and `get_inst_coverage` (of an instance, a coverpoint, a
+cross or the type) with arguments, which write them (19.8); a skipped
+statement or initializer whose skipped parts may have a side effect (the
+arguments of a method or of `new`, the value assigned to a handle or
+option, the indices of the handle, as in `cs[i++].sample()`); and the
+construction of a covergroup whose declaration has a part with a possible
+side effect, which its construction and sampling would evaluate: the
+default values of its arguments and of the arguments of `sample`, the
+clocking event with its `iff` guards, the options, and the expressions,
+guards and bins of its coverpoints and crosses (19.3, 19.5, 19.6, 19.7).
+The constructions of covergroups in the initializer of an array or a
+structure of handles are checked as well.  A covergroup with a
+block event expression `@@(begin X or end Y)` (19.3) is skipped like the
+others (`synth_covergroup.sv`): its names denote blocks and subroutines, which
+are not evaluated, so they are no part of this check.  A covergroup that
+is never constructed is not checked.  A part may have a side effect if it
+has an assignment, increment or decrement operator on a variable that is
+not local to the function being checked, `new`, a call of a task, of a
+method, of a system function other than the pure ones (`$bits`, `$clog2`,
+`$signed`, `$countones`, `$size`, the conversion and math functions, the
+sampled value functions of 16.9.3, `$sformatf`, `$time`,
+`$get_coverage`, ...), of a built-in method other than those of enums,
+strings and arrays that only read the object (`name`, `len`, `size`,
+`sum`, `find`, ...), or of a function that may have one or that has an
+output, inout or ref argument.  A function called without parentheses
+(13.5.5) is a call too.  The body of a called function is
+analyzed: the variables local to it are its arguments, its return
+variable, and its automatic variables (all variables of an automatic
+function, those declared `automatic`, and loop variables, 12.7); writing
+a static variable of a function is a side effect, since a later call
+reads it (13.3.1), unless the variable has no initializer and one of the
+assignments that the body starts with assigns it before it is read.  The
+default values of the arguments of the function count as its parts.  Printing system tasks in a function are ignored, as
+everywhere in synthesis; any other statement that synthesis does not
+analyze (a fork, a timing control, an assertion, ...) counts as a side
+effect, and so does a recursive function (its calls are nested too
+deeply for the analysis).  Parts that only read variables, parameters
+and constants, or call functions without side effects, are skipped with
+the warning.  The covergroups are those of the type
+checker, whose names are qualified by the scope of the declaration
+(`elaboration/README.md`), so a class, package or covergroup of the same
+name in another scope is not taken for one
+(`cover_names.sv`, `err_cover_names.sv`).  The
+diagnostics of statements have the position of the module, as for the
+other constructs of procedures.
 Ignored silently: `specify` blocks, timing checks, `timeunit`, `defparam`
 and `bind` (already applied by the elaboration).
 

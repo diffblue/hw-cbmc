@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_trans_number.sv
+
+^covergroup_trans_number\.sv:6:20: syntax error: bins 't' with transitions take '\[\]', not a number of bins \(A\.2\.11, 19\.5\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

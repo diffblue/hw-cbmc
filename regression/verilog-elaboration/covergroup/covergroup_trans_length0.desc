@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_trans_length0.sv
+
+^covergroup_trans_length0\.sv:5:20: type error in module 'm', covergroup 'cg': a transition of bins 't' has the length 0: it is a single set of values \(19\.5\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_arg_output.sv
+
+^covergroup_arg_output\.sv:5:29: type error in module 'm', covergroup 'cg': argument 'x' of the covergroup is an output: only input and ref arguments are allowed \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

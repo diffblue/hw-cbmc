@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_sample_arg_option.sv
+
+^covergroup_sample_arg_option\.sv:6:21: type error in module 'm', covergroup 'cg': argument 'x' of the sample function is used in the value of 'option\.weight': it can only be used in the expression of a coverpoint and in a guard \(19\.8\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

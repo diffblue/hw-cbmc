@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_expr_with.sv
+
+^covergroup_expr_with\.sv:6:53: type error in module 'm', covergroup 'cg': variable 'k' is used in the 'with' expression of bins 'lo': only constant expressions, constants of the enclosing class and non-ref arguments of the covergroup can be used \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

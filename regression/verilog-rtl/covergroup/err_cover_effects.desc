@@ -1,0 +1,190 @@
+CORE svsynth
+err_cover_effects.sv
+
+^design err_cover_effects$
+^  input clk : 1$
+^  input a : 2$
+^  signal u1\.clk : 1$
+^  signal u1\.x : 1$
+^  signal u1\.covered : 32$
+^  signal u1\.total : 32$
+^  signal u2\.clk : 1$
+^  signal u2\.x : 1$
+^  signal u2\.covered : 32$
+^  signal u2\.total : 32$
+^  signal u3\.clk : 1$
+^  signal u3\.n : 32$
+^  signal u4\.clk : 1$
+^  signal u4\.n : 32$
+^  signal u5\.clk : 1$
+^  signal u5\.n : 32$
+^  signal u6\.clk : 1$
+^  signal u6\.x : 1$
+^  signal u6\.w : 32$
+^  signal u7\.clk : 1$
+^  signal u7\.x : 1$
+^  signal u7\.i : 32$
+^  signal u8\.clk : 1$
+^  signal u9\.clk : 1$
+^  signal u9\.a : 2$
+^  signal u10\.clk : 1$
+^  signal u10\.n : 32$
+^  signal u11\.clk : 1$
+^  signal u11\.n : 32$
+^  signal u12\.clk : 1$
+^  signal u12\.n : 32$
+^  signal u13\.clk : 1$
+^  signal u13\.n : 32$
+^  signal u14\.clk : 1$
+^  signal u14\.a : 2$
+^  signal u15\.clk : 1$
+^  signal u15\.a : 2$
+^  signal u15\.n : 32$
+^  signal u16\.clk : 1$
+^  signal u16\.n : 32$
+^  signal u17\.clk : 1$
+^  signal u17\.n : 32$
+^  signal u18\.clk : 1$
+^  signal u18\.n : 32$
+^  signal u19\.clk : 1$
+^  signal u19\.n : 32$
+^  signal u20\.clk : 1$
+^  signal u20\.n : 32$
+^  signal u21\.clk : 1$
+^  signal u22\.clk : 1$
+^  signal u22\.a : 2$
+^  signal u22\.e : 32$
+^  signal u23\.clk : 1$
+^  signal u23\.n : 32$
+^  %0 : 1 = const 1'h0$
+^  %1 : 1 = sig clk$
+^  %2 : 32 = const 32'h0$
+^  %3 : 32 = const 32'h1$
+^  %4 : 2 = sig a$
+^  assign u1\.clk = %1$
+^  assign u2\.clk = %1$
+^  assign u3\.clk = %1$
+^  assign u4\.clk = %1$
+^  assign u5\.clk = %1$
+^  assign u6\.clk = %1$
+^  assign u7\.clk = %1$
+^  assign u8\.clk = %1$
+^  assign u9\.clk = %1$
+^  assign u9\.a = %4$
+^  assign u10\.clk = %1$
+^  assign u11\.clk = %1$
+^  assign u12\.clk = %1$
+^  assign u13\.clk = %1$
+^  assign u14\.clk = %1$
+^  assign u14\.a = %4$
+^  assign u15\.clk = %1$
+^  assign u15\.a = %4$
+^  assign u16\.clk = %1$
+^  assign u17\.clk = %1$
+^  assign u18\.clk = %1$
+^  assign u19\.clk = %1$
+^  assign u20\.clk = %1$
+^  assign u21\.clk = %1$
+^  assign u22\.clk = %1$
+^  assign u22\.a = %4$
+^  assign u23\.clk = %1$
+^  assign u1\.x = %0$
+^  assign u1\.covered = %2$
+^  assign u1\.total = %2$
+^  assign u2\.x = %0$
+^  assign u2\.covered = %2$
+^  assign u2\.total = %2$
+^  assign u3\.n = %2$
+^  assign u4\.n = %2$
+^  assign u5\.n = %2$
+^  assign u6\.x = %0$
+^  assign u6\.w = %3$
+^  assign u7\.x = %0$
+^  assign u7\.i = %2$
+^  assign u10\.n = %2$
+^  assign u11\.n = %2$
+^  assign u12\.n = %2$
+^  assign u13\.n = %2$
+^  assign u15\.n = %2$
+^  assign u16\.n = %2$
+^  assign u17\.n = %2$
+^  assign u18\.n = %2$
+^  assign u19\.n = %2$
+^  assign u20\.n = %2$
+^  assign u22\.e = %2$
+^  assign u23\.n = %2$
+^end$
+^err_cover_effects\.sv:11:3: synthesis warning: err_cover_effects\.u1: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:9:1: synthesis warning: err_cover_effects\.u1: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:9:1: synthesis error: err_cover_effects\.u1: the method 'get_inst_coverage' of a covergroup writes its arguments \(the numbers of covered bins and of bins\), which is not synthesized \(19\.8\)$
+^err_cover_effects\.sv:19:3: synthesis warning: err_cover_effects\.u2: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:17:1: synthesis warning: err_cover_effects\.u2: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:17:1: synthesis error: err_cover_effects\.u2: the method 'get_coverage' of a covergroup writes its arguments \(the numbers of covered bins and of bins\), which is not synthesized \(19\.8\)$
+^err_cover_effects\.sv:28:3: synthesis warning: err_cover_effects\.u3: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:25:1: synthesis warning: err_cover_effects\.u3: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:25:1: synthesis error: err_cover_effects\.u3: the call of the method 'sample' of a covergroup has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_effects\.sv:35:3: synthesis warning: err_cover_effects\.u4: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:33:1: synthesis warning: err_cover_effects\.u4: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:33:1: synthesis error: err_cover_effects\.u4: the assignment to a covergroup instance or option has an increment or decrement operator, which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.3, 19\.7\)$
+^err_cover_effects\.sv:42:3: synthesis warning: err_cover_effects\.u5: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:40:1: synthesis error: err_cover_effects\.u5: the initializer of the covergroup instance 'c' has an increment or decrement operator, which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:49:3: synthesis warning: err_cover_effects\.u6: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:46:1: synthesis warning: err_cover_effects\.u6: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:46:1: synthesis error: err_cover_effects\.u6: the assignment to a covergroup instance or option has an assignment operator, which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.3, 19\.7\)$
+^err_cover_effects\.sv:57:3: synthesis warning: err_cover_effects\.u7: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:54:1: synthesis error: err_cover_effects\.u7: the call of the method 'sample' of a covergroup has an increment or decrement operator, which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_effects\.sv:63:3: synthesis warning: err_cover_effects\.u8: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:62:1: synthesis warning: err_cover_effects\.u8: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:62:1: synthesis error: err_cover_effects\.u8: the call of the method 'sample' of a covergroup has a call of \$urandom, which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_effects\.sv:69:3: synthesis warning: err_cover_effects\.u9: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:68:1: synthesis warning: err_cover_effects\.u9: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:68:1: synthesis warning: err_cover_effects\.u9: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^err_cover_effects\.sv:68:1: synthesis warning: err_cover_effects\.u9: assignments to covergroup instances and their options are ignored by synthesis \(19\)$
+^err_cover_effects\.sv:68:1: synthesis warning: err_cover_effects\.u9: the method 'get_inst_coverage' of a covergroup is ignored by synthesis \(19\.8\)$
+^err_cover_effects\.sv:82:3: synthesis warning: err_cover_effects\.u10: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:79:1: synthesis error: err_cover_effects\.u10: the initializer of the covergroup instance 'c' has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:93:3: synthesis warning: err_cover_effects\.u11: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:90:1: synthesis warning: err_cover_effects\.u11: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:90:1: synthesis error: err_cover_effects\.u11: the covergroup 'cov_sample_default\.cg' has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the construction and the sampling of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:90:1: synthesis warning: err_cover_effects\.u11: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^err_cover_effects\.sv:102:3: synthesis warning: err_cover_effects\.u12: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:99:1: synthesis warning: err_cover_effects\.u12: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:99:1: synthesis error: err_cover_effects\.u12: the covergroup 'cov_new_default\.cg' has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the construction and the sampling of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:99:1: synthesis warning: err_cover_effects\.u12: assignments to covergroup instances and their options are ignored by synthesis \(19\)$
+^err_cover_effects\.sv:111:3: synthesis warning: err_cover_effects\.u13: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:108:1: synthesis warning: err_cover_effects\.u13: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:108:1: synthesis error: err_cover_effects\.u13: the covergroup 'cov_point_call\.cg' has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the construction and the sampling of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:119:3: synthesis warning: err_cover_effects\.u14: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:117:1: synthesis warning: err_cover_effects\.u14: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:117:1: synthesis error: err_cover_effects\.u14: the call of the method 'sample' of a covergroup has a call of the function 'count' \(an assignment to 'k'\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_effects\.sv:139:3: synthesis warning: err_cover_effects\.u15: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:143:3: synthesis warning: err_cover_effects\.u15: covergroup 'unused' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:129:1: synthesis warning: err_cover_effects\.u15: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:129:1: synthesis warning: err_cover_effects\.u15: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^err_cover_effects\.sv:129:1: synthesis warning: err_cover_effects\.u15: assignments to covergroup instances and their options are ignored by synthesis \(19\)$
+^err_cover_effects\.sv:159:3: synthesis warning: err_cover_effects\.u16: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:155:1: synthesis warning: err_cover_effects\.u16: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:155:1: synthesis error: err_cover_effects\.u16: the covergroup 'cov_func_default\.cg' has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the construction and the sampling of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:167:3: synthesis warning: err_cover_effects\.u17: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:163:1: synthesis warning: err_cover_effects\.u17: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:163:1: synthesis error: err_cover_effects\.u17: the call of the method 'sample' of a covergroup has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_effects\.sv:176:3: synthesis warning: err_cover_effects\.u18: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:173:1: synthesis warning: err_cover_effects\.u18: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:173:1: synthesis error: err_cover_effects\.u18: the covergroup 'cov_event_iff\.cg' has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the construction and the sampling of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:184:3: synthesis warning: err_cover_effects\.u19: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:181:1: synthesis error: err_cover_effects\.u19: the construction of a covergroup has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:181:1: synthesis warning: err_cover_effects\.u19: covergroup instances are ignored by synthesis \(19\)$
+^err_cover_effects\.sv:192:3: synthesis warning: err_cover_effects\.u20: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:189:1: synthesis warning: err_cover_effects\.u20: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:189:1: synthesis error: err_cover_effects\.u20: the covergroup 'cov_no_parens\.cg' has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the construction and the sampling of covergroups, so it would skip the side effect \(19\.3\)$
+^err_cover_effects\.sv:199:3: synthesis warning: err_cover_effects\.u21: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:197:1: synthesis warning: err_cover_effects\.u21: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:197:1: synthesis error: err_cover_effects\.u21: the call of the method 'sample' of a covergroup has a call of the function 'rec' \(calls nested too deeply\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_effects\.sv:214:3: synthesis warning: err_cover_effects\.u22: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:207:1: synthesis warning: err_cover_effects\.u22: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:207:1: synthesis warning: err_cover_effects\.u22: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^err_cover_effects\.sv:229:3: synthesis warning: err_cover_effects\.u23: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_effects\.sv:226:1: synthesis error: err_cover_effects\.u23: the construction of a covergroup has a call of the function 'next' \(an assignment to 'n'\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.3\)$
+^EXIT=4$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_port_name.sv
+
+^covergroup_port_name\.sv:5:21: syntax error: a port of a covergroup has a name \(A\.2\.11\)$
+^EXIT=1$
+^SIGNAL=0$
+--

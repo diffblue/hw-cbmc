@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_embedded_type.sv
+
+^covergroup_embedded_type\.sv:1:1: type error in compilation unit, class 'C': 'cov' is not a type$
+^EXIT=1$
+^SIGNAL=0$
+--

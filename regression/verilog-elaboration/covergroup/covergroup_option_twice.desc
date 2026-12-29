@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_twice.sv
+
+^covergroup_option_twice\.sv:7:5: type error in module 'm', covergroup 'cg': 'option\.weight' is set more than once in covergroup 'cg' \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

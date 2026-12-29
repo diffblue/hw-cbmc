@@ -1,0 +1,19 @@
+CORE svsynth
+local_init_skipped.sv
+
+^design local_init_skipped$
+^  input clk : 1$
+^  input a : 2$
+^  signal e : 32$
+^  signal r : 32$
+^  %0 : 32 = const 32'h0$
+^  %1 : 32 = const 32'h64$
+^  assign e = %0$
+^  assign r = %1$
+^end$
+^local_init_skipped\.sv:13:3: synthesis warning: local_init_skipped: covergroup 'cg' is ignored by synthesis \(19\)$
+^local_init_skipped\.sv:9:1: synthesis warning: local_init_skipped: system tasks such as \$display are ignored by synthesis$
+^local_init_skipped\.sv:9:1: synthesis warning: local_init_skipped: covergroup instances are ignored by synthesis \(19\)$
+^EXIT=0$
+^SIGNAL=0$
+--

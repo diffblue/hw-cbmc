@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+cover_block_instances.sv
+
+^1 top\.u1: 1$
+^2 top\.u2: 10$
+^4 top\.u1: 2$
+^u1 50\.00 u2 25\.00 cg_u1 66\.67$
+^EXIT=0$
+^SIGNAL=0$
+--

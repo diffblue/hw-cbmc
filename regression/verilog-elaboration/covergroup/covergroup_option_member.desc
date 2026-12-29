@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_member.sv
+
+^covergroup_option_member\.sv:12:16: type error in module 'm', initial: type 'struct coverpoint_option' has no member 'per_instance'$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_assign_per_instance.sv
+
+^covergroup_option_assign_per_instance\.sv:8:19: type error in module 'm', initial: 'option\.per_instance' can only be set in the covergroup definition \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

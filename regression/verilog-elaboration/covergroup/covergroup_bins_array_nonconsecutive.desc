@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_array_nonconsecutive.sv
+
+^covergroup_bins_array_nonconsecutive\.sv:6:20: type error in module 'm', covergroup 'cg': bins 'x\[\]' has a transition with a nonconsecutive repetition '\[=': an array of bins needs transitions of a bounded length \(19\.5\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

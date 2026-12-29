@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_expr_ref.sv
+
+^covergroup_expr_ref\.sv:6:28: type error in module 'm', covergroup 'cg': ref argument 'lim' of the covergroup is used in the number of bins 'lo': only constant expressions, constants of the enclosing class and non-ref arguments of the covergroup can be used \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

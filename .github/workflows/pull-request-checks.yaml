@@ -520,7 +520,9 @@ jobs:
       - name: Build vlsim
         run: make CXX="ccache clang++" -C src/vlsim -j4 MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
       - name: Run the vlsim tests
-        run: make -C regression/vlsim test
+        run: |
+          make -C regression/vlsim test
+          make -C regression/verilog-simulation test-vlsim
 
   # This job takes approximately 15 minutes
   check-centos8-make-gcc:

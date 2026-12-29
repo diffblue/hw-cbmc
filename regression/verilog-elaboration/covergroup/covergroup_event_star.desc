@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_event_star.sv
+
+^covergroup_event_star\.sv:5:3: syntax error: the coverage event of a covergroup is a clocking event, not '@\*' \(A\.2\.11\)$
+^EXIT=1$
+^SIGNAL=0$
+--

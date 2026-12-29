@@ -1,0 +1,16 @@
+CORE vlsim-unsupported
+cover_lrm_points.sv
+
+^g2: 867 bins$
+^cg: 4480 bins, weights 3 2 1$
+^d: 1/64$
+^ga: 50$
+^ga const: 50$
+^g4: 0$
+^g4: 25$
+^C: 100$
+^gt\.x: 0/3$
+^gt\.x: 1/3$
+^EXIT=0$
+^SIGNAL=0$
+--

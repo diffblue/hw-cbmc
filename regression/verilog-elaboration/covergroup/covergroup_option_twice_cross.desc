@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_twice_cross.sv
+
+^covergroup_option_twice_cross\.sv:5:57: type error in module 'm', covergroup 'cg': 'type_option\.goal' is set more than once in the cross of a, b \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

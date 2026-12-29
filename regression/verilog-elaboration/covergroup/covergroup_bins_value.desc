@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_value.sv
+
+^covergroup_bins_value\.sv:5:30: type error in module 'm', covergroup 'cg': a value of bins 'x' has type 'string': an integral or real value is expected \(19\.5\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

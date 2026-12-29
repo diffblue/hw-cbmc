@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_one_item.sv
+
+^covergroup_cross_one_item\.sv:7:12: syntax error: a cross has at least two items \(A\.2\.11, 19\.6\) \(found ';'\)$
+^EXIT=1$
+^SIGNAL=0$
+--

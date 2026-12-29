@@ -1,0 +1,32 @@
+CORE vlsim-unsupported
+cover_report.sv
+--coverage
+^Coverage report: overall coverage 62\.50%$
+^covergroup top\.cg: coverage 62\.50% \(9/16 bins\)$
+^  instance first: coverage 83\.33% \(6/8 bins\)$
+^    coverpoint ca: coverage 100\.00% \(2/2 bins\)$
+^      bins lo: 2$
+^      bins mid: 1$
+^      ignore_bins ig: 1$
+^      bins others \(default\): 1$
+^    coverpoint cb: coverage 100\.00% \(2/2 bins\)$
+^      bins auto\[0\]: 3$
+^      bins auto\[1\]: 2$
+^    cross ab: coverage 50\.00% \(2/4 bins\)$
+^      bins lo0: 2 \(1 cross product\)$
+^      bins <mid,auto\[1\]>: 1$
+^      automatic cross bins: 1 of 3 hit$
+^  instance second: coverage 41\.67% \(3/8 bins\)$
+^    coverpoint ca: coverage 50\.00% \(1/2 bins\)$
+^      bins lo: 0$
+^      ignore_bins ig: 0$
+^      bins others \(default\): 0$
+^    coverpoint cb: coverage 50\.00% \(1/2 bins\)$
+^      bins auto\[0\]: 1$
+^      bins auto\[1\]: 0$
+^    cross ab: coverage 25\.00% \(1/4 bins\)$
+^      bins lo0: 0 \(1 cross product\)$
+^      bins <mid,auto\[0\]>: 1$
+^EXIT=0$
+^SIGNAL=0$
+--

@@ -1,0 +1,8 @@
+CORE vlsim-unsupported
+cover_lrm_illegal_trans.sv
+
+^reached$
+^simulation error: cover_lrm_illegal_trans\.sv:7:7: illegal_bins 'bad_trans' of coverpoint 'b' of the covergroup instance 'top\.cg3_0' is hit by a transition to the value 6 at time 0 \(19\.5\.6\)$
+^EXIT=3$
+^SIGNAL=0$
+--

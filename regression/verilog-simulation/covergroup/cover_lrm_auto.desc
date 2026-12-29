@@ -1,0 +1,135 @@
+CORE vlsim-unsupported
+cover_lrm_auto.sv
+--coverage
+^ga: 96 bins$
+^ct: 33\.33 1/3$
+^ga: 4\.1667 4/96$
+^Coverage report: overall coverage 37\.50%$
+^covergroup top\.g1: coverage 66\.67% \(2/3 bins\)$
+^  instance top\.g1_0: coverage 66\.67% \(2/3 bins\)$
+^    coverpoint c: coverage 66\.67% \(2/3 bins\)$
+^      bins auto\[red\]: 0$
+^      bins auto\[green\]: 1$
+^      bins auto\[blue\]: 2$
+^covergroup top\.g3: coverage 45\.83% \(3/7 bins\)$
+^  instance top\.g3_0: coverage 45\.83% \(3/7 bins\)$
+^    coverpoint m3: coverage 66\.67% \(2/3 bins\)$
+^      bins auto\[0:1\]: 1$
+^      bins auto\[2:3\]: 0$
+^      bins auto\[4:7\]: 2$
+^    coverpoint l: coverage 25\.00% \(1/4 bins\)$
+^      bins auto\[0\]: 0$
+^      bins auto\[1\]: 0$
+^      bins auto\[2\]: 1$
+^      bins auto\[3\]: 0$
+^covergroup top\.ct: coverage 33\.33% \(1/3 bins\)$
+^  instance top\.ct_0: coverage 33\.33% \(1/3 bins\)$
+^    coverpoint b: coverage 33\.33% \(1/3 bins\)$
+^      ignore_bins ig: 2$
+^      bins auto\[4:5\]: 1$
+^      bins auto\[6:7\]: 0$
+^covergroup top\.ga: coverage 4\.17% \(4/96 bins\)$
+^  instance top\.ga_0: coverage 3\.13% \(2/64 bins\)$
+^    coverpoint a: coverage 3\.13% \(2/64 bins\)$
+^      ignore_bins i: 1$
+^      bins auto\[0:3\]: 0$
+^      bins auto\[4:7\]: 1$
+^      bins auto\[8:11\]: 0$
+^      bins auto\[12:15\]: 0$
+^      bins auto\[16:19\]: 0$
+^      bins auto\[20:23\]: 0$
+^      bins auto\[24:27\]: 0$
+^      bins auto\[28:31\]: 0$
+^      bins auto\[32:35\]: 0$
+^      bins auto\[36:39\]: 0$
+^      bins auto\[40:43\]: 0$
+^      bins auto\[44:47\]: 0$
+^      bins auto\[48:51\]: 0$
+^      bins auto\[52:55\]: 0$
+^      bins auto\[56:59\]: 0$
+^      bins auto\[60:63\]: 0$
+^      bins auto\[64:67\]: 0$
+^      bins auto\[68:71\]: 0$
+^      bins auto\[72:75\]: 0$
+^      bins auto\[76:79\]: 0$
+^      bins auto\[80:83\]: 0$
+^      bins auto\[84:87\]: 0$
+^      bins auto\[88:91\]: 0$
+^      bins auto\[92:95\]: 0$
+^      bins auto\[96:99\]: 0$
+^      bins auto\[100:103\]: 0$
+^      bins auto\[104:107\]: 0$
+^      bins auto\[108:111\]: 0$
+^      bins auto\[112:115\]: 0$
+^      bins auto\[116:119\]: 0$
+^      bins auto\[120:123\]: 0$
+^      bins auto\[124:127\]: 0$
+^      bins auto\[128:131\]: 0$
+^      bins auto\[132:135\]: 0$
+^      bins auto\[136:139\]: 0$
+^      bins auto\[140:143\]: 0$
+^      bins auto\[144:147\]: 0$
+^      bins auto\[148:151\]: 0$
+^      bins auto\[152:155\]: 0$
+^      bins auto\[156:159\]: 0$
+^      bins auto\[160:163\]: 0$
+^      bins auto\[164:167\]: 0$
+^      bins auto\[168:171\]: 0$
+^      bins auto\[172:175\]: 0$
+^      bins auto\[176:179\]: 0$
+^      bins auto\[180:183\]: 0$
+^      bins auto\[184:187\]: 0$
+^      bins auto\[188:191\]: 0$
+^      bins auto\[192:195\]: 0$
+^      bins auto\[196:199\]: 0$
+^      bins auto\[200:203\]: 0$
+^      bins auto\[204:207\]: 0$
+^      bins auto\[208:211\]: 0$
+^      bins auto\[212:215\]: 0$
+^      bins auto\[216:219\]: 0$
+^      bins auto\[220:223\]: 0$
+^      bins auto\[224:227\]: 0$
+^      bins auto\[228:231\]: 0$
+^      bins auto\[232:235\]: 0$
+^      bins auto\[236:239\]: 0$
+^      bins auto\[240:243\]: 0$
+^      bins auto\[244:247\]: 0$
+^      bins auto\[248:251\]: 0$
+^      bins auto\[252:255\]: 1$
+^  instance top\.ga_1: coverage 6\.25% \(2/32 bins\)$
+^    coverpoint a: coverage 6\.25% \(2/32 bins\)$
+^      bins auto\[0:7\]: 1$
+^      bins auto\[8:15\]: 0$
+^      bins auto\[16:23\]: 0$
+^      bins auto\[24:31\]: 0$
+^      bins auto\[32:39\]: 0$
+^      bins auto\[40:47\]: 0$
+^      bins auto\[48:55\]: 0$
+^      bins auto\[56:63\]: 0$
+^      bins auto\[64:71\]: 0$
+^      bins auto\[72:79\]: 0$
+^      bins auto\[80:87\]: 0$
+^      bins auto\[88:95\]: 0$
+^      bins auto\[96:103\]: 0$
+^      bins auto\[104:111\]: 0$
+^      bins auto\[112:119\]: 0$
+^      bins auto\[120:127\]: 0$
+^      bins auto\[128:135\]: 0$
+^      bins auto\[136:143\]: 0$
+^      bins auto\[144:151\]: 0$
+^      bins auto\[152:159\]: 0$
+^      bins auto\[160:167\]: 0$
+^      bins auto\[168:175\]: 0$
+^      bins auto\[176:183\]: 0$
+^      bins auto\[184:191\]: 0$
+^      bins auto\[192:199\]: 0$
+^      bins auto\[200:207\]: 0$
+^      bins auto\[208:215\]: 0$
+^      bins auto\[216:223\]: 0$
+^      bins auto\[224:231\]: 0$
+^      bins auto\[232:239\]: 0$
+^      bins auto\[240:247\]: 0$
+^      bins auto\[248:255\]: 1$
+^EXIT=0$
+^SIGNAL=0$
+--

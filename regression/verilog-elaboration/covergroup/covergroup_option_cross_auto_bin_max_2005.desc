@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_option_cross_auto_bin_max_2005.sv
+
+^covergroup_option_cross_auto_bin_max_2005\.sv:6:18: syntax error: 'option\.cross_auto_bin_max' of 1800-2005 is not supported: 1800-2017 has no such option \(19\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

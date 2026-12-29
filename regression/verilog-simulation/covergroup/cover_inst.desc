@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+cover_inst.sv
+
+^50 25 50 25$
+^100 25$
+^100 50 75$
+^66\.67$
+^cover_inst\.sv:45:5: \$finish called at time 20$
+^EXIT=0$
+^SIGNAL=0$
+--

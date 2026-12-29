@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_number.sv
+
+^covergroup_bins_number\.sv:5:27: type error in module 'm', covergroup 'cg': the number of bins 'x' has the non-integral type 'real' \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

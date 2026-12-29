@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_binsof_intersect.sv
+
+^covergroup_binsof_intersect\.sv:7:51: type error in module 'm', covergroup 'cg': a value of the intersect list of binsof\(ca\) has type 'string': an integral or real value is expected \(19\.5\.7\)$
+^EXIT=1$
+^SIGNAL=0$
+--

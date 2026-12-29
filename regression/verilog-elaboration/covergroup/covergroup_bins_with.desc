@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_with.sv
+
+^covergroup_bins_with\.sv:5:45: type error in module 'm', covergroup 'cg': the 'with' expression of bins 'x' has type 'string' \(19\.5\.1\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

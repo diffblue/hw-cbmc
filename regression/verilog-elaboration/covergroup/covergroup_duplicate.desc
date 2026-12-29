@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_duplicate.sv
+
+^covergroup_duplicate\.sv:8:3: type error in module 'm': 'cg' is already declared in this scope$
+^EXIT=1$
+^SIGNAL=0$
+--

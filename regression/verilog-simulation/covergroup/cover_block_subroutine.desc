@@ -1,0 +1,19 @@
+CORE vlsim-unsupported
+cover_block_subroutine.sv
+
+^0 wait_add: x: 0$
+^0 wait_add: r1 \+ r2: 0$
+^2 wait_add: x: 2$
+^2 wait_add: r1 \+ r2: 0$
+^4 wait_add: x: 3$
+^4 wait_add: r1 \+ r2: 2$
+^4 begin f: f\.n: 3$
+^4 begin f: last: 0$
+^4 end f: last: 6$
+^4 begin f: f\.n: 5$
+^4 begin f: last: 6$
+^4 end f: last: 10$
+^4 r1 3 r2 2 r 9: 62\.50 18\.75 12\.50$
+^EXIT=0$
+^SIGNAL=0$
+--

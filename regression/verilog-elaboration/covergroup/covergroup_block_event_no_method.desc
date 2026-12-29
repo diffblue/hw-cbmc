@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_no_method.sv
+
+^covergroup_block_event_no_method\.sv:14:25: type error in module 'm', covergroup 'cg': the block event 'end h\.nosuch': class 'C' has no method 'nosuch' \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

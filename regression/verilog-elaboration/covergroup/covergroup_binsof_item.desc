@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_binsof_item.sv
+
+^covergroup_binsof_item\.sv:9:29: type error in module 'm', covergroup 'cg': binsof\(cc\): 'cc' is not an item of the cross of ca, cb \(19\.6\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

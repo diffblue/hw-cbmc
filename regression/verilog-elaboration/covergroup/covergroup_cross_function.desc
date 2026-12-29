@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_function.sv
+
+^covergroup_cross_function\.sv:9:31: type error in module 'm', covergroup 'cg': function 'f' in the body of cross 'x': function declarations in a cross are not supported \(19\.6\.1\.4\)$
+^EXIT=1$
+^SIGNAL=0$
+--

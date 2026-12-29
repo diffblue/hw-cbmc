@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_sample_args.sv
+
+^covergroup_sample_args\.sv:12:6: type error in module 'm', initial: too few arguments to method 'sample': argument 1 has no default value \(13\.5\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

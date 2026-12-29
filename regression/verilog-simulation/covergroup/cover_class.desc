@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+cover_class.sv
+
+^p: cov 58\.33% \(6/14\), ck 50, cl 100, kl 25\.00, lens 100$
+^q: cov 29\.17% \(3/14\), ck 25, cl 50, kl 12\.50, lens 50$
+^type: 43\.75%$
+^objects: 2$
+^EXIT=0$
+^SIGNAL=0$
+--

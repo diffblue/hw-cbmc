@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_embedded_assign_handle.sv
+
+^covergroup_embedded_assign_handle\.sv:14:12: type error in module 'm', initial: assignment to the embedded covergroup 'cov': it may only be assigned in the constructor of its class \(19\.4\)$
+^EXIT=1$
+^SIGNAL=0$
+--

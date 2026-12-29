@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_item.sv
+
+^covergroup_item\.sv:6:5: syntax error: expected a coverpoint, a cross, a coverage option or 'endgroup' \(A\.2\.11\) \(found keyword 'bins'\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,102 @@
+CORE vlsim-unsupported
+cover_lrm_bins.sv
+--coverage
+^cg: 70 bins$
+^Coverage report: overall coverage 68\.10%$
+^covergroup top\.cf: coverage 100\.00% \(4/4 bins\)$
+^  instance top\.cf_0: coverage 100\.00% \(4/4 bins\)$
+^    coverpoint f: coverage 100\.00% \(4/4 bins\)$
+^      bins fixed\[0\]: 1$
+^      bins fixed\[1\]: 1$
+^      bins fixed\[2\]: 1$
+^      bins fixed\[3\]: 2$
+^covergroup top\.cg: coverage 4\.29% \(3/70 bins\)$
+^  instance top\.cg_0: coverage 4\.29% \(3/70 bins\)$
+^    coverpoint v_a: coverage 4\.29% \(3/70 bins\)$
+^      bins a: 6$
+^      bins b\[127\]: 0$
+^      bins b\[128\]: 0$
+^      bins b\[129\]: 0$
+^      bins b\[130\]: 0$
+^      bins b\[131\]: 0$
+^      bins b\[132\]: 0$
+^      bins b\[133\]: 0$
+^      bins b\[134\]: 0$
+^      bins b\[135\]: 0$
+^      bins b\[136\]: 0$
+^      bins b\[137\]: 0$
+^      bins b\[138\]: 0$
+^      bins b\[139\]: 0$
+^      bins b\[140\]: 0$
+^      bins b\[141\]: 0$
+^      bins b\[142\]: 0$
+^      bins b\[143\]: 0$
+^      bins b\[144\]: 0$
+^      bins b\[145\]: 0$
+^      bins b\[146\]: 0$
+^      bins b\[147\]: 0$
+^      bins b\[148\]: 1$
+^      bins b\[149\]: 0$
+^      bins b\[150\]: 0$
+^      bins b\[151\]: 0$
+^      bins b\[152\]: 0$
+^      bins b\[153\]: 0$
+^      bins b\[154\]: 0$
+^      bins b\[155\]: 0$
+^      bins b\[156\]: 0$
+^      bins b\[157\]: 0$
+^      bins b\[158\]: 0$
+^      bins b\[159\]: 0$
+^      bins b\[160\]: 0$
+^      bins b\[161\]: 0$
+^      bins b\[162\]: 0$
+^      bins b\[163\]: 0$
+^      bins b\[164\]: 0$
+^      bins b\[165\]: 0$
+^      bins b\[166\]: 0$
+^      bins b\[167\]: 0$
+^      bins b\[168\]: 0$
+^      bins b\[169\]: 0$
+^      bins b\[170\]: 0$
+^      bins b\[171\]: 0$
+^      bins b\[172\]: 0$
+^      bins b\[173\]: 0$
+^      bins b\[174\]: 0$
+^      bins b\[175\]: 0$
+^      bins b\[176\]: 0$
+^      bins b\[177\]: 0$
+^      bins b\[178\]: 0$
+^      bins b\[179\]: 0$
+^      bins b\[180\]: 0$
+^      bins b\[181\]: 0$
+^      bins b\[182\]: 0$
+^      bins b\[183\]: 0$
+^      bins b\[184\]: 0$
+^      bins b\[185\]: 0$
+^      bins b\[186\]: 0$
+^      bins b\[187\]: 0$
+^      bins b\[188\]: 0$
+^      bins b\[189\]: 0$
+^      bins b\[190\]: 0$
+^      bins b\[191\]: 0$
+^      bins c\[200\]: 0$
+^      bins c\[201\]: 0$
+^      bins c\[202\]: 0$
+^      bins d: 1$
+^      bins others \(default\): 3$
+^        bins others\[64\]: 2$
+^        bins others\[999\]: 1$
+^covergroup top\.gen: coverage 100\.00% \(2/2 bins\)$
+^  instance top\.gen_0: coverage 100\.00% \(1/1 bins\)$
+^    coverpoint ra: coverage 100\.00% \(1/1 bins\)$
+^      bins good: 5$
+^      bins bad \(default\): 6$
+^        bins bad\[51\]: 6$
+^  instance top\.gen_1: coverage 100\.00% \(1/1 bins\)$
+^      bins good: 6$
+^      bins bad \(default\): 5$
+^        bins bad\[0\]: 4$
+^        bins bad\[50\]: 1$
+^EXIT=0$
+^SIGNAL=0$
+--

@@ -333,6 +333,116 @@ def portConn (n : Nat) : PortConn Ann → Doc
   | .namedImplicit p => line n s!".{p} (implicit)"
   | .wildcard => line n ".*"
 
+/-! ### Covergroups (Clause 19) -/
+
+/-- A list of values and ranges of bins (`covergroup_range_list`). -/
+def covRanges (n : Nat) (items : List (Expr Ann)) : Doc :=
+  (items.map fun
+    | .rangeItem _ lo hi =>
+      let bound (x : Expr Ann) : Doc := match x with
+        | .dollar _ => line (n + 1) "$"
+        | x => expr (n + 1) x
+      line n "range" ++ bound lo ++ bound hi
+    | x => expr n x).joinDoc
+
+def covOption (n : Nat) (o : CovOption Ann) : Doc :=
+  line n s!"{if o.isType then "type_option" else "option"}.{o.name} =" ++ expr (n + 1) o.value
+
+def covGuard (n : Nat) : Option (Expr Ann) → Doc
+  | some e => line n "iff" ++ expr (n + 1) e
+  | none => Doc.nil
+
+def covBins (n : Nat) (b : CovBins Ann) : Doc :=
+  let arr := match b.array with
+    | none => ""
+    | some none => " []"
+    | some (some _) => " [n]"
+  line n s!"{if b.wildcard then "wildcard " else ""}{b.kind.text} {b.name}{arr}" ++
+    (match b.array with
+     | some (some x) => line (n + 1) "number of bins" ++ expr (n + 2) x
+     | _ => Doc.nil) ++
+    (match b.rhs with
+     | .ranges items w =>
+       covRanges (n + 1) items ++
+         (match w with | some x => line (n + 1) "with" ++ expr (n + 2) x | none => Doc.nil)
+     | .cpWith cp w => line (n + 1) s!"{cp} with" ++ expr (n + 2) w
+     | .setExpr e => line (n + 1) "set expression" ++ expr (n + 2) e
+     | .trans sets =>
+       (sets.map fun s =>
+         line (n + 1) "transition" ++
+           (s.map fun t =>
+             line (n + 2) (match t.rep with
+               | some (.consecutive, _, _) => "values [*]"
+               | some (.goto, _, _) => "values [->]"
+               | some (.nonconsecutive, _, _) => "values [=]"
+               | none => "values") ++ covRanges (n + 3) t.items ++
+             (match t.rep with
+              | some (_, lo, hi) =>
+                line (n + 3) "repetition" ++ expr (n + 4) lo ++
+                  (match hi with | some h => expr (n + 4) h | none => Doc.nil)
+              | none => Doc.nil)).joinDoc).joinDoc
+     | .default => line (n + 1) "default"
+     | .defaultSeq => line (n + 1) "default sequence") ++
+    covGuard (n + 1) b.iff
+
+def covSelect (n : Nat) : SelectExpr Ann → Doc
+  | .binsof _ cp bin isect =>
+    line n s!"binsof({cp}{(bin.map ("." ++ ·)).getD ""})" ++
+      (match isect with
+       | some rs => line (n + 1) "intersect" ++ covRanges (n + 2) rs
+       | none => Doc.nil)
+  | .not s => line n "!" ++ covSelect (n + 1) s
+  | .and l r => line n "&&" ++ covSelect (n + 1) l ++ covSelect (n + 1) r
+  | .or l r => line n "||" ++ covSelect (n + 1) l ++ covSelect (n + 1) r
+  | .withE _ s e m =>
+    line n "with" ++ covSelect (n + 1) s ++ expr (n + 1) e ++
+      (match m with | some x => line (n + 1) "matches" ++ expr (n + 2) x | none => Doc.nil)
+  | .name _ nm => line n s!"cross {nm}"
+  | .setExpr _ e m =>
+    line n "cross set expression" ++ expr (n + 1) e ++
+      (match m with | some x => line (n + 1) "matches" ++ expr (n + 2) x | none => Doc.nil)
+
+/-- A covergroup declaration (19.3). -/
+def covergroup (n : Nat) (c : Covergroup Ann) : Doc :=
+  let port (k : Nat) (p : TfPort Ann) : Doc :=
+    declarator k s!"argument {p.dir.text}" p.d
+  line n s!"covergroup {c.name} : {c.ann.self}" ++
+    ((c.ports.getD []).map (port (n + 1))).joinDoc ++
+    (match c.event with
+     | .none => Doc.nil
+     | .clocking t => line (n + 1) "coverage event" ++ timing (n + 2) t
+     | .sample ps => line (n + 1) "with function sample" ++ (ps.map (port (n + 2))).joinDoc
+     | .block evs =>
+       line (n + 1) "block event" ++
+         (evs.map fun ev =>
+           let what := match ev.target with
+             | .unresolved => ""
+             | .block _ => " : named block"
+             | .subr t _ => if t then " : task" else " : function"
+             | .method c m none => s!" : method {c}::{m}"
+             | .method c m (some _) => s!" : method {m} through a handle of class {c}"
+           line (n + 2) s!"{if ev.isBegin then "begin" else "end"} {Show.expr ev.name}{what}" ++
+             (match ev.target with
+              | .method _ _ (some o) => expr (n + 3) o
+              | _ => Doc.nil)).joinDoc) ++
+    (c.items.map fun
+      | .option o => covOption (n + 1) o
+      | .point cp =>
+        line (n + 1) s!"{if cp.implicit then "implicit " else ""}coverpoint {cp.name} : {cp.ann.self}" ++
+          expr (n + 2) cp.e ++ covGuard (n + 2) cp.iff ++
+          (cp.items.map fun
+            | .option o => covOption (n + 2) o
+            | .bins b => covBins (n + 2) b).joinDoc
+      | .cross x =>
+        line (n + 1) s!"cross {x.name} ({String.intercalate ", " (x.items.map (·.2))})" ++
+          covGuard (n + 2) x.iff ++
+          (x.body.map fun
+            | .option o => covOption (n + 2) o
+            | .bins b =>
+              line (n + 2) s!"{b.kind.text} {b.name}" ++ covSelect (n + 3) b.sel ++
+                covGuard (n + 3) b.iff
+            | .func f => line (n + 2) s!"function {f.name}").joinDoc).joinDoc
+
 def item (n : Nat) (it : Item Ann) : Doc :=
   match it with
   | .decl d => decl n d
@@ -424,6 +534,7 @@ def item (n : Nat) (it : Item Ann) : Doc :=
   | .modport nm ps is =>
     line n s!"modport {nm} ({String.intercalate ", " (ps.map fun (d, x) => s!"{d.text} {x}")}{if is.isEmpty then "" else ", import " ++ String.intercalate ", " is})"
   | .classDecl c => cls n c
+  | .covergroup c => covergroup n c
 decreasing_by all_goals sv_decreasing
 where
   cls (n : Nat) (c : ClassDecl Ann) : Doc :=
@@ -442,7 +553,8 @@ where
             else "constraint"
           line (n + 1) s!"{if q.isStatic then "static " else ""}{what} {nm}" ++
             (b.map (constraint (n + 2))).joinDoc
-        | ⟨.cls c', _⟩ => cls (n + 1) c').joinDoc
+        | ⟨.cls c', _⟩ => cls (n + 1) c'
+        | ⟨.covergroup g, _⟩ => covergroup (n + 1) g).joinDoc
   termination_by sizeOf c
   decreasing_by cases c; simp_all; omega
   constraint (n : Nat) : ConstraintItem Ann → Doc

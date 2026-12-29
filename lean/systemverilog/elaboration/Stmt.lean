@@ -631,7 +631,10 @@ def exprStmtF (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
         error s!"task '{n}' called from {w} ({c})"
       if isTask then checkTaskCall s n
       let ats ← callArgs s!"'{n}'" fs nreq true as nms
-      return propagateSelf (← formals) (.call ret (← canonScope s) n ats)
+      let sc ← canonScope s
+      -- `cg::get_coverage()` of a covergroup type (19.8)
+      coverScopeCall sc n ats
+      return propagateSelf (← formals) (.call ret sc n ats)
     | _ =>
       match ← builtinCall? e true with
       | some r => return propagateSelf (← formals) r
@@ -661,6 +664,13 @@ def exprStmtF (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
       let ats ← as.mapM fun a => match a with
         | .empty _ => if display then pure (Expr.empty Ty.void) else inferArg a
         | _ => inferArg a
+      -- `$set_coverage_db_name ( filename )`, `$load_coverage_db ( filename )` (19.9)
+      if n == "$set_coverage_db_name" || n == "$load_coverage_db" then
+        match ats with
+        | [a] =>
+          unless a.ann matches .string || a.ann.isIntegral do
+            error s!"the argument of '{n}' is the file name of the coverage database: it has type {describe a.ann} (19.9)"
+        | _ => error s!"'{n}' takes one argument, the file name of the coverage database (19.9)"
       return propagateSelf (← formals) (.sysCall .void n ats)
     annSelf e
   | e => annSelf e
@@ -687,10 +697,13 @@ def concAssert (f : Stmt Pos → TC (Stmt Ann)) (c : ConcAssert Pos) : TC (ConcA
     if k == .coverSeq && !propA.isSeq then error "'cover sequence' requires a sequence (16.14.3)"
     return .mk p k label clocka disa propA (← optStmt f pa) (← optStmt f fa)
 
-/-- Register a named block's scope for hierarchical references (23.6). -/
-def registerBlock (name : String) (sc : Scope) (isArray : Bool := false) : TC Unit := do
+/-- Register a named block's scope for hierarchical references (23.6);
+`isStmt` for a named block of a statement (9.3.4). -/
+def registerBlock (name : String) (sc : Scope) (isArray : Bool := false) (isStmt : Bool := false) :
+    TC Unit := do
   let id := String.intercalate "." ((← get).path.reverse ++ [name])
   addBlockScope id sc
+  if isStmt then modify fun e => { e with stmtBlocks := e.stmtBlocks.insert id }
   if !(← currentScope).contains name then declare name (.block id isArray)
 
 /-- The source of an assignment to a streaming concatenation (11.4.14.3):
@@ -795,10 +808,16 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
       let ba ← body.mapM (stmtF fuel)
       return (Stmt.block n par dsa ba, ← currentScope)
     modify fun e => { e with inFunc := inFunc, inFork := inFork, procPath }
-    if let some name := n then registerBlock name sc
+    if let some name := n then registerBlock name sc (isStmt := true)
+    -- an unnamed block without declarations is no scope (9.3.5): the
+    -- named blocks in it are names of the enclosing scope (23.6)
+    if n.isNone && ds.isEmpty then
+      for (k, sym) in sc do
+        if let .block .. := sym then
+          if !(← currentScope).contains k then declare k sym
     return r
   | .forLoop init c step body =>
-    withScope do
+    let (r, sc) ← withScope do
       let ia ← init.mapM fun
         | .decl dt d => do
           let (dta, t) ← elabType dt
@@ -811,7 +830,15 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
         | some c => pure (some (← annSelf c))
         | none => pure none
       let sa ← step.mapM annSelf
-      return .forLoop ia ca sa (← loopBody (stmtF fuel body))
+      return (Stmt.forLoop ia ca sa (← loopBody (stmtF fuel body)), ← currentScope)
+    -- without loop variable declarations, there is no implicit block
+    -- (12.7.1): the named blocks in the loop are names of the enclosing
+    -- scope (23.6)
+    unless init.any (· matches .decl ..) do
+      for (k, sym) in sc do
+        if let .block .. := sym then
+          if !(← currentScope).contains k then declare k sym
+    return r
   | .foreach arr vars body =>
     let aa ← annSelf arr
     let dims := foreachDims aa.ann.self

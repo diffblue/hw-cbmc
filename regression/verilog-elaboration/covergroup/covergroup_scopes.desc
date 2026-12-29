@@ -1,0 +1,9 @@
+CORE svtype
+covergroup_scopes.sv
+--quiet
+^EXIT=0$
+^SIGNAL=0$
+--
+error
+--
+The design is legal: the type checker accepts it.

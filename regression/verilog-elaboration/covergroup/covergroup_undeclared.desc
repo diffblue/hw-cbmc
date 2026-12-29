@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_undeclared.sv
+
+^covergroup_undeclared\.sv:6:33: type error in module 'm', covergroup 'cg': undeclared identifier 'lim'$
+^EXIT=1$
+^SIGNAL=0$
+--

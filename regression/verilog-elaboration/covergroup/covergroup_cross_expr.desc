@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_expr.sv
+
+^covergroup_cross_expr\.sv:6:17: syntax error: expected ',', 'iff', '\{' or ';' after an item of a cross: the items are coverpoints or variables, not expressions \(A\.2\.11, 19\.6\) \(found '\+'\)$
+^EXIT=1$
+^SIGNAL=0$
+--

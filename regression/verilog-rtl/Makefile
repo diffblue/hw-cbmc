@@ -2,10 +2,14 @@ default: test
 
 TEST_PL = ../../lib/cbmc/regression/test.pl
 
+# svsynth: the test runs svsynth, the synthesis of the SystemVerilog front
+# end in Lean (lean/systemverilog, built with "lake build"), not ebmc
+SVSYNTH = ../../../lean/systemverilog/.lake/build/bin/svsynth
+
 # Tests tagged broken-cpp-frontend fail with the C++ front end owing to a bug
 # or a missing feature, but pass with the Lean front end. Tests that fail with
 # both front ends are KNOWNBUG.
-CPP_FRONTEND_EXCLUDE = -X broken-cpp-frontend
+CPP_FRONTEND_EXCLUDE = -X broken-cpp-frontend -X svsynth
 
 test:
 	@$(TEST_PL) -e -p -c ../../../src/ebmc/ebmc -X buechi $(CPP_FRONTEND_EXCLUDE)
@@ -50,4 +54,8 @@ LEAN_FRONTEND_EXCLUDE = \
 
 # requires ebmc built with LEAN_FRONTEND=1 (see COMPILING.md)
 test-lean-frontend:
-	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --lean-frontend" -X buechi $(LEAN_FRONTEND_EXCLUDE)
+	@$(TEST_PL) -e -p -c "../../../src/ebmc/ebmc --lean-frontend" -X buechi -X svsynth $(LEAN_FRONTEND_EXCLUDE)
+
+# requires lean/systemverilog to be built (lake build)
+test-svsynth:
+	@$(TEST_PL) -e -p -c $(SVSYNTH) -I svsynth

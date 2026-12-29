@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_bins_set_elem.sv
+
+^covergroup_bins_set_elem\.sv:5:31: type error in module 'm', covergroup 'cg': the set expression of bins 'x' is an array of 'string': the elements are not assignment compatible with the type of the coverpoint \(19\.5\.1\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

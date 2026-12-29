@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_real.sv
+
+^covergroup_cross_real\.sv:7:14: type error in module 'm', covergroup 'cg': item 'r' of the cross of a, r is a variable of type 'real': an integral variable is expected \(19\.6\)$
+^EXIT=1$
+^SIGNAL=0$
+--

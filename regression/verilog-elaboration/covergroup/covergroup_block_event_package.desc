@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_package.sv
+
+^covergroup_block_event_package\.sv:14:24: type error in module 'm', covergroup 'cg': the block event 'end p::pt': 'p::pt' is a member of a package: a block event names a task or function by its hierarchical name, and a method by its class \(19\.3, A\.2\.11\)$
+^EXIT=1$
+^SIGNAL=0$
+--

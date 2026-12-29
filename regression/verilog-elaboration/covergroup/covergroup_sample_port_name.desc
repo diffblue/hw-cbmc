@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_sample_port_name.sv
+
+^covergroup_sample_port_name\.sv:5:41: syntax error: a port of the sample function has a name \(A\.2\.11\)$
+^EXIT=1$
+^SIGNAL=0$
+--

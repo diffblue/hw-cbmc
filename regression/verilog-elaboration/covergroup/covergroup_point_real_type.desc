@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_point_real_type.sv
+
+^covergroup_point_real_type\.sv:6:24: type error in module 'm', covergroup 'cg': the expression of coverpoint 'x' has type 'real': a coverpoint is integral \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

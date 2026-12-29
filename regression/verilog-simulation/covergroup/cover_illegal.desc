@@ -1,0 +1,9 @@
+CORE vlsim-unsupported
+cover_illegal.sv
+
+^0$
+^100$
+^simulation error: cover_illegal\.sv:12:7: illegal_bins 'worse' of coverpoint 'cv' of the covergroup instance 'top\.cg_0' is hit by the value 7 at time 0 \(19\.5\.6\)$
+^EXIT=3$
+^SIGNAL=0$
+--

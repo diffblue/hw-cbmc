@@ -99,6 +99,14 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   - `constraints.sv`: constraint blocks and inline constraints with every
     kind of constraint item, class and local scopes, `local::` (18.5, 18.7,
     18.12);
+  - `covergroup_block_events.sv`: block event expressions (19.3):
+    `begin` and `end` of named blocks of procedures, subroutines and
+    generate blocks (also nested, in an unnamed block and in a `for`
+    loop without a loop variable declaration, and through instances),
+    tasks and functions (also of an instance and an interface
+    instance), methods through a handle, `C::m`, a static method, and
+    the methods of the class of an embedded covergroup; `run.sh` lists
+    the lines of the typed tree that tell what each name denotes;
   - `nested_classes.sv`: nested classes, class scopes `A::B` and `A::B::t`,
     access to the members of the containing class (8.23);
   - `class_const_function.sv`: static class methods as constant functions
@@ -151,6 +159,12 @@ Run `tests/run.sh` from `lean/systemverilog` after `lake build`.
   it); for
   `bind.sv` and `bind_instances.sv`, `run.sh` also lists lines of the
   typed tree (the directive, and the bound instance in its target unit).
+- The svtype tests of covergroups are `.desc` tests in
+  `regression/verilog-elaboration/covergroup`, tagged `svtype` and run
+  with `make -C regression/verilog-elaboration test-svtype`: the parse
+  trees (`covergroups_parse`, `svtype --show-parse`), the accepted
+  syntax (`covergroups`, `covergroup_scopes`), and one test for each
+  diagnostic (`covergroup_*`).
 - `errors/*.sv` and `errors/*.v` must be rejected (exit code 1) with
   exactly the message in the matching `.expected` file, including the
   source position. Two of the tests check positions through a macro and an

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_sample_too_many.sv
+
+^covergroup_sample_too_many\.sv:12:6: type error in module 'm', initial: too many arguments to method 'sample'$
+^EXIT=1$
+^SIGNAL=0$
+--

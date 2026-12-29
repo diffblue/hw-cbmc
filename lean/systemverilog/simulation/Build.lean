@@ -285,6 +285,137 @@ def srange (sid : Nat) (r : SRange Ann) : CompM (Nat × Option Nat) := do
 -- the compiler needs more than the default for this block
 set_option maxHeartbeats 2000000
 
+/-! ### Covergroups (Clause 19) -/
+
+mutual
+/-- Do the items `is` have a covergroup with a block event (19.3), also
+in generate constructs and classes? -/
+def itemsBlockEvents : Nat → List (Item Ann) → Bool
+  | 0, _ => false
+  | fuel + 1, is => is.any fun
+    | .covergroup cg => (cg.event matches .block _)
+    | .genRegion xs | .genBlock (.mk _ xs) | .genFor _ _ _ _ _ (.mk _ xs) => itemsBlockEvents fuel xs
+    | .genIf _ (.mk _ t) e =>
+      itemsBlockEvents fuel t || match e with
+        | some (.mk _ xs) => itemsBlockEvents fuel xs
+        | none => false
+    | .genCase _ cs => cs.any fun | .mk _ (.mk _ xs) => itemsBlockEvents fuel xs
+    | .classDecl c => classBlockEvents fuel c
+    | _ => false
+
+/-- `itemsBlockEvents` of a class: its embedded covergroups (19.4). -/
+def classBlockEvents : Nat → ClassDecl Ann → Bool
+  | 0, _ => false
+  | fuel + 1, c => c.items.any fun
+    | .covergroup cg => (cg.event matches .block _)
+    | .cls d => classBlockEvents fuel d
+    | _ => false
+end
+
+/-- Does the design have a covergroup with a block event (19.3)?  Then
+named blocks and subroutine calls are watched (`Cov.St.blockEvents`). -/
+def designBlockEvents (src : SourceText Ann) (tops : List InstNode)
+    (specs : List (String × ClassDecl Ann)) : Bool :=
+  -- (the bounds are beyond any nesting of the design)
+  let rec inst : Nat → InstNode → Bool
+    | 0, _ => false
+    | fuel + 1, n => itemsBlockEvents 4096 n.module.items || n.children.any (inst fuel)
+  src.any (fun
+    | .module m => itemsBlockEvents 4096 m.items
+    | .package p => itemsBlockEvents 4096 p.items
+    | .item i => itemsBlockEvents 4096 [i]) ||
+  tops.any (inst 4096) || specs.any (classBlockEvents 4096 ·.2)
+
+/-- A covergroup declared in scope `sid` (19.3) as classes of the
+simulator: the covergroup with the key `key` and each of its coverpoints
+and crosses `x` with the key `key::x`.  An object has the property
+`option`, and a covergroup a property for each coverpoint and cross;
+`type_option` is a static property of the class; the methods of 19.8
+are functions whose bodies call the simulator (`Fuel.covCall`).  The
+scope of the covergroup class, a child of `sid`, is the scope in which
+the expressions of the covergroup are evaluated.
+
+A covergroup that is not embedded in a class is declared in every scope
+that declares it (in each instance of its module): its key is the name
+of its scope, and the scope `sid` has it under the name `covergroup K`,
+with the class `K` of the type checker that denotes it (`coverKey?`).  `owner` is the class of an embedded covergroup (19.4),
+which is declared once, as its class. -/
+def declCovergroup (sid : Nat) (key : String) (owner : Option String) (cg : Covergroup Ann) :
+    BM Unit := do
+  if (← getThe State).classes.contains key then return
+  let parent := (← getThe State).scopes[sid]!
+  let call (name : String) (ret : Ty) : Expr Ann := .sysCall (Ann.same ret) name []
+  let fn (name : String) (ret : Ty) (ports : List (TfPort Ann)) (native : String) : Subroutine Ann :=
+    { isTask := false, lifetime := some .automatic,
+      ret := if ret matches .void then .void else .real .real, name, ports, decls := [],
+      body := if ret matches .void then [.expr (call native .void) false]
+        else [.ret default (some (call native ret))],
+      ann := Ann.same ret }
+  let port (dir : Dir) (n : String) (dt : DataType Ann) (t : Ty) : TfPort Ann :=
+    { dir, dt, d := { name := n, udims := [], init := none, ann := Ann.same t } }
+  let counts := [port .ref "covered_bins" (.atom .int none) Ty.int,
+                 port .ref "total_bins" (.atom .int none) Ty.int]
+  let real : Ty := .real .real
+  -- a class of the covergroup: its scope, `type_option`, the methods
+  let mkClass (k scopeName : String) (lvl : CoverLevel) (props : Array PropR)
+      (extra : List (Subroutine Ann)) : BM (Nat × Nat) := do
+    let csid ← newScope scopeName (some sid)
+    modifyThe State fun s => { s with scopes := s.scopes.modify csid fun sc => { sc with cls := some k } }
+    let tid ← allocSig "type_option" (Cover.optionTy lvl true) false (Cov.optDefault lvl true)
+    declareIn csid "type_option" (.sig tid)
+    let fs : List (Subroutine Ann × Bool) :=
+      [(fn "get_coverage" real counts s!"$covergroup:get_coverage:{k}", true),
+       (fn "get_inst_coverage" real counts "$covergroup:get_inst_coverage", false),
+       (fn "start" .void [] "$covergroup:start", false),
+       (fn "stop" .void [] "$covergroup:stop", false)] ++ extra.map (·, false)
+    let mut meths : Std.HashMap String MethR := {}
+    for (f, static) in fs do
+      meths := meths.insert f.name { f, quals := { isStatic := static } }
+      declareIn csid f.name (.subr f csid)
+    let own : Array PropR := #[{ owner := k, name := "option", ty := Cover.optionTy lvl false }] ++ props
+    let cr : ClassR :=
+      { name := k, base := none, scope := csid, ownProps := own, methods := meths, layout := own,
+        vis := own.zipIdx.foldl (fun m (p, j) => m.insert p.name j) {}, linked := true,
+        cover := true }
+    modifyThe State fun s => { s with classes := s.classes.insert k cr }
+    return (csid, tid)
+  let items := Cov.itemsOf cg
+  let samplePorts := match cg.event with
+    | .sample ps => ps
+    | _ => []
+  let (csid, tid) ← mkClass key (parent.name ++ "." ++ cg.name) .group
+    (items.toArray.map fun (n, _) => { owner := key, name := n, ty := .cls (key ++ "::" ++ n) })
+    [fn "sample" .void samplePorts "$covergroup:msample",
+     fn "set_inst_name" .void [port .input "name" .string .string] "$covergroup:set_inst_name"]
+  -- the values of the type options of the declaration (19.7.1), set
+  -- before the simulation starts
+  let mut inits : Array (Nat × String × CoverLevel × Expr Ann × Nat) := #[]
+  for it in cg.items do
+    if let .option o := it then
+      if o.isType then inits := inits.push (tid, o.name, .group, o.value, csid)
+  for (n, lvl) in items do
+    let (_, itid) ← mkClass (key ++ "::" ++ n) (parent.name ++ "." ++ cg.name ++ "." ++ n) lvl #[] []
+    for it in cg.items do
+      let opts : List (CovOption Ann) := match it with
+        | .point cp =>
+          if cp.name == n then cp.items.filterMap fun | .option o => some o | _ => none else []
+        | .cross x =>
+          if x.name == n then x.body.filterMap fun | .option o => some o | _ => none else []
+        | .option _ => []
+      for o in opts do
+        if o.isType then inits := inits.push (itid, o.name, lvl, o.value, csid)
+  let tcKey := match cg.ann.self with
+    | .cls k => k
+    | _ => key
+  if owner.isNone then declareIn sid ("covergroup " ++ tcKey) (.scope csid)
+  modifyThe State fun s =>
+    let cov := s.cov
+    { s with cov := { cov with
+        types := cov.types.insert key { key, tcKey, name := cg.name, decl := cg, scope := csid, owner },
+        order := cov.order.push key,
+        byTc := cov.byTc.insert tcKey ((cov.byTc.getD tcKey #[]).push key),
+        typeInits := cov.typeInits ++ inits } }
+
 namespace BFuel
 
 mutual
@@ -305,7 +436,14 @@ def staticStmt (fuel : Nat) (sid : Nat) (auto : Bool) (s : Stmt Ann) : BM (Stmt 
     if let some n := name then
       unless ← hasName sid n do declareIn sid n (.scope child)
     let decls' ← staticDecls child auto decls
-    return .block name par decls' (← body.mapM ((staticStmt fuel) child auto))
+    let body ← body.mapM ((staticStmt fuel) child auto)
+    -- a named block that a block event of a covergroup may name (19.3):
+    -- its runtime scope, as the marker that `Fuel.execStmt` reads
+    -- (`coverMark?`)
+    let body := if name.isSome && (← getThe State).cov.blockEvents then
+        .expr (.sysCall (Ann.same .void) s!"$coverblock:{child}" []) false :: body
+      else body
+    return .block name par decls' body
   | .ifStmt q c t e =>
     return .ifStmt q c (← go t) (← match e with | some e => some <$> go e | none => pure none)
   | .caseStmt q k ins e items =>
@@ -410,6 +548,11 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
       declareIn csid f.name (.subr f csid)
     | .constraint .. => pure ()
     | .cls icd => (declClass fuel) csid (key ++ "::" ++ icd.name) icd
+    | .covergroup cg =>
+      -- an embedded covergroup (19.4): a property of its covergroup type
+      let ck := key ++ "::" ++ cg.name
+      declCovergroup csid ck (some key) cg
+      own := own.push { owner := key, name := cg.name, ty := .cls ck }
   let cr : ClassR :=
     { name := key, base, ifaces := c.implements.map (·.1), isAbstract := c.isVirtual,
       isInterface := c.isInterface, scope := csid, baseArgs := c.baseArgs, ownProps := own,
@@ -469,6 +612,8 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
       if !d.isProperty && d.ports.isEmpty then
         modify fun b => { b with seqDecls := ((sid, d.name), d) :: b.seqDecls }
     | .classDecl c => (declClass fuel) sid c.name c
+    | .covergroup c =>
+      declCovergroup sid (((← getThe State).scopes[sid]!).name ++ "." ++ c.name) none c
     | .defaultClocking _ | .defaultDisable _ | .modport ..
     | .elabTask .. | .dpiImport .. | .dpiExport .. => pure ()
     | it => modify fun b => { b with deferred := b.deferred.push { sid, instSid, node, kids, pre, item := it } }

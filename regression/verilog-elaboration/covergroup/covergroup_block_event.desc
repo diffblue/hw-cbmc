@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event.sv
+
+^covergroup_block_event\.sv:5:20: syntax error: expected 'begin' or 'end' in a block event expression \(A\.2\.11\) \(found identifier 'start'\)$
+^EXIT=1$
+^SIGNAL=0$
+--

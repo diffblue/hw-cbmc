@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_new_too_many.sv
+
+^covergroup_new_too_many\.sv:11:9: type error in module 'm', initial: too many arguments to constructor$
+^EXIT=1$
+^SIGNAL=0$
+--

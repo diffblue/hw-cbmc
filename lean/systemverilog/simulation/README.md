@@ -8,7 +8,7 @@ type rules.
 
 ```
 lake build
-.lake/build/bin/svsim [options] [-E] [--show-modules] [--top NAME] [--max-time T] FILE...
+.lake/build/bin/svsim [options] [-E] [--show-modules] [--top NAME] [--max-time T] [--coverage] FILE...
 ```
 
 The files form one compilation unit, as with `svtype`. The options for
@@ -28,6 +28,9 @@ below).  `--top NAME` must name an existing unit.
 and `--show-modules` prints the name and the position of each module in
 the source text; neither elaborates or simulates the design.
 
+`--coverage` prints the coverage of the covergroups at the end of the
+simulation (see "Covergroups" below).
+
 Exit codes: 0 normal completion (no more events, `$finish`, `$stop`, or the
 time limit); 1 error in the input (preprocessing, parsing, type checking,
 elaboration); 2 usage; 3 runtime error, or an assertion that was ignored as
@@ -42,7 +45,9 @@ All simulation output goes to stdout, diagnostics to stderr.
 | `Value.lean` | 4-state bit vectors, reals, strings, aggregates; operators; formatting |
 | `Strength.lean` | strengths (28.11-28.15), `%v`, gate and switch truth tables, UDP tables (29) |
 | `Net.lean` | resolution of nets with several drivers, strengths, switches and `trireg` charge |
+| `Cover.lean` | covergroups: values of bins, distribution, transitions, cross bins, coverage numbers (no evaluation of expressions) |
 | `State.lean` | simulator state: signals, scopes, processes, events, assertions |
+| `CoverRun.lean` | covergroups: construction of instances, sampling, the built-in methods, the coverage report |
 | `Exec.lean` | expression evaluation, lvalues, subroutines, system tasks, statement machine |
 | `Assert.lean` | evaluation of sequences and properties over sampled traces |
 | `Build.lean` | runtime model: scopes, signals, port connections, processes, assertions |
@@ -279,6 +284,333 @@ resolves in it (`resolve`).
 * The package `std` (`StdPkg.lean`): `semaphore` and `mailbox` are
   classes written in SystemVerilog that block with `wait` (15.3, 15.4).
 
+## Covergroups
+
+The tests named in this section are in
+`regression/verilog-simulation/covergroup` (`make -C
+regression/verilog-simulation test-svsim`).
+
+Covergroups (Clause 19) are simulated as classes with built-in methods
+(`Build.declCovergroup`): a covergroup is a class, and each of its
+coverpoints and crosses a class `cg::x`; an instance is an object with
+the property `option` and one property (an object with its own `option`)
+for each coverpoint and cross; `type_option` is a static property.  So
+handles, `c.option.at_least = 2`, `c.cp.option.weight`,
+`cg::type_option.weight` and the calls of the methods need no special
+case.  The bodies of the methods call the simulator (`Exec.covCall`),
+which keeps the coverage data of each instance (`Cov.Inst` in
+`State.cov`, by object).  A covergroup of a module is declared in each
+instance of the module (its class is named by the scope, `top.u1.cg`),
+so each instance of the module has its own covergroup type, which
+samples the variables of that instance.  The type checker names a
+covergroup type by the scope of its declaration (`m.cg`, `p::cg`,
+`$unit::cg`, `C::cg`; see `elaboration/README.md`), and a handle of such
+a type denotes the covergroup of that declaration that is declared in
+the enclosing scopes, in the compilation unit or in a package
+(`coverKey?`; each scope has its covergroups under the names of the type
+checker); a type that no such scope declares (an embedded covergroup,
+or a hierarchical reference to a covergroup of another instance) is its
+only class, and with several (`i_a.c = new` from outside of `i_a`, with
+several instances of the module of `i_a`), the construction is reported
+as unsupported.  So `p::cg` and the `cg` of the module are different
+types, and a class of the name of a covergroup of another scope is not
+taken for the covergroup (`cover_scope_pkg.sv`, `cover_scope_class.sv`,
+`cover_scope_hier.sv`).  An object is handled by its own class.  The expressions of a
+covergroup are evaluated in the scope of its declaration, with its
+formal arguments as local variables (`ref` arguments are aliases of the
+actuals).
+
+* Construction (19.3): `new(args)` binds the formal arguments (an
+  input argument keeps the value passed to `new`; a `ref` argument is
+  the variable itself), evaluates the options of the declaration (19.7)
+  and then the bins of the coverpoints and of the crosses.  The
+  expressions of bins are evaluated once, at the construction (19.5,
+  19.5.1.1, 19.5.1.2).
+* Sampling (19.3): a covergroup with a clocking event `@(...)` (also
+  with `iff`) is sampled "the instant the clocking event takes place, as
+  if the process triggering the event were to call the built-in sample()
+  method": when a signal of the event is written and the event occurs,
+  the instance is sampled at once, in the process that writes the signal
+  and before the processes that wait for the event run (`Watch.coverEv`,
+  `Cov.eventChanged`); an event that occurs several times in a time step
+  samples several times.  With `type_option.strobe`, the instance is
+  sampled once in the Postponed region of a time step in which the event
+  occurred; the option has no effect on calls of `sample()`, which always
+  sample at once.  With `with function sample(args)`, the arguments are
+  visible in the expressions of the coverpoints and in the guards
+  (19.8.1).  `stop()` and `start()` of a covergroup, coverpoint or cross
+  disable and enable its sampling (19.8).
+* Block events (19.3): a covergroup with `@@(begin X)` is sampled
+  "immediately before" the named block, task, function or method X
+  "begins executing its first statement", one with `@@(end X)`
+  "immediately after" X "executes its last statement", each time X is
+  executed, in the process that executes X, as if it called `sample()`.
+  The names are those that `svtype` resolved (`elaboration/README.md`);
+  the construction of an instance resolves them again in the instance of
+  the scope of the declaration (`Cov.construct`, `Hooks.hier`, with
+  `resolveHier`): a named block is its runtime scope (`Build.staticStmt`
+  makes one for each named block of each instance), a task or function
+  the scope that declares it and its name, so that the covergroup of
+  `top.u1` samples at the blocks of `top.u1` and not at those of
+  `top.u2` (`cover_block_instances.sv`).  The instance is entered into
+  `Cov.St.blockWatch` (or, for a method through a handle,
+  `methodWatch`).  A design without block events is not affected:
+  `Cov.St.blockEvents` is false, and the hooks cost one test of it per
+  subroutine call.  With block events, `Build.staticStmt` puts a marker
+  with the runtime scope first in the body of each named block
+  (`coverMark?`); `Fuel.execStmt` samples the begin after the variables
+  of the block are declared and puts a frame `K.coverEnd` after its
+  statements, `callFunctionO` and `callTaskO` sample the begin after the
+  arguments are bound, the end of a function after its body returns, and
+  the end of a task at a frame `K.coverEnd` (before the output arguments
+  are copied to the caller).  Each of these is a hash lookup.  The
+  readings, where the text leaves a choice:
+  - `end` is not triggered when X is disabled (9.6.2): by `disable X`,
+    by disabling a block or task that contains X, also from another
+    process (the frames are dropped).  Nor when the simulation ends
+    while X executes.
+  - A jump statement (12.8) that leaves X is its end: `return` from a
+    task or function X, or from a subroutine that contains the block X,
+    and `break` or `continue` that leave a named block X of a loop body.
+    19.3 excludes only `disable`, `return` is how a function returns a
+    value (13.4.1) and a function cannot be disabled (9.6.2), so that
+    `end f` would otherwise not be an event of most functions; `break`
+    and `continue` are taken the same way, although disabling a loop
+    body "acts like a continue" (9.6.2).  The blocks left are ended
+    innermost first (`unwind` returns their frames).
+  - A named `fork` block: begin is before its processes start, end is
+    when the parent process leaves the block: after the join, after the
+    first process with `join_any`, at once with `join_none`
+    (`cover_block_fork.sv`).
+  - Methods: `C::m` is the body of the method that `C` declares or
+    inherits, on any object (an override in a derived class is another
+    body, but `super.m()` runs this one).  `h.m` is the method that a
+    call `h.m()` executes then (dispatched on the class of the object if
+    it is virtual, 8.20), on the object that `h` refers to when the
+    method is executed: the handle is evaluated at each execution, in
+    the scope of the covergroup, so that the event follows assignments
+    to `h`.  In a covergroup embedded in a class, `m` is `this.m`: each
+    object's covergroup samples the calls on that object
+    (`cover_block_method.sv`).  A static method has no object: any call.
+  - An instance samples at each trigger while it exists and is started:
+    one constructed while X executes samples at the end of X, a stopped
+    one does not sample (`cover_block_stop.sv`).  `type_option.strobe`
+    does not apply (it is for clocking events, 19.7.1); there is no
+    `iff` in a block event expression (A.2.11).
+  - Several events joined by `or` sample once per trigger; an event
+    written twice (`begin X or begin X`) once; at one trigger, the
+    instances are sampled in the order of their construction.
+  - A coverpoint expression that calls a function that is a block event
+    of the instance being sampled samples the instance again while it is
+    sampled: a run-time error (19.8, exit code 3).
+* Coverpoints (19.5): the value is converted to the type of the
+  coverpoint (the given one, as in an assignment, or the self-determined
+  type of the expression).  A guard `iff` of a coverpoint that is false
+  skips the coverpoint for the sample; a guard of bins skips the hit of
+  these bins.
+* Bins (19.5.1): values and ranges, `$` for the lowest and highest value
+  of the type; `b[]` has a bin `b[v]` for each distinct value; `b[n]`
+  distributes the values (with repetitions, in order) among `n` bins
+  `b[0]`...: `count / n` values each and the remaining ones in the last
+  bin; with fewer values than bins, the other bins have no values.
+  `with (e)` keeps the values for which `e` holds for `item`, before the
+  distribution, or after it with `type_option.distribute_first`
+  (19.5.1.1); `cp with (e)` takes all values of the coverpoint; a set
+  expression takes the elements of an array (19.5.1.2).  A bin without
+  values is not a bin (it is not counted, 19.11.1).
+* Value resolution (19.5.7): a value of bins is cast to the type of the
+  coverpoint.  It is in no bin, with a warning, if it is negative and the
+  coverpoint is unsigned, if the cast changes it "under normal comparison
+  rules for ==" (a signed value: the type does not have it; an unsigned
+  value: it has a bit that is 1 above the width of the coverpoint; so
+  `3'b111` is the value -1 of a signed coverpoint of 3 bits; a real: it
+  is not an integer), or if it has x or z bits and the bins are not
+  wildcard bins.  A range with such a bound that has x or z bits is in no
+  bin; a range of which some values are not values of the type keeps the
+  others, with a warning (`Cov.resolve`).  The values of an enum are
+  values of its base type.
+* Automatic bins (19.5.3) of a coverpoint without `bins` declarations:
+  for an enum type, a bin `auto[NAME]` for each name; otherwise, with
+  `N = min(2^M, option.auto_bin_max)` (64 by default), a bin `auto[v]`
+  for each value if `N = 2^M`, else `N` bins `auto[lo:hi]` of `2^M / N`
+  values, the last with the remaining values.  A sampled value with x or
+  z bits is in none of them.
+* `ignore_bins` and `illegal_bins` (19.5.5, 19.5.6): their values are
+  removed from the other bins (after the distribution), and they do not
+  count for the coverage.  A hit of an illegal bin (whose guard holds) is
+  a run-time error, also if the value is in an ignored or another bin:
+  as for the other run-time errors of `svsim`, the simulation ends with
+  the message and the exit code 3 (the text does not say whether the
+  simulation continues).  `default` bins (19.5) get the sampled values
+  that are in no other bin (also in no ignored or illegal bin), and do
+  not count for the coverage or in crosses; `b[] = default` has a bin
+  `b[v]` for each such value that is sampled (19.5.1);
+  `illegal_bins x = default` makes them an error.
+* Wildcard bins (19.5.4): x, z and `?` bits of the values stand for 0
+  and 1; a sampled value with x or z bits is in no wildcard bin.
+* Transitions (19.5.2): `(a => b => c)` with sets and ranges, `[* n]`,
+  `[* n:m]`, goto `[-> n]` and nonconsecutive `[= n]` repetitions
+  (ranges of counts stand for each count), several transitions in a bin,
+  and `b[]` with a bin `b[v1=>v2]` for each sequence of single values.
+  Every sample of the coverpoint (with a true guard) is a step; a bin is
+  hit when one of its sequences is complete with the sample, at most
+  once per sample, also when matches overlap.  After `[= n]`, the next
+  value completes the transition when it is first sampled (the example
+  of 19.5.2: b7 is incremented on the 13th sample only).  A transition
+  of the length 0 (`(v)`, `(v [* 1])`) is an error.  A match that has a
+  match of a transition of an ignored or illegal bin among its samples
+  is not a hit (the ignored `2=>3` removes `1=>2=>3=>4`), and a sequence
+  whose every match has one is removed from its bin (`Cov.cleanMatch`).
+  `default sequence` bins are incremented with a sample (not the first)
+  if no transition bin increments and no transition that was in progress
+  is still in progress.
+* Crosses (19.6): the cross products of the bins of the coverpoints
+  (those that count: not default, ignored or illegal bins), named
+  `<b1,b2>`.  A sample hits each product of the bins that its
+  coverpoints hit.  User-defined bins select products with `binsof(cp)`,
+  `binsof(cp.b)`, `intersect { ... }` (the bins with a value in the
+  list; for a bin with transitions, the last values of the transitions,
+  19.6.1.1), `!`, `&&`, `||`, parentheses, the name of the cross (all
+  products) and `with (e) [matches n]` (19.6.1.2: the products with at
+  least `n` tuples of values of their bins, by default 1, for which `e`
+  holds with the items of the cross as the values; `matches $`: all
+  tuples), and with a cross set expression `e [matches n]` (19.6.1.4: a
+  queue of `CrossValType` structures, which have a value for each item of
+  the cross, 19.6.1.3; the products with at least `n` tuples of values of
+  their bins among the elements of the queue).  The products of
+  `ignore_bins` do not count, also not in the
+  other bins (19.6.2); a hit of `illegal_bins` is a run-time error, also
+  for a product that is ignored (19.6.3).  The products that no
+  user-defined bin has are the automatic cross bins (19.6.1).  A cross of
+  a variable has an implicit coverpoint with automatic bins, which is a
+  coverpoint of the covergroup like the others (19.6).
+* Options (19.7, 19.10): `weight` (a negative value, which `svtype`
+  rejects in the declaration if it is constant, is a run-time error when
+  the covergroup is constructed and when a coverage is computed, so a
+  coverage is never computed with one; `cover_err_weight.sv`), `goal`,
+  `comment`,
+  `name` (by default `SCOPE.cg_N`), `at_least`, `auto_bin_max`,
+  `detect_overlap` (a warning for each two `bins` of a coverpoint with a
+  common value, or with a common transition), `per_instance`,
+  `get_inst_coverage`, `cross_num_print_missing`; type options `weight`,
+  `goal`, `comment`, `strobe`, `merge_instances`, `distribute_first`.
+  `at_least`, `auto_bin_max`, `detect_overlap` and
+  `cross_num_print_missing` set for the covergroup are the default for
+  its coverpoints and crosses (Table 19-2); an option of a coverpoint or
+  cross in the declaration overrides it.  The type options of a
+  declaration are set before the simulation starts.  `goal` has no
+  effect, and `per_instance` none either (the report lists every
+  instance, which 19.7 permits).
+* Coverage (19.11): a bin is covered with `at_least` hits.  The coverage
+  of a coverpoint or cross is the percentage of its bins that are
+  covered (19.11.1; for a cross, of the user-defined bins that have a
+  cross product and the automatic cross bins, 19.11.2); of an instance
+  (`get_inst_coverage()`), the average of its coverpoints and crosses
+  weighted with their `option.weight`.  The coverage of the type
+  (`get_coverage()`, `cg::get_coverage()`, 19.11.3) is the average of
+  the instances weighted with their `option.weight`; with
+  `type_option.merge_instances`, it is computed on the merged bins (the
+  bins of a name of all instances are one bin, with the sum of the hits,
+  covered with the largest `at_least` of the instances), weighted with
+  the `type_option.weight` of the coverpoints and crosses, and
+  `get_inst_coverage()` returns it too unless `option.get_inst_coverage`
+  is set.  The optional arguments get the numbers of covered bins and of
+  bins (19.8; for a type without merged instances, the sums over the
+  instances).  A zero denominator (a coverpoint or cross without bins, a
+  covergroup without items that contribute or whose weights are all 0, a
+  type without instances) makes the coverage 0 if the weight of the item
+  or covergroup is not 0, else 100, with 0 for both numbers of bins, and
+  the item or covergroup does not contribute to the coverage above it.
+  `$get_coverage()` (19.9) is the average of the types that contribute,
+  weighted with `type_option.weight`; it is 100 if there is none.
+  `$set_coverage_db_name` and `$load_coverage_db` have no effect (there
+  is no coverage database).
+* Embedded covergroups (19.4): the instance also sees the properties of
+  the object that constructed it (also local and protected ones).
+* `--coverage` prints, at the end of the simulation, the coverage of each
+  covergroup type and instance and the hit counts of the bins, under the
+  names of 19.11.3 (`b[v]`, `b[i]`, `b[v1=>v2]`, `auto[v]`,
+  `auto[lo:hi]`, `auto[NAME]`, `<b1,b2>`): a user-defined bin of a cross
+  with the number of its cross products, the automatic cross bins that
+  were hit, the first `option.cross_num_print_missing` automatic cross
+  bins that are not covered (`missing <b1,b2>`), the bins `b[v]` of
+  `b[] = default` that were hit, and the comments (`option.comment`,
+  `type_option.comment`).
+
+Where the text is silent or ambiguous, and the reading taken:
+
+* 19.5.4 says that a bin value with x or z is matched with `===`;
+  19.5.7 b) 3) says that an implementation "shall issue a warning" for
+  such a value of bins that are not wildcard bins and that the element
+  "shall not participate".  The rule of 19.5.7 is followed, so a sampled
+  value with x or z bits is in a default bin or in no bin.
+* A default bin also gets sampled values with x or z bits (19.5 excludes
+  none of "the values ... that do not lie within any of the defined
+  bins").  `b[n] = default` is allowed by A.2.11 and not described: the
+  values of the type that are in no other bin are distributed among the
+  `n` bins as in 19.5.1.
+* A sample that the guard of the coverpoint skips is not a sample of its
+  transitions (they are not reset); the guard of a transition bin is
+  evaluated when the transition is complete; the transitions of an
+  ignored or illegal bin exclude matches whatever its guard is, as its
+  values are removed from the other bins.
+* A `default sequence` bin: the first sample of a coverpoint is no
+  transition; the guards of the other bins are not considered.
+* A repetition count is positive, and the first count of a range is not
+  larger than the second: 19.5.2 names no count of 0 (a sequence of the
+  length 0 is illegal), so other counts are errors.  A transition of a
+  single set of several values, `(v, w)`, has one sample and is rejected
+  as one of the length 0, like `([v:w])`.
+* Automatic bins of a signed coverpoint start with the lowest value.  An
+  enum coverpoint has as many bins as names (19.5.3), which is also the
+  denominator of its coverage (the equation of 19.11.1 has
+  `MIN(auto_bin_max, 2^M)`).  `auto_bin_max = 0` makes no bins; a
+  negative value is an error.
+* The weight that decides between 0 and 100 for a zero denominator is
+  `option.weight` for `get_inst_coverage` and `type_option.weight` for
+  `get_coverage`.  Instances (and items of instances) with a zero
+  denominator are left out of the average of the type.  The numbers of
+  bins of `get_coverage` with merged instances are those of the merged
+  bins.
+* 19.7 says that options set at the covergroup level are defaults for
+  the coverpoints and crosses, which can overwrite them.  `at_least` and
+  `cross_num_print_missing` assigned through a handle after the
+  construction are set for the coverpoints and crosses that follow the
+  default: not for one that sets the option in its declaration, nor for
+  one whose option was assigned a value other than the default
+  (`cover_option_default.sv`).  One that was assigned the value of the
+  default follows it again.
+* A user-defined bin of a cross is "significant" (19.11.2) if a cross
+  product is left after the ignored and illegal ones are removed.  A
+  `with` expression of a bins selection takes the last values of the
+  transitions of a bin with transitions, as `binsof` does.
+* A range `[b1:b2]` with `b1 > b2` has no values (with a warning); a
+  range with real bounds has the integers between them (19.5.7 gives
+  the rule for the values of a range that the type does not have).
+* The bounds of a range `[b1:b2]` of bins have their own values; the
+  values of the range are compared as signed numbers if both bounds are
+  signed (19.5.7 speaks of single values).  In a wildcard bin, a bound
+  with x or z bits stands for its lowest (first bound) or highest value.
+
+Not supported: a coverpoint of a signal of a clocking block (19.5;
+`svsim` has no clockvars, 14.3); function declarations in a cross
+(19.6.1.4), which `svtype` rejects (see
+`elaboration/README.md`); the coverage database.  Reported as
+unsupported when the covergroup is constructed (implementation limits):
+a `with` expression on more than 2^20 values or tuples of values, more
+than 65536 bins of a coverpoint, more than 2^20 cross products, more
+than 4096 sequences of a transition bin, an element of a cross set
+expression that is in more than 2^20 cross products, and a wildcard
+value with more than 12 x, z or `?` bits above a bit that is 0 or 1.
+The limits are checked before the values, bins or sequences are built
+(`cover_seq_limit.sv`: `b[] = ([0:4095] [* 2:4096])` is rejected at
+once).
+A covergroup declared in a module has a type in each instance of the
+module; a hierarchical reference that names it from outside, e.g. `new`
+for `a.c` from the parent of two instances of the module of `a`, is
+reported as unsupported, as `svsim` does not know which of these types
+is meant.
+
 ## Assertions
 
 Immediate assertions (`assert`, `assume`, `cover`): a false or unknown
@@ -388,6 +720,9 @@ design can reach end the simulation with a runtime error (exit code 3):
 | rounds of the scheduler in one time step (events run, region switches) | 4,000,000,000 (`maxStepRounds`) | `a time step exceeds the limit of ... scheduler rounds (zero-delay loop?)` |
 | time steps of the simulation | 4,000,000,000 (`maxTimeSteps`) | `the simulation exceeds the limit of ... time steps` |
 | nesting of instances (elaboration) | 64 | `instantiation is nested too deeply` (exit code 1) |
+| values enumerated for a `with` expression of bins, or cross products of a cross | 1,048,576 | `unsupported: ...` |
+| bins of an array of bins `b[]`/`b[n]`, or automatic bins of a coverpoint | 65,536 | `unsupported: ...` |
+| sequences of a transition bin (after the expansion of repetitions and, for `b[]`, of sets) | 4,096 | `unsupported: ...` |
 
 The other bounds cannot be reached; they only make the termination
 evident:
@@ -430,6 +765,20 @@ appended in place (`schedAt`).
   `$readmem*`, file I/O, VPI, and arrays of module instances are not
   supported; a call of a built-in method of a class that is not simulated
   is `unsupported` (exit code 3).
+* Covergroups (see "Covergroups" above): function declarations in a
+  cross are rejected by the type checker (19.6.1.4); a coverpoint of a
+  signal of a clocking block is not
+  simulated (no clockvars).  Reported as `unsupported` (exit code 3)
+  when the covergroup is constructed: the implementation limits listed
+  above.  Run-time errors (exit code 3, as for the other run-time errors
+  of `svsim`): a hit of an illegal bin (19.5.6, 19.6.3), and, when the
+  covergroup is constructed with a value that is not a constant, a
+  number of bins or a `matches` number that is not positive, a
+  transition of the length 0, repetition counts `n:m` with `n > m`, a
+  negative weight or `auto_bin_max`.  There is no coverage database:
+  `$set_coverage_db_name` and `$load_coverage_db` have no effect, and
+  `goal` and `per_instance` have none either.  A covergroup embedded in
+  a class is declared once (as its class is).
 * Classes (see "Classes" above): a specialization of a parameterized class
   whose method bodies cannot be checked by the type checker for the actual
   parameters is simulated except for those methods, which are reported as

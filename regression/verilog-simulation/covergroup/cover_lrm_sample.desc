@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+cover_lrm_sample.sv
+
+^1: now 1/4 late 1/4$
+^2: now 3/4 late 2/4$
+^3: now 3/4 late 3/4$
+^4: now 3/4 late 3/4$
+^p_cg: 34\.3750 5/194$
+^EXIT=0$
+^SIGNAL=0$
+--

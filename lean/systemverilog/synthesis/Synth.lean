@@ -241,6 +241,15 @@ structure SynSt where
   /-- in `initMode`: the drivers (indices into `pdrvs`) of each signal -/
   drvIndex : Std.HashMap Nat (Array Nat) := {}
 
+  /-- the classes of the covergroups declared so far, and of their
+  coverpoints and crosses (Clause 19): covergroups are not synthesized,
+  and the statements that construct or sample them are ignored -/
+  covers   : Std.HashSet String := {}
+  /-- the covergroups (keys as in `covers`) whose declaration has a part
+  with a possible side effect, described: a construction of one is an
+  error, as synthesis skips its sampling (19.3, 19.5) -/
+  coverFx  : Std.HashMap String String := {}
+
   /-- the options for model checking -/
   mc       : McOpts := {}
   /-- the name of the top-level module -/
@@ -327,6 +336,88 @@ def serr (msg : String) : SM Unit := report true msg
 /-- A construct synthesized with the usual synthesis interpretation, or
 ignored as by synthesis tools. -/
 def swarn (msg : String) : SM Unit := report false msg
+
+/-! ### Covergroups (Clause 19)
+
+Covergroups are simulation constructs: they are ignored, with a warning,
+as are the statements that construct, sample or configure their
+instances. -/
+
+/-- Record the classes of a covergroup declaration. -/
+def noteCover (cg : Covergroup Ann) : SM Unit := do
+  let .cls k := cg.ann.self | pure ()
+  let ks := k :: cg.items.filterMap fun
+    | .point cp => some (k ++ "::" ++ cp.name)
+    | .cross x => some (k ++ "::" ++ x.name)
+    | .option _ => none
+  modify fun s => { s with covers := ks.foldl (·.insert ·) s.covers }
+
+/-- The covergroups embedded in a class (19.4) and in its nested
+classes. -/
+def classCovers (c : ClassDecl Ann) : List (Covergroup Ann) :=
+  (sized c.items).flatMap fun
+    | ⟨.covergroup cg, _⟩ => [cg]
+    | ⟨.cls c', _⟩ => classCovers c'
+    | _ => []
+termination_by sizeOf c
+decreasing_by all_goals (cases c; simp_all; omega)
+
+def noteClassCovers (c : ClassDecl Ann) : SM Unit := do
+  for cg in classCovers c do noteCover cg
+
+/-- Is `t` the type of a handle of a covergroup (or of one of its
+coverpoints or crosses)? -/
+def isCoverTy (t : Ty) : SM Bool := do
+  match t with
+  | .cls k => return (← get).covers.contains k
+  | _ => return false
+
+/-- Is `e` a covergroup instance, or one of its members
+(`g.option.at_least`, `cg::type_option.weight`)? -/
+def coverRooted (e : Expr Ann) : SM Bool := do
+  if ← isCoverTy e.ann.self then return true
+  match e with
+  | .member _ b _ => coverRooted b
+  | .ident _ (some sc) _ => return (← get).covers.contains sc
+  | _ => return false
+
+/-- The system functions whose calls have no side effects (20): they
+read their arguments, the time or the coverage. -/
+def pureSysFuns : List String :=
+  ["$bits", "$clog2", "$signed", "$unsigned", "$countones", "$countbits", "$onehot", "$onehot0",
+   "$isunknown", "$size", "$left", "$right", "$low", "$high", "$increment", "$dimensions",
+   "$unpacked_dimensions", "$itor", "$rtoi", "$bitstoreal", "$realtobits", "$bitstoshortreal",
+   "$shortrealtobits", "$typename", "$time", "$stime", "$realtime", "$get_coverage",
+   "$ln", "$log10", "$exp", "$sqrt", "$pow", "$floor", "$ceil", "$sin", "$cos", "$tan",
+   "$asin", "$acos", "$atan", "$atan2", "$hypot", "$sinh", "$cosh", "$tanh", "$asinh",
+   "$acosh", "$atanh", "$sampled", "$past", "$rose", "$fell", "$stable", "$changed",
+   "$past_gclk", "$rose_gclk", "$fell_gclk", "$stable_gclk", "$changed_gclk",
+   "$sformatf", "$psprintf"]
+
+/-- The system tasks that only print: synthesis ignores them (21.2), so a
+skipped call of one, or a call in a function whose call is skipped, loses
+nothing. -/
+def printSysTasks : List String :=
+  ["$display", "$displayb", "$displayh", "$displayo", "$write", "$writeb", "$writeh",
+   "$writeo", "$info", "$warning", "$error"]
+
+/-- The operands of the lvalue `e` other than the variable (indices of
+selects): what an assignment to `e` evaluates besides the value. -/
+def lvalueOperands : Expr Ann → List (Expr Ann)
+  | .select _ b i => i :: lvalueOperands b
+  | .range _ b m l => m :: l :: lvalueOperands b
+  | .indexed _ b s _ w => s :: w :: lvalueOperands b
+  | .member _ b _ => lvalueOperands b
+  | .concat _ es => es.attach.flatMap fun ⟨x, _⟩ => lvalueOperands x
+  | .ident .. => []
+  | e => [e]
+
+/-- The parts of the value `e` assigned to a covergroup handle or option
+that are evaluated: the arguments of `new` (the construction itself is
+skipped, 19.3), or `e`. -/
+def coverValueParts : Expr Ann → List (Expr Ann)
+  | .newObj _ _ args => args
+  | e => [e]
 
 def withWhat (w : String) (m : SM α) : SM α := do
   let old := (← get).what

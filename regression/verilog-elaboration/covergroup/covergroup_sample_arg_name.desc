@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_sample_arg_name.sv
+
+^covergroup_sample_arg_name\.sv:5:50: type error in module 'm', covergroup 'cg': argument 'x' of the sample function has the name of an argument of the covergroup \(19\.8\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_item.sv
+
+^covergroup_cross_item\.sv:8:18: syntax error: expected a bins selection, a coverage option, a function declaration or '\}' \(A\.2\.11\) \(found identifier 'bin'\)$
+^EXIT=1$
+^SIGNAL=0$
+--

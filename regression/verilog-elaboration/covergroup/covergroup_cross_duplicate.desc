@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_cross_duplicate.sv
+
+^covergroup_cross_duplicate\.sv:8:9: type error in module 'm', covergroup 'cg': coverpoint or cross 'x' is already declared in covergroup 'cg' \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

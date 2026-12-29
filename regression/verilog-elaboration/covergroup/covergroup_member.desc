@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_member.sv
+
+^covergroup_member\.sv:12:10: type error in module 'm', initial: the covergroup 'm\.cg' has no member 'lim' \(19\.7, 19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--

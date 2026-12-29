@@ -1,0 +1,21 @@
+CORE svsynth
+err_cover_names.sv
+
+^design err_cover_names$
+^  input clk : 1$
+^  output q : 32$
+^  signal o\.clk : 1$
+^  signal o\.v : 1$
+^  %0 : 1 = const 1'h0$
+^  %1 : 1 = sig clk$
+^  %2 : 32 = const 32'h0$
+^  assign o\.clk = %1$
+^  assign q = %2$
+^  assign o\.v = %0$
+^end$
+^err_cover_names\.sv:7:3: synthesis warning: err_cover_names\.o: covergroup 'util' is ignored by synthesis \(19\)$
+^err_cover_names\.sv:10:1: synthesis error: err_cover_names: unknown or unsupported subroutine 'set'$
+^err_cover_names\.sv:10:1: synthesis warning: err_cover_names: 'q' is not driven: tied to 0$
+^EXIT=4$
+^SIGNAL=0$
+--

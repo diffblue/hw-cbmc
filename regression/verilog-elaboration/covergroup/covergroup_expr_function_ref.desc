@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_expr_function_ref.sv
+
+^covergroup_expr_function_ref\.sv:12:56: type error in module 'm', covergroup 'cg': function 'f' is called in the 'with' expression of bins 'b': its argument 'i' is a ref argument; a function in an expression of bins has only input and const ref arguments \(19\.5\)$
+^EXIT=1$
+^SIGNAL=0$
+--

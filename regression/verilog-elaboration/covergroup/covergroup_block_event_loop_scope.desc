@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_block_event_loop_scope.sv
+
+^covergroup_block_event_loop_scope\.sv:16:26: type error in module 'm', covergroup 'cg': the block event 'begin body': 'body' is not declared \(19\.3\)$
+^EXIT=1$
+^SIGNAL=0$
+--

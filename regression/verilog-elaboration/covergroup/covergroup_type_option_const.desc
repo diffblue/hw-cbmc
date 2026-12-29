@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_type_option_const.sv
+
+^covergroup_type_option_const\.sv:6:26: type error in module 'm', covergroup 'cg': the value of 'type_option\.weight' is not a constant expression: 'a' is a variable \(19\.7\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

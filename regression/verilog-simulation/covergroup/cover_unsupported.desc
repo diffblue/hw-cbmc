@@ -1,0 +1,8 @@
+CORE vlsim-unsupported
+cover_unsupported.sv
+
+^before$
+^simulation error: unsupported: cover_unsupported\.sv:9:7: a 'with' expression on more than 1048576 values of bins 'pos' of coverpoint 'ca' \(19\.5\.1\.1\)$
+^EXIT=3$
+^SIGNAL=0$
+--

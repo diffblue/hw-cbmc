@@ -1,0 +1,7 @@
+CORE svtype
+covergroup_coverage_arg_type.sv
+
+^covergroup_coverage_arg_type\.sv:12:10: type error in module 'm', initial: the arguments of 'get_inst_coverage' are passed by reference: a variable of type int is expected, not an expression of type 'logic \[3:0\]' \(19\.8\)$
+^EXIT=1$
+^SIGNAL=0$
+--
