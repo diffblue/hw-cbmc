@@ -22,15 +22,31 @@ module user(ifc bus, output logic [3:0] o);
   assign o = bus.v;
 endmodule
 
-module top(input logic [5:0] a, b, input logic [3:0] c[2][3], output logic [5:0] s,
-           output logic [3:0] d[2][3], output logic [7:0] e, output logic [3:0] r, t);
+module main(input logic [5:0] a, b, input logic [23:0] cs);
+  logic [5:0] s;
   add u[2:0](.x(a), .y(b), .s);
   defparam u[1].P = 1;
+
+  logic [3:0] c[2][3], d[2][3];
+  for (genvar i = 0; i < 2; i++)
+    for (genvar j = 0; j < 3; j++) begin
+      assign c[i][j] = cs[(i * 3 + j) * 4 +: 4];
+      p_d: assert final (d[i][j] == ~c[i][j]);
+    end
   leaf l[2][3](c, d);
+
   ifc f[0:1]();
   assign f[0].v = a[3:0];
   assign f[1].v = b[3:0];
+  logic [7:0] e;
   user us[1:0](f[1], e);
-  assign r = l[1][2].y;
-  assign t = u[2].s + f[0].v;
+
+  wire [1:0] s2 = a[5:4] + b[5:4];
+  wire [1:0] s1 = a[3:2] + b[3:2] + 2'd1;
+  wire [1:0] s0 = a[1:0] + b[1:0];
+
+  p0: assert final (s == {s2, s1, s0});
+  p1: assert final (e == {b[3:0], b[3:0]});
+  p2: assert final (l[1][2].y == ~cs[23:20]);
+  p3: assert final (u[2].s == s2 && u[1].s == s1 && f[0].v == a[3:0]);
 endmodule

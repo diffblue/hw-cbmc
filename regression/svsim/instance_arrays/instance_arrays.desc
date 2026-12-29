@@ -1,0 +1,24 @@
+CORE
+instance_arrays.sv
+
+^top\.s\[2\]: a=10 P=0$
+^top\.s\[1\]: a=01 P=1$
+^top\.s\[0\]: a=11 P=0$
+^top\.t\[0\]: a=01 P=0$
+^top\.t\[1\]: a=10 P=0$
+^q=101011 w=011000 q=0110$
+^o=000 111$
+^ys=edcba9 b\[1\]\[2\]\.x=3 e=c2$
+^u1=21 uu=0b0b$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Arrays of module and interface instances (23.3.2, 23.3.3): elements n[i]
+and n[i][j], [l:r] and [size] dimensions, connections split over the
+elements (inputs, outputs into a concatenation, inouts, an expression,
+an ascending range) or given to every element, named, positional, .name
+and .* connections, unpacked arrays connected element by element
+(23.3.3.5), a defparam of an element (23.10.1), hierarchical references
+to elements, elements of an array of interface instances connected to
+interface ports (25.3); the assertions were cross-checked with EBMC.
