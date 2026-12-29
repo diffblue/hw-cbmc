@@ -742,6 +742,13 @@ def error (msg : String) : TC α := do
   let at_ := toString env.pos
   throw (if loc.isEmpty then s!"{at_}: type error: {msg}" else s!"{at_}: type error in {loc}: {msg}")
 
+/-- The path of the current scope in the design, as far as it is known: the
+instance (else the unit) and the generate blocks in it. -/
+def designPath : TC (List String) := do
+  let e ← get
+  let path := e.path.reverse
+  return if e.dp.inst.isEmpty then path else e.dp.inst ++ path.drop 1
+
 /-- Where no statement may block (`inFunc`): in a function (13.4.4) or in
 a final procedure, which allows only the statements of a function
 (9.2.3); the place, its clause and the subject of "cannot block". -/

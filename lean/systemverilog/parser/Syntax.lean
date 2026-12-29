@@ -580,7 +580,7 @@ inductive Stmt (α : Type) where
   /-- `procedural_timing_control_statement` -/
   | timed (ctl : Timing α) (body : Stmt α)
   | wait (c : Expr α) (body : Stmt α)
-  | ret (e : Option (Expr α))
+  | ret (pos : Pos) (e : Option (Expr α))
   | brk
   | cont
   | disable (name : String)

@@ -2315,10 +2315,11 @@ def stmt (rem lvl : Nat) : P (Stmt Pos) := do
     let c ← rc% expr; expectOp ")"
     return .wait c (← rc% stmt)
   | .kw "return" =>
+    let p ← curPos
     advance
-    if ← acceptOp ";" then return .ret none
+    if ← acceptOp ";" then return .ret p none
     let e ← rc% expr; expectOp ";"
-    return .ret (some e)
+    return .ret p (some e)
   | .kw "break" => advance; expectOp ";"; return .brk
   | .kw "continue" => advance; expectOp ";"; return .cont
   | .kw "disable" =>
@@ -3685,6 +3686,8 @@ def item (rem lvl : Nat) : P (List (Item Pos)) := do
         if let some c := gateClass? k then
           advance
           return [← gateItem p k c]
+        if k == "module" || k == "macromodule" || k == "program" then
+          fail s!"nested {k}s are not supported (23.4)"
         fail s!"unsupported construct '{k}'"
       | _ => fail "expected module item"
 termination_by (rem, lvl)

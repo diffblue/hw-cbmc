@@ -454,7 +454,9 @@ private def lexToken : LexM Tok := do
     if c.isDigit then return (← lexNumber)
     if c == '"' then
       advance
-      if (← peek) == some '"' && (← peekAt 1) == some '"' && Standard.sv2023 ≤ (← get).std then
+      if (← peek) == some '"' && (← peekAt 1) == some '"' then
+        unless Standard.sv2023 ≤ (← get).std do
+          lexError "triple-quoted string literals require SystemVerilog 2023 (5.9)"
         advance; advance; return .str (← lexString true)
       return .str (← lexString false)
     if c == '\'' then

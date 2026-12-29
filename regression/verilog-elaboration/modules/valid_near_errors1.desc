@@ -1,0 +1,14 @@
+CORE
+valid_near_errors1.sv
+--module main --bound 5
+^\[main\.p0\] .*: PROVED.*$
+^\[main\.p1\] .*: PROVED.*$
+^\[main\.p2\] .*: PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Type parameters without a default that are given a type, parameters that
+depend on each other without a cycle, nested instances of a sequence, and
+return statements without a value must be accepted.

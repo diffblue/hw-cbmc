@@ -1,0 +1,1 @@
+tests/errors/type_param_missing.sv:10:3: type error in module 'main', instance of 'sub': type parameter 'T' of 'sub' has no default type and is not given a type (6.20.3)

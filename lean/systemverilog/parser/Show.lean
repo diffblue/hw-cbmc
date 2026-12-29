@@ -463,7 +463,7 @@ def stmt (n : Nat) : Stmt α → Doc
   | .forever b => block n "forever" [] [stmt (n + 1) b]
   | .timed t b => block n "timed" [timing t] [stmt (n + 1) b]
   | .wait c b => block n "wait" [expr c] [stmt (n + 1) b]
-  | .ret e => ind n ++ sexp "return" (match e with | some e => [expr e] | none => [])
+  | .ret _ e => ind n ++ sexp "return" (match e with | some e => [expr e] | none => [])
   | .brk => ind n ++ "(break)"
   | .cont => ind n ++ "(continue)"
   | .disable nm => ind n ++ sexp "disable" [atom nm]

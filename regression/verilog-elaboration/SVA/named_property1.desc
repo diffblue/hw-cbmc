@@ -1,4 +1,4 @@
-CORE lean-frontend-error-message
+CORE
 named_property1.sv
 
 ^file .* line 12: sequence required, but got property$

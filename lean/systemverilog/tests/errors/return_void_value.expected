@@ -1,0 +1,1 @@
+tests/errors/return_void_value.sv:4:5: type error in module 'main', function 'some_void': a void function, task or constructor must not return a value (13.4.1)

@@ -833,15 +833,20 @@ def stmtF (fuel : Nat) (s : Stmt Pos) : TC (Stmt Ann) := do
   | .wait c b =>
     withPos c.ann (noBlock "a wait statement")
     return .wait (← annSelf c) (← stmtF fuel b)
-  | .ret none =>
+  | .ret p none => withPos p do
     checkReturn
     match (← get).retTy with
-    | some .void | none => return .ret none
+    | some .void | none => return .ret p none
     | some t => error s!"return without a value in a function returning {describe t} (13.4.1)"
-  | .ret (some e) =>
+  | .ret p (some e) =>
     withPos e.ann checkReturn
     match (← get).retTy with
-    | some t => return .ret (some (← annAssign t e))
+    | some .void =>
+      let ea ← annSelf e
+      unless ea.ann.self matches .void do
+        withPos p (error "a void function, task or constructor must not return a value (13.4.1)")
+      return .ret p (some ea)
+    | some t => return .ret p (some (← annAssign t e))
     | none => withPos e.ann (error "return with a value outside of a function")
   | .brk => checkJump "break"; return .brk
   | .cont => checkJump "continue"; return .cont

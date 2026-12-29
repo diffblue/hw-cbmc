@@ -1,4 +1,4 @@
-CORE lean-frontend-error-message
+CORE
 recursive_property1.sv
 --bound 10
 ^file .* line 8: recursive property/sequence `.*prop_always. is not supported$
