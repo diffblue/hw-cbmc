@@ -3081,26 +3081,26 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
   | "$unpacked_dimensions" =>
     let some x := args[0]? | simError s!"{n} without an argument"
     let t := x.ann.self
-    let r ← match t with
-      | .unpacked _ (.range r) => pure r
-      | .unpacked _ _ => do
-        match ← (eval fuel) x with
-        | .arr es => pure ⟨0, (es.size : Int) - 1⟩
-        | .assoc kvs => pure ⟨0, (kvs.size : Int) - 1⟩
-        | _ => pure ⟨0, -1⟩
-      | .string => do
-        match ← (eval fuel) x with
-        | .str s => pure ⟨0, (s.length : Int) - 1⟩
-        | _ => pure ⟨0, -1⟩
-      | t => pure (leadDim t).1
-    let res : Int :=
-      if n == "$size" then (r.width : Int)
-      else if n == "$left" then r.msb else if n == "$right" then r.lsb
-      else if n == "$low" then min r.msb r.lsb else if n == "$high" then max r.msb r.lsb
-      else if n == "$increment" then (if r.msb ≥ r.lsb then 1 else -1)
-      else 1
-    let res := if n == "$size" && r.msb == 0 && r.lsb == -1 then 0 else res
-    return .bv (BV.ofInt 32 res)
+    if n == "$dimensions" then
+      return .bv (BV.ofNat 32 (CEval.queryDims t).length)
+    if n == "$unpacked_dimensions" then
+      return .bv (BV.ofNat 32 (CEval.unpackedDimCount t))
+    -- the dimension (20.7): 1 by default
+    let dim? ← if args.length > 1 then argI 1 else pure (some 1)
+    let r? ← match dim?.bind (CEval.queryDim? t) with
+      | some none =>
+        if dim? == some 1 then
+          match ← (eval fuel) x with
+          | .arr es => pure (some ⟨0, (es.size : Int) - 1⟩)
+          | .assoc kvs => pure (some ⟨0, (kvs.size : Int) - 1⟩)
+          | .str s => pure (some ⟨0, (s.length : Int) - 1⟩)
+          | _ => pure (some ⟨0, -1⟩)
+        else unsupported s!"'{n}' of a dynamically sized dimension"
+      | some r? => pure r?
+      | none => pure none
+    -- a dimension that does not exist: 'x (20.7)
+    let some r := r? | return .bv (BV.allX 32)
+    return .bv (BV.ofInt 32 (CEval.queryRange n r))
   | "$itor" =>
     let some x := args[0]? | simError "$itor"
     return .real ((← (eval fuel) x).toReal x.ann.final.signed)

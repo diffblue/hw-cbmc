@@ -1,0 +1,10 @@
+CORE broken-cpp-frontend
+dimensions1.sv
+--bound 0
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+REFUTED
+--
+The C++ front end does not support $dimensions.

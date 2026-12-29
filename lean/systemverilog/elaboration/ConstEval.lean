@@ -119,18 +119,35 @@ decreasing_by
     | (have := Members.sizeOf_lt_of_mem_toList ‹_›; simp_all; omega)
 
 /-- The dimensions of a type for the array query functions (20.7),
-slowest varying first; `none` for a dimension that is not fixed-size. -/
+slowest varying first; `none` for a dimension that is not fixed-size. A
+scalar has no dimensions; an enum has those of its base type. -/
 def queryDims : Ty → List (Option Rng)
   | .unpacked e (.range r) => some r :: queryDims e
   | .unpacked e _ => none :: queryDims e
-  | .logic _ _ [] => [some ⟨0, 0⟩]
   | .logic _ _ ds => ds.map some
   | .packedArr e ds => ds.map some ++ queryDims e
+  | .enum _ b _ => queryDims b
+  | .string => [none]
   | t => if t.isIntegral then [some ⟨(t.width : Int) - 1, 0⟩] else []
 
 def unpackedDimCount : Ty → Nat
   | .unpacked e _ => unpackedDimCount e + 1
   | _ => 0
+
+/-- The dimension `dim` of `t`, counted from 1 (20.7), if it exists. -/
+def queryDim? (t : Ty) (dim : Int) : Option (Option Rng) :=
+  if dim < 1 then none else (queryDims t)[(dim - 1).toNat]?
+
+/-- The value of the array query function `n` for a dimension with the
+range `r` (20.7); `[0:-1]` is an empty dynamically sized dimension. -/
+def queryRange (n : String) (r : Rng) : Int :=
+  match n with
+  | "$size" => if r.msb == 0 && r.lsb == -1 then 0 else (r.width : Int)
+  | "$left" => r.msb
+  | "$right" => r.lsb
+  | "$low" => min r.msb r.lsb
+  | "$high" => max r.msb r.lsb
+  | _ => if r.msb ≥ r.lsb then 1 else -1
 
 /-- A step of the path from a variable to the part of it that an lvalue
 denotes. -/
@@ -872,32 +889,22 @@ def sysFun (h : Hooks) (n : String) (args : List (Expr Ann)) (a : Ann) : TC Val 
         let some k := valInt? (← evalA h d) d.ann.final.signed | unsupported s!"'{n}' with an x/z dimension"
         pure k
       | none => pure 1
-    let ds := queryDims t
-    if n == "$dimensions" then return .bv (BV.ofNat 32 ds.length)
+    if n == "$dimensions" then return .bv (BV.ofNat 32 (queryDims t).length)
     if n == "$unpacked_dimensions" then
       return .bv (BV.ofNat 32 (unpackedDimCount t))
-    let r? ← match ds[(dim - 1).toNat]? with
-      | some (some r) => pure (some r)
+    let r? ← match queryDim? t dim with
       | some none =>
         if dim == 1 then
           match ← evalA h x with
           | .arr es => pure (some ⟨0, (es.size : Int) - 1⟩)
-          | _ => pure none
-        else unsupported s!"'{n}' of a dynamically sized dimension"
-      | none =>
-        if dim == 1 && t matches .string then
-          match ← evalA h x with
           | .str s => pure (some ⟨0, (s.length : Int) - 1⟩)
           | _ => pure none
-        else pure none
+        else unsupported s!"'{n}' of a dynamically sized dimension"
+      | some r? => pure r?
+      | none => pure none
     -- a dimension that does not exist: 'x (20.7)
     let some r := r? | return .bv (BV.allX 32)
-    let res : Int :=
-      if n == "$size" then (if r.msb == 0 && r.lsb == -1 then 0 else (r.width : Int))
-      else if n == "$left" then r.msb else if n == "$right" then r.lsb
-      else if n == "$low" then min r.msb r.lsb else if n == "$high" then max r.msb r.lsb
-      else if r.msb ≥ r.lsb then 1 else -1
-    return .bv (BV.ofInt 32 res)
+    return .bv (BV.ofInt 32 (queryRange n r))
   | "$itor" => return .real (← argR 0)
   | "$rtoi" =>
     -- truncation toward zero (20.5)
@@ -1281,6 +1288,7 @@ def exec (c : Ctx) (fr : Frame) (s : CStmt) : TC (Flow × Frame) := do
       | some r => r
       | none => match av with
         | .arr es => ⟨0, (es.size : Int) - 1⟩
+        | .str s => ⟨0, (s.length : Int) - 1⟩
         | _ => ⟨0, -1⟩
     let (fl, fr') ← foreachLoop c ({} :: fr) (vars.zip rngs) body
     return (if fl matches .brk then .normal else fl, fr'.drop 1)
