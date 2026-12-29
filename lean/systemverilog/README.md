@@ -39,6 +39,10 @@ conditions, case labels) are evaluated with the bit lengths of 11.6 and
 (13.4.3), also of static class methods `C#(...)::f(...)` (13.8); see
 `elaboration/README.md`.
 
+Bind directives (23.11) add their instances to the elaborated design for
+all three tools, with the placement, visibility, defparam and naming
+rules of 23.11; see "Bind directives" in `elaboration/README.md`.
+
 ## Layout
 
 | Directory | Stage | Spec |
@@ -46,7 +50,7 @@ conditions, case labels) are evaluated with the bit lengths of 11.6 and
 | `preprocessor/` | compiler directives: macros, conditionals, includes; emits `` `line `` | 22 |
 | `lexer/` | tokens with source positions | 5, Annex B |
 | `parser/` | AST, generic in the annotation; parser → `SourceText Pos` | Annex A (subset), 16 |
-| `elaboration/` | types, type checking, SVA, classes, interfaces, hierarchy → `SourceText Ann`; proofs; `svtype` | 6–13, 16, 23, 25, 27 |
+| `elaboration/` | types, type checking, SVA, classes, interfaces, hierarchy, defparams and bind directives → `SourceText Ann`; proofs; `svtype` | 6–13, 16, 23, 25, 27 |
 | `simulation/` | design hierarchy, 4-state values, event-driven scheduler, assertions, strengths, gates, switches, UDPs; `svsim` | 4, 6.6, 9–13, 16, 21, 28, 29 |
 | `synthesis/` | partial synthesis into a flattened word-level RTL netlist; netlist evaluator; `svsynth` | 1364.1, 6–13, 23, 28 |
 | `bridge/` | the C interface for EBMC (`ebmc --lean-frontend`) | |

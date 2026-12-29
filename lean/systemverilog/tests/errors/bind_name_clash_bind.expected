@@ -1,0 +1,1 @@
+tests/errors/bind_name_clash_bind.sv:10:1: type error in module 'leaf', bind 'top.u2': the instance name 'c' is already declared in the target scope by the bind directive at tests/errors/bind_name_clash_bind.sv:9:1 (23.11)

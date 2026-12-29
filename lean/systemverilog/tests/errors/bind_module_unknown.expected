@@ -1,0 +1,1 @@
+tests/errors/bind_module_unknown.sv:9:1: type error in compilation unit: bind 'leaf': module, interface or program 'no_such_checker' not found (checkers are not supported) (23.11)

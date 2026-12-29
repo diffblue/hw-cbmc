@@ -278,7 +278,7 @@ def item (acc : Acc) : Item Ann → Acc
   | .clocking _ _ _ t sk sigs =>
     sigs.foldl (fun acc s => pushAll (optE acc s.e) s.skews) (pushAll (timing acc t) sk)
   | .defaultDisable e => acc.push e
-  | .modport .. | .dpiExport .. | .pkgExport .. | .timeunits .. | .udp _ => acc
+  | .modport .. | .dpiExport .. | .pkgExport .. | .timeunits .. | .udp _ | .bind .. => acc
   | .defparam _ as => as.foldl (fun acc a => acc.push a.2) acc
   | .gate _ _ _ d is | .udpInst _ _ _ d is =>
     is.foldl (fun acc i =>

@@ -1,0 +1,1 @@
+synthesis/tests/bind.sv:11:1: synthesis warning: bind_m.u1.e: assertions are not synthesized (ignored)

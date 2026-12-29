@@ -1,0 +1,1 @@
+tests/errors/bind_param_ref_target.sv:4:35: type error in module 'tgt': undeclared identifier 'c': 'c' is the instance that the bind directive at tests/errors/bind_param_ref_target.sv:6:1 adds at the end of the scope (23.11)

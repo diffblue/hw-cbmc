@@ -1,0 +1,1 @@
+tests/errors/bind_target_name.sv:7:3: type error: bind 'nosuch.u1': the target instance is not found (23.8, 23.11)

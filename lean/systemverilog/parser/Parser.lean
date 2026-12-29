@@ -21,6 +21,8 @@ structure PState where
   nettypeNames : List String := []
   /-- names of the user-defined primitives declared so far (29) -/
   udpNames : List String := []
+  /-- the items of a program are being parsed (A.1.7) -/
+  inProgram : Bool := false
 
 abbrev P := StateT PState (Except String)
 
@@ -3152,6 +3154,60 @@ def defparamItem (p : Pos) : P (Item Pos) := do
   expectOp ";"
   return .defparam p as
 
+/-- `bind_target_scope` or `bind_target_instance` (A.1.4): a
+hierarchical identifier, which may end in a constant bit-select (an
+element of an array of instances, 23.3.2). -/
+def bindTarget : P (Expr Pos) := do
+  let p ← curPos
+  let mut e : Expr Pos ← if (← peek) == .sysIdent "$root" then do
+      advance
+      unless ← isOp "." do fail "expected '.'"
+      pure (.ident p none "$root")
+    else pure (.ident p none (← ident))
+  repeat
+    let q ← curPos
+    if ← acceptOp "[" then
+      let i ← top% expr
+      expectOp "]"
+      e := .select q e i
+    else if ← acceptOp "." then
+      e := .member q e (← ident)
+    else break
+  return e
+
+/-- `bind_directive` (A.1.4, 23.11) after `bind`:
+`bind bind_target_scope [ : bind_target_instance_list ] bind_instantiation ;`
+or `bind bind_target_instance bind_instantiation ;`.  The
+`bind_instantiation` is parsed as a module, interface or program
+instantiation (A.4.1).  Checkers are not supported: a checker
+instantiation with a package scope (`p::c`) is rejected here; one with a
+simple name has the form of a module instantiation and is rejected by
+elaboration, as a unit that is not found.
+
+A bind directive is a `description` (A.1.2) or a `module_common_item`
+(A.1.4), so an item of a module, an interface or a generate block of
+these: it is not a `non_port_program_item` (A.1.7; 23.11 lists a module,
+an interface and a compilation-unit scope), also not in a generate block
+of a program (A.10, footnote 5). -/
+def bindDirective (p : Pos) : P (Item Pos) := do
+  if (← get).inProgram then
+    failAt p "a bind directive is not allowed in a program, only in a module, an interface or the compilation-unit scope (23.11, A.1.7)"
+  let t ← bindTarget
+  let ts ← if ← isOp ":" then do
+      unless t matches .ident _ none _ do
+        failAt p "the target scope of a bind directive with a list of target instances is a module or interface identifier (A.1.4)"
+      advance
+      pure (some (← top% sepBy1 bindTarget ","))
+    else pure none
+  let q ← curPos
+  let m ← ident
+  if ← isOp "::" then
+    advance
+    let c ← ident
+    failAt q s!"the instantiation of the checker '{m}::{c}' in a bind directive: checkers are not supported (17, 23.11)"
+  let ps ← if ← isOp "#" then top% paramConns else pure []
+  return .bind p t ts m ps (← instances)
+
 /-- A time literal of `timeunit`/`timeprecision` (3.14.2.2, 5.8). -/
 def timeLiteral : P String := do
   match ← peek with
@@ -3471,6 +3527,7 @@ def item (rem lvl : Nat) : P (List (Item Pos)) := do
     expectOp ";"
     return [.decl (.genvar ns)]
   | .kw "defparam" => advance; return [← defparamItem p]
+  | .kw "bind" => advance; return [← bindDirective p]
   | .kw "timeunit" | .kw "timeprecision" => return [← timeunitsItem p]
   | .kw "specify" => advance; rc% skipSpecify p; return []
   | .kw "assign" =>
@@ -3820,7 +3877,10 @@ def moduleDecl : P (Module Pos) := do
         ports ← top% sepBy1 (do let _ ← top% attrs; ansiPort) ","
     expectOp ")"
   expectOp ";"
+  let outer := (← get).inProgram
+  modify fun s => { s with inProgram := kind == .program }
   let items ← top% itemsUntil (fun t => t == .kw endKw)
+  modify fun s => { s with inProgram := outer }
   if let .error e := checkTimeunits items then throw e
   expectKw endKw
   optEndLabel
@@ -3866,6 +3926,9 @@ def packageItem (what : String) : P (List (Item Pos)) := do
   for i in is do
     if let some k := notPackageItem? i then
       failAt p s!"{k} is not allowed in {what}, only in a design element (A.1.2, A.1.11)"
+    -- a bind directive is a `description` (A.1.2), not a `package_item`
+    if i matches .bind .. then
+      failAt p s!"a bind directive is not allowed in {what} (A.1.11, 23.11)"
   return is
 
 /-- `package_item`s up to a token for which `stop` holds. -/
@@ -3924,8 +3987,13 @@ def descriptions (rem lvl : Nat) : P (SourceText Pos) := do
     if k == "primitive" then
       let u ← designElement udpDecl
       return .item (.udp u) :: (← rc% descriptions)
-    if ["checker", "config", "bind", "library"].contains k then
+    if ["checker", "config", "library"].contains k then
       fail s!"unsupported construct '{k}'"
+    -- `bind_directive` (A.1.2)
+    if k == "bind" then
+      let p ← curPos
+      advance
+      return .item (← bindDirective p) :: (← rc% descriptions)
     let is ← packageItem "the compilation unit"
     return is.map .item ++ (← rc% descriptions)
   | _ =>

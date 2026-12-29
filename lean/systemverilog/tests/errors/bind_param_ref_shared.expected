@@ -1,0 +1,1 @@
+tests/errors/bind_param_ref_shared.sv:4:31: type error in module 'top', instance of 'sub': 'top.t.c.W': a hierarchical reference to a parameter of the instance 'c' created by a bind directive cannot be used outside of that instance where a constant expression is required (23.11)

@@ -1,0 +1,1 @@
+tests/errors/bind_name_clash_import.sv:8:1: type error in module 'tgt', bind 'tgt': the instance name 'n' is already declared in the target scope: it is imported from the package 'pk' (26.3) (23.11)

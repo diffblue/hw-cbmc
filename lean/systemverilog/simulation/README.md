@@ -56,6 +56,17 @@ The values of defparams with hierarchical targets (23.10.1), which
 `checkSourceEnv` resolves to instance paths (`DefparamState.vals`), are
 merged into the parameter values of the instance with that path; they take
 precedence over its parameter value assignments (23.10.3).
+The instances that bind directives (23.11) add are in the tables that
+`checkSourceEnv` computes (`DefparamState.bindUnits`, `bindInsts`):
+`checkUnit` elaborates them at the end of the unit of each target
+instance, so they are children of the `InstNode` of their target like the
+instances written there, with their processes, their concurrent and
+immediate assertions and their hierarchical names (`%m` is
+`top.dut.chk`).  What the bound instances see is decided by the
+elaboration (23.11): a port that `.*` would connect to a name hidden
+from the directive (in the compilation unit, or a wildcard import
+candidate that is not imported) is not connected.  See "Bind directives"
+in `elaboration/README.md`, also for the limitations.
 
 ## Scheduling model (4.4)
 

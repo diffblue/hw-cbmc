@@ -1,0 +1,1 @@
+tests/errors/bind_target_udp.sv:6:1: type error in compilation unit: bind 'inv': the target scope 'inv' is a user-defined primitive, not a module or an interface (23.11)

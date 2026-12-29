@@ -1,0 +1,1 @@
+tests/errors/bind_target_program_unit.sv:7:3: type error: bind 'p': the target scope 'p' is a program, not a module or an interface (23.11)

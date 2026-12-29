@@ -176,7 +176,8 @@ designs (`combined/`: an asynchronous reset, a latch, a memory and
 arithmetic; the verdicts agree), for hierarchical names in `-p`, traces,
 `--reset`, k-induction, IC3 and BDDs, the diagnostics, the assertions of
 the source (`assertions/`: concurrent and immediate assertions, their
-names, path conditions, an unsupported one) and nondeterminism
+names, path conditions, an unsupported one), the assertions of modules
+bound by bind directives (`bind/`, 23.11) and nondeterminism
 (`nondet/`), and the deviations below.
 
 `regression/lean-frontend/agreement.py` checks the properties `TOP.s ==

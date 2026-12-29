@@ -98,6 +98,9 @@ def paramDeclarator (isLocal : Bool) (dt : DataType Pos) (d : Declarator Pos) (d
       let has (x : String) := (msg.splitOn x).length > 1
       if has "(13.4.3)" && !has "deeper than" && !has "takes more than" && !has "not supported" then
         throw msg
+      -- so is a reference to a parameter of an instance that a bind
+      -- directive creates (23.11)
+      if has "created by a bind directive" then throw msg
       let sid := (← get).scopeIds.headD 0
       modify fun e => { e with paramErrors := e.paramErrors.insert (sid, d.name) msg }
       pure none

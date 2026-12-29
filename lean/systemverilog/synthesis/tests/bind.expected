@@ -1,0 +1,57 @@
+design bind_m
+  input clk : 1
+  output a : 4
+  output b : 2
+  output o : 1
+  signal u1.clk : 1
+  signal u1.q : 4
+  signal u1.odd : 1
+  signal u1.p.v : 4
+  signal u1.p.odd : 1
+  signal u1.e.clk : 1
+  signal u1.e.v : 4
+  signal u1.e.hit : 1
+  signal u2.clk : 1
+  signal u2.q : 2
+  signal u2.odd : 1
+  signal u2.p.v : 2
+  signal u2.p.odd : 1
+  %0 : 1 = sig clk
+  %1 : 4 = sig u1.q
+  %2 : 1 = sig u1.p.odd
+  %3 : 4 = sig u1.p.v
+  %4 : 1 = redxor %3
+  %5 : 4 = const 4'h9
+  %6 : 1 = sig u1.clk
+  %7 : 1 = sig u1.e.clk
+  %8 : 4 = sig u1.e.v
+  %9 : 1 = eq %8 %5
+  %10 : 4 = const 4'h1
+  %11 : 4 = add %1 %10
+  %12 : 2 = sig u2.q
+  %13 : 1 = sig u2.p.odd
+  %14 : 2 = sig u2.p.v
+  %15 : 1 = redxor %14
+  %16 : 1 = sig u2.clk
+  %17 : 2 = const 2'h1
+  %18 : 2 = add %12 %17
+  %19 : 1 = sig u1.odd
+  %20 : 1 = sig u2.odd
+  %21 : 1 = xor %19 %20
+  assign u1.clk = %0
+  assign a = %1
+  assign u1.p.v = %1
+  assign u1.odd = %2
+  assign u1.p.odd = %4
+  assign u1.e.clk = %6
+  assign u1.e.v = %1
+  dff u1.e.hit = %9 @(posedge %7)
+  dff u1.q = %11 @(posedge %6)
+  assign u2.clk = %0
+  assign b = %12
+  assign u2.p.v = %12
+  assign u2.odd = %13
+  assign u2.p.odd = %15
+  dff u2.q = %18 @(posedge %16)
+  assign o = %21
+end

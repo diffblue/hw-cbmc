@@ -1,0 +1,1 @@
+tests/errors/bind_target_genblock.sv:8:3: type error: bind 'g': 'top.g' is a generate block, not an instance (23.11)

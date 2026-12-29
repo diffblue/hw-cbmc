@@ -235,9 +235,52 @@ structure ClassInfo where
   ifaces    : List String := []
   deriving Inhabited
 
+/-- An instance that a bind directive adds to its target scopes (23.11):
+one `hierarchical_instance` of the `bind_instantiation`, elaborated at
+the end of each target scope like the instantiation
+`module #(params) inst;` written there. -/
+structure BoundInst where
+  /-- the position of the bind directive -/
+  pos    : Pos
+  /-- the target as written, for messages -/
+  target : String
+  module : String
+  params : List (ParamConn Pos)
+  inst   : Instance Pos
+  /-- the user-defined type names in the values of the type parameters
+  (`[scope::]name`), with the types they denote in the scope of the
+  directive: they denote matching types in the target scope (23.11) -/
+  types  : List (Option String × String × Ty) := []
+  deriving Inhabited
+
+/-- The key of a bound instance in the keys of specializations and in
+the comparison of the bind tables of two passes: the directive and the
+instance name, and the types of `types`, which depend on the instance of
+the unit of the directive. -/
+def BoundInst.key (b : BoundInst) : String :=
+  s!"{b.pos}:{b.inst.name}" ++
+    String.join (b.types.map fun (s, n, t) => s!":{(s.map (· ++ "::")).getD ""}{n}={t}")
+
+/-- A bind directive met while elaborating the design (23.11): the
+instances it adds, and its target scope (a module or interface
+identifier), if it has one.  `all`: the directive has no target instance,
+so it binds into all instances of `scope`.  `orInst`: the directive is
+`bind scope instantiation;` in a design unit, and `scope` is also looked
+up as the name of an instance, which takes precedence (23.11, 23.9). -/
+structure BindInfo where
+  scope : Option String
+  all   : Bool
+  insts : List BoundInst
+  orInst : Bool := false
+  deriving Inhabited
+
 /-- A `defparam` assignment met while elaborating the design from the
 top-level units (23.10.1), with the target not yet resolved.  Paths are
-absolute instance and generate block paths (`["top", "g[1]", "u"]`). -/
+absolute instance and generate block paths (`["top", "g[1]", "u"]`).
+
+A bind directive (23.11) is recorded in the same way, once for each of
+its target instances (`bind`): `comps` is the hierarchical name of the
+target instance, and `param`, `value` and `refs` are not used. -/
 structure DefparamRec where
   pos    : Pos
   /-- the hierarchical name as written, for messages -/
@@ -260,6 +303,12 @@ structure DefparamRec where
   value  : ParamVal
   /-- the simple names in the value expression -/
   refs   : List String
+  /-- a bind directive (23.11) instead of a defparam -/
+  bind   : Option BindInfo := none
+  /-- a defparam in or below an instance created by a bind directive
+  changes only parameters of the instances with the prefix of `origin` of
+  this length, the path of that instance (23.11; 0: no restriction) -/
+  bound  : Nat := 0
   deriving Inhabited
 
 /-- A scope of the elaborated design (an instance, with its unit, or a
@@ -271,9 +320,11 @@ structure DefparamPath where
   deriving Inhabited
 
 /-- The state of the elaboration of `defparam` statements with general
-hierarchical targets (23.10.1, 23.10.4.1; `checkSourceEnv`). -/
+hierarchical targets (23.10.1, 23.10.4.1; `checkSourceEnv`), and of bind
+directives (23.11). -/
 structure DefparamState where
-  /-- there are defparams that `Rewrite` does not resolve -/
+  /-- there are defparams that `Rewrite` does not resolve, or bind
+  directives in design units or with target instances -/
   active : Bool := false
   /-- a pass that only collects the defparams: errors in items are
   ignored -/
@@ -288,6 +339,10 @@ structure DefparamState where
   chain  : List (Nat × String) := []
   fence  : Nat := 0
   level  : Nat := 0
+  /-- the length of the path of the instance created by a bind directive
+  that the instance being elaborated is, or is below (as in
+  `DefparamRec.bound`) -/
+  bound  : Nat := 0
   /-- defparams and scopes met in this pass -/
   found  : Array DefparamRec := #[]
   paths  : Array DefparamPath := #[]
@@ -297,6 +352,47 @@ structure DefparamState where
   /-- the defparams and scopes met in each specialization, relative to
   its instance, for further instances of it -/
   cache  : Std.HashMap String (Array DefparamRec × Array DefparamPath) := {}
+  /-- the instances bound into all instances of a unit (23.11), by unit;
+  `checkUnit` elaborates them at the end of the unit -/
+  bindUnits : Std.HashMap String (Array BoundInst) := {}
+  /-- the instances bound into single instances, by absolute instance
+  path (joined with `.`) -/
+  bindInsts : Std.HashMap String (Array BoundInst) := {}
+  /-- `inst` is the path of the unit that `checkUnit` is called for (it
+  is not for a unit checked in the default mode); `checkUnit` resets it -/
+  atInst : Bool := false
+  /-- the unit being elaborated is, or is below, an instance created by a
+  bind directive, which no directive can bind into (23.11); `bindSelf`
+  is that instance, as in `boundNames` -/
+  underBind : Bool := false
+  bindSelf  : String := ""
+  /-- the instantiation of a bind directive is being elaborated in its
+  target scope, the scope with this id: the declarations of the
+  compilation-unit scope are not visible, and a wildcard import candidate
+  is visible only if a reference of the target scope has imported it
+  (23.11; `lookupIn`) -/
+  inBind : Option Nat := none
+  /-- the instances that bind directives create, as `unit.name` with the
+  unit of the target scope: hierarchical references to their parameters
+  are not constant expressions outside of them (23.11) -/
+  boundNames : Std.HashSet String := {}
+  /-- the number of such references inside of the instance so far, with
+  the position, the instance (as `bindSelf`) and the error message of
+  the last one; `bindRefHit` has the specializations with such a
+  reference (in them, or below), which are in error elsewhere -/
+  bindRefs    : Nat := 0
+  bindRefLast : Pos × String × String := ({}, "", "")
+  bindRefHit  : Std.HashMap String (Pos × String × String) := {}
+  /-- the number of units elaborated so far that have bound instances,
+  with the position and target of the directive of the last one;
+  `bindHit` has the specializations that have such a unit (themselves,
+  or below) -/
+  bindCount : Nat := 0
+  bindLast  : Pos × String := ({}, "")
+  bindHit   : Std.HashMap String (Pos × String) := {}
+  /-- the bind directives met in scopes checked in the default mode
+  (`Env.fallback`), which are not recorded: an error of `checkSourceEnv` -/
+  bindLost  : Array Pos := #[]
   deriving Inhabited
 
 /-- The context of a statement for the restrictions of the procedures
@@ -346,6 +442,7 @@ structure EnvCore where
   genericTypes : Bool := false
   curPackage : Option (String × Nat) := none
   importedAt : Std.TreeMap (Nat × String) (String × String × Bool) compare := {}
+  wildImported : Std.TreeSet (Nat × String) compare := {}
   pkgExports : List (Pos × Option String × Option String) := []
   exportOrigin : Std.HashMap String String := {}
   udps : Std.HashMap String Udp := {}
@@ -463,6 +560,11 @@ structure Env where
   imported from, the original declaration `p::x` (26.6), and whether the
   import is explicit (`import p::x`) -/
   importedAt : Std.TreeMap (Nat × String) (String × String × Bool) compare := {}
+  /-- the wildcard import candidates (`importedAt`, not explicit) that a
+  reference has imported into their scope (26.3), by scope id and name;
+  a reference in a nested scope imports into the scope of the wildcard
+  import, too.  (For the visibility of names in a bind directive, 23.11.) -/
+  wildImported : Std.TreeSet (Nat × String) compare := {}
   /-- the package exports of the package being checked (26.6) -/
   pkgExports : List (Pos × Option String × Option String) := []
   /-- the original declaration `p::x` of each imported name that a package
@@ -590,7 +692,7 @@ def Env.toCore (env : Env) : EnvCore :=
    env.drivers, env.genAlt, env.packages, env.units, env.unitDecls,
    env.instances, env.instUnits, env.blockScopes, env.newBlocks, env.curUnit,
    env.specDepth, env.topParams, env.classDecls, env.adornedScope,
-   env.genericTypes, env.curPackage, env.importedAt, env.pkgExports,
+   env.genericTypes, env.curPackage, env.importedAt, env.wildImported, env.pkgExports,
    env.exportOrigin, env.udps, env.pendingSpecs, env.classAlias,
    env.classSame, env.classes, env.curClass, env.localScope, env.retTy,
    env.inFunc, env.inFork, env.stmtCtx, env.ctorConsts, env.redeclarable,
@@ -608,7 +710,7 @@ def Env.ofCore (core : EnvCore) (spec : IntfSpecializer) : Env :=
    core.drivers, core.genAlt, core.packages, core.units, core.unitDecls,
    core.instances, core.instUnits, core.blockScopes, core.newBlocks, core.curUnit,
    core.specDepth, core.topParams, core.classDecls, core.adornedScope,
-   core.genericTypes, core.curPackage, core.importedAt, core.pkgExports,
+   core.genericTypes, core.curPackage, core.importedAt, core.wildImported, core.pkgExports,
    core.exportOrigin, core.udps, core.pendingSpecs, core.classAlias,
    core.classSame, core.classes, core.curClass, core.localScope, core.retTy,
    core.inFunc, core.inFork, core.stmtCtx, core.ctorConsts, core.redeclarable,
@@ -863,13 +965,44 @@ where
       | some ci => ci.base.any (go fuel ·) || ci.ifaces.any (go fuel ·)
       | none => false
 
+/-- The id of the target scope of the bind directive whose instantiation
+is being elaborated (`DefparamState.inBind`), if the current scopes are
+those of the target scope (and not, say, those of the unit that the
+directive instantiates). -/
+def bindScope? (env : Env) : Option Nat :=
+  match env.dp.inBind with
+  | some sid =>
+    if env.scopes.length == env.scopeIds.length && env.scopeIds.contains sid then some sid else none
+  | none => none
+
+/-- The declaration of `n` that the instantiation of a bind directive
+sees in its target scope, the scope with the id `sid` (23.11): the
+declarations of the target scope, and the names imported into it.  A
+wildcard import candidate is visible only if a reference of the target
+scope has imported it (`Env.wildImported`): the directive does not
+import it.  The scopes outside of the target scope, the compilation-unit
+scope with the names imported into it, are not visible. -/
+def bindLookup (env : Env) (sid : Nat) (n : String) : Option Sym :=
+  go env.scopes env.scopeIds
+where
+  go : List Scope → List Nat → Option Sym
+  | sc :: scs, id :: ids =>
+    let candidate := (env.importedAt.get? (id, n)).any (!·.2.2) && !env.wildImported.contains (id, n)
+    match sc.get? n with
+    | some s => if !candidate then some s else if id == sid then none else go scs ids
+    | none => if id == sid then none else go scs ids
+  | _, _ => none
+
 def lookupIn (env : Env) (scope : Option String) (n : String) : Option Sym :=
   match scope with
   | some p =>
     match env.packages.lookup p with
     | some sc => sc.get? n
     | none => classMember? env p n
-  | none => env.scopes.findSome? (·.get? n)
+  | none =>
+    match bindScope? env with
+    | some sid => bindLookup env sid n
+    | none => env.scopes.findSome? (·.get? n)
 
 /-- The class (key) that a class scope `C::` denotes when `C` is not a
 package or class name: a type name of a class type, such as a typedef of
@@ -894,7 +1027,10 @@ def resolveScope? (env : Env) (p : String) : Option String :=
 def lookup (scope : Option String) (n : String) : TC (Option Sym) := do
   let env ← get
   if let some p := scope then
-    if p == "$unit" then return env.scopes.getLast?.bind (·.get? n)
+    if p == "$unit" then
+      if (bindScope? env).isSome then
+        error s!"'$unit::{n}': the declarations of the compilation-unit scope are not visible in a bind directive (23.11)"
+      return env.scopes.getLast?.bind (·.get? n)
     -- `local::x` in an inline constraint (18.7.1)
     if p == "local" then
       let some (scs, _) := env.localScope |
@@ -920,11 +1056,20 @@ def lookup (scope : Option String) (n : String) : TC (Option Sym) := do
   -- unless declared (26.7)
   | none, none => return (env.packages.lookup "std").bind (·.get? n)
   | r, none =>
+    -- (the instantiation of a bind directive imports nothing, 23.11)
+    if (bindScope? env).isSome then return r
     -- a reference to a wildcard candidate of the current scope makes it
     -- locally visible, so it can no longer be declared there (26.3)
     if env.redeclarable.contains n && (env.scopes.headD {}).contains n &&
         (env.importedAt.get? (env.scopeIds.headD 0, n)).any (!·.2.2) then
       modify fun e => { e with redeclarable := e.redeclarable.erase n }
+    -- a reference to a wildcard candidate, also of an enclosing scope,
+    -- imports it into the scope of the wildcard import (26.3)
+    if !env.importedAt.isEmpty && env.scopes.length == env.scopeIds.length then
+      if let some i := env.scopes.findIdx? (·.contains n) then
+        let key := (env.scopeIds[i]?.getD 0, n)
+        if (env.importedAt.get? key).any (!·.2.2) && !env.wildImported.contains key then
+          modify fun e => { e with wildImported := e.wildImported.insert key }
     return r
   | r, _ => return r
 

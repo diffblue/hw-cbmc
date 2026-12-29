@@ -1,0 +1,1 @@
+tests/errors/bind_defparam.sv:5:19: type error: defparam 'top.t.l.P': 'top.t.l' is outside of the instance 'top.t.c' created by a bind directive: a defparam in or below that instance cannot change parameters outside of it (23.11)

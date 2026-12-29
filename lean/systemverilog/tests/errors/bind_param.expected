@@ -1,0 +1,1 @@
+tests/errors/bind_param.sv:10:19: type error in module 'leaf', bind 'u', instance of 'chk': undeclared identifier 'N'

@@ -1,0 +1,1 @@
+tests/errors/bind_unit_param.sv:7:19: type error in module 'tgt', bind 'tgt', instance of 'chk': undeclared identifier 'U': 'U' is declared in, or imported into, the compilation-unit scope, which is not visible in a bind directive (23.11)

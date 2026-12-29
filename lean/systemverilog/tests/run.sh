@@ -104,6 +104,52 @@ tree tests/parse/show.sv -- \
   "  (gate and (strength weak0 highz1) _ (g g _ (id w) (id v) (id v)))" \
   "  (dpi_import DPI-C _ _ function void dpi_f (ports (tfport input (atom int _) (dcl a (udims (r (num 3) (num 0))) _)) (tfport output (packed (vec bit _) (r (num 7) (num 0))) (dcl b (udims (size (num 2))) _)))))"
 $B --stats tests/parse/show.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/show.sv"; cat $err; fail=1; }
+tree tests/parse/bind.sv -- \
+  "  (bind (id leaf) _ (inst tap (params) (i t_bus (udims) (n. a)))))" \
+  "  (bind (id leaf) _ (inst chk (params) (i c0 (udims) (o (id a)) (o (id b)))))" \
+  "  (bind (id leaf) (instances (id u1) (. (id top) u2) (index (id arr) (num 0))) (inst chk (params (o (num 1)) (o (type (atom int _)))) (i c1 (udims) (n a (id a)) (n b (id b)))))" \
+  "  (bind (index (id arr) (num 1)) _ (inst chk (params (n P (num 2)) (n T (type (atom byte _)))) (i c2 (udims) (n. a) (n. b))))" \
+  "  (bind (. (. (id \$root) top) u1) _ (inst chk (params) (i c3 (udims) (.*)) (i c4 (udims) (n a (id a)) (.*))))" \
+  "      (bind (. (id top) i) _ (inst tap (params) (i t_gen (udims) (n a (id a))))))" \
+  "  (bind (id bus) _ (inst tap (params) (i t_unit (udims (r (num 1) (num 0))) (n a (id a))))))"
+$B --stats tests/parse/bind.sv >/dev/null 2>$err || { echo "FAIL (rejected): tests/parse/bind.sv"; cat $err; fail=1; }
+# bind directives (23.11) in the typed tree: the directive where it is
+# written, and the bound instance in its target unit, with the types of
+# the target scope
+$B tests/bind.sv >$out 2>&1
+for l in "  bind (id counter)" "    instance state_chk s_chk" "  instance limit_chk l_chk" \
+         "      ident MAX : int" "      ident tag : logic [3:0]" "  instance state_chk s_chk" \
+         "      ident st : logic [1:0]"; do
+  grep -qxF -- "$l" $out || { echo "FAIL: svtype tests/bind.sv: missing '$l'"; fail=1; }
+done
+$B tests/bind_instances.sv >$out 2>&1
+for l in "  bind (id leaf) : (. (. (id top) m2) l1), (. (index (. (. (id top) m3) g) (num 0)) l)" \
+         "    instance probe p_list" "  instance probe p_list" "  instance probe p_other"; do
+  grep -qxF -- "$l" $out || { echo "FAIL: svtype tests/bind_instances.sv: missing '$l'"; fail=1; }
+done
+# the bind tests of the Verilog front end of EBMC
+# (regression/verilog-elaboration/bind): the same designs are accepted
+# and rejected, except bind_too_late1.sv, which is accepted here (the
+# order of the elaboration does not matter)
+R=../../regression/verilog-elaboration/bind
+if [ -d $R ]; then
+  for t in bind1 bind2 bind_generate1 bind_generate2 bind_instance_target1 bind_too_late1; do
+    $B --stats $R/$t.sv >/dev/null 2>$err || { echo "FAIL (rejected): $R/$t.sv"; cat $err; fail=1; }
+  done
+  # only the directive of the selected generate block takes effect: the
+  # instances of `counter` (at indentation 1)
+  $B $R/bind_generate1.sv >$out 2>&1
+  grep -qxF -- "  instance observer obs" $out && ! grep -qxF -- "  instance observer obs2" $out ||
+    { echo "FAIL: svtype $R/bind_generate1.sv"; fail=1; }
+  rejected() {
+    $B $R/$1.sv >/dev/null 2>$err
+    [ $? -eq 1 ] && grep -qF -- "$2" $err || { echo "FAIL: svtype $R/$1.sv"; cat $err; fail=1; }
+  }
+  rejected bind_instance_target_not_found1 \
+    "bind 'main.no_such_instance': there is no instance 'main.no_such_instance' (23.11)"
+  rejected bind_self1 "bind 'main': 'main' cannot be bound into itself"
+  rejected bind_target_not_found1 "bind 'no_such_module': the target is not found (23.11)"
+fi
 # --quiet: no tree, only the errors
 $B --quiet tests/options/nodefault.sv -P N=6 >$out 2>&1 && [ ! -s $out ] ||
   { echo "FAIL: svtype --quiet prints output"; cat $out; fail=1; }

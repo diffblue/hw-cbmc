@@ -1,0 +1,1 @@
+tests/errors/bind_target_program_instance.sv:7:3: type error: bind 'u': 'top.u' is an instance of the program 'p': the target of a bind directive is a module or an interface (23.11)

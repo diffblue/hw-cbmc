@@ -1,0 +1,1 @@
+tests/errors/bind_target_scope_list.sv:7:3: type error in module 'top': bind 'no_such_module': the target scope 'no_such_module' is not found (23.11)

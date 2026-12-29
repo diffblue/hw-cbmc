@@ -1,0 +1,1 @@
+tests/errors/bind_program_generate.sv:6:5: syntax error: a bind directive is not allowed in a program, only in a module, an interface or the compilation-unit scope (23.11, A.1.7)

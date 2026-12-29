@@ -993,6 +993,16 @@ inductive Item (α : Type) where
   | pkgExport (pos : Pos) (pkg : Option String) (item : Option String)
   /-- `defparam` (23.10.1): hierarchical parameter names and values -/
   | defparam (pos : Pos) (assigns : List (Expr Pos × Expr α))
+  /-- `bind_directive` (23.11, A.1.4): `bind target [: targets]
+  instantiation;`.  With `targets` (the `bind_target_instance_list`),
+  `target` is the `bind_target_scope`, a module or interface identifier;
+  without them, it is the target scope or a `bind_target_instance`, a
+  hierarchical identifier with constant selects.  The
+  `bind_instantiation` (`module`, `params`, `insts`) is kept as parsed,
+  also in the annotated tree: it is elaborated in its target scopes,
+  where it gives an `inst` item. -/
+  | bind (pos : Pos) (target : Expr Pos) (targets : Option (List (Expr Pos)))
+      (module : String) (params : List (ParamConn Pos)) (insts : List (Instance Pos))
   /-- gate or switch instances (Clause 28): the gate type keyword, the
   drive strength (pullup and pulldown: `pull` for the strengths that are
   not given, 28.10), the delays, and the instances -/

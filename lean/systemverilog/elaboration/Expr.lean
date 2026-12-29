@@ -774,6 +774,55 @@ def checkConstExprs (f : String) (es : List (Expr Ann)) : TC Unit := do
         invalid := some s!"in constant function '{f}', an annotated expression violates {r}" }
       return
 
+/-! ## Parameters of instances created by bind directives (23.11) -/
+
+/-- The instance created by a bind directive (23.11) that the
+hierarchical name `e` goes through: its key in
+`DefparamState.boundNames`, and its name. -/
+def boundLink? (env : Env) : Expr Ann → Option (String × String)
+  | .member _ b n =>
+    let u? : Option String := match b.ann.self with
+      | .scope id => if id.startsWith "unit:" then some (unitBase (id.drop 5).toString) else none
+      | .intf i _ => some (unitBase i)
+      | _ => none
+    match u? with
+    | some u =>
+      if env.dp.boundNames.contains s!"{u}.{n}" then some (s!"{u}.{n}", n) else boundLink? env b
+    | none => boundLink? env b
+  | .select _ b _ => boundLink? env b
+  | .ident a none n =>
+    match env.curUnit with
+    | some (u, base) =>
+      -- an instance of the unit being elaborated (not a local name)
+      if (a.self matches .scope _ | .intf ..) && env.dp.boundNames.contains s!"{u}.{n}" &&
+          env.scopes.findIdx? (·.contains n) == some (env.scopes.length - base - 1) then
+        some (s!"{u}.{n}", n)
+      else none
+    | none => none
+  | _ => none
+
+/-- A hierarchical reference to a parameter of an instance created by a
+bind directive is not used outside of that instance where a constant
+expression is required (23.11).  `e` is a constant expression that is
+evaluated in the elaboration of the design.  A reference inside of the
+instance (`DefparamState.bindSelf`) is counted (`bindRefs`), for the
+other instances of its specialization (`Items.instSpecF`). -/
+def boundParamRefs (e : Expr Ann) : TC Unit := do
+  if let .member _ b f := e then
+    if b.ann.self matches .scope _ | .intf .. then
+      let env ← get
+      if let some (key, name) := boundLink? env b then
+        let isParam ← try pure ((← memberSym b.ann.self f) matches some (.param ..)) catch _ => pure false
+        if isParam then
+          let msg := s!"'{consName e}': a hierarchical reference to a parameter of the instance '{name}' created by a bind directive cannot be used outside of that instance where a constant expression is required (23.11)"
+          unless env.dp.underBind && env.dp.bindSelf == key do error msg
+          modify fun x => { x with dp := { x.dp with bindRefs := x.dp.bindRefs + 1,
+                                                     bindRefLast := (x.pos, key, msg) } }
+  for _h : c in e.children do
+    boundParamRefs c
+termination_by sizeOf e
+decreasing_by exact Expr.sizeOf_lt_of_mem_children ‹_›
+
 namespace F
 
 mutual
@@ -783,7 +832,12 @@ mutual
 def evalAnn (fuel : Nat) (ea : Expr Ann) : TC Sim.Val :=
   match fuel with
   | 0 => elabOutOfFuel
-  | fuel + 1 =>
+  | fuel + 1 => do
+  -- in the elaboration of the design: no parameters of the instances
+  -- that bind directives create (23.11)
+  let env ← get
+  if (env.select || env.fallback) && !env.unroll && !env.dp.boundNames.isEmpty then
+    boundParamRefs ea
   CEval.evalA { call := constCall fuel 0, precheck := constCallCheck } ea
 termination_by structural fuel
 
@@ -869,6 +923,9 @@ def constCall (fuel : Nat) (depth : Nat) (s : Option String) (n : String)
   let env := { env with constMemo := {} }
   set { env with scopes := scs, scopeIds := ids, curPackage := cp, curClass := fd.cls,
                  constMemo := memo,
+                 -- (not those that the instantiation of a bind directive
+                 -- sees, 23.11)
+                 dp := { env.dp with inBind := none },
                  localScope := none, redeclarable := {}, retTy := some ret,
                  where_ := if env.where_.contains w then env.where_ else w :: env.where_,
                  constSteps := if depth == 0 then 0 else env.constSteps }
@@ -2650,9 +2707,11 @@ def letExpand (fuel : Nat) (k : Nat) (as : List (Expr Pos)) : TC (Expr Ty) :=
     for (_, s, n) in li.body.idents do
       if s.isNone && !(li.ports.any (·.1 == n)) && inner.any (·.contains n) then
         error s!"unsupported: the name '{n}' of the body of let '{li.name}' is hidden by a declaration at its instance (11.12)"
-  -- the body, in the scopes of the declaration
+  -- the body, in the scopes of the declaration (also in the
+  -- instantiation of a bind directive, 23.11)
   let saved := (← get)
-  modify fun e => { e with scopes := li.scopes, scopeIds := li.scopeIds }
+  modify fun e => { e with scopes := li.scopes, scopeIds := li.scopeIds,
+                           dp := { e.dp with inBind := none } }
   let r ← withWhere s!"let '{li.name}'" <| withScope do
     for ((n, t?, d), a) in li.ports.zip acts do
       let x ← match a, d with
@@ -2662,7 +2721,8 @@ def letExpand (fuel : Nat) (k : Nat) (as : List (Expr Pos)) : TC (Expr Ty) :=
       declare n (.letActual x)
     infer fuel li.body
   modify fun e => { e with scopes := saved.scopes, scopeIds := saved.scopeIds,
-                           redeclarable := saved.redeclarable }
+                           redeclarable := saved.redeclarable,
+                           dp := { e.dp with inBind := saved.dp.inBind } }
   return r
 termination_by structural fuel
 
@@ -3622,6 +3682,15 @@ concatenation.  They have the net type of `` `default_nettype ``; with
 def declareImplicit : Expr Pos → TC Unit
   | .ident p none n => do
     if (← lookup none n).isNone && ((← get).units.get? n).isNone then
+      -- in the instantiation of a bind directive, a name that is declared
+      -- in the compilation-unit scope, or that a wildcard import of the
+      -- target scope would import, is declared in a scope whose
+      -- declarations can be referenced from the target scope, so it is no
+      -- implicit net (6.10); but it is not visible to the directive
+      -- (23.11, `lookupIn`; the reason is added by `Items.boundInst`)
+      let env ← get
+      if (bindScope? env).isSome && (env.scopes.any (·.contains n)) then
+        withPos p (error s!"undeclared identifier '{n}'")
       match (← get).implicitNet with
       | none =>
         withPos p (error s!"undeclared identifier '{n}': there are no implicit nets with `default_nettype none (6.10, 22.8)")

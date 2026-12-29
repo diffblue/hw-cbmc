@@ -1,0 +1,1 @@
+tests/errors/bind_type_unit.sv:8:1: type error in module 'tgt', bind 'tgt': 'ut', the value of the type parameter of 'chk', is not a type name that is visible in the target scope (23.11): 'ut' is declared in, or imported into, the compilation-unit scope, which is not visible in a bind directive (23.11)

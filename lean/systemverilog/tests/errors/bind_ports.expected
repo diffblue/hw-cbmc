@@ -1,0 +1,1 @@
+tests/errors/bind_ports.sv:11:1: type error in module 'leaf', bind 'top.u', instance of 'chk': too many port connections: 'chk' has 1 port(s), got 2

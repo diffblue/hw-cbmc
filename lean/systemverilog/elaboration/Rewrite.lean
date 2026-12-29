@@ -8,7 +8,9 @@
     module or generate block of the `defparam`); other hierarchical
     targets are resolved during the elaboration of the design
     (`Items.resolveDefparams`), and with such targets, every instance
-    gets an item of its own (`splitInsts`).  A `defparam` takes
+    gets an item of its own (`splitInsts`), as with bind directives
+    (23.11) that are resolved during the elaboration of the design
+    (`needsHier`).  A `defparam` takes
     precedence over a parameter value assignment of the instance
     (23.10.3), and the last `defparam` of a parameter wins (23.10.1).
   * instances of user-defined primitives (29.3) parsed as module instances
@@ -259,11 +261,34 @@ def splitInsts (is : List (Item Pos)) : List (Item Pos) :=
 termination_by is
 decreasing_by all_goals item_decr
 
+/-- Are there bind directives (23.11) among the items of a unit, also in
+its generate blocks?  Their targets are resolved during the elaboration
+of the design (`Items.resolveBinds`), like the targets of defparams. -/
+def hasBind (is : List (Item Pos)) : Bool :=
+  is.attach.any fun
+    | ⟨.bind .., _⟩ => true
+    | ⟨.genRegion is, _⟩ | ⟨.genBlock (.mk _ is), _⟩ | ⟨.genFor _ _ _ _ _ (.mk _ is), _⟩ =>
+      hasBind is
+    | ⟨.genIf _ (.mk _ t) e, _⟩ => hasBind t || (e.attach.any fun | ⟨.mk _ is, _⟩ => hasBind is)
+    | ⟨.genCase _ items, _⟩ => items.attach.any fun | ⟨.mk _ (.mk _ is), _⟩ => hasBind is
+    | _ => false
+termination_by is
+decreasing_by all_goals item_decr
+
+/-- Does a bind directive of the compilation unit have target instances?
+(One without them binds into all instances of its target scope, which
+needs no elaboration of the design.) -/
+def bindNeedsDesign : Item Pos → Bool
+  | .bind _ t ts .. => ts.isSome || !(t matches .ident _ none _)
+  | _ => false
+
 /-- Does the source text have defparams whose targets `scope` does not
-resolve? -/
+resolve, or bind directives (23.11) that are resolved during the
+elaboration of the design? -/
 def needsHier (src : SourceText Pos) : Bool :=
   src.any fun
-    | .module m => hasHierDefparam m.items
+    | .module m => hasHierDefparam m.items || hasBind m.items
+    | .item i => bindNeedsDesign i
     | _ => false
 
 def hasDefparam (is : List (Item Pos)) : Bool :=
@@ -283,11 +308,11 @@ def source (src : SourceText Pos) : Except String (SourceText Pos) := do
     | .module x => m.insert x.name x
     | _ => m) {}
   let udps := src.filterMap fun | .item (.udp u) => some u.name | _ => none
-  let hasWork := !udps.isEmpty || src.any fun
+  let hier := needsHier src
+  let hasWork := !udps.isEmpty || hier || src.any fun
     | .module m => hasDefparam m.items
     | _ => false
   if !hasWork then return src
-  let hier := needsHier src
   src.mapM fun
     | .module m => do
       let is ← scope mods udps m.items

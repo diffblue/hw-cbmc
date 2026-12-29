@@ -1,0 +1,1 @@
+tests/errors/bind_self.sv:6:1: type error in compilation unit: bind 'main': 'main' cannot be bound into itself: the directive would bind into the instances it creates (23.11)

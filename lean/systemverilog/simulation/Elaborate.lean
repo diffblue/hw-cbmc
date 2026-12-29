@@ -15,6 +15,11 @@
   and the second pass types the port connections and the hierarchical
   references into the children against the children's actual
   parameterization (`Env.instUnits`).
+
+  The instances that bind directives add to an instance (23.11) are in
+  the tables of `checkSourceEnv` (`DefparamState.bindUnits`, `bindInsts`);
+  `checkUnit` elaborates them at the end of the unit, so they are recorded
+  in `Env.instances` like the instances written there.
 -/
 import elaboration.Items
 
@@ -57,7 +62,7 @@ decreasing_by all_goals (have := List.sizeOf_lt_of_mem ‹_›; simp at this ⊢
 here. -/
 def topUnits (src : SourceText Pos) (env : Env) : List String :=
   let ms := src.filterMap fun | .module m => some m | _ => none
-  let used := ms.flatMap fun m => instantiated m.items
+  let used := instantiatedUnits src
   (ms.filter fun m => m.kind != .interface && !used.contains m.name &&
     (missingParams m ((env.topParams.get? m.name).getD [])).isEmpty).map (·.name)
 
@@ -70,7 +75,9 @@ def elabUnit (env : Env) (md : Module Pos) (vals : List (String × ParamVal))
   let env0 := { env with unroll := true, overrides := vals, instances := #[], instUnits,
                          newBlocks := [],
                          where_ := [], specDepth := 0, curClass := none, retTy := none,
-                         procClock := none, dp := { env.dp with inst := path } }
+                         procClock := none,
+                         -- (the instances bound into the instance `path`, 23.11)
+                         dp := { env.dp with inst := path, atInst := true, underBind := false } }
   match (checkUnit md).run env0 with
   | .ok ((ma, sigs, sc), env') => return (ma, sigs, sc, env'.instances, env'.newBlocks)
   | .error e => throw e

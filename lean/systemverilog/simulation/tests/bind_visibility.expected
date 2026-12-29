@@ -1,0 +1,3 @@
+top.t.c1: used=5 cand=zz unit_v=zz w=7 t=12 bits=8
+top.t.cand: used=5 cand=01 unit_v=02 w=3 t=1 bits=1
+top.t.inner: used=5 cand=01 unit_v=02 w=3 t=0 bits=1

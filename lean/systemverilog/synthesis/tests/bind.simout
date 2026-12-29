@@ -1,0 +1,6 @@
+a=0000 b=00 o=0 u1.e.hit=0
+a=0001 b=01 o=0 u1.e.hit=0
+a=0010 b=10 o=0 u1.e.hit=0
+a=1001 b=01 o=1 u1.e.hit=0
+a=1010 b=10 o=1 u1.e.hit=1
+a=1011 b=11 o=1 u1.e.hit=0

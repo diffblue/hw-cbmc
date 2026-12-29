@@ -1,0 +1,1 @@
+tests/errors/bind_checker.sv:9:11: syntax error: the instantiation of the checker 'pk::chk' in a bind directive: checkers are not supported (17, 23.11)

@@ -1,0 +1,1 @@
+tests/errors/bind_type_mismatch.sv:9:3: type error in module 'tgt', bind 'tgt': 'tt', the value of the type parameter of 'chk', is 'logic [3:0]' in the scope of the bind directive and 'logic [7:0]' in the target scope: the types do not match (23.11, 6.22.1)

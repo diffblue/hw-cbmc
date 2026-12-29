@@ -40,7 +40,7 @@ digits and `_$'.:+-*/%<>=!~&|^?#` are quoted.  The vocabulary:
 | declarators | `(dcl name (udims dim...) INIT)`; dimensions `(r m l)`, `(size n)`, `(unsized)`, `(queue b)`, `(assoc k)` |
 | declarations | `(var CONST LIFETIME T dcl...)`, `(net NETTYPE STRENGTH T DELAY dcl...)` (STRENGTH is `_` for the default `(strong0, strong1)`, `(strength S0 S1)` with the strength of the value 0 first, as in `(strength pull0 weak1)`, or `(charge small\|medium\|large)`; DELAY is `_`, `e`, or `(delays rise fall [turnoff])`; NETTYPE is a `net_type`, `interconnect` or `(nettype [p::]n)` for a user-defined nettype), `(nettype T name [p::]f\|_)`, `(param LOCAL T dcl...)`, `(type_param LOCAL name T)`, `(typedef T name (udims...))`, `(import p x)`, `(genvar x...)` |
 | module items | `(port_decl DIR NETTYPE VAR T dcl...)`, `(assign STRENGTH DELAY (= l r)...)`, `(initial S)`, `(always S)`, `(always_ff S)`, ..., `(function LIFETIME T name (ports (tfport DIR T dcl)...) decl... S...)` (DIR `const_ref` for `const ref`), `(task ...)`, `(dpi_import SPEC PURE\|context\|_ CNAME\|_ function\|task T name (ports (tfport DIR T dcl)...))`, `(inst M (params (o e)\|(n x e)...) (i name (udims...) conn...)...)` with connections `(o e)`, `(n x e)`, `(n. x)`, `(.*)` |
-| other items | `(export p\|* x\|*)` (26.6), `(defparam (= l r)...)` (23.10.1), `(timeunits U\|_ P\|_)` (3.14.2), `(gate KIND STRENGTH DELAY (g name\|_ (r m l)\|_ term...)...)` (28), `(udp_inst U STRENGTH DELAY (g ...)...)`, `(primitive name (ports x...) reg\|_ INIT (row sym... STATE\|_ out)...)` (29); a virtual interface type is `(virtual I (params ...) mp\|_)` |
+| other items | `(export p\|* x\|*)` (26.6), `(defparam (= l r)...)` (23.10.1), `(bind TARGET (instances TARGET...)\|_ (inst M (params ...) (i ...)...))` (23.11), `(timeunits U\|_ P\|_)` (3.14.2), `(gate KIND STRENGTH DELAY (g name\|_ (r m l)\|_ term...)...)` (28), `(udp_inst U STRENGTH DELAY (g ...)...)`, `(primitive name (ports x...) reg\|_ INIT (row sym... STATE\|_ out)...)` (29); a virtual interface type is `(virtual I (params ...) mp\|_)` |
 | generate | `(generate item...)`, `(gen_for genvar\|_ x init cond step B)`, `(gen_if c B B)`, `(gen_case e (item (labels...) B)... (default B))`, blocks `(gblock name item...)` |
 | SVA | `(match_items s item...)`, `(sva_locals decl... s)`, `(sva_inst n arg...)`, `(## l r s)`, ...; `let`: `(let name (ports (let_port T\|_ x DEFAULT)...) body)` |
 | statements | `(= l r [CTL])`, `(+= l r)`, ..., `(nb<= l r [CTL])`, `(do e)`, `(void e)`, `(proc_assign l r)`, `(deassign l)`, `(force l r)`, `(release l)`, `(if Q c S S)`, `(case\|casez\|casex Q inside\|_ e (item (labels...) S)... (default S))`, `(begin name decl... S...)`, `(fork join\|join_any\|join_none name ...)`, `(for (init...) c (step...) S)`, `(while c S)`, `(do_while c S)`, `(repeat n S)`, `(forever S)`, `(timed CTL S)`, `(wait c S)`, `(return [e])`, `(disable x)`, `(-> e)`, `(null)`, `(randsequence TOP (production T name (ports (tfport DIR T dcl)...) (rule WEIGHT P...)...)...)` |
@@ -175,6 +175,24 @@ Coverage:
   `export *::*;` (26.6) as package items;
 - `defparam` (23.10.1) with one or more `hierarchical_identifier =
   constant_mintypmax_expression` assignments;
+- bind directives (23.11, A.1.4): `bind bind_target_scope [ :
+  bind_target_instance_list ] bind_instantiation ;` and `bind
+  bind_target_instance bind_instantiation ;`, in the compilation unit
+  (a `description`, A.1.2) and as an item of a module, an interface or a
+  generate block of these (a `module_common_item`, A.1.4), also with
+  attribute instances; not in a program or a generate block of a program
+  (A.1.7, footnote 5 of A.10; 23.11 lists a module, an interface and the
+  compilation-unit scope), and not in a package (A.1.11).  A target is a
+  hierarchical identifier, also with `$root`, whose components may have
+  constant selects, also the last one (`a.b[1]`, an element of an array
+  of instances); the target scope before a `:` is a simple identifier.
+  The instantiation is parsed like a module, interface or program
+  instantiation (parameter value assignment, one or more instances with
+  optional ranges, ordered, named, `.name` and `.*` connections).
+  Whether a target without a list of instances is a target scope or a
+  target instance is decided by elaboration.  A checker instantiation
+  with a package scope (`p::c`) is rejected as not supported; `bind` is
+  an identifier in the Verilog standards (22.14);
 - `timeunit` and `timeprecision` (3.14.2.2): at most one declaration of
   each per time scope (repetitions must match), before the other items
   of the module, interface, program or package (or anywhere in the
@@ -224,7 +242,8 @@ introduced by later standards are identifiers in earlier ones, so, e.g.,
 A `` `resetall ``, `` `default_nettype ``, `` `begin_keywords `` or
 `` `end_keywords `` between the first and the last token of a module,
 interface, program, package or primitive is an error (22.3, 22.8, 22.14);
-checkers and configurations are not supported.  A module, interface or
+checkers and configurations are not supported (nor are checker
+instantiations in bind directives).  A module, interface or
 program records the `` `default_nettype `` in effect at its first token
 (`Module.implicitNet`, 22.8).
 

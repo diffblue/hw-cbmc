@@ -1,0 +1,53 @@
+# the registers start at 0; ten clock ticks
+set clk 0
+init
+print a b o u1.e.hit
+set clk 1
+settle
+set clk 0
+settle
+print a b o u1.e.hit
+set clk 1
+settle
+set clk 0
+settle
+print a b o u1.e.hit
+set clk 1
+settle
+set clk 0
+settle
+set clk 1
+settle
+set clk 0
+settle
+set clk 1
+settle
+set clk 0
+settle
+set clk 1
+settle
+set clk 0
+settle
+set clk 1
+settle
+set clk 0
+settle
+set clk 1
+settle
+set clk 0
+settle
+set clk 1
+settle
+set clk 0
+settle
+print a b o u1.e.hit
+set clk 1
+settle
+set clk 0
+settle
+print a b o u1.e.hit
+set clk 1
+settle
+set clk 0
+settle
+print a b o u1.e.hit

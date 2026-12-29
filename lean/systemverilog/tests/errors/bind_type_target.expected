@@ -1,0 +1,1 @@
+tests/errors/bind_type_target.sv:9:3: type error in module 'tgt', bind 'tgt': 'tt', the value of the type parameter of 'chk', is not a type name that is visible in the target scope (23.11)

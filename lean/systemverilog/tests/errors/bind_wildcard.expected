@@ -1,0 +1,1 @@
+tests/errors/bind_wildcard.sv:7:17: type error in module 'tgt', bind 'tgt', instance of 'chk': undeclared identifier 'w': a bind directive does not import 'w' through the wildcard import of the package 'pk' in its target scope (23.11)

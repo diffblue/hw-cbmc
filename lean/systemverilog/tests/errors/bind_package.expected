@@ -1,0 +1,1 @@
+tests/errors/bind_package.sv:5:3: syntax error: a bind directive is not allowed in a package (A.1.11, 23.11)
