@@ -1,4 +1,4 @@
-CORE lean-frontend-verdict
+CORE lean-frontend-output
 cover_sequence9.sv
 --bound 10
 ^\[main\.0\.1\.p0\] cover .*: PROVED$
