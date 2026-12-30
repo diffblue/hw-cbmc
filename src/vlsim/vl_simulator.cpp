@@ -14,9 +14,12 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/memory_info.h>
 #include <util/std_expr.h>
 
+#include <ebmc/ebmc_error.h>
 #include <verilog/verilog_expr.h>
+#include <verilog/verilog_lowering.h>
 #include <verilog/verilog_typecheck_expr.h>
 
+#include <algorithm>
 #include <ctime>
 #include <iostream>
 #include <sstream>
@@ -821,20 +824,16 @@ void vl_simulatort::step(processt &process)
   }
 }
 
-/// The self-determined type of an argument of a display task, or nil when
-/// it is not known.  The arguments of system tasks are not type checked,
+/// The type-checked version of an argument of a system task, or nil when
+/// it has an error.  The arguments of system tasks are not type checked,
 /// and hence, the variables are resolved here, and the type checker is run
-/// on a copy of the argument.
-static typet argument_type(
+/// on a copy of the argument.  Calls of user-defined functions are replaced
+/// by a symbol, and hence the result must not be evaluated.
+static exprt type_check_argument(
   exprt expr,
   const symbol_tablet &symbol_table,
   const vl_simulator_statet &sim_state)
 {
-  if(expr.type().id() == ID_bool || can_cast_type<bitvector_typet>(expr.type()))
-  {
-    return expr.type();
-  }
-
   for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
   {
     if(
@@ -874,10 +873,180 @@ static typet argument_type(
        null_message_handler,
        ns))
   {
-    return typet{ID_nil};
+    return nil_exprt{};
   }
 
-  return expr.type();
+  return expr;
+}
+
+/// The self-determined type of an argument of a display task, or nil when
+/// it is not known.
+static typet argument_type(
+  const exprt &expr,
+  const symbol_tablet &symbol_table,
+  const vl_simulator_statet &sim_state)
+{
+  if(expr.type().id() == ID_bool || can_cast_type<bitvector_typet>(expr.type()))
+  {
+    return expr.type();
+  }
+
+  auto type_checked = type_check_argument(expr, symbol_table, sim_state);
+  if(type_checked.is_nil())
+    return typet{ID_nil};
+
+  // the array query functions and $bits return 'integer'
+  if(type_checked.type().id() == ID_verilog_integer)
+    return verilog_lowering(type_checked.type());
+
+  return type_checked.type();
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::call_system_function
+
+\*******************************************************************/
+
+mp_integer vl_simulatort::call_system_function(const function_call_exprt &call)
+{
+  const irep_idt base_name =
+    to_verilog_identifier_expr(call.function()).base_name();
+
+  // There are no command-line plusargs (1800-2017 21.6).
+  if(base_name == "$test$plusargs" || base_name == "$value$plusargs")
+    return 0;
+
+  // simulation time functions, 1800-2017 20.3
+  if(base_name == "$time" || base_name == "$realtime")
+    return sim_state.current_time;
+  else if(base_name == "$stime")
+    return sim_state.current_time % power(2, 32);
+
+  // The arguments of system tasks are not type checked.
+  exprt type_checked = call;
+  if(call.type().id().empty() || call.type().is_nil())
+    type_checked = type_check_argument(call, symbol_table, sim_state);
+
+  // The type checker replaces $onehot and $onehot0 by a predicate.
+  const bool is_onehot =
+    type_checked.id() == ID_onehot || type_checked.id() == ID_onehot0;
+
+  if(type_checked.id() == ID_function_call || is_onehot)
+  {
+    const exprt::operandst typed_arguments =
+      is_onehot ? type_checked.operands()
+                : to_function_call_expr(type_checked).arguments();
+
+    // These depend on the type of the argument only.
+    if(
+      base_name == "$bits" || base_name == "$left" || base_name == "$right" ||
+      base_name == "$low" || base_name == "$high" || base_name == "$size" ||
+      base_name == "$increment" || base_name == "$dimensions" ||
+      base_name == "$unpacked_dimensions")
+    {
+      const namespacet ns{symbol_table};
+      verilog_typecheck_exprt verilog_typecheck_expr{
+        verilog_standardt::SV2017, false, ns, log.get_message_handler()};
+
+      try
+      {
+        auto result =
+          verilog_typecheck_expr.elaborate_constant_system_function_call(
+            to_function_call_expr(type_checked));
+        if(result.is_constant())
+          return sim_state.eval_expr(result);
+      }
+      catch(const verilog_typecheck_exprt::errort &)
+      {
+        // not supported, see below
+      }
+    }
+
+    // The value of the i-th argument as an unsigned number, i.e., its bits.
+    // The type-checked argument cannot be evaluated if it has calls of
+    // user-defined functions, see type_check_argument.
+    auto argument_bits = [this, &call, &typed_arguments](
+                           std::size_t i) -> std::optional<mp_integer>
+    {
+      const typet &type = typed_arguments[i].type();
+      const typet lowered_type = verilog_lowering(type);
+
+      std::size_t width;
+      if(lowered_type.id() == ID_bool)
+        width = 1;
+      else if(
+        lowered_type.id() == ID_unsignedbv || lowered_type.id() == ID_signedbv)
+        width = to_bitvector_type(lowered_type).get_width();
+      else
+        return {};
+
+      const exprt &argument = call.arguments()[i];
+      const bool has_user_function_call = std::any_of(
+        argument.depth_begin(),
+        argument.depth_end(),
+        [](const exprt &e)
+        {
+          return e.id() == ID_function_call &&
+                 !to_function_call_expr(e).is_system_function_call();
+        });
+
+      const mp_integer modulus = power(2, width);
+      mp_integer value =
+        sim_state.eval_expr(
+          has_user_function_call ? argument : typed_arguments[i]) %
+        modulus;
+      return value < 0 ? value + modulus : value;
+    };
+
+    auto count_ones = [](mp_integer value)
+    {
+      mp_integer result = 0;
+      for(; value != 0; value /= 2)
+        result += value % 2;
+      return result;
+    };
+
+    if(!typed_arguments.empty())
+    {
+      if(auto bits = argument_bits(0))
+      {
+        // 1800-2017 20.8.1: the ceiling of the logarithm, and 0 for 0
+        if(base_name == "$clog2")
+        {
+          mp_integer result = 0;
+          for(mp_integer x = 1; x < *bits; x *= 2)
+            ++result;
+          return result;
+        }
+        // bit vector system functions, 1800-2017 20.9
+        else if(base_name == "$countones")
+          return count_ones(*bits);
+        else if(base_name == "$onehot")
+          return count_ones(*bits) == 1 ? 1 : 0;
+        else if(base_name == "$onehot0")
+          return count_ones(*bits) <= 1 ? 1 : 0;
+        else if(base_name == "$isunknown")
+          return 0; // the values are two-valued
+        // sign casts, 1800-2017 11.7
+        else if(base_name == "$unsigned")
+          return *bits;
+        else if(base_name == "$signed")
+        {
+          const auto lowered_type = verilog_lowering(type_checked.type());
+          const mp_integer modulus =
+            power(2, to_bitvector_type(lowered_type).get_width());
+          return *bits * 2 >= modulus ? *bits - modulus : *bits;
+        }
+      }
+    }
+  }
+
+  // Do not continue with a wrong value.
+  std::cout.flush();
+  throw ebmc_errort{}.with_location(call.source_location()).with_exit_code(2)
+    << "vlsim does not support the system function " << base_name
+    << " in this expression";
 }
 
 /// The value of a string literal or of a concatenation of string literals,
@@ -1289,22 +1458,9 @@ std::string vl_simulatort::format_display(
       }
       else if(spec == 't' || spec == 'T')
       {
-        // The system functions are not evaluated; $time, $stime and
-        // $realtime give the current simulation time.
         mp_integer time = sim_state.current_time;
         if(arg_index < args.size())
-        {
-          const auto &arg = args[arg_index++];
-          irep_idt name;
-          if(arg.id() == ID_function_call)
-          {
-            const auto &function = to_verilog_function_call(arg).function();
-            if(function.id() == ID_verilog_identifier)
-              name = to_verilog_identifier_expr(function).base_name();
-          }
-          if(name != "$time" && name != "$stime" && name != "$realtime")
-            time = sim_state.eval_expr(arg);
-        }
+          time = sim_state.eval_expr(args[arg_index++]);
 
         // The default time format has a minimum field width of 20
         // characters (1800-2023 20.4.3).

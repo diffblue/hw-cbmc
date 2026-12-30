@@ -1,0 +1,12 @@
+CORE
+unsupported-system-function1.sv
+
+^before$
+^file .* line 5: error: vlsim does not support the system function \$rtoi in this expression$
+^EXIT=2$
+^SIGNAL=0$
+--
+^after$
+--
+A system function that vlsim cannot evaluate is an error, and does not
+silently have the value 0.

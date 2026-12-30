@@ -35,7 +35,7 @@ public:
   // Set when an assertion fails
   bool assertion_failure = false;
 
-  // Evaluates a call of a user-defined function
+  // Evaluates a call of a user-defined function or of a system function
   std::function<mp_integer(const exprt &)> function_call_handler;
 
   // The most recently declared variable for each base name.  The
