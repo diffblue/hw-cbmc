@@ -76,6 +76,17 @@ public:
   void assign(const lvaluet &, const mp_integer &value);
   void assign(const exprt &lhs, const mp_integer &value);
 
+  /// Assign to the variable \p identifier, which has the given type.
+  void assign(
+    const irep_idt &identifier,
+    const typet &type,
+    const mp_integer &value);
+
+  /// The value that a variable of the given type has after \p value is
+  /// assigned to it, i.e., without the most significant bits that do not
+  /// fit (1800-2017 10.7).
+  static mp_integer truncate(const mp_integer &value, const typet &type);
+
   /// Evaluate an expression to an integer value.
   mp_integer eval_expr(const exprt &);
 };

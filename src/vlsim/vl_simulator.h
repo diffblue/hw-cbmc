@@ -68,6 +68,7 @@ private:
   std::map<irep_idt, const verilog_function_or_task_declt *> functions;
   bool loop_exit();
   void declare(const verilog_declt &);
+  void assign_declared(const irep_idt &identifier, const mp_integer &value);
   mp_integer call_function(const verilog_function_callt &);
 
   // Event scheduling follows 1800-2017 section 4.4.  Each 'initial' block
