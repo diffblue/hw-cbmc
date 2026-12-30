@@ -20,6 +20,10 @@ Author: Daniel Kroening, dkr@amazon.com
 
 /// 1800-2017 F.4.3
 /// Returns true iff the given SVA sequence admits an empty match.
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Rewrite.lean: admitsEmpty
+// Lean theorems:
+//   Proof/Rewrite.lean: admitsEmpty_iff
 bool admits_empty(const exprt &expr)
 {
   PRECONDITION(expr.type().id() == ID_verilog_sva_sequence);
@@ -195,6 +199,10 @@ sequence_union(std::vector<exprt> alternatives, const typet &type)
 /// Returns a sequence whose matches are the non-empty matches of the given
 /// sequence, or {} if there are none.  No subexpression of the result
 /// admits an empty match.
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Rewrite.lean: nonEmptyMatches
+// Lean theorems:
+//   Proof/Rewrite.lean: tight_nonEmptyMatches, nonEmptyMatches_ready
 static std::optional<exprt> non_empty_matches(exprt expr)
 {
   PRECONDITION(expr.type().id() == ID_verilog_sva_sequence);
@@ -426,6 +434,10 @@ static std::optional<exprt> non_empty_matches(exprt expr)
   }
 }
 
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Rewrite.lean: rewrite
+// Lean theorems:
+//   Proof/Rewrite.lean: tight_rewrite
 exprt rewrite_sva_sequence(exprt expr)
 {
   const auto type = expr.type();

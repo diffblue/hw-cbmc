@@ -48,6 +48,7 @@ jobs:
         lean/smv_frontend
         lean/ltl2tgba
         lean/ranking_function
+        lean/sva_to_ltl
     steps:
       - uses: actions/checkout@v7
         with:

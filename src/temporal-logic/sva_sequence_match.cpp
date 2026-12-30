@@ -35,6 +35,10 @@ static const std::size_t MAX_REPETITION_MATCHES = 10000;
 
 // The matches of from, ..., to repetitions.  Each repetition may use a
 // different match of the operand.
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Matches.lean: power, repeatMatches
+// Lean theorems:
+//   Proof/Matches.lean: denotes_repeatMatches
 static std::vector<sva_sequence_matcht> repeat(
   const std::vector<sva_sequence_matcht> &matches_op,
   const mp_integer &from,
@@ -81,6 +85,10 @@ overlapping_concat(sva_sequence_matcht a, sva_sequence_matcht b)
   return concat(std::move(a), b);
 }
 
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Matches.lean: matchesRec
+// Lean theorems:
+//   Proof/Matches.lean: denotes_matchesRec
 std::vector<sva_sequence_matcht> sva_sequence_matches_rec(const exprt &sequence)
 {
   if(sequence.id() == ID_sva_boolean)
@@ -247,6 +255,10 @@ std::vector<sva_sequence_matcht> sva_sequence_matches_rec(const exprt &sequence)
   }
 }
 
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Matches.lean: sequenceMatches
+// Lean theorems:
+//   Proof/Matches.lean: sequenceMatches_exact
 std::vector<sva_sequence_matcht> LTL_sequence_matches(const exprt &sequence)
 {
   // rewrite, then do recursion
