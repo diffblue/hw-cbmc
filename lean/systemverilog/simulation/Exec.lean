@@ -1532,13 +1532,13 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       let fv := condBranch (← (eval fuel) f) f.ann.final a.final
       -- an unknown predicate combines the branches (11.4.11)
       return match tv with
-        | some tv => condMerge tv fv
+        | some tv => condMerge a.final tv fv
         | none => fv
     match truthOf (← (eval fuel) c) with
     | .t => return condBranch (← (eval fuel) t) t.ann.final a.final
     | .f => return condBranch (← (eval fuel) f) f.ann.final a.final
     | .x =>
-      return condMerge (condBranch (← (eval fuel) t) t.ann.final a.final)
+      return condMerge a.final (condBranch (← (eval fuel) t) t.ann.final a.final)
         (condBranch (← (eval fuel) f) f.ann.final a.final)
   | .inside _ x set =>
     let v ← (eval fuel) x

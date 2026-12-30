@@ -476,7 +476,7 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
     | .t => return condBranch (← evalA h t) t.ann.final a.final
     | .f => return condBranch (← evalA h f) f.ann.final a.final
     | .x =>
-      return condMerge (condBranch (← evalA h t) t.ann.final a.final)
+      return condMerge a.final (condBranch (← evalA h t) t.ann.final a.final)
         (condBranch (← evalA h f) f.ann.final a.final)
   | .inside _ x set =>
     let v ← evalA h x
