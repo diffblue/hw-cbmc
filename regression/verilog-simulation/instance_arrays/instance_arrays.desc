@@ -1,4 +1,4 @@
-CORE
+CORE vlsim-unsupported
 instance_arrays.sv
 
 ^top\.s\[2\]: a=10 P=0$

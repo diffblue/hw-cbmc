@@ -1,4 +1,4 @@
-CORE
+CORE vlsim-unsupported
 instance_arrays_nested.sv
 
 ^e=0d f=12 g=12345678 h=42522121$
