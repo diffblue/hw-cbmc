@@ -6,7 +6,7 @@ verilog1.sv
 ^ASSIGN next\(main\.x\):=\!main\.x;$
 ^INIT !main\.x$
 ^-- main.assert.1$
-^LTLSPEC G F main\.x$
+^LTLSPEC NAME main\.assert\.1 := G F main\.x$
 ^-- main.assert.2$
 ^-- not translated$
 ^EXIT=0$

@@ -1,0 +1,11 @@
+CORE
+spec_names1.sv
+--smv-word-level
+^LTLSPEC NAME main\.p0 := G \(!a \| X q\)$
+^LTLSPEC NAME main\.c0 := G !\(a & X q\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^(LTL|CTL)SPEC [^N]
+--
+As smv-netlist/spec_names1.desc.

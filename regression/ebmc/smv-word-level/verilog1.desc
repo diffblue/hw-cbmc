@@ -5,7 +5,7 @@ verilog1.sv
 ^VAR x : unsigned word\[32\];$
 ^INIT x = 0ud32_0$
 ^TRANS next\(x\) = x \+ unsigned\(0sd32_1\)$
-^LTLSPEC F x = unsigned\(0sd32_10\)$
+^LTLSPEC NAME main\.assert\.1 := F x = unsigned\(0sd32_10\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

@@ -1,10 +1,10 @@
 CORE
 always_with_range1.sv
 --smv-netlist
-^LTLSPEC node275 & X node275 & X X node275 .*
-^LTLSPEC G node275$
-^LTLSPEC node275 & X node275 & X X node275 .*
-^LTLSPEC G \(node306 -> X node337\)$
+^LTLSPEC NAME main\.p0 := node275 & X node275 & X X node275 .*
+^LTLSPEC NAME main\.p1 := G node275$
+^LTLSPEC NAME main\.p2 := node275 & X node275 & X X node275 .*
+^LTLSPEC NAME main\.p3 := G \(node306 -> X node337\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

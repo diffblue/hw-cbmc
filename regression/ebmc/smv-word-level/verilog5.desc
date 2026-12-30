@@ -3,7 +3,7 @@ verilog5.sv
 --smv-word-level
 ^INIT ebmc__\$past1_1 = FALSE$
 ^TRANS next\(ebmc__\$past1_1\) = _in$
-^LTLSPEC G _in = \(X ebmc__\$past1_1\)$
+^LTLSPEC NAME main\.p1 := G _in = \(X ebmc__\$past1_1\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

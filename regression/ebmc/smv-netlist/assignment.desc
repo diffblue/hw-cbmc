@@ -1,9 +1,9 @@
 CORE
 assignment.sv
 --smv-netlist --simple-netlist
-^LTLSPEC G \!main\.data\[1\]$
+^LTLSPEC NAME main\.assert\.1 := G \!main\.data\[1\]$
 ^EXIT=0$
 ^SIGNAL=0$
 --
-^LTLSPEC G TRUE$
+^LTLSPEC NAME .* := G TRUE$
 --

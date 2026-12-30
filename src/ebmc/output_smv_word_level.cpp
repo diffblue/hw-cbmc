@@ -15,6 +15,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <smvlang/smv_expr.h>
 #include <smvlang/smv_keywords.h>
 #include <temporal-logic/sva_to_ltl.h>
+#include <trans-netlist/smv_netlist.h>
 #include <trans-word-level/next_symbol.h>
 
 #include "ebmc_error.h"
@@ -294,14 +295,17 @@ static void smv_properties(
     if(property.is_disabled() || property.is_assumed())
       continue;
 
+    // Each specification is named, as in the netlist output.
+    auto name = " NAME " + id2smv(property.name) + " := ";
+
     if(is_CTL(property.normalized_expr))
     {
-      out << "CTLSPEC "
+      out << "CTLSPEC" << name
           << smv_expr_printer(property.normalized_expr, identifier_map);
     }
     else if(is_LTL(property.normalized_expr))
     {
-      out << "LTLSPEC "
+      out << "LTLSPEC" << name
           << smv_expr_printer(property.normalized_expr, identifier_map);
     }
     else if(is_SVA(property.normalized_expr))
@@ -310,7 +314,7 @@ static void smv_properties(
       try
       {
         auto ltl = SVA_to_LTL(property.normalized_expr);
-        out << "LTLSPEC " << smv_expr_printer(ltl, identifier_map);
+        out << "LTLSPEC" << name << smv_expr_printer(ltl, identifier_map);
       }
       catch(sva_to_ltl_unsupportedt error)
       {
