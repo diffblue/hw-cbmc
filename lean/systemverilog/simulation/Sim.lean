@@ -131,7 +131,7 @@ def assertTick (aid : Nat) : SimM Unit := do
         let lbl := match ca.label with
           | some l => s!"assertion {l}"
           | none => "assertion"
-        emit (← severityLine (toString ca.pos) "Error" ca.scope s!"{lbl} failed")
+        emit (← severityLine ca.pos.loc "Error" ca.scope s!"{lbl} failed")
   modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with pending := keep } }
 
 /-- The end of simulation (`$finish`, no more events, or the time
@@ -162,7 +162,7 @@ def finishAsserts : SimM Unit := do
         let lbl := match ca.label with
           | some l => s!"assertion {l}"
           | none => "assertion"
-        emit (← severityLine (toString ca.pos) "Error" ca.scope s!"{lbl} failed")
+        emit (← severityLine ca.pos.loc "Error" ca.scope s!"{lbl} failed")
 
 def runEv (ev : Ev) : SimM Unit := do
   match ev with
@@ -198,7 +198,7 @@ def runReport (r : DReport) (now : Bool) : SimM Unit := do
     modify fun s => { s with procs := s.procs.modify pid fun p => { p with locals := r.frame :: r.locals } }
     if now then runProc pid 0 else pushActive (.run pid 0)
   | none =>
-    if r.fail then emit (← severityLine (toString r.pos) "Error" r.scope "assertion failed")
+    if r.fail then emit (← severityLine r.pos.loc "Error" r.scope "assertion failed")
 
 /-- The Postponed region: the reports of final deferred assertions
 (16.4.1), `$strobe` and `$monitor` (21.2.2, 21.2.3). -/

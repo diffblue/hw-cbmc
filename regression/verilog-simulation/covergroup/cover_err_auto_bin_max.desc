@@ -2,7 +2,7 @@ CORE vlsim-unsupported
 cover_err_auto_bin_max.sv
 
 ^0\.0 0/0$
-^simulation error: cover_err_auto_bin_max\.sv:8:5: option\.auto_bin_max of coverpoint 'a' is -1: it is not negative \(19\.5\.3, 19\.7\)$
+^simulation error: file cover_err_auto_bin_max\.sv line 8: option\.auto_bin_max of coverpoint 'a' is -1: it is not negative \(19\.5\.3, 19\.7\)$
 ^EXIT=3$
 ^SIGNAL=0$
 --

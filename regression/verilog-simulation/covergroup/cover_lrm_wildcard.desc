@@ -26,7 +26,7 @@ cover_lrm_wildcard.sv
 ^      bins T0_3_array\[0=>3\]: 1$
 ^      bins T0_3_array\[1=>2\]: 1$
 ^      bins T0_3_array\[1=>3\]: 0$
-^cover_lrm_wildcard\.sv:20:7: warning: the value 4'b00x1 of bins 'nox' of coverpoint 'cv' has x or z bits, and the bins are not wildcard bins: it is in no bin \(19\.5\.7\)$
+^file cover_lrm_wildcard\.sv line 20: warning: the value 4'b00x1 of bins 'nox' of coverpoint 'cv' has x or z bits, and the bins are not wildcard bins: it is in no bin \(19\.5\.7\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

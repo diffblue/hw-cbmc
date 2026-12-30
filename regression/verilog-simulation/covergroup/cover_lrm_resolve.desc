@@ -21,15 +21,15 @@ cover_lrm_resolve.sv
 ^    coverpoint ce: coverage 100\.00% \(2/2 bins\)$
 ^      bins a: 2$
 ^      bins b: 1$
-^cover_lrm_resolve\.sv:10:7: warning: the range \[6:10\] of bins 'b1' of coverpoint 'p1' has values that are not values of the type of the coverpoint: it is taken as \{\[6:7\]\} \(19\.5\.7\)$
-^cover_lrm_resolve\.sv:11:7: warning: the value -1 of bins 'b2' of coverpoint 'p1' is negative, and the coverpoint is unsigned: it is in no bin \(19\.5\.7\)$
-^cover_lrm_resolve\.sv:11:7: warning: the range \[1:10\] of bins 'b2' of coverpoint 'p1' has values that are not values of the type of the coverpoint: it is taken as \{\[1:7\]\} \(19\.5\.7\)$
-^cover_lrm_resolve\.sv:11:7: warning: the value 15 of bins 'b2' of coverpoint 'p1' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
-^cover_lrm_resolve\.sv:14:7: warning: the range \[2:5\] of bins 'b3' of coverpoint 'p2' has values that are not values of the type of the coverpoint: it is taken as \{\[2:3\]\} \(19\.5\.7\)$
-^cover_lrm_resolve\.sv:14:7: warning: no value of the range \[6:10\] of bins 'b3' of coverpoint 'p2' is a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
-^cover_lrm_resolve\.sv:15:7: warning: the range \[1:10\] of bins 'b4' of coverpoint 'p2' has values that are not values of the type of the coverpoint: it is taken as \{\[1:3\]\} \(19\.5\.7\)$
-^cover_lrm_resolve\.sv:15:7: warning: the value 15 of bins 'b4' of coverpoint 'p2' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
-^cover_lrm_resolve\.sv:28:7: warning: the value 8 of bins 'none' of coverpoint 'cu' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 10: warning: the range \[6:10\] of bins 'b1' of coverpoint 'p1' has values that are not values of the type of the coverpoint: it is taken as \{\[6:7\]\} \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 11: warning: the value -1 of bins 'b2' of coverpoint 'p1' is negative, and the coverpoint is unsigned: it is in no bin \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 11: warning: the range \[1:10\] of bins 'b2' of coverpoint 'p1' has values that are not values of the type of the coverpoint: it is taken as \{\[1:7\]\} \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 11: warning: the value 15 of bins 'b2' of coverpoint 'p1' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 14: warning: the range \[2:5\] of bins 'b3' of coverpoint 'p2' has values that are not values of the type of the coverpoint: it is taken as \{\[2:3\]\} \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 14: warning: no value of the range \[6:10\] of bins 'b3' of coverpoint 'p2' is a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 15: warning: the range \[1:10\] of bins 'b4' of coverpoint 'p2' has values that are not values of the type of the coverpoint: it is taken as \{\[1:3\]\} \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 15: warning: the value 15 of bins 'b4' of coverpoint 'p2' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^file cover_lrm_resolve\.sv line 28: warning: the value 8 of bins 'none' of coverpoint 'cu' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

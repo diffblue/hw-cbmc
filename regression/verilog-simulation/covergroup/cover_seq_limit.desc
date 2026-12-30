@@ -2,7 +2,7 @@ CORE vlsim-unsupported
 cover_seq_limit.sv
 
 ^before$
-^simulation error: unsupported: cover_seq_limit\.sv:11:7: more than 4096 transitions of bins 'b' of coverpoint 'a' \(19\.5\.2\)$
+^simulation error: unsupported: file cover_seq_limit\.sv line 11: more than 4096 transitions of bins 'b' of coverpoint 'a' \(19\.5\.2\)$
 ^EXIT=3$
 ^SIGNAL=0$
 --

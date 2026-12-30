@@ -1,2 +1,2 @@
-simulation/tests/fatal_default.sv:5:14: Fatal at time 2 in top: message only
-simulation/tests/fatal_default.sv:5:14: $fatal called at time 2
+file simulation/tests/fatal_default.sv line 5: Fatal at time 2 in top: message only
+file simulation/tests/fatal_default.sv line 5: $fatal called at time 2

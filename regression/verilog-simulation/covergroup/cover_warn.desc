@@ -12,13 +12,13 @@ cover_warn.sv
 ^    coverpoint cs: coverage 50\.00% \(1/2 bins\)$
 ^      bins m: 0$
 ^      bins neg: 1$
-^cover_warn\.sv:12:7: warning: the wildcard value 4'b1z0z of bins 'w1' of coverpoint 'ca' stands for no value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
-^cover_warn\.sv:13:7: warning: the wildcard value 3'bz01 of bins 'w2' of coverpoint 'ca' also stands for values that the type of the coverpoint does not have: they are in no bin \(19\.5\.7\)$
-^cover_warn\.sv:15:7: warning: the bound 0\.500000 of a range of bins 'r' of coverpoint 'ca' is not an integer: the range has the integers that it includes \(19\.5\.7\)$
-^cover_warn\.sv:15:7: warning: the bound 2\.500000 of a range of bins 'r' of coverpoint 'ca' is not an integer: the range has the integers that it includes \(19\.5\.7\)$
-^cover_warn\.sv:17:7: warning: the bound 2'b1x of a range of bins 'x' of coverpoint 'ca' has x or z bits, and the bins are not wildcard bins: the range is in no bin \(19\.5\.7\)$
-^cover_warn\.sv:22:7: warning: the range \[3:2\] of bins 'e' of coverpoint 'ca' is empty \(19\.5\.1\)$
-^cover_warn\.sv:29:7: warning: the value 4 of bins 'big' of coverpoint 'cs' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^file cover_warn\.sv line 12: warning: the wildcard value 4'b1z0z of bins 'w1' of coverpoint 'ca' stands for no value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^file cover_warn\.sv line 13: warning: the wildcard value 3'bz01 of bins 'w2' of coverpoint 'ca' also stands for values that the type of the coverpoint does not have: they are in no bin \(19\.5\.7\)$
+^file cover_warn\.sv line 15: warning: the bound 0\.500000 of a range of bins 'r' of coverpoint 'ca' is not an integer: the range has the integers that it includes \(19\.5\.7\)$
+^file cover_warn\.sv line 15: warning: the bound 2\.500000 of a range of bins 'r' of coverpoint 'ca' is not an integer: the range has the integers that it includes \(19\.5\.7\)$
+^file cover_warn\.sv line 17: warning: the bound 2'b1x of a range of bins 'x' of coverpoint 'ca' has x or z bits, and the bins are not wildcard bins: the range is in no bin \(19\.5\.7\)$
+^file cover_warn\.sv line 22: warning: the range \[3:2\] of bins 'e' of coverpoint 'ca' is empty \(19\.5\.1\)$
+^file cover_warn\.sv line 29: warning: the value 4 of bins 'big' of coverpoint 'cs' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

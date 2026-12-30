@@ -23,8 +23,8 @@ cover_lrm_coverage.sv
 ^nobins: 0\.0000 0/1$
 ^nobins: 100\.0000 1/1$
 ^\$get_coverage: 66\.6667$
-^cover_lrm_coverage\.sv:44:44: warning: the range \[5:4\] of bins 'e' of coverpoint 'ce' is empty \(19\.5\.1\)$
-^cover_lrm_coverage\.sv:47:25: warning: the range \[5:4\] of bins 'e' of coverpoint 'ce' is empty \(19\.5\.1\)$
+^file cover_lrm_coverage\.sv line 44: warning: the range \[5:4\] of bins 'e' of coverpoint 'ce' is empty \(19\.5\.1\)$
+^file cover_lrm_coverage\.sv line 47: warning: the range \[5:4\] of bins 'e' of coverpoint 'ce' is empty \(19\.5\.1\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

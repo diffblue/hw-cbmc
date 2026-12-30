@@ -2,7 +2,7 @@ CORE vlsim-unsupported
 sva_locals_names.sv
 
 ^a1 fails \(expected\)$
-^sva_locals_names\.sv:48:14: \$finish called at time 8$
+^file sva_locals_names\.sv line 48: \$finish called at time 8$
 ^EXIT=4$
 ^SIGNAL=0$
 --

@@ -2,7 +2,7 @@ CORE vlsim-unsupported
 cover_err_matches.sv
 
 ^before$
-^simulation error: cover_err_matches\.sv:6:33: the number of a 'matches' clause of a bins selection is 0: it is positive, or '\$' \(19\.6\.1\.2\)$
+^simulation error: file cover_err_matches\.sv line 6: the number of a 'matches' clause of a bins selection is 0: it is positive, or '\$' \(19\.6\.1\.2\)$
 ^EXIT=3$
 ^SIGNAL=0$
 --

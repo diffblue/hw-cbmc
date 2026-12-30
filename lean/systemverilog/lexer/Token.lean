@@ -18,6 +18,27 @@ structure Pos where
 instance : ToString Pos where
   toString p := if p.file.isEmpty then s!"{p.line}:{p.col}" else s!"{p.file}:{p.line}:{p.col}"
 
+/-- The position in the format of the C++ tools (`ebmc`, `vlsim`), which
+has no column: the output of `svsim`. -/
+def Pos.loc (p : Pos) : String :=
+  if p.file.isEmpty then s!"line {p.line}" else s!"file {p.file} line {p.line}"
+
+/-- The position of its text `file:line:col`. -/
+def Pos.parse? (s : String) : Option Pos :=
+  match (s.splitOn ":").reverse with
+  | c :: l :: f :: fs =>
+    match l.toNat?, c.toNat? with
+    | some line, some col => some { file := ":".intercalate (f :: fs).reverse, line, col }
+    | _, _ => none
+  | _ => none
+
+/-- The position at the start of an error message of the front end
+(`file:line:col: ...`), and the rest of the message. -/
+def splitPos (msg : String) : Option (Pos × String) :=
+  match msg.splitOn ": " with
+  | [] | [_] => none
+  | p :: rest => (Pos.parse? p).map (·, ": ".intercalate rest)
+
 /-! ## Literals (A.8.7, A.8.8) -/
 
 /-- Base of an integral number (5.7.1). -/

@@ -114,7 +114,7 @@ cover_lrm_with.sv
 ^    coverpoint cr: coverage 50\.00% \(1/2 bins\)$
 ^      bins r\[3\]: 0$
 ^      bins r\[5\]: 1$
-^cover_lrm_with\.sv:36:25: warning: the value 2\.500000 of bins 'r' of coverpoint 'cr' is not an integer: it is in no bin \(19\.5\.7\)$
+^file cover_lrm_with\.sv line 36: warning: the value 2\.500000 of bins 'r' of coverpoint 'cr' is not an integer: it is in no bin \(19\.5\.7\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

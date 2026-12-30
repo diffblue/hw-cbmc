@@ -66,20 +66,6 @@ where
 def plainError (msg : String) : String :=
   s!"\{\"severity\": \"error\", \"message\": {Rtl.jsonStr msg}}"
 
-/-- The position at the start of an error message of the stages before the
-synthesis (`file:line:col: ...`), and the rest of the message. -/
-def splitPos (msg : String) : Option (Pos × String) :=
-  match msg.splitOn ": " with
-  | [] | [_] => none
-  | p :: rest =>
-    match (p.splitOn ":").reverse with
-    | c :: l :: f :: fs =>
-      match l.toNat?, c.toNat? with
-      | some line, some col =>
-        some ({ file := ":".intercalate (f :: fs).reverse, line, col }, ": ".intercalate rest)
-      | _, _ => none
-    | _ => none
-
 /-- The context and the message of `CONTEXT: MESSAGE`.  The context may
 quote source text (`bind 'a[1 : 0]'`): the separator is the first `": "`
 after an even number of quotes. -/

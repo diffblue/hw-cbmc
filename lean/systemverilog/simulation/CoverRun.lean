@@ -82,7 +82,7 @@ def inCtx (scope : Nat) (locals : List (Std.HashMap String Nat)) (m : SimM α) :
     modify fun s => { s with scope := sc, locals := lo }
     throw e
 
-def warn (p : Pos) (msg : String) : SimM Unit := IO.eprintln s!"{p}: warning: {msg}"
+def warn (p : Pos) (msg : String) : SimM Unit := IO.eprintln s!"{p.loc}: warning: {msg}"
 
 /-- Is a guard or `with` expression true? -/
 def truth (v : Val) : Bool :=
@@ -123,9 +123,9 @@ def setInst (i : Inst) : SimM Unit :=
 def intOf (h : Hooks) (pos : Pos) (what : String) (e : Expr Ann) : SimM Int := do
   match ← h.eval e with
   | .bv x =>
-    if x.b != 0 then simError s!"{pos}: {what} has x or z bits (19.5)"
+    if x.b != 0 then simError s!"{pos.loc}: {what} has x or z bits (19.5)"
     return x.toIntS e.ann.final.signed
-  | _ => simError s!"{pos}: internal error: {what} is not integral"
+  | _ => simError s!"{pos.loc}: internal error: {what} is not integral"
 
 /-! ### The values of bins (19.5.1, 19.5.4, 19.5.7) -/
 
@@ -143,7 +143,7 @@ def BVal.text : BVal → String
 def BVal.ofVal (pos : Pos) (what : String) (signed : Bool) : Val → SimM BVal
   | .bv v => pure (.int v signed)
   | .real r => pure (.real r)
-  | _ => simError s!"{pos}: internal error: {what} is not integral or real"
+  | _ => simError s!"{pos.loc}: internal error: {what} is not integral or real"
 
 /-- What the values of bins are resolved with (19.5.7): the values of
 the coverpoint, whether the bins are wildcard bins (19.5.4), and the
@@ -173,7 +173,7 @@ def wildSet (c : VCtx) (v : BV) (signed : Bool) : SimM (VSet × Bool) := do
     match wildRanges c.d a b with
     | some s => out := out ++ s
     | none =>
-      unsupported s!"{c.pos}: a wildcard value of {c.what} with more than 12 x, z or ? bits above a bit that is 0 or 1 (19.5.4)"
+      unsupported s!"{c.pos.loc}: a wildcard value of {c.what} with more than 12 x, z or ? bits above a bit that is 0 or 1 (19.5.4)"
   return (out, cut)
 
 /-- The values of the coverpoint of a single value `x` of bins (19.5.7):
@@ -274,7 +274,7 @@ structure PCtx where
 (19.5.1.1), in their order and with their repetitions. -/
 def filterSet (c : PCtx) (pos : Pos) (what : String) (f : Expr Ann) (s : VSet) : SimM VSet := do
   let some vs := s.values maxValues |
-    unsupported s!"{pos}: a 'with' expression on more than {maxValues} values of {what} (19.5.1.1)"
+    unsupported s!"{pos.loc}: a 'with' expression on more than {maxValues} values of {what} (19.5.1.1)"
   let mut out : VSet := #[]
   for v in vs do
     c.h.write c.item (.bv (BV.ofInt c.d.width v.lo))
@@ -299,12 +299,12 @@ def valueBins (c : PCtx) (b : CovBins Ann) (items : VSet) (w : Option (Expr Ann)
   | some none =>
     let s ← filt items
     let some vs := s.values maxBins |
-      unsupported s!"{b.pos}: more than {maxBins} bins of {what} (19.5.1)"
+      unsupported s!"{b.pos.loc}: more than {maxBins} bins of {what} (19.5.1)"
     return (distinct vs).map fun v => mk s!"{b.name}[{v.text}]" #[v]
   | some (some n) =>
     let k ← intOf c.h b.pos s!"the number of {what}" n
-    if k ≤ 0 then simError s!"{b.pos}: the number of {what} is {k}: it is positive (19.5.1)"
-    if k > maxBins then unsupported s!"{b.pos}: more than {maxBins} bins of {what} (19.5.1)"
+    if k ≤ 0 then simError s!"{b.pos.loc}: the number of {what} is {k}: it is positive (19.5.1)"
+    if k > maxBins then unsupported s!"{b.pos.loc}: more than {maxBins} bins of {what} (19.5.1)"
     let sets ← if c.distFirst then (distribute items k.toNat).mapM filt
       else pure (distribute (← filt items) k.toNat)
     return (Array.range sets.size).map fun i => mk s!"{b.name}[{i}]" sets[i]!
@@ -333,23 +333,23 @@ def transBins (c : PCtx) (b : CovBins Ann) (sets : List (List (TransItem Ann))) 
             | some x => intOf c.h b.pos s!"a repetition count of {what}" x
             | none => pure l
           if l < 1 || u < l then
-            simError s!"{b.pos}: the repetition counts {l} and {u} of a transition of {what}: a count is positive, and the first is not larger than the second (19.5.2)"
+            simError s!"{b.pos.loc}: the repetition counts {l} and {u} of a transition of {what}: a count is positive, and the first is not larger than the second (19.5.2)"
           if u > maxSeqs then
-            unsupported s!"{b.pos}: a repetition count larger than {maxSeqs} in a transition of {what} (19.5.2)"
+            unsupported s!"{b.pos.loc}: a repetition count larger than {maxSeqs} in a transition of {what} (19.5.2)"
           pure (some k, l, u)
       if set.length == 1 && lo == 1 then
-        simError s!"{b.pos}: a transition of {what} has the length 0: it is a single set of values{if kind?.isSome then " that is repeated once" else ""} (19.5.2)"
+        simError s!"{b.pos.loc}: a transition of {what} has the length 0: it is a single set of values{if kind?.isSome then " that is repeated once" else ""} (19.5.2)"
       if b.kind != .bins && (kind? == some .goto || kind? == some .nonconsecutive) then
-        simError s!"{b.pos}: a transition of {what} has a goto or nonconsecutive repetition: the transitions of {b.kind.text} have a bounded length ({if b.kind == .ignore then "19.5.5" else "19.5.6"})"
+        simError s!"{b.pos.loc}: a transition of {what} has a goto or nonconsecutive repetition: the transitions of {b.kind.text} have a bounded length ({if b.kind == .ignore then "19.5.5" else "19.5.6"})"
       let parts : Array VSet ← if isArr then
           match s.values maxSeqs with
           | some vs => pure ((distinct vs).map fun v => #[v])
-          | none => unsupported s!"{b.pos}: more than {maxSeqs} transitions of {what} (19.5.2)"
+          | none => unsupported s!"{b.pos.loc}: more than {maxSeqs} transitions of {what} (19.5.2)"
         else pure (if s.isEmpty then #[] else #[s])
       -- the number of sequences, checked before they are built
       let nAlts := parts.size * (hi.toNat + 1 - lo.toNat)
       if nAlts > maxSeqs || prod.size * nAlts > maxSeqs then
-        unsupported s!"{b.pos}: more than {maxSeqs} transitions of {what} (19.5.2)"
+        unsupported s!"{b.pos.loc}: more than {maxSeqs} transitions of {what} (19.5.2)"
       let mut alts : Array (Array TAtom × String) := #[]
       for p in parts do
         let txt := String.intercalate "," (p.toList.map (·.text))
@@ -454,8 +454,8 @@ def buildPoint (h : Hooks) (cp : Coverpoint Ann) (oid optSig : Nat) (distFirst :
       | some none => bins := bins.push (dflt .each b.name)
       | some (some n) =>
         let k ← intOf h b.pos s!"the number of {what}" n
-        if k ≤ 0 then simError s!"{b.pos}: the number of {what} is {k}: it is positive (19.5.1)"
-        if k > maxBins then unsupported s!"{b.pos}: more than {maxBins} bins of {what} (19.5.1)"
+        if k ≤ 0 then simError s!"{b.pos.loc}: the number of {what} is {k}: it is positive (19.5.1)"
+        if k > maxBins then unsupported s!"{b.pos.loc}: more than {maxBins} bins of {what} (19.5.1)"
         for i in [0:k.toNat] do bins := bins.push (dflt .part s!"{b.name}[{i}]")
     | .defaultSeq => bins := bins.push (dflt .seq b.name)
   modify fun s => { s with locals := saved }
@@ -471,10 +471,10 @@ def buildPoint (h : Hooks) (cp : Coverpoint Ann) (oid optSig : Nat) (distFirst :
                               set := #[⟨v, v⟩] }
     | _ =>
       if autoMax < 0 then
-        simError s!"{cp.pos}: option.auto_bin_max of coverpoint '{cp.name}' is {autoMax}: it is not negative (19.5.3, 19.7)"
+        simError s!"{cp.pos.loc}: option.auto_bin_max of coverpoint '{cp.name}' is {autoMax}: it is not negative (19.5.3, 19.7)"
       let n := if 2 ^ d.width ≤ autoMax.toNat then 2 ^ d.width else autoMax.toNat
       if n > maxBins then
-        unsupported s!"{cp.pos}: more than {maxBins} automatic bins of coverpoint '{cp.name}' (19.5.3)"
+        unsupported s!"{cp.pos.loc}: more than {maxBins} automatic bins of coverpoint '{cp.name}' (19.5.3)"
       for (name, set) in autoBins d autoMax.toNat do
         bins := bins.push { name, base := "auto", kind := .bins, pos := cp.pos, set }
   -- the values of the bins: the others are those of a default bin
@@ -513,7 +513,7 @@ def buildPoint (h : Hooks) (cp : Coverpoint Ann) (oid optSig : Nat) (distFirst :
           | some true => ss := ss.push s
           | some false => pure ()
           | none =>
-            unsupported s!"{b.pos}: the transitions of {b.kind.text} '{b.name}' of coverpoint '{cp.name}' without the ignored and illegal transitions: more than {maxStates} states (19.5.5)"
+            unsupported s!"{b.pos.loc}: the transitions of {b.kind.text} '{b.name}' of coverpoint '{cp.name}' without the ignored and illegal transitions: more than {maxStates} states (19.5.5)"
       unless ss.isEmpty do
         kept := kept.push { b with seqs := ss, act := ss.map fun s => Array.replicate s.size 0 }
     else
@@ -550,7 +550,7 @@ def withSel (c : XCtx) (pos : Pos) (sub : Sel) (e : Expr Ann) (need : Option Nat
       match (c.pts[c.items[k]!]!.bins[t[k]!]!).vals.values maxValues with
       | some vs => vals := vals.push ((distinct vs).map (·.lo))
       | none =>
-        unsupported s!"{pos}: a 'with' expression of a bins selection on a bin of coverpoint '{c.pts[c.items[k]!]!.name}' with more than {maxValues} values (19.6.1.2)"
+        unsupported s!"{pos.loc}: a 'with' expression of a bins selection on a bin of coverpoint '{c.pts[c.items[k]!]!.name}' with more than {maxValues} values (19.6.1.2)"
     let total := vals.foldl (fun n v => n * v.size) 1
     let mut idx : Array Nat := Array.replicate t.size 0
     let mut sat := 0
@@ -558,7 +558,7 @@ def withSel (c : XCtx) (pos : Pos) (sub : Sel) (e : Expr Ann) (need : Option Nat
     for seen in [0:total] do
       evals := evals + 1
       if evals > maxValues then
-        unsupported s!"{pos}: a 'with' expression of a bins selection that is evaluated for more than {maxValues} tuples of values (19.6.1.2)"
+        unsupported s!"{pos.loc}: a 'with' expression of a bins selection that is evaluated for more than {maxValues} tuples of values (19.6.1.2)"
       for k in [0:t.size] do
         c.h.write c.sigs[k]! (.bv (BV.ofInt c.pts[c.items[k]!]!.dom.width vals[k]![idx[k]!]!))
       let ok := truth (← c.h.eval e)
@@ -590,7 +590,7 @@ def matchesNeed (c : XCtx) (p : Pos) : Option (Expr Ann) → SimM (Option Nat)
   | some x => do
     let n ← intOf c.h p "the number of a 'matches' clause of a bins selection" x
     if n ≤ 0 then
-      simError s!"{p}: the number of a 'matches' clause of a bins selection is {n}: it is positive, or '$' (19.6.1.2)"
+      simError s!"{p.loc}: the number of a 'matches' clause of a bins selection is {n}: it is positive, or '$' (19.6.1.2)"
     pure (some n.toNat)
 
 /-- A cross set expression with the elements `es` (19.6.1.4): the cross
@@ -603,12 +603,12 @@ def setSel (c : XCtx) (pos : Pos) (es : Array Val) (need : Option Nat) : SimM Se
   let mut seen : Std.HashSet (List Int) := {}
   let mut counts : Std.HashMap (List Nat) Nat := {}
   for x in es do
-    let .strct fs := x | simError s!"{pos}: internal error: an element of a cross set expression"
+    let .strct fs := x | simError s!"{pos.loc}: internal error: an element of a cross set expression"
     let mut vt : Array SVal := #[]
     for k in [0:n] do
       match fs[k]? with
       | some (.bv v) => vt := vt.push (SVal.of c.pts[c.items[k]!]!.dom v)
-      | _ => simError s!"{pos}: internal error: an element of a cross set expression"
+      | _ => simError s!"{pos.loc}: internal error: an element of a cross set expression"
     if vt.any (!·.known) then continue
     let key := vt.toList.map (·.int)
     if seen.contains key then continue
@@ -619,7 +619,7 @@ def setSel (c : XCtx) (pos : Pos) (es : Array Val) (need : Option Nat) : SimM Se
       let pt := c.pts[c.items[k]!]!
       pt.crossed.filter fun j => pt.bins[j]!.vals.has vt[k]!
     if cands.foldl (fun m x => m * x.size) 1 > maxProducts then
-      unsupported s!"{pos}: an element of a cross set expression that is in more than {maxProducts} cross products (19.6.1.4)"
+      unsupported s!"{pos.loc}: an element of a cross set expression that is in more than {maxProducts} cross products (19.6.1.4)"
     for t in tuples cands do
       counts := counts.insert t.toList (counts.getD t.toList 0 + 1)
   -- the number of value tuples of a cross product
@@ -638,7 +638,7 @@ def setSel (c : XCtx) (pos : Pos) (es : Array Val) (need : Option Nat) : SimM Se
 /-- A bins selection of a cross (19.6.1). -/
 def buildSel (c : XCtx) : SelectExpr Ann → SimM Sel
   | .binsof p cp bin isect => do
-    let some k := c.names.findIdx? (· == cp) | simError s!"{p}: internal error: binsof({cp})"
+    let some k := c.names.findIdx? (· == cp) | simError s!"{p.loc}: internal error: binsof({cp})"
     let pt := c.pts[c.items[k]!]!
     let rs ← match isect with
       | some r => do
@@ -660,7 +660,7 @@ def buildSel (c : XCtx) : SelectExpr Ann → SimM Sel
     let need ← matchesNeed c p m
     match ← c.h.eval e with
     | .arr es => setSel c p es need
-    | _ => simError s!"{p}: internal error: a cross set expression is not a queue"
+    | _ => simError s!"{p.loc}: internal error: a cross set expression is not a queue"
 
 /-- The cross `x` of an instance with the coverpoints `pts` (19.6): its
 user-defined bins and the number of its automatic cross bins, the cross
@@ -670,11 +670,11 @@ def buildCross (h : Hooks) (pts : Array Point) (x : SV.Cross Ann) (oid : Nat) : 
   let items ← names.mapM fun n =>
     match pts.findIdx? (·.name == n) with
     | some i => pure i
-    | none => simError s!"{x.pos}: internal error: item '{n}' of cross '{x.name}'"
+    | none => simError s!"{x.pos.loc}: internal error: item '{n}' of cross '{x.name}'"
   let cr : Cross := { name := x.name, oid, pos := x.pos, items := items.toArray, guard := x.iff }
   let n := cr.items.foldl (fun n i => n * pts[i]!.crossed.size) 1
   if n > maxProducts then
-    unsupported s!"{x.pos}: cross '{x.name}' has {n} cross products, more than {maxProducts} (19.6)"
+    unsupported s!"{x.pos.loc}: cross '{x.name}' has {n} cross products, more than {maxProducts} (19.6)"
   let prods := cr.products pts
   -- the items of the cross in the `with` expressions (19.6.1.2)
   let mut sigs : Array Nat := #[]
@@ -754,7 +754,7 @@ def construct (h : Hooks) (key : String) (oid : Nat) (locals : List (Std.HashMap
     if o.name == "weight" then
       let w := optInt l false (← h.read sig) "weight"
       if w < 0 then
-        simError s!"{o.pos}: option.weight is {w}: a weight is not negative (19.7)"
+        simError s!"{o.pos.loc}: option.weight is {w}: a weight is not negative (19.7)"
   let typeOpt ← h.read (← typeOptSig key)
   let strobe := optInt .group true typeOpt "strobe" != 0
   let distFirst := optInt .group true typeOpt "distribute_first" != 0
@@ -827,11 +827,11 @@ def construct (h : Hooks) (key : String) (oid : Nat) (locals : List (Std.HashMap
       match ev.target with
       | .block e | .subr _ e =>
         let some k ← inCtx declScope [] (h.hier e) |
-          unsupported s!"{ev.pos}: the block event '{text}' of the covergroup '{cg.name}': its name is not found in this instance of the scope"
+          unsupported s!"{ev.pos.loc}: the block event '{text}' of the covergroup '{cg.name}': its name is not found in this instance of the scope"
         bws := bws.push (k, { oid, isBegin := ev.isBegin })
       | .method c m none =>
         let some ci := st.classes.get? c |
-          unsupported s!"{ev.pos}: the block event '{text}' of the covergroup '{cg.name}': the class '{c}' (a specialization of a parameterized class, or a class of the package std)"
+          unsupported s!"{ev.pos.loc}: the block event '{text}' of the covergroup '{cg.name}': the class '{c}' (a specialization of a parameterized class, or a class of the package std)"
         bws := bws.push ((ci.scope, m), { oid, isBegin := ev.isBegin })
       | .method c m (some o) => mws := mws.push (m, { oid, isBegin := ev.isBegin, via := some (o, c) })
       | .unresolved => simError s!"internal error: the block event '{text}' is not resolved"
@@ -891,7 +891,7 @@ def samplePoint (h : Hooks) (inst : Inst) (p : Point) : SimM Point := do
   if p.auto then
     let cur := optInt .point false (← h.read (← fieldSig p.oid "option")) "auto_bin_max"
     if cur != p.autoMax then
-      simError s!"{p.pos}: option.auto_bin_max of coverpoint '{p.name}' was changed from {p.autoMax} to {cur} after the construction of the covergroup: it can only be set in the covergroup or coverpoint definition (19.7)"
+      simError s!"{p.pos.loc}: option.auto_bin_max of coverpoint '{p.name}' was changed from {p.autoMax} to {cur} after the construction of the covergroup: it can only be set in the covergroup or coverpoint definition (19.7)"
   -- the value, converted to the type of the coverpoint (19.5)
   let v : SVal := match convert (← h.eval p.e) p.e.ann.final p.ty with
     | .bv x => SVal.of p.dom x
@@ -950,7 +950,7 @@ def samplePoint (h : Hooks) (inst : Inst) (p : Point) : SimM Point := do
       unless truth (← h.eval g) do continue
     if b.kind == .illegal then
       let how := if b.isTrans || b.dflt == some .seq then "a transition to the value" else "the value"
-      simError s!"{b.pos}: illegal_bins '{b.name}' of coverpoint '{p.name}' of the covergroup instance '{← instName h inst}' is hit by {how} {v.text p.dom} at time {(← get).time} (19.5.6)"
+      simError s!"{b.pos.loc}: illegal_bins '{b.name}' of coverpoint '{p.name}' of the covergroup instance '{← instName h inst}' is hit by {how} {v.text p.dom} at time {(← get).time} (19.5.6)"
     let counts := b.counts
     p := { p with bins := p.bins.modify j fun b =>
       let b := { b with count := b.count + 1 }
@@ -992,7 +992,7 @@ def sampleCross (h : Hooks) (inst : Inst) (pts : Array Point) (x : Cross) : SimM
       if !g then continue
       if x.bins[j]!.kind == .illegal then
         let what := Cover.crossText x.name (x.items.toList.map fun i => (pts[i]?.map (·.name)).getD "?")
-        simError s!"{x.bins[j]!.pos}: illegal_bins '{x.bins[j]!.name}' of {what} of the covergroup instance '{← instName h inst}' is hit by the cross product {x.autoName pts t.toList} at time {(← get).time} (19.6.3)"
+        simError s!"{x.bins[j]!.pos.loc}: illegal_bins '{x.bins[j]!.name}' of {what} of the covergroup instance '{← instName h inst}' is hit by the cross product {x.autoName pts t.toList} at time {(← get).time} (19.6.3)"
       if x.bins[j]!.kind == .ignore || !ex then hit := hit.set! j true
     if !user then
       let k := t.toList

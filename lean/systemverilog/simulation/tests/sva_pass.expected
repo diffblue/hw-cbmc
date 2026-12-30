@@ -1,2 +1,2 @@
 done at 140
-simulation/tests/sva_pass.sv:35:5: $finish called at time 140
+file simulation/tests/sva_pass.sv line 35: $finish called at time 140

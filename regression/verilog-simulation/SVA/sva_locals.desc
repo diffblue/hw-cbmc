@@ -2,7 +2,7 @@ CORE vlsim-unsupported
 sva_locals.sv
 
 activate-multi-line-match
-^item d=0\nitem d=1\nFAIL a_or t=15\nitem d=2\nFAIL a_bad t=25\nFAIL a_bad t=35\nFAIL a_cnt4 t=35\nFAIL a_cnt4 t=45\nFAIL a_cnt4 t=55\nFAIL a_cnt4 t=65\ndone\nsva_locals\.sv:97:5: \$finish called at time 75$
+^item d=0\nitem d=1\nFAIL a_or t=15\nitem d=2\nFAIL a_bad t=25\nFAIL a_bad t=35\nFAIL a_cnt4 t=35\nFAIL a_cnt4 t=45\nFAIL a_cnt4 t=55\nFAIL a_cnt4 t=65\ndone\nfile sva_locals\.sv line 97: \$finish called at time 75$
 ^EXIT=4$
 ^SIGNAL=0$
 --

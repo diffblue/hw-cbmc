@@ -19,7 +19,7 @@ cover_auto.sv
 ^  ct: 100\.00% \(3/3\)$
 ^4: 78\.33%$
 ^  cx: 100\.00% \(2/2\)$
-^cover_auto\.sv:34:7: warning: the value 4'b111x of bins 'x1' of coverpoint 'cx' has x or z bits, and the bins are not wildcard bins: it is in no bin \(19\.5\.7\)$
+^file cover_auto\.sv line 34: warning: the value 4'b111x of bins 'x1' of coverpoint 'cx' has x or z bits, and the bins are not wildcard bins: it is in no bin \(19\.5\.7\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

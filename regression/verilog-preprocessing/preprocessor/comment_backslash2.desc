@@ -1,7 +1,7 @@
 CORE
 comment_backslash2.sv
 
-^(file )?comment_backslash2\.sv( line 5|:5:\d+): syntax error
+^file comment_backslash2\.sv line 5: syntax error
 ^EXIT=1$
 ^SIGNAL=0$
 --

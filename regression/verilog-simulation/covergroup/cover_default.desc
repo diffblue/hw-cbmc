@@ -34,12 +34,12 @@ cover_default.sv
 ^      automatic cross bins: 2 of 7 hit$
 ^      missing <lo,b>$
 ^      missing <lo,e\[1\]>$
-^cover_default\.sv:33:10: warning: the bins 'a' and 'b' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
-^cover_default\.sv:33:10: warning: the bins 'a' and 'e\[0\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
-^cover_default\.sv:33:10: warning: the bins 'a' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
-^cover_default\.sv:33:10: warning: the bins 'b' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
-^cover_default\.sv:33:10: warning: the bins 'e\[0\]' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
-^cover_default\.sv:33:10: warning: the bins 't1' and 't2' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^file cover_default\.sv line 33: warning: the bins 'a' and 'b' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^file cover_default\.sv line 33: warning: the bins 'a' and 'e\[0\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^file cover_default\.sv line 33: warning: the bins 'a' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^file cover_default\.sv line 33: warning: the bins 'b' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^file cover_default\.sv line 33: warning: the bins 'e\[0\]' and 'e\[1\]' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
+^file cover_default\.sv line 33: warning: the bins 't1' and 't2' of coverpoint 'cw' overlap \(option\.detect_overlap, 19\.7\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --
