@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_expression1.sv
 --bound 6 --numbered-trace
 ^\[main\.c\.cp_flags\.neither\] cover .*: PROVED$
@@ -11,4 +11,4 @@ covergroup_expression1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.

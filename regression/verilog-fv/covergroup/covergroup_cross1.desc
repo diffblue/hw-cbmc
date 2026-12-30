@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_cross1.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.cp_op\.rd\] cover .*: PROVED$
@@ -14,5 +14,5 @@ covergroup_cross1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 All bins of the coverpoints can be covered, but not all cross products.

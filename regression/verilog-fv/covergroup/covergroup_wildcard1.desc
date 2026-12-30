@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_wildcard1.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.cp\.high\] cover .*: PROVED$
@@ -9,4 +9,4 @@ covergroup_wildcard1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.

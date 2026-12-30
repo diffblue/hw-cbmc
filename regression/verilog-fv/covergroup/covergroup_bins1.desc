@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_bins1.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.cp\.one\] cover .*: PROVED$
@@ -23,5 +23,5 @@ covergroup_bins1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 Each bin is a cover goal, with a trace to the sample that hits the bin.

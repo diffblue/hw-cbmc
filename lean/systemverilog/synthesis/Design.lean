@@ -5,6 +5,7 @@
 -/
 import synthesis.Lower
 import synthesis.Assertions
+import synthesis.Covergroups
 
 namespace SV.Synth
 
@@ -446,14 +447,16 @@ def initWork (w : InitWork) : SM Unit := do
     return
   let nd := s0.diags.size
   let np := s0.props.size
+  let nc := s0.coverActs.size
   let st ← runInit w
   let vals ← initValues st
   if vals.all (·.2.2.2.isSome) then recordInits st
   else
-    -- undo the diagnostics and the assertions of this run: the work is
+    -- undo the diagnostics, the assertions and the actions on covergroup
+    -- instances of this run: the work is
     -- synthesized again
     modify fun s =>
-      let s := { s with props := s.props.extract 0 np }
+      let s := { s with props := s.props.extract 0 np, coverActs := s.coverActs.extract 0 nc }
       let ds := s.diags
       let s := { s with diags := #[] }
       let seen := (ds.extract nd ds.size).foldl (fun m d => m.erase s!"{d.err}|{d.ctx}|{d.msg}") s.seen
@@ -544,6 +547,28 @@ structure InstCtx where
   pfx : String
   isTop : Bool
 
+/-- A covergroup instance (19.3) for model checking, with its
+construction, if any. -/
+def declCoverInst (x : Declarator Ann) : SM Unit := do
+  let .cls key := x.ann.self | return
+  let s ← get
+  let id := s.coverInsts.size
+  let inst : CovInst := { key, name := (← curScope).path ++ x.name, sid := s.cur, inst := s.inst,
+                          pos := s.pos }
+  modify fun s => { s with coverInsts := s.coverInsts.push inst }
+  declare x.name (.cover id)
+  let some i := x.init | return
+  skipCoverNew x.ann.self i
+  if !(← coverPure s!"the initializer of the covergroup instance '{x.name}' has" "19.3"
+      (coverValueParts i)) then return
+  match i with
+  | .newObj _ _ args => coverAct id (.new args s.cur s.frames)
+  | .lit _ .null => pure ()
+  | _ =>
+    if let some src ← Lower.coverInst? synFuel i then
+      coverAct src (.bad "its handle is assigned to another variable")
+    coverAct id (.bad "its handle is assigned a value other than 'new'")
+
 /-- Declarations of nets, variables and parameters in the current scope;
 returns the initializers of variables. -/
 def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
@@ -555,6 +580,9 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
     for x in xs do
       if x.ann.self matches .intf .. then
         serr s!"'{x.name}': virtual interfaces are not synthesized (25.9)"
+        continue
+      if (← get).mc.asserts && (← isCoverTy x.ann.self) then
+        declCoverInst x
         continue
       if ← isCoverTy x.ann.self then
         -- an instance of a covergroup (19.3), with its construction
@@ -674,6 +702,9 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
     | .clocking .. => swarn "clocking blocks are ignored by synthesis (14)"
     | .covergroup c =>
       noteCoverDecl c
+      if let (true, .cls key) := ((← get).mc.asserts, c.ann.self) then
+        modify fun s => { s with coverDecls := s.coverDecls.push { key, sid := s.cur, cg := c } }
+        continue
       let pos0 := (← get).pos
       modify fun s => { s with pos := c.pos }
       swarn s!"covergroup '{c.name}' is ignored by synthesis (19)"
@@ -1091,7 +1122,9 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
   for d in uds do withScope d.sid (buildItem d.item)
   buildInst synFuel top "" none
   resolveInits
-  if (← get).mc.asserts then processProps
+  if (← get).mc.asserts then
+    processProps
+    processCovers
   let drivers ← mergeDrivers
   let s ← get
   -- initial values of registers and latches

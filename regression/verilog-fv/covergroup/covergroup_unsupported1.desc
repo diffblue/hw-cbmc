@@ -1,0 +1,15 @@
+CORE broken-cpp-frontend
+covergroup_unsupported1.sv
+--bound 3
+^file .*: synthesis warning: main: the covergroup instance 'main\.stopped' is not supported \(.*\): ignored$
+^file .*: synthesis warning: main: the covergroup instance 'main\.opt' is not supported \(.*\): ignored$
+^file .*: synthesis warning: main: the covergroup instance 'main\.null_handle' is not supported \(.*\): ignored$
+^file .*: synthesis warning: main: the covergroup instance 'main\.l' is not supported \(.*\): ignored$
+^file .*: synthesis warning: main: the covergroup instance 'main\.s' is not supported \(.*\): ignored$
+^\[main\.ok\.cp\.one\] cover .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^\[main\.(stopped|opt|null_handle|l|s)\.
+--
+The C++ front end does not support covergroups.

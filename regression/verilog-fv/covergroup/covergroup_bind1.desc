@@ -1,6 +1,6 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_bind1.sv
---top main --bound 10 --numbered-trace
+--top main --max-bound 10 --numbered-trace
 ^\[main\.u1\.cov\.c\.cp\.max\] cover .*: PROVED$
 ^Trace with 6 states:$
 ^\[main\.u1\.cov\.c\.cp\.overflow\] cover .*: REFUTED up to bound 10$
@@ -11,4 +11,5 @@ covergroup_bind1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
+The input enable is free: --max-bound gives the shortest trace.

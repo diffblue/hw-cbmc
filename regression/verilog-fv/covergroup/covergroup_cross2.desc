@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_cross2.sv
 --bound 3
 ^\[main\.c\.cp_op\.rd\] cover .*: PROVED$
@@ -17,7 +17,7 @@ no_op
 <idle,
 <wr,
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 The cross product <rd,short> is in no user-defined bin, and is retained as an
 automatically generated bin (19.6.1). There is no property for the ignored
 cross products.

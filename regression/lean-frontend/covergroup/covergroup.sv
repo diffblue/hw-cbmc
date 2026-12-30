@@ -1,6 +1,5 @@
-// Covergroups (1800-2017 clause 19) with the Lean front end: the
-// synthesis ignores the covergroup and its instance, and the assertions
-// of the design are checked as usual.
+// Covergroups (1800-2017 clause 19) with the Lean front end: the bins are
+// cover goals, and the assertions of the design are checked as usual.
 module main(input clk, input en);
   reg [1:0] x;
   initial x = 0;

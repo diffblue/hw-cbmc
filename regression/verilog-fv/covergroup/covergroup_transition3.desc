@@ -1,0 +1,24 @@
+CORE broken-cpp-frontend
+covergroup_transition3.sv
+--bound 12 --numbered-trace
+^\[main\.c\.cp\.goto_next\] cover .*: REFUTED up to bound 12$
+^\[main\.c\.cp\.goto_two\] cover .*: PROVED$
+^Trace with 3 states:$
+^\[main\.c\.cp\.nonconsecutive\] cover .*: PROVED$
+^Trace with 6 states:$
+^\[main\.c\.cp\.across\] cover .*: REFUTED up to bound 12$
+^\[main\.c\.cp\.around\] cover .*: PROVED$
+^Trace with 6 states:$
+^\[main\.c\.cp\.hit\] always not .*: REFUTED$
+^\[main\.c\.cp\.never_hit\] always not .*: PROVED up to bound 12$
+^\[main\.c\.other\.low\] cover .*: PROVED$
+^\[main\.c\.other\.rest\] always not .*: REFUTED$
+^Counterexample with 5 states:$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+\.ignored\]
+\.ig\]
+--
+The C++ front end does not support covergroups.

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_assertion1.sv
 --bound 3
 ^\[main\.p0\] always .*: PROVED up to bound 3$
@@ -18,5 +18,5 @@ covergroup_assertion1.sv
 ^warning: ignoring
 others
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 A covergroup next to an assertion, sampled when the assertion is triggered.

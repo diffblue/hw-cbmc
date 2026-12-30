@@ -292,7 +292,8 @@ packages), variables of covergroup types with their initializers, and the
 statements that construct, sample or configure an instance (`c = new(...)`,
 `c.sample(...)`, `c.stop()`, `c.option.at_least = 2`,
 `cg::type_option.weight = 2`).  The rest of the design is synthesized;
-the EBMC bridge does the same.  A covergroup handle or a coverage value
+for the EBMC bridge, the bins are cover goals (`Covergroups.lean`,
+`bridge/README.md`).  A covergroup handle or a coverage value
 that is used in other logic (`if (c == null)`, `x = c.get_coverage()`) is
 a synthesis error, as class handles and reals are.  So that skipping a
 statement of a covergroup does not skip a side effect, these are

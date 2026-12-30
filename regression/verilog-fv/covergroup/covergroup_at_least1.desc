@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_at_least1.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.cp1\.one\] cover .*: PROVED$
@@ -11,5 +11,5 @@ covergroup_at_least1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 The trace for cp3 has the three hits in states 1, 3 and 5.

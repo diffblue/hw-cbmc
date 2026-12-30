@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_bins1.sv
 --k-induction --bound 11
 ^\[main\.c\.cp\.one\] cover .*: PROVED$
@@ -13,5 +13,5 @@ covergroup_bins1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 The bins that cannot be covered are shown to be unreachable, without bound.

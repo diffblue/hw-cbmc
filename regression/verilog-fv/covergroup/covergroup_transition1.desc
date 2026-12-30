@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_transition1.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.cp\.start\] cover .*: PROVED$
@@ -14,6 +14,6 @@ covergroup_transition1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 The trace for a transition bin has all samples of the transition. The bins
 for the array are named by the values of the transition (19.11.3).
