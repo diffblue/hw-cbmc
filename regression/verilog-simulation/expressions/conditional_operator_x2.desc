@@ -1,0 +1,14 @@
+CORE vlsim-unsupported
+conditional_operator_x2.sv
+
+^strings: <>$
+^equal strings: <ab>$
+^handles: null 1$
+^equal handles: same 1$
+^different sizes: 0$
+^dynamic arrays: 2 7 0$
+^queues: 2 1 0$
+^associative arrays: 0$
+^equal associative arrays: 1$
+^EXIT=0$
+^SIGNAL=0$

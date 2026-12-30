@@ -523,15 +523,26 @@ def condBranch (v : Val) (branch res : Ty) : Val :=
   | .bv _ => if res.isReal then .real (v.toReal branch.signed) else v
   | v => v
 
-/-- The result of a conditional operator with an ambiguous condition
-(11.4.11): integral values are combined bit by bit (Table 11-20); for
-other types, the value if both are equal, else the default value of
-the type (Table 7-1), `0.0` for a real. -/
-def condMerge (x y : Val) : Val :=
+/-- The result, of type `t`, of a conditional operator with an ambiguous
+condition (11.4.11).  Integral values are combined bit by bit (Table
+11-20).  For other types, the result is the value if both are equal.
+Otherwise, unpacked arrays of the same size are combined element by
+element, where an element that differs is the default value of the element
+type (Table 7-1), and the result for all other types is the default value
+of the type: `0.0` for a real, the empty string, `null`, an unpacked
+structure of default values, and an empty array for arrays that differ in
+size. -/
+def condMerge (t : Ty) (x y : Val) : Val :=
   match x, y with
   | .bv x, .bv y => .bv (x.merge y)
-  | .real p, .real q => if p == q then .real p else .real 0
-  | _, y => y
+  | x, y =>
+    if x == y then x else
+    match t, x, y with
+    | .unpacked e _, .arr xs, .arr ys =>
+      if xs.size == ys.size then
+        .arr (xs.zipWith (fun a b => if a == b then a else defaultVal e) ys)
+      else defaultVal t
+    | _, _, _ => defaultVal t
 
 /-- 2-state conversion: x and z become 0 (6.22.3). -/
 def BV.to2 (v : BV) : BV := ⟨v.w, v.a &&& (mask v.w ^^^ v.b), 0⟩

@@ -34,6 +34,16 @@ states the computation of the expected values in comments.
 | `cover_err_trans_length.sv`, `cover_err_repetition.sv`, `cover_err_bins_number.sv`, `cover_err_matches.sv`, `cover_err_weight.sv`, `cover_err_auto_bin_max.sv`, `cover_unsupported.sv` | errors that are found when a covergroup is constructed (exit code 3, the message is in `NAME.stderr`): a transition of the length 0 and repetition counts `n:m` with `n > m` (19.5.2), a number of bins `b[N]` that is not positive (19.5.1), a `matches` number that is not positive (19.6.1.2), a negative weight (19.7), a negative `auto_bin_max`, and an implementation limit |
 | `cover_block_begin_end.sv`, `cover_block_disable.sv`, `cover_block_subroutine.sv`, `cover_block_fork.sv`, `cover_block_method.sv`, `cover_block_instances.sv`, `cover_block_stop.sv`, `cover_block_reentrant.sv` | block event expressions (19.3), with the sampled values printed by a function that the coverpoints call: `begin` samples the old value of a variable that the named block assigns, `end` the new one; `or` of `begin` and `end`, an event written twice; blocks of `always` procedures and generate blocks; `end` is not triggered by `disable` (of the block, of an enclosing block, from another process, of a task), but by `return`, `break` and `continue`; tasks with timing controls (the end at a later time, before the output arguments are copied) and functions in expressions (the arguments bound at the begin); named fork blocks with `join`, `join_any` and `join_none`; methods through a handle (on the object that it refers to, dispatched), `C::m` (any object) and the methods of an embedded covergroup's class (that object); the covergroup of each module instance samples its own block; `stop()`/`start()` and an instance constructed while the block executes; a coverpoint that calls the function of its own block event (a run-time error, 19.8) |
 
+## expressions
+
+vlsim does not support the types and constant aggregates in these, so they
+are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `conditional_operator_x1.sv` | the conditional operator with an ambiguous condition (11.4.11) on unpacked structures, unions and arrays and on reals, also in constant expressions |
+| `conditional_operator_x2.sv` | the same on strings, class handles, dynamic arrays, queues and associative arrays |
+
 ## strings
 
 The `string` data type (IEEE 1800-2017 6.16).  vlsim does not support
