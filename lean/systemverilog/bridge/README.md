@@ -23,8 +23,12 @@ def SV.Bridge.synthesizeForEbmc (args : Array String) : IO String
 
 The arguments are those of `svsynth` (the common options of the
 top-level README, `--top NAME`, the files); EBMC passes its own `-I`,
-`-D`, `+incdir+`, `+define+`, standard options, `--top`/`--module` and file
-names.  The result is one JSON object:
+`-D`, `+incdir+`, `+define+`, standard options, each `--top` (or each
+`--module`) and file names.  With several `--top`, the netlist has an
+empty `design`, and the names of its signals and properties start with
+the name of the top-level module; EBMC then names them as its own Verilog
+front end does (`A.p0` for the property `p0` of the top-level module
+`A`).  The result is one JSON object:
 
 ```
 {"status": N,

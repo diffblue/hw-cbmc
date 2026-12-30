@@ -151,20 +151,19 @@ def elabInst (env : Env) (depth : Nat) (path relPath unit : String)
     Except String (InstNode × Scope × List (String × Scope) × Std.HashMap String UnitInfo) :=
   elabInstF (65 - depth) env depth path relPath unit vals
 
-/-- Build the design hierarchy: one tree per top unit (or the given
-top unit). -/
-def elaborate (src : SourceText Pos) (env : Env) (top : Option String) :
+/-- Build the design hierarchy: one tree per top unit, or per unit of
+`selected` (`--top`), sorted by name as in EBMC. -/
+def elaborate (src : SourceText Pos) (env : Env) (selected : List String) :
     Except String (List InstNode) := do
-  let tops ← match top with
-    | some t =>
+  let tops ← if selected.isEmpty then pure (topUnits src env) else do
+    for t in selected do
       if (env.unitDecls.get? t).isNone then throw s!"top unit '{t}' not found"
-      pure [t]
-    | none => pure (topUnits src env)
+    pure (selected.eraseDups.toArray.qsort (· < ·)).toList
   -- a compilation unit without modules is legal (3.12), although a design
   -- has at least one top-level module (23.3.1).  svsim accepts it, and runs
   -- the initializers only.  Only an explicit `--top` must name an existing unit, and
   -- modules that cannot be top units (missing parameter values) are an error.
-  if tops.isEmpty && top.isNone &&
+  if tops.isEmpty && selected.isEmpty &&
       src.any (fun | .module m => m.kind != .interface | _ => false) then
     throw "no top-level module"
   tops.mapM fun t => do return (← elabInst env 0 t t t ((env.topParams.get? t).getD [])).1

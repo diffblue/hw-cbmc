@@ -189,7 +189,7 @@ def constFold4 (e : Expr Ann) : Option Nat :=
 def identText (pkg : Option String) (n : String) : SM String := do
   match pkg with
   | some p => return s!"{p}::{n}"
-  | none => return s!"{(← get).topName}.{← declPath n}{n}"
+  | none => return qualify (← get).topName s!"{← declPath n}{n}"
 
 /-- The source form of an expression; `cst` gives the values of the
 constant bounds of part-selects. -/

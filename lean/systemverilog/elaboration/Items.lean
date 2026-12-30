@@ -3044,10 +3044,12 @@ def dpSig (m : Std.HashMap String (List (String × ParamVal))) : List String :=
 /-- Type check a source text.  Packages and compilation-unit items are
 checked first (in order); then the design units, interfaces first and
 instantiated units before the units that instantiate them.  `params`
-override parameters of the top-level units (23.10).  Returns the
-annotated source text and the final environment. -/
+override parameters of the top-level units (23.10); `selected` are the
+top-level units given with `--top` (none: those that are not
+instantiated).  Returns the annotated source text and the final
+environment. -/
 def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
-    (logTypes : Bool := false) (top : Option String := none) :
+    (logTypes : Bool := false) (selected : List String := []) :
     Except String (SourceText Ann × Env) := do
   -- modules, interfaces and programs share the definitions name space;
   -- packages have a name space of their own (3.13)
@@ -3125,11 +3127,27 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   let ms := src.filterMap fun | .module m => some m | _ => none
   -- parameter overrides of the top-level units (23.3.1, 23.10)
   let used : Std.HashSet String := Std.HashSet.ofList (instantiatedUnits src)
-  -- with a selected top-level unit (`--top`), the errors of the other
-  -- units that are not instantiated are not reported: they are not part of
-  -- the design (23.3.1)
+  -- the units that contain a selected top-level unit (`--top`), directly
+  -- or indirectly
+  let containers : Std.HashSet String := Id.run do
+    if selected.isEmpty then return {}
+    let edges := ms.map fun m => (m.name, instantiated m.items)
+    let mut s : Std.HashSet String := {}
+    -- each pass with progress adds at least one unit
+    for _ in [0:edges.length + 1] do
+      let s' := edges.foldl (fun s (n, cs) =>
+        if !s.contains n && cs.any (fun c => selected.contains c || s.contains c) then s.insert n
+        else s) s
+      if s'.size == s.size then break
+      s := s'
+    return s
+  -- a selected unit is a top-level unit also if another unit instantiates
+  -- it; the other units that contain it are not top-level units, and their
+  -- bind directives and defparams are not applied (23.3.1).  The other
+  -- units that are not instantiated remain top-level units, as their bind
+  -- directives and defparams may apply to the design (23.10, 23.11).
   let tops := ms.filter fun m => m.kind != .interface &&
-    (!used.contains m.name || top == some m.name)
+    (selected.contains m.name || (!used.contains m.name && !containers.contains m.name))
   for tp in params do
     if let some u := tp.unit then
       unless tops.any (·.name == u) do
@@ -3299,7 +3317,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
       discard <| resolveBinds env topNames cuBound true
       if let some p := env.dp.bindLost[0]? then
         throw s!"{p}: type error: a bind directive in a part of the design that is elaborated with default parameter values (a parameter value or a generate condition cannot be computed) is not supported (23.11)"
-  if let some (_, e) := (topFailed.filter fun (m, _) => top.all (· == m.name)).head? then throw e
+  if let some (_, e) := (topFailed.filter fun (m, _) => selected.isEmpty || selected.contains m.name).head? then throw e
   -- a unit that is instantiated only in generate blocks that are not
   -- selected is not part of the design and is not elaborated (27.5), and
   -- a unit with a parameter without a default is not implicitly
@@ -3324,7 +3342,7 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
     todo := next
   for (m, e) in pending do
     if reached.contains m.name || !(missingParams m []).isEmpty then continue
-    if (!used.contains m.name && top.all (· == m.name)) || unsure.contains m.name then throw e
+    if (!used.contains m.name && (selected.isEmpty || selected.contains m.name)) || unsure.contains m.name then throw e
   env := { env with select := false, overrides := [] }
   -- the first elaborated specialization of each unit
   let firstSpec : Std.HashMap String (Module Ann) :=

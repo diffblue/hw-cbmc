@@ -1,0 +1,8 @@
+CORE
+top_instance4.sv
+--lean-frontend --top main --bound 2
+^file top_instance4\.sv line 19: bind 'tb\.m\.b': the target instance is not found \(23\.8, 23\.11\)$
+^error: the Lean front end rejected the input$
+^EXIT=2$
+^SIGNAL=0$
+--

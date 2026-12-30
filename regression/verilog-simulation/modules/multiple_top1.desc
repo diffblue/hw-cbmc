@@ -1,0 +1,9 @@
+CORE
+multiple_top1.sv
+--top A --top B
+^A$
+^B$
+^EXIT=0$
+^SIGNAL=0$
+--
+^C$

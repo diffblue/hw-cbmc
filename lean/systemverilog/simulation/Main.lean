@@ -16,6 +16,7 @@ def usage : String :=
   "  -E, --preprocess                             print the preprocessed text only\n" ++
   "  --show-modules                               print the list of the modules only\n" ++
   "  --top NAME                                   simulate the given top-level module\n" ++
+  "                                               (may be given several times)\n" ++
   "  --max-time T                                 stop after time T\n" ++
   "  --coverage                                   print the coverage of the covergroups at the end\n\n" ++
   "Exit codes: 0 ok (including $finish), 1 error in the input, 2 usage,\n" ++
@@ -25,7 +26,8 @@ structure CmdOpts where
   common : CommonOpts := {}
   preprocessOnly := false
   showModules := false
-  top : Option String := none
+  /-- the top-level modules given with `--top`, in order -/
+  tops : List String := []
   maxTime : Option Nat := none
   /-- print the coverage report of the covergroups (Clause 19) -/
   coverage : Bool := false
@@ -45,7 +47,7 @@ where
     | [] => return o
     | "-E" :: r | "--preprocess" :: r => go fuel r { o with preprocessOnly := true }
     | "--show-modules" :: r => go fuel r { o with showModules := true }
-    | "--top" :: t :: r => go fuel r { o with top := some t }
+    | "--top" :: t :: r => go fuel r { o with tops := o.tops ++ [t] }
     | "--max-time" :: t :: r =>
       match t.toNat? with
       | some n => go fuel r { o with maxTime := some n }
@@ -86,7 +88,7 @@ def main (args : List String) : IO UInt32 := do
   if o.showModules then
     IO.print (showModules tree)
     return 0
-  let (typed, env) ← match checkSourceEnv tree fe.params (top := o.top) with
+  let (typed, env) ← match checkSourceEnv tree fe.params (selected := o.tops) with
     | .ok r => pure r
     | .error e => IO.eprintln e; return 1
   if o.common.validate then
@@ -101,7 +103,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln "the violating subexpression:"
       IO.eprint (Print.expr 1 c).render
       return 3
-  let tops ← match elaborate tree env o.top with
+  let tops ← match elaborate tree env o.tops with
     | .ok t => pure t
     | .error e => IO.eprintln e; return 1
   if tops.isEmpty then

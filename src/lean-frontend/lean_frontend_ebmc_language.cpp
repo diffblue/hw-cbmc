@@ -97,15 +97,11 @@ std::vector<std::string> lean_frontend_ebmc_languaget::arguments() const
   if(cmdline.isset("systemverilog"))
     args.push_back("--systemverilog");
 
-  if(cmdline.isset("top"))
+  // each of the top-level modules
+  for(auto &top : cmdline.get_values(cmdline.isset("top") ? "top" : "module"))
   {
     args.push_back("--top");
-    args.push_back(cmdline.get_value("top"));
-  }
-  else if(cmdline.isset("module"))
-  {
-    args.push_back("--top");
-    args.push_back(cmdline.get_value("module"));
+    args.push_back(top);
   }
 
   for(auto &file : cmdline.args)

@@ -1,0 +1,7 @@
+CORE
+top_defparam1.sv
+--lean-frontend --top main --bound 2
+^\[main\.b\.p0\] always main\.b\.P == 2: PROVED up to bound 2$
+^EXIT=0$
+^SIGNAL=0$
+--

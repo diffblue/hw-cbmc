@@ -64,7 +64,7 @@ def PortDir.text : PortDir → String
 
 /-- The netlist as text, one line per item; `write` receives the lines. -/
 def Design.writeText (d : Design) (write : String → IO Unit) : IO Unit := do
-  write s!"design {d.name}\n"
+  write (if d.name.isEmpty then "design\n" else s!"design {d.name}\n")
   for s in d.sigs do write s!"  {s.dir.text} {s.name} : {s.width}\n"
   for a in d.arrays do write s!"  array {a.name} : {a.elems} x {a.width}\n"
   for i in [0:d.nodes.size] do write (d.nodeText i d.nodes[i]! ++ "\n")
