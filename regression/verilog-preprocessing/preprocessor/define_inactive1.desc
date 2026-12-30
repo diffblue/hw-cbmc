@@ -6,4 +6,4 @@ define_inactive1.sv
 ^SIGNAL=0$
 --
 expecting an identifier after backtick
-unknown preprocessor directive
+macro `.* is not defined

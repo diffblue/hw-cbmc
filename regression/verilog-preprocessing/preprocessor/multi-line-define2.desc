@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 multi-line-define2.v
 
-^file multi-line-define2\.v line 4: syntax error, unexpected .* before 'syntax'$
+^(file )?multi-line-define2\.v( line 4|:4:\d+): syntax error
 ^EXIT=1$
 ^SIGNAL=0$
 --

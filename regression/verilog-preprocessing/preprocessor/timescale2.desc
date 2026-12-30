@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 timescale2.v
 --preprocess
-^file timescale2\.v line 1: invalid `timescale argument `9ns/1ps'$
+^(file )?timescale2\.v( line 1|:1:\d+): (preprocessor error: )?`timescale: expected 1, 10 or 100 and a unit s, ms, us, ns, ps or fs \(22\.7\)$
 ^EXIT=1$
 ^SIGNAL=0$
 --

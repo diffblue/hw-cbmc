@@ -5,6 +5,6 @@ macro_name_paste1.sv
 ^EXIT=0$
 ^SIGNAL=0$
 --
-unknown preprocessor directive
+macro `.* is not defined
 --
 The preprocessor takes `m_ to be a directive, before pasting the tokens.

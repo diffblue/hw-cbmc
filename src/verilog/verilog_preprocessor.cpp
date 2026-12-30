@@ -170,7 +170,8 @@ void verilog_preprocessort::require_standard(
 {
   if(standard < minimum)
     throw verilog_preprocessor_errort()
-      << feature << " requires " << ::as_string(minimum) << " or higher";
+      << feature << " requires " << ::as_string(minimum)
+      << " or later (the standard is " << ::as_string(standard) << ')';
 }
 
 /*******************************************************************\
@@ -388,12 +389,6 @@ bool verilog_preprocessort::parse_ifdef_condition(const std::string &directive)
 {
   auto &t = tokenizer();
 
-  auto error = [&directive]()
-  {
-    return verilog_preprocessor_errort()
-           << "expecting an identifier or expression after " << directive;
-  };
-
   // consumes the next non-whitespace token if it has the given kind
   auto accept = [&t](int kind)
   {
@@ -417,12 +412,18 @@ bool verilog_preprocessort::parse_ifdef_condition(const std::string &directive)
     {
       bool value = parse_implication();
       if(!accept(')'))
-        throw error();
+      {
+        throw verilog_preprocessor_errort()
+          << "expected ')' in `" << directive << " expression";
+      }
       return value;
     }
 
     if(!t.peek().is_identifier())
-      throw error();
+    {
+      throw verilog_preprocessor_errort()
+        << "expected macro name, '!' or '(' in `" << directive << " expression";
+    }
 
     const std::string identifier = t.next_token().text;
     return defines.find(identifier) != defines.end();
@@ -474,14 +475,17 @@ bool verilog_preprocessort::parse_ifdef_condition(const std::string &directive)
   if(t.peek() == '(')
   {
     require_standard(
-      verilog_standardt::SV2023, "a Boolean expression in " + directive);
+      verilog_standardt::SV2023, "a Boolean expression in `" + directive);
 
     return parse_primary();
   }
   else if(t.peek().is_identifier())
     return defines.find(t.next_token().text) != defines.end();
   else
-    throw error();
+  {
+    throw verilog_preprocessor_errort()
+      << "expected macro name or '(' after conditional directive";
+  }
 }
 
 /*******************************************************************\
@@ -613,7 +617,8 @@ auto verilog_preprocessort::parse_define_arguments(
   tokenizer().skip_ws();
 
   if(tokenizer().next_token() != '(')
-    throw verilog_preprocessor_errort() << "expecting define arguments";
+    throw verilog_preprocessor_errort()
+      << "macro `" << name << " requires an argument list";
 
   // We start with a vector of size 1,
   // which contains one empty vector of argument tokens.
@@ -720,8 +725,8 @@ auto verilog_preprocessort::parse_define_arguments(
   // values. It may never exceed the number of formal arguments.
   if(arguments.size() > define.parameters.size())
     throw verilog_preprocessor_errort()
-      << "expected " << define.parameters.size() << " arguments, but got "
-      << arguments.size();
+      << "too many arguments for macro `" << name << " (" << arguments.size()
+      << " given, " << define.parameters.size() << " expected)";
 
   for(auto &argument_expanding : arguments_expanding)
   {
@@ -761,8 +766,7 @@ auto verilog_preprocessort::parse_define_arguments(
     else
     {
       throw verilog_preprocessor_errort()
-        << "expected " << define.parameters.size() << " arguments, but got "
-        << arguments.size();
+        << "missing argument '" << parameter.name << "' for macro `" << name;
     }
   }
 
@@ -960,18 +964,20 @@ void verilog_preprocessort::check_timescale(const std::string &arguments)
   auto slash = args.find('/');
   if(slash == std::string::npos)
     throw verilog_preprocessor_errort()
-      << "`timescale expects time unit and time precision";
+      << "`timescale: expected time_unit / time_precision (22.7)";
 
   auto unit = parse_time(args.substr(0, slash));
   auto precision = parse_time(args.substr(slash + 1));
 
   if(!unit.has_value() || !precision.has_value())
     throw verilog_preprocessor_errort()
-      << "invalid `timescale argument `" << args << '\'';
+      << "`timescale: expected 1, 10 or 100 and a unit s, ms, us, ns, ps or "
+         "fs (22.7)";
 
   if(precision.value() > unit.value())
     throw verilog_preprocessor_errort()
-      << "the time precision of `timescale must not exceed the time unit";
+      << "`timescale: the time precision cannot be longer than the time unit "
+         "(22.7)";
 }
 
 /*******************************************************************\
@@ -1410,7 +1416,8 @@ void verilog_preprocessort::directive()
     // 1800-2017 22.11: the pragma name is required
     tokenizer().skip_ws();
     if(condition && !tokenizer().peek().is_identifier())
-      throw verilog_preprocessor_errort() << "expecting a pragma name";
+      throw verilog_preprocessor_errort()
+        << "`pragma: expected a pragma name (22.11)";
 
     // otherwise ignored
     tokenizer().skip_until_eol();
@@ -1428,7 +1435,7 @@ void verilog_preprocessort::directive()
       (arguments[0].text != "pull0" && arguments[0].text != "pull1"))
     {
       throw verilog_preprocessor_errort()
-        << "`unconnected_drive expects pull0 or pull1";
+        << "`unconnected_drive: expected pull0 or pull1 (22.9)";
     }
 
     // otherwise ignored
@@ -1532,14 +1539,14 @@ void verilog_preprocessort::directive()
     if(it == defines.end())
     {
       throw verilog_preprocessor_errort()
-        << "unknown preprocessor directive \"" << text << "\"";
+        << "macro `" << text << " is not defined";
     }
 
     // 1800-2023 22.5.1: the text of a macro must not contain a use
     // of the same macro, directly or indirectly.
     if(context().expanding.find(text) != context().expanding.end())
     {
-      throw verilog_preprocessor_errort() << "recursive use of macro " << text;
+      throw verilog_preprocessor_errort() << "recursive use of macro `" << text;
     }
 
     // Found it!

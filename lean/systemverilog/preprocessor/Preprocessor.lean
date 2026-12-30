@@ -498,10 +498,16 @@ def skipBlanks (fuel : Nat := ppFuel) : M Unit :=
   | some c => if isBlank c then adv; skipBlanks fuel
   | none => pure ()
 
+/-- The error for a newline in a string literal in macro text (22.5.1). -/
+def splitStringMsg : String :=
+  "macro text shall not be split across string literals"
+
 /-- Read a string literal (5.9) starting at `"` or `"""`, returning its
 text.  If `omitCont`, a backslash-newline is dropped (22.5.1);
-`strict` makes an unterminated literal an error. -/
-def readStringLit (omitCont strict : Bool) : M String := do
+`strict` makes an unterminated literal an error; `newlineMsg` is the error
+message for a newline in the literal. -/
+def readStringLit (omitCont strict : Bool)
+    (newlineMsg : String := "newline in string literal") : M String := do
   let triple ← lookingAt "\"\"\""
   let p ← curPos
   if triple then advN 3 else adv
@@ -527,7 +533,7 @@ def readStringLit (omitCont strict : Bool) : M String := do
       else adv; return acc.push '"'
     | some '\n' =>
       if triple then adv; go (acc.push '\n') fuel
-      else if strict then errorAt p "newline in string literal"
+      else if strict then errorAt p newlineMsg
       else return acc
     | some c => adv; go (acc.push c) fuel
   go (if triple then "\"\"\"" else "\"")
@@ -607,7 +613,7 @@ def readDefaultText (acc : String) (stk : List Char) (fuel : Nat := ppFuel) : M 
   | fuel + 1 => do
   match ← peekL with
   | none | some '\n' => error "unterminated formal argument list"
-  | some '"' => let s ← readStringLit true true; readDefaultText (acc ++ s) stk fuel
+  | some '"' => let s ← readStringLit true true splitStringMsg; readDefaultText (acc ++ s) stk fuel
   | some '\\' =>
     if (← peekL 1) == some '\n' then advN 2; readDefaultText (acc.push '\n') stk fuel
     else let s ← readEscId; readDefaultText (acc ++ s) stk fuel
@@ -707,7 +713,7 @@ def readMacroText (acc : String) (region : String := "") (fuel : Nat := ppFuel) 
     | some '*' =>
       let _ ← skipBlockComment; readMacroText (commentSep acc (← peekL)) region fuel
     | _ => adv; readMacroText (acc.push '/') region fuel
-  | some '"' => let s ← readStringLit true true; readMacroText (acc ++ s) region fuel
+  | some '"' => let s ← readStringLit true true splitStringMsg; readMacroText (acc ++ s) region fuel
   | some '`' =>
     -- `" `""" `\`" are not string delimiters in macro text
     if ← lookingAt "`\"\"\"" then
@@ -1228,7 +1234,7 @@ def includeDirective (p : Pos) (fuel : Nat := ppFuel) : M Unit :=
         | none => name
       pure (here :: incs ++ [name])
   match ← tryOpenAll ctx.openFile cands.eraseDups with
-  | none => errorAt p s!"cannot open include file '{name}'"
+  | none => errorAt p s!"include file `{name}' not found"
   | some (path, src) =>
     ensureLineStart
     modify fun st => { st with pendingLevel := 1 }

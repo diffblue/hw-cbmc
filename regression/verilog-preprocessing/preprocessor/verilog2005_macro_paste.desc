@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 verilog2005_macro_paste.v
 
-^.*: `` requires 1800-2005 or higher$
+^.*: `` requires 1800-2005 or later \(the standard is 1364-2005(-smv)?\)$
 ^EXIT=1$
 ^SIGNAL=0$
 --

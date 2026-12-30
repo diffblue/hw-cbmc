@@ -5,4 +5,4 @@ string_continuation1.sv
 ^EXIT=0$
 ^SIGNAL=0$
 --
-expected 2 arguments, but got 3
+too many arguments for macro

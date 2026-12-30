@@ -1,1 +1,1 @@
-err_split_string.sv:2:20: preprocessor error: newline in string literal
+err_split_string.sv:2:20: preprocessor error: macro text shall not be split across string literals
