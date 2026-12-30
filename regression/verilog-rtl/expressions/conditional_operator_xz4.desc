@@ -1,4 +1,4 @@
-CORE lean-frontend-x-z
+CORE
 conditional_operator_xz4.sv
 --bound 0
 ^\[main\.p0\] .* PROVED up to bound 0$

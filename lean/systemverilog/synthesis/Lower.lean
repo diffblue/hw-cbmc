@@ -513,6 +513,84 @@ def clip (bs : List LT) (off : Int) (w wb : Nat) : SM (List LT) := do
 def defaultAgg (x : Agg Nat) : SM (Agg Nat) := do
   x.mapM aggFuel fun n => do zero (← wOf n)
 
+/-- An unpacked array or structure of fixed size: a type whose values are
+flattened (`Agg`). -/
+def isFlatAgg : Ty → Bool
+  | .unpacked _ (.range _) => true
+  | .struct _ .struct false _ _ => true
+  | _ => false
+
+/-- A type with a member or an element that is an unpacked union.  The
+members of an unpacked union are separate variables, so whether two of
+them are equal is not known. -/
+def hasUnpackedUnion (fuel : Nat) (t : Ty) : Bool :=
+  match fuel with
+  | 0 => true
+  | fuel + 1 => match t with
+    | .unpacked e _ => hasUnpackedUnion fuel e
+    | .struct _ .struct false _ ms => ms.toList.any fun (_, mt) => hasUnpackedUnion fuel mt
+    | .struct _ _ false _ _ => true
+    | _ => false
+
+/-- Whether two aggregates of the same type are equal (7.2.2, 7.4.3,
+11.4.5): 1 bit, the conjunction over the leaves. -/
+def eqAgg (x y : Agg Nat) : SM Nat := do
+  let xs := x.leaves aggFuel
+  let ys := y.leaves aggFuel
+  if xs.length != ys.length then
+    serr "comparison of operands of different shapes"
+    return ← zero1
+  let mut r ← one1
+  for (a, b) in xs.zip ys do
+    let w := max (← wOf a) (← wOf b)
+    r ← andN r (← mk (.cmp .eq (← resize a w false) (← resize b w false)) 1)
+  return r
+
+/-- The bits `b` of a value are x: these bits are arbitrary for model
+checking, and 0 in constants (`noFree`); the other bits are those of
+`a`, which is 0 where `b` is 1. -/
+def fillX (a b : Nat) : SM Nat := do
+  if (← isConst0 b) || (← get).noFree then return a
+  orN a (← andN b (← freeNode (← wOf a)))
+
+/-- The default value of type `t` (Table 7-1) in the shape of `x`, a value
+of that type: 0 for 2-state types, x for 4-state types. -/
+def defaultOf (fuel : Nat) (t : Ty) (x : Agg Nat) : SM (Agg Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  match t, x with
+  | _, .leaf n =>
+    let w ← wOf n
+    return .leaf (← fillX (← zero w) (← if t.fs then cnst (Rtl.mask w) w else zero w))
+  | .unpacked e _, .arr r es => return .arr r (← es.mapM (defaultOf fuel e))
+  | .struct _ _ _ _ ms, .strct ns fs =>
+    let mut out := #[]
+    for ((_, mt), f) in ms.toList.toArray.zip fs do out := out.push (← defaultOf fuel mt f)
+    return .strct ns out
+  | _, _ => serr "a default value of this type is not synthesized"; return x
+termination_by structural fuel
+
+/-- The result, of type `t`, of a conditional operator on unpacked
+operands whose condition is ambiguous (11.4.11): the operand if both are
+equal.  Otherwise, arrays are combined element by element, where an
+element that differs is the default value of its type (Table 7-1), and a
+structure is the default value of its type. -/
+def mergeAgg (t : Ty) (x y : Agg Nat) : SM (Agg Nat) := do
+  if hasUnpackedUnion aggFuel t then
+    serr "a conditional operator on unpacked unions with an x or z condition is not synthesized"
+    return x
+  let pick (t : Ty) (x y : Agg Nat) : SM (Agg Nat) := do
+    let eq ← eqAgg x y
+    return (← Agg.zipM aggFuel (fun a b => muxN eq a b) x (← defaultOf aggFuel t x)).getD x
+  match t, x, y with
+  | .unpacked e _, .arr r xs, .arr _ ys => return .arr r (← (xs.zip ys).mapM fun (a, b) => pick e a b)
+  | _, _, _ => pick t x y
+
+/-- The truth value of a 4-state value (12.4): whether it is true (a bit is
+1), and whether it is ambiguous (no bit is 1 and a bit is x). -/
+def truthX (v : Nat × Nat) : SM (Nat × Nat) := do
+  let t ← truth v.1
+  return (t, ← andN (← notN t) (← truth v.2))
+
 /-- Element `t` (a position) of `es`, leaf by leaf. -/
 def amuxAgg (t : Nat) (es : List (Agg Nat)) : SM (Agg Nat) := do
   match es with
@@ -701,11 +779,14 @@ def cA (fuel : Nat) (e : Expr Ann) (elem := false) : SM (Agg Nat) := do
       | none => serr s!"no member '{f}'"; return .leaf (← zero 1)
     | _, _ => serr s!"member '{f}' is not synthesized"; return .leaf (← zero 1)
   | .cond _ c t f =>
-    let cn ← truth (← cE fuel c)
+    let (cn, cx) ← condX fuel c
     let tv ← cA fuel t
     let fv ← cA fuel f
     match ← Agg.zipM aggFuel (fun x y => muxN cn x y) tv fv with
-    | some r => return r
+    | some r =>
+      if ← isConst0 cx then return r
+      let m ← mergeAgg a.final tv fv
+      return (← Agg.zipM aggFuel (fun x y => muxN cx x y) m r).getD r
     | none => serr "conditional operator with operands of different shapes"; return tv
   | .pattern _ items => patternA fuel a.self items
   | .uconcat _ items =>
@@ -988,6 +1069,9 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
       toFinalN r a
   | .binary _ op l r => binary fuel op l r a
   | .cond _ c t f =>
+    if (← get).mc.nondet && (← hasX fuel c) then
+      let (v, x) ← cX fuel e
+      return ← fillX v x
     let cn ← truth (← cE fuel c)
     let tv ← resize (← cE fuel t) fw a.final.signed
     let ev ← resize (← cE fuel f) fw a.final.signed
@@ -1118,6 +1202,99 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
   | _ => serr "expression not synthesized"; zero fw
 termination_by structural fuel
 
+/-- Whether the 4-state value of `e` has x or z bits that `cX` tracks: a
+constant with x or z bits is an operand of `e`. -/
+def hasX (fuel : Nat) (e : Expr Ann) : SM Bool := do
+  let fuel + 1 := fuel | outOfFuel
+  if let some v ← labelBV fuel e then return v.b != 0
+  match e with
+  | .cond _ c t f => return (← hasX fuel c) || (← hasX fuel t) || (← hasX fuel f)
+  | .unary _ .lnot x | .unary _ .bnot x => hasX fuel x
+  | .binary _ .land l r | .binary _ .lor l r | .binary _ .band l r | .binary _ .bor l r
+  | .binary _ .bxor l r | .binary _ .eq l r | .binary _ .neq l r =>
+    if !l.ann.final.isIntegral || !r.ann.final.isIntegral then return false
+    return (← hasX fuel l) || (← hasX fuel r)
+  | _ => return false
+termination_by structural fuel
+
+/-- The 4-state value of an integral expression at its final type: the
+bits that are 1, and the bits that are x or z.  Variables are 2-state;
+the x and z bits are those of constants, and they are tracked through the
+operators in `hasX`. -/
+def cX (fuel : Nat) (e : Expr Ann) : SM (Nat × Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  let a := e.ann
+  let sg := a.final.signed
+  let fw := max a.final.width 1
+  if !(← hasX fuel e) then return (← resize (← cE fuel e) fw sg, ← zero fw)
+  if let some v ← labelBV fuel e then
+    let v := v.resize fw sg
+    return (← cnst (v.a &&& (Rtl.mask fw ^^^ v.b)) fw, ← cnst v.b fw)
+  let sub (x : Expr Ann) (w : Nat) (sg : Bool) : SM (Nat × Nat) := do
+    let (v, b) ← cX fuel x
+    return (← resize v w sg, ← resize b w sg)
+  -- the 1-bit result that is 1 if `t`, 0 if `f`, and x otherwise
+  let bit (t f : Nat) : SM (Nat × Nat) := do
+    return (← toFinalN t a, ← toFinalN (← notN (← orN t f)) a)
+  match e with
+  | .cond _ c t f =>
+    let (cn, cx) ← condX fuel c
+    let (tv, tx) ← sub t fw sg
+    let (fv, fx) ← sub f fw sg
+    -- ambiguous: a bit is kept if it is the same in both (Table 11-20)
+    let mx ← orN (← orN tx fx) (← mk (.bin .xor tv fv) fw)
+    let mv ← andN (← andN tv fv) (← notN mx)
+    return (← muxN cx mv (← muxN cn tv fv), ← muxN cx mx (← muxN cn tx fx))
+  | .unary _ .lnot x =>
+    let (t, x) ← truthX (← cX fuel x)
+    bit (← notN (← orN t x)) t
+  | .unary _ _ x =>
+    let (v, b) ← sub x fw sg
+    return (← notN (← orN v b), b)
+  | .binary _ op l r =>
+    if op == .land || op == .lor then
+      let (t1, x1) ← truthX (← cX fuel l)
+      let (t2, x2) ← truthX (← cX fuel r)
+      let f1 ← notN (← orN t1 x1)
+      let f2 ← notN (← orN t2 x2)
+      if op == .land then bit (← andN t1 t2) (← orN f1 f2)
+      else bit (← orN t1 t2) (← andN f1 f2)
+    else if op == .eq || op == .neq then
+      let w := max (max l.ann.final.width r.ann.final.width) 1
+      let sg := l.ann.final.signed && r.ann.final.signed
+      let (v1, b1) ← sub l w sg
+      let (v2, b2) ← sub r w sg
+      let b ← orN b1 b2
+      -- different if two known bits differ, equal if all bits are known
+      -- and none differs
+      let ne ← truth (← andN (← mk (.bin .xor v1 v2) w) (← notN b))
+      let eq ← notN (← orN ne (← truth b))
+      if op == .eq then bit eq ne else bit ne eq
+    else
+      let (v1, b1) ← sub l fw sg
+      let (v2, b2) ← sub r fw sg
+      let b ← orN b1 b2
+      match op with
+      | .band =>
+        -- 0 if a bit is 0, 1 if both are 1
+        let v ← andN v1 v2
+        return (v, ← andN (← andN (← orN v1 b1) (← orN v2 b2)) (← notN v))
+      | .bor =>
+        let v ← orN v1 v2
+        return (v, ← andN b (← notN v))
+      | _ => return (← andN (← mk (.bin .xor v1 v2) fw) (← notN b), b)
+  | _ => serr "internal error: x bits of this expression are not tracked"; return (← zero fw, ← zero fw)
+termination_by structural fuel
+
+/-- The condition of a conditional operator (11.4.11): whether it is
+true, and whether it is ambiguous, for model checking; in synthesis, x and
+z bits are don't-care values, and no condition is ambiguous. -/
+def condX (fuel : Nat) (c : Expr Ann) : SM (Nat × Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  if (← get).mc.nondet && (← hasX fuel c) then truthX (← cX fuel c)
+  else return (← truth (← cE fuel c), ← zero1)
+termination_by structural fuel
+
 /-- `x ==? item` (11.4.6) for a set member of `inside`: x and z bits of a
 constant item are wildcards. -/
 def wildEqItem (fuel : Nat) (xv : Nat) (it : Expr Ann) : SM Nat := do
@@ -1154,6 +1331,13 @@ def binary (fuel : Nat) (op : BinOp) (l r : Expr Ann) (a : Ann) : SM Nat := do
     | .bxor => mk (.bin .xor x y) w
     | _ => do notN (← mk (.bin .xor x y) w)
   else if op.isCompare then
+    if isFlatAgg l.ann.final && isFlatAgg r.ann.final then
+      -- unpacked arrays and structures (7.2.2, 7.4.3)
+      if hasUnpackedUnion aggFuel l.ann.final then
+        serr "the comparison of values with unpacked unions is not synthesized"
+        return ← zero f.width
+      let eq ← eqAgg (← cA fuel l) (← cA fuel r)
+      return ← toFinalN (← if op == .neq || op == .caseNeq then notN eq else pure eq) a
     if (op == .caseEq || op == .caseNeq) && (← get).mc.nondet then
       -- for model checking: a comparison of constants is evaluated with
       -- 4-state values, as by the Verilog front end

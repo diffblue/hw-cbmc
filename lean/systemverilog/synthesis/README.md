@@ -240,7 +240,9 @@ right widths and partition the bits of every signal that is not an input.
 - **Types**: integral types of any width (packed arrays, packed structures
   and unions, enums), unpacked arrays with constant ranges and unpacked
   structures (flattened), with assignment patterns (10.9) and unpacked
-  array concatenation.  `$signed`, `$unsigned`, `$clog2`, `$bits`,
+  array concatenation.  `==` and `!=` (also `===` and `!==`) of unpacked
+  arrays and structures compare the elements and members (not of types
+  with unpacked unions, whose members are separate signals).  `$signed`, `$unsigned`, `$clog2`, `$bits`,
   `$countones`, `$onehot`, `$onehot0`, `$isunknown` (0) and the array query
   functions with constant arguments are evaluated or synthesized; casts
   (6.24) are explicit extensions or truncations.

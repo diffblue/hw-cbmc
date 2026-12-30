@@ -71,6 +71,14 @@ For the bridge, the synthesis runs in a model-checking mode
   0).  Registers without an initial value are free at time 0, as before.
   `svsynth` (text, `--json`, `--sim`) keeps the 2-state reading (x and
   undriven bits 0).
+  The condition of `?:` is evaluated with 4-state values
+  (11.4.11): x and z bits of constants are tracked through `?:`, `!`, `~`,
+  `&&`, `||`, `&`, `|`, `^`, `==` and `!=`, while variables are 2-state.
+  When it is ambiguous, integral operands keep the bits that are the same,
+  and the others are free; equal unpacked operands are kept, and otherwise
+  the elements of an array that differ, or the structure, have the default
+  value of the type (Table 7-1; the bits of 4-state types are x, hence
+  free).  Unpacked unions are not supported there.
 - **Assertions.** Immediate assertions (`assert`, `assume`, `cover`, also
   deferred ones) and concurrent assertions (`assert`/`assume`/`cover
   property`, at module level and in procedures) are recorded with their
