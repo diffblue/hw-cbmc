@@ -1,0 +1,11 @@
+CORE
+fairness6.sv
+--ranking-function "top.phase ? 1 : 2" --numbered-trace
+^\[top\.live\] always s_eventually top\.done: INCONCLUSIVE$
+^top\.phase@0 = 1$
+^top\.phase@1 = 1$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+With value 1, neither fairness condition enforces a decrease.

@@ -1,0 +1,12 @@
+CORE
+fairness7.sv
+--ranking-function top.cnt --numbered-trace
+^\[top\.live\] always s_eventually top\.cnt == 0: INCONCLUSIVE$
+^top\.cnt@0 = 2'b01$
+^top\.cnt@1 = 2'b10$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+A step on which the ranking function increases is a counterexample on its
+own.

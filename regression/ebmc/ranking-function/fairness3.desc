@@ -8,4 +8,4 @@ fairness3.sv
 ^SIGNAL=0$
 --
 --
-The check with fairness condition rdy2 fails; the one with rdy1 succeeds.
+The fairness condition rdy1 suffices; rdy2 alone does not.

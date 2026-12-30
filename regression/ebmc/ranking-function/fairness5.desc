@@ -1,0 +1,12 @@
+CORE
+fairness5.sv
+--ranking-function "top.phase ? 1 : 2"
+^\[top\.fair1\] always s_eventually top\.rdy1: ASSUMED$
+^\[top\.fair2\] always s_eventually top\.rdy2: ASSUMED$
+^\[top\.live\] always s_eventually top\.done: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+With value 2, rdy1 enforces a decrease; with value 1, rdy2 does.
+https://github.com/diffblue/hw-cbmc/issues/3007

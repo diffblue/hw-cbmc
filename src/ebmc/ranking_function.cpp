@@ -28,6 +28,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "property_checker.h"
 #include "report_results.h"
 
+#include <algorithm>
+
 exprt parse_ranking_function(
   const std::string &string_to_be_parsed,
   const transition_systemt &transition_system,
@@ -124,7 +126,7 @@ static std::optional<exprt> fairness_assumption(const exprt &expr)
 
 // Lean model, in lean/ranking_function/RankingFunction:
 //   Impl/Assumptions.lean: invariants, fairnessConditions
-//   Impl/Engine.lean: choices, rankingCheck, engine
+//   Impl/Engine.lean: rankingCheck, engine
 // Lean theorems:
 //   Proof/Engine.lean: engine_sound, engine_sound_AF,
 //     rankingCheck_inconclusive_iff
@@ -166,32 +168,14 @@ int do_ranking_function(
 
   auto solver_factory = ebmc_solver_factory(cmdline);
 
-  // Without fairness assumption, the ranking function must decrease on
-  // every step. Otherwise, it suffices that it decreases whenever one of
-  // the fairness conditions holds, and we try each one in turn.
-  std::vector<std::optional<exprt>> choices;
-  if(fairness_conditions.empty())
-    choices.push_back(std::nullopt);
-  else
-    for(auto &q : fairness_conditions)
-      choices.push_back(q);
-
-  std::pair<tvt, std::optional<trans_tracet>> result;
-
-  for(auto &choice : choices)
-  {
-    result = is_ranking_function(
-      transition_system,
-      property.normalized_expr,
-      ranking_function,
-      invariants,
-      choice,
-      solver_factory,
-      message_handler);
-
-    if(result.first.is_true())
-      break;
-  }
+  auto result = is_ranking_function(
+    transition_system,
+    property.normalized_expr,
+    ranking_function,
+    invariants,
+    fairness_conditions,
+    solver_factory,
+    message_handler);
 
   property.witness_trace = std::move(result.second);
 
@@ -222,39 +206,51 @@ std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
     property,
     ranking_function,
     {},
-    std::nullopt,
+    {},
     solver_factory,
     message_handler);
 }
 
+/// Renames all symbols in \p expr, to obtain a copy of the design that is
+/// independent of the original. Copy 0 is the original.
+static exprt rename_copy(exprt expr, std::size_t copy)
+{
+  if(copy == 0)
+    return expr;
+
+  const auto suffix = "#" + std::to_string(copy);
+
+  expr.visit_pre(
+    [&suffix](exprt &node)
+    {
+      if(
+        node.id() == ID_symbol || node.id() == ID_next_symbol ||
+        node.id() == ID_nondet_symbol)
+      {
+        node.set(ID_identifier, id2string(node.get(ID_identifier)) + suffix);
+      }
+    });
+
+  return expr;
+}
+
 // Lean model, in lean/ranking_function/RankingFunction:
-//   Impl/Query.lean: Violates, QueryCex, QueryUnsat
+//   Impl/Query.lean: Step, QueryCex, QueryUnsat
 // Lean theorems:
 //   Proof/Ranking.lean: ranking_sound, ranking_sound_AF,
-//     queryUnsat_some_of_none
+//     queryUnsat_of_nil, queryUnsat_of_mem
 std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
   const transition_systemt &transition_system,
   const exprt &property,
   const exprt &ranking_function,
   const exprt::operandst &invariants,
-  const std::optional<exprt> &fairness_condition,
+  const exprt::operandst &fairness_conditions,
   const ebmc_solver_factoryt &solver_factory,
   message_handlert &message_handler)
 {
   const namespacet ns{transition_system.symbol_table};
   auto solver_wrapper = solver_factory(ns, message_handler);
   auto &solver = solver_wrapper.decision_procedure();
-
-  // *no* initial state, two time frames
-  word_level_unwind_optionst unwind_options;
-  unwind_options.add_initial_state = false;
-  unwind(
-    transition_system.trans_expr,
-    message_handler,
-    solver,
-    2,
-    ns,
-    unwind_options);
 
   const auto p = [&property]() -> exprt
   {
@@ -275,45 +271,79 @@ std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
     }
   }();
 
-  // The invariant assumptions hold in both timeframes.
-  for(auto &invariant : invariants)
-  {
-    solver.set_to_true(instantiate(invariant, 0, 2));
-    solver.set_to_true(instantiate(invariant, 1, 2));
-  }
-
   // AF p holds if, for every transition from timeframe 0 to 1,
   // a) p holds in timeframe 0, or
   // b) p holds in timeframe 1, or
   // c) the ranking function decreases from timeframe 0 to 1.
   //
-  // With a fairness condition q, c) is replaced by
-  // c') the ranking function does not increase, and decreases
-  //     if q holds in timeframe 0.
-  // On a path on which q holds infinitely often, the ranking function
-  // then decreases infinitely often, and never increases.
+  // With fairness conditions q_1, ..., q_n, c) is replaced by
+  // c') the ranking function does not increase, and for every value v of
+  //     the ranking function there is a q_i such that the ranking function
+  //     decreases on all transitions from a state with value v in which
+  //     q_i holds.
+  // On a path on which p never holds, the ranking function never increases,
+  // and thus eventually remains at some value v. This contradicts that the
+  // q_i for v holds infinitely often.
+  //
+  // To refute c'), we need one transition for each q_i, all from states
+  // with the same value v. We hence use one copy of the design per fairness
+  // condition. A transition on which the ranking function increases
+  // refutes c') on its own; the other copies can then do the same
+  // transition.
+  const std::size_t number_of_copies =
+    std::max<std::size_t>(fairness_conditions.size(), 1);
 
-  exprt r_at_0 = instantiate(ranking_function, 0, 2);
-  exprt r_at_1 = instantiate(ranking_function, 1, 2);
+  // *no* initial state, two time frames
+  word_level_unwind_optionst unwind_options;
+  unwind_options.add_initial_state = false;
 
-  exprt ranking_function_decreases = less_than_exprt(r_at_1, r_at_0);
+  const exprt r_at_0 = instantiate(ranking_function, 0, 2);
+  const exprt r_at_1 = instantiate(ranking_function, 1, 2);
 
-  if(fairness_condition.has_value())
+  // the conjuncts of 'no fairness condition enforces a decrease'
+  exprt::operandst no_decrease;
+
+  for(std::size_t copy = 0; copy < number_of_copies; copy++)
   {
-    exprt ranking_function_increases = less_than_exprt(r_at_0, r_at_1);
-    exprt q_at_0 = instantiate(*fairness_condition, 0, 2);
-    solver.set_to_true(or_exprt{
-      ranking_function_increases,
-      and_exprt{q_at_0, not_exprt{ranking_function_decreases}}});
+    unwind(
+      to_trans_expr(rename_copy(transition_system.trans_expr, copy)),
+      message_handler,
+      solver,
+      2,
+      ns,
+      unwind_options);
+
+    // The invariant assumptions hold in both timeframes.
+    for(auto &invariant : invariants)
+    {
+      const exprt invariant_copy = rename_copy(invariant, copy);
+      solver.set_to_true(instantiate(invariant_copy, 0, 2));
+      solver.set_to_true(instantiate(invariant_copy, 1, 2));
+    }
+
+    const exprt p_copy = rename_copy(p, copy);
+    solver.set_to_false(instantiate(p_copy, 0, 2));
+    solver.set_to_false(instantiate(p_copy, 1, 2));
+
+    const exprt r_copy = rename_copy(ranking_function, copy);
+    const exprt r_copy_at_0 = instantiate(r_copy, 0, 2);
+    const exprt r_copy_at_1 = instantiate(r_copy, 1, 2);
+
+    // all copies start with the same value of the ranking function
+    if(copy != 0)
+      no_decrease.push_back(equal_exprt{r_copy_at_0, r_at_0});
+
+    if(!fairness_conditions.empty())
+    {
+      no_decrease.push_back(
+        instantiate(rename_copy(fairness_conditions[copy], copy), 0, 2));
+    }
+
+    no_decrease.push_back(not_exprt{less_than_exprt{r_copy_at_1, r_copy_at_0}});
   }
-  else
-    solver.set_to_false(ranking_function_decreases);
 
-  exprt p_at_0 = instantiate(p, 0, 2);
-  solver.set_to_false(p_at_0);
-
-  exprt p_at_1 = instantiate(p, 1, 2);
-  solver.set_to_false(p_at_1);
+  solver.set_to_true(
+    or_exprt{less_than_exprt{r_at_0, r_at_1}, conjunction(no_decrease)});
 
   decision_proceduret::resultt dec_result = solver();
 
@@ -327,6 +357,8 @@ std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
       << messaget::eom;
 
     {
+      // With multiple fairness conditions, this is the transition for the
+      // first one.
       exprt::operandst timeframe_handles{true_exprt(), false_exprt()};
 
       auto witness_trace = compute_trans_trace(
