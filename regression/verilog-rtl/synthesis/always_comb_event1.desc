@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 always_comb_event1.sv
 
 ^file .* line 5: .*$
