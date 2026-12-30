@@ -1,4 +1,4 @@
-CORE broken-cpp-frontend
+CORE
 include3.sv
 --preprocess
 ^`line 1 "include_file2\.vh" 1$
@@ -8,4 +8,3 @@ include3.sv
 preprocessor directive inside
 --
 The file name of `include may be given by a text macro (1800-2017 22.5.1).
-The C++ preprocessor rejects any directive inside `include.

@@ -1,0 +1,7 @@
+CORE
+line_directive4.sv
+--preprocess
+^file line_directive4\.sv line 1: (preprocessor error: )?`line: the level shall be 0, 1 or 2 \(22\.12\)$
+^EXIT=1$
+^SIGNAL=0$
+--

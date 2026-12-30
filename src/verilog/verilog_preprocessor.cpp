@@ -36,6 +36,9 @@ Function: verilog_preprocessort::contextt::filename_as_string
 
 std::string verilog_preprocessort::contextt::filename_as_string() const
 {
+  if(line_directive_file.has_value())
+    return *line_directive_file;
+
 #ifdef _WIN32
   return narrow(path.native());
 #else
@@ -111,6 +114,24 @@ void verilog_preprocessort::vector_token_sourcet::get_token_from_stream()
     token = *pos;
     pos++;
   }
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::vector_token_sourcet::peek_double_backtick
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+bool verilog_preprocessort::vector_token_sourcet::peek_double_backtick()
+{
+  // peek() advances pos beyond the token that it returns
+  return peek() == '`' && pos != tokens.end() && *pos == '`';
 }
 
 /*******************************************************************\
@@ -216,19 +237,35 @@ Function: verilog_preprocessort::directive_arguments
 std::vector<verilog_preprocessort::tokent>
 verilog_preprocessort::directive_arguments()
 {
+  std::vector<tokent> tokens;
+
+  while(!tokenizer().eof() && tokenizer().peek() != '\n')
+    tokens.push_back(tokenizer().next_token());
+
+  return split_arguments(tokens);
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::split_arguments
+
+  Inputs: tokens
+
+ Outputs: The arguments of a directive, as one token each
+
+ Purpose: Splits the tokens at white space. String literals are
+          single tokens.
+
+\*******************************************************************/
+
+std::vector<verilog_preprocessort::tokent>
+verilog_preprocessort::split_arguments(const std::vector<tokent> &tokens)
+{
   std::vector<tokent> arguments;
   bool in_word = false;
 
-  while(true)
+  for(auto &token : tokens)
   {
-    auto &token = tokenizer().peek();
-
-    if(token.is_eof())
-      break;
-
-    if(token == '\n')
-      break;
-
     if(token.is_ws())
       in_word = false;
     else if(
@@ -242,8 +279,6 @@ verilog_preprocessort::directive_arguments()
       arguments.push_back(token);
       in_word = true;
     }
-
-    tokenizer().next_token(); // eat
   }
 
   return arguments;
@@ -980,6 +1015,339 @@ void verilog_preprocessort::check_timescale(const std::string &arguments)
          "(22.7)";
 }
 
+// the names of the compiler directives
+static const std::set<std::string> compiler_directives = {
+  "__FILE__",        "__LINE__",      "begin_keywords", "celldefine",
+  "default_nettype", "define",        "else",           "elsif",
+  "end_keywords",    "endcelldefine", "endif",          "ifdef",
+  "ifndef",          "include",       "line",           "nounconnected_drive",
+  "pragma",          "resetall",      "timescale",      "unconnected_drive",
+  "undef",           "undefineall"};
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::directive_name
+
+  Inputs: the token after the backtick
+
+ Outputs: the name of the directive or macro
+
+ Purpose: 1800-2017 22.5.1: the actual arguments are substituted in the
+          macro text, and `` delimits tokens without white space, which
+          allows building identifiers from arguments. Both apply
+          to the name of a macro that is used in the macro text.
+
+\*******************************************************************/
+
+std::string verilog_preprocessort::directive_name(const tokent &first)
+{
+  auto substitute = [this](const tokent &token)
+  {
+    auto a_it = context().define_arguments.find(token.text);
+    if(a_it == context().define_arguments.end())
+      return token.text;
+
+    // the argument may use `` as well
+    auto text = as_string(a_it->second.tokens);
+    for(std::size_t pos; (pos = text.find("``")) != std::string::npos;)
+      text.erase(pos, 2);
+    return text;
+  };
+
+  auto is_digit = [](const tokent &token)
+  { return token.text.size() == 1 && isdigit(token.text[0]); };
+
+  std::string name = substitute(first);
+
+  // Does the next token continue the name? Digits are separate tokens.
+  bool continues = false;
+
+  while(true)
+  {
+    if(tokenizer().peek_double_backtick())
+    {
+      require_standard(verilog_standardt::SV2005, "``");
+      tokenizer().next_token();
+      tokenizer().next_token();
+      continues = true;
+    }
+    else if(
+      continues &&
+      (tokenizer().peek().is_identifier() || is_digit(tokenizer().peek())))
+    {
+      const auto token = tokenizer().next_token();
+      name += substitute(token);
+      continues = is_digit(token);
+    }
+    else
+      return name;
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::drain_contexts
+
+  Inputs: the size of the context stack to return to
+
+ Outputs: the text of the contexts above that size
+
+ Purpose: Expands the topmost contexts into a string, as opposed to
+          the output.
+
+\*******************************************************************/
+
+std::string verilog_preprocessort::drain_contexts(std::size_t depth)
+{
+  std::string result;
+
+  while(context_stack.size() > depth)
+  {
+    if(tokenizer().eof())
+    {
+      context_stack.pop_back();
+      continue;
+    }
+
+    const auto token = tokenizer().next_token();
+    result += expand_token(token);
+  }
+
+  return result;
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::expand_token
+
+  Inputs: a token that has been read from the topmost context
+
+ Outputs: the text of the token, with macros and macro arguments
+          expanded
+
+ Purpose:
+
+\*******************************************************************/
+
+std::string verilog_preprocessort::expand_token(const tokent &token)
+{
+  if(token == '`')
+  {
+    // Double backticks only separate tokens.
+    if(tokenizer().peek() == '`')
+    {
+      directive();
+      return {};
+    }
+    else
+      return expand_macro_use();
+  }
+
+  auto a_it = context().define_arguments.find(token.text);
+  if(a_it == context().define_arguments.end())
+    return token.text;
+  else
+    return expand_argument(a_it->second);
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::expand_argument
+
+  Inputs: a macro argument
+
+ Outputs: the text of the argument, with any macros expanded
+
+ Purpose:
+
+\*******************************************************************/
+
+std::string
+verilog_preprocessort::expand_argument(const define_argumentt &argument)
+{
+  const auto depth = context_stack.size();
+  context_stack.emplace_back(argument.tokens, argument.expanding);
+  return drain_contexts(depth);
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::file_or_line_macro
+
+  Inputs: __FILE__ or __LINE__
+
+ Outputs: the expansion
+
+ Purpose: 1800-2017 22.13: `__FILE__ is a string literal, and
+          `__LINE__ is a decimal number. In the text of a macro,
+          these are the file and line of the macro use.
+
+\*******************************************************************/
+
+std::string verilog_preprocessort::file_or_line_macro(const std::string &name)
+{
+  require_standard(verilog_standardt::SV2009, "`" + name);
+
+  auto &file_context = topmost_file_context();
+
+  if(name == "__FILE__")
+    return verilog_string_literal(file_context.filename_as_string());
+  else
+    return std::to_string(file_context.tokenizer->line_no());
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::expand_macro_use
+
+  Inputs:
+
+ Outputs: the text of the expansion
+
+ Purpose: Expands the use of a macro in the arguments of a
+          directive. The backtick has been read already.
+
+\*******************************************************************/
+
+std::string verilog_preprocessort::expand_macro_use()
+{
+  const auto name_token = tokenizer().next_token();
+
+  if(!name_token.is_identifier())
+    throw verilog_preprocessor_errort()
+      << "expecting an identifier after backtick";
+
+  const auto name = directive_name(name_token);
+
+  if(name == "__FILE__" || name == "__LINE__")
+    return file_or_line_macro(name);
+
+  if(compiler_directives.count(name) != 0)
+    throw verilog_preprocessor_errort()
+      << "preprocessor directive inside the arguments of a directive: `"
+      << name;
+
+  const auto depth = context_stack.size();
+  macro_use(name);
+  return drain_contexts(depth);
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::line_directive
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: 1800-2017 22.12: `line number "filename" level
+          sets the line number and file name of the following line.
+
+\*******************************************************************/
+
+void verilog_preprocessort::line_directive()
+{
+  if(!condition)
+  {
+    tokenizer().skip_until_eol();
+    return;
+  }
+
+  // expand any macros in the arguments
+  std::string text;
+
+  while(!tokenizer().eof() && tokenizer().peek() != '\n')
+  {
+    const auto token = tokenizer().next_token();
+    text += expand_token(token);
+  }
+
+  const auto arguments = split_arguments(verilog_preprocessor_tokenize(text));
+
+  if(arguments.size() != 3)
+    throw verilog_preprocessor_errort()
+      << "`line: expected number \"filename\" level";
+
+  const auto &number = arguments[0].text;
+
+  // the parser reads the number as int
+  if(
+    number.size() > 9 ||
+    number.find_first_not_of("0123456789") != std::string::npos)
+  {
+    throw verilog_preprocessor_errort() << "`line: expected a line number";
+  }
+
+  const std::size_t line_no = std::stoul(number);
+
+  if(line_no == 0)
+    throw verilog_preprocessor_errort()
+      << "`line: the line number shall be a positive integer (22.12)";
+
+  const auto &level = arguments[2].text;
+
+  if(level != "0" && level != "1" && level != "2")
+    throw verilog_preprocessor_errort()
+      << "`line: the level shall be 0, 1 or 2 (22.12)";
+
+  if(!arguments[1].is_string_literal())
+    throw verilog_preprocessor_errort() << "`line: expected a quoted file name";
+
+  // The text of a macro has no lines of its own.
+  if(!context().is_file())
+    return;
+
+  if(tokenizer().peek() == '\n')
+    tokenizer().next_token(); // eat
+
+  context().line_directive_file = arguments[1].string_literal_value();
+  tokenizer().set_line_no(line_no);
+
+  // pass on to the parser
+  emit_line_directive(level[0] - '0');
+}
+
+/*******************************************************************\
+
+Function: verilog_preprocessort::macro_use
+
+  Inputs: the name of the macro
+
+ Outputs:
+
+ Purpose: Reads the arguments of the use of a macro, if any, and
+          creates a new context for its text.
+
+\*******************************************************************/
+
+void verilog_preprocessort::macro_use(const std::string &name)
+{
+  definest::const_iterator it = defines.find(name);
+
+  if(it == defines.end())
+  {
+    throw verilog_preprocessor_errort()
+      << "macro `" << name << " is not defined";
+  }
+
+  // 1800-2023 22.5.1: the text of a macro must not contain a use
+  // of the same macro, directly or indirectly.
+  if(context().expanding.find(name) != context().expanding.end())
+  {
+    throw verilog_preprocessor_errort() << "recursive use of macro `" << name;
+  }
+
+  // Found it!
+  // Parse the arguments, if any.
+  auto arguments = parse_define_arguments(name, it->second);
+
+  // Create a new context. We then continue in that context.
+  expandingt expanding = context().expanding;
+  expanding.insert(name);
+  context_stack.emplace_back(it->second.tokens, std::move(expanding));
+  context().define_arguments = std::move(arguments);
+}
+
 /*******************************************************************\
 
 Function: verilog_preprocessort::directive
@@ -1012,7 +1380,7 @@ void verilog_preprocessort::directive()
     throw verilog_preprocessor_errort()
       << "expecting an identifier after backtick";
 
-  auto &text = directive_token.text;
+  const std::string text = directive_name(directive_token);
 
   if(text=="define")
   {
@@ -1045,30 +1413,6 @@ void verilog_preprocessort::directive()
     // 1800-2017 22.5.1: "All compiler directives shall be considered
     // predefined macro names; it shall be illegal to redefine a compiler
     // directive as a macro name."
-    static const std::set<std::string> compiler_directives = {
-      "__FILE__",
-      "__LINE__",
-      "begin_keywords",
-      "celldefine",
-      "default_nettype",
-      "define",
-      "else",
-      "elsif",
-      "end_keywords",
-      "endcelldefine",
-      "endif",
-      "ifdef",
-      "ifndef",
-      "include",
-      "line",
-      "nounconnected_drive",
-      "pragma",
-      "resetall",
-      "timescale",
-      "unconnected_drive",
-      "undef",
-      "undefineall"};
-
     if(compiler_directives.count(identifier) != 0)
       throw verilog_preprocessor_errort()
         << "compiler directive `" << identifier
@@ -1280,15 +1624,12 @@ void verilog_preprocessort::directive()
     // skip whitespace
     tokenizer().skip_ws();
 
-    // Resolve a token to its text, substituting a macro argument when
-    // the `include was produced by expanding a macro whose argument is
-    // (part of) the file name (1800-2017 22.4).
-    auto resolve = [this](const tokent &token) -> std::string
+    // only white space may follow the file name in the text of a macro
+    auto check_rest = [](const std::string &text, std::size_t pos)
     {
-      auto a_it = context().define_arguments.find(token.text);
-      if(a_it != context().define_arguments.end())
-        return as_string(a_it->second.tokens);
-      return token.text;
+      if(text.find_first_not_of(" \t\v\f\r\n", pos) != std::string::npos)
+        throw verilog_preprocessor_errort()
+          << "`include: only white space or a comment may follow the file name";
     };
 
     if(tokenizer().eof() || tokenizer().peek() == '\n')
@@ -1306,11 +1647,13 @@ void verilog_preprocessort::directive()
     // several tokens, up to the closing '>'.
     auto first_token = tokenizer().next_token();
 
-    if(first_token == '`')
-      throw verilog_preprocessor_errort()
-        << "preprocessor directive inside `include directive";
+    // Macros are expanded (1800-2017 22.5.1), and a macro argument is
+    // substituted when the `include was produced by expanding a macro
+    // whose argument is (part of) the file name (1800-2017 22.4).
+    std::string first = expand_token(first_token);
 
-    std::string first = resolve(first_token);
+    // the expansion of a macro may begin with white space
+    first.erase(0, first.find_first_not_of(" \t\v\f\r\n"));
 
     if(!first.empty() && first[0] == '"')
     {
@@ -1320,6 +1663,7 @@ void verilog_preprocessort::directive()
         throw verilog_preprocessor_errort()
           << "expected closing \" in include directive";
       given_filename = std::string(first, 1, quote_pos - 1);
+      check_rest(first, quote_pos + 1);
     }
     else if(!first.empty() && first[0] == '<')
     {
@@ -1329,16 +1673,14 @@ void verilog_preprocessort::directive()
             tokenizer().peek() != '\n')
       {
         auto token = tokenizer().next_token();
-        if(token == '`')
-          throw verilog_preprocessor_errort()
-            << "preprocessor directive inside `include directive";
-        argument += resolve(token);
+        argument += expand_token(token);
       }
       auto gt_pos = argument.find('>', 1);
       if(gt_pos == std::string::npos)
         throw verilog_preprocessor_errort()
           << "expected closing > in include directive";
       given_filename = std::string(argument, 1, gt_pos - 1);
+      check_rest(argument, gt_pos + 1);
     }
     else
     {
@@ -1375,6 +1717,10 @@ void verilog_preprocessort::directive()
     context().expanding = std::move(expanding);
     emit_line_directive(1); // 'enter'
     // we now continue in the new context
+  }
+  else if(text == "line")
+  {
+    line_directive();
   }
   else if(text=="resetall")
   {
@@ -1505,28 +1851,10 @@ void verilog_preprocessort::directive()
         break;
     }
   }
-  else if(text == "__FILE__")
+  else if(text == "__FILE__" || text == "__LINE__")
   {
-    // 1800 2017 22.13
-    // String literal
     if(condition)
-    {
-      require_standard(verilog_standardt::SV2009, "`__FILE__");
-      // In the text of a macro, this is the file of the macro use.
-      out << verilog_string_literal(
-        topmost_file_context().filename_as_string());
-    }
-  }
-  else if(text == "__LINE__")
-  {
-    // 1800 2017 22.13
-    // decimal number
-    if(condition)
-    {
-      require_standard(verilog_standardt::SV2009, "`__LINE__");
-      // In the text of a macro, this is the line of the macro use.
-      out << topmost_file_context().tokenizer->line_no();
-    }
+      out << file_or_line_macro(text);
   }
   else
   {
@@ -1534,29 +1862,6 @@ void verilog_preprocessort::directive()
     if(!condition)
       return; // ignore
 
-    definest::const_iterator it = defines.find(text);
-
-    if(it == defines.end())
-    {
-      throw verilog_preprocessor_errort()
-        << "macro `" << text << " is not defined";
-    }
-
-    // 1800-2023 22.5.1: the text of a macro must not contain a use
-    // of the same macro, directly or indirectly.
-    if(context().expanding.find(text) != context().expanding.end())
-    {
-      throw verilog_preprocessor_errort() << "recursive use of macro `" << text;
-    }
-
-    // Found it!
-    // Parse the arguments, if any.
-    auto arguments = parse_define_arguments(text, it->second);
-
-    // Create a new context. We then continue in that context.
-    expandingt expanding = context().expanding;
-    expanding.insert(text);
-    context_stack.emplace_back(it->second.tokens, std::move(expanding));
-    context().define_arguments = std::move(arguments);
+    macro_use(text);
   }
 }

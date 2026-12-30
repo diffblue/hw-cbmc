@@ -1,0 +1,7 @@
+CORE
+include_via_macro2.sv
+-I subdir
+^line 6$
+^EXIT=0$
+^SIGNAL=0$
+--

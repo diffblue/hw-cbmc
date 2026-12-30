@@ -1,0 +1,7 @@
+CORE
+line_directive2.sv
+--preprocess
+^file elsewhere/orig\.v line 14: (preprocessor error: )?macro `undefined_macro is not defined$
+^EXIT=1$
+^SIGNAL=0$
+--
