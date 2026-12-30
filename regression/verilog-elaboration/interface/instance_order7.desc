@@ -1,0 +1,12 @@
+CORE lean-frontend-unsupported
+instance_order7.sv
+--bound 1
+^\[main\.l\.p0\] always main\.l\.s\.x: PROVED up to bound 1$
+^\[main\.l\.p1\] always !main\.l\.s\.x: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+l waits for j, whose port connection refers to cfg, which is parameterized
+when its member is looked up.

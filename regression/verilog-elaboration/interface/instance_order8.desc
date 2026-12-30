@@ -1,0 +1,11 @@
+CORE lean-frontend-unsupported
+instance_order8.sv
+--bound 1
+^\[main\.l\.p0\] always main\.l\.s\.a: PROVED up to bound 1$
+^\[main\.l\.p1\] always !main\.l\.s\.a: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The index of the array element refers to cfg, which is declared later.

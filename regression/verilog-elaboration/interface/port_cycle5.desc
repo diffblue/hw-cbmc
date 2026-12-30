@@ -1,0 +1,11 @@
+CORE lean-frontend-unsupported
+port_cycle5.sv
+--bound 1
+^\[main\.u\.p0\] always main\.u\.s\.a == 1: PROVED up to bound 1$
+^\[main\.u\.p1\] always main\.u\.s\.a == 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The port gets the default interface type, which is that of arr[1].
