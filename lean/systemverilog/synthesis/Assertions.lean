@@ -220,7 +220,7 @@ def processProps : SM Unit := do
     match bad, parts.toList with
     | some why, _ =>
       modify fun s => { s with inst := r0.inst, pos := r0.pos }
-      swarn s!"the {kindName r0.kind} '{top}.{name}' is not supported ({why}): ignored"
+      swarn s!"the {kindName r0.kind} '{qualify top name}' is not supported ({why}): ignored"
     | none, [] => pure ()
     | none, p :: ps =>
       let json := ps.foldl (fun acc q => PropJ.jop "and" [acc, q]) p

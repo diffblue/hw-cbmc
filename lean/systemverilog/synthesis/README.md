@@ -13,16 +13,23 @@ repeat the type rules.
 
 ```
 lake build
-.lake/build/bin/svsynth [options] [--top NAME] [--json] [--stats] [--quiet] [--sim FILE] FILE...
+.lake/build/bin/svsynth [options] [--top NAME]... [--json] [--stats] [--quiet] [--sim FILE] FILE...
 ```
 
 The options for include directories, macros, the standard and top-level
 parameters are those of `svtype` (see the top-level README).  Without
 `--top`, the top-level module is the module that is not instantiated; there
-must be exactly one.  With `--top NAME`, the other modules that `NAME` does
-not instantiate are not part of the design (23.3.1): they are not checked
-with their default parameter values (a module whose type parameter
-defaults to `logic` is valid only with an override).  `--json` prints the netlist as JSON instead of text,
+must be exactly one.  `--top NAME`, which may be given several times,
+selects the top-level modules of the design, also modules that are
+instantiated.  The modules that contain one of them are left out.  The
+other modules that are not instantiated are elaborated for their bind
+directives and defparams (23.10, 23.11), but are not part of the design
+(23.3.1): they are not synthesized, and their errors are not reported (a
+module whose type parameter defaults to `logic` is valid only with an
+override).  With several top-level modules, the design has no name, and
+the names of the signals start with the name of the top-level module
+(`A.r`); hierarchical references from one top-level module into another
+are not synthesized.  `--json` prints the netlist as JSON instead of text,
 `--stats` prints statistics instead of the netlist, `--quiet` prints no
 netlist (only the diagnostics), and `--sim FILE` runs the stimulus `FILE`
 on the netlist (see "Evaluator").

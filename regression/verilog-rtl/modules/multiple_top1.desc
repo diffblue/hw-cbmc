@@ -1,0 +1,15 @@
+CORE svsynth
+multiple_top1.sv
+--top B --top A
+^design$
+^  input A\.x : 4$
+^  output A\.y : 4$
+^  input B\.a : 2$
+^  output B\.b : 2$
+^  assign A\.y = %1$
+^  assign B\.b = %6$
+^end$
+^EXIT=0$
+^SIGNAL=0$
+--
+C\.

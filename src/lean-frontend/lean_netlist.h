@@ -97,7 +97,10 @@ public:
     jsont tree; // the sequence or property
   };
 
-  std::string design; // the name of the top-level module
+  /// the name of the top-level module; empty if there are several, whose
+  /// names are then the first part of the names of the signals and the
+  /// properties
+  std::string design;
   std::vector<signalt> signals;
   std::vector<nodet> nodes;
   std::vector<drivert> drivers;

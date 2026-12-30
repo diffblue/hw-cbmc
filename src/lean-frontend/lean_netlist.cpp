@@ -1035,7 +1035,9 @@ void lean_netlist_convertert::convert_signal(
 
 transition_systemt lean_netlist_convertert::operator()()
 {
-  pretty_prefix = netlist.design + ".";
+  // With several top-level modules, the design has no name, and the names
+  // of the signals and properties start with the top-level module.
+  pretty_prefix = netlist.design.empty() ? "" : netlist.design + ".";
   instance_prefix = id2string(module_identifier) + "." + pretty_prefix;
 
   for(auto s : netlist.hidden)
@@ -1048,7 +1050,9 @@ transition_systemt lean_netlist_convertert::operator()()
     nondet.insert(s);
   }
 
-  // the instance of the top-level module, as $root.TOP
+  // the instance of the top-level module, as $root.TOP; those of several
+  // top-level modules are added by add_scopes
+  if(!netlist.design.empty())
   {
     symbolt instance{
       id2string(module_identifier) + "." + netlist.design,

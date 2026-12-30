@@ -252,7 +252,8 @@ structure SynSt where
 
   /-- the options for model checking -/
   mc       : McOpts := {}
-  /-- the name of the top-level module -/
+  /-- the name of the top-level module; empty if there are several, whose
+  names are then the first part of the hierarchical names -/
   topName  : String := ""
   /-- the properties of the assertions (after the synthesis) -/
   propOuts : Array PropOut := #[]
@@ -629,6 +630,11 @@ def Agg.fill (fuel : Nat) (x : Agg α) (xs : List β) [Inhabited β] : Agg β ×
 def curScope : SM ScopeInfo := do
   let s ← get
   return s.scopes[s.cur]!
+
+/-- The hierarchical name of `path` in the top-level module `top` (empty if
+there are several, see `SynSt.topName`). -/
+def qualify (top path : String) : String :=
+  if top.isEmpty then path else s!"{top}.{path}"
 
 def newScope (path : String) (parent : Option Nat) : SM Nat := do
   modifyGet fun s => (s.scopes.size, { s with scopes := s.scopes.push { path, parent } })

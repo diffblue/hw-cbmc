@@ -1,0 +1,9 @@
+CORE
+multiple_top1.sv
+--top B --top A --bound 3
+^\[A\.pa\] always A\.r != 5: REFUTED$
+^\[B\.pb\] always B\.c != 3: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[C\.

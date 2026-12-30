@@ -8,20 +8,24 @@ type rules.
 
 ```
 lake build
-.lake/build/bin/svsim [options] [-E] [--show-modules] [--top NAME] [--max-time T] [--coverage] FILE...
+.lake/build/bin/svsim [options] [-E] [--show-modules] [--top NAME]... [--max-time T] [--coverage] FILE...
 ```
 
 The files form one compilation unit, as with `svtype`. The options for
 include directories, macros, the standard and top-level parameters
 (`-P [TOP.]NAME=VALUE`) are those of `svtype`; see the top-level README.  Without `--top`, the
 top-level units are the modules and programs that are not instantiated
-anywhere; with `--top NAME`, only `NAME` is, and the units that it does
-not instantiate are not checked with their default parameter values.
+anywhere.  `--top NAME`, which may be given several times, selects the
+top-level units of the design, also units that are instantiated.  The
+modules that contain one of them are left out.  The other modules that
+are not instantiated are elaborated for their bind directives and
+defparams (23.10, 23.11), but are not simulated, and their errors are not
+reported.
 A compilation unit without a module (only packages, classes,
 interfaces, or nothing) is accepted with a warning on stderr: svsim runs
 only the initializers of the variables of packages, classes and the
 compilation unit, and the exit code is 0 unless one of them fails (see
-below).  `--top NAME` must name an existing unit.
+below).  Each `--top NAME` must name an existing unit.
 `--max-time T` stops before the first time step after `T`
 (in steps of the global time precision, see "Time units" below).
 `-E` (or `--preprocess`) prints the preprocessed text, as with `svtype`,

@@ -1066,8 +1066,17 @@ def compact (nodes : Array Node) (drivers : Array Rtl.Driver) : Array Node × Ar
       | .latch en x => .latch (r en) (r x) }
   return (nodes', drivers')
 
-/-- Synthesize the design with top-level instance `top`. -/
-def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
+/-- The name of the design with the top-level instances `tops`: that of
+the top-level unit, empty if there are several. -/
+def topsName : List InstNode → String
+  | [top] => top.unit
+  | _ => ""
+
+/-- Synthesize the design with the top-level instances `tops`.  The names
+of the signals and the properties are relative to the top-level instance
+if there is one; with several, they start with the name of the top-level
+instance, and the design has no name. -/
+def synthesizeM (src : SourceText Ann) (tops : List InstNode) : SM Design := do
   let unitSid ← newScope "" none
   modify fun s => { s with unitScope := unitSid, cur := unitSid }
   -- the compilation unit and the packages (3.12.1, 26)
@@ -1089,7 +1098,9 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
     | _ => pure ()
   for (ag, ty, init) in uinits do withScope unitSid (synthVarInit ag ty init)
   for d in uds do withScope d.sid (buildItem d.item)
-  buildInst synFuel top "" none
+  match tops with
+  | [top] => buildInst synFuel top "" none
+  | _ => for top in tops do buildInst synFuel top (top.unit ++ ".") none
   resolveInits
   if (← get).mc.asserts then processProps
   let drivers ← mergeDrivers
@@ -1103,13 +1114,13 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
         { d with init := some ((v >>> d.lo) &&& Rtl.mask d.width) }
       else d
   let (nodes, drivers) := compact s.net.nodes drivers
-  return { name := top.unit, nodes, sigs := s.net.sigs, drivers, arrays := s.net.arrays,
+  return { name := topsName tops, nodes, sigs := s.net.sigs, drivers, arrays := s.net.arrays,
            free := s.free }
 
-/-- Synthesize the design with top-level instance `top`: the netlist and
-the diagnostics. -/
-def synthesize (src : SourceText Ann) (top : InstNode) : Except String (Design × Array Diag) :=
-  match (synthesizeM src top).run {} with
+/-- Synthesize the design with the top-level instances `tops`: the netlist
+and the diagnostics. -/
+def synthesize (src : SourceText Ann) (tops : List InstNode) : Except String (Design × Array Diag) :=
+  match (synthesizeM src tops).run {} with
   | .ok (d, s) => .ok (d, s.diags)
   | .error e => .error e
 
@@ -1123,8 +1134,9 @@ structure McResult where
 
 /-- Synthesize the design for model checking (`McOpts`): also the
 properties of the assertions and the auxiliary signals. -/
-def synthesizeMc (opts : McOpts) (src : SourceText Ann) (top : InstNode) : Except String McResult :=
-  match (synthesizeM src top).run { mc := opts, topName := top.unit } with
+def synthesizeMc (opts : McOpts) (src : SourceText Ann) (tops : List InstNode) :
+    Except String McResult :=
+  match (synthesizeM src tops).run { mc := opts, topName := topsName tops } with
   | .ok (d, s) => .ok { design := d, diags := s.diags, props := s.propOuts, hidden := s.hidden }
   | .error e => .error e
 

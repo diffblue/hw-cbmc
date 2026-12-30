@@ -42,7 +42,8 @@ namespace SV.Bridge
 EBMC. -/
 structure Opts where
   common : CommonOpts := {}
-  top : Option String := none
+  /-- the top-level modules given with `--top`, in order -/
+  tops : List String := []
 
 /-- Each option consumes at least one argument, so `args.length + 1`
 rounds suffice. -/
@@ -57,7 +58,7 @@ where
     | none =>
     match args with
     | [] => return o
-    | "--top" :: t :: r => go fuel r { o with top := some t }
+    | "--top" :: t :: r => go fuel r { o with tops := o.tops ++ [t] }
     | a :: r =>
       if a.startsWith "-" && a != "-" then throw s!"unknown option {a}"
       go fuel r { o with common.files := o.common.files.push a }
@@ -153,7 +154,7 @@ def run (args : List String) : IO (Nat × Array String × String × Extra) := do
     | .ok fe => pure fe
     | .error e => return (1, #[inputError e], "null", {})
   let tree := fe.tree
-  let (typed, env) ← match checkSourceEnv tree fe.params (top := o.top) with
+  let (typed, env) ← match checkSourceEnv tree fe.params (selected := o.tops) with
     | .ok r => pure r
     | .error e => return (1, #[inputError e], "null", {})
   if o.common.validate then
@@ -162,17 +163,19 @@ def run (args : List String) : IO (Nat × Array String × String × Extra) := do
     let elaborated := env.elaborated.reverse.map (Description.module ·.2)
     if let .error (rule, _, _) := Validate.check (typed ++ elaborated) env.classes then
       return (3, #[plainError s!"internal error: an annotated expression violates {rule}"], "null", {})
-  let tops ← match elaborate tree env o.top with
+  let tops ← match elaborate tree env o.tops with
     | .ok t => pure t
     | .error e => return (1, #[inputError e], "null", {})
+  -- several top-level modules only if they are given with --top
   let top ← match tops with
-    | [t] => pure t
     | [] => return (1, #[plainError "error: no top-level module"], "null", {})
-    | ts =>
-      let names := ", ".intercalate (ts.map (·.unit))
-      return (1, #[plainError s!"error: several top-level modules ({names}); use --top"], "null", {})
+    | t :: ts =>
+      if !ts.isEmpty && o.tops.isEmpty then
+        let names := ", ".intercalate (tops.map (·.unit))
+        return (1, #[plainError s!"error: several top-level modules ({names}); use --top"], "null", {})
+      pure t
   let mc : Synth.McOpts := { asserts := true, nondet := true }
-  let (d, diags, extra) ← match Synth.synthesizeMc mc typed top with
+  let (d, diags, extra) ← match Synth.synthesizeMc mc typed tops with
     | .ok r => pure (r.design, r.diags, ({ props := r.props, hidden := r.hidden } : Extra))
     | .error e => return (3, #[plainError s!"internal error: {e}"], "null", {})
   let bad := Rtl.checkDesign d
@@ -187,7 +190,7 @@ def run (args : List String) : IO (Nat × Array String × String × Extra) := do
     errors := true
     let names := Rtl.loopSignals d rest
     let msg := s!"combinational loop through {", ".intercalate names}"
-    let loop : Synth.Diag := { err := true, pos := top.module.pos, ctx := top.unit, msg }
+    let loop : Synth.Diag := { err := true, pos := top.module.pos, ctx := Synth.topsName tops, msg }
     out := out.push (synthDiag loop)
   let chunks ← IO.mkRef (#[] : Array String)
   d.writeJson fun s => chunks.modify (·.push s)

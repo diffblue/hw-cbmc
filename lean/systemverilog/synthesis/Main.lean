@@ -18,6 +18,7 @@ def usage : String :=
   "and Verilog (IEEE 1364) into a word-level RTL netlist.\n\n" ++
   "options:\n" ++ commonUsage ++
   "  --top NAME                                   synthesize the given top-level module\n" ++
+  "                                               (may be given several times)\n" ++
   "  --json                                       print the netlist as JSON\n" ++
   "  --stats                                      print statistics instead of the netlist\n" ++
   "  --quiet                                      print no netlist\n" ++
@@ -27,7 +28,8 @@ def usage : String :=
 
 structure CmdOpts where
   common : CommonOpts := {}
-  top : Option String := none
+  /-- the top-level modules given with `--top`, in order -/
+  tops : List String := []
   json : Bool := false
   stats : Bool := false
   quiet : Bool := false
@@ -46,7 +48,7 @@ where
     | none =>
     match args with
     | [] => return o
-    | "--top" :: t :: r => go fuel r { o with top := some t }
+    | "--top" :: t :: r => go fuel r { o with tops := o.tops ++ [t] }
     | "--json" :: r => go fuel r { o with json := true }
     | "--stats" :: r => go fuel r { o with stats := true }
     | "--quiet" :: r => go fuel r { o with quiet := true }
@@ -71,7 +73,7 @@ def main (args : List String) : IO UInt32 := do
     | .ok fe => pure fe
     | .error e => IO.eprintln e; return 1
   let tree := fe.tree
-  let (typed, env) ← match checkSourceEnv tree fe.params (top := o.top) with
+  let (typed, env) ← match checkSourceEnv tree fe.params (selected := o.tops) with
     | .ok r => pure r
     | .error e => IO.eprintln e; return 1
   if o.common.validate then
@@ -85,16 +87,18 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln "the violating subexpression:"
       IO.eprint (Print.expr 1 c).render
       return 3
-  let tops ← match elaborate tree env o.top with
+  let tops ← match elaborate tree env o.tops with
     | .ok t => pure t
     | .error e => IO.eprintln e; return 1
+  -- several top-level modules only if they are given with --top
   let top ← match tops with
-    | [t] => pure t
     | [] => IO.eprintln "error: no top-level module"; return 1
-    | ts =>
-      IO.eprintln s!"error: several top-level modules ({", ".intercalate (ts.map (·.unit))}); use --top"
-      return 1
-  let (d, diags) ← match Synth.synthesize typed top with
+    | t :: ts =>
+      if !ts.isEmpty && o.tops.isEmpty then
+        IO.eprintln s!"error: several top-level modules ({", ".intercalate (tops.map (·.unit))}); use --top"
+        return 1
+      pure t
+  let (d, diags) ← match Synth.synthesize typed tops with
     | .ok r => pure r
     | .error e => IO.eprintln s!"internal error: {e}"; return 3
   let bad := Rtl.checkDesign d
@@ -113,7 +117,7 @@ def main (args : List String) : IO UInt32 := do
   unless rest.isEmpty do
     errors := true
     let names := Rtl.loopSignals ds rest
-    IO.eprintln s!"{top.module.pos}: synthesis error: {top.unit}: combinational loop through {", ".intercalate names}"
+    IO.eprintln s!"{top.module.pos}: synthesis error: {Synth.topsName tops}: combinational loop through {", ".intercalate names}"
   let out ← IO.getStdout
   if let some f := o.sim then
     let text ← try IO.FS.readFile f catch e => IO.eprintln s!"error: {e}"; return 1
