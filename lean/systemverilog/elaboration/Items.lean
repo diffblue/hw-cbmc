@@ -3125,14 +3125,26 @@ def checkSourceEnv (src : SourceText Pos) (params : List TopParam := [])
   let ms := src.filterMap fun | .module m => some m | _ => none
   -- parameter overrides of the top-level units (23.3.1, 23.10)
   let used : Std.HashSet String := Std.HashSet.ofList (instantiatedUnits src)
-  -- a selected top-level unit (`--top`) is the only one, also if it is
-  -- instantiated by another unit: the other units that are not
-  -- instantiated are not part of the design (23.3.1), and their errors are
-  -- not reported
+  -- the units that contain the selected top-level unit (`--top`), directly
+  -- or indirectly
+  let containers : Std.HashSet String := Id.run do
+    let some t := top | return {}
+    let edges := ms.map fun m => (m.name, instantiated m.items)
+    let mut s : Std.HashSet String := {}
+    -- each pass with progress adds at least one unit
+    for _ in [0:edges.length + 1] do
+      let s' := edges.foldl (fun s (n, cs) =>
+        if !s.contains n && cs.any (fun c => c == t || s.contains c) then s.insert n else s) s
+      if s'.size == s.size then break
+      s := s'
+    return s
+  -- the selected unit is a top-level unit also if another unit
+  -- instantiates it; the units that contain it are not top-level units, and
+  -- their bind directives and defparams are not applied (23.3.1).  The
+  -- other units that are not instantiated remain top-level units, as their
+  -- bind directives and defparams may apply to the design (23.10, 23.11).
   let tops := ms.filter fun m => m.kind != .interface &&
-    (match top with
-      | some t => t == m.name
-      | none => !used.contains m.name)
+    (top == some m.name || (!used.contains m.name && !containers.contains m.name))
   for tp in params do
     if let some u := tp.unit then
       unless tops.any (·.name == u) do
