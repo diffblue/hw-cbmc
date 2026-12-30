@@ -67,4 +67,31 @@ SCENARIO("Generating the matches for an SVA sequence")
       std::vector<sva_sequence_matcht>{
         sva_sequence_matcht{{and_exprt{p, q}, and_exprt{p, r}}}});
   }
+
+  GIVEN("(p or q)[*n]")
+  {
+    auto p = symbol_exprt{"p", bool_typet{}};
+    auto q = symbol_exprt{"q", bool_typet{}};
+
+    auto p_or_q = sva_or_exprt{
+      sva_boolean_exprt{p, sequence_type},
+      sva_boolean_exprt{q, sequence_type},
+      sequence_type};
+
+    // the repetitions may have different matches
+    REQUIRE(
+      LTL_sequence_matches(sva_sequence_repetition_star_exprt{
+        p_or_q, from_integer(2, integer_typet{})}) ==
+      std::vector<sva_sequence_matcht>{
+        sva_sequence_matcht{{p, p}},
+        sva_sequence_matcht{{p, q}},
+        sva_sequence_matcht{{q, p}},
+        sva_sequence_matcht{{q, q}}});
+
+    // too many matches
+    CHECK_THROWS_AS(
+      LTL_sequence_matches(sva_sequence_repetition_star_exprt{
+        p_or_q, from_integer(100, integer_typet{})}),
+      sva_sequence_match_unsupportedt);
+  }
 }

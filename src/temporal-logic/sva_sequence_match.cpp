@@ -29,15 +29,47 @@ sva_sequence_matcht concat(sva_sequence_matcht a, const sva_sequence_matcht &b)
   return a;
 }
 
-// nonoverlapping concatenation
-sva_sequence_matcht repeat(sva_sequence_matcht m, const mp_integer &n)
+// Bound on the number of matches of a repetition, which may grow
+// exponentially in the number of repetitions.
+static const std::size_t MAX_REPETITION_MATCHES = 10000;
+
+// The matches of from, ..., to repetitions.  Each repetition may use a
+// different match of the operand.
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Matches.lean: power, repeatMatches
+// Lean theorems:
+//   Proof/Matches.lean: denotes_repeatMatches
+static std::vector<sva_sequence_matcht> repeat(
+  const std::vector<sva_sequence_matcht> &matches_op,
+  const mp_integer &from,
+  const mp_integer &to,
+  const exprt &sequence)
 {
-  std::vector<exprt> cond_vector;
-  cond_vector.reserve(numeric_cast_v<std::size_t>(n * m.length()));
-  for(mp_integer i = 0; i < n; ++i)
-    cond_vector.insert(
-      cond_vector.end(), m.cond_vector.begin(), m.cond_vector.end());
-  return sva_sequence_matcht{std::move(cond_vector)};
+  std::vector<sva_sequence_matcht> result;
+
+  // the matches of n repetitions; zero repetitions are the empty match
+  std::vector<sva_sequence_matcht> power = {sva_sequence_matcht::true_match(0)};
+
+  for(mp_integer n = 0; n <= to; ++n)
+  {
+    if(n != 0)
+    {
+      if(power.size() * matches_op.size() > MAX_REPETITION_MATCHES)
+        throw sva_sequence_match_unsupportedt{sequence}; // too many
+
+      std::vector<sva_sequence_matcht> next_power;
+      next_power.reserve(power.size() * matches_op.size());
+      for(auto &match : power)
+        for(auto &match_op : matches_op)
+          next_power.push_back(concat(match, match_op));
+      power = std::move(next_power);
+    }
+
+    if(n >= from)
+      result.insert(result.end(), power.begin(), power.end());
+  }
+
+  return result;
 }
 
 // overlapping concatenation
@@ -53,6 +85,10 @@ overlapping_concat(sva_sequence_matcht a, sva_sequence_matcht b)
   return concat(std::move(a), b);
 }
 
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Matches.lean: matchesRec
+// Lean theorems:
+//   Proof/Matches.lean: denotes_matchesRec
 std::vector<sva_sequence_matcht> sva_sequence_matches_rec(const exprt &sequence)
 {
   if(sequence.id() == ID_sva_boolean)
@@ -65,38 +101,22 @@ std::vector<sva_sequence_matcht> sva_sequence_matches_rec(const exprt &sequence)
     auto &repetition = to_sva_sequence_repetition_star_expr(sequence);
     auto matches_op = sva_sequence_matches_rec(repetition.op());
 
-    std::vector<sva_sequence_matcht> result;
+    if(!repetition.repetitions_given() || repetition.is_unbounded())
+      throw sva_sequence_match_unsupportedt{sequence}; // [*], [*n:$]
 
-    if(repetition.repetitions_given())
+    if(repetition.is_range()) // [*n:m]
     {
-      if(repetition.is_range())
-      {
-        if(repetition.is_unbounded()) // [*n:$]
-        {
-          throw sva_sequence_match_unsupportedt{sequence}; // no support
-        }
-        else // [*n:m]
-        {
-          auto from = numeric_cast_v<mp_integer>(repetition.from());
-          auto to = numeric_cast_v<mp_integer>(repetition.to());
-
-          for(mp_integer n = from; n <= to; ++n)
-            for(auto &match_op : matches_op)
-              result.push_back(repeat(match_op, n));
-        }
-      }
-      else // [*n]
-      {
-        auto n = numeric_cast_v<mp_integer>(repetition.repetitions());
-
-        for(auto &match_op : matches_op)
-          result.push_back(repeat(match_op, n));
-      }
+      return repeat(
+        matches_op,
+        numeric_cast_v<mp_integer>(repetition.from()),
+        numeric_cast_v<mp_integer>(repetition.to()),
+        sequence);
     }
-    else         // [*]
-      throw sva_sequence_match_unsupportedt{sequence}; // no support
-
-    return result;
+    else // [*n]
+    {
+      auto n = numeric_cast_v<mp_integer>(repetition.repetitions());
+      return repeat(matches_op, n, n, sequence);
+    }
   }
   else if(sequence.id() == ID_sva_cycle_delay)
   {
@@ -112,7 +132,7 @@ std::vector<sva_sequence_matcht> sva_sequence_matches_rec(const exprt &sequence)
     }
     else
     {
-      lhs_matches = LTL_sequence_matches(delay.lhs());
+      lhs_matches = sva_sequence_matches_rec(delay.lhs());
     }
 
     // The delay in between lhs and rhs
@@ -137,7 +157,7 @@ std::vector<sva_sequence_matcht> sva_sequence_matches_rec(const exprt &sequence)
     }
 
     // now do RHS
-    auto rhs_matches = LTL_sequence_matches(delay.rhs());
+    auto rhs_matches = sva_sequence_matches_rec(delay.rhs());
 
     // cross product lhs x delay x rhs
     std::vector<sva_sequence_matcht> result;
@@ -235,6 +255,10 @@ std::vector<sva_sequence_matcht> sva_sequence_matches_rec(const exprt &sequence)
   }
 }
 
+// Lean model, in lean/sva_to_ltl/SvaToLtl:
+//   Impl/Matches.lean: sequenceMatches
+// Lean theorems:
+//   Proof/Matches.lean: sequenceMatches_exact
 std::vector<sva_sequence_matcht> LTL_sequence_matches(const exprt &sequence)
 {
   // rewrite, then do recursion

@@ -14,6 +14,7 @@ directory per proof:
 | [`interpolation`](interpolation) | the interpolation engine (`--interpolation`): `src/interpolation/cadical_itp.cpp`, `src/interpolation/interpolation_engine.cpp` |
 | [`smv_frontend`](smv_frontend) | the SMV front end: `src/smvlang`; an executable model with a formal semantics, tested against ebmc, and proofs about the range arithmetic |
 | [`ltl2tgba`](ltl2tgba) | a verified LTL-to-automata translator, a drop-in replacement for the subset of Spot's `ltl2tgba` that `src/temporal-logic/ltl_to_buechi.cpp` uses |
+| [`sva_to_ltl`](sva_to_ltl) | the translation of SVA into LTL: `src/temporal-logic/sva_to_ltl.cpp`, `src/temporal-logic/sva_sequence_match.cpp`, `src/temporal-logic/rewrite_sva_sequence.cpp` |
 
 These proofs are about the *algorithms*, not about the C++: there is no formal
 semantics of C++ here, and the step from the code to the Lean definitions is

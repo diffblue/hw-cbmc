@@ -6,6 +6,9 @@
 * EBMC, vlsim: --parameter name=value overrides a parameter of the
   top-level module, also with --lean-frontend
 * vlsim: parameters of the top-level module are evaluated
+* SystemVerilog: fix the matches of SVA sequences with operands that admit
+  an empty match, e.g., s[*0:1] |=> p, and of repetitions in which the
+  repeated sequence has more than one match
 
 # EBMC 6.5
 
