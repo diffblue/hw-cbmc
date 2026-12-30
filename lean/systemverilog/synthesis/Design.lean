@@ -475,24 +475,6 @@ def initWork (w : InitWork) : SM Unit := do
       let seen := (ds.extract nd ds.size).foldl (fun m d => m.erase s!"{d.err}|{d.ctx}|{d.msg}") s.seen
       { s with diags := ds.extract 0 nd, seen, initJobs := s.initJobs.push job }
 
-/-- Evaluate the deferred initial-value work in order, with the values of
-the signals at time 0 (`time0Value`). -/
-def resolveInits : SM Unit := do
-  let jobs := (← get).initJobs
-  if jobs.isEmpty then return
-  let mut idx : Std.HashMap Nat (Array Nat) := {}
-  let pds := (← get).pdrvs
-  for k in [0:pds.size] do
-    let sg := pds[k]!.sig
-    idx := idx.insert sg ((idx.getD sg #[]).push k)
-  let saved := ((← get).cur, (← get).inst, (← get).pos)
-  modify fun s => { s with initMode := true, drvIndex := idx, initJobs := #[] }
-  for j in jobs do
-    modify fun s => { s with cur := j.sid, inst := j.inst, pos := j.pos }
-    withWhat j.what (recordInits (← runInit j.work))
-  modify fun s => { s with initMode := false, drvIndex := {}, cur := saved.1,
-                           inst := saved.2.1, pos := saved.2.2 }
-
 /-- An `initial` procedure: the constant values it assigns are initial
 values of the variables (registers). -/
 def synthInitial (s : Stmt Ann) : SM Unit := withWhat "initial" do
@@ -1052,16 +1034,35 @@ def portDrivers : SM (Array PDrv × Array Nat × Array Nat) := do
   for pd in s.pdrvs do
     if pd.via.isNone then out := out.push pd; continue
     let dm := portMask drv pd
-    if dm == Rtl.mask pd.width then out := out.push { pd with via := none }; continue
-    for (lo, w) in runs dm pd.width do
-      out := out.push { (← subDriver pd lo w) with via := none }
-    -- the other bits of the port have the value of the connected net
+    if dm == Rtl.mask pd.width then out := out.push pd; continue
     let some (p, off) := pd.via | continue
+    for (lo, w) in runs dm pd.width do
+      out := out.push { (← subDriver pd lo w) with via := some (p, off + lo) }
+    -- the other bits of the port have the value of the connected net
     let target ← mk (.sig pd.sig) (width pd.sig)
     for (lo, w) in runs (Rtl.mask pd.width ^^^ dm) pd.width do
       let n ← mk (.extract target (pd.lo + lo)) w
-      out := out.push { pd with sig := p, lo := off + lo, width := w, kind := .comb n, via := none }
+      out := out.push { pd with sig := p, lo := off + lo, width := w, kind := .comb n,
+                                via := some (pd.sig, pd.lo + lo) }
   return (out, pull1, pull0)
+
+/-- Evaluate the deferred initial-value work in order, with the values of
+the signals at time 0 (`time0Value`). -/
+def resolveInits : SM Unit := do
+  let jobs := (← get).initJobs
+  if jobs.isEmpty then return
+  let (pds, pull1, pull0) ← portDrivers
+  let mut idx : Std.HashMap Nat (Array PDrv) := {}
+  for pd in pds do
+    idx := idx.insert pd.sig ((idx.getD pd.sig #[]).push pd)
+  let saved := ((← get).cur, (← get).inst, (← get).pos)
+  modify fun s => { s with initMode := true, drvIndex := idx, initPull := (pull1, pull0),
+                           initJobs := #[] }
+  for j in jobs do
+    modify fun s => { s with cur := j.sid, inst := j.inst, pos := j.pos }
+    withWhat j.what (recordInits (← runInit j.work))
+  modify fun s => { s with initMode := false, drvIndex := {}, initPull := (#[], #[]),
+                           cur := saved.1, inst := saved.2.1, pos := saved.2.2 }
 
 /-- Merge the drivers: each bit of a signal has at most one driver;
 undriven bits have their pull value (6.6.5), or are tied to 0. -/

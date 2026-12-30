@@ -1,0 +1,12 @@
+CORE
+tri1_initial1.sv
+--bound 2
+^\[main\.p0\] always main\.r == 1'b0: REFUTED$
+^\[main\.p1\] always main\.t == 1'b1: PROVED up to bound 2$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An initial procedure reads the pull value of a tri1 net without a driver
+(1800-2017 6.6.5).

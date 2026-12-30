@@ -200,8 +200,10 @@ right widths and partition the bits of every signal that is not an input.
   initial procedures (6.8).  Values that are not constant expressions are
   evaluated at time 0, in order: a variable read has its initial value so
   far (`initial n = 0; initial n = n + 1;` gives 1), a net or variable
-  with a constant continuous driver has that value, and other variables
-  the default value 0 (x is 0).  An initial value that depends on the
+  with a constant continuous driver has that value (also through an
+  output port that is a net), a bit of a `tri0`/`tri1` net without a
+  driver has its pull value, and other variables the default value 0 (x
+  is 0).  An initial value that depends on the
   value at time 0 of an input of the design, of a variable or net with
   another continuous driver or of a latch (`const logic c = i;`, 6.20.6)
   is reported (`synthesis/tests/err_init.sv`).
