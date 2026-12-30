@@ -754,6 +754,12 @@ exprt verilog_lowering_cast(typecast_exprt expr)
     // to round integers to float.  We simply use RNA,
     // given the explicit requirement to use RNA when converting
     // float to integer.
+    // The conversion from Boolean, e.g., the result of a relational
+    // operator, is done via a vector with one bit, as floatbv_typecast
+    // does not support Booleans.
+    if(src_type.id() == ID_bool)
+      expr.op() = typecast_exprt{expr.op(), unsignedbv_typet{1}};
+
     expr.type() = verilog_lowering(dest_type);
     auto new_cast = floatbv_typecast_exprt{
       expr.op(),

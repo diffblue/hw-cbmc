@@ -3913,9 +3913,10 @@ typet verilog_typecheck_exprt::max_type(
 
   // If one of the operands is a real, we return the real. If one is real
   // and the other is shortreal, the result is real (1800-2017 11.3.1,
-  // 11.4.11).
+  // 11.4.11). realtime is a synonym of real (1800-2017 6.12.1), and hence,
+  // two different real types always yield real.
   if(vt0.is_real() && vt1.is_real())
-    return vt1.get_width() > vt0.get_width() ? t1 : t0;
+    return verilog_real_typet{};
   else if(vt0.is_real())
     return t0;
   else if(vt1.is_real())

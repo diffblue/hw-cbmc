@@ -1,0 +1,18 @@
+CORE lean-frontend-unsupported
+conditional_operator_types3.sv
+--bound 0
+^\[main\.t0\] .* PROVED up to bound 0$
+^\[main\.t1\] .* PROVED up to bound 0$
+^\[main\.t2\] .* PROVED up to bound 0$
+^\[main\.t3\] .* PROVED up to bound 0$
+^\[main\.t4\] .* PROVED up to bound 0$
+^\[main\.t5\] .* PROVED up to bound 0$
+^\[main\.t6\] .* PROVED up to bound 0$
+^\[main\.t7\] .* PROVED up to bound 0$
+^\[main\.t8\] .* PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The Lean front end does not synthesize $typename.
