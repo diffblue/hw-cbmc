@@ -3,6 +3,7 @@
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now
   named by auxiliary wires
+* Verilog: while and repeat loops with constant bounds in procedural blocks
 
 # EBMC 6.5
 

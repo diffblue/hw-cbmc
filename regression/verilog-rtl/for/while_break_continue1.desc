@@ -1,0 +1,11 @@
+CORE
+while_break_continue1.sv
+
+^\[main\.blk\.while_i\] main\.blk\.i == 6: PROVED .*$
+^\[main\.blk\.while_sum\] .*: PROVED .*$
+^\[main\.blk\.repeat_n\] main\.blk\.n == 4: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--

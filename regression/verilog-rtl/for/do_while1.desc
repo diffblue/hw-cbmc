@@ -7,5 +7,5 @@ do_while1.sv
 --
 ^warning: ignoring
 --
-The do-while statement is parsed and type checked, but, as for while
+The do-while statement is parsed and type checked, but, unlike while
 (see while1.desc), RTL construction does not unroll it.
