@@ -1,0 +1,11 @@
+CORE lean-frontend-unsupported
+self_dependent_task1.sv
+--bound 0
+^\[main\.p0\] always !main\.en \|\| main\.s\[7:0\] == main\.c: REFUTED$
+^\[main\.q0\] always main\.s == 0: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+As self_dependent_array1, for a packed variable that is written by a task.

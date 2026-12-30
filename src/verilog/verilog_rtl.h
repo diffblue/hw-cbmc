@@ -99,6 +99,11 @@ public:
   /// same identifier are well-founded, and are not listed.
   std::vector<verilog_rtl_slicet> cyclic_slices;
 
+  /// The identifier that \ref cyclic_slices refers to, when it is not the
+  /// identifier being defined. Set for the copies of auxiliary wires that
+  /// are made for a cyclic definition of a variable.
+  irep_idt cyclic_identifier;
+
   verilog_rtl_definitiont(kindt _kind, exprt _value)
     : kind(_kind), value(std::move(_value))
   {

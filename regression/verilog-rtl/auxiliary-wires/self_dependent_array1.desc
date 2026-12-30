@@ -1,0 +1,12 @@
+CORE lean-frontend-unsupported
+self_dependent_array1.sv
+--bound 0
+^\[main\.p0\] always !main\.en \|\| main\.m\[1\] == main\.c: PROVED up to bound 0$
+^\[main\.q0\] always main\.m\[1\] == main\.c: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Replacing the auxiliary wires that read m by their values made the
+definition of m grow exponentially with the number of iterations.
