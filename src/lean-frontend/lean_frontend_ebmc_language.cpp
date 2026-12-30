@@ -109,6 +109,9 @@ std::vector<std::string> lean_frontend_ebmc_languaget::arguments() const
     args.push_back(cmdline.get_value("module"));
   }
 
+  if(cmdline.isset("initial-zero"))
+    args.push_back("--initial-zero");
+
   for(auto &[name, value] : parameter_options(cmdline))
   {
     args.push_back("--parameter");

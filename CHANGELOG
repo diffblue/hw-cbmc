@@ -9,6 +9,8 @@
 * SystemVerilog: the conditional operator with a condition that contains
   x/z on reals and on unpacked structs, unions and arrays
 * SystemVerilog: --initial-zero also initializes reals, unions and enums
+* SystemVerilog: --lean-frontend supports --initial-zero for variables that
+  are never assigned, and real variables without arithmetic
 * SystemVerilog: == on unpacked arrays whose elements contain shifts
 
 # EBMC 6.5

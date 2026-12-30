@@ -43,6 +43,8 @@ EBMC. -/
 structure Opts where
   common : CommonOpts := {}
   top : Option String := none
+  /-- `--initial-zero` of EBMC -/
+  initialZero : Bool := false
 
 /-- Each option consumes at least one argument, so `args.length + 1`
 rounds suffice. -/
@@ -58,6 +60,7 @@ where
     match args with
     | [] => return o
     | "--top" :: t :: r => go fuel r { o with top := some t }
+    | "--initial-zero" :: r => go fuel r { o with initialZero := true }
     | a :: r =>
       if a.startsWith "-" && a != "-" then throw s!"unknown option {a}"
       go fuel r { o with common.files := o.common.files.push a }
@@ -171,7 +174,7 @@ def run (args : List String) : IO (Nat × Array String × String × Extra) := do
     | ts =>
       let names := ", ".intercalate (ts.map (·.unit))
       return (1, #[plainError s!"error: several top-level modules ({names}); use --top"], "null", {})
-  let mc : Synth.McOpts := { asserts := true, nondet := true }
+  let mc : Synth.McOpts := { asserts := true, nondet := true, initialZero := o.initialZero }
   let (d, diags, extra) ← match Synth.synthesizeMc mc typed top with
     | .ok r => pure (r.design, r.diags, ({ props := r.props, hidden := r.hidden } : Extra))
     | .error e => return (3, #[plainError s!"internal error: {e}"], "null", {})

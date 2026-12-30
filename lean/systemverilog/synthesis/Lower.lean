@@ -513,6 +513,63 @@ def clip (bs : List LT) (off : Int) (w wb : Nat) : SM (List LT) := do
 def defaultAgg (x : Agg Nat) : SM (Agg Nat) := do
   x.mapM aggFuel fun n => do zero (← wOf n)
 
+/-- Bits `[off, off+w)` of `n`. -/
+def bitsOf (n off w : Nat) : SM Nat := mk (.extract n off) w
+
+/-- The `real` with the value of the `shortreal` `n`, which is exact
+(IEEE 754 binary32 to binary64). -/
+def widenReal (n : Nat) : SM Nat := do
+  let sign ← bitsOf n 31 1
+  let exp ← bitsOf n 23 8
+  let man ← bitsOf n 0 23
+  -- `man * 2^29` with the exponent `e`
+  let pack (e m : Nat) : SM Nat := do mk (.concat [sign, e, m]) 64
+  let man52 ← mk (.shift .shl (← resize man 52 false) (← cnst 29 6)) 52
+  let normal ← pack (← mk (.bin .add (← resize exp 11 false) (← cnst 896 11)) 11) man52
+  let special ← pack (← cnst 2047 11) man52
+  -- zero, or a subnormal number `man * 2^-149`: the leading 1 at bit `k`
+  let mut small ← pack (← zero 11) (← zero 52)
+  for k in [0:23] do
+    let m ← mk (.shift .shl (← resize man 52 false) (← cnst (52 - k) 6)) 52
+    small ← muxN (← bitsOf man k 1) (← pack (← cnst (874 + k) 11) m) small
+  let r ← muxN (← mk (.redAnd exp) 1) special normal
+  muxN (← mk (.redOr exp) 1) r small
+
+/-- The value `v` as a value for a target of the shape of `t`: if `t` is
+a real, `v` is converted to its type (6.12.1, 10.7).  `signed` is the
+signedness of an integral `v`. -/
+def fitReal (t : Agg β) (signed : Bool) (v : Agg Nat) : SM (Agg Nat) := do
+  let some (_, short) := realLeaf? t | return v
+  let ofFloat (f : Float) : SM (Agg Nat) := do
+    if short then return real32 (← cnst f.toFloat32.toBits.toNat 32)
+    else return real64 (← cnst f.toBits.toNat 64)
+  match realLeaf? v, v with
+  | some (n, true), _ => if short then return v else return real64 (← widenReal n)
+  | some (n, false), _ =>
+    if !short then return v
+    if let some c := ← constOf? n then return ← ofFloat (Float.ofBits c.toUInt64)
+    serr "the conversion of a real value to shortreal is not synthesized"
+    return real32 (← zero 32)
+  | none, .leaf n =>
+    if let some c := ← constOf? n then
+      return ← ofFloat (Sim.Val.toReal (.bv ⟨← wOf n, c, 0⟩) signed)
+    serr "the conversion of an integral value to a real type is not synthesized"
+    if short then return real32 (← zero 32) else return real64 (← zero 64)
+  | none, _ => return v
+
+/-- `==` of two reals of the same format (11.4.5, IEEE 754): NaN is not
+equal to any value, and the two zeros are equal. -/
+def eqReal (x y : Agg Nat) : SM Nat := do
+  match realLeaf? x, realLeaf? y with
+  | some (a, s1), some (b, s2) =>
+    if s1 != s2 then serr "comparison of reals of different types"; return ← zero1
+    let (w, m) := if s1 then (32, 23) else (64, 52)
+    let nan ← andN (← mk (.redAnd (← bitsOf a m (w - 1 - m))) 1) (← mk (.redOr (← bitsOf a 0 m)) 1)
+    let same ← andN (← mk (.cmp .eq a b) 1) (← notN nan)
+    let zeros ← notN (← mk (.redOr (← bitsOf (← orN a b) 0 (w - 1))) 1)
+    orN same zeros
+  | _, _ => serr "comparison of a real with a value that is not a real"; zero1
+
 /-- An unpacked array or structure of fixed size: a type whose values are
 flattened (`Agg`). -/
 def isFlatAgg : Ty → Bool
@@ -530,6 +587,16 @@ def hasUnpackedUnion (fuel : Nat) (t : Ty) : Bool :=
     | .unpacked e _ => hasUnpackedUnion fuel e
     | .struct _ .struct false _ ms => ms.toList.any fun (_, mt) => hasUnpackedUnion fuel mt
     | .struct _ _ false _ _ => true
+    | _ => false
+
+/-- A type with a member or an element of a real type. -/
+def hasReal (fuel : Nat) (t : Ty) : Bool :=
+  match fuel with
+  | 0 => true
+  | fuel + 1 => match t with
+    | .real _ => true
+    | .unpacked e _ => hasReal fuel e
+    | .struct _ _ false _ ms => ms.toList.any fun (_, mt) => hasReal fuel mt
     | _ => false
 
 /-- Whether two aggregates of the same type are equal (7.2.2, 7.4.3,
@@ -578,6 +645,12 @@ def mergeAgg (t : Ty) (x y : Agg Nat) : SM (Agg Nat) := do
   if hasUnpackedUnion aggFuel t then
     serr "a conditional operator on unpacked unions with an x or z condition is not synthesized"
     return x
+  if hasReal aggFuel t && !t.isReal then
+    serr "a conditional operator on aggregates of reals with an x or z condition is not synthesized"
+    return x
+  if t.isReal then
+    let eq ← eqReal x y
+    return ← x.mapM aggFuel fun n => do muxN eq n (← zero (← wOf n))
   let pick (t : Ty) (x y : Agg Nat) : SM (Agg Nat) := do
     let eq ← eqAgg x y
     return (← Agg.zipM aggFuel (fun a b => muxN eq a b) x (← defaultOf aggFuel t x)).getD x
@@ -780,8 +853,12 @@ def cA (fuel : Nat) (e : Expr Ann) (elem := false) : SM (Agg Nat) := do
     | _, _ => serr s!"member '{f}' is not synthesized"; return .leaf (← zero 1)
   | .cond _ c t f =>
     let (cn, cx) ← condX fuel c
-    let tv ← cA fuel t
-    let fv ← cA fuel f
+    let mut tv ← cA fuel t
+    let mut fv ← cA fuel f
+    if let .real k := a.final then
+      let to : Agg Nat := if k == .shortreal then real32 0 else real64 0
+      tv ← fitReal to t.ann.final.signed tv
+      fv ← fitReal to f.ann.final.signed fv
     match ← Agg.zipM aggFuel (fun x y => muxN cn x y) tv fv with
     | some r =>
       if ← isConst0 cx then return r
@@ -813,7 +890,27 @@ def cA (fuel : Nat) (e : Expr Ann) (elem := false) : SM (Agg Nat) := do
       | some r => return r
       | none => return .leaf (← zero 1)
     | _ => serr s!"unknown function '{Sim.hierName o}.{n}'"; return .leaf (← zero 1)
-  | .castPrimary _ _ x | .castConst _ x => cA fuel x
+  | .castPrimary _ _ x | .castConst _ x =>
+    if a.final.isReal != x.ann.final.isReal then
+      serr s!"casts from '{x.ann.final}' to '{a.final}' are not synthesized"
+    cA fuel x
+  | .lit _ l =>
+    match (← get).mc.nondet, Sim.evalLit l a, a.final with
+    | true, .real f, .real k =>
+      if k == .shortreal then return real32 (← cnst f.toFloat32.toBits.toNat 32)
+      else return real64 (← cnst f.toBits.toNat 64)
+    | _, _, _ =>
+      serr s!"expressions of type '{a.final}' are not synthesized"
+      return .leaf (← zero 1)
+  | .unary _ .minus x =>
+    let v ← cA fuel x
+    if !a.final.isReal || (realLeaf? v).isNone then
+      serr s!"expressions of type '{a.final}' are not synthesized"
+      return .leaf (← zero 1)
+    -- the sign bit
+    v.mapM aggFuel fun n => do
+      let w ← wOf n
+      mk (.bin .xor n (← cnst (2 ^ (w - 1)) w)) w
   | _ =>
     serr s!"expressions of type '{a.final}' are not synthesized"
     return .leaf (← zero 1)
@@ -1331,10 +1428,21 @@ def binary (fuel : Nat) (op : BinOp) (l r : Expr Ann) (a : Ann) : SM Nat := do
     | .bxor => mk (.bin .xor x y) w
     | _ => do notN (← mk (.bin .xor x y) w)
   else if op.isCompare then
+    if (l.ann.final.isReal || r.ann.final.isReal) && (op == .eq || op == .neq) then
+      -- shortreal if both are, and otherwise real
+      let short := l.ann.final == .real .shortreal && r.ann.final == .real .shortreal
+      let to : Agg Nat := if short then real32 0 else real64 0
+      let x ← fitReal to l.ann.final.signed (← cA fuel l)
+      let y ← fitReal to r.ann.final.signed (← cA fuel r)
+      let eq ← eqReal x y
+      return ← toFinalN (← if op == .neq then notN eq else pure eq) a
     if isFlatAgg l.ann.final && isFlatAgg r.ann.final then
       -- unpacked arrays and structures (7.2.2, 7.4.3)
       if hasUnpackedUnion aggFuel l.ann.final then
         serr "the comparison of values with unpacked unions is not synthesized"
+        return ← zero f.width
+      if hasReal aggFuel l.ann.final then
+        serr "the comparison of aggregates of reals is not synthesized"
         return ← zero f.width
       let eq ← eqAgg (← cA fuel l) (← cA fuel r)
       return ← toFinalN (← if op == .neq || op == .caseNeq then notN eq else pure eq) a
@@ -1791,6 +1899,7 @@ def assignVal (fuel : Nat) (lhs : Expr Ann) (v : Agg Nat) (vty : Ty) (blocking :
       underCond t.cond (writeLeaf t.var t.off t.w part blocking)
   else
     for (c, ag) in ← lvBase fuel lhs do
+      let v ← fitReal ag vty.signed v
       let r ← Agg.zipM aggFuel (fun var x => do
           let vi ← varInfo var
           underCond c (writeLeaf var (.c 0) vi.width (← resize x vi.width false) blocking)

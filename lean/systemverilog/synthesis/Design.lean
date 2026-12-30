@@ -78,6 +78,7 @@ def driveLhs (lhs : Expr Ann) (v : Agg Nat) (vty : Ty) : SM Unit := do
     else
       for (c, ag) in ← Lower.lvBase synFuel lhs do
         if c.isSome then serr "a continuous assignment to an element selected by a variable index is not synthesized"
+        let v ← fitReal ag vty.signed v
         let r ← Agg.zipM aggFuel (fun var x => do
             let vi ← varInfo var
             addComb { var, off := .c 0, w := vi.width, cond := none, voff := 0 }
@@ -89,6 +90,7 @@ def driveLhs (lhs : Expr Ann) (v : Agg Nat) (vty : Ty) : SM Unit := do
 /-- Drive variable `ag` (a port) with the value `v`. -/
 def driveAgg (ag : Agg Nat) (v : Agg Nat) (signed : Bool) : SM Unit := do
   let src ← newSrc
+  let v ← fitReal ag signed v
   let r ← Agg.zipM aggFuel (fun var x => do
       let vi ← varInfo var
       addComb { var, off := .c 0, w := vi.width, cond := none, voff := 0 }
@@ -360,7 +362,7 @@ def runInit (w : InitWork) : SM PSt := do
     return st
   | .decl ag init =>
     let (_, st) ← inContext true do
-      let v ← Lower.cA synFuel init
+      let v ← fitReal ag init.ann.final.signed (← Lower.cA synFuel init)
       let r ← Agg.zipM aggFuel (fun var x => do
           let vi ← varInfo var
           writeLeaf var (.c 0) vi.width (← resize x vi.width init.ann.final.signed) true
@@ -544,6 +546,25 @@ structure InstCtx where
   pfx : String
   isTop : Bool
 
+/-- Record the signals of the variable `ag` of type `ty` (`varSigs`). -/
+def noteVar (ty : Ty) (ag : Agg Nat) : SM Unit := go aggFuel ty ag
+where
+  sigs (ag : Agg Nat) : SM (List Nat) :=
+    (ag.leaves aggFuel).filterMapM fun v => do return (← varInfo v).sig
+  go : Nat → Ty → Agg Nat → SM Unit
+    | 0, _, _ => pure ()
+    | fuel + 1, ty, ag => do
+      match ty, ag with
+      | .unpacked et _, .arr _ es => for e in es do go fuel et e
+      | .struct _ .struct false _ ms, .strct _ fs =>
+        for ((_, mt), f) in ms.toList.toArray.zip fs do go fuel mt f
+      | .struct _ _ false _ _, _ =>
+        -- an unpacked union
+        let ss ← sigs ag
+        for i in ss do modify fun s => { s with varSigs := s.varSigs.insert i ss }
+      | _, _ =>
+        for i in ← sigs ag do modify fun s => { s with varSigs := s.varSigs.insert i [] }
+
 /-- Declarations of nets, variables and parameters in the current scope;
 returns the initializers of variables. -/
 def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
@@ -569,6 +590,7 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
       let ag? ← match existing with
         | some (.var ag _) => pure (some ag)
         | _ => declVar x.name x.ann.self
+      if let some ag := ag? then noteVar x.ann.self ag
       if let (some init, some ag) := (x.init, ag?) then inits := inits.push (ag, x.ann.self, init)
   | .net nt _ _ delay xs =>
     if !delay.isEmpty then swarn "net delays are ignored by synthesis"
@@ -757,6 +779,7 @@ def connectPorts (node : InstNode) (psid : Option Nat) (isTop : Bool) :
         allocVar aggFuel (path ++ name) ps.ty true dir
       else declVar name ps.ty dir
     let some ag := ag? | serr s!"port '{name}': {typeWhy ps.ty}"; continue
+    if ps.isVar && ps.dir == .output then noteVar ps.ty ag
     if let some ie := ps.inner then inner := inner.push (ag, ps.dir, ie)
     -- an initializer of an ANSI port: the initial value of a variable, a
     -- net declaration assignment of a net (23.2.2.2)
@@ -995,6 +1018,16 @@ def mergeDrivers : SM (Array Rtl.Driver) := do
       for (lo, w) in runs free sg.width do
         out := out.push ({ sig := i, lo, width := w, kind := .comb (← cnst ((iv >>> lo) &&& Rtl.mask w) w) } : Rtl.Driver)
       continue
+    -- `--initial-zero`: a variable keeps its initial value 0 if it is not
+    -- assigned.  The members of an unpacked union are separate signals: if
+    -- one of them is assigned, the values of the others are not known
+    if s.mc.initialZero then
+      if let some sibs := s.varSigs.get? i then
+        if sibs.all fun j => j == i || (cover[j]! == 0 && !s.inits.contains j) then
+          let v := iv &&& im
+          for (lo, w) in runs free sg.width do
+            out := out.push ({ sig := i, lo, width := w, kind := .comb (← cnst ((v >>> lo) &&& Rtl.mask w) w) } : Rtl.Driver)
+          continue
     let read := net.memo.contains { op := .sig i, width := sg.width }
     let nondet := s.mc.nondet
     if read || sg.dir == .output then

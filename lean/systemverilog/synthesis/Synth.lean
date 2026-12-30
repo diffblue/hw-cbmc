@@ -148,6 +148,9 @@ and x and z bits of constants and undriven bits are free signals
 structure McOpts where
   asserts : Bool := false
   nondet  : Bool := false
+  /-- `--initial-zero`: variables without an initial value start at 0, and
+  hence variables that are never assigned are 0 -/
+  initialZero : Bool := false
   deriving Inhabited
 
 /-- The source of an assertion recorded during the synthesis. -/
@@ -287,6 +290,9 @@ structure SynSt where
   /-- auxiliary signals (not shown in traces) -/
   hidden   : Array Nat := #[]
   freeCount : Nat := 0
+  /-- the signals of the variables (not nets) of the design; for a member
+  of an unpacked union, with all signals of that union -/
+  varSigs : Std.HashMap Nat (List Nat) := {}
   /-- a context whose values must be constants (parameters): x and z bits
   are 0 -/
   noFree   : Bool := false
@@ -738,6 +744,27 @@ def newVar (vi : VarInfo) : SM Nat := do
 def elemName (r : Rng) (p : Nat) : String :=
   s!"[{(UDim.range r).indexAt p}]"
 
+/-! ### Reals (6.12)
+
+For model checking, a `real` or `shortreal` variable of the design is a
+signal with the bits of its IEEE 754 encoding.  These values have a shape
+of their own in `Agg`, different for the two formats, so that they are
+never taken for integral values: an operation that does not support them
+finds operands of different shapes.  Reals are stored, compared for
+equality and selected by `?:`; there is no arithmetic. -/
+
+/-- The value (or variable) of type `real` or `realtime`, 64 bits. -/
+def real64 (n : α) : Agg α := .strct ["$real"] #[.leaf n]
+
+/-- The value (or variable) of type `shortreal`, 32 bits. -/
+def real32 (n : α) : Agg α := .arr ⟨0, 0⟩ #[.strct ["$shortreal"] #[.leaf n]]
+
+/-- The leaf of a real, and whether it is a `shortreal`. -/
+def realLeaf? : Agg α → Option (α × Bool)
+  | .strct ["$real"] #[.leaf n] => some (n, false)
+  | .arr _ #[.strct ["$shortreal"] #[.leaf n]] => some (n, true)
+  | _ => none
+
 /-- Allocate a variable of type `ty`: a signal for each leaf (`sig`), or
 temporaries.  `none` if the type is not synthesized. -/
 def allocVar (fuel : Nat) (name : String) (ty : Ty) (sig : Bool) (dir : PortDir := .none)
@@ -766,6 +793,11 @@ def allocVar (fuel : Nat) (name : String) (ty : Ty) (sig : Bool) (dir : PortDir 
         | some a => fs := fs.push a
         | none => return none
       return some (.strct (ms.toList.map (·.1)) fs)
+    | .real k =>
+      if !sig || !(← get).mc.nondet then return none
+      let w := if k == .shortreal then 32 else 64
+      let v ← newVar { name, width := w, signed := false, sig := some (← newSignal name w dir) }
+      return some (if k == .shortreal then real32 v else real64 v)
     | _ => return none
 where
   leafCount (t : Ty) : Nat :=
