@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 empty_formals3.sv
 --preprocess
-^file empty_formals3\.sv line \d+: expecting define arguments$
+^(file )?empty_formals3\.sv( line \d+|:\d+:\d+): (preprocessor error: )?macro `H requires an argument list$
 ^EXIT=1$
 ^SIGNAL=0$
 --

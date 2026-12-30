@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 not_found2.v
 
-^file not_found2\.v line 2: include file .include_file2\.vh. not found$
+^(file )?not_found2\.v( line 2|:2:\d+): (preprocessor error: )?include file .include_file2\.vh. not found$
 ^EXIT=1$
 ^SIGNAL=0$
 --

@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 ifdef2.v
 
-^file ifdef2\.v line 4: syntax error, unexpected .* before 'syntax'$
+^(file )?ifdef2\.v( line 4|:4:\d+): syntax error
 ^EXIT=1$
 ^SIGNAL=0$
 --

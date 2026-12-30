@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 string_continuation3.sv
 
-^file .* line 6: unknown preprocessor directive "no_such_directive"$
+^(file )?.*( line 6|:6:\d+): (preprocessor error: )?macro `no_such_directive is not defined$
 ^EXIT=1$
 ^SIGNAL=0$
 --

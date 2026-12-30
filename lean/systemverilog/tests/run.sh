@@ -41,7 +41,7 @@ expect -Itests/options/inc -P M=1 -- \
   "-P M:1:1: error: no top-level module has a parameter 'M'"
 expect -I tests/options/inc -P other.N=1 -- \
   "-P other.N:1:1: error: 'other' is not a top-level module (parameter override other.N)"
-expect -- "tests/options/top.sv:1:1: preprocessor error: cannot open include file 'w.svh'"
+expect -- "tests/options/top.sv:1:1: preprocessor error: include file \`w.svh' not found"
 expect --1800-2017 --1800-2023 -- "error: more than one Verilog standard given on the command line"
 expect -I tests/options/inc --1364-2005 -- \
   "tests/options/top.sv:2:46: syntax error: expected ')' (found identifier 'T')"

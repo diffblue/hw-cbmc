@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 ifdef_boolean_expression4.v
 
-^file ifdef_boolean_expression4\.v line 3: a Boolean expression in ifdef requires 1800-2023 or higher$
+^(file )?ifdef_boolean_expression4\.v( line 3|:3:\d+): (preprocessor error: )?a Boolean expression in `ifdef requires 1800-2023 or later \(the standard is 1364-2005(-smv)?\)$
 ^EXIT=1$
 ^SIGNAL=0$
 --

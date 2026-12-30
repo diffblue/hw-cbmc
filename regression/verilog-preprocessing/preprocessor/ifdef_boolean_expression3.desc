@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 ifdef_boolean_expression3.sv
 --1800-2023
-^file ifdef_boolean_expression3\.sv line 3: expecting an identifier or expression after ifdef$
+^(file )?ifdef_boolean_expression3\.sv( line 3|:3:\d+): (preprocessor error: )?expected macro name, '!' or '\(' in `ifdef expression$
 ^EXIT=1$
 ^SIGNAL=0$
 --

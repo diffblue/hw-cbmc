@@ -1,7 +1,7 @@
-CORE broken-svsim
+CORE
 empty_formals2.sv
 --preprocess
-^file empty_formals2\.sv line 4: expected 0 arguments, but got 1$
+^(file )?empty_formals2\.sv( line 4|:4:\d+): (preprocessor error: )?too many arguments for macro `H \(1 given, 0 expected\)$
 ^EXIT=1$
 ^SIGNAL=0$
 --
