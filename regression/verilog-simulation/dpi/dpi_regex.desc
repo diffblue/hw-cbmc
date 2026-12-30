@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+dpi_regex.sv
+
+activate-multi-line-match
+^/\^\.\*\$/\n/\^a\\\.b\$/\n/\^env\\\.\.\*\\\.drv\.\$/\n/\^a\.\+b\$/\n/\^\\\[x\\\]\\\(y\\\)\$/\n/\^\$/\n/\^\$/\n/a\.\*/$
+^errors: 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^FAIL
