@@ -124,6 +124,11 @@ protected:
 
   /// rewrite system function calls, e.g. $past, and then
   /// lower Verilog-specific expressions
+  // The values of different variables may share subexpressions. These are
+  // lowered once for all constraints: separate copies would be compared as
+  // trees by the solver.
+  expr_dag_cachet lowering_cache, system_function_cache;
+
   exprt lower(exprt);
 
   /// lower the given expression, and convert it to the given lowered
@@ -378,10 +383,11 @@ exprt verilog_transition_relationt::lower_system_functions(exprt expr)
 {
   // The expression may be a DAG with shared subexpressions, which
   // are lowered once, keeping them shared.
-  expr_dag_cachet cache;
   bool fresh = false;
 
-  if(auto lowered = lower_system_functions_rec(expr, cache, fresh))
+  if(
+    auto lowered =
+      lower_system_functions_rec(expr, system_function_cache, fresh))
     return std::move(*lowered);
   else
     return expr;
@@ -638,7 +644,7 @@ exprt verilog_transition_relationt::lower(exprt expr)
 {
   // First lower any Verilog-specific expressions, then rewrite
   // the remaining system function calls, e.g. $past.
-  auto l = verilog_lowering(std::move(expr));
+  auto l = verilog_lowering(std::move(expr), lowering_cache);
   auto r = lower_system_functions(std::move(l));
   return r;
 }

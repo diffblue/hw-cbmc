@@ -9,12 +9,16 @@ Author: Daniel Kroening, kroening@kroening.com
 #ifndef CPROVER_VERILOG_LOWERING_H
 #define CPROVER_VERILOG_LOWERING_H
 
+class expr_dag_cachet;
 class exprt;
 class symbol_table_baset;
 class typecast_exprt;
 class typet;
 
 exprt verilog_lowering(exprt);
+/// As verilog_lowering(exprt), but with a cache that the caller keeps, so
+/// that nodes shared between expressions stay shared after lowering.
+exprt verilog_lowering(exprt, expr_dag_cachet &);
 typet verilog_lowering(typet);
 
 exprt verilog_lowering_cast(typecast_exprt);

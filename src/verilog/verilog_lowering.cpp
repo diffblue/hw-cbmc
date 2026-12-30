@@ -2507,7 +2507,11 @@ exprt verilog_lowering(exprt expr)
   // The expression may be a DAG with shared subexpressions, which
   // are lowered once, keeping them shared.
   expr_dag_cachet cache;
+  return verilog_lowering(std::move(expr), cache);
+}
 
+exprt verilog_lowering(exprt expr, expr_dag_cachet &cache)
+{
   if(auto lowered = verilog_lowering_rec(expr, cache))
     return std::move(*lowered);
   else
