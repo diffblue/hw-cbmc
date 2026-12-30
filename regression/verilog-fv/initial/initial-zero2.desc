@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 initial-zero2.sv
 --top main --initial-zero --bound 0
 ^\[main\.p1\] .* PROVED up to bound 0$

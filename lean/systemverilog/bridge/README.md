@@ -195,6 +195,17 @@ system in the style of the Verilog front end:
 - **Initial values** (`init` of registers and latches) are initial state
   constraints; registers without one are unconstrained, as in the Verilog
   front end.  `--ignore-initial` and `--initial-zero` are honoured.
+  With `--initial-zero`, which is passed to the synthesis, variables (not
+  nets) that are never assigned are 0, also those bits of a variable that
+  are not assigned.  The members of an unpacked union are separate signals:
+  if one is assigned, the others are nondeterministic instead.
+- **Reals.** A `real` or `shortreal` variable of the design is a signal
+  with the bits of its IEEE 754 encoding.  Assignments, literals, unary
+  minus, `==`, `!=`, `?:` and the conversion from `shortreal` to `real`
+  are supported, and conversions of constants to the real types.
+  Arithmetic, relational operators, other conversions, parameters, and
+  variables of subroutines and procedures are not.  `svsynth` does not
+  synthesize reals.
 - **Operators** map to CBMC expressions, with the semantics of `evalRaw`
   in `synthesis/Rtl.lean` made explicit where CBMC's differ or are
   unspecified: division by zero (all ones), remainder by zero (the
