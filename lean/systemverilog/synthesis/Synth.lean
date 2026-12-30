@@ -285,6 +285,8 @@ structure SynSt where
   propClock : Option Nat := none
   /-- the registers of `$past`: (node, ticks) ↦ node of the register -/
   pasts    : Std.HashMap (Nat × Nat) Nat := {}
+  /-- the signals of the Boolean leaves of the properties: node ↦ signal -/
+  propLeaves : Std.HashMap Nat Nat := {}
   /-- free signals: not driven, nondeterministic in every state -/
   free     : Array Nat := #[]
   /-- auxiliary signals (not shown in traces) -/

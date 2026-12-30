@@ -42,9 +42,16 @@ def jobj (fields : List (String × String)) : String :=
 def jop (op : String) (args : List String) (extra : List (String × String) := []) : String :=
   jobj ([("op", Rtl.jsonStr op)] ++ extra ++ [("args", Rtl.jsonList args)])
 
-/-- A Boolean leaf: the 1-bit node `n` as an auxiliary signal. -/
+/-- A Boolean leaf: the 1-bit node `n` as an auxiliary signal.  The leaves
+with the same node (the nodes are hash-consed) share the signal, so that
+EBMC sees equal subformulas, e.g., the two sides of `p iff p`. -/
 def leafNode (n : Nat) : SM String := do
-  let s ← wireOf n s!"$prop{(← get).net.sigs.size}"
+  let s ← match (← get).propLeaves.get? n with
+    | some s => pure s
+    | none => do
+      let s ← wireOf n s!"$prop{(← get).net.sigs.size}"
+      modify fun st => { st with propLeaves := st.propLeaves.insert n s }
+      pure s
   return jobj [("op", Rtl.jsonStr "bool"), ("signal", toString s)]
 
 /-- A local variable with an initial value (16.10): the value at the tick
