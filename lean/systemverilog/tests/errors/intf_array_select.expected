@@ -1,1 +1,0 @@
-tests/errors/intf_array_select.sv:8:21: type error in module 'sub', initial: cannot select an element of 'interface myInterface': arrays of interfaces are not supported

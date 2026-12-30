@@ -1,0 +1,8 @@
+CORE
+parameters.sv
+--lean-frontend --bound 0
+the elements of the array of interface ports 'b' are connected to instances of the interface 'pif' with different parameter values \(25\.3\)$
+^EXIT=(1|2)$
+^SIGNAL=0$
+--
+^no properties$

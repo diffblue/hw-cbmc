@@ -1,0 +1,30 @@
+CORE vlsim-unsupported
+interface_port_arrays.sv
+
+^main\.s0 20 30$
+^main\.s1 2 3$
+^main\.s2 3 4$
+^main\.s3 1 2$
+^main\.m\.s 20 20$
+^main\.m\.r 20 20$
+^main\.m2\.s 30 4$
+^main\.m2\.r 4 30$
+^main\.wi 16 abcd$
+^main\.e\.s 3 4$
+^main\.e 20 1 2 4$
+^main\.o1\[1\] 20 20 30$
+^main\.o1\[0\] 20 20 30$
+^main\.o2\[1\] 1 0 1$
+^main\.o2\[0\] 2 10 11$
+^main\.blk\.i0 50 51$
+^main\.blk\.i1 50 51$
+^sum 3$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Arrays of interface ports connected to assignment patterns, arrays of
+interface instances, their slices and other arrays of interface ports; with
+modports, two dimensions, interfaces with other parameter values, generic
+interface ports, a non-ANSI header, .name and .* connections, and in arrays
+of instances (23.3.3.5).

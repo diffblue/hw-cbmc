@@ -79,6 +79,14 @@ def setTimeScale (sid : Nat) (up : Int × Int) : SimM Unit := modify fun s =>
 def declareIn (sid : Nat) (n : String) (e : Ent) : SimM Unit := modify fun s =>
   { s with scopes := s.scopes.modify sid fun sc => { sc with names := sc.names.insert n e } }
 
+/-- `n[]` and `n[i][]` mark the arrays that the element `n[i][j]` of an
+array of instances (23.3.2) or interface ports (25.4) belongs to, for
+hierarchical references (`resolveHier`). -/
+def markArray (sid : Nat) (elem : String) : SimM Unit := do
+  let parts := elem.splitOn "["
+  for k in [1:parts.length] do
+    declareIn sid (String.intercalate "[" (parts.take k) ++ "[]") (.scope sid)
+
 def hasName (sid : Nat) (n : String) : SimM Bool := do
   return ((← get).scopes[sid]!).names.contains n
 
@@ -729,12 +737,8 @@ def buildDeferred (fuel : Nat) (d : Deferred) : BM Unit := do
       | some child =>
         let csid ← (buildInst fuel) child (some sid) (some d.instSid)
         declareIn sid i.name (.scope csid)
-        -- an element `n[i]` or `n[i][j]` of an array of instances
-        -- (23.3.2): `n[]` and `n[i][]` mark the arrays for hierarchical
-        -- references
-        let parts := i.name.splitOn "["
-        for k in [1:parts.length] do
-          declareIn sid (String.intercalate "[" (parts.take k) ++ "[]") (.scope sid)
+        -- an element `n[i]` or `n[i][j]` of an array of instances (23.3.2)
+        markArray sid i.name
       | none => warn s!"instance '{d.pre ++ i.name}' of '{d.node.path}' was not elaborated"
   | _ => pure ()
 termination_by structural fuel
@@ -835,6 +839,20 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
       continue
     match conn, parentSid with
     | some e, some psid =>
+      if let some (ds@(_ :: _), _) := ps.ty.intfArr? then
+        -- an array of interface ports (25.4): each element names the
+        -- scope of an interface instance
+        let xs := intfLeaves e
+        let ix := instIndices ds
+        if xs.length != ix.length then
+          unsupported s!"{node.path}: the connection of the array of interface ports '{ps.name}'"
+        for ((s, _), x) in ix.zip xs do
+          match ← withCtx psid [] (resolveHier x) with
+          | .ent (.scope isid) =>
+            declareIn sid (ps.name ++ s) (.scope isid)
+            markArray sid (ps.name ++ s)
+          | _ => warn s!"{node.path}: cannot connect interface port '{ps.name}{s}'"
+        continue
       if let .intf .. := ps.ty then
         match ← withCtx psid [] (resolveHier e) with
         | .ent (.scope isid) => declareIn sid ps.name (.scope isid)
@@ -870,7 +888,7 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
           pushAssign
             { lhs := .sig id ps.ty, rhs := .expr e psid, bidir := ps.dir == .inout }
     | _, _ =>
-      if let .intf .. := ps.ty then
+      if ps.ty.intfArr?.isSome then
         warn s!"{node.path}: interface port '{ps.name}' is not connected"
         continue
       let isNet := ps.dir != .output

@@ -2494,7 +2494,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     | some t => return .select t bt it
     | none =>
       if bt.ann matches .intf .. then
-        error s!"cannot select an element of {describe bt.ann}: arrays of interfaces are not supported"
+        error s!"cannot select an element of {describe bt.ann}: it is not an array"
       error s!"cannot select from an expression of type {describe bt.ann}"
   | .range _ b m l =>
     let bt ← infer fuel b
@@ -3385,6 +3385,12 @@ def inferLvalueAs (fuel : Nat) (procedural : Bool) (e : Expr Pos) : TC (Expr Ty)
       -- only the members of its elements are assigned
       if (selectRoot e).isSome || e matches .range .. | .indexed .. then
         error s!"assignment to '{n}', an array of interface instances"
+      if let .member _ b@(.select ..) f := e then
+        if (selectRoot b).isSome then
+          if let .intf i (some mp) := (← infer fuel b).ann then
+            let ports := (((← get).units.get? i).map (·.modports)).getD [] |>.lookup mp
+            if ports.any (·.any fun (d, x) => x == f && d == .input) then
+              error s!"assignment to '{f}', an input of modport '{unitBase i}.{mp}' (25.5)"
     | some (.intfInst i (some mp)) =>
       if let .member _ (.ident _ none _) f := e then
         let ports := (((← get).units.get? i).map (·.modports)).getD [] |>.lookup mp

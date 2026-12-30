@@ -1159,8 +1159,27 @@ declared also in the default mode, so that `ifc i[2](); user u(i[1]);`
 unroll mode, the index of an element is a constant (23.6) in the range of
 the array.
 
-Arrays of interface ports (`ifc p[2]` in a port list) are not supported
-(see "Limitations").
+### Arrays of interface ports
+
+An array of interface ports (25.4), `ifc p[0:1]`, `ifc.mp p[2]` or
+`interface p[2]` in an ANSI header, or `ifc p[0:1];` in the body of a unit
+with a non-ANSI header, has the type of an unpacked array of interfaces, and
+its elements are declared as `p[i]` (`declareIntfPort`), as those of an
+array of interface instances.  It is connected to an array of interface
+instances or of interface ports with the same dimensions, to a slice of
+one, or to an assignment pattern of interface instances (10.9.1), also
+with replications and nested.  In unroll mode, the connection becomes an
+assignment pattern of single interface instances (`intfArrConns`), from the
+left index to the right index of each dimension; `svsim` and `svsynth` bind
+each element `p[i]` to the scope of its instance.  In an array of
+instances, the connection has the dimensions of the port, or those of the
+array of instances followed by those of the port (23.3.3.5).
+
+The unit is specialized for the interface of the elements (as for a single
+interface port), so that they must have the same parameter values; other
+connections are an error in unroll mode.  Not supported: assignment
+patterns with keys (`'{default: i}`), and dimensions of a port of a
+non-ANSI header that depend on parameters declared in the body.
 
 Units that refer to each other hierarchically (e.g. a testbench reading
 `dut.x` and the DUT reading `tb.y`) are checked with a preliminary scope
@@ -1176,8 +1195,7 @@ to its result variable (13.4.1).
   same interfaces; otherwise to the default parameterization.  A modport
   of an interface port is not checked against the modport of the
   connection (25.5).  An interface-based typedef cannot select an
-  element of an array of interfaces, and arrays of interface ports are
-  not supported.
+  element of an array of interfaces.
 - In the default mode (step 1 above), hierarchical references into
   generate-loop blocks see the first iteration.
 - An actual argument of a sequence or property instance that uses the

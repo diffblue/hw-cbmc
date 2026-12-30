@@ -1,0 +1,8 @@
+CORE
+element.sv
+--lean-frontend --bound 0
+an element of the array of interface ports 'b' of type 'pif' is connected to 'interface pif unpacked\[0:1\]' \(25\.3\)$
+^EXIT=(1|2)$
+^SIGNAL=0$
+--
+^no properties$

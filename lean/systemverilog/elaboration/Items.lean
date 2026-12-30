@@ -66,6 +66,22 @@ def inoutNets (p : PortSig) (e : Expr Pos) : TC Unit := do
     if let some (.var _ false) ← lookup s n then
       error s!"inout port '{p.name}' connected to variable '{n}': an inout port connects to nets only (23.3.3.2)"
 
+/-- The index at position `k` of a range, counted from its left
+index. -/
+def Rng.atPos (r : Rng) (k : Nat) : Int :=
+  if r.msb ≥ r.lsb then r.msb - k else r.msb + k
+
+/-- The indices `[i]...[j]` of the elements of an array of instances
+(23.3.2) or interface ports (25.4) with the dimensions `ds`, from the left
+index to the right index of each dimension, the last dimension fastest,
+with their positions. -/
+def instIndices : List Rng → List (String × List Nat)
+  | [] => [("", [])]
+  | r :: rs =>
+    let inner := instIndices rs
+    (List.range r.width).flatMap fun k =>
+      inner.map fun (s, ps) => (s!"[{r.atPos k}]" ++ s, k :: ps)
+
 /-- The type of an implicit connection `.n` or `.*` to the port `p`
 (23.3.2.3, 23.3.2.4). -/
 def implicitConnType (p : PortSig) (n : String) (conn : Bool) : TC Unit := do
@@ -79,6 +95,47 @@ def implicitConnType (p : PortSig) (n : String) (conn : Bool) : TC Unit := do
     let k := if conn then s!"'.{n}'" else "'.*'"
     error s!"implicit connection {k}: port '{n}' of type '{p.ty}' and '{n}' of type '{ea.ann.self}' are not equivalent (23.3.2.3, 6.22.2)"
   if p.dir == .inout then inoutNets p (.ident s.pos none n)
+
+/-- The types of the interfaces in the connection `e` of an interface port
+or of an array of interface ports: an interface instance, an array of
+them, or an assignment pattern of these (10.9.1). -/
+def intfLeafTys (e : Expr Pos) : TC (List Ty) :=
+  match e with
+  | .pattern _ items => do
+    let tys ← items.attach.mapM fun ⟨x, _⟩ => intfLeafTys x
+    return tys.flatten
+  | .repl _ _ xs => do
+    let tys ← xs.attach.mapM fun ⟨x, _⟩ => intfLeafTys x
+    return tys.flatten
+  | e => do
+    let some (_, t) := (← withPos e.ann (annSelf e)).ann.self.intfArr? | return []
+    return [t]
+termination_by sizeOf e
+decreasing_by all_goals (have := List.sizeOf_lt_of_mem ‹_›; simp at this ⊢; omega)
+
+/-- Check that the connection `e` of the array of interface ports `pn` of
+the interface `i`, or of its part with the dimensions `ds`, gives an
+interface instance for each element: the items of an assignment pattern
+are interface instances, or arrays of them with the remaining dimensions. -/
+def checkIntfElems (pn i : String) (e : Expr Pos) : List Rng → TC Unit
+  | [] => check e []
+  | r :: rs =>
+    match e with
+    | .pattern _ items => do
+      for x in items do
+        match x with
+        | .repl _ _ xs => for y in xs do checkIntfElems pn i y rs
+        | .keyDefault .. | .keyIndex .. | .keyMember .. => pure ()
+        | x => checkIntfElems pn i x rs
+    | e => check e (r :: rs)
+where
+  check (e : Expr Pos) (ds : List Rng) : TC Unit := withPos e.ann do
+    let t := (← annSelf e).ann.self
+    if let some (es, .intf j _) := t.intfArr? then
+      if es.map (·.width) == ds.map (·.width) && (unitBase i == unitBase j || i == "*") then return
+    let what := if ds.isEmpty then "an element" else
+      s!"a part with the dimensions {String.join (ds.map Rng.toString)}"
+    error s!"{what} of the array of interface ports '{pn}' of type '{i}' is connected to {describe t} (25.3)"
 
 /-- The annotated connection `c` (the `idx`th of `conns`) of an instance
 of a unit with the port signatures `sig`; `arrayed` for an array of
@@ -106,11 +163,35 @@ def portConn (sig : Option (Array PortSig × Std.HashMap String PortSig)) (idx :
       -- an interconnect port takes the type of its connection
       declareImplicit e
       return ← annSelf e
+    if let some { ty := .unpacked t0 d0, name := pn, .. } := portTy then
+      if let some (ds, .intf i mp) := (Ty.unpacked t0 d0).intfArr? then
+        -- an array of interface ports (25.4) takes an array of interface
+        -- instances with the same dimensions, element by element, or an
+        -- assignment pattern of interface instances (10.9.1)
+        if e matches .pattern .. then
+          let tys : List Ty ← try intfLeafTys e catch _ => pure []
+          let i := match i, tys with
+            | "*", .intf j _ :: _ => j
+            | i, _ => i
+          let ea ← annAssign (withUdims (.intf i mp) (ds.map .range)) e
+          checkIntfElems pn i e ds
+          return ea
+        let ea ← annSelf e
+        let dims (ds : List Rng) := String.join (ds.map Rng.toString)
+        match ea.ann.self.intfArr? with
+        | some (es, .intf j _) =>
+          unless unitBase i == unitBase j || i == "*" do
+            error s!"array of interface ports of type '{i}' connected to an array of instances of '{j}' (25.3)"
+          -- (`elemConn` checks the dimensions for an array of instances)
+          unless arrayed || es.map (·.width) == ds.map (·.width) do
+            error s!"the array of interface ports '{pn}' with the dimensions {dims ds} is connected to {if es.isEmpty then "a single interface instance" else s!"an array of interface instances with the dimensions {dims es}"} (23.3.3)"
+        | _ => error s!"array of interface ports of type '{i}' connected to {describe ea.ann.self} (25.3)"
+        return ea
     match portTy with
     | some { ty := .intf i _, .. } =>
       -- an interface port takes an interface instance or port (25.3)
       if e matches .pattern .. then
-        error "an assignment pattern connected to an interface port: arrays of interfaces are not supported"
+        error "an assignment pattern connected to an interface port that is not an array"
       let ea ← annSelf e
       match ea.ann.self with
       | .intf j _ =>
@@ -208,10 +289,10 @@ def portDirs (is : List (Item Pos)) : List (String × Dir) :=
 /-- The interface port declarations of a non-ANSI unit (A.2.1.2, 25.3):
 the declarations `I x;` (`I` an interface) and `I.mp x;` of the items
 `is` whose names are all port identifiers of the port list `ports` without
-a direction declaration.  Returns `(name, interface, modport)` for each
-port, and the items without these declarations. -/
+a direction declaration.  Returns `(name, interface, modport, unpacked
+dimensions)` for each port, and the items without these declarations. -/
 def nonAnsiIntfPorts (isIntf : String → Bool) (ports : List (Port Pos)) (is : List (Item Pos)) :
-    List (String × String × Option String) × List (Item Pos) :=
+    List (String × String × Option String × List (Dim Pos)) × List (Item Pos) :=
   let dirs := portDirs is
   let refs : List String := ports.filterMap fun p => if p.pexpr.isNone then some p.d.name else none
   let isPort (n : String) : Bool := refs.contains n && !(dirs.any (·.1 == n))
@@ -223,8 +304,8 @@ def nonAnsiIntfPorts (isIntf : String → Bool) (ports : List (Port Pos)) (is : 
       | _ => none
     match intf? with
     | some (i, mp, ds) =>
-      if !ds.isEmpty && ds.all (fun d => isPort d.name && d.udims.isEmpty && d.init.isNone) then
-        (ds.map (fun d => (d.name, i, mp)) ++ ps, rest)
+      if !ds.isEmpty && ds.all (fun d => isPort d.name && d.init.isNone) then
+        (ds.map (fun d => (d.name, i, mp, d.udims)) ++ ps, rest)
       else (ps, it :: rest)
     | none => (ps, it :: rest)) ([], [])
 
@@ -238,7 +319,7 @@ def intfPortSigs (env : Env) (md : Module Pos) : Option (List PortSig) :=
     let (ips, _) := nonAnsiIntfPorts isIntf md.ports md.items
     some <| md.ports.map fun p =>
       let ty := match ips.find? (·.1 == p.d.name) with
-        | some (_, i, mp) => Ty.intf i mp
+        | some (_, i, mp, _) => Ty.intf i mp
         | none => .void
       { name := p.d.name, dir := .inout, ty }
   else
@@ -250,18 +331,30 @@ def intfPortSigs (env : Env) (md : Module Pos) : Option (List PortSig) :=
       | _, _ => .void
     { name := p.d.name, dir := .inout, ty }
 
+/-- The interface that the key `k` of `Env.units` stands for, with the
+values of its parameters: in unroll mode, each interface instance has a
+key of its own. -/
+def intfParamKey (env : Env) (k : String) : String :=
+  match (env.units.get? k).bind (·.scope) with
+  | some sc => sc.foldl (init := unitBase k) fun s n x => match x with
+    | .param t (some v) => s ++ s!";{n}={(ParamVal.value v t).key}"
+    | .typedef t => s ++ s!";{n}={(ParamVal.type t).key}"
+    | _ => s
+  | none => k
+
 /-- The interfaces of the instances and ports that the connections `cs`
 connect to the interface ports of a unit with the port signatures `sig`
 (25.3): `(".port", interface)` for each such port connected to a
 specialization of its interface with other parameter values, or for a
-generic interface port (`interface p`).  These are passed to the
+generic interface port (`interface p`).  For an array of interface ports, these
+are the interfaces of all its elements, if they are the same.  These are passed to the
 specialization of the unit as overrides, so its interface ports have the
 types of the interfaces they are connected to (23.10, 25.3). -/
 def intfArgs (sig : Option (List PortSig)) (cs : List (PortConn Pos)) :
     TC (List (String × ParamVal)) := do
   let some ps := sig | return []
   -- only interface ports matter
-  unless ps.any (·.ty matches .intf ..) do return []
+  unless ps.any (·.ty.intfArr?.isSome) do return []
   let named : Std.HashSet String := Std.HashSet.ofList (cs.filterMap fun
     | .named n _ | .namedImplicit n => some n | _ => none)
   let byName : Std.HashMap String PortSig := ps.foldl (fun m p => m.insertIfNew p.name p) {}
@@ -277,14 +370,16 @@ def intfArgs (sig : Option (List PortSig)) (cs : List (PortConn Pos)) :
     | _ => [])
   let mut out := []
   for (p, e) in pairs do
-    let .intf i _ := p.ty | continue
+    let some (_, .intf i _) := p.ty.intfArr? | continue
     let s ← get
-    let r ← try some <$> withPos e.ann (annSelf e) catch _ => pure none
+    let tys ← try intfLeafTys e catch _ => pure []
     set s
-    let some ea := r | continue
-    -- the elements of an array of interface instances that is connected
-    -- to an array of instances (23.3.3.5) have one type
-    let some (_, .intf j jm) := ea.ann.self.intfArr? | continue
+    -- the elements of an array of interface instances have one type
+    let .intf j jm :: rest := tys | continue
+    let env ← get
+    unless rest.all (fun
+      | .intf k _ => k == j || intfParamKey env k == intfParamKey env j
+      | _ => false) do continue
     if i == "*" || (unitBase j == unitBase i && j != i && j != unitBase i ++ "#()") then
       out := out ++ [("." ++ p.name, ParamVal.type (.intf j jm))]
   return out
@@ -461,6 +556,23 @@ def unresolvedPort (nt : Option NetType) (n : String) : TC Bool := do
   modify fun e => { e with unresolvedNets := e.unresolvedNets.insert (sid, n) }
   return true
 
+/-- Declare the interface port `n` of the interface `i` (25.3), or the
+array of interface ports with the dimensions `ds` (25.4) and its elements
+`n[k]`.  Returns the annotated dimensions and the type of the port. -/
+def declareIntfPort (n i : String) (mp : Option String) (ds : List (Dim Pos)) :
+    TC (List (Dim Ann) × Ty) := do
+  if ds.isEmpty then
+    declare n (.intfInst i mp)
+    return ([], .intf i mp)
+  let (uda, us) ← unpackedDims ds
+  let rs ← us.mapM fun
+    | .range r => pure r
+    | _ => error s!"invalid dimension of the array of interface ports '{n}': a range or a size (25.4)"
+  let t := withUdims (.intf i mp) us
+  declare n (.intfArr t)
+  for (s, _) in instIndices rs do declare (n ++ s) (.intfInst i mp)
+  return (uda, t)
+
 /-- ANSI port declarations (23.2.2.2), with the inheritance of omitted
 direction, kind and type from the previous port (23.2.2.3), and
 interface ports (25.3). -/
@@ -486,10 +598,9 @@ def ansiPorts (ps : List (Port Pos)) : TC (List (Port Ann) × List PortSig) := d
           if let some m := mp then
             unless (u.modports.lookup m).isSome do error s!"interface '{i}' has no modport '{m}'"
         | none => error s!"unknown interface '{i}'"
-      declare p.d.name (.intfInst iname mp')
-      let t := Ty.intf iname mp'
+      let (uda, t) ← declareIntfPort p.d.name iname mp' p.d.udims
       out := out.push { dir := none, nt := none, isVar := false, dt := none,
-                        d := { name := p.d.name, udims := [], init := none, ann := .same t },
+                        d := { name := p.d.name, udims := uda, init := none, ann := .same t },
                         intf := p.intf : Port Ann }
       sigs := sigs.push { name := p.d.name, dir := .inout, ty := t : PortSig }
       prev := none
@@ -511,10 +622,9 @@ def ansiPorts (ps : List (Port Pos)) : TC (List (Port Ann) × List PortSig) := d
       let (i', mp') := match act with
         | some (j, jm) => (j, mp.orElse fun _ => jm)
         | none => (i, mp)
-      let t := Ty.intf i' mp'
-      declare p.d.name (.intfInst i' mp')
+      let (uda, t) ← declareIntfPort p.d.name i' mp' p.d.udims
       out := out.push { dir := none, nt := none, isVar := false, dt := dta,
-                        d := { name := p.d.name, udims := [], init := none, ann := .same t },
+                        d := { name := p.d.name, udims := uda, init := none, ann := .same t },
                         intf := some (some i, mp) : Port Ann }
       sigs := sigs.push { name := p.d.name, dir := .inout, ty := t : PortSig }
       prev := none
@@ -1060,22 +1170,11 @@ structure InstElem where
   dims  : List Rng
   deriving Inhabited
 
-/-- The index at position `k` of a range, counted from its left
-index. -/
-def Rng.atPos (r : Rng) (k : Nat) : Int :=
-  if r.msb ≥ r.lsb then r.msb - k else r.msb + k
-
 /-- The elements of the array of instances `n` with the dimensions `ds`,
 from the left index to the right index of each dimension (23.3.2). -/
 def instElems (n : String) (ds : List Rng) : List InstElem :=
   let count := ds.foldl (fun a r => a * r.width) 1
-  let rec go : List Rng → List (String × List Nat)
-    | [] => [("", [])]
-    | r :: rs =>
-      let inner := go rs
-      (List.range r.width).flatMap fun k =>
-        inner.map fun (s, ps) => (s!"[{r.atPos k}]" ++ s, k :: ps)
-  (go ds).zipIdx.map fun ((s, pos), flat) => { name := n ++ s, pos, flat, count, dims := ds }
+  (instIndices ds).zipIdx.map fun ((s, pos), flat) => { name := n ++ s, pos, flat, count, dims := ds }
 
 /-- The dimensions of an array of instances (23.3.2): constant ranges
 `[l:r]` or sizes `[n]`. -/
@@ -1225,14 +1324,18 @@ whose dimensions are those of the array of instances (23.3.3.5). -/
 def elemConn (el : InstElem) (p : PortSig) (e : Expr Pos) : TC (Expr Pos) := withPos e.ann do
   if p.empty || p.interconnect then return e
   let some t ← probeType e | return e
-  if let .intf .. := p.ty then
-    match t.intfArr? with
-    | some (r :: rs, _) =>
-      if rs.length + 1 == el.dims.length then
-        if let some x ← unpackedElem? e t el then return x
-      let dims (ds : List Rng) := String.join (ds.map Rng.toString)
-      error s!"the interface port '{p.name}' of an array of instances with the dimensions {dims el.dims} is connected to an array of interface instances with the dimensions {dims (r :: rs)}: it must be one interface instance, or an array with the dimensions of the array of instances (23.3.3.5)"
-    | _ => return e
+  if let some (pds, _) := p.ty.intfArr? then
+    let some (ds, _) := t.intfArr? | return e
+    let ws (ds : List Rng) := ds.map (·.width)
+    if ws ds == ws pds then return e
+    if ws ds == ws (el.dims ++ pds) then
+      if let some x ← unpackedElem? e t el then return x
+    let dims (ds : List Rng) := String.join (ds.map Rng.toString)
+    let (what, one) := if pds.isEmpty then ("interface port", "one interface instance") else
+      ("array of interface ports", s!"an array with the dimensions {dims pds} of the port")
+    let conn := if ds.isEmpty then "one interface instance" else
+      s!"an array of interface instances with the dimensions {dims ds}"
+    error s!"the {what} '{p.name}' of an array of instances with the dimensions {dims el.dims} is connected to {conn}: it must be {one}, or an array with the dimensions {dims (el.dims ++ pds)} (23.3.3.5)"
   if t == p.ty then return e
   if t.isIntegral && p.ty.isIntegral then
     let (w, pw) := (t.width, p.ty.width)
@@ -1278,6 +1381,74 @@ def elemConns (el : InstElem) (ports : List PortSig) (cs : List (PortConn Pos)) 
         if p.name.isEmpty || named.contains p.name then continue
         if (← lookup none p.name).isSome then
           out := out.push (.named p.name (some (← elemConn el p (.ident pos none p.name))))
+    | c => out := out.push c
+  return out.toList
+
+/-- The connection `e` of an array of interface ports with the dimensions
+`ds` as an assignment pattern of its elements (nested for several
+dimensions), from the left index to the right index: the elements of an
+array of interface instances or of a slice of one are bound pairwise.
+What does not have these dimensions is kept, for `portConn` to report. -/
+def intfElemPattern (e : Expr Pos) : List Rng → TC (Expr Pos)
+  | [] => return e
+  | r :: rs => withPos e.ann do
+    match e with
+    | .pattern p items =>
+      let xs ← items.mapM fun
+        | .repl _ n xs => do
+          return (List.replicate (← evalConst n).toNat xs).flatten
+        | x@(.keyDefault ..) | x@(.keyIndex ..) | x@(.keyMember ..) =>
+          withPos x.ann (error "an assignment pattern with keys as the connection of an array of interface ports is not supported")
+        | x => return [x]
+      let xs := xs.flatten
+      if xs.length != r.width then return e
+      return .pattern p (← xs.mapM fun x => intfElemPattern x rs)
+    | _ =>
+      match ← probeType e with
+      | some (.unpacked _ (.range q)) =>
+        if q.width != r.width then return e
+        return .pattern e.ann (← (List.range r.width).mapM fun k => do
+          intfElemPattern (← elemAtPos e q k) rs)
+      | _ => return e
+
+/-- In unroll mode, the connections `cs` of an instance of a unit with the
+ports `ports`, those of arrays of interface ports (25.4) by assignment
+patterns of interface instances (`intfElemPattern`); a `.name` connection
+of such a port, or one by `.*`, becomes a named connection. -/
+def intfArrConns (ports : List PortSig) (cs : List (PortConn Pos)) : TC (List (PortConn Pos)) := do
+  let isArr (p : PortSig) : Bool := p.ty.intfArr?.any (!·.1.isEmpty)
+  unless ports.any isArr do return cs
+  let env ← get
+  let pos := env.pos
+  let psA := ports.toArray
+  let conv (p? : Option PortSig) (e : Expr Pos) : TC (Expr Pos) := do
+    let some p := p? | return e
+    let some (ds@(_ :: _), _) := p.ty.intfArr? | return e
+    let x ← intfElemPattern e ds
+    let tys ← try intfLeafTys x catch _ => pure []
+    if let .intf j _ :: rest := tys then
+      for t in rest do
+        if let .intf k _ := t then
+          if unitBase j == unitBase k && j != k && intfParamKey env j != intfParamKey env k then
+            withPos e.ann (error s!"the elements of the array of interface ports '{p.name}' are connected to instances of the interface '{unitBase j}' with different parameter values (25.3)")
+    return x
+  let byName (n : String) := ports.find? (·.name == n)
+  let named := cs.filterMap fun
+    | .named n _ | .namedImplicit n => some n | _ => none
+  let mut out : Array (PortConn Pos) := #[]
+  for (c, k) in cs.zipIdx do
+    match c with
+    | .ordered (some e) => out := out.push (.ordered (some (← conv psA[k]? e)))
+    | .named n (some e) => out := out.push (.named n (some (← conv (byName n) e)))
+    | .namedImplicit n =>
+      if (byName n).any isArr && (← lookup none n).isSome then
+        out := out.push (.named n (some (← conv (byName n) (.ident pos none n))))
+      else out := out.push c
+    | .wildcard =>
+      for p in ports do
+        if isArr p && !named.contains p.name && (← lookup none p.name).isSome then
+          out := out.push (.named p.name (some (← conv (some p) (.ident pos none p.name))))
+      out := out.push c
     | c => out := out.push c
   return out.toList
 
@@ -1640,8 +1811,6 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
     -- are taken out before the items are checked (`nonAnsiIntfPorts`)
     setPos p
     let n := (ds.head?.map (·.name)).getD ""
-    if let some d := ds.find? (!·.udims.isEmpty) then
-      withPos d.ann (error s!"interface port '{d.name}': arrays of interface ports of a non-ANSI header are not supported (25.5)")
     error s!"interface port '{n}' is not in the port list of a non-ANSI header (23.2.2.1, 25.5)"
   | .portDecl dir nt isVar dt ds =>
     if let some d := ds.head? then setPos d.ann
@@ -1888,6 +2057,11 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
       if let (false, some ps) := (i.udims.isEmpty, ports) then
         if let some el := (instElems i.name (← instDims i.name i.udims)).head? then
           discard (elemConns el ps i.conns)
+      -- each element of an array of interface ports is bound to an
+      -- interface instance of its own (25.4)
+      let i ← match env.unroll, ports with
+        | true, some ps => pure { i with conns := ← intfArrConns ps i.conns }
+        | _, _ => pure i
       let mut cs : Array (PortConn Ann) := #[]
       let mut idx := 0
       let mut seen : Std.HashSet String := {}
@@ -2769,7 +2943,7 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
       let isIntf := fun n => (env0.units.get? n).any (·.kind == .interface)
       let (ips, items) := nonAnsiIntfPorts isIntf m.ports m.items
       let mut ipTys : Std.HashMap String Ty := {}
-      for (n, i, mp) in ips do
+      for (n, i, mp, ds) in ips do
         match (← get).units.get? i with
         | some u =>
           unless u.kind == .interface do error s!"'{i}' is not an interface"
@@ -2779,8 +2953,8 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
         let (i', mp') := match (← get).overrides.lookup ("." ++ n) with
           | some (.type (.intf j jm)) => (j, mp.orElse fun _ => jm)
           | _ => (i, mp)
-        declare n (.intfInst i' mp')
-        ipTys := ipTys.insert n (.intf i' mp')
+        let (_, t) ← declareIntfPort n i' mp' ds
+        ipTys := ipTys.insert n t
       let is ← withImplicitNets (itemsF fuel items (bound := bound))
       let is := match m.implicitNet with
         | some nt => if nt == .wire then is else defaultPortNets nt items is
@@ -2808,8 +2982,8 @@ def checkUnitF (fuel : Nat) (m : Module Pos) : TC (Module Ann × List PortSig ×
         match p.pexpr with
         | none =>
           if let some t := ipTys.get? n then
-            let (i, mp) := match t with
-              | .intf i mp => (some i, mp)
+            let (i, mp) := match t.intfArr? with
+              | some (_, .intf i mp) => (some i, mp)
               | _ => (none, none)
             ports := ports.push { dir := none, nt := none, isVar := false, dt := none,
                                   d := { name := n, udims := [], init := none, ann := .same t },

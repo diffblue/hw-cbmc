@@ -1,0 +1,8 @@
+CORE
+dimensions.sv
+--lean-frontend --bound 0
+the array of interface ports 'b' with the dimensions \[0:1\] is connected to an array of interface instances with the dimensions \[0:2\] \(23\.3\.3\)$
+^EXIT=(1|2)$
+^SIGNAL=0$
+--
+^no properties$
