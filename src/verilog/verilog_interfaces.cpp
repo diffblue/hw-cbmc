@@ -296,23 +296,76 @@ std::map<irep_idt, exprt> verilog_typecheckt::interface_port_actuals(
 
   if(instance.named_port_connections())
   {
+    bool wildcard = false;
+    std::set<irep_idt> named_ports;
+
     for(auto &connection : instance.connections())
     {
+      if(connection.id() == ID_verilog_wildcard_port_connection)
+      {
+        wildcard = true;
+        continue;
+      }
+
       if(connection.id() != ID_verilog_named_port_connection)
-        continue; // e.g., a wildcard connection
+        continue;
 
       auto &named_connection = to_verilog_named_port_connection(connection);
 
       if(named_connection.port().id() != ID_verilog_identifier)
         continue;
 
+      auto &port_base_name =
+        to_verilog_identifier_expr(named_connection.port()).base_name();
+      named_ports.insert(port_base_name);
+
       auto actual = interface_port_actual(named_connection.value());
 
       if(actual.is_not_nil())
-      {
-        auto &port_base_name =
-          to_verilog_identifier_expr(named_connection.port()).base_name();
         result[port_base_name] = std::move(actual);
+    }
+
+    // 1800-2017 23.3.2.4: a wildcard connects each port that is not
+    // connected explicitly to the instance of the same name, if any.
+    // Only interface ports are bound to instances; a port of another
+    // kind may have the name of an instance, e.g., the output q of
+    // dff q(.*), which is then not connected to it.
+    if(wildcard)
+    {
+      // the interface ports: the ANSI port declarations, and the
+      // declarations in the body for a non-ANSI header, as in
+      // set_interface_port_types
+      std::set<irep_idt> interface_ports;
+
+      auto collect = [&interface_ports](const verilog_declt &decl)
+      {
+        if(decl.type().id() == ID_verilog_interface)
+          for(auto &declarator : decl.declarators())
+            interface_ports.insert(declarator.base_name());
+      };
+
+      for(auto &decl : ports)
+        collect(decl);
+
+      for(auto &item : module_source.module_items())
+        if(item.id() == ID_decl)
+          collect(to_verilog_decl(item));
+
+      for(auto &port : ports)
+      {
+        auto &port_base_name = port.declarators().front().base_name();
+
+        if(named_ports.find(port_base_name) != named_ports.end())
+          continue;
+
+        if(interface_ports.find(port_base_name) == interface_ports.end())
+          continue;
+
+        auto actual =
+          interface_port_actual(verilog_identifier_exprt{port_base_name});
+
+        if(actual.is_not_nil())
+          result[port_base_name] = std::move(actual);
       }
     }
   }

@@ -1,0 +1,12 @@
+CORE lean-frontend-unsupported
+instance_order5.sv
+--bound 1
+^\[main\.p0\] always main\.bus\.req: PROVED up to bound 1$
+^\[main\.p1\] always !main\.bus\.clk: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The port connections of an instance with a wildcard connection are type
+checked after all instances are parameterized.

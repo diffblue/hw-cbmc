@@ -1,0 +1,12 @@
+CORE
+wildcard_port_connection4.sv
+--bound 1
+^\[main\.p0\] always main\.q\.q == 1: PROVED up to bound 1$
+^\[main\.p1\] always main\.q\.q == 0: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A wildcard connection (1800-2017 23.3.2.4) only binds interface ports to
+interface instances of the same name.

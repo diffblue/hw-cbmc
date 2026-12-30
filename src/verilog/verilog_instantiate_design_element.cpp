@@ -243,6 +243,34 @@ void verilog_typecheckt::set_interface_port_types(
   for(auto &assignment : interface_port_assignments)
     types[assignment.get(ID_parameter)] = assignment.find(ID_value);
 
+  // A declaration of several interface ports in the body of a design
+  // element with a non-ANSI header, e.g., I.mp s, t;, is split into one
+  // declaration per port, as the ports may have different interface
+  // types. The ANSI port declarations have one declarator each.
+  auto &items = module_source.module_items();
+  verilog_module_sourcet::module_itemst split_items;
+  split_items.reserve(items.size());
+
+  for(auto &item : items)
+  {
+    if(
+      item.id() == ID_decl &&
+      to_verilog_decl(item).type().id() == ID_verilog_interface &&
+      to_verilog_decl(item).declarators().size() > 1)
+    {
+      for(auto &declarator : to_verilog_decl(item).declarators())
+      {
+        verilog_declt decl = to_verilog_decl(item);
+        decl.declarators() = {declarator};
+        split_items.push_back(std::move(decl));
+      }
+    }
+    else
+      split_items.push_back(std::move(item));
+  }
+
+  items = std::move(split_items);
+
   auto set_type = [&types](verilog_declt &decl)
   {
     if(decl.type().id() != ID_verilog_interface)
