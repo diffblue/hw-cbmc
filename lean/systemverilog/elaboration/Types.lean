@@ -495,6 +495,16 @@ def opAssignCtx (op : AssignOp) (l r : Ty) : Ty :=
 
 /-! ## Printing types -/
 
+/-- The source-level name of an internal class key, for diagnostics. -/
+def classTypeName (k : String) : String :=
+  let k := (k.splitOn "#(").headD k
+  match k.splitOn "::" with
+  | [] => k
+  | first :: rest =>
+    if first == "$unit" then String.intercalate "::" rest
+    else String.intercalate "::" (first :: rest)
+
+
 def Rng.toString (r : Rng) : String := s!"[{r.msb}:{r.lsb}]"
 
 def AtomKind.name : AtomKind → String
@@ -552,7 +562,7 @@ def Ty.toString : Ty → String
     s!"{kw}{pk}{sg} \{ {mems}}"
   | .packedArr e ds => s!"{Ty.toString e} {String.join (ds.map Rng.toString)}"
   | .unpacked e d => Ty.unpackedString e (UDim.dimString d)
-  | .cls n => s!"class {n}"
+  | .cls n => s!"class {classTypeName n}"
   | .intf n none => s!"interface {n}"
   | .intf n (some m) => s!"interface {n}.{m}"
   | .scope d => s!"scope {scopeName d}"

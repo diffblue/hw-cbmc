@@ -605,8 +605,8 @@ def blockTarget (ev : BlockEvent α) : TC (BlockTarget Ann) := withPos ev.name.a
       error s!"{what}: '{m}' is a member of the {l.text} '{c}': the methods of a covergroup are built-in, they have no statements (19.8)"
     match classMember? env c m with
     | some (.subr ..) => pure ()
-    | some s => discard (notOne s!"{symWhat s} of class '{c}'")
-    | none => error s!"{what}: class '{c}' has no method '{m}' (19.3)"
+    | some s => discard (notOne s!"{symWhat s} of class '{classDisplayName c}'")
+    | none => error s!"{what}: class '{classDisplayName c}' has no method '{m}' (19.3)"
     if let some msg := memberVisible env c m then error s!"{what}: {msg}"
     let decl := memberDecl? env c m
     -- a static method has no object (8.10): any call
@@ -615,7 +615,7 @@ def blockTarget (ev : BlockEvent α) : TC (BlockTarget Ann) := withPos ev.name.a
     let some (owner, q) := decl |
       error s!"{what}: '{m}' is a method of an interface class: it has no statements (8.26)"
     if q.isPure then
-      error s!"{what}: '{owner}::{m}' is a pure virtual method: it has no statements (8.21)"
+      error s!"{what}: '{classDisplayName owner}::{m}' is a pure virtual method: it has no statements (8.21)"
     return .method owner m none
   -- a name that a scope declares
   let ofSym (s : Sym) : TC (BlockTarget Ann) := do

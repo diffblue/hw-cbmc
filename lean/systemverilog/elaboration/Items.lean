@@ -372,7 +372,8 @@ def predeclareNames (items : List (Item Pos)) : TC Unit := do
         allowRedeclaration d.name
     | .classDecl cd =>
       if !(← currentScope).contains cd.name then
-        declare cd.name (.classT cd.name)
+        let key ← scopeKeyHere cd.name
+        declare cd.name (.classT key)
         allowRedeclaration cd.name
     | _ => pure ()
 
@@ -613,25 +614,8 @@ def specKey (m : String) (vals : List (String × ParamVal)) : String :=
   s!"{m}#({String.intercalate "," (vals.map fun (n, v) => s!"{n}={v.key}")})"
 
 /-- The key in `Env.classes` of the covergroup type `n` declared in the
-current scope (19.3).  It is qualified by the scope of the declaration,
-so that covergroups of one name in different scopes are different
-types, and a class, package or covergroup of the name elsewhere is not
-affected (3.13, 23.9, 26.3): `p::n` in a package `p`, `$unit::n` in the
-compilation unit, and in a module, interface or program the path of the
-enclosing generate blocks, as in the ids of blocks (`m.n`, `m.g.n`;
-`m#(W=8).n` in a specialization), without the indices of generate loops
-(the default mode checks the body of a loop once).  A covergroup
-embedded in a class `C` has the key `C::n` (`classSig`). -/
-def coverKeyHere (n : String) : TC String := do
-  let e ← get
-  if e.curUnit.isSome then
-    let path := match e.path.reverse, e.overrides with
-      | m :: rest, ov@(_ :: _) => specKey m ov :: rest
-      | p, _ => p
-    let strip (c : String) : String := (c.splitOn "[").headD c
-    return String.intercalate "." ((path.take 1 ++ (path.drop 1).map strip) ++ [n])
-  if let some (p, _) := e.curPackage then return s!"{p}::{n}"
-  return s!"$unit::{n}"
+current scope (19.3). -/
+def coverKeyHere (n : String) : TC String := scopeKeyHere n
 
 /-- Run `m` in the default mode, without `select` (`Env.fallback`). -/
 def withoutSelect (m : TC α) : TC α := do
@@ -1190,18 +1174,18 @@ def checkImplemented (c : String) (isAbstract : Bool) : TC Unit := do
   unless isAbstract do
     for (n, d) in pureCons c 100 do
       unless hasCons c n 100 do
-        error s!"class '{c}' does not implement the pure constraint '{n}' of '{d}' (18.5.2); a class with unimplemented constraints must be virtual"
+        error s!"class '{classDisplayName c}' does not implement the pure constraint '{n}' of '{classDisplayName d}' (18.5.2); a class with unimplemented constraints must be virtual"
   let ms := pureMethods env c
   for (n, d, s) in ms do
     if let some (_, d', _) := ms.find? fun (n', _, s') => n' == n && !sameSig s s' then
-      error s!"class '{c}' inherits the method '{n}' with different prototypes from '{d}' and '{d'}' (8.26.6)"
+      error s!"class '{classDisplayName c}' inherits the method '{n}' with different prototypes from '{classDisplayName d}' and '{classDisplayName d'}' (8.26.6)"
     match implementation? env c n with
     | some impl =>
       unless sameSig impl s do
-        error s!"method '{n}' of class '{c}' does not match the prototype of '{n}' in '{d}' (8.26.2)"
+        error s!"method '{n}' of class '{classDisplayName c}' does not match the prototype of '{n}' in '{classDisplayName d}' (8.26.2)"
     | none =>
       unless isAbstract do
-        error s!"class '{c}' does not implement the pure virtual method '{n}' of '{d}' (8.21, 8.26.2); a class with unimplemented methods must be virtual"
+        error s!"class '{classDisplayName c}' does not implement the pure virtual method '{n}' of '{classDisplayName d}' (8.21, 8.26.2); a class with unimplemented methods must be virtual"
 
 /-- A class with a parameter without a default (8.25): the generic class
 has no values for it, so only its specializations are elaborated; if
@@ -1217,6 +1201,8 @@ specialization, and the specializations requested while it was only
 forward declared (6.18). -/
 def classDeclSig (cd : ClassDecl Pos) : TC Unit := withPos cd.pos <|
   withWhere s!"class '{cd.name}'" do
+  let key ← classKeyOf cd.name
+  let cdk := { cd with name := key }
   if let some (.classT _) := (← currentScope).get? cd.name then
     unless (← get).redeclarable.contains cd.name do
       error s!"class '{cd.name}' is already declared"
@@ -1229,27 +1215,27 @@ def classDeclSig (cd : ClassDecl Pos) : TC Unit := withPos cd.pos <|
   -- a class declared again (in another elaboration of the unit that
   -- declares it, with other parameter values): its specializations are
   -- elaborated again, in the new scopes of the declaration
-  if ((← get).classDecls.get? cd.name).isSome then
+  if ((← get).classDecls.get? key).isSome then
     let stale := (← get).classes.toList.filterMap fun (k, _) =>
-      if k.startsWith (cd.name ++ "#(") || k.startsWith (cd.name ++ "::") then some k else none
+      if k.startsWith (key ++ "#(") || k.startsWith (key ++ "::") then some k else none
     modify fun e => { e with classes := stale.foldl (·.erase ·) e.classes }
-  modify fun e => { e with classDecls := e.classDecls.insert cd.name (cd, e.scopes) }
+  modify fun e => { e with classDecls := e.classDecls.insert key (cdk, e.scopes) }
   if !(← currentScope).contains cd.name || (← get).redeclarable.contains cd.name then
-    declare cd.name (.classT cd.name)
+    declare cd.name (.classT key)
   if classNoDefault cd then
-    tryCatch (classSig cd cd.name []) fun _ => do
-      let ci : ClassInfo := { name := cd.name, base := none, isVirtual := cd.isVirtual,
+    tryCatch (classSig cdk key []) fun _ => do
+      let ci : ClassInfo := { name := key, base := none, isVirtual := cd.isVirtual,
                               members := {}, isInterface := cd.isInterface }
-      modify fun e => { e with classes := e.classes.insert cd.name ci }
-  else classSig cd cd.name []
-  let (mine, rest) := (← get).pendingSpecs.partition (·.1 == cd.name)
+      modify fun e => { e with classes := e.classes.insert key ci }
+  else classSig cdk key []
+  let (mine, rest) := (← get).pendingSpecs.partition (·.1 == key)
   modify fun e => { e with pendingSpecs := rest }
   let names : List String := cd.params.flatMap fun
     | .param false _ ds => ds.map (·.name)
     | .typeParam false n _ _ => [n]
     | _ => []
-  for (_, key, vals) in mine do
-    if ((← get).classes.get? key).isSome then continue
+  for (_, pendingKey, vals) in mine do
+    if ((← get).classes.get? pendingKey).isSome then continue
     let mut named := []
     let mut i := 0
     for (n?, v) in vals do
@@ -1259,11 +1245,11 @@ def classDeclSig (cd : ClassDecl Pos) : TC Unit := withPos cd.pos <|
         let some n := names[i]? | error s!"too many parameter assignments for class '{cd.name}'"
         named := named ++ [(n, v)]
       i := i + 1
-    let canon ← canonicalKey cd named
-    if canon != key then
-      modify fun e => { e with classAlias := e.classAlias.insert canon key,
-                               classSame := (e.classSame.insert canon key).insert key canon }
-    classSig cd key (← fullParamVals cd named)
+    let canon ← canonicalKey cdk named
+    if canon != pendingKey then
+      modify fun e => { e with classAlias := e.classAlias.insert canon pendingKey,
+                               classSame := (e.classSame.insert canon pendingKey).insert pendingKey canon }
+    classSig cdk pendingKey (← fullParamVals cdk named)
 
 /-- A forward type declaration among `is` is resolved in the same scope
 (6.18). -/
@@ -1271,7 +1257,8 @@ def checkForwardTypes (is : List (Item Pos)) : TC Unit := do
   for it in is do
     if let .decl (.forwardType n p) := it then
       if let some (.classT _) := (← currentScope).get? n then
-        if ((← get).classDecls.get? n).isNone then
+        let key ← classKeyOf n
+        if ((← get).classDecls.get? key).isNone then
           withPos p (error s!"the forward type declaration of '{n}' is not resolved to a data type in the same scope (6.18)")
 
 
@@ -2104,17 +2091,18 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
   match fuel with
   | 0 => error depthLimitMsg
   | fuel + 1 => withPos cd.pos <|
-  withWhere s!"class '{cd.name}'" do
+  withWhere s!"class '{classDisplayName cd.name}'" do
   let env ← get
+  let key ← classKeyOf cd.name
   let savedScopes := env.scopes
   let savedClass := env.curClass
   let savedRedecl := env.redeclarable
   let savedGeneric := env.genericTypes
-  modify fun e => { e with scopes := classScope e cd.name :: e.scopes, curClass := some cd.name,
+  modify fun e => { e with scopes := classScope e key :: e.scopes, curClass := some key,
                            scopeIds := e.uid :: e.scopeIds, uid := e.uid + 1, redeclarable := {},
                            genericTypes := cd.params.any (· matches .typeParam ..) }
   -- every member of the class scope may be checked again in order
-  for (k, _) in (classScope (← get) cd.name).toList do allowRedeclaration k
+  for (k, _) in (classScope (← get) key).toList do allowRedeclaration k
   let paramsA ← cd.params.mapM fun d => withScope (decl d)
   let baseA ← match cd.base with
     | some (b, ps) => pure (some (b, ← ps.mapM paramConnAnn))
@@ -2216,7 +2204,7 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       -- (18.5); in the generic body of a class with type parameters, as
       -- far as the default types allow (as for methods)
       let check := withWhere s!"constraint '{n}'" do
-        consItems (some (cd.name, (← get).scopes.length)) body
+        consItems (some (key, (← get).scopes.length)) body
       let bodyA ← if lenient then
           tryCatch check fun _ => pure []
         else check
@@ -2230,10 +2218,10 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       let visible := outer.foldl (fun acc k v =>
         match v with
         | .var .. | .constVar _ | .subr .. =>
-          if ((memberDecl? e cd.name k).map (·.2.isStatic)).getD true then acc.insert k v else acc
+          if ((memberDecl? e key k).map (·.2.isStatic)).getD true then acc.insert k v else acc
         | _ => acc.insert k v) ({} : Scope)
       modify fun e => { e with scopes := visible :: e.scopes.drop 1 }
-      let ia ← classDeclBodyF fuel { icd with name := cd.name ++ "::" ++ icd.name }
+      let ia ← classDeclBodyF fuel { icd with name := key ++ "::" ++ icd.name }
       modify fun e' => { e' with scopes := e.scopes }
       itemsA := itemsA ++ [ClassItem.cls { ia with name := icd.name }]
     | .covergroup cg =>
@@ -2241,14 +2229,14 @@ def classDeclBodyF (fuel : Nat) (cd : ClassDecl Pos) : TC (ClassDecl Ann) :=
       -- `C::name`: it samples the properties of the object
       if cd.isInterface then
         withPos cg.pos <| error s!"covergroup in interface class '{cd.name}': only pure virtual methods, types and parameters are allowed (8.26)"
-      itemsA := itemsA ++ [ClassItem.covergroup (← covergroupBody (cd.name ++ "::" ++ cg.name) cg)]
+      itemsA := itemsA ++ [ClassItem.covergroup (← covergroupBody (key ++ "::" ++ cg.name) cg)]
   -- no circular `solve ... before` orderings among the constraints of the
   -- class (18.5.9)
   unless lenient do
     checkSolveOrder (cd.items.flatMap fun | .constraint _ _ _ b => b | _ => [])
   modify fun e => { e with scopes := savedScopes, scopeIds := env.scopeIds, curClass := savedClass,
                            redeclarable := savedRedecl, genericTypes := savedGeneric }
-  checkImplemented cd.name (cd.isVirtual || cd.isInterface)
+  checkImplemented key (cd.isVirtual || cd.isInterface)
   return { pos := cd.pos, isVirtual := cd.isVirtual, name := cd.name, params := paramsA,
            base := baseA, baseArgs := baseArgsA, items := itemsA,
            isInterface := cd.isInterface, implements := implA,
@@ -2625,7 +2613,10 @@ def specializationBodies (env : Env) : List (String × ClassDecl Ann) := Id.run 
   let mut out : Array (String × ClassDecl Ann) := #[]
   for _ in [0:1000] do
     -- nested classes are checked with their enclosing class
-    let nested (k : String) := (k.splitOn ")::").length > 1 || (!k.contains '#' && k.contains ':')
+    let nested (k : String) :=
+      let ps := k.splitOn "::"
+      (k.splitOn ")::").length > 1 ||
+        ps.length > 2 || (ps.length == 2 && (ps.headD "").contains ".")
     let generic := env.classDecls.toList.filterMap fun (k, (cd, _)) =>
       if !nested k && !classNoDefault cd && cd.params.any (· matches .typeParam ..) then some k else none
     let specs := env.classes.toList.filterMap fun (k, _) =>
