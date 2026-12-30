@@ -1,7 +1,7 @@
 CORE
 pragma_name1.sv
 --preprocess
-^(file )?pragma_name1\.sv( line 1|:1:\d+): (preprocessor error: )?`pragma: expected a pragma name \(22\.11\)$
+^file pragma_name1\.sv line 1: (preprocessor error: )?`pragma: expected a pragma name \(22\.11\)$
 ^EXIT=1$
 ^SIGNAL=0$
 --

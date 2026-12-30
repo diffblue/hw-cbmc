@@ -19,7 +19,7 @@ cover_bins.sv
 ^end: 73\.81% \(13/19\)$
 ^  ca: 71\.43% \(5/7\)$
 ^  cf: 100\.00% \(4/4\)$
-^cover_bins\.sv:69:5: \$finish called at time 50$
+^file cover_bins\.sv line 69: \$finish called at time 50$
 ^EXIT=0$
 ^SIGNAL=0$
 --

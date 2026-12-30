@@ -21,4 +21,4 @@
 65 x=0 w=1 v=0 n2=1 d=0 pw=1
 67 x=0 w=1 v=0 n2=1 d=0 pw=0
 70 x=0 w=0 v=0 n2=1 d=0 pw=0
-simulation/tests/net_delays.sv:24:9: $finish called at time 90
+file simulation/tests/net_delays.sv line 24: $finish called at time 90

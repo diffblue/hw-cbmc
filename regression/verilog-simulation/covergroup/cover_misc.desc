@@ -7,8 +7,8 @@ cover_misc.sv
 ^2: 78\.33% \(7/11\)$
 ^3: 90\.00% \(9/11\)$
 ^2 2$
-^cover_misc\.sv:39:25: warning: the value 20 of bins 'big' of coverpoint 'cv' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
-^cover_misc\.sv:39:46: warning: no value of the range \[16:31\] of bins 'out' of coverpoint 'cv' is a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^file cover_misc\.sv line 39: warning: the value 20 of bins 'big' of coverpoint 'cv' is not a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
+^file cover_misc\.sv line 39: warning: no value of the range \[16:31\] of bins 'out' of coverpoint 'cv' is a value of the type of the coverpoint: it is in no bin \(19\.5\.7\)$
 ^EXIT=0$
 ^SIGNAL=0$
 --

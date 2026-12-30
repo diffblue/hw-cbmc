@@ -4,8 +4,8 @@ c1.r_chk.LIMIT=3 c2.r_chk.LIMIT=1
 tb.c1.r_chk: cnt is 2 at 25
 tb.c2.r_chk: cnt is 2 at 25
 tb.c2.r_chk.a_limit: cnt=2 exceeds 1 at 25
-simulation/tests/bind.sv:24:13: Error at time 40 in tb.c1.f_chk.a_four: assertion failed
+file simulation/tests/bind.sv line 24: Error at time 40 in tb.c1.f_chk.a_four: assertion failed
 tb.c1.r_chk.a_limit: cnt=4 exceeds 3 at 45
 tb.c2.r_chk: cnt is 2 at 55
 tb.c2.r_chk.a_limit: cnt=2 exceeds 1 at 55
-simulation/tests/bind.sv:42:9: $finish called at time 70
+file simulation/tests/bind.sv line 42: $finish called at time 70

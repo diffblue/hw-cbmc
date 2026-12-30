@@ -1,7 +1,7 @@
 CORE
 unconnected_drive2.sv
 --preprocess
-^(file )?unconnected_drive2\.sv( line 1|:1:\d+): (preprocessor error: )?`unconnected_drive: expected pull0 or pull1 \(22\.9\)$
+^file unconnected_drive2\.sv line 1: (preprocessor error: )?`unconnected_drive: expected pull0 or pull1 \(22\.9\)$
 ^EXIT=1$
 ^SIGNAL=0$
 --

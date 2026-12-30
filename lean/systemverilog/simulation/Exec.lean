@@ -426,6 +426,11 @@ def scopeName : SimM String := do
   let s ← get
   return (s.scopes[s.scope]!).name
 
+/-- The location (`Pos.loc`) of the text of a position, which the
+elaboration passes to the system tasks as a string argument. -/
+def locText (pos : String) : String :=
+  ((Pos.parse? pos).map Pos.loc).getD pos
+
 /-- The message of a severity task (20.10), and of the default action of
 a failing assertion (16.3, an implicit `$error`): the position of the
 call, the severity, the simulation time, the hierarchical name of the
@@ -3178,9 +3183,9 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
       | a :: rest => pure ((valInt? (← (eval fuel) a) a.ann.final.signed).getD 1, rest)
       | _ => simError s!"{n}: unexpected arguments"
     if n == "$fatal" then
-      emit (← severityLine pos "Fatal" st.scope (← (severityMsg fuel) msg) sub)
+      emit (← severityLine (locText pos) "Fatal" st.scope (← (severityMsg fuel) msg) sub)
       modify fun s => { s with failures := s.failures + 1, fatal := true }
-    if level != 0 then emit s!"{pos}: {n} called at time {st.time}\n"
+    if level != 0 then emit s!"{locText pos}: {n} called at time {st.time}\n"
     if level == 2 then
       let r ← Std.IO.Process.getResourceUsage
       let ms := Std.Time.Internal.UnitVal.toInt r.cpuUserTime +
@@ -3198,7 +3203,7 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
     let msg ← (severityMsg fuel) args
     let kind := match n with
       | "$error" => "Error" | "$warning" => "Warning" | _ => "Info"
-    emit (← severityLine pos kind st.scope msg sub)
+    emit (← severityLine (locText pos) kind st.scope msg sub)
     if n == "$error" then modify fun s => { s with failures := s.failures + 1 }
   | "$sformat" | "$swrite" =>
     match args with
@@ -3848,7 +3853,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     -- next clock tick, succeeds or fails; the assertion resumes the process
     let s ← get
     let some aid := s.expects.get? s!"{s.scope}:{p}" |
-      unsupported s!"{p}: expect statement outside of an initial or always procedure, or with an unsupported property (16.17)"
+      unsupported s!"{p.loc}: expect statement outside of an initial or always procedure, or with an unsupported property (16.17)"
     let pid := s.cur
     let tok := s.procs[pid]!.token + 1
     set { s with procs := s.procs.modify pid fun q => { q with token := tok, status := .waiting },

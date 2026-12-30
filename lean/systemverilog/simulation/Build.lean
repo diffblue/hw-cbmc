@@ -778,7 +778,7 @@ def registerAssert (fuel : Nat) (sid : Nat) (c : ConcAssert Ann) : BM Unit := do
       | _, some (evs, q) => pure (evs, q)
       | some (.event evs), none => pure (evs, prop)
       | _, _ =>
-        warn s!"{p}: unsupported: concurrent assertion without a clocking event; assertion ignored"
+        warn s!"{p.loc}: unsupported: concurrent assertion without a clocking event; assertion ignored"
         return
     match ← (((compileSva fuel) sid prop).run ({} : CompSt)).run with
     | .ok (sp, cs) =>
@@ -790,7 +790,7 @@ def registerAssert (fuel : Nat) (sid : Nat) (c : ConcAssert Ann) : BM Unit := do
       modifyThe State fun s => { s with asserts := s.asserts.push ca }
       if k == .expect then
         modifyThe State fun s => { s with expects := s.expects.insert s!"{sid}:{p}" aid }
-    | .error msg => warn s!"{p}: unsupported: {msg}; assertion ignored"
+    | .error msg => warn s!"{p.loc}: unsupported: {msg}; assertion ignored"
 
 /-- Build an instance (and its sub-hierarchy).  Returns its scope. -/
 def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParent : Option Nat) : BM Nat := do

@@ -1,2 +1,2 @@
 before $fatal
-simulation/tests/fatal_level0.sv:8:5: Fatal at time 4 in top: stop at 4
+file simulation/tests/fatal_level0.sv line 8: Fatal at time 4 in top: stop at 4

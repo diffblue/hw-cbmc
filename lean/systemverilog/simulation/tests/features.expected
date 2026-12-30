@@ -23,5 +23,5 @@ real 3.250000 1.5 1.234500e+03
 x: xxxx  X
 3 -1
 5
-simulation/tests/features.sv:92:5: $finish called at time 25
+file simulation/tests/features.sv line 92: $finish called at time 25
 final block at 25

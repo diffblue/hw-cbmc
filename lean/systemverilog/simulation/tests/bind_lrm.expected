@@ -9,4 +9,4 @@ top.cpu4.fpu_rules_1: 4 5 6
 top.tm.i_mycheck: param1=4 param2=44 p1=25 p2=a5 q=0f
 top.u_cr.r1.range_chk failed at 15
 top.u_cr.r1.range_chk failed at 25
-simulation/tests/bind_lrm.sv:80:9: $finish called at time 52
+file simulation/tests/bind_lrm.sv line 80: $finish called at time 52

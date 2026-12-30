@@ -62,7 +62,15 @@ def showModules (tree : SourceText Pos) : String :=
     | .module m => if m.kind == .module then some m else none
     | _ => none
   String.join <| ms.zipIdx.map fun (m, i) =>
-    s!"Module {i + 1}:\n  Location:   {m.pos}\n  Name:       {m.name}\n\n"
+    s!"Module {i + 1}:\n  Location:   {m.pos.loc}\n  Name:       {m.name}\n\n"
+
+/-- The error message `e` of the front end, `file:line:col: MESSAGE`, with
+the location in the format of `vlsim`.  An error in the value of a
+parameter (`-P`) is not in a file. -/
+def inputError (e : String) : String :=
+  match splitPos e with
+  | some (p, msg) => if p.file.startsWith "-P " then e else s!"{p.loc}: {msg}"
+  | none => e
 
 def main (args : List String) : IO UInt32 := do
   let o ← match parseArgs args {} with
@@ -78,17 +86,17 @@ def main (args : List String) : IO UInt32 := do
     out.flush
     match r with
     | .ok () => return 0
-    | .error e => IO.eprintln e; return 1
+    | .error e => IO.eprintln (inputError e); return 1
   let fe ← match ← runFrontEnd o.common with
     | .ok fe => pure fe
-    | .error e => IO.eprintln e; return 1
+    | .error e => IO.eprintln (inputError e); return 1
   let tree := fe.tree
   if o.showModules then
     IO.print (showModules tree)
     return 0
   let (typed, env) ← match checkSourceEnv tree fe.params (top := o.top) with
     | .ok r => pure r
-    | .error e => IO.eprintln e; return 1
+    | .error e => IO.eprintln (inputError e); return 1
   if o.common.validate then
     if let some msg := env.invalid then
       IO.eprintln s!"internal error: {msg}"
@@ -103,7 +111,7 @@ def main (args : List String) : IO UInt32 := do
       return 3
   let tops ← match elaborate tree env o.top with
     | .ok t => pure t
-    | .error e => IO.eprintln e; return 1
+    | .error e => IO.eprintln (inputError e); return 1
   if tops.isEmpty then
     IO.eprintln "warning: no top-level module: only the initializers of packages, classes and the compilation unit are run"
   let st0 : State := { opts := { maxTime := o.maxTime }, cov := { report := o.coverage } }

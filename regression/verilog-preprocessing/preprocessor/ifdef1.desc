@@ -1,7 +1,7 @@
 CORE
 ifdef1.v
 
-^(file )?ifdef1\.v( line 4|:4:\d+): syntax error
+^file ifdef1\.v line 4: syntax error
 ^EXIT=1$
 ^SIGNAL=0$
 --

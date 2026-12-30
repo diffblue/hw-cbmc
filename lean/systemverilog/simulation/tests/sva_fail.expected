@@ -1,5 +1,5 @@
-simulation/tests/sva_fail.sv:8:11: Error at time 25 in tb: assertion a_resp failed
+file simulation/tests/sva_fail.sv line 8: Error at time 25 in tb: assertion a_resp failed
 t=55: ack held for more than one cycle
-simulation/tests/sva_fail.sv:8:11: Error at time 95 in tb: assertion a_resp failed
-simulation/tests/sva_fail.sv:11:10: Error at time 95 in tb: assertion a_seq failed
-simulation/tests/sva_fail.sv:29:9: $finish called at time 130
+file simulation/tests/sva_fail.sv line 8: Error at time 95 in tb: assertion a_resp failed
+file simulation/tests/sva_fail.sv line 11: Error at time 95 in tb: assertion a_seq failed
+file simulation/tests/sva_fail.sv line 29: $finish called at time 130

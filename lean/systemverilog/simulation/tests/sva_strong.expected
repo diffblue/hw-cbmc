@@ -1,16 +1,16 @@
-simulation/tests/sva_strong.sv:10:12: Error at time 80 in m: assertion sev failed
-simulation/tests/sva_strong.sv:10:12: Error at time 80 in m: assertion sev failed
-simulation/tests/sva_strong.sv:12:12: Error at time 80 in m: assertion sev2 failed
-simulation/tests/sva_strong.sv:12:12: Error at time 80 in m: assertion sev2 failed
-simulation/tests/sva_strong.sv:13:12: Error at time 80 in m: assertion s_seq failed
-simulation/tests/sva_strong.sv:13:12: Error at time 80 in m: assertion s_seq failed
-simulation/tests/sva_strong.sv:16:12: Error at time 80 in m: assertion su failed
-simulation/tests/sva_strong.sv:16:12: Error at time 80 in m: assertion su failed
-simulation/tests/sva_strong.sv:18:12: Error at time 80 in m: assertion s_next failed
-simulation/tests/sva_strong.sv:18:12: Error at time 80 in m: assertion s_next failed
-simulation/tests/sva_strong.sv:20:12: Error at time 80 in m: assertion s_alw failed
-simulation/tests/sva_strong.sv:20:12: Error at time 80 in m: assertion s_alw failed
+file simulation/tests/sva_strong.sv line 10: Error at time 80 in m: assertion sev failed
+file simulation/tests/sva_strong.sv line 10: Error at time 80 in m: assertion sev failed
+file simulation/tests/sva_strong.sv line 12: Error at time 80 in m: assertion sev2 failed
+file simulation/tests/sva_strong.sv line 12: Error at time 80 in m: assertion sev2 failed
+file simulation/tests/sva_strong.sv line 13: Error at time 80 in m: assertion s_seq failed
+file simulation/tests/sva_strong.sv line 13: Error at time 80 in m: assertion s_seq failed
+file simulation/tests/sva_strong.sv line 16: Error at time 80 in m: assertion su failed
+file simulation/tests/sva_strong.sv line 16: Error at time 80 in m: assertion su failed
+file simulation/tests/sva_strong.sv line 18: Error at time 80 in m: assertion s_next failed
+file simulation/tests/sva_strong.sv line 18: Error at time 80 in m: assertion s_next failed
+file simulation/tests/sva_strong.sv line 20: Error at time 80 in m: assertion s_alw failed
+file simulation/tests/sva_strong.sv line 20: Error at time 80 in m: assertion s_alw failed
 fby2 failed at 80
-simulation/tests/sva_strong.sv:30:12: Error at time 80 in m: assertion n_seq failed
-simulation/tests/sva_strong.sv:30:12: Error at time 80 in m: assertion n_seq failed
+file simulation/tests/sva_strong.sv line 30: Error at time 80 in m: assertion n_seq failed
+file simulation/tests/sva_strong.sv line 30: Error at time 80 in m: assertion n_seq failed
 final at 80

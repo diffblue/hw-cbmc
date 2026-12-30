@@ -1,2 +1,2 @@
-simulation/tests/fatal_string_var.sv:3:14: Fatal at time 1 in top: the message
-simulation/tests/fatal_string_var.sv:3:14: $fatal called at time 1
+file simulation/tests/fatal_string_var.sv line 3: Fatal at time 1 in top: the message
+file simulation/tests/fatal_string_var.sv line 3: $fatal called at time 1

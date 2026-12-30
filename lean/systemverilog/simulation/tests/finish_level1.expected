@@ -1,2 +1,2 @@
 before $finish
-simulation/tests/finish_level1.sv:8:5: $finish called at time 7
+file simulation/tests/finish_level1.sv line 8: $finish called at time 7

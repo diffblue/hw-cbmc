@@ -9,4 +9,4 @@ t=15 v=42
 t=15 nb=x
 t=26 nb=x
 t=46 nb=7
-simulation/tests/annexA.sv:56:5: $finish called at time 46
+file simulation/tests/annexA.sv line 56: $finish called at time 46

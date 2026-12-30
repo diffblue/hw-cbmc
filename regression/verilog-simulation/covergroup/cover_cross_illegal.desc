@@ -2,7 +2,7 @@ CORE vlsim-unsupported
 cover_cross_illegal.sv
 
 ^6\.67 1 15$
-^simulation error: cover_cross_illegal\.sv:10:7: illegal_bins 'both3' of cross 'ab' of the covergroup instance 'top\.cg_0' is hit by the cross product <auto\[3\],auto\[3\]> at time 0 \(19\.6\.3\)$
+^simulation error: file cover_cross_illegal\.sv line 10: illegal_bins 'both3' of cross 'ab' of the covergroup instance 'top\.cg_0' is hit by the cross product <auto\[3\],auto\[3\]> at time 0 \(19\.6\.3\)$
 ^EXIT=3$
 ^SIGNAL=0$
 --

@@ -1,7 +1,11 @@
-CORE broken-svsim
-include3.v
+CORE broken-cpp-frontend
+include3.sv
 --preprocess
-^file include3.v line 2: preprocessor directive inside `include directive$
-^EXIT=1$
+^`line 1 "include_file2\.vh" 1$
+^EXIT=0$
 ^SIGNAL=0$
 --
+preprocessor directive inside
+--
+The file name of `include may be given by a text macro (1800-2017 22.5.1).
+The C++ preprocessor rejects any directive inside `include.

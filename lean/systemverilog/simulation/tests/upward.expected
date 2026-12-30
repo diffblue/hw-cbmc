@@ -1,4 +1,4 @@
 tb.l1: v=42
 tb: l1.v=42 root=42
-simulation/tests/upward.sv:14:5: Fatal at time 2 in tb: stop here 7
-simulation/tests/upward.sv:14:5: $fatal called at time 2
+file simulation/tests/upward.sv line 14: Fatal at time 2 in tb: stop here 7
+file simulation/tests/upward.sv line 14: $fatal called at time 2

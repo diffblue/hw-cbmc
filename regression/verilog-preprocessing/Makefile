@@ -11,8 +11,7 @@ test:
 	@$(TEST_PL) -e -p -c ../../../src/vlsim/vlsim $(CPP_FRONTEND_EXCLUDE)
 
 # The tests tagged broken-svsim are excluded.  They expect the `line
-# directives in the output of --preprocess of vlsim, or that `include with
-# a macro is rejected.
+# directives in the output of --preprocess of vlsim.
 svsim:
 	@cd ../../lean/systemverilog && lake build svsim
 	@$(TEST_PL) -e -p -c ../../../lean/systemverilog/.lake/build/bin/svsim -X broken-svsim

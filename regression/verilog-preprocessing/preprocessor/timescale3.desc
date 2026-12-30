@@ -1,7 +1,7 @@
 CORE
 timescale3.v
 --preprocess
-^(file )?timescale3\.v( line 1|:1:\d+): (preprocessor error: )?`timescale: the time precision cannot be longer than the time unit \(22\.7\)$
+^file timescale3\.v line 1: (preprocessor error: )?`timescale: the time precision cannot be longer than the time unit \(22\.7\)$
 ^EXIT=1$
 ^SIGNAL=0$
 --
