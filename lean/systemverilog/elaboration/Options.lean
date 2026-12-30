@@ -90,10 +90,14 @@ def parseCommonOpt (o : CommonOpts) : List String →
       match Standard.ofSpec? (a.drop 2).toString with
       | some s => return some (← setStandard o s, r)
       | none => return none
+    else if a == "+incdir" || a == "+define" then
+      throw s!"{a}: expected {a}+..."
     else if let some ds := plusArgs a "+incdir+" then
-      return some (ds.foldl addIncdir o, r)
+      if ds.isEmpty then throw s!"{a}: expected a directory"
+      else return some (ds.foldl addIncdir o, r)
     else if let some ds := plusArgs a "+define+" then
-      return some (ds.foldl addDefine o, r)
+      if ds.isEmpty then throw s!"{a}: expected a macro name"
+      else return some (ds.foldl addDefine o, r)
     else if a.startsWith "-I" && a.length > 2 then
       return some (addIncdir o (a.drop 2).toString, r)
     else if a.startsWith "-D" && a.length > 2 then

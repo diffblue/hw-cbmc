@@ -104,9 +104,16 @@ def dpiBuiltin (name : String) (args : List Val) (st : State) : Option DpiRes :=
   let a1 : Option Val := args[1]?
   let res (r : Val) : Option DpiRes := some { ret := r, st }
   match name with
-  -- command line (uvm_svcmd_dpi.c): svsim has no plusargs, so the
-  -- argument list is empty and `NULL` (the empty string) is returned
-  | "uvm_dpi_get_next_arg_c" => res (.str "")
+  -- command line (uvm_svcmd_dpi.c): the argument vector is the tool name
+  -- followed by the design arguments; `init == 1` restarts, and `NULL`
+  -- (the empty string) is returned at the end
+  | "uvm_dpi_get_next_arg_c" =>
+    let init := match a0 with | some (.bv v) => v.a == 1 && v.b == 0 | _ => false
+    let pos := if init then 0 else st.argPos
+    let argv := "svsim" :: st.opts.args
+    match argv[pos]? with
+    | some a => some { ret := .str a, st := { st with argPos := pos + 1 } }
+    | none => some { ret := .str "", st := { st with argPos := pos } }
   | "uvm_dpi_get_tool_name_c" => res (.str "svsim")
   | "uvm_dpi_get_tool_version_c" => res (.str s!"Lean {Lean.versionString}")
   | "uvm_re_match" =>
