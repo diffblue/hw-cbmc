@@ -141,6 +141,26 @@ def svaBool (e : Expr Pos) : TC (Expr Ann) := do
     withPos e.ann (error s!"a Boolean expression in a sequence or property must be integral (16.6), not {describe ea.ann.self}")
   return ea
 
+/-- Fill the formal arguments of a sequence or property instance, applying
+omitted and empty actuals' defaults (16.8). -/
+def svaActuals (p : Pos) (d : SvaDecl Pos) (as : List (Sva Pos)) :
+    TC (List (Sva Pos)) := withPos p do
+  if as.length > d.ports.length then
+    error s!"too many arguments to '{d.name}'"
+  let mut out : List (Sva Pos) := []
+  let mut i := 0
+  for port in d.ports do
+    let a? : Option (Sva Pos) := match as[i]? with
+      | some (Sva.bool (Expr.empty _)) => none
+      | a => a
+    let a ← match a?, port.dflt with
+      | some a, _ => pure a
+      | none, some x => pure x
+      | none, none => error s!"missing argument '{port.name}' of '{d.name}' (16.8)"
+    out := out ++ [a]
+    i := i + 1
+  return out
+
 /-- Expand an instance of a named sequence or property: bind the formals
 to the actuals or their defaults (16.8).
 
@@ -150,8 +170,7 @@ not occur in identifiers, unlike `#`, which can occur in an escaped
 identifier, 5.6.1), so that they do not capture the names in the actual
 arguments, or those in the bodies of the instances in this body. -/
 def svaExpand (depth : Nat) (p : Pos) (d : SvaDecl Pos) (as : List (Sva Pos)) : TC (Sva Pos) := withPos p do
-  if as.length > d.ports.length then
-    error s!"too many arguments to '{d.name}'"
+  let actuals ← svaActuals p d as
   let fresh (n : String) : String := s!"{n} {depth}"
   let renamed (n : String) : String × Sva Pos := (n, .bool (.ident p none (fresh n)))
   let mut binds : List (String × Sva Pos) := []
@@ -160,14 +179,7 @@ def svaExpand (depth : Nat) (p : Pos) (d : SvaDecl Pos) (as : List (Sva Pos)) : 
   let mut formals : List (Decl Pos) := []
   let mut i : Nat := 0
   for port in d.ports do
-    -- an omitted actual (`s(a, , c)`) takes the default
-    let a? : Option (Sva Pos) := match as[i]? with
-      | some (.bool (.empty _)) => none
-      | a => a
-    let a ← match a?, port.dflt with
-      | some a, _ => pure a
-      | none, some x => pure x
-      | none, none => error s!"missing argument '{port.name}' of '{d.name}' (16.8)"
+    let a := actuals[i]!
     match port.kind, a with
     | SvaPortKind.data dt, Sva.bool e =>
       if port.localIn then
@@ -378,10 +390,12 @@ def svaTop (s : Sva Pos) : TC (Option (Expr Pos) × Sva Ann) := do
   match inst? with
   | some (p, d, as) =>
     if d.disableIff.isSome then
+      let actuals ← svaActuals p d as
       let body ← svaExpand 0 p d as
-      -- the disable condition may refer to formals too
+      -- the disable condition may refer to formals too; use the same
+      -- defaulted actuals as the property body
       let dis := d.disableIff.map fun x =>
-        substExpr (fun n => match (d.ports.map (·.name)).zip as |>.lookup n with
+        substExpr (fun n => match (d.ports.map (·.name)).zip actuals |>.lookup n with
           | some (.bool e) => some e
           | _ => none) x
       return (dis, ← withWhere s!"instance of '{d.name}'" (svaElabD 1 body))
