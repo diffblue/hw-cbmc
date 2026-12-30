@@ -12,6 +12,9 @@
 * SystemVerilog: --lean-frontend supports --initial-zero for variables that
   are never assigned, and real variables without arithmetic
 * SystemVerilog: == on unpacked arrays whose elements contain shifts
+* SystemVerilog: assignments to realtime variables are no longer ignored,
+  and realtime combined with real or shortreal yields real
+* SystemVerilog: conversion of Booleans to real, e.g., in ?:
 
 # EBMC 6.5
 
