@@ -187,7 +187,20 @@ are woken in the order in which they started waiting).
   procedures of each instance: a static declaration gets a marker
   initializer that refers to its storage.  Named blocks and subroutines
   with static variables have runtime scopes for hierarchical references
-  (`t.k`, `top.blk.k`, 23.6).
+  (`t.k`, `top.blk.k`, 23.6).  The calls of a static subroutine share its
+  variables, also calls from several processes whose activations overlap
+  in time (13.3.2).  `return e` assigns the result variable (13.4.1), so
+  a static function keeps the returned value for its next call.  A
+  constant function call (13.4.3: in a parameter value, also of a
+  parameter value assignment, a local parameter of a block, the range of
+  an array of gate instances, a range of a sequence) gets fresh variables
+  (`State.constEval`), the static ones initialized with their
+  initializers as at the start of the simulation, also for the calls it
+  makes: it neither sees nor changes the values of the run time or of
+  other constant function calls.  Tests:
+  `regression/verilog-simulation/static-functions/`, which also has the
+  designs of `regression/verilog-rtl/static-functions/` with the values
+  that svsynth computes.
 * Operators of Clause 11 with x/z semantics (computed as if all values
   were 4-state, 11.3.4: division by zero is x also for 2-state operands;
   x is coerced to 0 only when stored in a 2-state variable or cast, and

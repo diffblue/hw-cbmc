@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+static_counter.sv
+
+^x1=2 x2=2$
+^x1=4 x2=4$
+^x1=6 x2=6$
+^EXIT=0$
+^SIGNAL=0$
+--
+error
+unsupported

@@ -1,0 +1,18 @@
+CORE vlsim-unsupported
+static_const.sv
+
+^Q1=1 Q2=1 R1=6 R2=6 Q3=2$
+^LB=1$
+^fc=1$
+^fc=2$
+^fi=6$
+^fi=7$
+^static_const\.u1 P=1 L=1 fs=1$
+^static_const\.u2 P=0 L=1 fs=1$
+^static_const\.u1 fs=2$
+^static_const\.u2 fs=2$
+^EXIT=0$
+^SIGNAL=0$
+--
+error
+unsupported

@@ -1,0 +1,12 @@
+CORE vlsim-unsupported
+static_paths.sv
+
+^a=0011 y1=0011 y2=0011$
+^a=0101 y1=0011 y2=0011$
+^a=0110 y1=0110 y2=0111$
+^a=1001 y1=0110 y2=0111$
+^EXIT=0$
+^SIGNAL=0$
+--
+error
+unsupported

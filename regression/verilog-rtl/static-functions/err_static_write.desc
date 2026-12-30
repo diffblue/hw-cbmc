@@ -1,0 +1,8 @@
+CORE svsynth
+err_static_write.sv
+
+^err_static_write\.sv:7:1: synthesis error: err_static_write: the static variable 'k' of 'g' keeps its value between calls \(13\.3\.2, 13\.4\.2\): a call outside of a procedure \(a continuous assignment, a port connection or an assertion\) that writes it is not synthesized$
+^  dff z = %\d+ @\(posedge %\d+\)$
+^EXIT=4$
+^SIGNAL=0$
+--

@@ -1,0 +1,36 @@
+# edge 1: c = 1, s = 0, a = 3: both write: y1 = 3, y2 = 3.
+# edge 2: c = 0, s = 2, a = 5: neither writes: y1 = y2 = 3.
+# edge 3: c = 1, s = 1, a = 6: y1 = 6, y2 = 6 + 1 = 7.
+# edge 4: c = 0, s = 3, a = 9: neither writes: y1 = 6, y2 = 7.
+set clk 0
+set c 1
+set s 00
+set a 0011
+init
+set clk 1
+settle
+print a y1 y2
+set clk 0
+set c 0
+set s 10
+set a 0101
+settle
+set clk 1
+settle
+print a y1 y2
+set clk 0
+set c 1
+set s 01
+set a 0110
+settle
+set clk 1
+settle
+print a y1 y2
+set clk 0
+set c 0
+set s 11
+set a 1001
+settle
+set clk 1
+settle
+print a y1 y2

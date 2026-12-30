@@ -1,0 +1,11 @@
+CORE svsynth
+err_cover_static2.sv
+
+^err_cover_static2\.sv:11:1: synthesis error: err_cover_static2: the call of the method 'sample' of a covergroup has a call of the function 'f2' \(an assignment to its result variable 'f2', which a later call can read\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_static2\.sv:11:1: synthesis warning: err_cover_static2: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^EXIT=4$
+^SIGNAL=0$
+--
+function 'f1'
+function 'f3'
+function 'f4'

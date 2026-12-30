@@ -1,0 +1,12 @@
+CORE vlsim-unsupported
+static_cont.sv
+
+^y=1000$
+^z=0100$
+^y=0110$
+^z=1110$
+^EXIT=0$
+^SIGNAL=0$
+--
+error
+unsupported

@@ -195,16 +195,35 @@ right widths and partition the bits of every signal that is not an input.
   which is reported like any variable written by several procedures.  Its
   initializer is its initial value, executed once at time 0 (6.21, 6.8),
   not at each call; a call in an `initial` procedure gives initial values
-  like the other assignments there.  Only a static variable whose value
-  from before some call reads (a call in which it is not written on all
-  paths before it is read) gets signals: the synthesis then runs again
-  with it made a variable of the scope (`Design.runSynth`).  The others
+  like the other assignments there.  Only a static variable that a call
+  may read before the call writes all its bits gets signals; the others
   (inputs, which each call writes first; a result variable that each call
-  assigns before it reads it) stay temporaries.  A call outside of a
-  procedure (a continuous assignment, a port connection, a concurrent
+  assigns before it reads it) stay temporaries.  This is decided once,
+  before synthesis, from the body of the subroutine (`Design.slotReads`),
+  by a conservative analysis of the paths of one call: a variable counts as
+  written after an assignment to the whole of it (also `++`, an operator
+  assignment, the copy-out of an output argument of a call, and `return`
+  for the result variable), on all branches of an `if` or `case`; the
+  writes in a loop, which may run zero times, in a fork-join block, and
+  in a block that `disable` may leave do not count after it; a write of a
+  part (`rev[i] = ...`) does not count, and any read of the variable or of
+  a part of it, the copy-out of an output formal and the value of a
+  function at the end of the call are reads.  The first argument of
+  `$bits` and of the other type and array query functions (20.6, 20.7) is
+  not read.  So a variable that a call writes bit by bit before it reads
+  it, and one that a procedure writes in one call before another call
+  reads it, get signals, which hold values that no call reads.  A variable with an initializer gets its
+  signals when the subroutine is declared; the others when a procedure
+  first uses them, so a subroutine that no procedure calls adds no
+  signals.  A procedure that writes such a variable before it reads it
+  uses it as a temporary: written by several procedures, it is reported
+  with a warning only, as for the variables of the scope.  A call outside
+  of a procedure (a continuous assignment, a port connection, a concurrent
   assertion, an immediate assertion that is a module item) may use static
-  variables only as temporaries: one that reads a value from a previous
-  call, or writes a static variable that keeps its value, is reported.  A
+  variables only as temporaries: one that reads the value of a variable
+  that keeps its value from before the call is reported, and one that
+  writes it is reported if a procedure reads its value from before (the
+  call would change it at times that synthesis does not model).  A
   constant function call (13.4.3, in a parameter value, a range or another
   constant expression) gets fresh variables, initialized as at the start
   of the simulation: it does not see or change the values of other
@@ -371,14 +390,16 @@ variables (all variables of an automatic function, those declared
 automatic function, and a static variable (13.3.1, 13.3.2: the result
 variable of a static function, a local of a static function not
 declared `automatic`, a local declared `static`) whose value from a
-previous call no call reads: the result variable if the body does not
-mention it (only `return` writes it, as in `return v + 1;`), or a
-variable that one of the assignments (or the `return`) that the body
-starts with assigns before it is read.  Writing any other static
-variable of a function is a side effect, since a later call reads it
+previous call no call reads: one that does not keep its value, by the
+analysis that decides which static variables get signals (see "Static
+subroutines" above), so that the two agree.  Writing any other static
+variable of a function is a side effect, since a later call may read it
 (`regression/verilog-rtl/covergroup/err_cover_static.sv`: `cnt++` on the
 result variable, `return acc + v;`, a static local of an automatic
-function).  The initializer of a static variable is executed once at
+function; `err_cover_static2.sv`: a result variable that a path without
+`return` reads, and variables written on both branches of an `if` or
+after another statement before they are read); so is writing a static
+variable of a type that synthesis does not have.  The initializer of a static variable is executed once at
 time 0, not by the call, so it is no part of the call.  The
 default values of the arguments of the function count as its parts.  Printing system tasks in a function are ignored, as
 everywhere in synthesis; any other statement that synthesis does not

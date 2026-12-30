@@ -1,0 +1,17 @@
+CORE svsynth
+static_cont.sv
+--sim static_cont.stim
+^y=1000$
+^z=0100$
+^y=0110$
+^z=1110$
+^EXIT=0$
+^SIGNAL=0$
+--
+warning
+error
+--
+The result variable of 'rev' is written bit by bit, which the analysis of
+svsynth does not count as a write of the variable: it may be made of
+signals, but it is never reported, and the values are those of fresh
+variables.

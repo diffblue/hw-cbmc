@@ -1,0 +1,16 @@
+# a = 0001: y = rev(0001) = 1000; after the edge z = rev(0010) = 0100.
+# a = 0110: y = 0110; after the edge z = rev(0111) = 1110.
+set clk 0
+set a 0001
+init
+print y
+set clk 1
+settle
+print z
+set clk 0
+set a 0110
+settle
+print y
+set clk 1
+settle
+print z

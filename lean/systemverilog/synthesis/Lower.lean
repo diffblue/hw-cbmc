@@ -156,11 +156,11 @@ runs), the variables that are automatic (those of an automatic function,
 those declared `automatic`, and loop variables, 12.7), the result
 variable of an automatic function, and a static variable (the result
 variable of a static function, 13.4.1, or a static local) whose value
-from a previous call no call reads: the result variable if the body does
-not mention it (only `return` writes it), or a variable that one of the
-assignments (or the `return`) that the body starts with assigns before
-it is read.  Writing another static variable of a function is a side
-effect, since the next call can read it (13.3.1, 13.3.2). -/
+from a previous call no call reads: one that does not keep its value
+(`SynSt.stateful`, decided by `Design.slotReads` as for synthesis).
+Writing another static variable of a function is a side effect, since
+the next call can read it (13.3.1, 13.3.2).  A static variable of a type
+that synthesis does not have is not local. -/
 
 /-- The nesting budget of `exprEffect` (expressions, statements and
 calls); deeper nesting, e.g. a recursive function, counts as a side
@@ -215,8 +215,10 @@ def mentions (n : String) : Nat → Expr Ann → Bool
     | .ident _ none m => m == n
     | e => e.children.any (mentions n fuel)
 
-/-- May the statement `s` mention the simple identifier `n` (read or
-write it)?  `true` for the statements that it does not analyze. -/
+/-- May the statement `s` of a function mention the simple identifier
+`n` (read or write it)?  A `return` with a value counts: it writes the
+result variable (13.4.1).  `true` for the statements that it does not
+analyze. -/
 def stmtMentions (n : String) : Nat → Stmt Ann → Bool
   | 0, _ => true
   | fuel + 1, s =>
@@ -241,7 +243,7 @@ def stmtMentions (n : String) : Nat → Stmt Ann → Bool
     | .whileLoop c b | .doWhile b c | .repeatLoop c b => m c || go b
     | .forever b => go b
     | .foreach a vs b => m a || vs.contains (some n) || go b
-    | .ret _ (some e) => m e
+    | .ret _ (some _) => true
     | _ => true
 
 mutual
@@ -330,9 +332,16 @@ def stmtEffect (fuel : Nat) (sid : Nat) (auto : Bool) (locals : List String) (s 
       for d in decls do
         if let .var _ lt _ xs := d then
           for x in xs do
-            if let some i := x.init then
-              if let some m ← exprEffect fuel (some sid) locals i then return some m
-            if auto || lt == some .automatic then locals := x.name :: locals
+            match Sim.staticId? x.init with
+            | some k =>
+              -- a static variable (its initializer is executed once at
+              -- time 0, 6.21): local unless it keeps its value
+              -- (`Design.slotReads`)
+              if !(← get).stateful.contains k then locals := x.name :: locals
+            | none =>
+              if let some i := x.init then
+                if let some m ← exprEffect fuel (some sid) locals i then return some m
+              if auto || lt == some .automatic then locals := x.name :: locals
       for b in body do
         if let some m ← stmtEffect fuel sid auto locals b then return some m
       return none
@@ -388,18 +397,20 @@ def subEffect (fuel : Nat) (f : Subroutine Ann) (sid : Nat) : SM (Option String)
           return some (callEffect f.name m)
     -- (`Design.staticSub` gives each subroutine its lifetime)
     let auto := f.lifetime == some .automatic
+    -- the static variables that keep their values: a call may read them
+    -- before it writes them (`Design.slotReads`)
+    let kept := (← get).stateful
     -- the formals: each call writes the inputs before the body runs, so
     -- the value of a static one from a previous call is never read (and
     -- it is not visible elsewhere: svsynth does not resolve hierarchical
     -- references to the variables of subroutines)
     let mut locals : List String := f.ports.map (·.d.name)
-    -- the result variable of a static function (13.4.1) keeps its value
-    -- between calls; it is local if the body does not mention it (it is
-    -- only written, by `return`), or by the rule below
-    let mut statics : List String := []
-    -- (`effectFuel`: the nesting of the body, not of the calls)
-    if auto || !f.body.any (stmtMentions f.name effectFuel) then locals := f.name :: locals
-    else statics := [f.name]
+    -- the result variable of a static function (13.4.1) is local unless
+    -- it keeps its value
+    let resultKept := match ((← get).subSlots.get? (sid, f.name)).bind (·.result) with
+      | some k => kept.contains k
+      | none => false
+    if !resultKept then locals := f.name :: locals
     for d in f.decls do
       if let .var _ lt _ xs := d then
         for x in xs do
@@ -409,26 +420,16 @@ def subEffect (fuel : Nat) (f : Subroutine Ann) (sid : Nat) : SM (Option String)
             if (Sim.staticId? x.init).isNone then
               if let some m ← exprEffect fuel (some sid) locals i then
                 return some (callEffect f.name m)
-          if auto && lt != some .static || lt == some .automatic then locals := x.name :: locals
-          else statics := x.name :: statics
-    -- a static variable that every call assigns before it reads it, by
-    -- one of the assignments (or the `return`) that the body starts with,
-    -- keeps no state between calls that a call can observe (13.3.1)
-    let mut seen : List (Expr Ann) := []
-    for b in f.body do
-      match b with
-      | .blocking (.ident _ none n) .eq none r =>
-        if statics.contains n && !(r :: seen).any (mentions n fuel) then
-          locals := n :: locals
-        seen := r :: seen
-      | .ret _ (some r) =>
-        if statics.contains f.name && !(r :: seen).any (mentions f.name fuel) then
-          locals := f.name :: locals
-        break
-      | _ => break
+          match Sim.staticId? x.init with
+          | some k => if !kept.contains k then locals := x.name :: locals
+          | none =>
+            -- (a static variable of a type that synthesis does not have is
+            -- not marked, and not local)
+            if auto && lt != some .static || lt == some .automatic then locals := x.name :: locals
     -- (the other writes of static variables are found below; a read of
-    -- the result variable would be taken for a call)
-    if statics.contains f.name && !locals.contains f.name then
+    -- the result variable would be taken for a call, and `return` writes
+    -- it)
+    if resultKept && f.body.any (stmtMentions f.name effectFuel) then
       return some (callEffect f.name
         s!"an assignment to its result variable '{f.name}', which a later call can read")
     for b in f.body do

@@ -15,16 +15,17 @@ static expression; `drivers`: the final state gives the drivers of the
 variables, see `SynSt.procCtx`); returns the final state. -/
 def inContext (proc : Bool) (m : SM α) (drivers := proc) : SM (α × PSt) := do
   -- the fields that are restored (keeping the whole state would share it)
-  let (p0, inProc0, frames0, budget0, retVar0, procCtx0) :=
+  let (p0, inProc0, frames0, budget0, retVar0, procCtx0, slotErrs0) :=
     ((← get).p, (← get).inProc, (← get).frames, (← get).iterBudget, (← get).retVar,
-     (← get).procCtx)
+     (← get).procCtx, (← get).slotErrs)
   let fresh ← freshPSt
   modify fun s => { s with p := fresh, inProc := proc, frames := [], iterBudget := maxIterations,
-                           retVar := none, procCtx := drivers }
+                           retVar := none, procCtx := drivers, slotErrs := {} }
   let r ← m
   let st := (← get).p
   modify fun s => { s with p := p0, inProc := inProc0, frames := frames0,
-                           iterBudget := budget0, retVar := retVar0, procCtx := procCtx0 }
+                           iterBudget := budget0, retVar := retVar0, procCtx := procCtx0,
+                           slotErrs := slotErrs0 }
   return (r, st)
 
 /-- Run `m` in scope `sid`. -/
@@ -622,16 +623,14 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
 
 /-! ## Static variables of subroutines -/
 
-/-- A new static variable of a subroutine of the current scope (`Slot`):
-signals if a previous run found that its value is kept
-(`SynSt.stateful`), else a temporary. -/
+/-- A new static variable of a subroutine of the current scope (`Slot`),
+a temporary until `slotSignals` makes it of signals. -/
 def newSlot (name sub var : String) (ty : Ty) (init : Option (Expr Ann)) : SM Nat := do
   let k := (← get).slots.size
-  let sig := (← get).stateful.contains k
-  let ag ← allocVar aggFuel name ty sig (slot := some k)
-  if sig && ag.isSome then addArrayInfo name ty
-  let sid := (← get).cur
-  modify fun s => { s with slots := s.slots.push { name, sub, var, ty, sid, init, ag } }
+  let ag ← allocVar aggFuel name ty false (slot := some k)
+  let s ← get
+  let sl : Slot := { name, sub, var, ty, sid := s.cur, init, ag, inst := s.inst, pos := s.pos }
+  modify fun st => { st with slots := st.slots.push sl }
   return k
 
 /-- Allocate the static variables among the declarations `ds` of
@@ -687,6 +686,379 @@ def staticStmt (fuel : Nat) (pre sub : String) (auto : Bool) (s : Stmt Ann) : SM
   | s => return s
 termination_by structural fuel
 
+/-! ### Static variables that a call may read before it writes them
+
+A static variable of a subroutine keeps its value between calls only if
+a call can read its value from before the call, that is, read it before
+the call has written all its bits (13.3.2, 13.4.2).  Only such a variable
+is made of signals (`SynSt.stateful`); the others are temporaries.  This
+is decided before synthesis, from the body of the subroutine, by a
+conservative analysis of the paths of a call (`slotReads`):
+
+* a variable is written by an assignment to the whole of it (also with an
+  operator assignment, `++` or `--`, the copy-out of an output or inout
+  argument of a call, and `return` for the result variable); writing a
+  part of it does not count;
+* a variable is read where it or a part of it is read (also in an index
+  of the left-hand side of an assignment, but not as the first argument
+  of `$bits` and the other type and array query functions), and at the
+  end of the call by the copy-out of an output formal and as the value of
+  a function (its result variable);
+* the inputs and inouts are written when the call starts;
+* after `if`, `case` and `?:`, a variable is written if it is written on
+  all branches (and, for a `case` without `default`, also before it); the
+  writes of the labels of a `case` and of the right operand of `&&`, `||`
+  and `->` (11.4.7), which may not be evaluated, do not count; a loop
+  may run zero times, so its writes do not count after it; `break`,
+  `continue` and `return` end a path; `disable` ends the call and the
+  blocks around it, so their writes do not count after them; the branches
+  of a fork-join block write nothing that counts after it;
+* a statement that the analysis does not know reads all variables in
+  scope.
+
+A call of another subroutine reads and writes the static variables of the
+caller only through its arguments (svsynth does not resolve hierarchical
+references to them); its own static variables are decided from its own
+body.  The analysis is per call: a variable that a procedure writes in a
+call before another call reads it is still made of signals. -/
+
+/-- The static variables written (all bits) on all paths of a call that
+reach a point; `none` where no path reaches it. -/
+abbrev Defs := Option (List Nat)
+
+/-- The join of two paths. -/
+def Defs.meet : Defs → Defs → Defs
+  | none, d => d
+  | d, none => d
+  | some a, some b => some (a.filter b.contains)
+
+/-- `k` (if any) is written. -/
+def Defs.add (d : Defs) : Option Nat → Defs
+  | some k => d.map fun ks => if ks.contains k then ks else k :: ks
+  | none => d
+
+/-- The names in scope in the analysis: the static variable of each name
+(`none`: another variable, which may hide a static one). -/
+abbrev RbwEnv := List (String × Option Nat)
+
+def RbwEnv.slot? (env : RbwEnv) (n : String) : Option Nat :=
+  (env.find? (·.1 == n)).bind (·.2)
+
+/-- A call of a subroutine declared in scope `sid`: its static result
+variable and output formals, which the end of the call reads. -/
+structure RbwCtx where
+  sid    : Nat
+  result : Option Nat := none
+  outs   : List Nat := []
+
+/-- The state of the analysis: the static variables that a call may read
+before it writes them. -/
+abbrev RbwM := StateT (Std.HashSet Nat) SM
+
+/-- A read of the variable `k?` where `d` holds. -/
+def rbwRead (d : Defs) (k? : Option Nat) : RbwM Unit := do
+  if let (some ks, some k) := (d, k?) then
+    unless ks.contains k do modify (·.insert k)
+
+/-- A read of all static variables in scope. -/
+def rbwReadAll (env : RbwEnv) (d : Defs) : RbwM Unit := do
+  for (_, k) in env do rbwRead d k
+
+/-- The end of a call (normally, by `return` or by `disable`): the value
+of a function and the copy-out of the outputs read them. -/
+def rbwEnd (c : RbwCtx) (d : Defs) : RbwM Unit := do
+  rbwRead d c.result
+  for k in c.outs do rbwRead d (some k)
+
+/-- The write of the lvalue `l`: the variables that it writes as a
+whole. -/
+def rbwLv (fuel : Nat) (env : RbwEnv) (d : Defs) (l : Expr Ann) : Defs :=
+  match fuel with
+  | 0 => d
+  | fuel + 1 =>
+    match l with
+    | .ident _ none n => d.add (env.slot? n)
+    | .concat _ es | .stream _ _ _ es => es.foldl (rbwLv fuel env) d
+    | _ => d
+termination_by structural fuel
+
+/-- Does the statement `s` contain a `disable` (`true` for the
+statements that the analysis does not know)? -/
+def hasDisable (fuel : Nat) (s : Stmt Ann) : Bool :=
+  match fuel with
+  | 0 => true
+  | fuel + 1 =>
+    let go := hasDisable fuel
+    match s with
+    | .disable _ => true
+    | .ifStmt _ _ t e => go t || (e.map go).getD false
+    | .caseStmt _ _ _ _ items => items.any fun | .mk _ b => go b
+    | .block _ _ _ body => body.any go
+    | .forLoop _ _ _ b | .whileLoop _ b | .doWhile b _ | .repeatLoop _ b | .forever b
+    | .timed _ b | .wait _ b | .foreach _ _ b => go b
+    | .assertion _ _ _ _ p f => (p.map go).getD false || (f.map go).getD false
+    | .null | .blocking .. | .nonblocking .. | .expr .. | .ret .. | .brk | .cont | .trigger _
+    | .waitFork | .disableFork | .procAssign .. => false
+    | _ => true
+termination_by structural fuel
+
+/-- The system functions whose value depends on the type of their first
+argument only (20.6.1, 20.6.2, 20.7; the static variables of subroutines
+have fixed-size types). -/
+def typeQueries : List String :=
+  ["$bits", "$typename", "$isunbounded", "$left", "$right", "$low", "$high", "$increment",
+   "$size", "$dimensions", "$unpacked_dimensions"]
+
+mutual
+/-- The reads and writes of the expression `e` where `d` holds; the
+static variables written after it. -/
+def rbwE (fuel : Nat) (c : RbwCtx) (env : RbwEnv) (d : Defs) (e : Expr Ann) : RbwM Defs := do
+  match fuel with
+  | 0 => rbwReadAll env d; return d
+  | fuel + 1 =>
+    match e with
+    | .ident _ none n => rbwRead d (env.slot? n); return d
+    | .assign _ op l r =>
+      let d ← rbwE fuel c env d r
+      let d ← if op == .eq then rbwIdx fuel c env d l else rbwE fuel c env d l
+      return rbwLv fuel env d l
+    | .incDec _ _ x =>
+      let d ← rbwE fuel c env d x
+      return rbwLv fuel env d x
+    | .call _ pkg n args =>
+      -- the outputs are copied out at the end of the call (13.5.1)
+      let dirs : List Dir ← match ← (calledFunc (some c.sid) pkg n : SM _) with
+        | some (.func g _) => pure (g.ports.map (·.dir))
+        | _ => pure []
+      let mut d := d
+      let mut outs : List (Expr Ann) := []
+      let mut i := 0
+      for a in args do
+        match dirs[i]? with
+        | some .output =>
+          d ← rbwIdx fuel c env d a
+          outs := outs ++ [a]
+        | some .inout =>
+          d ← rbwE fuel c env d a
+          outs := outs ++ [a]
+        | _ => d ← rbwE fuel c env d a
+        i := i + 1
+      return outs.foldl (rbwLv fuel env) d
+    | .binary _ op l r =>
+      let d ← rbwE fuel c env d l
+      if op == .land || op == .lor || op == .implies then
+        -- the right operand may not be evaluated (11.4.7): its writes do
+        -- not count after it
+        discard (rbwE fuel c env d r)
+        return d
+      rbwE fuel c env d r
+    | .guarded _ l r =>
+      let d ← rbwE fuel c env d l
+      discard (rbwE fuel c env d r)
+      return d
+    | .cond _ cnd t f =>
+      let d ← rbwE fuel c env d cnd
+      return (← rbwE fuel c env d t).meet (← rbwE fuel c env d f)
+    | .sysCall _ n (_ :: rest) =>
+      -- the type of the first argument, not its value (20.6, 20.7)
+      if typeQueries.contains n then
+        let mut d := d
+        for x in rest do d ← rbwE fuel c env d x
+        return d
+      let mut d := d
+      for x in e.children do d ← rbwE fuel c env d x
+      return d
+    | e =>
+      let mut d := d
+      for x in e.children do d ← rbwE fuel c env d x
+      return d
+termination_by structural fuel
+
+/-- The reads of the indices of the lvalue `l` (not of its variable). -/
+def rbwIdx (fuel : Nat) (c : RbwCtx) (env : RbwEnv) (d : Defs) (l : Expr Ann) : RbwM Defs := do
+  match fuel with
+  | 0 => rbwReadAll env d; return d
+  | fuel + 1 =>
+    match l with
+    | .ident .. => return d
+    | .select _ b i => rbwE fuel c env (← rbwIdx fuel c env d b) i
+    | .range _ b m l =>
+      rbwE fuel c env (← rbwE fuel c env (← rbwIdx fuel c env d b) m) l
+    | .indexed _ b s _ w =>
+      rbwE fuel c env (← rbwE fuel c env (← rbwIdx fuel c env d b) s) w
+    | .member _ b _ => rbwIdx fuel c env d b
+    | .concat _ es | .stream _ _ _ es =>
+      let mut d := d
+      for x in es do d ← rbwIdx fuel c env d x
+      return d
+    | e => rbwE fuel c env d e
+termination_by structural fuel
+
+/-- The reads of a timing control. -/
+def rbwT (fuel : Nat) (c : RbwCtx) (env : RbwEnv) (d : Defs) (t : Timing Ann) : RbwM Defs := do
+  match fuel with
+  | 0 => rbwReadAll env d; return d
+  | fuel + 1 =>
+    match t with
+    | .delay e => rbwE fuel c env d e
+    | .event evs =>
+      let mut d := d
+      for ev in evs do
+        d ← rbwE fuel c env d ev.e
+        if let some i := ev.iff then d ← rbwE fuel c env d i
+      return d
+    | .star => return d
+    | .repeat_ n ev => rbwT fuel c env (← rbwE fuel c env d n) ev
+termination_by structural fuel
+
+/-- The declarations of a block: the names in scope after them, and the
+reads of the initializers of its automatic variables (those of the static
+ones, `Sim.staticRef`, run once at time 0, 6.21). -/
+def rbwDecls (fuel : Nat) (c : RbwCtx) (env : RbwEnv) (d : Defs) (ds : List (Decl Ann)) :
+    RbwM (RbwEnv × Defs) := do
+  let mut env := env
+  let mut d := d
+  for dd in ds do
+    match dd with
+    | .var _ _ _ xs =>
+      for x in xs do
+        match Sim.staticId? x.init with
+        | some k => env := (x.name, some k) :: env
+        | none =>
+          if let some i := x.init then d ← rbwE fuel c env d i
+          env := (x.name, none) :: env
+    | .param _ _ xs => for x in xs do env := (x.name, none) :: env
+    | _ => pure ()
+  return (env, d)
+
+/-- The reads and writes of the statement `s` where `d` holds; the static
+variables written after it. -/
+def rbwS (fuel : Nat) (c : RbwCtx) (env : RbwEnv) (d : Defs) (s : Stmt Ann) : RbwM Defs := do
+  match fuel with
+  | 0 => rbwReadAll env d; return d
+  | fuel + 1 =>
+    let ex := rbwE fuel c env
+    let go := rbwS fuel c env
+    match s with
+    | .null | .waitFork | .disableFork => return d
+    | .blocking l op ctl r =>
+      let d ← match ctl with
+        | some t => rbwT fuel c env d t
+        | none => pure d
+      let d ← ex d r
+      let d ← if op == .eq then rbwIdx fuel c env d l else ex d l
+      return rbwLv fuel env d l
+    | .nonblocking l ctl r =>
+      let d ← match ctl with
+        | some t => rbwT fuel c env d t
+        | none => pure d
+      rbwIdx fuel c env (← ex d r) l
+    | .expr e _ | .trigger e => ex d e
+    | .procAssign _ l r =>
+      let d ← match r with
+        | some r => ex d r
+        | none => pure d
+      rbwIdx fuel c env d l
+    | .ifStmt _ cnd t e =>
+      let d ← ex d cnd
+      let dt ← go d t
+      let de ← match e with
+        | some e => go d e
+        | none => pure d
+      return dt.meet de
+    | .caseStmt _ _ _ e items =>
+      let d ← ex d e
+      -- (the labels after the matching one are not evaluated, 12.5)
+      for it in items do
+        let .mk ls _ := it
+        for l in ls do discard (ex d l)
+      let mut out : Defs := if items.any (fun | .mk [] _ => true | _ => false) then none else d
+      for it in items do
+        let .mk _ b := it
+        out := out.meet (← go d b)
+      return out
+    | .block _ par decls body =>
+      let (env', d0) ← rbwDecls fuel c env d decls
+      if par.isSome then
+        for b in body do discard (rbwS fuel c env' d0 b)
+        return d0
+      let mut d1 := d0
+      for b in body do d1 ← rbwS fuel c env' d1 b
+      return if body.any (hasDisable fuel) then d1.meet d0 else d1
+    | .forLoop init cnd step body =>
+      let mut env' := env
+      let mut d1 := d
+      for i in init do
+        match i with
+        | .decl _ x =>
+          if let some e := x.init then d1 ← rbwE fuel c env' d1 e
+          -- the loop variables are automatic (12.7.1)
+          env' := (x.name, none) :: env'
+        | .assign l r =>
+          d1 ← rbwIdx fuel c env' (← rbwE fuel c env' d1 r) l
+          d1 := rbwLv fuel env' d1 l
+      if let some e := cnd then d1 ← rbwE fuel c env' d1 e
+      discard (rbwS fuel c env' d1 body)
+      for e in step do discard (rbwE fuel c env' d1 e)
+      return d1
+    | .whileLoop cnd b | .repeatLoop cnd b =>
+      let d1 ← ex d cnd
+      discard (go d1 b)
+      return d1
+    | .doWhile b cnd =>
+      discard (go d b)
+      discard (ex d cnd)
+      return d
+    | .forever b =>
+      discard (go d b)
+      return d
+    | .foreach a vs b =>
+      let d1 ← ex d a
+      -- the loop variables are automatic (12.7.3)
+      discard (rbwS fuel c (vs.filterMap (·.map (·, none)) ++ env) d1 b)
+      return d1
+    | .timed t b => go (← rbwT fuel c env d t) b
+    | .wait cnd b => go (← ex d cnd) b
+    | .ret _ e =>
+      let d ← match e with
+        | some e => do pure ((← ex d e).add c.result)
+        | none => pure d
+      rbwEnd c d
+      return none
+    | .brk | .cont => return none
+    | .disable _ =>
+      rbwEnd c d
+      return d
+    | .assertion _ _ _ cnd pass fail =>
+      let d1 ← ex d cnd
+      if let some p := pass then discard (go d1 p)
+      if let some f := fail then discard (go d1 f)
+      return d1
+    | _ =>
+      rbwReadAll env d
+      return d
+termination_by structural fuel
+end
+
+/-- The static variables of the subroutine `f` (marked by `staticSub`),
+declared in scope `sid`, that a call may read before it writes them. -/
+def slotReads (f : Subroutine Ann) (sid : Nat) : SM (Std.HashSet Nat) := do
+  let ss := ((← get).subSlots.get? (sid, f.name)).getD {}
+  let mut env : RbwEnv := []
+  let mut d0 : List Nat := []
+  let mut outs : List Nat := []
+  for tp in f.ports do
+    let k? := ss.ports.get? tp.d.name
+    env := (tp.d.name, k?) :: env
+    if let some k := k? then
+      if tp.dir == .output then outs := outs ++ [k] else d0 := k :: d0
+  if !f.isTask then env := (f.name, ss.result) :: env
+  let c : RbwCtx := { sid, result := ss.result, outs }
+  let run : RbwM Unit := do
+    let d ← rbwS synFuel c env (some d0) (.block none none f.decls f.body)
+    rbwEnd c d
+  return (← run.run {}).2
+
 /-- The static variables of subroutine `f` of the current scope (13.3.1,
 13.4.2, 6.21): of a static subroutine (the default, unless the unit is
 declared `automatic`), the formals (other than `ref` ones, 13.5.2), the
@@ -712,7 +1084,7 @@ def staticSub (f : Subroutine Ann) : SM (Subroutine Ann) := do
 
 /-- The initializers of the static variables of subroutines `[n0, n1)`
 (all from `n0` by default) that keep their values: executed once, at
-time 0 (6.21, 6.8). -/
+time 0 (6.21, 6.8), before the procedures. -/
 def slotInits (n0 : Nat) (n1 : Option Nat := none) : SM Unit := do
   let slots := (← get).slots
   for k in [n0:n1.getD slots.size] do
@@ -720,15 +1092,43 @@ def slotInits (n0 : Nat) (n1 : Option Nat := none) : SM Unit := do
     if let (some ag, some init) := (sl.ag, sl.init) then
       if (← get).stateful.contains k then withScope sl.sid (synthVarInit ag sl.ty init)
 
+/-- The writes of static variables of subroutines that keep their values
+in calls outside of procedures (`SynSt.slotOutWrites`): an error if a
+procedure reads the value from before (`SynSt.slotOldUse`), which such a
+call would change at times that synthesis does not model (13.3.2,
+13.4.2). -/
+def slotWriteErrs : SM Unit := do
+  let s0 ← get
+  for (k, inst, pos) in s0.slotOutWrites do
+    if s0.slotOldUse.contains k then
+      modify fun s => { s with inst, pos }
+      serr (slotWriteMsg s0.slots[k]!)
+  modify fun s => { s with inst := s0.inst, pos := s0.pos }
+
 /-- Declare the subroutines of a list of items (visible before their
-declaration). -/
+declaration).  Then the static variables of the subroutines that a call
+may read before it writes them (`slotReads`, after all of them are
+declared, for the calls between them) keep their values
+(`SynSt.stateful`); those with an initializer are made of signals now,
+for the initial values (`slotInits`), the others by the first procedure
+that uses them (`Synth.useSlot`). -/
 def predeclare (is : List (Item Ann)) : SM Unit := do
   let sid := (← get).cur
+  let n0 := (← get).slots.size
+  let mut subs : Array (Subroutine Ann) := #[]
   for it in is do
     match it with
-    | .subroutine f => declare f.name (.func (← staticSub f) sid)
+    | .subroutine f =>
+      let f ← staticSub f
+      declare f.name (.func f sid)
+      subs := subs.push f
     | .dpiImport _ _ _ _ f => declare f.name (.bad "DPI functions are not synthesized (35)")
     | _ => pure ()
+  for f in subs do
+    let ks ← slotReads f sid
+    modify fun s => { s with stateful := ks.fold (·.insert ·) s.stateful }
+  for k in [n0:(← get).slots.size] do
+    if (← get).stateful.contains k && ((← get).slots[k]!.init).isSome then slotSignals k
 
 /-- Phase 1: the declarations of a list of items, in scope `cur`;
 generate blocks get scopes. -/
@@ -1207,6 +1607,7 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
   buildInst synFuel top "" none
   resolveInits
   if (← get).mc.asserts then processProps
+  slotWriteErrs
   let drivers ← mergeDrivers
   let s ← get
   -- initial values of registers and latches
@@ -1221,25 +1622,10 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
   return { name := top.unit, nodes, sigs := s.net.sigs, drivers, arrays := s.net.arrays,
            free := s.free }
 
-/-- Run the synthesis from the state `init` until the static variables
-of subroutines that keep their values are known: a run in which a
-procedure reads the value from before of a static variable that is a
-temporary (`SynSt.staticReads`) is repeated with that variable made of
-signals (`SynSt.stateful`).  Each repetition adds a static variable, so
-there are at most as many as there are static variables. -/
-def runSynth (src : SourceText Ann) (top : InstNode) (init : SynSt) : Except String (Design × SynSt) := do
-  let mut r ← (synthesizeM src top).run init
-  for _ in [0:r.2.slots.size] do
-    let st := r.2.stateful
-    let new := r.2.staticReads.toList.filter (!st.contains ·)
-    if new.isEmpty then break
-    r ← (synthesizeM src top).run { init with stateful := new.foldl (·.insert ·) st }
-  return r
-
 /-- Synthesize the design with top-level instance `top`: the netlist and
 the diagnostics. -/
 def synthesize (src : SourceText Ann) (top : InstNode) : Except String (Design × Array Diag) :=
-  match runSynth src top {} with
+  match (synthesizeM src top).run {} with
   | .ok (d, s) => .ok (d, s.diags)
   | .error e => .error e
 
@@ -1254,7 +1640,7 @@ structure McResult where
 /-- Synthesize the design for model checking (`McOpts`): also the
 properties of the assertions and the auxiliary signals. -/
 def synthesizeMc (opts : McOpts) (src : SourceText Ann) (top : InstNode) : Except String McResult :=
-  match runSynth src top { mc := opts, topName := top.unit } with
+  match (synthesizeM src top).run { mc := opts, topName := top.unit } with
   | .ok (d, s) => .ok { design := d, diags := s.diags, props := s.propOuts, hidden := s.hidden }
   | .error e => .error e
 

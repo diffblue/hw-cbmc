@@ -52,3 +52,20 @@ Pattern matching (IEEE 1800-2017 12.6).  vlsim does not support
 |---|---|
 | `pattern_matching.sv` | `case`, `casez` and `casex` with `matches`, `if` with `matches`, `&&&`, conditional expressions; constant, wildcard, variable and structure patterns |
 | `pattern_const_types.sv` | constant patterns are compared at the common type of the pattern and the value (12.5, 12.6); predicates with an unknown value (11.4.11) |
+
+## static-functions
+
+The variables of static and automatic subroutines (IEEE 1800-2017 6.21,
+13.3.1, 13.3.2, 13.4.1 to 13.4.3).  vlsim fails all of them: it rejects
+`++`, `fork`, local parameters of blocks and functions of generate
+blocks, and prints other values for the others, so these are
+`vlsim-unsupported`.
+Each `.sv` file states the computation of the expected values in
+comments.
+
+| Test | Checks |
+|---|---|
+| `static_ret.sv`, `static_local.sv`, `static_arg.sv`, `static_inst.sv`, `static_procs.sv`, `static_paths.sv`, `static_cont.sv`, `static_counter.sv` | the designs of `regression/verilog-rtl/static-functions/` (`static_ret`, `static_local`, `static_arg`, `static_inst`, `static_procs`, `static_paths`, `static_cont`, `ebmc_result_var` and `ebmc_static_local`) with a testbench that prints what the stimulus files print there with `svsynth --sim`, so that svsim and svsynth are checked on the same designs |
+| `static_const.sv` | constant function calls (13.4.3): each starts with the initial values of the static variables (also with an initializer, and for the calls in a constant function), in local parameters, parameter value assignments and local parameters of blocks; the run time starts with the initial values |
+| `static_lifetime.sv` | the example `top_legal` of 6.21 in a static function; `static` locals of an automatic task and function, `automatic` locals; `return` assigns the result variable, which keeps the value; a call in a continuous assignment and in a procedure share a variable; the functions of the blocks of a generate loop have separate variables |
+| `static_task.sv` | a static task called by two processes whose calls overlap in time shares its input formal (13.3.2); the loop variables of its `for` loop are automatic (12.7.1) |
