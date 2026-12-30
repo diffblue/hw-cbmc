@@ -6,7 +6,7 @@ Module: Proof — the verdict of `do_ranking_function`
 whatever the assumptions that the engine ignores say.
 `engine_sound_AF`: the same for `AF p`.
 `rankingCheck_inconclusive_iff`: INCONCLUSIVE is reported exactly when the
-solver reports SAT for every choice.
+solver reports SAT.
 -/
 
 import RankingFunction.Impl.Engine
@@ -44,40 +44,17 @@ theorem mem_fairnessConditions {As : List (Assumption S)} {q : Pred S} :
     | invariant _ => intro h; exact List.mem_cons_of_mem _ (ih h)
     | other _ => intro h; exact List.mem_cons_of_mem _ (ih h)
 
-theorem mem_choices {Fs : List (Pred S)} {c : Option (Pred S)} :
-    c ∈ choices Fs → c = none ∨ ∃ q ∈ Fs, c = some q := by
-  cases Fs with
-  | nil =>
-    intro h
-    exact Or.inl (List.mem_singleton.mp h)
-  | cons q Fs =>
-    intro h
-    obtain ⟨q', hq', rfl⟩ := List.mem_map.mp h
-    exact Or.inr ⟨q', hq', rfl⟩
+theorem rankingCheck_proved {solve : List (Pred S) → Bool}
+    {Fs : List (Pred S)} (h : rankingCheck solve Fs = .proved) :
+    solve Fs = true := by
+  cases hs : solve Fs
+  · simp [rankingCheck, hs] at h
+  · rfl
 
-theorem rankingCheck_proved {solve : Option (Pred S) → Bool} :
-    ∀ {cs : List (Option (Pred S))},
-    rankingCheck solve cs = .proved → ∃ c ∈ cs, solve c = true
-  | [], h => by simp [rankingCheck] at h
-  | c :: cs, h => by
-    unfold rankingCheck at h
-    cases hc : solve c
-    · rw [hc] at h
-      obtain ⟨c', hc', h'⟩ := rankingCheck_proved h
-      exact ⟨c', List.mem_cons_of_mem _ hc', h'⟩
-    · exact ⟨c, List.mem_cons_self, hc⟩
-
-theorem rankingCheck_inconclusive_iff {solve : Option (Pred S) → Bool} :
-    ∀ {cs : List (Option (Pred S))},
-    rankingCheck solve cs = .inconclusive ↔ ∀ c ∈ cs, solve c = false
-  | [] => by simp [rankingCheck]
-  | c :: cs => by
-    unfold rankingCheck
-    cases hc : solve c
-    · simp only [Bool.false_eq_true, ite_false, List.mem_cons,
-        forall_eq_or_imp, hc, true_and]
-      exact rankingCheck_inconclusive_iff
-    · simp [hc]
+theorem rankingCheck_inconclusive_iff {solve : List (Pred S) → Bool}
+    {Fs : List (Pred S)} :
+    rankingCheck solve Fs = .inconclusive ↔ solve Fs = false := by
+  cases hs : solve Fs <;> simp [rankingCheck, hs]
 
 /-- The paths that count satisfy the invariant and fairness assumptions
 that the engine uses. -/
@@ -90,17 +67,16 @@ theorem fairPath_used {M : System S} {As : List (Assumption S)}
 
 theorem engine_sound {M : System S} {As : List (Assumption S)}
     {r : S → Int} {lo : Int} (hlo : ∀ s, lo ≤ r s) {p : Pred S}
-    {solve : Option (Pred S) → Bool}
+    {solve : List (Pred S) → Bool}
     (hsolve : SolverSound M (invariants As) r p solve)
     (h : engine As solve = .proved) : HoldsGF M As p := by
   intro σ hσ
-  obtain ⟨c, hc, hsc⟩ := rankingCheck_proved h
   obtain ⟨hinv, hfair⟩ := fairPath_used hσ
-  exact ranking_sound hlo (mem_choices hc) (hsolve c hsc) hσ.2.1 hinv hfair
+  exact ranking_sound hlo (hsolve _ (rankingCheck_proved h)) hσ.2.1 hinv hfair
 
 theorem engine_sound_AF {M : System S} {As : List (Assumption S)}
     {r : S → Int} {lo : Int} (hlo : ∀ s, lo ≤ r s) {p : Pred S}
-    {solve : Option (Pred S) → Bool}
+    {solve : List (Pred S) → Bool}
     (hsolve : SolverSound M (invariants As) r p solve)
     (h : engine As solve = .proved) : HoldsAF M As p := by
   intro σ hσ

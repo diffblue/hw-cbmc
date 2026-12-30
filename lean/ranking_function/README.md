@@ -6,11 +6,11 @@ Machine-checked soundness proof of `--ranking-function`
 the style described in [`doc/LEAN-FOR-EBMC.md`](../../doc/LEAN-FOR-EBMC.md):
 technique (A), spec-and-audit, with Lean core only (no Mathlib).
 
-Audited C++: `src/ebmc/ranking_function.cpp` at commit `cd337d84` (the
-`ebmc: --ranking-function with invariant and fairness assumptions`
-commit). To check that a function has not changed since, use for example
+Audited C++: `src/ebmc/ranking_function.cpp` as of the commit
+`ebmc: --ranking-function with multiple fairness assumptions`. To see the
+changes to a function, use for example
 
-    git log --oneline -L :is_ranking_function:src/ebmc/ranking_function.cpp cd337d84..HEAD
+    git log --oneline -L :is_ranking_function:src/ebmc/ranking_function.cpp
 
 ## Assumptions of the proof
 
@@ -22,8 +22,9 @@ Read these first.
   function into `Int`.
 * **The solver is sound** (`SolverSound`): when it answers UNSAT, the
   query has no solution.
-* **The query means what `QueryCex` says.** `unwind`, `instantiate` and
-  the solver encoding are not modelled. In particular, `p`, `q` and the
+* **The query means what `QueryCex` says.** `unwind`, `instantiate`,
+  `rename_copy` and the solver encoding are not modelled; in particular,
+  the copies of the design are independent. Furthermore, `p`, `q` and the
   ranking function are state predicates (respectively a state function)
   that `instantiate` evaluates in the given timeframe; `instantiate`
   rejects temporal operators, and `fairness_assumption` and
@@ -42,8 +43,8 @@ constraints, including the transition relation from timeframe 1 that
 | Directory | Contents |
 |---|---|
 | `RankingFunction/Spec/` | What is claimed; no code is modelled. `System.lean`: transition systems, assumptions, `HoldsGF` (`always s_eventually p`) and `HoldsAF` (`AF p`). |
-| `RankingFunction/Impl/` | The models, with the C++ quoted in the module headers. `Query.lean`: the solver query of `is_ranking_function`. `Assumptions.lean`: the classification of the assumptions. `Engine.lean`: the loop over the fairness conditions in `do_ranking_function`. |
-| `RankingFunction/Proof/` | `Descent.lean`: no infinite descent of a bounded integer sequence. `Ranking.lean`: an UNSAT answer proves the property. `Engine.lean`: the verdict. |
+| `RankingFunction/Impl/` | The models, with the C++ quoted in the module headers. `Query.lean`: the solver query of `is_ranking_function`. `Assumptions.lean`: the classification of the assumptions. `Engine.lean`: the verdict of `do_ranking_function`. |
+| `RankingFunction/Proof/` | `Descent.lean`: no infinite descent of a bounded integer sequence; a non-increasing one is eventually constant. `Ranking.lean`: an UNSAT answer proves the property. `Engine.lean`: the verdict. |
 
 ## What is proved
 
@@ -52,18 +53,20 @@ constraints, including the transition relation from timeframe 1 that
   infinite path from an initial state that satisfies all assumptions,
   including those the engine ignores. `engine_sound_AF`: the same for
   `AF p`, which is also accepted.
-* `ranking_sound`: the core argument. If the query is UNSAT for no
-  fairness condition, or for one of the fairness conditions `q`, then `p`
-  holds infinitely often on every infinite path that satisfies the
-  invariant and fairness assumptions. It needs no initial state: the
-  query has none. Otherwise, from some point on, `p` never holds; the
-  ranking function then never increases and, as `q` holds infinitely
-  often, decreases infinitely often (`no_infinite_descent`).
-* `queryUnsat_some_of_none`: a ranking function that decreases on every
-  step passes the check with any fairness condition, so adding a fairness
-  assumption never turns PROVED into INCONCLUSIVE.
+* `ranking_sound`: the core argument. If the query with the fairness
+  conditions `Fs` is UNSAT, then `p` holds infinitely often on every
+  infinite path that satisfies the invariant and fairness assumptions. It
+  needs no initial state: the query has none. Otherwise, from some point
+  on, `p` never holds; the ranking function then never increases, and is
+  eventually constant (`eventually_constant`). Every fairness condition
+  holds at some later step; these steps, one per copy of the design, are a
+  solution of the query.
+* `queryUnsat_of_mem`, `queryUnsat_of_nil`: a ranking function that passes
+  the check with one of the fairness conditions, or with none, passes the
+  check with all of them, so adding a fairness assumption never turns
+  PROVED into INCONCLUSIVE.
 * `rankingCheck_inconclusive_iff`: INCONCLUSIVE is reported exactly when
-  the solver answers SAT for every choice that is tried.
+  the solver answers SAT.
 
 ## Not modelled
 

@@ -1,0 +1,7 @@
+CORE
+fairness8.sv
+--ranking-function top.cnt
+^\[top\.live\] always s_eventually top\.cnt == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--

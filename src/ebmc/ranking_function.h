@@ -39,15 +39,17 @@ std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
   message_handlert &);
 
 /// Checks \p ranking_function for \p property on the transitions whose
-/// states satisfy the \p invariants. With a \p fairness_condition q,
-/// the ranking function needs to decrease only on transitions from a
-/// state that satisfies q, and must not increase on the others.
+/// states satisfy the \p invariants. Without \p fairness_conditions, the
+/// ranking function must decrease on every transition. Otherwise, it must
+/// never increase, and for each of its values there must be a fairness
+/// condition q such that it decreases on every transition from a state
+/// that has this value and satisfies q.
 std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
   const transition_systemt &,
   const exprt &property,
   const exprt &ranking_function,
   const exprt::operandst &invariants,
-  const std::optional<exprt> &fairness_condition,
+  const exprt::operandst &fairness_conditions,
   const ebmc_solver_factoryt &,
   message_handlert &);
 
