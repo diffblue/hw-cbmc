@@ -1,9 +1,9 @@
 CORE
 nexttime1.sv
 --smv-netlist
-^CTLSPEC node65$
-^LTLSPEC X node72$
-^LTLSPEC X X X X X X X X node79$
+^CTLSPEC NAME main\.p1 := node65$
+^LTLSPEC NAME main\.p2 := X node72$
+^LTLSPEC NAME main\.p3 := X X X X X X X X node79$
 ^EXIT=0$
 ^SIGNAL=0$
 --

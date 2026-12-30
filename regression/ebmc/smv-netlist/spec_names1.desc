@@ -1,0 +1,12 @@
+CORE
+spec_names1.sv
+--smv-netlist
+^LTLSPEC NAME main\.p0 := G \(!main\.a \| X main\.q\)$
+^LTLSPEC NAME main\.c0 := G !\(main\.a & X main\.q\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^(LTL|CTL)SPEC [^N]
+--
+Each specification is named with NAME, so that a model checker can check
+it on its own, e.g., with nuXmv's check_ltlspec -P main.p0.

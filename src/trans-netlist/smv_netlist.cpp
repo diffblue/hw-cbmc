@@ -346,6 +346,9 @@ void smv_netlist(
   {
     auto &symbol = ns.lookup(id);
     auto display_name = symbol.display_name();
+    // Each specification is named, so that it can be checked on its own
+    // (e.g., with nuXmv's check_ltlspec -P) and its result identified.
+    auto smv_name = id2smv(display_name);
 
     if(!netlist_expr.has_value())
     {
@@ -357,14 +360,14 @@ void smv_netlist(
     else if(is_CTL(*netlist_expr))
     {
       out << "-- " << display_name << '\n';
-      out << "CTLSPEC ";
+      out << "CTLSPEC NAME " << smv_name << " := ";
       print_smv(netlist, variable_names, out, *netlist_expr);
       out << '\n';
     }
     else if(is_LTL(*netlist_expr))
     {
       out << "-- " << display_name << '\n';
-      out << "LTLSPEC ";
+      out << "LTLSPEC NAME " << smv_name << " := ";
       print_smv(netlist, variable_names, out, *netlist_expr);
       out << '\n';
     }

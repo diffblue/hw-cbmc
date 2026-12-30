@@ -1,8 +1,8 @@
 CORE
 s_until1.sv
 --smv-netlist
-^LTLSPEC \!node144 U node23$
-^LTLSPEC TRUE U node151$
+^LTLSPEC NAME main\.p0 := \!node144 U node23$
+^LTLSPEC NAME main\.p1 := TRUE U node151$
 ^EXIT=0$
 ^SIGNAL=0$
 --

@@ -5,8 +5,8 @@ smv1.smv
 ^VAR x: boolean;$
 ^ASSIGN next\(x\):=\!x;$
 ^INIT !x$
-^LTLSPEC G F x$
-^CTLSPEC x <-> \!AX x$
+^LTLSPEC NAME spec1 := G F x$
+^CTLSPEC NAME spec2 := x <-> \!AX x$
 ^EXIT=0$
 ^SIGNAL=0$
 --

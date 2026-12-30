@@ -3,7 +3,7 @@ invar1.smv
 --smv-netlist
 ^VAR x: boolean;$
 ^INVAR x$
-^CTLSPEC AG x$
+^CTLSPEC NAME spec1 := AG x$
 ^EXIT=0$
 ^SIGNAL=0$
 --

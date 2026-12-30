@@ -3,7 +3,7 @@ assignment-to-part-select1.sv
 --smv-word-level
 ^MODULE main$
 ^INVAR data = 0uh8_40 :: 0ud8_48 :: 0ud8_32 :: 0uh32_10\[7:0\]
-^LTLSPEC G data = 0uh32_40302010$
+^LTLSPEC NAME main\.assert\.1 := G data = 0uh32_40302010$
 ^EXIT=0$
 ^SIGNAL=0$
 --

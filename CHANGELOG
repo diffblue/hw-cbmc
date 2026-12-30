@@ -27,6 +27,8 @@
 * SMV: an assignment to the current state (x := e) is an in-state
   constraint, as in NuSMV, and next(...) is not allowed in it
 
+* EBMC: --smv-netlist and --smv-word-level name each specification with
+  NAME, e.g., LTLSPEC NAME main.p0 := ...
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the
