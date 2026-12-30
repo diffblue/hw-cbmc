@@ -15,6 +15,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "ic3_engine.h"
 
+#include <util/c_types.h>
 #include <util/ui_message.h>
 
 #include <ebmc/ebmc_error.h>
@@ -176,6 +177,20 @@ static bool netlist_trace_type_supported(const typet &type)
     const auto &array_type = to_array_type(type);
     return array_type.size().is_constant() &&
            netlist_trace_type_supported(array_type.element_type());
+  }
+  else if(type.id() == ID_struct)
+  {
+    for(const auto &component : to_struct_type(type).components())
+      if(!netlist_trace_type_supported(component.type()))
+        return false;
+    return true;
+  }
+  else if(type.id() == ID_union)
+  {
+    // the trace shows the first member
+    const auto &components = to_union_type(type).components();
+    return components.empty() ||
+           netlist_trace_type_supported(components.front().type());
   }
   else
     return false;
@@ -343,8 +358,7 @@ property_checker_resultt ic3_engine(
 
   if(with_trace && !netlist_trace_supported(netlist))
   {
-    // The netlist trace code cannot show, e.g., structs and unions.
-    // Keep the verdicts.
+    // The netlist trace code does not decode every type. Keep the verdicts.
     message.warning() << "IC3 cannot show a trace for a design with variables "
                          "of this type; no trace is produced"
                       << messaget::eom;
