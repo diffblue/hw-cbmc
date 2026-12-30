@@ -78,7 +78,15 @@ protected:
   definest defines;
 
   void directive();
+  void line_directive();
+  void macro_use(const std::string &name);
+
+  // The name after a backtick, given its first token: substitutes macro
+  // arguments, and joins the parts that are separated by ``.
+  std::string directive_name(const tokent &);
+
   std::vector<tokent> directive_arguments();
+  static std::vector<tokent> split_arguments(const std::vector<tokent> &);
   void check_timescale(const std::string &arguments);
 
   // The condition of `ifdef, `ifndef and `elsif: an identifier, or a
@@ -113,6 +121,15 @@ protected:
   using define_argumentst = std::map<std::string, define_argumentt>;
   define_argumentst
   parse_define_arguments(const std::string &name, const definet &);
+
+  // the expansion of `__FILE__ or `__LINE__
+  std::string file_or_line_macro(const std::string &name);
+
+  // The text of an expansion inside the arguments of a directive
+  std::string expand_token(const tokent &);
+  std::string expand_macro_use();
+  std::string expand_argument(const define_argumentt &);
+  std::string drain_contexts(std::size_t depth);
 
   // for ifdef, else, endif
   
@@ -164,6 +181,8 @@ protected:
     {
     }
 
+    bool peek_double_backtick() override;
+
   protected:
     const std::vector<tokent> &tokens;
     std::vector<tokent>::const_iterator pos;
@@ -185,6 +204,10 @@ protected:
     std::filesystem::path path;
     verilog_preprocessor_token_sourcet *tokenizer;
 
+    // the file name given by a `line directive, if any
+    std::optional<std::string> line_directive_file;
+
+    // the name of the file for messages, `__FILE__ and the parser
     std::string filename_as_string() const;
 
     // for `define with parameters

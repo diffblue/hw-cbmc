@@ -1,0 +1,9 @@
+CORE
+line_directive7.sv
+
+^100 one\.v$
+^200 two\.v$
+^201 two\.v$
+^EXIT=0$
+^SIGNAL=0$
+--

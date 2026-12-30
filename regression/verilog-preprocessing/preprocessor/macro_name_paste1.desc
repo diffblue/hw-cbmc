@@ -1,4 +1,4 @@
-CORE broken-cpp-frontend
+CORE
 macro_name_paste1.sv
 
 ^2$
@@ -6,5 +6,3 @@ macro_name_paste1.sv
 ^SIGNAL=0$
 --
 macro `.* is not defined
---
-The preprocessor takes `m_ to be a directive, before pasting the tokens.

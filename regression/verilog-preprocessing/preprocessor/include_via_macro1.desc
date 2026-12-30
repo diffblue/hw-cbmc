@@ -1,0 +1,9 @@
+CORE
+include_via_macro1.sv
+--preprocess
+^wire a;$
+^wire b;$
+^  initial \$display\("line", 11\);$
+^EXIT=0$
+^SIGNAL=0$
+--

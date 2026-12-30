@@ -101,9 +101,22 @@ public:
   // get the next token without consuming it
   const tokent &peek();
 
+  // is the next token a double backtick, i.e., two backtick tokens?
+  // Only available for token sequences, i.e., macro text.
+  virtual bool peek_double_backtick()
+  {
+    return false;
+  }
+
   std::size_t line_no() const
   {
     return _line_no;
+  }
+
+  // for the `line directive
+  void set_line_no(std::size_t line_no)
+  {
+    _line_no = line_no;
   }
 
 protected:

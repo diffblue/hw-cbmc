@@ -1,0 +1,12 @@
+CORE
+macro_name_paste2.sv
+
+^whole 7$
+^prefix 7$
+^digit 7$
+^separator 4$
+^adjacent 12$
+^nested 7$
+^EXIT=0$
+^SIGNAL=0$
+--

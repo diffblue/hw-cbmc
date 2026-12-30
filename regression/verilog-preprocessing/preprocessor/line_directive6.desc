@@ -1,0 +1,7 @@
+CORE
+line_directive6.sv
+--preprocess
+^file line_directive6\.sv line 1: (preprocessor error: )?`line: expected number "filename" level$
+^EXIT=1$
+^SIGNAL=0$
+--

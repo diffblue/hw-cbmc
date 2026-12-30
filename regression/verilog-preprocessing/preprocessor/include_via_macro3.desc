@@ -1,0 +1,7 @@
+CORE
+include_via_macro3.sv
+--preprocess
+^file include_via_macro3\.sv line 3: (preprocessor error: )?`include: only white space or a comment may follow the file name$
+^EXIT=1$
+^SIGNAL=0$
+--

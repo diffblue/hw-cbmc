@@ -1,0 +1,7 @@
+CORE
+line_directive3.sv
+--preprocess
+^file line_directive3\.sv line 1: (preprocessor error: )?`line: the line number shall be a positive integer \(22\.12\)$
+^EXIT=1$
+^SIGNAL=0$
+--
