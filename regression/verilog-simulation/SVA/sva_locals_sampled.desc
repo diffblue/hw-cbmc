@@ -1,0 +1,13 @@
+CORE vlsim-unsupported
+sva_locals_sampled.sv
+
+activate-multi-line-match
+^hit 5\nhit 15\nhit 15\nhit 25\nhit 25\nhit 25\na2 fails at 25 \(expected\)\nhit 35\nhit 35\nhit 35\na2 fails at 35 \(expected\)\nsva_locals_sampled\.sv:36:15: \$finish called at time 38$
+^EXIT=4$
+^SIGNAL=0$
+--
+^FAIL
+--
+$past and $changed in expressions with local variables and in their
+initial values, inside with a range, calls in the first operand of
+within (16.10, 16.11).

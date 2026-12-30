@@ -112,7 +112,7 @@ structures, `inside`, arrays of UDP instances, the UDP tables).
 | `bind_defparam.sv` | defparams in and below a bound instance that change its own parameters, and a defparam outside of it that changes a parameter in it (23.11, 23.10.1) |
 | `bind_param_ref.sv` | references to a parameter of a bound instance outside of it that are not constant expressions, and one inside of it in a constant expression (23.11) |
 | `bind_order.sv` | the instance of a directive connected to a variable of the instance of a later directive (23.11: the order does not matter) |
-| `*_unsupported.sv` | constructs that are type-checked but not simulated stop with `unsupported` (exit code 3) after the output before them: clocking variables, a `tran` terminal that is not a net, `randsequence`, pattern matching, `->>`, DPI calls, nets of a nettype with a resolution function, interconnect nets; assertions with local variables or sequence match items are ignored (16.10, 16.11) |
+| `*_unsupported.sv` | constructs that are type-checked but not simulated stop with `unsupported` (exit code 3) after the output before them: clocking variables, a `tran` terminal that is not a net, `randsequence`, pattern matching, `->>`, DPI calls, nets of a nettype with a resolution function, interconnect nets |
 
 The tests of covergroups (Clause 19) are `.desc` tests in
 `regression/verilog-simulation/covergroup`, run with

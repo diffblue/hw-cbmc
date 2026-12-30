@@ -31,13 +31,16 @@ def substTiming (σ : String → Option (Expr Pos)) : Timing Pos → Timing Pos
 def substRange (σ : String → Option (Expr Pos)) (r : SRange Pos) : SRange Pos :=
   { lo := substExpr σ r.lo, hi := r.hi.map (·.map (substExpr σ)) }
 
+/-- The part of a substitution that applies within expressions. -/
+def substBool (σ : String → Option (Sva Pos)) (n : String) : Option (Expr Pos) :=
+  match σ n with
+  | some (.bool e) => some e
+  | _ => none
+
 /-- Substitute actual arguments (sequences, properties, or expressions)
 for formal arguments. -/
 def substSva (σ : String → Option (Sva Pos)) : Sva Pos → Sva Pos :=
-  let σe : String → Option (Expr Pos) := fun n =>
-    match σ n with
-    | some (.bool e) => some e
-    | _ => none
+  let σe := substBool σ
   let rec go : Sva Pos → Sva Pos
     | s@(.bool (.ident _ none n)) => (σ n).getD s
     | .bool e => .bool (substExpr σe e)
@@ -139,23 +142,61 @@ def svaBool (e : Expr Pos) : TC (Expr Ann) := do
   return ea
 
 /-- Expand an instance of a named sequence or property: bind the formals
-to the actuals or their defaults (16.8). -/
-def svaExpand (p : Pos) (d : SvaDecl Pos) (as : List (Sva Pos)) : TC (Sva Pos) := withPos p do
+to the actuals or their defaults (16.8).
+
+The local variables of the body and the `local input` formals get names
+that are unique in the nest of instances (`x depth`; a space does
+not occur in identifiers, unlike `#`, which can occur in an escaped
+identifier, 5.6.1), so that they do not capture the names in the actual
+arguments, or those in the bodies of the instances in this body. -/
+def svaExpand (depth : Nat) (p : Pos) (d : SvaDecl Pos) (as : List (Sva Pos)) : TC (Sva Pos) := withPos p do
   if as.length > d.ports.length then
     error s!"too many arguments to '{d.name}'"
+  let fresh (n : String) : String := s!"{n} {depth}"
+  let renamed (n : String) : String × Sva Pos := (n, .bool (.ident p none (fresh n)))
   let mut binds : List (String × Sva Pos) := []
-  let mut i := 0
+  -- `local input` formals of a data type: local variables initialized
+  -- with the actual argument when the instance starts (16.8.2, 16.10)
+  let mut formals : List (Decl Pos) := []
+  let mut i : Nat := 0
   for port in d.ports do
     -- an omitted actual (`s(a, , c)`) takes the default
-    let a? := match as[i]? with
+    let a? : Option (Sva Pos) := match as[i]? with
       | some (.bool (.empty _)) => none
       | a => a
-    match a?, port.dflt with
-    | some a, _ => binds := binds ++ [(port.name, a)]
-    | none, some x => binds := binds ++ [(port.name, x)]
-    | none, none => error s!"missing argument '{port.name}' of '{d.name}' (16.8)"
+    let a ← match a?, port.dflt with
+      | some a, _ => pure a
+      | none, some x => pure x
+      | none, none => error s!"missing argument '{port.name}' of '{d.name}' (16.8)"
+    match port.kind, a with
+    | SvaPortKind.data dt, Sva.bool e =>
+      if port.localIn then
+        formals := formals ++ [.var false none dt [{ name := fresh port.name, udims := [], init := some e, ann := p }]]
+        binds := binds ++ [renamed port.name]
+      else binds := binds ++ [(port.name, a)]
+    | _, _ => binds := binds ++ [(port.name, a)]
     i := i + 1
-  return substSva (fun n => binds.lookup n) d.body
+  let body ← match d.body with
+    | .locals ds x => do
+      let mut ds' : List (Decl Pos) := []
+      for dd in ds do
+        match dd with
+        | .var c lt dt xs =>
+          let mut xs' : List (Declarator Pos) := []
+          for v in xs do
+            -- the initial value may refer to the variables declared before
+            let σ := binds
+            xs' := xs' ++ [{ v with name := fresh v.name,
+                                    init := v.init.map (substExpr (substBool (σ.lookup ·))) }]
+            binds := renamed v.name :: binds
+          ds' := ds' ++ [.var c lt dt xs']
+        | dd => ds' := ds' ++ [dd]
+      let σ := binds
+      pure (.locals ds' (substSva (σ.lookup ·) x))
+    | b =>
+      let σ := binds
+      pure (substSva (σ.lookup ·) b)
+  return if formals.isEmpty then body else .locals formals body
 
 /-- A named sequence or property instance `e`, if any, with its actual
 arguments, which are smaller than `.bool e` (for the termination of
@@ -310,7 +351,7 @@ where
   expandInst (p : Pos) (d : SvaDecl Pos) (as : List (Sva Pos)) : TC (Sva Ann) := do
     if d.disableIff.isSome then
       withPos p (error s!"property '{d.name}' with 'disable iff' used as an operand (16.12.1)")
-    let body ← svaExpand p d as
+    let body ← svaExpand depth p d as
     if h : depth + 1 > 64 then
       -- the error is for the declaration: without the 64 enclosing instances
       modify fun e => { e with where_ := e.where_.drop depth }
@@ -337,7 +378,7 @@ def svaTop (s : Sva Pos) : TC (Option (Expr Pos) × Sva Ann) := do
   match inst? with
   | some (p, d, as) =>
     if d.disableIff.isSome then
-      let body ← svaExpand p d as
+      let body ← svaExpand 0 p d as
       -- the disable condition may refer to formals too
       let dis := d.disableIff.map fun x =>
         substExpr (fun n => match (d.ports.map (·.name)).zip as |>.lookup n with

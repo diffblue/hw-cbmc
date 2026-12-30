@@ -1,0 +1,11 @@
+CORE
+escaped_identifier_hash.sv
+--lean-frontend --bound 2
+^\[main\.p1\] always main\.sig#1: REFUTED$
+^\[main\.p2\] always !v#2: PROVED up to bound 2$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+`#` in an escaped identifier (1800-2023 section 5.6.1) is shown in the
+description of a property.

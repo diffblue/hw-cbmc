@@ -534,6 +534,10 @@ structure SvaPort (α : Type) where
   /-- the type of the formal in the body of the declaration (`none` in a
   parse tree, and if the body is elaborated per instance only) -/
   ann  : Option α := none
+  /-- `local input` (or `local` without a direction) with a data type:
+  the formal is a local variable initialized with the actual (16.8.2,
+  16.10) -/
+  localIn : Bool := false
   deriving Inhabited
 
 /-- `sequence_declaration` / `property_declaration` (16.8, 16.12). -/
