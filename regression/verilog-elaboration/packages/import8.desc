@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 import8.sv
 --bound 0
 ^EXIT=2$
