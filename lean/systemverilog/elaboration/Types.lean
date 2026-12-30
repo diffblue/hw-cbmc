@@ -415,6 +415,8 @@ def condTy (t e : Ty) : Option Ty :=
     | .cls a, .null | .null, .cls a => some (.cls a)
     | .chandle, .null | .null, .chandle => some .chandle
     | .intf i m, .null | .null, .intf i m => some (.intf i m)
+    -- unpacked arrays of equivalent types (6.22.2)
+    | .unpacked a d, x => if Ty.equiv (.unpacked a d) x then some (.unpacked a d) else none
     | _, _ => none
 
 /-- The conditional operator with a condition of type `c` (11.4.11): a

@@ -43,6 +43,7 @@ are `vlsim-unsupported`.
 |---|---|
 | `conditional_operator_x1.sv` | the conditional operator with an ambiguous condition (11.4.11) on unpacked structures, unions and arrays and on reals, also in constant expressions |
 | `conditional_operator_x2.sv` | the same on strings, class handles, dynamic arrays, queues and associative arrays |
+| `conditional_operator_types1.sv` | the type of the result for operands of different types (11.3.1, 11.4.11), arrays of equivalent types (6.22.2) |
 
 ## strings
 

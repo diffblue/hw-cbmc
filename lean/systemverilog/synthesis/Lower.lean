@@ -535,6 +535,39 @@ def widenReal (n : Nat) : SM Nat := do
   let r ← muxN (← mk (.redAnd exp) 1) special normal
   muxN (← mk (.redOr exp) 1) r small
 
+/-- The bits of the real (`shortreal` if `short`) nearest to the integral
+value `n`, rounded to even in the case of a tie, as in constant
+expressions and by `svsim`. -/
+def intToReal (n : Nat) (signed short : Bool) : SM Nat := do
+  let (e, p) := if short then (8, 24) else (11, 53)
+  let bias := 2 ^ (e - 1) - 1
+  let wn ← wOf n
+  if wn > bias then
+    serr s!"the conversion of an integral value of {wn} bits to a real type is not synthesized"
+    return ← zero (e + p)
+  let sign ← if signed then bitsOf n (wn - 1) 1 else zero1
+  let abs ← muxN sign (← mk (.neg n) wn) n
+  let nonzero ← mk (.redOr abs) 1
+  -- shift the leading 1 to the top; there are at least two bits below the
+  -- `p` bits of the significand
+  let w := max wn (p + 2)
+  let mut m ← resize abs w false
+  let mut exp ← cnst (bias + w - 1) e
+  for i in (List.range (Nat.log2 (w - 1) + 1)).reverse do
+    let s := 2 ^ i
+    let z ← notN (← mk (.redOr (← bitsOf m (w - s) s)) 1)
+    m ← muxN z (← mk (.shift .shl m (← cnst s (i + 1))) w) m
+    exp ← muxN z (← mk (.bin .sub exp (← cnst s e)) e) exp
+  let guard ← bitsOf m (w - p - 1) 1
+  let sticky ← mk (.redOr (← bitsOf m 0 (w - p - 1))) 1
+  let odd ← bitsOf m (w - p) 1
+  let up ← andN guard (← orN sticky odd)
+  -- a carry out of the significand increments the exponent
+  let wr := e + p - 1
+  let r ← mk (.concat [exp, ← bitsOf m (w - p) (p - 1)]) wr
+  let r ← mk (.bin .add r (← resize up wr false)) wr
+  muxN nonzero (← mk (.concat [sign, r]) (wr + 1)) (← zero (wr + 1))
+
 /-- The value `v` as a value for a target of the shape of `t`: if `t` is
 a real, `v` is converted to its type (6.12.1, 10.7).  `signed` is the
 signedness of an integral `v`. -/
@@ -553,8 +586,8 @@ def fitReal (t : Agg β) (signed : Bool) (v : Agg Nat) : SM (Agg Nat) := do
   | none, .leaf n =>
     if let some c := ← constOf? n then
       return ← ofFloat (Sim.Val.toReal (.bv ⟨← wOf n, c, 0⟩) signed)
-    serr "the conversion of an integral value to a real type is not synthesized"
-    if short then return real32 (← zero 32) else return real64 (← zero 64)
+    let r ← intToReal n signed short
+    if short then return real32 r else return real64 r
   | none, _ => return v
 
 /-- `==` of two reals of the same format (11.4.5, IEEE 754): NaN is not

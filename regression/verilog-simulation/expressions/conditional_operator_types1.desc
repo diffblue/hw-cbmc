@@ -1,0 +1,17 @@
+CORE vlsim-unsupported
+conditional_operator_types1.sv
+
+^0: real$
+^1: real$
+^2: real$
+^3: real$
+^4: real$
+^5: shortreal$
+^6: real$
+^7: real$
+^8: real$
+^9: logic \[31:0\]$
+^array: 1 2$
+^array: 3 4$
+^EXIT=0$
+^SIGNAL=0$
