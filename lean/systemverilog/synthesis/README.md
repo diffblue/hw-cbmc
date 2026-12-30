@@ -142,7 +142,10 @@ right widths and partition the bits of every signal that is not an input.
   synthesized.  A variable that several procedures use only as a
   temporary (written before it is read, on all paths, with blocking
   assignments) gets a warning and the value of the first procedure.
-  Undriven bits are tied to 0 (warning, if they are read or are outputs;
+  The bits of `tri0` and `tri1` nets without a driver have the pull
+  value 0 or 1 (6.6.5); so do the bits of a net connected to an undriven
+  bit of a `tri0`/`tri1` output port, unless the net is pulled itself.
+  Other undriven bits are tied to 0 (warning, if they are read or are outputs;
   in the model-checking mode of the EBMC bridge they are free instead, see
   `bridge/README.md`);
   a variable that is never written but has an initial value is a
@@ -204,7 +207,15 @@ right widths and partition the bits of every signal that is not an input.
   is reported (`synthesis/tests/err_init.sv`).
 - **Instances** (23.3) are flattened; ports are connected by continuous
   assignments (inputs: the actual drives the port; outputs: the port
-  drives the actual), also non-ANSI port expressions.  An input port
+  drives the actual), also non-ANSI port expressions.  The bits of an
+  output port that is a net (not a variable) and that have no driver in
+  the instance do not drive the actual (they are z, 23.3.3.7), also
+  through several levels of instances (`PDrv.via`, `portDrivers`); so
+  with an entire net, a part-select, a bit-select or a concatenation as
+  the actual, the other bits keep their pull value or their other
+  drivers.  Inside the instance these bits have the value of the actual,
+  as the port and the actual are the same net.  A non-ANSI port expression (`.q({a, b})`) drives all bits of
+  the actual (an undriven `a` gives 0).  An input port
   with a default value (23.2.2.4) that is omitted from the connections
   (not named, after the last ordered connection, or not declared in the
   parent with `.*`) is driven by the default value; `.a()` and a blank

@@ -50,8 +50,9 @@ def staticE (e : Expr Ann) : SM Nat := do
   | _ => serr "an unpacked value where an integral one is expected"; zero 1
 
 /-- A combinational driver of target `t` with the value `n` of the whole
-lvalue. -/
-def addComb (t : LT) (n : Nat) (src : Nat) : SM Unit := do
+lvalue; `via`: `n` is the value of the signal of an output port that is
+a net (`PDrv.via`). -/
+def addComb (t : LT) (n : Nat) (src : Nat) (via : Option Nat := none) : SM Unit := do
   let vi ← varInfo t.var
   let some sid := vi.sig | serr s!"'{vi.name}' cannot be driven"; return
   if t.cond.isSome then
@@ -62,19 +63,21 @@ def addComb (t : LT) (n : Nat) (src : Nat) : SM Unit := do
     if t.w == 0 || lo + t.w > vi.width then return
     let part ← extractPad n t.voff t.w
     let what := (← get).what
-    let pd : PDrv := { sig := sid, lo, width := t.w, kind := .comb part, src, what }
+    let pd : PDrv := { sig := sid, lo, width := t.w, kind := .comb part, src, what,
+                       via := via.map (·, t.voff) }
     modify fun s => { s with pdrvs := s.pdrvs.push pd }
   | .d .. => serr "a continuous assignment to a variable select is not synthesized"
 
 /-- Drive the lvalue `lhs` with the value `v` of type `vty`
-(continuous assignment, port connection). -/
-def driveLhs (lhs : Expr Ann) (v : Agg Nat) (vty : Ty) : SM Unit := do
+(continuous assignment, port connection); `via`: `v` is the value of the
+signal of an output port that is a net (`PDrv.via`). -/
+def driveLhs (lhs : Expr Ann) (v : Agg Nat) (vty : Ty) (via : Option Nat := none) : SM Unit := do
   let src ← newSrc
   let ((), _) ← inContext false do
     if lhs.ann.self.isIntegral then
       let .leaf n := v | serr "an unpacked value assigned to an integral net"; return
       let n ← resize n (max lhs.ann.self.width 1) vty.signed
-      for t in ← Lower.lvBits synFuel lhs do addComb t n src
+      for t in ← Lower.lvBits synFuel lhs do addComb t n src via
     else
       for (c, ag) in ← Lower.lvBase synFuel lhs do
         if c.isSome then serr "a continuous assignment to an element selected by a variable index is not synthesized"
@@ -97,6 +100,17 @@ def driveAgg (ag : Agg Nat) (v : Agg Nat) (signed : Bool) : SM Unit := do
         (← resize x vi.width signed) src
       pure 0) ag v
   if r.isNone then serr "a port connected to a value of another shape"
+
+/-- Record the pull value of the signals of `ag` if `nt` is `tri0` or
+`tri1` (6.6.5). -/
+def markPull (ag : Agg Nat) (nt : NetType) : SM Unit := do
+  let one ← match nt with
+    | .tri0 => pure false
+    | .tri1 => pure true
+    | _ => return
+  for v in ag.leaves aggFuel do
+    if let some sg := (← varInfo v).sig then
+      modify fun s => { s with pulls := s.pulls.insert sg one }
 
 /-- The value of variable `ag` (the signals). -/
 def aggValue (ag : Agg Nat) : SM (Agg Nat) := ag.mapM aggFuel fun v => do
@@ -608,6 +622,7 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
         ds := ds.push { sid := (← get).cur, pre,
                         item := .contAssign {} [] [{ lhs := .ident (.same x.ann.self) none x.name, rhs := init }] }
       if let some ag := ag? then
+        markPull ag nt
         match nt with
         | .supply0 | .supply1 =>
           let src ← newSrc
@@ -662,9 +677,11 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
       let (ds', is') ← declDecl d ds pre
       ds := ds'
       inits := inits ++ is'
-    | .portDecl _ _ _ _ xs =>
+    | .portDecl _ nt _ _ xs =>
       for x in xs do
         if ((← curScope).names.get? x.name).isNone then discard (declVar x.name x.ann.self)
+        if let (some nt, some (.var ag _)) := (nt, (← curScope).names.get? x.name) then
+          markPull ag nt
         if let some init := x.init then
           if let some (.var ag _) := (← curScope).names.get? x.name then
             inits := inits.push (ag, x.ann.self, init)
@@ -784,6 +801,7 @@ def connectPorts (node : InstNode) (psid : Option Nat) (isTop : Bool) :
     -- an initializer of an ANSI port: the initial value of a variable, a
     -- net declaration assignment of a net (23.2.2.2)
     if let some p := node.module.ports.find? (·.d.name == ps.name) then
+      if let some nt := p.nt then markPull ag nt
       if let (some init, .output) := (p.d.init, ps.dir) then
         if ps.isVar then synthVarInit ag ps.ty init
         else
@@ -798,7 +816,14 @@ def connectPorts (node : InstNode) (psid : Option Nat) (isTop : Bool) :
         -- an implicit net (6.10)
         if let .ident a none n := e then
           if (← lookup none n).isNone then discard (declVar n a.self)
-        if ps.dir == .output then driveLhs e (← aggValue ag) ps.ty
+        if ps.dir == .output then
+          -- the bits of an output port that is a net and that have no
+          -- driver in the instance do not drive the connection (6.6.5,
+          -- 23.3.3.7)
+          let via ← match ag, ps.isVar with
+            | .leaf v, false => pure (← varInfo v).sig
+            | _, _ => pure none
+          driveLhs e (← aggValue ag) ps.ty via
         else
           let v ← staticA e
           driveAgg ag v e.ann.final.signed
@@ -969,15 +994,85 @@ def elemPattern (n : String) : String := Id.run do
       inIdx := c == '['
   return out ++ digits
 
+/-- The connections of output ports that are nets (`PDrv.via`): a bit of
+such a port without a driver in the instance is z and does not drive the
+connection (6.6.5, 23.3.3.7); the port and the connected net are the same
+net, so the bit has the value of the connected net instead.  Returns the
+drivers, where each connection drives the target with the bits of the port
+that have a driver (also through another port) and the other bits of the
+port with those of the target, and per signal the masks of the bits that get the pull
+value 1 and 0 when they have no driver: those of `tri1` and `tri0` nets,
+and those connected to an undriven bit of a `tri1` or `tri0` port. -/
+def portDrivers : SM (Array PDrv × Array Nat × Array Nat) := do
+  let s ← get
+  let nsig := s.net.sigs.size
+  let width (i : Nat) : Nat := (s.net.sigs[i]?.map (·.width)).getD 0
+  let mut drv : Array Nat := Array.replicate nsig 0
+  let mut pull1 : Array Nat := Array.replicate nsig 0
+  let mut pull0 : Array Nat := Array.replicate nsig 0
+  for i in [0:nsig] do
+    if s.net.sigs[i]!.dir == .input then drv := drv.set! i (Rtl.mask (width i))
+    match s.pulls.get? i with
+    | some true => pull1 := pull1.set! i (Rtl.mask (width i))
+    | some false => pull0 := pull0.set! i (Rtl.mask (width i))
+    | none => pure ()
+  for pd in s.pdrvs do
+    if pd.via.isNone then drv := drv.modify pd.sig (· ||| (Rtl.mask pd.width <<< pd.lo))
+  let vias := s.pdrvs.filter (·.via.isSome)
+  -- the bits (relative to `pd.lo`) of a connection that the port drives;
+  -- the bits beyond the port are an extension of its value
+  let portMask (drv : Array Nat) (pd : PDrv) : Nat := Id.run do
+    let some (p, off) := pd.via | return Rtl.mask pd.width
+    let m := Rtl.mask pd.width
+    let ext := m ^^^ (m &&& Rtl.mask (width p - off))
+    return ((drv[p]! >>> off) &&& m) ||| ext
+  -- a fixpoint: each round that changes passes a driver through one
+  -- more level of the hierarchy
+  for _ in [0:vias.size + 1] do
+    let mut changed := false
+    for pd in vias do
+      let some (p, off) := pd.via | continue
+      let m := Rtl.mask pd.width
+      let dm := portMask drv pd
+      let d' := drv[pd.sig]! ||| (dm <<< pd.lo)
+      -- an undriven bit of a pulled port pulls the bits of its connection
+      -- that have no pull of their own
+      let und := m ^^^ dm
+      let own := (pull1[pd.sig]! ||| pull0[pd.sig]!) >>> pd.lo
+      let free := und &&& (m ^^^ (own &&& m))
+      let p1 := pull1[pd.sig]! ||| ((((pull1[p]! >>> off) &&& free)) <<< pd.lo)
+      let p0 := pull0[pd.sig]! ||| ((((pull0[p]! >>> off) &&& free)) <<< pd.lo)
+      if d' != drv[pd.sig]! || p1 != pull1[pd.sig]! || p0 != pull0[pd.sig]! then
+        changed := true
+        drv := drv.set! pd.sig d'
+        pull1 := pull1.set! pd.sig p1
+        pull0 := pull0.set! pd.sig p0
+    if !changed then break
+  let mut out : Array PDrv := #[]
+  for pd in s.pdrvs do
+    if pd.via.isNone then out := out.push pd; continue
+    let dm := portMask drv pd
+    if dm == Rtl.mask pd.width then out := out.push { pd with via := none }; continue
+    for (lo, w) in runs dm pd.width do
+      out := out.push { (← subDriver pd lo w) with via := none }
+    -- the other bits of the port have the value of the connected net
+    let some (p, off) := pd.via | continue
+    let target ← mk (.sig pd.sig) (width pd.sig)
+    for (lo, w) in runs (Rtl.mask pd.width ^^^ dm) pd.width do
+      let n ← mk (.extract target (pd.lo + lo)) w
+      out := out.push { pd with sig := p, lo := off + lo, width := w, kind := .comb n, via := none }
+  return (out, pull1, pull0)
+
 /-- Merge the drivers: each bit of a signal has at most one driver;
-undriven bits are tied to 0. -/
+undriven bits have their pull value (6.6.5), or are tied to 0. -/
 def mergeDrivers : SM (Array Rtl.Driver) := do
+  let (pdrvs, pull1, pull0) ← portDrivers
   let s ← get
   let nsig := s.net.sigs.size
   let mut cover : Array Nat := Array.replicate nsig 0
   let mut srcOf : Array (Array (Nat × Nat × Bool × String)) := Array.replicate nsig #[]
   let mut out : Array Rtl.Driver := #[]
-  for pd in s.pdrvs do
+  for pd in pdrvs do
     let (oi, op) := s.origin[pd.sig]?.getD ("", {})
     modify fun s => { s with inst := oi, pos := op }
     let m := Rtl.mask pd.width <<< pd.lo
@@ -1011,6 +1106,15 @@ def mergeDrivers : SM (Array Rtl.Driver) := do
     let sg := net.sigs[i]!
     if sg.dir == .input || freeSet.contains i then continue
     let free := Rtl.mask sg.width &&& (Rtl.mask sg.width ^^^ cover[i]!)
+    if free == 0 then continue
+    -- the pull values of `tri1` and `tri0` nets (6.6.5)
+    let f1 := free &&& pull1[i]!
+    let f0 := free &&& pull0[i]! &&& (Rtl.mask sg.width ^^^ f1)
+    for (lo, w) in runs f1 sg.width do
+      out := out.push ({ sig := i, lo, width := w, kind := .comb (← cnst (Rtl.mask w) w) } : Rtl.Driver)
+    for (lo, w) in runs f0 sg.width do
+      out := out.push ({ sig := i, lo, width := w, kind := .comb (← zero w) } : Rtl.Driver)
+    let free := free ^^^ (f1 ||| f0)
     if free == 0 then continue
     -- a variable that is only initialized is a constant (a ROM)
     let (iv, im) := (s.inits.get? i).getD (0, 0)

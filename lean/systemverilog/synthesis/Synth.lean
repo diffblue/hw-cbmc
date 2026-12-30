@@ -123,6 +123,11 @@ structure PDrv where
   before it reads it) -/
   temp  : Bool := false
   what  : String
+  /-- the connection of an output port that is a net (23.3.3.7): the
+  signal of the port and the bit of the port that drives bit `lo`.  Only
+  the bits of the port that have a driver in the instance drive the
+  target; the others are z (6.6.5) and have the value of the target. -/
+  via   : Option (Nat × Nat) := none
   deriving Inhabited
 
 /-- Work that gives initial values: an `initial` procedure without timing
@@ -229,6 +234,9 @@ structure SynSt where
   what     : String := ""
   pos      : Pos := {}
   pdrvs    : Array PDrv := #[]
+  /-- the signals of `tri0` (false) and `tri1` (true) nets: their bits
+  without a driver have the pull value (6.6.5) -/
+  pulls    : Std.HashMap Nat Bool := {}
   /-- initial values: signal ↦ (value, mask of the initialized bits) -/
   inits    : Std.HashMap Nat (Nat × Nat) := {}
   srcCount : Nat := 0

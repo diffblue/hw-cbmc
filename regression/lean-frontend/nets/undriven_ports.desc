@@ -1,0 +1,24 @@
+CORE
+undriven_ports.sv
+--lean-frontend --bound 0
+^\[main\.c0\.p\] .*: PROVED.*$
+^\[main\.c1\.p\] .*: PROVED.*$
+^\[main\.c2a\.p\] .*: PROVED.*$
+^\[main\.c2b\.p\] .*: PROVED.*$
+^\[main\.c3\.p\] .*: PROVED.*$
+^\[main\.c3\.c\.p\] .*: PROVED.*$
+^\[main\.c4\.p\] .*: PROVED.*$
+^\[main\.c5a\.p\] .*: PROVED.*$
+^\[main\.c5b\.p\] .*: PROVED.*$
+^\[main\.c6\.p\] .*: PROVED.*$
+^\[main\.c7\.p\] .*: PROVED.*$
+^\[main\.c7\.c\.p\] .*: PROVED.*$
+^\[main\.c8\.p\] .*: PROVED.*$
+^\[main\.p0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The undriven bits of an output port that is a net have the value of the
+connected net inside of the instance.
