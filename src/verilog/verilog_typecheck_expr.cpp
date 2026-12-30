@@ -2884,7 +2884,18 @@ exprt verilog_typecheck_exprt::convert_hierarchical_identifier(
       id2string(lhs_identifier) + '.' + id2string(rhs_base_name);
 
     const symbolt *symbol;
-    if(!ns.lookup(full_identifier, symbol))
+    bool not_found = ns.lookup(full_identifier, symbol);
+
+    // The instance may not be parameterized yet, e.g., when the member
+    // is used in a parameter value of another instance.
+    if(
+      not_found &&
+      parameterize_instance_on_demand(lhs_identifier, expr.source_location()))
+    {
+      not_found = ns.lookup(full_identifier, symbol);
+    }
+
+    if(!not_found)
     {
       if(symbol->type.id() == ID_verilog_genvar)
       {

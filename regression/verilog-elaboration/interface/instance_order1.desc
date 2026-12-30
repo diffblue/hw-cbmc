@@ -1,0 +1,13 @@
+CORE lean-frontend-unsupported
+instance_order1.sv
+--bound 1
+^\[main\.p0\] always main\.bus\.req: PROVED up to bound 1$
+^\[main\.p1\] always !main\.bus\.clk: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The port connections are type checked after all instances are
+parameterized, so that a connection may refer to the members of an
+instance that is parameterized later.

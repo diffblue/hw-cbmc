@@ -169,6 +169,17 @@ protected:
     return nil_exprt{};
   }
 
+  // To be overridden. Called when a member of the given module instance
+  // is not found, which may be because the instance is not parameterized
+  // yet. Returns true if it is parameterized now, and the member is to
+  // be looked up again.
+  virtual bool parameterize_instance_on_demand(
+    const irep_idt &instance_identifier,
+    const source_locationt &)
+  {
+    return false;
+  }
+
   bool warn_implicit_nets = false;
 
   virtual bool

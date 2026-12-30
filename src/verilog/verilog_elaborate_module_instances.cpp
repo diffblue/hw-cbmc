@@ -7,6 +7,7 @@ Author: Daniel Kroening, dkr@amazon.com
 \*******************************************************************/
 
 #include <util/arith_tools.h>
+#include <util/expr_iterator.h>
 #include <util/mathematical_types.h>
 #include <util/prefix.h>
 #include <util/std_expr.h>
@@ -101,7 +102,52 @@ void verilog_typecheckt::process_design_element_instantiations(
   for(auto &identifier : block_identifiers)
     symbol_table.remove(identifier);
 
-  // now parameterize the instantiated design elements
+  // Now parameterize the instantiated design elements, on demand, see
+  // instance_sitet.
+  PRECONDITION(!instance_sites.has_value());
+  instance_sites.emplace();
+
+  for(auto &module_item : verilog_module_expr.module_items())
+  {
+    for_each_instantiation(
+      module_item,
+      [this](verilog_module_itemt &item)
+      {
+        // Instances of built-in primitives are not parameterized; their
+        // connections are type checked with the others.
+        if(item.id() != ID_inst)
+          return;
+
+        auto &inst = to_verilog_inst(item);
+
+        for(auto &instance : inst.instances())
+        {
+          auto identifier = hierarchical_identifier(instance.base_name());
+          instance_sites->site_of_instance[identifier] =
+            instance_sites->sites.size();
+          instance_sites->sites.push_back(
+            instance_sitet{&inst, &instance, named_blocks, genvars});
+        }
+      });
+  }
+
+  for(std::size_t i = 0; i < instance_sites->sites.size(); i++)
+    parameterize_instance(i);
+
+  check_default_interface_types();
+
+  // The parameter values of an instantiation, constant-folded, are the
+  // same for all of its instances.
+  for(auto &site : instance_sites->sites)
+    site.inst->parameter_assignments() = site.parameter_assignments;
+
+  instance_sites.reset();
+
+  // Then type check the port connections, in the order of the
+  // instantiations. All instances are parameterized by now, so that a
+  // connection may refer to the members of any instance, e.g.,
+  // gen.clk_out for an instance gen that is parameterized later than the
+  // instance with the connection.
   for(auto &module_item : verilog_module_expr.module_items())
   {
     for_each_instantiation(
@@ -109,7 +155,7 @@ void verilog_typecheckt::process_design_element_instantiations(
       [this](verilog_module_itemt &item)
       {
         if(item.id() == ID_inst)
-          parameterize_instantiated_design_elements(to_verilog_inst(item));
+          typecheck_instance_connections(to_verilog_inst(item));
         else
           parameterize_instantiated_design_elements(
             to_verilog_inst_builtin(item));
@@ -923,34 +969,517 @@ void verilog_typecheckt::for_each_instantiation(
 
 /*******************************************************************\
 
-Function: verilog_typecheckt::parameterize_instantiated_design_elements
+Function: verilog_typecheckt::instance_site
 
-  Inputs:
+  Inputs: the identifier of an instance, or of an element of an array
+          of instances
 
- Outputs:
+ Outputs: the site of the instance, or of the array of instances, if
+          it is an instance of the design element
 
  Purpose:
 
 \*******************************************************************/
 
-void verilog_typecheckt::parameterize_instantiated_design_elements(
-  verilog_instt &inst)
+std::optional<std::size_t>
+verilog_typecheckt::instance_site(const irep_idt &identifier) const
 {
-  const irep_idt &design_element_base_name = inst.module_base_name();
+  PRECONDITION(instance_sites.has_value());
 
-  // The instantiated design element must be user-defined.
+  std::string name = id2string(identifier);
 
-  const irep_idt design_element_identifier =
-    verilog_module_symbol(id2string(design_element_base_name));
-
-  exprt::operandst &parameter_assignments = inst.parameter_assignments();
-
-  Forall_expr(it, parameter_assignments)
+  while(true)
   {
-    // These must be constants. Preserve the location.
-    if(it->id() == ID_named_parameter_assignment)
+    auto site_it = instance_sites->site_of_instance.find(name);
+
+    if(site_it != instance_sites->site_of_instance.end())
+      return site_it->second;
+
+    // an element of an array of instances, e.g., f[1]
+    auto bracket = name.rfind('[');
+
+    if(name.empty() || name.back() != ']' || bracket == std::string::npos)
+      return {};
+
+    name.resize(bracket);
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::instance_site_dependencies
+
+  Inputs:
+
+ Outputs: the sites of the interface instances that are bound to the
+          interface ports of the instance at the given site
+
+ Purpose:
+
+\*******************************************************************/
+
+std::set<std::size_t>
+verilog_typecheckt::instance_site_dependencies(std::size_t index) const
+{
+  std::set<std::size_t> result;
+
+  for(auto &[port, actual] :
+      instance_sites->sites[index].interface_port_actuals)
+  {
+    for(auto it = actual.depth_cbegin(); it != actual.depth_cend(); ++it)
     {
-      auto &value = static_cast<exprt &>(it->add(ID_value));
+      if(it->id() != ID_symbol)
+        continue;
+
+      auto site = instance_site(to_symbol_expr(*it).identifier());
+
+      if(site.has_value())
+        result.insert(*site);
+    }
+  }
+
+  return result;
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::in_instance_scope
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Run the given function in the scope of the instantiation at
+          the given site. An instance may be parameterized on demand
+          from within a function, e.g., for $bits(f.q) in the body of a
+          constant function that a parameter value calls, and hence,
+          the function and the state of the interpreter are left, too.
+
+\*******************************************************************/
+
+void verilog_typecheckt::in_instance_scope(
+  std::size_t index,
+  const std::function<void()> &f)
+{
+  auto &site = instance_sites->sites[index];
+
+  auto old_named_blocks = std::move(named_blocks);
+  auto old_genvars = std::move(genvars);
+  auto old_function_or_task_name = function_or_task_name;
+  auto old_vars = std::move(vars);
+
+  named_blocks = site.named_blocks;
+  genvars = site.genvars;
+  function_or_task_name = irep_idt{};
+  vars.clear();
+
+  f();
+
+  named_blocks = std::move(old_named_blocks);
+  genvars = std::move(old_genvars);
+  function_or_task_name = old_function_or_task_name;
+  vars = std::move(old_vars);
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::parameterize_instance
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Parameterize the instance at the given site, if it is to do:
+          evaluate its parameter values and the connections of its
+          interface ports, and instantiate its design element once the
+          interface instances that are bound to its interface ports are
+          parameterized. The port connections are type checked later,
+          see process_design_element_instantiations.
+
+\*******************************************************************/
+
+void verilog_typecheckt::parameterize_instance(std::size_t index)
+{
+  auto &site = instance_sites->sites[index];
+
+  if(site.state != instance_sitet::statet::TO_DO)
+    return;
+
+  site.state = instance_sitet::statet::IN_PROGRESS;
+  instance_sites->stack.push_back(index);
+
+  in_instance_scope(
+    index,
+    [this, &site]()
+    {
+      site.parameter_assignments =
+        folded_parameter_assignments(site.inst->parameter_assignments());
+
+      const irep_idt design_element_identifier =
+        verilog_module_symbol(id2string(site.inst->module_base_name()));
+
+      site.interface_port_actuals =
+        interface_port_actuals(design_element_identifier, *site.instance);
+    });
+
+  site.state = instance_sitet::statet::WAITING;
+
+  for(auto dependency : instance_site_dependencies(index))
+  {
+    // The instance may have been instantiated on demand meanwhile.
+    if(site.state == instance_sitet::statet::DONE)
+      break;
+
+    wait_for_instance(dependency);
+  }
+
+  if(site.state != instance_sitet::statet::DONE)
+    instantiate_instance(index);
+
+  instance_sites->stack.pop_back();
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::wait_for_instance
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Parameterize the interface instance at the given site, which
+          is bound to an interface port of the instance that waits.
+
+\*******************************************************************/
+
+void verilog_typecheckt::wait_for_instance(std::size_t dependency)
+{
+  auto &sites = *instance_sites;
+  auto &bound = sites.sites[dependency];
+
+  switch(bound.state)
+  {
+  case instance_sitet::statet::TO_DO:
+    parameterize_instance(dependency);
+    break;
+
+  case instance_sitet::statet::IN_PROGRESS:
+    // A cycle: the parameter values or the port connections of the bound
+    // instance refer to a member of the instance that waits. The port
+    // gets the default interface type, see check_default_interface_types.
+    break;
+
+  case instance_sitet::statet::WAITING:
+  {
+    // A cycle. If it is one of interface port connections alone, e.g.,
+    // of two interface instances that are bound to each other's
+    // interface ports, the port has no default interface type: the
+    // interface under the port would have such a port again. Otherwise,
+    // a site in progress on the cycle refers to a member of an instance,
+    // and the port gets the default interface type, as above.
+    auto &stack = sites.stack;
+    auto bound_it = std::find(stack.begin(), stack.end(), dependency);
+
+    bool member_reference = std::any_of(
+      bound_it,
+      stack.end(),
+      [&sites](std::size_t i)
+      { return sites.sites[i].state == instance_sitet::statet::IN_PROGRESS; });
+
+    if(!member_reference)
+    {
+      throw errort().with_location(bound.inst->source_location())
+        << "cyclic interface port connections";
+    }
+
+    break;
+  }
+
+  case instance_sitet::statet::DONE:
+    break;
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::complete_instance
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Instantiate the instance at the given site, which waits for
+          the interface instances that are bound to its interface ports,
+          right away, since one of its members is referred to. The ports
+          that are bound to instances that are in progress get the
+          default interface type, see check_default_interface_types.
+
+\*******************************************************************/
+
+void verilog_typecheckt::complete_instance(std::size_t index)
+{
+  auto &site = instance_sites->sites[index];
+
+  PRECONDITION(site.state == instance_sitet::statet::WAITING);
+
+  // not to be instantiated on demand again meanwhile
+  site.state = instance_sitet::statet::IN_PROGRESS;
+
+  for(auto dependency : instance_site_dependencies(index))
+  {
+    if(instance_sites->sites[dependency].state == instance_sitet::statet::TO_DO)
+      parameterize_instance(dependency);
+  }
+
+  instantiate_instance(index);
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::instantiate_instance
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Instantiate the design element of the instance at the given
+          site, with its parameter values and the interface types of
+          the interface instances that are bound to its interface ports.
+
+\*******************************************************************/
+
+void verilog_typecheckt::instantiate_instance(std::size_t index)
+{
+  auto &sites = *instance_sites;
+  auto &site = sites.sites[index];
+
+  // The ports that are bound to instances that are not parameterized yet
+  // get the default interface type.
+  for(auto &[port, actual] : site.interface_port_actuals)
+  {
+    for(auto it = actual.depth_cbegin(); it != actual.depth_cend(); ++it)
+    {
+      if(it->id() != ID_symbol)
+        continue;
+
+      auto bound = instance_site(to_symbol_expr(*it).identifier());
+
+      if(
+        bound.has_value() &&
+        sites.sites[*bound].state != instance_sitet::statet::DONE)
+      {
+        sites.default_ports.emplace_back(index, port);
+        break;
+      }
+    }
+  }
+
+  in_instance_scope(
+    index,
+    [this, &site]()
+    {
+      auto &inst = *site.inst;
+      auto &instance = *site.instance;
+
+      const irep_idt &design_element_base_name = inst.module_base_name();
+
+      const irep_idt design_element_identifier =
+        verilog_module_symbol(id2string(design_element_base_name));
+
+      // The parameter assignments, and those of the interface ports,
+      // which give the interface types of the ports.
+      auto parameter_assignments = site.parameter_assignments;
+
+      for(auto &assignment :
+          interface_port_assignments(site.interface_port_actuals))
+      {
+        parameter_assignments.push_back(std::move(assignment));
+      }
+
+      if(instance.instance_array().is_not_nil())
+      {
+        // 1800-2017 23.3.2: instantiate the design element for each
+        // element of the instance array
+        parameterize_instance_array(
+          inst, instance, design_element_identifier, parameter_assignments);
+        return;
+      }
+
+      const irep_idt instance_identifier =
+        hierarchical_identifier(instance.base_name());
+
+      verilog_instantiationt instantiation{
+        parameter_assignments, defparams[instance_identifier]};
+
+      // An interface instance is the interface type of the interface
+      // ports that it is bound to.
+      set_instantiation(
+        symbol_table_lookup(instance_identifier), instantiation);
+
+      irep_idt new_design_element_identifier = instantiate_design_element(
+        inst.source_location(),
+        design_element_identifier,
+        design_element_base_name,
+        instance_identifier,
+        instantiation.parameter_assignments,
+        instantiation.defparams);
+
+      instance.identifier(instance_identifier);
+      instance.module_identifier(new_design_element_identifier);
+
+      symbolt &instance_symbol = symbol_table_lookup(instance_identifier);
+
+      // fix the design element in the instance symbol
+      instance_symbol.value.set(ID_module, new_design_element_identifier);
+    });
+
+  site.state = instance_sitet::statet::DONE;
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::parameterize_instance_on_demand
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: A member of the given instance is referred to, e.g., in a
+          parameter value of another instance, and is not found. If the
+          instance is not parameterized yet, parameterize it now.
+
+\*******************************************************************/
+
+bool verilog_typecheckt::parameterize_instance_on_demand(
+  const irep_idt &instance_identifier,
+  const source_locationt &location)
+{
+  if(!instance_sites.has_value())
+    return false;
+
+  auto index = instance_site(instance_identifier);
+
+  if(!index.has_value())
+    return false;
+
+  switch(instance_sites->sites[*index].state)
+  {
+  case instance_sitet::statet::TO_DO:
+    parameterize_instance(*index);
+    return true;
+
+  case instance_sitet::statet::WAITING:
+    complete_instance(*index);
+    return true;
+
+  case instance_sitet::statet::IN_PROGRESS:
+    throw errort().with_location(location)
+      << "cyclic dependency on the members of instance `"
+      << strip_verilog_root_prefix(instance_identifier) << '\'';
+
+  case instance_sitet::statet::DONE:
+    return false;
+  }
+
+  UNREACHABLE;
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::check_default_interface_types
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: An interface port that is bound to an instance whose
+          parameter values or port connections refer to a member of the
+          instance with the port, e.g., u in
+            M u(.b(i)); I #($bits(u.z)) i();
+          has the default interface type. That is an error unless the
+          bound instance has that interface type.
+
+\*******************************************************************/
+
+void verilog_typecheckt::check_default_interface_types()
+{
+  for(auto &[index, port] : instance_sites->default_ports)
+  {
+    auto &site = instance_sites->sites[index];
+    auto &actual = site.interface_port_actuals.at(port);
+
+    // the instance, or the elements of the array of instances
+    std::vector<irep_idt> instance_identifiers;
+
+    in_instance_scope(
+      index,
+      [this, &site, &instance_identifiers]()
+      {
+        auto &instance = *site.instance;
+
+        if(instance.instance_array().is_nil())
+        {
+          instance_identifiers.push_back(
+            hierarchical_identifier(instance.base_name()));
+        }
+        else
+        {
+          auto dims = instance_array_dimensions(
+            instance.instance_array(), instance.source_location());
+
+          for(auto &suffix : instance_array_suffixes(dims))
+          {
+            instance_identifiers.push_back(hierarchical_identifier(
+              id2string(instance.base_name()) + suffix));
+          }
+        }
+      });
+
+    for(auto &instance_identifier : instance_identifiers)
+    {
+      auto port_identifier =
+        id2string(instance_identifier) + '.' + id2string(port);
+
+      const symbolt *port_symbol;
+      if(ns.lookup(port_identifier, port_symbol))
+        continue;
+
+      if(!same_interface_type(port_identifier, port_symbol->type, actual))
+      {
+        throw errort().with_location(site.inst->source_location())
+          << "cyclic interface port connections: port `" << port << "' of `"
+          << strip_verilog_root_prefix(instance_identifier)
+          << "' is bound to an interface instance whose interface type "
+             "depends on `"
+          << strip_verilog_root_prefix(instance_identifier) << '\'';
+      }
+    }
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::folded_parameter_assignments
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: The given parameter assignments of an instantiation, with
+          their values constant-folded. These must be constants. Type
+          parameters are left as they are.
+
+\*******************************************************************/
+
+exprt::operandst verilog_typecheckt::folded_parameter_assignments(
+  exprt::operandst parameter_assignments)
+{
+  for(auto &assignment : parameter_assignments)
+  {
+    // Preserve the location.
+    if(assignment.id() == ID_named_parameter_assignment)
+    {
+      auto &value = static_cast<exprt &>(assignment.add(ID_value));
       if(value.id() == ID_type)
       {
         // leave as is
@@ -959,27 +1488,45 @@ void verilog_typecheckt::parameterize_instantiated_design_elements(
       {
         // constant-fold
         convert_expr(value);
-        value =
-          elaborate_constant_expression_check(value).with_source_location(*it);
+        value = elaborate_constant_expression_check(value).with_source_location(
+          assignment);
       }
     }
     else
     {
-      if(it->id() == ID_type)
+      if(assignment.id() == ID_type)
       {
         // leave as is
       }
       else
       {
         // constant-fold
-        convert_expr(*it);
-        *it =
-          elaborate_constant_expression_check(*it).with_source_location(*it);
+        convert_expr(assignment);
+        assignment = elaborate_constant_expression_check(assignment)
+                       .with_source_location(assignment);
       }
     }
   }
 
-  // get the instance symbols
+  return parameter_assignments;
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::typecheck_instance_connections
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Type check the port connections of the instances of an
+          instantiation, whose design elements are parameterized, and
+          expand instance arrays into their elements.
+
+\*******************************************************************/
+
+void verilog_typecheckt::typecheck_instance_connections(verilog_instt &inst)
+{
   verilog_instt::instancest new_instances;
   new_instances.reserve(inst.instances().size());
 
@@ -989,53 +1536,12 @@ void verilog_typecheckt::parameterize_instantiated_design_elements(
     {
       // 1800-2017 23.3.2: expand the instance array into
       // one instance per element
-      expand_instance_array(
-        inst,
-        instance,
-        design_element_identifier,
-        parameter_assignments,
-        new_instances);
+      expand_instance_array(instance, new_instances);
       continue;
     }
 
-    const auto instance_base_name = instance.base_name();
-
-    const irep_idt instance_identifier =
-      hierarchical_identifier(instance_base_name);
-
-    // The parameter assignments, and those of the interface ports, which
-    // give the interface types of the ports.
-    verilog_instantiationt instantiation{
-      parameter_assignments, defparams[instance_identifier]};
-
-    for(auto &assignment :
-        interface_port_assignments(design_element_identifier, instance))
-    {
-      instantiation.parameter_assignments.push_back(std::move(assignment));
-    }
-
-    // An interface instance is the interface type of the interface ports
-    // that it is bound to.
-    set_instantiation(symbol_table_lookup(instance_identifier), instantiation);
-
-    irep_idt new_design_element_identifier = instantiate_design_element(
-      inst.source_location(),
-      design_element_identifier,
-      design_element_base_name,
-      instance_identifier,
-      instantiation.parameter_assignments,
-      instantiation.defparams);
-
-    instance.identifier(instance_identifier);
-    instance.module_identifier(new_design_element_identifier);
-
-    symbolt &instance_symbol = symbol_table_lookup(instance_identifier);
-
-    // fix the design element in the instance symbol
-    instance_symbol.value.set(ID_module, new_design_element_identifier);
-
     const symbolt &parameterized_design_element_symbol =
-      symbol_table_lookup(new_design_element_identifier);
+      symbol_table_lookup(instance.module_identifier());
 
     // check the port connections
     typecheck_port_connections(instance, parameterized_design_element_symbol);
@@ -1048,27 +1554,79 @@ void verilog_typecheckt::parameterize_instantiated_design_elements(
 
 /*******************************************************************\
 
+Function: verilog_typecheckt::parameterize_instance_array
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Instantiates the design element for each element of an
+          array of instances (1800-2017 23.3.2), with the given
+          parameter assignments, which include those of the interface
+          ports. The port connections are split up later, see
+          expand_instance_array.
+
+\*******************************************************************/
+
+void verilog_typecheckt::parameterize_instance_array(
+  const verilog_instt &inst,
+  const verilog_instt::instancet &instance,
+  const irep_idt &design_element_identifier,
+  const exprt::operandst &parameter_assignments)
+{
+  const irep_idt &design_element_base_name = inst.module_base_name();
+
+  auto dims = instance_array_dimensions(
+    instance.instance_array(), instance.source_location());
+
+  // Instantiate the design element for each element of the array.
+  for(auto &suffix : instance_array_suffixes(dims))
+  {
+    irep_idt element_base_name = id2string(instance.base_name()) + suffix;
+    irep_idt element_identifier = hierarchical_identifier(element_base_name);
+
+    // add relevant defparam assignments
+    auto &instance_defparams = defparams[element_identifier];
+
+    // An interface instance is the interface type of the interface ports
+    // that it is bound to.
+    set_instantiation(
+      symbol_table_lookup(element_identifier),
+      verilog_instantiationt{parameter_assignments, instance_defparams});
+
+    irep_idt element_design_element_identifier = instantiate_design_element(
+      inst.source_location(),
+      design_element_identifier,
+      design_element_base_name,
+      element_identifier,
+      parameter_assignments,
+      instance_defparams);
+
+    // fix the design element in the instance symbol
+    symbolt &element_symbol = symbol_table_lookup(element_identifier);
+    element_symbol.value.set(ID_module, element_design_element_identifier);
+  }
+}
+
+/*******************************************************************\
+
 Function: verilog_typecheckt::expand_instance_array
 
   Inputs:
 
  Outputs:
 
- Purpose: Expands an array of instances (1800-2017 23.3.2) into
-          one instance per element, splitting up the port
-          connections as required by 1800-2017 23.3.3.
+ Purpose: Expands an array of instances (1800-2017 23.3.2), whose
+          elements are parameterized, into one instance per element,
+          splitting up the port connections as required by 1800-2017
+          23.3.3.
 
 \*******************************************************************/
 
 void verilog_typecheckt::expand_instance_array(
-  const verilog_instt &inst,
   const verilog_instt::instancet &instance,
-  const irep_idt &design_element_identifier,
-  const exprt::operandst &parameter_assignments,
   verilog_instt::instancest &dest)
 {
-  const irep_idt &design_element_base_name = inst.module_base_name();
-
   auto dims = instance_array_dimensions(
     instance.instance_array(), instance.source_location());
 
@@ -1076,17 +1634,7 @@ void verilog_typecheckt::expand_instance_array(
 
   const mp_integer number_of_elements = suffixes.size();
 
-  // The parameter assignments of the interface ports, if any; these are
-  // the same for every element of the array.
-  auto element_parameter_assignments = parameter_assignments;
-
-  for(auto &assignment :
-      interface_port_assignments(design_element_identifier, instance))
-  {
-    element_parameter_assignments.push_back(std::move(assignment));
-  }
-
-  // Instantiate the design element for each element of the array.
+  // The elements, which parameterize_instance_array has instantiated.
   std::vector<irep_idt> element_base_names, element_identifiers,
     element_design_elements;
 
@@ -1099,31 +1647,10 @@ void verilog_typecheckt::expand_instance_array(
     irep_idt element_base_name = id2string(instance.base_name()) + suffix;
     irep_idt element_identifier = hierarchical_identifier(element_base_name);
 
-    // add relevant defparam assignments
-    auto &instance_defparams = defparams[element_identifier];
-
-    // An interface instance is the interface type of the interface ports
-    // that it is bound to.
-    set_instantiation(
-      symbol_table_lookup(element_identifier),
-      verilog_instantiationt{
-        element_parameter_assignments, instance_defparams});
-
-    irep_idt element_design_element_identifier = instantiate_design_element(
-      inst.source_location(),
-      design_element_identifier,
-      design_element_base_name,
-      element_identifier,
-      element_parameter_assignments,
-      instance_defparams);
-
-    // fix the design element in the instance symbol
-    symbolt &element_symbol = symbol_table_lookup(element_identifier);
-    element_symbol.value.set(ID_module, element_design_element_identifier);
-
     element_base_names.push_back(element_base_name);
     element_identifiers.push_back(element_identifier);
-    element_design_elements.push_back(element_design_element_identifier);
+    element_design_elements.push_back(
+      symbol_table_lookup(element_identifier).value.get(ID_module));
   }
 
   // Now do the port connections. All elements have the same list

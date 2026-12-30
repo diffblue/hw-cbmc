@@ -1,0 +1,14 @@
+CORE lean-frontend-unsupported
+port_connection_forward1.sv
+--bound 1
+^\[main\.p0\] always main\.o1 == \(main\.a && main\.ref_clk\): PROVED up to bound 1$
+^\[main\.p1\] always main\.o2 == main\.ref_clk: PROVED up to bound 1$
+^\[main\.p2\] always main\.o1 == main\.a: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Port connections are type checked after all instances are parameterized,
+so that they may refer to the members of instances that are declared
+later (1800-2017 23.6).

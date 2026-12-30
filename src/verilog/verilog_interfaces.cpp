@@ -297,24 +297,22 @@ Function: verilog_typecheckt::interface_port_assignments
 
  Outputs:
 
- Purpose: The parameter assignments of the interface ports of the given
-          design element for the given instance: for each interface
-          port that the instance binds to an interface instance, the
-          interface type of that instance, i.e., its parameter
-          assignments, including those of its own interface ports, and
-          its defparams. These are passed to instantiate_design_element
+ Purpose: The parameter assignments of the interface ports of an
+          instance, given the interface instances that it binds to them,
+          see interface_port_actuals: for each of these, the interface
+          type of that instance, i.e., its parameter assignments,
+          including those of its own interface ports, and its
+          defparams. These are passed to instantiate_design_element
           with the parameter assignments of the design element.
 
 \*******************************************************************/
 
 exprt::operandst verilog_typecheckt::interface_port_assignments(
-  const irep_idt &module_identifier,
-  const verilog_instt::instancet &instance)
+  const std::map<irep_idt, exprt> &actuals) const
 {
   exprt::operandst result;
 
-  for(auto &[port, actual] :
-      interface_port_actuals(module_identifier, instance))
+  for(auto &[port, actual] : actuals)
   {
     auto interface_type = interface_type_of_actual(actual);
 
@@ -620,6 +618,111 @@ void verilog_typecheckt::instantiate_interface_port(
   symbolt &symbol = symbol_table_lookup(identifier);
   symbol.value = verilog_module_instancet{id2string(identifier) + "$module"};
   set_instantiation(symbol, instantiation);
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::same_interface_type
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Whether the interface under the given interface port has the
+          interface type of the given actual, see interface_port_actual.
+          Connections of other kinds are type checked later.
+
+\*******************************************************************/
+
+bool verilog_typecheckt::same_interface_type(
+  const irep_idt &port_identifier,
+  const typet &port_type,
+  const exprt &actual)
+{
+  if(port_type.id() != ID_verilog_module_instance || actual.id() != ID_symbol)
+    return true;
+
+  return same_interface_parameters(
+    port_identifier, to_symbol_expr(actual).identifier());
+}
+
+/*******************************************************************\
+
+Function: verilog_typecheckt::same_interface_parameters
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Whether the interfaces instantiated under the given
+          identifiers, e.g., an interface port and an interface
+          instance, have the same parameter values, and their interface
+          ports the same interface types.
+
+\*******************************************************************/
+
+bool verilog_typecheckt::same_interface_parameters(
+  const irep_idt &a,
+  const irep_idt &b)
+{
+  const symbolt *module_a, *module_b;
+
+  // Instances of different interfaces are reported by the type check of
+  // the connection.
+  if(
+    ns.lookup(id2string(a) + "$module", module_a) ||
+    ns.lookup(id2string(b) + "$module", module_b) ||
+    module_a->base_name != module_b->base_name)
+  {
+    return true;
+  }
+
+  const symbolt *source_symbol;
+  if(ns.lookup(
+       id2string(verilog_module_symbol(module_a->base_name)) + "$source",
+       source_symbol))
+  {
+    return true;
+  }
+
+  const auto &module_source =
+    to_verilog_module_source(source_symbol->type.find(ID_module_source));
+
+  for(auto &declarator : get_parameter_declarators(module_source))
+  {
+    auto suffix = '.' + id2string(declarator.base_name());
+    const symbolt *parameter_a, *parameter_b;
+
+    if(
+      ns.lookup(id2string(a) + suffix, parameter_a) ||
+      ns.lookup(id2string(b) + suffix, parameter_b))
+    {
+      return false;
+    }
+
+    if(
+      parameter_a->type != parameter_b->type ||
+      parameter_a->value != parameter_b->value)
+    {
+      return false;
+    }
+  }
+
+  // the interface ports of the interface
+  for(auto &port : to_module_type(module_a->type).declared_ports())
+  {
+    auto suffix = id2string(port.identifier()).substr(id2string(a).size());
+
+    if(!same_interface_type(
+         port.identifier(),
+         port.type(),
+         symbol_exprt{id2string(b) + suffix, port.type()}))
+    {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /*******************************************************************\
