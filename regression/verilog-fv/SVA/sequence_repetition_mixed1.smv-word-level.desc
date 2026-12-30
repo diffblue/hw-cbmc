@@ -1,0 +1,11 @@
+CORE lean-frontend-output
+sequence_repetition_mixed1.sv
+--smv-word-level
+^LTLSPEC extend\(x, 28\) = unsigned\(0sd32_0\) & X extend\(x, 28\) = unsigned\(0sd32_0\) \| extend\(x, 28\) = unsigned\(0sd32_0\) & X X extend\(x, 28\) = unsigned\(0sd32_2\) \| X extend\(x, 28\) = unsigned\(0sd32_2\) & X X extend\(x, 28\) = unsigned\(0sd32_0\) \| X extend\(x, 28\) = unsigned\(0sd32_2\) & X X X extend\(x, 28\) = unsigned\(0sd32_2\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The LTL formula has a disjunct for each of the four combinations of the
+matches of the two repetitions.

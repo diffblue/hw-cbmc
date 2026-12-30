@@ -244,7 +244,7 @@ exprt SVA_to_LTL(exprt expr)
     auto &sva_implies = to_sva_implies_expr(expr);
     auto rec_lhs = SVA_to_LTL(sva_implies.lhs());
     auto rec_rhs = SVA_to_LTL(sva_implies.rhs());
-    return implies_exprt{rec_rhs, rec_lhs};
+    return implies_exprt{rec_lhs, rec_rhs};
   }
   else if(expr.id() == ID_sva_iff)
   {
