@@ -1,0 +1,17 @@
+KNOWNBUG
+covergroup_bins1.sv
+--k-induction --bound 11
+^\[main\.c\.cp\.one\] cover .*: PROVED$
+^\[main\.c\.cp\.set\] cover .*: PROVED$
+^\[main\.c\.cp\.range\] cover .*: PROVED$
+^\[main\.c\.cp\.never\] cover .*: REFUTED$
+^\[main\.c\.cp\.each\[9\]\] cover .*: PROVED$
+^\[main\.c\.cp\.each\[10\]\] cover .*: PROVED$
+^\[main\.c\.cp\.each\[11\]\] cover .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+The bins that cannot be covered are shown to be unreachable, without bound.

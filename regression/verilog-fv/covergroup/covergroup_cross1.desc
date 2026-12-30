@@ -1,0 +1,18 @@
+KNOWNBUG
+covergroup_cross1.sv
+--bound 10 --numbered-trace
+^\[main\.c\.cp_op\.rd\] cover .*: PROVED$
+^\[main\.c\.cp_op\.wr\] cover .*: PROVED$
+^\[main\.c\.cp_bank\.b0\] cover .*: PROVED$
+^\[main\.c\.cp_bank\.b1\] cover .*: PROVED$
+^\[main\.c\.op_x_bank\.<rd,b0>\] cover .*: PROVED$
+^\[main\.c\.op_x_bank\.<rd,b1>\] cover .*: PROVED$
+^\[main\.c\.op_x_bank\.<wr,b0>\] cover .*: PROVED$
+^\[main\.c\.op_x_bank\.<wr,b1>\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+All bins of the coverpoints can be covered, but not all cross products.

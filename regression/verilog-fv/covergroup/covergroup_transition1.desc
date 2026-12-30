@@ -1,0 +1,19 @@
+KNOWNBUG
+covergroup_transition1.sv
+--bound 10 --numbered-trace
+^\[main\.c\.cp\.start\] cover .*: PROVED$
+^\[main\.c\.cp\.full\] cover .*: PROVED$
+^\[main\.c\.cp\.skip\] cover .*: REFUTED up to bound 10$
+^\[main\.c\.cp\.wait3\] cover .*: PROVED$
+^\[main\.c\.cp\.busy2\] cover .*: REFUTED up to bound 10$
+^\[main\.c\.cp\.from_idle\[0=>0\]\] cover .*: PROVED$
+^\[main\.c\.cp\.from_idle\[0=>1\]\] cover .*: PROVED$
+^\[main\.c\.cp\.from_idle\[0=>2\]\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+The trace for a transition bin has all samples of the transition. The bins
+for the array are named by the values of the transition (19.11.3).

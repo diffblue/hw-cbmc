@@ -1,0 +1,13 @@
+KNOWNBUG
+covergroup_sample1.sv
+--bound 10 --numbered-trace
+^\[main\.c\.cp\.four\] cover .*: PROVED$
+^Trace with 5 states:$
+^\[main\.c\.cp\.five\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+There is only a sample when the procedural code reaches the call of sample().

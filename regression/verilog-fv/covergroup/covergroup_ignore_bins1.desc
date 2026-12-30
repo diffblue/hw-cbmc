@@ -1,0 +1,18 @@
+KNOWNBUG
+covergroup_ignore_bins1.sv
+--bound 3 --numbered-trace
+^\[main\.c\.cp\.low\[0\]\] cover .*: PROVED$
+^\[main\.c\.cp\.low\[1\]\] cover .*: REFUTED up to bound 3$
+^\[main\.c\.cp\.low\[2\]\] cover .*: PROVED$
+^\[main\.c\.cp\.high\] cover .*: PROVED$
+^main\.x@[0-3] = 3'b101$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+low\[3\]
+reserved
+others
+--
+Covergroups are not supported by the verification engines.
+There is no property for low[3], reserved and others.

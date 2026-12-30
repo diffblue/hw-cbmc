@@ -1,0 +1,14 @@
+KNOWNBUG
+covergroup_bind1.sv
+--top main --bound 10 --numbered-trace
+^\[main\.u1\.cov\.c\.cp\.max\] cover .*: PROVED$
+^Trace with 6 states:$
+^\[main\.u1\.cov\.c\.cp\.overflow\] cover .*: REFUTED up to bound 10$
+^\[main\.u2\.cov\.c\.cp\.max\] cover .*: REFUTED up to bound 10$
+^\[main\.u2\.cov\.c\.cp\.overflow\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.

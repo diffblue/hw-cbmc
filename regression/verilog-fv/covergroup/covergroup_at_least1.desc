@@ -1,0 +1,15 @@
+KNOWNBUG
+covergroup_at_least1.sv
+--bound 10 --numbered-trace
+^\[main\.c\.cp1\.one\] cover .*: PROVED$
+^Trace with 2 states:$
+^\[main\.c\.cp3\.one\] cover .*: PROVED$
+^Trace with 6 states:$
+^\[main\.c\.cp9\.one\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+The trace for cp3 has the three hits in states 1, 3 and 5.
