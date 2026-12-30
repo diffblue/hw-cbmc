@@ -127,10 +127,12 @@ def symTy (n : String) : Sym → TC Ty
 
 /-- Bit-stream types (6.24.3): integral, packed and string types, and
 unpacked arrays, structures and classes of them, including dynamically
-sized arrays. -/
+sized arrays.  An unpacked union is streamed as its first member, but only
+an untagged one (11.4.14.1). -/
 def Ty.isBitStream : Ty → Bool
   | .string | .cls _ => true
   | .unpacked e _ => e.isBitStream
+  | .struct _ .taggedUnion false _ _ => false
   | .struct _ _ false _ ms => ms.toList.attach.all fun ⟨m, _⟩ => m.2.isBitStream
   | t => t.isIntegral
 decreasing_by

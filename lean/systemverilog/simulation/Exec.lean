@@ -152,6 +152,14 @@ def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
     else old
   | .field i :: rest, .strct fs =>
     if i < fs.size then .strct (fs.set! i (updatePath fs[i]! rest v)) else old
+  | .member i t :: rest, old =>
+    -- a write to a member of a union without a current member selects it
+    let x := match currentMember? old t == some i, old with
+      | true, .strct fs => fs[1]!
+      | _, _ => match t with
+        | .struct _ _ _ _ ms => ((ms.toList[i]?).map fun m => defaultVal m.2).getD .null
+        | _ => .null
+    .strct #[.bv (BV.ofNat 32 i), updatePath x rest v]
   | .char i :: _, .str s =>
     let cs := s.toList
     if i ≥ 0 && i.toNat < cs.length then
@@ -172,6 +180,8 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .elem i :: rest, .arr es =>
     if i ≥ 0 && i.toNat < es.size then readPath es[i.toNat]! rest ty else defaultVal ty
   | .field i :: rest, .strct fs => if i < fs.size then readPath fs[i]! rest ty else defaultVal ty
+  | .member i t :: rest, .strct fs =>
+    if currentMember? v t == some i then readPath fs[1]! rest ty else defaultVal ty
   | .char i :: _, .str s =>
     let cs := s.toList
     .bv (BV.ofNat 8 (if i ≥ 0 && i.toNat < cs.length then (cs[i.toNat]!).toNat else 0))
@@ -180,6 +190,64 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
     | some (_, x) => readPath x rest ty
     | none => defaultVal ty
   | _, _ => defaultVal ty
+
+/-- The state of the tagged unions (11.9) on the way to an lvalue. -/
+inductive TagState where
+  /-- the members selected by the lvalue are the current ones -/
+  | ok
+  /-- a union has no current member; `f` is the member selected -/
+  | unset (f : String)
+  /-- member `f` is selected, but another one is the current member -/
+  | other (f : String)
+
+/-- The state of the tagged unions selected by `path` and `tags` in `v`.
+A part of `v` that does not exist (an index out of range) has none. -/
+def tagState (v : Val) (path : List Sel) (tags : List TagRef) : TagState :=
+  match path, v with
+  | .member i t :: rest, v =>
+    let f := match t with
+      | .struct _ _ _ _ ms => ((ms.toList[i]?).map (·.1)).getD ""
+      | _ => ""
+    match currentMember? v t, v with
+    | some j, .strct fs => if i == j then tagState fs[1]! rest tags else .other f
+    | _, _ => .unset f
+  | .elem i :: rest, .arr es =>
+    if i ≥ 0 && i.toNat < es.size then tagState es[i.toNat]! rest tags else .ok
+  | .field i :: rest, .strct fs => if i < fs.size then tagState fs[i]! rest tags else .ok
+  | .key k :: rest, .assoc kvs =>
+    match kvs.find? (fun (k', _) => k' == k) with
+    | some (_, x) => tagState x rest tags
+    | none => .ok
+  | _, .bv x =>
+    let bad? := tags.findSome? fun t =>
+      if t.off < 0 || t.off.toNat + t.w > x.w then none
+      else
+        let tag := x.extract t.off t.w
+        if tag.b != 0 || tag.a ≥ t.count then some (.unset t.name)
+        else if tag.a != t.idx then some (.other t.name)
+        else none
+    bad?.getD .ok
+  | _, _ => .ok
+
+def LRef.tagState (r : LRef) (whole : Val) : TagState :=
+  if r.void then .ok else SV.Sim.tagState whole r.path r.tags
+
+/-- The value `whole` of the signal of `r` after a write of `v` to `r`,
+which makes the selected members of tagged unions the current ones. -/
+def LRef.update (r : LRef) (whole v : Val) : Val :=
+  r.tags.foldl (fun x t =>
+      updatePath x (r.path.dropLast ++ [.bits t.off t.w]) (.bv (BV.ofNat t.w t.idx)))
+    (updatePath whole r.path v)
+
+def notCurrent (f : String) : SimM α :=
+  simError s!"tagged union member '{f}' accessed while it is not the current member"
+
+/-- Read an lvalue from the value `whole` of its signal; an error if it is
+in a member of a tagged union that is not the current one (11.9). -/
+def LRef.read (r : LRef) (whole : Val) : SimM Val := do
+  match r.tagState whole with
+  | .ok => return readPath whole r.path r.ty
+  | .unset f | .other f => notCurrent f
 
 /-- Fixed-point notation with `p` decimals (`%.pf`). -/
 def fmtFixed (f : Float) (p : Nat) : String :=
@@ -356,7 +424,7 @@ def readSig (id : Nat) : SimM Val := do
   let s ← get
   if !s.refs.isEmpty then
     if let some r := s.refs.get? id then
-      return readPath (readSigBase s r.sig) r.path r.ty
+      return ← r.read (readSigBase s r.sig)
   return readSigBase s id
 
 /-- The signal that holds the value of signal `id`: the actual of a `ref`
@@ -671,8 +739,7 @@ def addBits (r : LRef) (off : Int) (w : Nat) (ty : Ty) : LRef :=
   | _ => { r with path := r.path ++ [.bits off w], ty }
 
 def readRef (r : LRef) : SimM Val := do
-  let v ← readSig r.sig
-  return readPath v r.path r.ty
+  r.read (← readSig r.sig)
 
 /-- A change of input `idx` of UDP instance `uid`: recorded for the order
 of the changes (29.6), and its continuous assignment `aid` is scheduled. -/
@@ -1491,27 +1558,20 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
           match items.lookup f with
           | some v => return toFinal (.bv (BV.ofInt a.self.width v)) a.self a.final
           | none => simError s!"no member '{f}' in class '{k}'"
-    | t@(.struct _ k true _ ms) =>
+    | t@(.struct _ k true _ _) =>
       match memberLayout t f with
       | some (off, w, mt) =>
+        -- the member must be the current one (11.9)
         if k == .taggedUnion then
-          -- the member must be the current one (11.9.3)
-          let tb := tagBits ms.count
-          let tag := (bv.toBV t.width).extract (t.width - tb : Nat) tb
-          if mt == .void || tag.a != ((memberIndex t f).map (·.1)).getD 0 then
-            simError s!"tagged union member '{f}' accessed while it is not the current member"
+          if mt == .void || currentMember? bv t != (memberIndex t f).map (·.1) then notCurrent f
         return toFinal (.bv ((bv.toBV t.width).extract off w)) a.self a.final
       | none => simError s!"no member '{f}'"
     | t@(.struct _ k false _ _) =>
       match memberIndex t f, bv with
       | some (i, _), .strct fs =>
         if k == .taggedUnion then
-          match fs[0]!, fs[1]! with
-          | .bv tag, x =>
-            if tag.a != i then
-              simError s!"tagged union member '{f}' accessed while it is not the current member"
-            return toFinal x a.self a.final
-          | _, _ => simError s!"no member '{f}'"
+          if currentMember? bv t != some i then notCurrent f
+          return toFinal fs[1]! a.self a.final
         else return toFinal fs[i]! a.self a.final
       | _, _ => simError s!"no member '{f}'"
     | t => simError s!"member '{f}' of type '{t}'"
@@ -1748,17 +1808,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     let v ← match mt with
       | .void => pure Val.null
       | _ => do pure (convert (← (eval fuel) x) x.ann.final mt)
-    let r : Val :=
-      match t with
-      | .struct _ _ true _ ms =>
-        let tb := tagBits ms.count
-        let dw := t.width - tb
-        let d := match mt with
-          | .void => BV.zero dw
-          | _ => (v.toBV mt.width).resize dw false
-        .bv ((BV.ofNat tb i).concat d)
-      | _ => .strct #[.bv (BV.ofNat 32 i), v]
-    return toFinal r a.self a.final
+    return toFinal (taggedVal t i v) a.self a.final
 termination_by (fuel, 7)
 
 /-- Value of a hierarchical reference (23.6). -/
@@ -1934,7 +1984,7 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
           for x in xs do es := es.push (← itemVal x et)
       | x => es := es.push (← itemVal x et)
     return .arr es
-  | .struct _ _ packed _ ms =>
+  | .struct _ _ _ _ ms =>
     let l := ms.toList
     let mut vals : Array Val := l.toArray.map fun (_, mt) => defaultVal mt
     -- the members in the order in which they are set
@@ -1970,8 +2020,7 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
           vals := vals.set! i (← itemVal x (l[i]).2)
           ord := ord.push i
         i := i + 1
-    if packed then return packedStructVal t vals ord.toList
-    return .strct vals
+    return structPatternVal t vals ord.toList
   | t =>
     -- a packed array or vector: items from the left
     let (r, ew) := leadDim t
@@ -2037,14 +2086,25 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
       | none => simError s!"cannot assign to '{f}' of class '{k}'"
     let r ← (lref fuel) b
     match r.ty with
-    | t@(.struct _ _ true _ _) =>
+    | t@(.struct _ k true _ ms) =>
       match memberLayout t f with
-      | some (off, w, mt) => return addBits r off w mt
+      | some (off, w, mt) =>
+        let r' := addBits r off w mt
+        if k != .taggedUnion then return r'
+        let base := match r.path.getLast? with
+          | some (.bits o _) => o
+          | _ => 0
+        let tb := tagBits ms.count
+        let tag : TagRef :=
+          { off := base + (t.width - tb : Nat), w := tb,
+            idx := ((memberIndex t f).map (·.1)).getD 0, name := f, count := ms.count }
+        return { r' with tags := r.tags ++ [tag] }
       | none => simError s!"no member '{f}'"
     | t@(.struct _ k false _ _) =>
       match memberIndex t f with
-      -- the value of a tagged union member is stored after the tag
-      | some (i, mt) => return { r with path := r.path ++ [.field (if k == .taggedUnion then 1 else i)], ty := mt }
+      | some (i, mt) =>
+        let sel := if k == .taggedUnion then Sel.member i t else .field i
+        return { r with path := r.path ++ [sel], ty := mt }
       | none => simError s!"no member '{f}'"
     | _ => return { r with ty := a.self }
   | .select a b i =>
@@ -2103,15 +2163,21 @@ def writeRef (fuel : Nat) (r : LRef) (v : Val) : SimM Unit := do
   else
     let s ← get
     let whole := s.vals[r.sig]!
+    -- a write to a member of a tagged union that has another current member
+    -- is an error (11.9)
+    let same ← match r.tagState whole with
+      | .ok => pure (readPath whole r.path r.ty == v)
+      | .unset _ => pure false
+      | .other f => notCurrent f
     if (!s.ns.forced.isEmpty || !s.ns.assigned.isEmpty) &&
         (s.ns.forced.contains r.sig || s.ns.assigned.contains r.sig) then
-      (writeSig fuel) r.sig (updatePath whole r.path v)
+      (writeSig fuel) r.sig (r.update whole v)
       return
-    if readPath whole r.path r.ty == v then return
+    if same then return
     let pv := if s.prevVal.contains r.sig then s.prevVal else s.prevVal.insert r.sig whole
     -- take the value out of the store, so that the update is done in place
     set { s with vals := s.vals.set! r.sig .null, prevVal := pv }
-    let new := updatePath whole r.path v
+    let new := r.update whole v
     modify fun s => { s with vals := s.vals.set! r.sig new }
     (notify fuel) r.sig
 termination_by (fuel, 4)
@@ -2423,7 +2489,8 @@ def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics
         let r? ← try some <$> (lref fuel) x catch _ => pure none
         if let some r := r? then
           if !r.void then
-            let id ← allocSig p.d.name ty false (← readRef r)
+            -- the accesses to the formal check the tags of tagged unions
+            let id ← allocSig p.d.name ty false (readPath (← readSig r.sig) r.path r.ty)
             modify fun s => { s with refs := s.refs.insert id r }
             frame := frame.insert p.d.name id
             i := i + 1
@@ -4227,8 +4294,10 @@ def runAssign (fuel : Nat) (aid : Nat) : SimM Unit := do
 termination_by (fuel, 5)
 
 /-- The targets of `force`, `release`, `assign` and `deassign`: whole
-signals or bits of resolved nets, as `(sig, voff, w, off)`. -/
-def pcaTargets (fuel : Nat) (lhs : Expr Ann) (voff : Nat) : SimM (Array (Nat × Nat × Nat × Nat)) := do
+signals or bits of resolved nets, as `(sig, voff, w, off)`.  With `start`
+(`force` and `assign`), a member of a packed tagged union must be the
+current one, or becomes it if there is none (11.9). -/
+def pcaTargets (fuel : Nat) (lhs : Expr Ann) (voff : Nat) (start : Bool) : SimM (Array (Nat × Nat × Nat × Nat)) := do
   let fuel + 1 := fuel | outOfFuel
   match lhs with
   | .concat _ es =>
@@ -4238,11 +4307,18 @@ def pcaTargets (fuel : Nat) (lhs : Expr Ann) (voff : Nat) : SimM (Array (Nat × 
     for x in es do
       let w := x.ann.self.width
       off := off - w
-      out := out ++ (← (pcaTargets fuel) x (voff + off))
+      out := out ++ (← (pcaTargets fuel) x (voff + off) start)
     return out
   | _ =>
     let r ← (lref fuel) lhs
     if r.void then return #[]
+    if start && !r.tags.isEmpty then
+      let whole ← readSig r.sig
+      match r.tagState whole with
+      | .ok => pure ()
+      | .other f => notCurrent f
+      -- select the member, keeping its value
+      | .unset _ => (writeRef fuel) r (readPath whole r.path r.ty)
     match r.path with
     | [] => return #[(r.sig, voff, lhs.ann.self.width, 0)]
     | [.bits o w] =>
@@ -4298,7 +4374,7 @@ termination_by (fuel, 6)
 
 /-- `assign`, `deassign`, `force`, `release` (10.6). -/
 def procAssign (fuel : Nat) (k : ProcAssignKind) (lhs : Expr Ann) (rhs : Option (Expr Ann)) : SimM Unit := do
-  let tgts ← (pcaTargets fuel) lhs 0
+  let tgts ← (pcaTargets fuel) lhs 0 (k matches .force | .assign)
   match k, rhs with
   | .force, some r | .assign, some r =>
     let isForce := k == .force

@@ -1,4 +1,4 @@
-CORE
+CORE vlsim-unsupported
 tagged_union.sv
 
 ^x=42$

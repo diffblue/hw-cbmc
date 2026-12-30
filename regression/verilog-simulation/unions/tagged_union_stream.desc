@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+tagged_union_stream.sv
+
+^.*cannot be streamed \(11\.4\.14\.1\)$
+^EXIT=1$
+^SIGNAL=0$
+--

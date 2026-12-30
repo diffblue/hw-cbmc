@@ -208,6 +208,12 @@ def valExpr (p : Pos) (v : Val) (t : Ty) : Option (Expr Pos) :=
   | .arr es, .unpacked et _ => do
     let items ← es.toList.mapM fun e => valExpr p e et
     some (.pattern p items)
+  | .strct fs, t@(.struct _ .taggedUnion _ _ ms) => do
+    let i ← currentMember? v t
+    match _h : ms.toList[i]?, fs[1]? with
+    | some (n, .void), _ => some (.tagged p n (.empty p))
+    | some (n, mt), some x => some (.tagged p n (← valExpr p x mt))
+    | _, _ => none
   | .strct fs, .struct _ _ _ _ ms => do
     let items ← (fs.toList.zip ms.toList).attach.mapM fun ⟨(f, (n, mt)), _⟩ => do
       pure (Expr.keyMember p n (← valExpr p f mt))
@@ -218,6 +224,7 @@ decreasing_by
   all_goals first
     | decreasing_tactic
     | (have := Members.sizeOf_lt_of_mem_toList (List.of_mem_zip ‹_›).2; simp_all; omega)
+    | (have := Members.sizeOf_lt_of_mem_toList (List.mem_of_getElem? ‹_›); simp_all; omega)
 
 /-! ## Evaluation -/
 
@@ -435,6 +442,14 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
     | .cls c =>
       let (v, t) ← symValue h f (classMember? (← get) c f)
       return toFinal (if decide (t = a.self) then v else convert v t a.self) a.self a.final
+    | t@(.struct _ .taggedUnion packed _ _) =>
+      let v ← evalA h b
+      let some (i, mt) := memberIndex t f | unsupported s!"member '{f}'"
+      if mt == .void || currentMember? v t != some i then
+        error s!"tagged union member '{f}' accessed while it is not the current member (11.9)"
+      match packed, v with
+      | false, .strct fs => return toFinal fs[1]! a.self a.final
+      | _, v => return toFinal (.bv ((v.toBV t.width).extract 0 mt.width)) a.self a.final
     | t@(.struct _ _ true _ _) =>
       let bv ← evalA h b
       match memberLayout t f with
@@ -542,6 +557,10 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
     return toFinal (.bv ((v.toBV a.self.width).resize a.self.width x.ann.final.signed)) a.self a.final
   | .castConst _ x => return toFinal (← evalA h x) x.ann.final a.final
   | .pattern _ items => return toFinal (← evalPattern h a.self items) a.self a.final
+  | .tagged _ m x =>
+    let some (i, mt) := memberIndex a.self m | unsupported s!"member '{m}'"
+    let v ← if mt == .void then pure Val.null else evalItem h x mt
+    return toFinal (taggedVal a.self i v) a.self a.final
   | .uconcat _ items =>
     let et := match a.self with
       | .unpacked et _ => et
@@ -722,7 +741,7 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
           for x in xs do es := es.push (← evalItem h x et)
       | x => es := es.push (← evalItem h x et)
     return .arr es
-  | .struct _ _ packed _ ms =>
+  | .struct _ _ _ _ ms =>
     let l := ms.toList
     let mut vals : Array Val := l.toArray.map fun (_, mt) => defaultVal mt
     -- the members in the order in which they are set
@@ -769,8 +788,7 @@ def evalPattern (h : Hooks) (t : Ty) (items : List (Expr Ann)) : TC Val := do
           vals := vals.set! i (← evalItem h x (l[i]).2)
           ord := ord.push i
         i := i + 1
-    if packed then return packedStructVal t vals ord.toList
-    return .strct vals
+    return structPatternVal t vals ord.toList
   | t =>
     -- a packed array or vector: items from the left
     let (r, ew) := leadDim t
@@ -949,6 +967,8 @@ def lpath (h : Hooks) (e : Expr Ann) : TC (Option (String × List Sel × Ty)) :=
   | .member a b f =>
     let some (n, p, t) ← lpath h b | return none
     match t with
+    | .struct _ .taggedUnion _ _ _ =>
+      unsupported "an assignment to a member of a tagged union in a constant function"
     | .struct _ _ true _ _ =>
       match memberLayout t f with
       | some (off, w, mt) => return some (n, addBits p off w, mt)
