@@ -201,8 +201,11 @@ system in the style of the Verilog front end:
   if one is assigned, the others are nondeterministic instead.
 - **Reals.** A `real` or `shortreal` variable of the design is a signal
   with the bits of its IEEE 754 encoding.  Assignments, literals, unary
-  minus, `==`, `!=`, `?:` and the conversion from `shortreal` to `real`
-  are supported, and conversions of constants to the real types.
+  minus, `==`, `!=`, `?:` and the conversions from `shortreal` to `real`
+  and from integral types to the real types are supported, and the
+  conversion of constants to `shortreal`.  An integral value that is not
+  representable is rounded to the nearest value, and to even in the case of
+  a tie, as by `svsim`; the Verilog front end rounds a tie away from zero.
   Arithmetic, relational operators, other conversions, parameters, and
   variables of subroutines and procedures are not.  `svsynth` does not
   synthesize reals.
