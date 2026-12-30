@@ -1,0 +1,11 @@
+CORE broken-smv-lean
+bmc_unsupported_property1.smv
+--k-induction --bound 1
+^\[spec1\] EG x = FALSE: UNSUPPORTED: unsupported by k-induction$
+^\[spec2\] G x = FALSE: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The base case does not replace the status that k-induction gives to spec1.

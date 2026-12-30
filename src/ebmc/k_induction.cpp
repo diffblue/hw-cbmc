@@ -221,7 +221,8 @@ void k_inductiont::operator()()
   {
     if(
       !supported(property) && !property.is_assumed() &&
-      !property.is_disabled() && !property.is_proved())
+      !property.is_disabled() && !property.is_proved() &&
+      !property.is_unsupported())
     {
       property.unsupported("unsupported by k-induction");
     }

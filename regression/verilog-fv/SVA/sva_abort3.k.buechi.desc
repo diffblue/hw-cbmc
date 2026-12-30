@@ -1,0 +1,12 @@
+CORE buechi
+sva_abort3.sv
+--buechi --k-induction --bound 10
+^\[main\.p0\] .*: PROVED$
+^\[main\.p1\] .*: UNSUPPORTED: sva_implicit_weak not convertible to Buechi$
+^\[main\.p2\] .*: UNSUPPORTED: sva_implicit_weak not convertible to Buechi$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+k-induction keeps the reason why p1 and p2 are unsupported.
