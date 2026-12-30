@@ -30,7 +30,12 @@ public:
     : log(_message_handler), symbol_table(_symbol_table)
   {
     sim_state.function_call_handler = [this](const exprt &call)
-    { return call_function(to_verilog_function_call(call)); };
+    {
+      if(to_verilog_function_call(call).is_system_function_call())
+        return call_system_function(to_function_call_expr(call));
+      else
+        return call_function(to_verilog_function_call(call));
+    };
   }
 
   /// Limit on the number of statements executed without simulation time
@@ -69,6 +74,10 @@ private:
   bool loop_exit();
   void declare(const verilog_declt &);
   mp_integer call_function(const verilog_function_callt &);
+
+  /// The value of a call of a system function.  Throws ebmc_errort if the
+  /// function is not supported.
+  mp_integer call_system_function(const function_call_exprt &);
 
   // Event scheduling follows 1800-2017 section 4.4.  Each 'initial' block
   // is a process.  A process runs until it executes a delay, and is then

@@ -451,6 +451,13 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
   }
   else if(id == ID_typecast)
     return eval_expr(expr.operands()[0]);
+  else if(id == ID_zero_extend)
+  {
+    // the type checker uses these to widen values to an unsigned type
+    const auto &op = to_zero_extend_expr(expr).op();
+    const std::size_t width = type_width(op.type());
+    return extract_bits(eval_expr(op), width, 0, width);
+  }
   else if(id == ID_extractbits)
   {
     // the type checker uses these to narrow values
@@ -504,6 +511,17 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
     }
     return result;
   }
+  else if(id == ID_onehot || id == ID_onehot0)
+  {
+    // 1800-2017 20.9; the type checker replaces the function calls
+    const exprt &op = to_unary_expr(expr).op();
+    const std::size_t width = type_width(op.type());
+    mp_integer bits = extract_bits(eval_expr(op), width, 0, width);
+    mp_integer ones = 0;
+    for(; bits != 0; bits /= 2)
+      ones += bits % 2;
+    return ones == 1 || (id == ID_onehot0 && ones == 0) ? 1 : 0;
+  }
   else if(id == ID_verilog_logical_equality)
     return mp_integer{
       eval_expr(expr.operands()[0]) == eval_expr(expr.operands()[1]) ? 1 : 0};
@@ -531,9 +549,7 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
   }
   else if(id == ID_function_call)
   {
-    if(
-      function_call_handler &&
-      !to_verilog_function_call(expr).is_system_function_call())
+    if(function_call_handler)
       return function_call_handler(expr);
     return 0;
   }
