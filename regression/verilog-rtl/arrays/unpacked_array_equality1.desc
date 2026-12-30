@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 unpacked_array_equality1.sv
 --bound 0
 ^\[main\.p0\] .* PROVED up to bound 0$

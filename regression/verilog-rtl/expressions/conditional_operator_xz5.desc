@@ -1,0 +1,18 @@
+CORE
+conditional_operator_xz5.sv
+--bound 0
+^\[main\.p_and\] .* PROVED up to bound 0$
+^\[main\.p_or\] .* PROVED up to bound 0$
+^\[main\.p_not\] .* PROVED up to bound 0$
+^\[main\.p_band\] .* PROVED up to bound 0$
+^\[main\.p_bor\] .* PROVED up to bound 0$
+^\[main\.p_bxor\] .* PROVED up to bound 0$
+^\[main\.p_bnot\] .* PROVED up to bound 0$
+^\[main\.p_cond\] .* PROVED up to bound 0$
+^\[main\.p_int1\] .* PROVED up to bound 0$
+^\[main\.p_int2\] .* PROVED up to bound 0$
+^\[main\.n0\] .* REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
