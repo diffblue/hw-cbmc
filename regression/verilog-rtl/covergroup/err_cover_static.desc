@@ -1,0 +1,48 @@
+CORE svsynth
+err_cover_static.sv
+
+^design err_cover_static$
+^  input clk : 1$
+^  input a : 2$
+^  signal u1\.clk : 1$
+^  signal u2\.clk : 1$
+^  signal u2\.a : 2$
+^  signal u3\.clk : 1$
+^  signal u3\.a : 2$
+^  signal u4\.clk : 1$
+^  signal u5\.clk : 1$
+^  signal u6\.clk : 1$
+^  signal u6\.a : 2$
+^  %0 : 1 = sig clk$
+^  %1 : 2 = sig a$
+^  assign u1\.clk = %0$
+^  assign u2\.clk = %0$
+^  assign u2\.a = %1$
+^  assign u3\.clk = %0$
+^  assign u3\.a = %1$
+^  assign u4\.clk = %0$
+^  assign u5\.clk = %0$
+^  assign u6\.clk = %0$
+^  assign u6\.a = %1$
+^end$
+^err_cover_static\.sv:13:3: synthesis warning: err_cover_static\.u1: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:11:1: synthesis warning: err_cover_static\.u1: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:11:1: synthesis error: err_cover_static\.u1: the call of the method 'sample' of a covergroup has a call of the function 'cnt' \(an assignment to its result variable 'cnt', which a later call can read\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_static\.sv:20:3: synthesis warning: err_cover_static\.u2: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:18:1: synthesis warning: err_cover_static\.u2: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:18:1: synthesis error: err_cover_static\.u2: the call of the method 'sample' of a covergroup has a call of the function 'acc' \(an assignment to its result variable 'acc', which a later call can read\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_static\.sv:27:3: synthesis warning: err_cover_static\.u3: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:25:1: synthesis warning: err_cover_static\.u3: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:25:1: synthesis error: err_cover_static\.u3: the call of the method 'sample' of a covergroup has a call of the function 'sum' \(an assignment to 'k'\), which may have a side effect: synthesis skips the statements of covergroups, so it would skip the side effect \(19\.8\)$
+^err_cover_static\.sv:34:3: synthesis warning: err_cover_static\.u4: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:32:1: synthesis warning: err_cover_static\.u4: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:32:1: synthesis warning: err_cover_static\.u4: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^err_cover_static\.sv:41:3: synthesis warning: err_cover_static\.u5: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:39:1: synthesis warning: err_cover_static\.u5: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:39:1: synthesis warning: err_cover_static\.u5: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^err_cover_static\.sv:53:3: synthesis warning: err_cover_static\.u6: covergroup 'cg' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:46:1: synthesis warning: err_cover_static\.u6: the covergroup instance 'c' is ignored by synthesis \(19\)$
+^err_cover_static\.sv:46:1: synthesis warning: err_cover_static\.u6: the method 'sample' of a covergroup is ignored by synthesis \(19\.8\)$
+^EXIT=4$
+^SIGNAL=0$
+--

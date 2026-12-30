@@ -1,0 +1,32 @@
+CORE svsynth
+err_static.sv
+
+^design err_static$
+^  input clk : 1$
+^  signal u1\.clk : 1$
+^  signal u1\.x : 4$
+^  signal u1\.y : 4$
+^  signal u1\.cnt\.cnt : 4$
+^  signal u2\.y : 4$
+^  signal u3\.clk : 1$
+^  signal u3\.y : 4$
+^  %0 : 1 = sig clk$
+^  %1 : 1 = sig u1\.clk$
+^  %2 : 4 = sig u1\.cnt\.cnt$
+^  %3 : 4 = const 4'h1$
+^  %4 : 4 = add %2 %3$
+^  %5 : 1 = sig u3\.clk$
+^  assign u1\.clk = %0$
+^  dff u1\.x = %4 @\(posedge %1\)$
+^  dff u1\.cnt\.cnt = %4 @\(posedge %1\)$
+^  dff u1\.y = %4 @\(posedge %1\)$
+^  assign u2\.y = %3$
+^  assign u3\.clk = %0$
+^  dff u3\.y = %3 @\(posedge %5\)$
+^end$
+^err_static\.sv:16:1: synthesis error: err_static\.u2: the static variable 'k' of 'next' is read before it is written in a call outside of a procedure \(a continuous assignment, a port connection or an assertion\): its value from a previous call is not synthesized \(13\.3\.2, 13\.4\.2\)$
+^err_static\.sv:21:1: synthesis error: err_static\.u3: a delay in the static task 't' is not synthesized: its calls could overlap in time and share its static variables \(13\.3\.1, 13\.3\.2\)$
+^err_static\.sv:10:1: synthesis error: err_static\.u1: 'u1\.cnt\.cnt' has several drivers \(always and always\): only the first one is synthesized$
+^EXIT=4$
+^SIGNAL=0$
+--

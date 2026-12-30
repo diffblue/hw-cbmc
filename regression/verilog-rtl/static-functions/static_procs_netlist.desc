@@ -1,0 +1,18 @@
+CORE svsynth
+static_procs.sv
+
+^design static_procs$
+^  assign y1 = %\d+$
+^  dff y2 = %\d+ @\(posedge %\d+\)$
+^  assign y3 = %\d+$
+^  assign y4 = %\d+$
+^EXIT=0$
+^SIGNAL=0$
+--
+^  signal
+^  dff (inc|sat)\.
+warning
+error
+--
+The static variables of 'inc' and 'sat' are temporaries: every call writes
+them before it reads them, so they need no signals.

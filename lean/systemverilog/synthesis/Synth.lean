@@ -58,6 +58,46 @@ structure VarInfo where
   /-- a variable of a block of a procedure with a static lifetime: its
   value is not kept between activations -/
   staticLocal : Bool := false
+  /-- a static variable of a subroutine: its index in `SynSt.slots` -/
+  slot : Option Nat := none
+  deriving Inhabited
+
+/-- A static variable of a subroutine (13.3.1, 13.4.2, 6.21): a formal,
+the result variable (13.4.1) or a static local of a static subroutine,
+or a local declared `static` in an automatic one.  There is one per
+subroutine and instance of the scope that declares it, allocated when
+the subroutine is declared (`Design.staticSub`).  A static variable
+that a call may read before the call writes it (`stateful`, decided from
+the body of the subroutine before synthesis, `Design.slotReads`) keeps
+its value between calls, procedures and time steps: its leaves are
+signals named `<path><subroutine>.<var>`, written by the procedures like
+the variables of the scope (`slotSignals`: when the subroutine is
+declared if the variable has an initializer, else when a procedure first
+uses it).  The others are temporaries shared by the calls (no call reads
+their values from before). -/
+structure Slot where
+  /-- the name of its signals -/
+  name : String
+  sub  : String
+  var  : String
+  ty   : Ty
+  /-- the scope of the subroutine -/
+  sid  : Nat
+  /-- the initializer, executed once at time 0 (6.21) -/
+  init : Option (Expr Ann)
+  /-- the leaves; `none` if the type is not synthesized -/
+  ag   : Option (Agg Nat)
+  /-- the instance and the position of the declaration (for the
+  diagnostics about its signals) -/
+  inst : String
+  pos  : Pos
+  deriving Inhabited
+
+/-- The static formals and the result variable of a static subroutine
+(indices into `SynSt.slots`). -/
+structure SubSlots where
+  ports  : Std.HashMap String Nat := {}
+  result : Option Nat := none
   deriving Inhabited
 
 /-- Named entities. -/
@@ -290,6 +330,38 @@ structure SynSt where
   /-- a context whose values must be constants (parameters): x and z bits
   are 0 -/
   noFree   : Bool := false
+  /-- the static variables of subroutines -/
+  slots    : Array Slot := #[]
+  /-- the static variables of each static subroutine, by the scope that
+  declares it and its name -/
+  subSlots : Std.HashMap (Nat × String) SubSlots := {}
+  /-- the static variables that keep their values (signals): those that
+  a call may read before it writes them (`Design.slotReads`) -/
+  stateful : Std.HashSet Nat := {}
+  /-- the default lifetime of the subroutines of the current unit is
+  automatic (`module automatic`, 13.3.1, 13.4.2) -/
+  dfltAuto : Bool := false
+  /-- in a procedure whose writes drive the variables (an `always` or
+  `initial` procedure, an initializer); not in a continuous assignment,
+  a port connection or an assertion -/
+  procCtx  : Bool := false
+  /-- a constant expression (a parameter value, 13.4.3): subroutines get
+  fresh variables, initialized as at the start -/
+  constEval : Bool := false
+  /-- the static variables of subroutines whose reads before they are
+  written are reported in the current context (`slotOldRead`) -/
+  slotErrs : Std.HashSet Nat := {}
+  /-- the static variables of subroutines whose values from before are
+  read in a procedure (`readLeaf`) -/
+  slotOldUse : Std.HashSet Nat := {}
+  /-- the writes of static variables of subroutines that keep their values
+  in calls outside of procedures, with the instance and the position:
+  reported if a procedure reads the value from before
+  (`Design.slotWriteErrs`) -/
+  slotOutWrites : Array (Nat × String × Pos) := #[]
+  /-- in a call of the static task of this name (`Lower.callSub`): its
+  delays are not synthesized (13.3.2) -/
+  staticTask : Option String := none
   deriving Inhabited
 
 abbrev SM := StateT SynSt (Except String)
@@ -510,6 +582,61 @@ def Net.constByCases? (net : Net) (i : Nat) : Option Nat := Id.run do
   return result
 
 def constByCases? (i : Nat) : SM (Option Nat) := return (← get).net.constByCases? i
+
+/-- Is the Boolean connective `op` (of width `w`) evaluated by
+`constByAtoms?` (and not an atom)? -/
+def isConnective (op : Op) (w : Nat) : Bool :=
+  match op with
+  | .const _ | .not _ | .bin .and .. | .bin .or .. | .bin .xor .. | .mux .. | .repl ..
+  | .concat _ => true
+  | .extract .. => w > 1
+  | _ => false
+
+/-- The value of node `i` if it is the same for all values of its atoms:
+the 1-bit nodes in its cone below the Boolean connectives
+(`isConnective`), taken as independent bits (an over-approximation, so
+that a constant found is the value).  For the masks of the bits written
+on the paths of a procedure, which are such connectives of the
+conditions of the branches (`readLeaf`).  `none` if the cone has other
+nodes or more than `maxCaseBits` atoms. -/
+def Net.constByAtoms? (net : Net) (i : Nat) : Option Nat := Id.run do
+  if let some v := net.const? i then return some v
+  let mut inCone : Std.HashSet Nat := {}
+  let mut cone : Array Nat := #[]
+  let mut atoms : Array Nat := #[]
+  let mut stack : List Nat := [i]
+  for _ in [0:maxCaseWork] do
+    match stack with
+    | [] => break
+    | j :: rest =>
+      stack := rest
+      if inCone.contains j then continue
+      inCone := inCone.insert j
+      let some nd := net.nodes[j]? | return none
+      if isConnective nd.op nd.width then
+        cone := cone.push j
+        stack := nd.op.args ++ stack
+      else if nd.width == 1 then atoms := atoms.push j
+      else return none
+      if cone.size * 2 ^ maxCaseBits > maxCaseWork || atoms.size > maxCaseBits then return none
+  unless stack.isEmpty do return none
+  let order := cone.qsort (· < ·)
+  let wd := Rtl.widthIn net.nodes
+  let mut result : Option Nat := none
+  for a in [0:2 ^ atoms.size] do
+    let mut vals : Std.HashMap Nat Nat := {}
+    let mut k := 0
+    for j in atoms do
+      vals := vals.insert j ((a >>> k) % 2)
+      k := k + 1
+    for j in order do
+      let nd := net.nodes[j]!
+      vals := vals.insert j (Rtl.evalOp nd.width nd.op (fun x => vals.getD x 0) wd (fun _ => 0))
+    let v := vals.getD i 0
+    match result with
+    | none => result := some v
+    | some r => if r != v then return none
+  return result
 
 def zero (w : Nat) : SM Nat := cnst 0 (max w 1)
 def one1 : SM Nat := cnst 1 1
@@ -741,13 +868,13 @@ def elemName (r : Rng) (p : Nat) : String :=
 /-- Allocate a variable of type `ty`: a signal for each leaf (`sig`), or
 temporaries.  `none` if the type is not synthesized. -/
 def allocVar (fuel : Nat) (name : String) (ty : Ty) (sig : Bool) (dir : PortDir := .none)
-    (staticLocal := false) : SM (Option (Agg Nat)) := do
+    (staticLocal := false) (slot : Option Nat := none) : SM (Option (Agg Nat)) := do
   let fuel + 1 := fuel | outOfFuel
   match ty.intInfo? with
   | some i =>
     if i.width == 0 || i.width > maxWidth then return none
     let sid ← if sig then some <$> newSignal name i.width dir else pure none
-    let v ← newVar { name, width := i.width, signed := i.signed, sig := sid, staticLocal }
+    let v ← newVar { name, width := i.width, signed := i.signed, sig := sid, staticLocal, slot }
     return some (.leaf v)
   | none =>
     match ty with
@@ -755,14 +882,14 @@ def allocVar (fuel : Nat) (name : String) (ty : Ty) (sig : Bool) (dir : PortDir 
       if r.width * (max 1 (leafCount et)) > maxElements then return none
       let mut es := #[]
       for p in [0:r.width] do
-        match ← allocVar fuel (name ++ elemName r p) et sig dir staticLocal with
+        match ← allocVar fuel (name ++ elemName r p) et sig dir staticLocal slot with
         | some a => es := es.push a
         | none => return none
       return some (.arr r es)
     | .struct _ _ false _ ms =>
       let mut fs := #[]
       for (f, ft) in ms.toList do
-        match ← allocVar fuel (name ++ "." ++ f) ft sig dir staticLocal with
+        match ← allocVar fuel (name ++ "." ++ f) ft sig dir staticLocal slot with
         | some a => fs := fs.push a
         | none => return none
       return some (.strct (ms.toList.map (·.1)) fs)
@@ -795,22 +922,15 @@ def typeWhy (ty : Ty) : String :=
   | .intf .. => "virtual interfaces are not synthesized (25.9)"
   | t => s!"variables of type '{t}' are not synthesized"
 
-/-- Declare a variable of the design (signals) in the current scope. -/
-def declVar (name : String) (ty : Ty) (dir : PortDir := .none) : SM (Option (Agg Nat)) := do
-  let path := (← curScope).path
-  match ← allocVar aggFuel (path ++ name) ty true dir with
-  | some a =>
-    declare name (.var a ty)
-    if let .unpacked _ (.range r) := ty then
-      let inner := match ty with
-        | .unpacked (.unpacked _ (.range r2)) _ => r2.width
-        | _ => 1
-      let info : ArrayInfo := { name := path ++ name, elems := r.width * inner, width := leafWidth ty }
-      modify fun s => { s with net := { s.net with arrays := s.net.arrays.push info } }
-    return some a
-  | none =>
-    declare name (.bad (typeWhy ty))
-    return none
+/-- Record the unpacked array `name` of type `ty` (signals) for the
+output. -/
+def addArrayInfo (name : String) (ty : Ty) : SM Unit := do
+  if let .unpacked _ (.range r) := ty then
+    let inner := match ty with
+      | .unpacked (.unpacked _ (.range r2)) _ => r2.width
+      | _ => 1
+    let info : ArrayInfo := { name, elems := r.width * inner, width := leafWidth ty }
+    modify fun s => { s with net := { s.net with arrays := s.net.arrays.push info } }
 where
   leafWidth (t : Ty) : Nat :=
     match t with
@@ -818,6 +938,33 @@ where
       | .unpacked e2 _ => e2.width
       | e => e.width
     | t => t.width
+
+/-- Make the static variable `k` of a subroutine, which keeps its value
+(`SynSt.stateful`), of signals: one for each leaf, named like it. -/
+def slotSignals (k : Nat) : SM Unit := do
+  let sl := (← get).slots[k]!
+  let some ag := sl.ag | return
+  let (inst0, pos0) := ((← get).inst, (← get).pos)
+  modify fun s => { s with inst := sl.inst, pos := sl.pos }
+  discard <| ag.mapM aggFuel fun v => do
+    let vi := (← get).vars[v]!
+    if vi.sig.isNone then
+      let s ← newSignal vi.name vi.width
+      modify fun st => { st with vars := st.vars.set! v { vi with sig := some s } }
+  addArrayInfo sl.name sl.ty
+  modify fun s => { s with inst := inst0, pos := pos0 }
+
+/-- Declare a variable of the design (signals) in the current scope. -/
+def declVar (name : String) (ty : Ty) (dir : PortDir := .none) : SM (Option (Agg Nat)) := do
+  let path := (← curScope).path
+  match ← allocVar aggFuel (path ++ name) ty true dir with
+  | some a =>
+    declare name (.var a ty)
+    addArrayInfo (path ++ name) ty
+    return some a
+  | none =>
+    declare name (.bad (typeWhy ty))
+    return none
 
 /-! ## Reading and writing variables in procedures -/
 
@@ -868,18 +1015,81 @@ def oldValue (v : Nat) : SM Nat := do
 def staticReadErr (vi : VarInfo) : SM Unit :=
   serr s!"the static variable '{vi.name}' of a block is read before it is written: the value of a previous activation is not synthesized (6.21)"
 
-def readLeaf (v : Nat) : SM Nat := do
+/-- The static variable `k` of a subroutine, which keeps its value
+(`stateful`), is read where it may not have been written, in a call
+outside of a procedure: its value from a previous call is not
+synthesized.  Reported once per context (`SynSt.slotErrs`). -/
+def slotOldRead (k : Nat) : SM Unit := do
+  if (← get).slotErrs.contains k then return
+  modify fun s => { s with slotErrs := s.slotErrs.insert k }
+  let sl := (← get).slots[k]!
+  serr s!"the static variable '{sl.var}' of '{sl.sub}' is read before it is written in a call outside of a procedure (a continuous assignment, a port connection or an assertion): its value from a previous call is not synthesized (13.3.2, 13.4.2)"
+
+/-- The error about a write of the static variable `k` of a subroutine,
+which keeps its value, in a call outside of a procedure. -/
+def slotWriteMsg (sl : Slot) : String :=
+  s!"the static variable '{sl.var}' of '{sl.sub}' keeps its value between calls (13.3.2, 13.4.2): a call outside of a procedure (a continuous assignment, a port connection or an assertion) that writes it is not synthesized"
+
+/-- Are all bits of mask `dfn` (width `w`) written where the current path
+condition `alive` holds? -/
+def coveredAlive (dfn w : Nat) : SM Bool := do
+  if (← constOf? dfn) == some (mask w) then return true
+  let na ← notN (← get).p.alive
+  let r ← orN dfn (← if w == 1 then pure na else mk (.repl w na) w)
+  return (← get).net.constByAtoms? r == some (mask w)
+
+/-- A use of variable `v` in the current context: the first use in a
+procedure of a static variable of a subroutine that keeps its value makes
+it of signals (`slotSignals`). -/
+def useSlot (v : Nat) : SM Unit := do
+  let vi := (← get).vars[v]!
+  if let (some k, none) := (vi.slot, vi.sig) then
+    if (← get).procCtx && (← get).stateful.contains k then slotSignals k
+
+/-- The value of variable `v` (`write`: for a write of a part of it, or
+under a condition).  A read in a procedure of the value from before of a
+static variable of a subroutine that keeps its value is recorded
+(`SynSt.slotOldUse`); a write does not read it in this sense, so that
+a procedure that writes such a variable before it reads it uses it as a
+temporary (`Design.finishProc`). -/
+def readLeaf (v : Nat) (write := false) : SM Nat := do
+  useSlot v
   let inProc := (← get).inProc
+  -- a static variable of a subroutine that keeps its value, outside of a
+  -- procedure (a temporary one is never read before it is written,
+  -- `Design.slotReads`)
+  let outside (vi : VarInfo) : SM (Option Nat) := do
+    match vi.slot with
+    | some k => return if (← get).procCtx || !(← get).stateful.contains k then none else some k
+    | none => return none
+  -- a read of a static variable of a subroutine that keeps its value, in
+  -- a procedure
+  let inside (vi : VarInfo) : SM (Option Nat) := do
+    match vi.slot, vi.sig with
+    | some k, some _ => return if (← get).procCtx && !write then some k else none
+    | _, _ => return none
+  let oldUse (k : Nat) : SM Unit := do
+    modifyP fun p => { p with oldReads := p.oldReads.insert v }
+    modify fun s => { s with slotOldUse := s.slotOldUse.insert k }
   match (← get).p.env.get? v with
   | some e =>
     let vi ← varInfo v
-    if vi.staticLocal && vi.sig.isNone && inProc then
+    if let some k ← outside vi then
+      -- written on some paths only
+      unless ← coveredAlive e.dfn vi.width do slotOldRead k
+    else if let some k ← inside vi then
+      unless ← coveredAlive e.dfn vi.width do oldUse k
+    else if vi.staticLocal && vi.sig.isNone && inProc then
       -- written on some paths only
       if (← constOf? e.dfn) != some (mask vi.width) then staticReadErr vi
     return e.val
   | none =>
     let vi ← varInfo v
-    if vi.sig.isSome then
+    if let some k ← outside vi then
+      slotOldRead k
+      return ← zero vi.width
+    if let some k ← inside vi then oldUse k
+    else if vi.sig.isSome && !(write && vi.slot.isSome) then
       modifyP fun p => { p with oldReads := p.oldReads.insert v }
     else if vi.staticLocal && inProc then staticReadErr vi
     oldValue v
@@ -901,6 +1111,7 @@ def Off.bits (off : Off) (w wv : Nat) : Nat :=
 `blocking = false` for a nonblocking assignment (10.4.2). -/
 def writeLeaf (v : Nat) (off : Off) (w : Nat) (part : Nat) (blocking : Bool)
     (fresh : Bool := false) : SM Unit := do
+  useSlot v
   let vi ← varInfo v
   let wv := vi.width
   let st := (← get).p
@@ -910,12 +1121,24 @@ def writeLeaf (v : Nat) (off : Off) (w : Nat) (part : Nat) (blocking : Bool)
     | .c lo => lo == 0 && w ≥ wv
     | .d .. => false
   let unused := whole && (fresh || (← isConst1 st.alive))
+  -- a static variable of a subroutine written outside of a procedure: a
+  -- temporary, or, if it keeps its value, the write is reported if a
+  -- procedure reads the value from before (`Design.slotWriteErrs`)
+  let outside := vi.slot.isSome && !(← get).procCtx
+  if outside && (← get).stateful.contains (vi.slot.getD 0) then
+    let k := vi.slot.getD 0
+    unless (← get).slotErrs.contains k do
+      modify fun s => { s with slotOutWrites := s.slotOutWrites.push (k, s.inst, s.pos) }
   let old ← match cur? with
     | some e => pure e.val
     | none =>
-      -- the previous value of a static variable of a block is only
-      -- needed where it is read (`readLeaf`)
-      if blocking && !unused && !(vi.staticLocal && vi.sig.isNone) then readLeaf v else oldValue v
+      -- the previous value of a static variable of a block or of a
+      -- temporary static variable of a subroutine is only needed where it
+      -- is read (`readLeaf`); that of a static variable of a subroutine
+      -- outside of a procedure is not synthesized (its initial value 0)
+      let temp := (vi.staticLocal || vi.slot.isSome) && vi.sig.isNone
+      if outside then zero wv
+      else if blocking && !unused && !temp then readLeaf v (write := true) else oldValue v
   let dfn0 ← match cur? with
     | some e => pure e.dfn
     | none => zero wv

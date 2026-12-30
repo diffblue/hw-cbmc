@@ -1,0 +1,10 @@
+CORE svsynth
+static_procs.sv
+--sim static_procs.stim
+^y1=0101 y3=0010 y4=0111$
+^y2=0100$
+^y1=0000 y3=0000 y4=1100$
+^y2=0000$
+^EXIT=0$
+^SIGNAL=0$
+--

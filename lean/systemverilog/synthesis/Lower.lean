@@ -120,6 +120,16 @@ def underCond (c : Option Nat) (m : SM Unit) : SM Unit := do
     m
     modifyP fun p => { p with alive := a }
 
+/-- A timing control that synthesis ignores (`what`, with the warning
+`msg`); in a static task it is an error: the calls of the task could then
+overlap in time and share its static variables (13.3.1, 13.3.2), which
+is not synthesized. -/
+def ignoredTiming (what msg : String) : SM Unit := do
+  match (← get).staticTask with
+  | some t =>
+    serr s!"{what} in the static task '{t}' is not synthesized: its calls could overlap in time and share its static variables (13.3.1, 13.3.2)"
+  | none => swarn msg
+
 /-- Resolve a callee: functions are not hidden by the result variable of
 the function being inlined (13.4.1). -/
 def lookupFunc (pkg : Option String) (n : String) : SM (Option Ent) := do
@@ -140,10 +150,17 @@ the function being checked (an assignment or increment operator), calls a
 task, a method, a system function or task other than the pure ones and
 those that only print, or a function that has one (or that has an output,
 inout or ref argument), or contains `new`.  The variables local to a
-function are its arguments, its return variable, and the variables that
-are automatic: those of an automatic function, those declared
-`automatic`, and loop variables (12.7); writing a static variable of a
-function is a side effect, since the next call can read it (13.3.1). -/
+function are those whose writes no later call and no other part of the
+design can observe: its arguments (each call writes them before its body
+runs), the variables that are automatic (those of an automatic function,
+those declared `automatic`, and loop variables, 12.7), the result
+variable of an automatic function, and a static variable (the result
+variable of a static function, 13.4.1, or a static local) whose value
+from a previous call no call reads: one that does not keep its value
+(`SynSt.stateful`, decided by `Design.slotReads` as for synthesis).
+Writing another static variable of a function is a side effect, since
+the next call can read it (13.3.1, 13.3.2).  A static variable of a type
+that synthesis does not have is not local. -/
 
 /-- The nesting budget of `exprEffect` (expressions, statements and
 calls); deeper nesting, e.g. a recursive function, counts as a side
@@ -197,6 +214,37 @@ def mentions (n : String) : Nat → Expr Ann → Bool
     match e with
     | .ident _ none m => m == n
     | e => e.children.any (mentions n fuel)
+
+/-- May the statement `s` of a function mention the simple identifier
+`n` (read or write it)?  A `return` with a value counts: it writes the
+result variable (13.4.1).  `true` for the statements that it does not
+analyze. -/
+def stmtMentions (n : String) : Nat → Stmt Ann → Bool
+  | 0, _ => true
+  | fuel + 1, s =>
+    let m := mentions n fuel
+    let go := stmtMentions n fuel
+    match s with
+    | .null | .brk | .cont | .ret _ none => false
+    | .blocking l _ none r | .nonblocking l none r => m l || m r
+    | .expr e _ => m e
+    | .ifStmt _ c t e => m c || go t || (e.map go).getD false
+    | .caseStmt _ _ _ e items =>
+      m e || items.any fun | .mk ls b => ls.any m || go b
+    | .block _ none decls body =>
+      decls.any (fun
+        | .var _ _ _ xs => xs.any fun x => x.name == n || (x.init.map m).getD false
+        | _ => true) || body.any go
+    | .forLoop init c step body =>
+      init.any (fun
+        | .decl _ d => d.name == n || (d.init.map m).getD false
+        | .assign l r => m l || m r) ||
+      (c.map m).getD false || step.any m || go body
+    | .whileLoop c b | .doWhile b c | .repeatLoop c b => m c || go b
+    | .forever b => go b
+    | .foreach a vs b => m a || vs.contains (some n) || go b
+    | .ret _ (some _) => true
+    | _ => true
 
 mutual
 /-- A part of the expression `e` that may have a side effect, described,
@@ -284,9 +332,16 @@ def stmtEffect (fuel : Nat) (sid : Nat) (auto : Bool) (locals : List String) (s 
       for d in decls do
         if let .var _ lt _ xs := d then
           for x in xs do
-            if let some i := x.init then
-              if let some m ← exprEffect fuel (some sid) locals i then return some m
-            if auto || lt == some .automatic then locals := x.name :: locals
+            match Sim.staticId? x.init with
+            | some k =>
+              -- a static variable (its initializer is executed once at
+              -- time 0, 6.21): local unless it keeps its value
+              -- (`Design.slotReads`)
+              if !(← get).stateful.contains k then locals := x.name :: locals
+            | none =>
+              if let some i := x.init then
+                if let some m ← exprEffect fuel (some sid) locals i then return some m
+              if auto || lt == some .automatic then locals := x.name :: locals
       for b in body do
         if let some m ← stmtEffect fuel sid auto locals b then return some m
       return none
@@ -340,28 +395,43 @@ def subEffect (fuel : Nat) (f : Subroutine Ann) (sid : Nat) : SM (Option String)
       if let some i := p.d.init then
         if let some m ← exprEffect fuel (some sid) [] i then
           return some (callEffect f.name m)
+    -- (`Design.staticSub` gives each subroutine its lifetime)
     let auto := f.lifetime == some .automatic
-    let mut locals : List String := f.name :: f.ports.map (·.d.name)
-    let mut statics : List String := []
+    -- the static variables that keep their values: a call may read them
+    -- before it writes them (`Design.slotReads`)
+    let kept := (← get).stateful
+    -- the formals: each call writes the inputs before the body runs, so
+    -- the value of a static one from a previous call is never read (and
+    -- it is not visible elsewhere: svsynth does not resolve hierarchical
+    -- references to the variables of subroutines)
+    let mut locals : List String := f.ports.map (·.d.name)
+    -- the result variable of a static function (13.4.1) is local unless
+    -- it keeps its value
+    let resultKept := match ((← get).subSlots.get? (sid, f.name)).bind (·.result) with
+      | some k => kept.contains k
+      | none => false
+    if !resultKept then locals := f.name :: locals
     for d in f.decls do
       if let .var _ lt _ xs := d then
         for x in xs do
+          -- the initializer of a static variable (marked `Sim.staticRef`)
+          -- is executed once at time 0, not by the call (6.21)
           if let some i := x.init then
-            if let some m ← exprEffect fuel (some sid) locals i then
-              return some (callEffect f.name m)
-          if auto || lt == some .automatic then locals := x.name :: locals
-          else if x.init.isNone then statics := x.name :: statics
-    -- a static variable without an initializer that every call assigns
-    -- before it reads it, by one of the assignments that the body starts
-    -- with, keeps no state between calls (13.3.1)
-    let mut seen : List (Expr Ann) := []
-    for b in f.body do
-      match b with
-      | .blocking (.ident _ none n) .eq none r =>
-        if statics.contains n && !(r :: seen).any (mentions n fuel) then
-          locals := n :: locals
-        seen := r :: seen
-      | _ => break
+            if (Sim.staticId? x.init).isNone then
+              if let some m ← exprEffect fuel (some sid) locals i then
+                return some (callEffect f.name m)
+          match Sim.staticId? x.init with
+          | some k => if !kept.contains k then locals := x.name :: locals
+          | none =>
+            -- (a static variable of a type that synthesis does not have is
+            -- not marked, and not local)
+            if auto && lt != some .static || lt == some .automatic then locals := x.name :: locals
+    -- (the other writes of static variables are found below; a read of
+    -- the result variable would be taken for a call, and `return` writes
+    -- it)
+    if resultKept && f.body.any (stmtMentions f.name effectFuel) then
+      return some (callEffect f.name
+        s!"an assignment to its result variable '{f.name}', which a later call can read")
     for b in f.body do
       if let some m ← stmtEffect fuel sid auto locals b then
         return some (callEffect f.name m)
@@ -616,10 +686,15 @@ def hierEnt (fuel : Nat) (e : Expr Ann) : SM (Option Ent) := do
   | _ => return none
 termination_by structural fuel
 
-/-- The value of a constant integral expression. -/
-def constIntOf (fuel : Nat) (e : Expr Ann) : SM (Option Int) := do
+/-- The value of a constant integral expression (`isConst`: a constant
+expression by the rules of the language, whose function calls are
+constant function calls, 13.4.3). -/
+def constIntOf (fuel : Nat) (e : Expr Ann) (isConst := true) : SM (Option Int) := do
   let fuel + 1 := fuel | outOfFuel
+  let c0 := (← get).constEval
+  if isConst then modify fun s => { s with constEval := true }
   let n ← cE fuel e
+  modify fun s => { s with constEval := c0 }
   let wn ← wOf n
   match ← constOf? n with
   | some v => return some (if e.ann.final.signed then toInt v wn else v)
@@ -1653,10 +1728,12 @@ def refDefault (fuel : Nat) (f : Subroutine Ann) (tp : TfPort Ann) : SM (Option 
 termination_by structural fuel
 
 /-- Inline a call of function or task `f` declared in scope `sid` (13.3,
-13.4, 13.5): the formals and locals are temporaries; inputs are copied
-in, outputs copied out; `return` clears `alive` up to the end of the
-call; the formals of `ref` arguments are aliases of the actuals (13.5.2).
-Returns the value of a function. -/
+13.4, 13.5): the formals and locals of an automatic subroutine are fresh
+temporaries; those of a static one are its static variables (`Slot`,
+13.3.2, 13.4.2), except in a constant expression (13.4.3); inputs are
+copied in, outputs copied out; `return` clears `alive` up to the end of
+the call; the formals of `ref` arguments are aliases of the actuals
+(13.5.2).  Returns the value of a function. -/
 def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann)) :
     SM (Option (Agg Nat)) := do
   let fuel + 1 := fuel | outOfFuel
@@ -1664,6 +1741,14 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
   -- would then be shared)
   let s0 := ((← get).callDepth, (← get).inProc)
   let saved := ((← get).frames, (← get).cur, (← get).retVar, (← get).p.ret, (← get).p.alive)
+  -- the static variables of the formals and of the result
+  let isStatic := f.lifetime == some .static && !(← get).constEval
+  let ss? := (← get).subSlots.get? (sid, f.name)
+  let ss : Option SubSlots := if isStatic then ss? else none
+  let slotAgg (k? : Option Nat) : SM (Option (Option (Agg Nat))) := do
+    match k? with
+    | some k => return some ((← get).slots[k]!.ag)
+    | none => return none
   if s0.1 ≥ maxCallDepth then
     serr s!"the calls of '{f.name}' are nested more than {maxCallDepth} deep (recursion?)"
     return none
@@ -1696,7 +1781,9 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
   -- the context of the subroutine
   -- the body is executed as a procedure (also for a call in a continuous
   -- assignment or a parameter value)
-  modify fun s => { s with frames := [{}], cur := sid, callDepth := s.callDepth + 1, inProc := true }
+  let task0 := (← get).staticTask
+  modify fun s => { s with frames := [{}], cur := sid, callDepth := s.callDepth + 1, inProc := true,
+                           staticTask := if f.isTask && isStatic then some f.name else task0 }
   let z ← zero1
   modifyP fun p => { p with ret := z }
   let mut formals : Array (TfPort Ann × Option (Agg Nat)) := #[]
@@ -1724,7 +1811,10 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
         formals := formals.push (tp, none)
       j := j + 1
       continue
-    let ag? ← allocVar aggFuel tp.d.name ty false
+    let slot? ← slotAgg (ss.bind (·.ports.get? tp.d.name))
+    let ag? ← match slot? with
+      | some ag? => pure ag?
+      | none => allocVar aggFuel tp.d.name ty false
     match ag? with
     | some ag =>
       declare tp.d.name (.var ag ty)
@@ -1734,10 +1824,12 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
           match tp.d.init with
           | some d => if tp.dir == .output then pure none else some <$> cA fuel d
           | none => pure none
+      -- (a static formal is written under the path condition: it keeps
+      -- its value where the call is not executed)
       if let some v := init then
         discard <| Agg.zipM aggFuel (fun var x => do
           let vi ← varInfo var
-          writeLeaf var (.c 0) vi.width (← resize x vi.width false) true (fresh := true)
+          writeLeaf var (.c 0) vi.width (← resize x vi.width false) true (fresh := slot?.isNone)
           pure 0) ag v
       formals := formals.push (tp, some ag)
     | none =>
@@ -1747,7 +1839,10 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
   -- the result variable
   let rty := f.ann.self
   let rv ← if !f.isTask && !(rty matches .void) then do
-      match ← allocVar aggFuel f.name rty false with
+      let ag? ← match ← slotAgg (ss.bind (·.result)) with
+        | some ag? => pure ag?
+        | none => allocVar aggFuel f.name rty false
+      match ag? with
       | some ag =>
         declare f.name (.var ag rty)
         pure (some ag)
@@ -1760,7 +1855,9 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
   for d in f.decls do declLocal fuel d false
   for st in f.body do exec fuel st
   modify fun s => { s with blocks := blocks0 }
-  -- the result and the outputs
+  -- the result and the outputs, read on all paths of the call (also those
+  -- that left it with `return`)
+  modifyP fun p => { p with alive := saved.2.2.2.2 }
   let res ← match rv with
     | some ag => some <$> ag.mapM aggFuel readLeaf
     | none => pure none
@@ -1774,24 +1871,37 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
     i := i + 1
   let (fr, cur, rvs, ret, alive) := saved
   modify fun s => { s with frames := fr, cur, retVar := rvs, callDepth := s.callDepth - 1,
-                           p := { s.p with ret, alive }, inProc := s0.2 }
+                           p := { s.p with ret, alive }, inProc := s0.2, staticTask := task0 }
   for (x, v, ty) in outs do assignVal fuel x v ty true
   return res
 termination_by structural fuel
 
 /-- A declaration in a block or subroutine: temporaries (`static`: a
-block variable of a static procedure). -/
+block variable of a static procedure), or the static variable of a
+subroutine that the declaration is marked with (`Design.staticDecls`),
+which is not initialized here (6.21). -/
 def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
   let fuel + 1 := fuel | outOfFuel
   match d with
   | .var _ lt _ ds =>
     for x in ds do
       let ty := x.ann.self
+      let mut xinit := x.init
+      if let some k := Sim.staticId? x.init then
+        let sl := (← get).slots[k]!
+        if !(← get).constEval then
+          match sl.ag with
+          | some ag => declare x.name (.var ag ty)
+          | none => declare x.name (.bad (typeWhy ty))
+          continue
+        -- in a constant function call (13.4.3): a fresh variable,
+        -- initialized as at the start
+        xinit := sl.init
       let st := static && lt != some .automatic
-      match ← allocVar aggFuel x.name ty false (staticLocal := st && x.init.isNone) with
+      match ← allocVar aggFuel x.name ty false (staticLocal := st && xinit.isNone) with
       | some ag =>
         declare x.name (.var ag ty)
-        if let some init := x.init then
+        if let some init := xinit then
           let v ← cA fuel init
           discard <| Agg.zipM aggFuel (fun var y => do
             let vi ← varInfo var
@@ -1811,7 +1921,11 @@ def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
       let ty := x.ann.self
       match x.init with
       | some init =>
-        match ← cA fuel init with
+        let c0 := (← get).constEval
+        modify fun s => { s with constEval := true }
+        let v ← cA fuel init
+        modify fun s => { s with constEval := c0 }
+        match v with
         | .leaf n => declare x.name (.const (.leaf (← resize n (max ty.width 1) init.ann.final.signed)) ty (some init))
         | v => declare x.name (.const v ty (some init))
       | none => declare x.name (.bad "a parameter without a value")
@@ -1836,7 +1950,8 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
       return ← skipCover "assignments to covergroup instances and their options are ignored by synthesis (19)"
         "the assignment to a covergroup instance or option has" "19.3, 19.7"
         (lvalueOperands lhs ++ coverValueParts rhs)
-    if ctl.isSome then swarn "intra-assignment timing controls are ignored by synthesis"
+    if ctl.isSome then
+      ignoredTiming "an intra-assignment timing control" "intra-assignment timing controls are ignored by synthesis"
     discard (assignOpE fuel lhs op rhs true)
   | .nonblocking lhs ctl rhs =>
     if ← coverRooted lhs then
@@ -1844,7 +1959,8 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
       return ← skipCover "assignments to covergroup instances and their options are ignored by synthesis (19)"
         "the assignment to a covergroup instance or option has" "19.3, 19.7"
         (lvalueOperands lhs ++ coverValueParts rhs)
-    if ctl.isSome then swarn "intra-assignment timing controls are ignored by synthesis"
+    if ctl.isSome then
+      ignoredTiming "an intra-assignment timing control" "intra-assignment timing controls are ignored by synthesis"
     discard (assignOpE fuel lhs .eq rhs false)
   | .expr e _ => execExpr fuel e
   | .ifStmt _ c t e =>
@@ -1879,21 +1995,24 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
     let blocks0 := (← get).blocks
     if let some n := name then modify fun st => { st with blocks := n :: st.blocks }
     modify fun s => { s with frames := {} :: s.frames }
-    for d in decls do declLocal fuel d true
+    -- the variables of a block of a subroutine that are not static
+    -- variables (`Design.staticDecls`) are automatic
+    let static := (← get).callDepth == 0
+    for d in decls do declLocal fuel d static
     for b in body do exec fuel b
     modify fun s => { s with frames := s.frames.drop 1, blocks := blocks0 }
   | .forLoop init c step body => forLoop fuel init c step body
   | .whileLoop c body => loopN fuel (some c) body [] false
   | .doWhile body c => loopN fuel (some c) body [] true
   | .repeatLoop n body =>
-    let some k ← constIntOf fuel n | serr "repeat with a non-constant count is not synthesized"
+    let some k ← constIntOf fuel n (isConst := false) | serr "repeat with a non-constant count is not synthesized"
     repeatN fuel k.toNat body
   | .forever body => loopN fuel none body [] false
   | .foreach arr vars body => foreachS fuel arr vars body
   | .timed ctl body =>
     match ctl with
     | .delay _ =>
-      swarn "delays are ignored by synthesis"
+      ignoredTiming "a delay" "delays are ignored by synthesis"
       exec fuel body
     | _ =>
       serr "event controls inside a procedure are not synthesized (only one clocking event per procedure)"

@@ -1,0 +1,7 @@
+CORE
+ebmc_result_var.sv
+--bound 5
+^\[main\.assert\.1\] always main\.x <= 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

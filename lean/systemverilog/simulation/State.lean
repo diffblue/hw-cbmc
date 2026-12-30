@@ -558,6 +558,14 @@ structure State where
   /-- nesting depth of function calls (no timing controls allowed) -/
   funDepth : Nat := 0
   retVal   : Option (Val × Ty) := none
+  /-- a constant expression is evaluated (a parameter value, 13.4.3): the
+  calls of static subroutines get fresh variables, initialized as at the
+  start of the simulation (`staticInits`), and do not see or change the
+  static variables of the run time -/
+  constEval : Bool := false
+  /-- the initializers of the static variables of subroutines and blocks
+  (6.21), by their storage -/
+  staticInits : Std.HashMap Nat (Expr Ann) := {}
   /-- set by a statement that suspends the running process -/
   suspended : Bool := false
   -- time and event regions

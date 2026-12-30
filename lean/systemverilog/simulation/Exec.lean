@@ -407,6 +407,14 @@ def staticScope? (sid : Nat) (n : String) : SimM (Option Nat) := do
   | some (.scope c) => return some c
   | _ => return none
 
+/-- The static variables of a call of the subroutine `n` declared in
+scope `sid` (`staticScope?`); none in a constant expression, whose calls
+get fresh variables, initialized as at the start of the simulation
+(13.4.3). -/
+def callStatics? (sid : Nat) (n : String) : SimM (Option Nat) := do
+  if (← get).constEval then return none
+  staticScope? sid n
+
 def popLocalsM (free : Bool) : SimM Unit := do
   let s ← get
   match s.locals with
@@ -547,6 +555,19 @@ def withReadMode (mode : Nat) (m : SimM α) : SimM α := do
     return r
   catch e =>
     modify fun s => { s with readMode := saved }
+    throw e
+
+/-- Evaluate a constant expression (13.4.3): its function calls are
+constant function calls (`State.constEval`). -/
+def withConstEval (m : SimM α) : SimM α := do
+  let saved := (← get).constEval
+  modify fun s => { s with constEval := true }
+  try
+    let r ← m
+    modify fun s => { s with constEval := saved }
+    return r
+  catch e =>
+    modify fun s => { s with constEval := saved }
     throw e
 
 /-- Result of resolving a hierarchical name (23.6). -/
@@ -2352,7 +2373,7 @@ termination_by (fuel, 0)
 
 /-- Bind the actual arguments of a call to the formals (13.5): new
 variables for an automatic subroutine, the static storage (`statics`, see
-`staticScope?`) of a static one.  Returns the frame and the output
+`callStatics?`) of a static one.  Returns the frame and the output
 arguments. -/
 def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics : Option Nat) :
     SimM (Std.HashMap String Nat × List (Expr Ann × Nat × Ty)) := do
@@ -2413,22 +2434,27 @@ def declLocals (fuel : Nat) (ds : List (Decl Ann)) : SimM Unit := do
     match d with
     | .var _ lt _ items =>
       for x in items do
+        let mut init? := x.init
         -- a static variable: its storage, not a new variable (6.21)
         if lt == some .static then
           if let some id := staticId? x.init then
-            addLocal x.name id
-            continue
+            if !(← get).constEval then
+              addLocal x.name id
+              continue
+            -- in a constant function call (13.4.3): a new variable,
+            -- initialized as at the start of the simulation
+            init? := (← get).staticInits.get? id
         let ty := x.ann.self
         let id ← allocSig x.name ty false (defaultVal ty)
         addLocal x.name id
-        if let some init := x.init then
+        if let some init := init? then
           let v ← (eval fuel) init
           (writeSig fuel) id (convert v init.ann.final ty)
     | .param _ _ items =>
       for x in items do
         let ty := x.ann.self
         let v ← match x.init with
-          | some init => do pure (convert (← (eval fuel) init) init.ann.final ty)
+          | some init => do pure (convert (← withConstEval ((eval fuel) init)) init.ann.final ty)
           | none => pure (defaultVal ty)
         let id ← allocSig x.name ty false v
         addLocal x.name id
@@ -2450,7 +2476,7 @@ def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : Lis
     unsupported s!"call of the DPI imported function '{(f.name.drop 4).toString}' (35.5)"
   if (← get).funDepth ≥ maxCallDepth then
     simError s!"function calls nested too deeply (more than {maxCallDepth} nested calls, at '{f.name}')"
-  let statics ← staticScope? defScope f.name
+  let statics ← callStatics? defScope f.name
   let (frame, outs) ← (bindArgs fuel) f args statics
   let s ← get
   let saved := (s.stack, s.scope, s.locals, s.retVal, s.suspended)
@@ -2477,6 +2503,10 @@ def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : Lis
     if watched then blockTrigger (covHooks fuel) defScope f.name self true
     modify fun s => { s with stack := f.body.map K.stmt ++ [K.funRet] }
     (runUntilFunRet fuel)
+    -- `return e` assigns the result variable (13.4.1), whose value a
+    -- static function keeps for the next call
+    if let (some (v, t), some id) := ((← get).retVal, retId) then
+      (writeSig fuel) id (convert v t retTy)
     if watched && !(← get).finished then blockTrigger (covHooks fuel) defScope f.name self false
     let st ← get
     let res ← match st.retVal, retId with
@@ -2531,7 +2561,7 @@ def callTaskO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (E
   if f.name.startsWith "DPI:" then
     unsupported s!"call of the DPI imported task '{(f.name.drop 4).toString}' (35.5)"
   if (← get).funDepth > 0 then simError s!"task '{f.name}' called from a function (13.4)"
-  let (frame, outs) ← (bindArgs fuel) f args (← staticScope? defScope f.name)
+  let (frame, outs) ← (bindArgs fuel) f args (← callStatics? defScope f.name)
   let s ← get
   let (callerScope, callerLocals) := (s.scope, s.locals)
   set { s with scope := defScope, locals := frame :: obj.toList }

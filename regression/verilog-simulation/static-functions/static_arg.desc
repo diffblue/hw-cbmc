@@ -1,0 +1,12 @@
+CORE vlsim-unsupported
+static_arg.sv
+
+^s=0000 r=0000 w=0000 acc\.o=0000$
+^s=0001 r=0000 w=0010 acc\.o=0001$
+^s=0001 r=0011 w=0010 acc\.o=0011$
+^s=0100 r=0011 w=1000 acc\.o=0100$
+^EXIT=0$
+^SIGNAL=0$
+--
+error
+unsupported

@@ -1,0 +1,20 @@
+# u1 counts in every cycle (x1 = 1, 2, 3), u2 only while en is 1 (en = 0
+# in cycle 1: x2 = 0, 1, 2); static_pkg::next.n counts once (p = 1, 2, 3).
+set clk 0
+set en 0
+init
+print x1 x2 p
+set clk 1
+settle
+print x1 x2 p u1.cnt.cnt u2.cnt.cnt
+set clk 0
+set en 1
+settle
+set clk 1
+settle
+print x1 x2 p u1.cnt.cnt u2.cnt.cnt
+set clk 0
+settle
+set clk 1
+settle
+print x1 x2 p u1.cnt.cnt u2.cnt.cnt

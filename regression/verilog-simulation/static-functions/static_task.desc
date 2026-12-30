@@ -1,0 +1,17 @@
+CORE vlsim-unsupported
+static_task.sv
+
+^2: t a=2$
+^3: t a=2$
+^11: tl i=0$
+^11: tl i=0$
+^12: tl i=1$
+^12: tl i=1$
+^13: tl i=2$
+^13: tl i=2$
+^13: n=6$
+^EXIT=0$
+^SIGNAL=0$
+--
+error
+unsupported

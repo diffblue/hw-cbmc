@@ -103,7 +103,11 @@ formals and the result variable of a static subroutine are static
 (13.3.1, 13.4.1); `bindArgs` and `callFunction` find their storage in the
 scope `NAME()` of the subroutine.  Named blocks and subroutines with
 static variables get a runtime scope, for hierarchical references
-(23.6). -/
+(23.6).  A constant function call (13.4.3: in a parameter value or
+another constant expression, `State.constEval`) does not use the
+storage: its subroutines get new variables, initialized with the
+initializers of the declarations (`State.staticInits`), so that it
+neither sees nor changes the values of other calls. -/
 
 /-- Is the variable declaration static?  Explicit `static`/`automatic`,
 otherwise the lifetime of the enclosing subroutine or block (`auto`). -/
@@ -122,6 +126,8 @@ def staticDecls (sid : Nat) (auto : Bool) (ds : List (Decl Ann)) : BM (List (Dec
         declareIn sid x.name (.sig id)
         if let some init := x.init then
           modify fun b => { b with inits := b.inits.push (id, init, sid) }
+          -- (for the constant function calls, 13.4.3)
+          modifyThe State fun s => { s with staticInits := s.staticInits.insert id init }
         pure { x with init := some (staticRef id x.ann) }
       return .var c (some .static) dt items'
     | d => return d
@@ -153,8 +159,8 @@ def pushAssign (ca : CAssign) : BM Unit :=
 def instCount (sid : Nat) (i : GateInst Ann) : BM Nat := do
   match i.range with
   | some (m, l) =>
-    let vm ← withCtx sid [] (eval m)
-    let vl ← withCtx sid [] (eval l)
+    let vm ← withCtx sid [] (withConstEval (eval m))
+    let vl ← withCtx sid [] (withConstEval (eval l))
     let a := (valInt? vm m.ann.final.signed).getD 0
     let b := (valInt? vl l.ann.final.signed).getD 0
     return (a - b).natAbs + 1
@@ -215,7 +221,7 @@ def declDecl (sid : Nat) (d : Decl Ann) : BM Unit := do
       let ty := x.ann.self
       let v ← match x.init with
         | some init => do
-          let v ← withCtx sid [] (eval init)
+          let v ← withCtx sid [] (withConstEval (eval init))
           pure (convert v init.ann.final ty)
         | none => pure (defaultVal ty)
       declareIn sid x.name (.const v ty)
@@ -272,7 +278,7 @@ abbrev CompM := StateT CompSt (ExceptT String SimM)
 def cfail (msg : String) : CompM α := throwThe String msg
 
 def constNatS (sid : Nat) (e : Expr Ann) : SimM Nat := do
-  let v ← withCtx sid [] (eval e)
+  let v ← withCtx sid [] (withConstEval (eval e))
   return ((valInt? v e.ann.final.signed).getD 0).toNat
 
 def srange (sid : Nat) (r : SRange Ann) : CompM (Nat × Option Nat) := do
