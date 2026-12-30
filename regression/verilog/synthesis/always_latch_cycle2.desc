@@ -1,0 +1,7 @@
+CORE
+always_latch_cycle1.sv
+--bdd
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

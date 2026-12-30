@@ -87,6 +87,14 @@ protected:
   /// given latch, see latch_previous.
   const symbolt &add_latch_previous(const symbolt &);
 
+  /// Replaces the selects of constant bits from a concatenation by
+  /// selects from the operand that contains the bits.
+  static void select_from_concatenations(exprt &);
+
+  /// Replaces the reads of the given slices in the given expression
+  /// by their previous values; reads of other slices are kept.
+  void replace_previous(const previous_slicest &, exprt &);
+
   using kindt = verilog_rtl_definitiont::kindt;
 
   void convert_definitions(const verilog_rtlt &, transt &);
@@ -735,6 +743,128 @@ verilog_transition_relationt::add_latch_previous(const symbolt &symbol)
 
 /*******************************************************************\
 
+Function: verilog_transition_relationt::select_from_concatenations
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: The selects of the bits of a concatenation then no longer
+          mention the other operands.
+
+\*******************************************************************/
+
+void verilog_transition_relationt::select_from_concatenations(exprt &expr)
+{
+  for(auto &op : expr.operands())
+    select_from_concatenations(op);
+
+  if(expr.id() != ID_extractbit && expr.id() != ID_extractbits)
+    return;
+
+  auto &select_op = expr.operands()[0];
+  auto &index_op = expr.operands()[1];
+
+  if(select_op.id() != ID_concatenation || !index_op.is_constant())
+    return;
+
+  auto lower_opt = numeric_cast<mp_integer>(index_op);
+  auto bits_opt = type_try_dynamic_cast<bitvector_typet>(expr.type());
+  mp_integer width = 1;
+
+  if(expr.id() == ID_extractbits)
+  {
+    if(bits_opt == nullptr)
+      return;
+    width = bits_opt->get_width();
+  }
+
+  if(!lower_opt.has_value())
+    return;
+
+  // the operands are given from the most significant one
+  mp_integer operand_lower = 0;
+
+  for(auto it = select_op.operands().rbegin();
+      it != select_op.operands().rend();
+      ++it)
+  {
+    mp_integer operand_width;
+
+    if(it->type().id() == ID_bool)
+      operand_width = 1;
+    else if(
+      auto operand_type = type_try_dynamic_cast<bitvector_typet>(it->type()))
+      operand_width = operand_type->get_width();
+    else
+      return;
+
+    if(
+      *lower_opt >= operand_lower &&
+      *lower_opt + width <= operand_lower + operand_width)
+    {
+      auto offset = from_integer(*lower_opt - operand_lower, index_op.type());
+
+      if(expr.id() == ID_extractbit && it->type().id() == ID_bool)
+        expr = *it;
+      else if(expr.id() == ID_extractbit)
+        expr = extractbit_exprt{*it, offset};
+      else
+        expr = extractbits_exprt{*it, offset, expr.type()};
+
+      return;
+    }
+
+    operand_lower += operand_width;
+  }
+}
+
+/*******************************************************************\
+
+Function: verilog_transition_relationt::replace_previous
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+void verilog_transition_relationt::replace_previous(
+  const previous_slicest &previous_slices,
+  exprt &expr)
+{
+  for(auto &[read_identifier, read_slices] : previous_slices)
+  {
+    auto read_previous_it = latch_previous.find(read_identifier);
+    if(read_previous_it == latch_previous.end())
+      continue;
+
+    auto &read_symbol = symbol_table.lookup_ref(read_identifier);
+    const symbol_exprt read_raw{read_identifier, read_symbol.type};
+    const symbol_exprt read_previous{
+      read_previous_it->second, read_symbol.type};
+    auto read_whole = whole_slice(read_symbol.type);
+
+    std::map<verilog_rtl_slicet, exprt> previous_values;
+
+    for(auto &read_slice : read_slices)
+      previous_values.emplace(
+        read_slice, extract_range(read_previous, read_whole, read_slice));
+
+    auto replacement = compose_values(
+      previous_values,
+      read_raw,
+      [&read_raw, &read_whole](const verilog_rtl_slicet &fragment)
+      { return extract_range(read_raw, read_whole, fragment); });
+
+    replace_symbol(read_identifier, replacement, expr);
+  }
+}
+
+/*******************************************************************\
+
 Function: verilog_transition_relationt::convert_definitions
 
   Inputs:
@@ -759,7 +889,9 @@ void verilog_transition_relationt::convert_definitions(
       {
         auto &symbol = symbol_table.lookup_ref(identifier);
 
-        if(!symbol.is_lvalue)
+        // a variable that is also driven, e.g. by an instance, is
+        // forced, and no longer an lvalue
+        if(!symbol.is_lvalue && rtl.forced.find(identifier) == rtl.forced.end())
         {
           throw errort().with_location(symbol.location)
             << "latch assignment to non-variable `" << symbol.display_name()
@@ -865,40 +997,12 @@ void verilog_transition_relationt::convert_definitions(
         exprt slice_value = slice_entry.second.value;
         auto &cyclic_slices = slice_entry.second.cyclic_slices;
 
+        // A latch reads the previous values of some slices, and the
+        // current values of the others.
         if(slice_entry.second.is_latch())
-        {
-          // A latch reads the previous values of the slices that its
-          // process assigns, and the current values of other slices.
-          for(auto &[read_identifier, read_slices] :
-              slice_entry.second.previous_slices)
-          {
-            auto read_previous_it = latch_previous.find(read_identifier);
-            if(read_previous_it == latch_previous.end())
-              continue;
+          replace_previous(slice_entry.second.previous_slices, slice_value);
 
-            auto &read_symbol = symbol_table.lookup_ref(read_identifier);
-            const symbol_exprt read_raw{read_identifier, read_symbol.type};
-            const symbol_exprt read_previous{
-              read_previous_it->second, read_symbol.type};
-            auto read_whole = whole_slice(read_symbol.type);
-
-            std::map<verilog_rtl_slicet, exprt> previous_values;
-
-            for(auto &read_slice : read_slices)
-              previous_values.emplace(
-                read_slice,
-                extract_range(read_previous, read_whole, read_slice));
-
-            auto replacement = compose_values(
-              previous_values,
-              read_raw,
-              [&read_raw, &read_whole](const verilog_rtl_slicet &fragment)
-              { return extract_range(read_raw, read_whole, fragment); });
-
-            replace_symbol(read_identifier, replacement, slice_value);
-          }
-        }
-        else if(!cyclic_slices.empty())
+        if(!cyclic_slices.empty())
         {
           // the wire, with the bits of the cyclic slices replaced
           // by non-determinism
@@ -922,7 +1026,12 @@ void verilog_transition_relationt::convert_definitions(
 
       // The slices of a latched variable that are not assigned hold
       // their value.
-      const exprt &unassigned = previous_raw.has_value()
+      // The slices that are driven otherwise, e.g. by a gate or an
+      // instance, are unconstrained.
+      const bool forced =
+        rtl.forced.find(identifier) != rtl.forced.end() ||
+        rtl.constrained.find(identifier) != rtl.constrained.end();
+      const exprt &unassigned = previous_raw.has_value() && !forced
                                   ? static_cast<const exprt &>(*previous_raw)
                                   : nondet;
 
@@ -933,6 +1042,13 @@ void verilog_transition_relationt::convert_definitions(
         { return extract_range(unassigned, whole, fragment); });
 
       auto lowered_value = lower_to(std::move(value), lowered_type);
+
+      // The previous values of a latch are composed with the current
+      // values of the other slices, which the selects of the previous
+      // values do not read. Remove them, since the value of a slice
+      // should not mention slices that it does not read.
+      if(previous_raw.has_value())
+        select_from_concatenations(lowered_value);
 
       exprt lhs = symbol_expr(symbol, false);
 
@@ -1315,7 +1431,9 @@ void verilog_transition_relationt::convert_properties(const verilog_rtlt &rtl)
       symbol.location.set_comment(to_string(cond_for_comment));
     }
 
-    auto cond = lower(property.condition);
+    auto condition = property.condition;
+    replace_previous(property.previous_slices, condition);
+    auto cond = lower(condition);
 
     if(property.context != contextt::INITIAL && !property.is_cover())
     {

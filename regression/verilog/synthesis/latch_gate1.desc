@@ -1,0 +1,8 @@
+CORE
+latch_gate1.sv
+--bound 4
+^\[main\.n0\] .*: REFUTED$
+^\[main\.p0\] .*: PROVED up to bound 4$
+^EXIT=10$
+^SIGNAL=0$
+--

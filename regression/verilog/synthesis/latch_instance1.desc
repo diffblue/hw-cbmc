@@ -1,0 +1,9 @@
+CORE
+latch_instance1.sv
+--bound 4
+^\[main\.p0\] .*: PROVED up to bound 4$
+^\[main\.p1\] .*: PROVED up to bound 4$
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

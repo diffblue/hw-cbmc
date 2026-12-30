@@ -314,26 +314,46 @@ protected:
   /// the instance has already been processed.
   void record_forced(const exprt &lhs, const irep_idt &instance_identifier)
   {
+    record_identifiers(rtl.forced, lhs, instance_identifier);
+  }
+
+  /// Record that the given lvalue is driven by a constraint,
+  /// e.g. by a primitive gate.
+  void record_constrained(const exprt &lhs)
+  {
+    record_identifiers(rtl.constrained, lhs, irep_idt{});
+  }
+
+  /// Add the identifiers of the variables in the given lvalue to
+  /// the given set, except those inside the given instance.
+  void record_identifiers(
+    std::set<irep_idt> &dest,
+    const exprt &lhs,
+    const irep_idt &instance_identifier)
+  {
     if(lhs.id() == ID_symbol)
     {
       auto &identifier = to_symbol_expr(lhs).identifier();
-      if(!identifier.starts_with(id2string(instance_identifier) + '.'))
-        rtl.forced.insert(identifier);
+      if(
+        instance_identifier.empty() ||
+        !identifier.starts_with(id2string(instance_identifier) + '.'))
+        dest.insert(identifier);
     }
     else if(lhs.id() == ID_concatenation)
     {
       for(auto &op : lhs.operands())
-        record_forced(op, instance_identifier);
+        record_identifiers(dest, op, instance_identifier);
     }
     else if(lhs.id() == ID_typecast)
-      record_forced(to_typecast_expr(lhs).op(), instance_identifier);
+      record_identifiers(dest, to_typecast_expr(lhs).op(), instance_identifier);
     else if(
       lhs.id() == ID_verilog_bit_select ||
       lhs.id() == ID_verilog_non_indexed_part_select ||
       lhs.id() == ID_verilog_indexed_part_select_plus ||
       lhs.id() == ID_verilog_indexed_part_select_minus || lhs.id() == ID_member)
     {
-      record_forced(to_multi_ary_expr(lhs).op0(), instance_identifier);
+      record_identifiers(
+        dest, to_multi_ary_expr(lhs).op0(), instance_identifier);
     }
   }
 
@@ -587,7 +607,18 @@ protected:
     const verilog_rtl_slicet &,
     const symbol_exprt &);
 
-  void commit(const statet &, kindt, const source_locationt &);
+  /// Which reads in the values of a latch refer to previous values
+  enum class previous_scopet
+  {
+    ASSIGNED_SLICES, // the slices the process assigns
+    OWN_VARIABLE     // the entire variable the value is assigned to
+  };
+
+  void commit(
+    const statet &,
+    kindt,
+    const source_locationt &,
+    previous_scopet = previous_scopet::ASSIGNED_SLICES);
 
   /// Is the given value of a slice that of a latch? See build_always.
   bool is_latch_value(
@@ -3826,6 +3857,7 @@ void verilog_rtl_buildert::build_check(
 
   rtl.properties.back().is_sequence =
     statement.id() == ID_verilog_cover_sequence;
+  rtl.properties.back().is_immediate = !is_concurrent_assertion;
 }
 
 /*******************************************************************\
@@ -4108,13 +4140,14 @@ Function: verilog_rtl_buildert::commit
 void verilog_rtl_buildert::commit(
   const statet &state,
   kindt kind,
-  const source_locationt &source_location)
+  const source_locationt &source_location,
+  previous_scopet previous_scope)
 {
   // The slices assigned by a latch process, whose reads in the values
   // refer to their previous values.
-  std::map<irep_idt, std::vector<verilog_rtl_slicet>> previous_slices;
+  previous_slicest previous_slices;
 
-  if(kind == kindt::LATCH)
+  if(kind == kindt::LATCH && previous_scope == previous_scopet::ASSIGNED_SLICES)
   {
     for(auto &[identifier, slice_values] : state.values)
     {
@@ -4168,7 +4201,19 @@ void verilog_rtl_buildert::commit(
       }
 
       verilog_rtl_definitiont definition{kind, slice_entry.second};
-      definition.previous_slices = previous_slices;
+
+      if(
+        kind == kindt::LATCH && previous_scope == previous_scopet::OWN_VARIABLE)
+      {
+        // The previous value of the entire variable, so that the value
+        // does not mention the current value of any slice.
+        const symbolt &symbol = ns.lookup(identifier);
+        definition.previous_slices[identifier].push_back(
+          whole_slice(symbol_exprt{identifier, symbol.type}));
+      }
+      else
+        definition.previous_slices = previous_slices;
+
       slice_map.emplace(slice, std::move(definition));
     }
   }
@@ -4219,13 +4264,61 @@ void verilog_rtl_buildert::mark_self_dependent_wires()
 
     for(auto &entry : slice_map)
     {
-      // A latch reads the previous value of the identifier, which
-      // does not close a cycle.
-      if(entry.second.is_latch())
-        continue;
-
       std::vector<verilog_rtl_slicet> reads;
-      collect_reads(entry.second.value, identifier, whole, reads);
+
+      // The reads of a latch of slices that refer to their previous
+      // values do not close a cycle.
+      auto previous_it = entry.second.previous_slices.find(identifier);
+
+      if(
+        entry.second.is_latch() &&
+        previous_it != entry.second.previous_slices.end())
+      {
+        exprt value = entry.second.value;
+        symbol_exprt symbol_expr{identifier, symbol->type};
+
+        // the reads of exactly the slices
+        std::function<void(exprt &)> strip = [&](exprt &expr)
+        {
+          for(auto &previous : previous_it->second)
+            if(is_read_of_slice(expr, symbol_expr, previous))
+            {
+              expr = nil_exprt{};
+              return;
+            }
+
+          for(auto &op : expr.operands())
+            strip(op);
+        };
+
+        // all reads are of previous values
+        bool previous_whole = false;
+        for(auto &previous : previous_it->second)
+          if(previous == whole)
+            previous_whole = true;
+
+        if(!previous_whole)
+        {
+          strip(value);
+          collect_reads(value, identifier, whole, reads);
+        }
+
+        {
+          auto is_previous = [&previous_it](const verilog_rtl_slicet &read)
+          {
+            for(auto &previous : previous_it->second)
+              if(previous.lower <= read.lower && read.higher <= previous.higher)
+                return true;
+            return false;
+          };
+
+          reads.erase(
+            std::remove_if(reads.begin(), reads.end(), is_previous),
+            reads.end());
+        }
+      }
+      else
+        collect_reads(entry.second.value, identifier, whole, reads);
 
       auto &dest = successors[&entry.first];
 
@@ -4439,12 +4532,28 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
   auto old_context = property_context;
   property_context = verilog_rtl_propertyt::contextt::ALWAYS;
 
+  auto first_property = rtl.properties.size();
+
   build_statement(*body, state, framest{});
 
   property_context = old_context;
 
   if(always.id() == ID_verilog_always_latch)
   {
+    // The immediate checks of the process read the previous values of
+    // the slices that the process assigns, unless the value has been
+    // assigned before the check.
+    previous_slicest previous_slices;
+
+    for(auto &[identifier, slice_values] : state.values)
+      if(!is_cycle_local(identifier))
+        for(auto &slice_entry : slice_values)
+          previous_slices[identifier].push_back(slice_entry.first);
+
+    for(auto i = first_property; i < rtl.properties.size(); i++)
+      if(rtl.properties[i].is_immediate)
+        rtl.properties[i].previous_slices = previous_slices;
+
     // always_latch (1800-2017 9.2.2.3) denotes transparent latches: the
     // variables follow their data inputs while the enable is active, and
     // hold their previous value otherwise. The merge in build_if yields
@@ -4480,7 +4589,11 @@ void verilog_rtl_buildert::build_always(const verilog_always_baset &always)
     }
 
     commit(wire_state, kindt::WIRE, always.source_location());
-    commit(latch_state, kindt::LATCH, always.source_location());
+    commit(
+      latch_state,
+      kindt::LATCH,
+      always.source_location(),
+      previous_scopet::OWN_VARIABLE);
   }
 }
 
@@ -5824,7 +5937,10 @@ void verilog_rtl_buildert::build_gate_instances(
       const std::size_t driven = bidirectional ? 2 : 1;
 
       for(std::size_t i = 0; i < driven && i < connections.size(); i++)
+      {
         gate_terminals.push_back(connections[i]);
+        record_constrained(connections[i]);
+      }
     }
     else if(
       module == ID_and || module == ID_nand || module == ID_or ||
@@ -5855,6 +5971,7 @@ void verilog_rtl_buildert::build_gate_instances(
       rtl.constraints.push_back(
         equal_exprt{output, substitute(std::move(op), state)});
       gate_terminals.push_back(output);
+      record_constrained(output);
     }
     else if(module == ID_buf || module == ID_not)
     {
@@ -5883,6 +6000,7 @@ void verilog_rtl_buildert::build_gate_instances(
         rtl.constraints.push_back(
           equal_exprt{instance.connections()[i], substitute(rhs, state)});
         gate_terminals.push_back(instance.connections()[i]);
+        record_constrained(instance.connections()[i]);
       }
     }
     else

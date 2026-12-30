@@ -72,6 +72,9 @@ public:
   }
 };
 
+/// Slices by identifier
+using previous_slicest = std::map<irep_idt, std::vector<verilog_rtl_slicet>>;
+
 /// The definition of a slice of an identifier: the slice is either
 /// state-holding (a register), a wire, or a transparent latch, together
 /// with the defining expression.
@@ -94,11 +97,14 @@ public:
   /// e.g., `en ? d : q' for `if(en) q = d;' (1800-2017 9.2.2.3).
   exprt value;
 
-  /// For latches, the slices that the process assigns, by identifier.
-  /// Reads of these in \ref value refer to their value before the
-  /// process executes, which is the value in the previous state; reads
-  /// of other slices refer to their value in the current state.
-  std::map<irep_idt, std::vector<verilog_rtl_slicet>> previous_slices;
+  /// For latches, the slices whose reads in \ref value refer to their
+  /// value before the process executes, which is the value in the
+  /// previous state, by identifier. Reads of other slices refer to
+  /// their value in the current state. For always_latch, these are the
+  /// slices that the process assigns. For a latch inferred from an
+  /// explicit sensitivity list, which wakes up when it writes a
+  /// variable in the list, this is the entire variable.
+  previous_slicest previous_slices;
 
   /// For wires, the slices of the same identifier whose reads in
   /// \ref value close a combinational cycle back to this slice, i.e.,
@@ -167,6 +173,15 @@ public:
   /// distinguishes 'cover sequence' from 'cover property'
   bool is_sequence = false;
 
+  /// an immediate assertion, assumption or cover statement
+  /// in procedural code
+  bool is_immediate = false;
+
+  /// For immediate checks in an always_latch process, the slices that
+  /// the process assigns. Reads of these in the condition that are not
+  /// preceded by an assignment refer to the previous state.
+  previous_slicest previous_slices;
+
   verilog_rtl_propertyt(
     kindt _kind,
     contextt _context,
@@ -221,6 +236,10 @@ public:
   /// identifiers that are forced to a value, e.g. by a port
   /// connection; these become wires
   std::set<irep_idt> forced;
+
+  /// identifiers that are driven by constraints, e.g. by primitive
+  /// gates; unlike forced identifiers, these keep their kind
+  std::set<irep_idt> constrained;
 
   /// the initial values, from initial constructs and variable
   /// declarations with an initializer

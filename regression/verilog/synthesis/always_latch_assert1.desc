@@ -1,0 +1,7 @@
+CORE
+always_latch_assert1.sv
+--bound 4
+^\[main\.0\.p0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

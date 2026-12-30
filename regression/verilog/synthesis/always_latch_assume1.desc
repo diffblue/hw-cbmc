@@ -1,0 +1,7 @@
+CORE
+always_latch_assume1.sv
+--bound 4
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

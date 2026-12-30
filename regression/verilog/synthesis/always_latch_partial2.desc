@@ -1,0 +1,8 @@
+CORE
+always_latch_partial1.sv
+--bdd
+^\[main\.p0\] .*: PROVED$
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--

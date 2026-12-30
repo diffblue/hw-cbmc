@@ -1,0 +1,8 @@
+CORE
+latch_initial1.sv
+--bound 0
+^\[main\.p0\] .*: PROVED up to bound 0$
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
