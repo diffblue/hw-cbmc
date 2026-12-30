@@ -1,0 +1,22 @@
+KNOWNBUG
+covergroup_assertion1.sv
+--bound 3
+^\[main\.p0\] always .*: PROVED up to bound 3$
+^\[main\.c\.cp_count\.none\] cover .*: REFUTED up to bound 3$
+^\[main\.c\.cp_count\.number\[1\]\] cover .*: PROVED$
+^\[main\.c\.cp_count\.number\[2\]\] cover .*: PROVED$
+^\[main\.c\.cp_count\.number\[3\]\] cover .*: PROVED$
+^\[main\.c\.cp_grant\.to\[1\]\] cover .*: PROVED$
+^\[main\.c\.cp_grant\.to\[2\]\] cover .*: PROVED$
+^\[main\.c\.cp_grant\.to\[4\]\] cover .*: PROVED$
+^\[main\.c\.cp_grant\.several\] cover .*: REFUTED up to bound 3$
+^\[main\.c\.count_x_grant\.starved\] cover .*: REFUTED up to bound 3$
+^\[main\.c\.count_x_grant\.middle\] cover .*: PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+others
+--
+Covergroups are not supported by the verification engines.
+A covergroup next to an assertion, sampled when the assertion is triggered.

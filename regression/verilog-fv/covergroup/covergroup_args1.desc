@@ -1,0 +1,16 @@
+KNOWNBUG
+covergroup_args1.sv
+--bound 10 --numbered-trace
+^\[main\.cx\.cp\.below\] cover .*: PROVED$
+^Trace with 1 state:$
+^\[main\.cx\.cp\.above\] cover .*: REFUTED up to bound 10$
+^\[main\.cy\.cp\.below\] cover .*: PROVED$
+^Trace with 1 state:$
+^\[main\.cy\.cp\.above\] cover .*: PROVED$
+^Trace with 3 states:$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.

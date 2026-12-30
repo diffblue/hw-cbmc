@@ -1,0 +1,18 @@
+KNOWNBUG
+covergroup_auto_bins2.sv
+--bound 5
+^\[main\.c\.cp_op\.auto\[0\]\] cover .*: PROVED$
+^\[main\.c\.cp_op\.auto\[1\]\] cover .*: PROVED$
+^\[main\.c\.cp_op\.auto\[2\]\] cover .*: PROVED$
+^\[main\.c\.cp_op\.auto\[3\]\] cover .*: REFUTED up to bound 5$
+^\[main\.c\.cp_data\.auto\[0:63\]\] cover .*: PROVED$
+^\[main\.c\.cp_data\.auto\[64:127\]\] cover .*: PROVED$
+^\[main\.c\.cp_data\.auto\[128:191\]\] cover .*: REFUTED up to bound 5$
+^\[main\.c\.cp_data\.auto\[192:255\]\] cover .*: REFUTED up to bound 5$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+The traces for the bins must satisfy the assumptions.

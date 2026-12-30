@@ -1,0 +1,27 @@
+KNOWNBUG
+covergroup_bins1.sv
+--bound 10 --numbered-trace
+^\[main\.c\.cp\.one\] cover .*: PROVED$
+^Trace with 2 states:$
+^main\.counter@1 = 1$
+^\[main\.c\.cp\.set\] cover .*: PROVED$
+^Trace with 4 states:$
+^main\.counter@3 = 3$
+^\[main\.c\.cp\.range\] cover .*: PROVED$
+^Trace with 6 states:$
+^main\.counter@5 = 5$
+^\[main\.c\.cp\.never\] cover .*: REFUTED up to bound 10$
+^\[main\.c\.cp\.each\[9\]\] cover .*: PROVED$
+^Trace with 10 states:$
+^main\.counter@9 = 9$
+^\[main\.c\.cp\.each\[10\]\] cover .*: PROVED$
+^Trace with 11 states:$
+^main\.counter@10 = 10$
+^\[main\.c\.cp\.each\[11\]\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+Each bin is a cover goal, with a trace to the sample that hits the bin.

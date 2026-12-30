@@ -1,0 +1,12 @@
+KNOWNBUG
+covergroup_transition2.sv
+--bound 10 --numbered-trace
+^\[main\.c\.cp\.read_write\] cover .*: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+The bin cannot be covered when the transition is taken to be over two
+successive clock cycles.

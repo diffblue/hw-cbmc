@@ -1,0 +1,14 @@
+KNOWNBUG
+covergroup_auto_bins1.sv
+--bound 10 --numbered-trace
+^\[main\.c\.state\.auto\[IDLE\]\] cover .*: PROVED$
+^\[main\.c\.state\.auto\[BUSY\]\] cover .*: PROVED$
+^\[main\.c\.state\.auto\[DONE\]\] cover .*: PROVED$
+^\[main\.c\.state\.auto\[ERROR\]\] cover .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Covergroups are not supported by the verification engines.
+This is the common use of a covergroup to cover the states of an FSM.
