@@ -11,6 +11,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/expr_dag_cache.h>
 #include <util/expr_iterator.h>
 #include <util/expr_util.h>
 #include <util/find_symbols.h>
@@ -40,6 +41,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <ostream>
 #include <set>
 #include <string_view>
+#include <unordered_set>
 
 /*******************************************************************\
 
@@ -482,6 +484,15 @@ protected:
     const verilog_rtl_slicet &whole,
     std::vector<verilog_rtl_slicet> &dest);
 
+  /// as above; the nodes of the expression in \p visited are skipped,
+  /// as their reads have been collected already
+  void collect_reads(
+    const exprt &,
+    const irep_idt &,
+    const verilog_rtl_slicet &whole,
+    std::vector<verilog_rtl_slicet> &dest,
+    std::unordered_set<const void *> &visited);
+
   /// mark the wire slices that depend on themselves
   void mark_self_dependent_wires();
 
@@ -725,6 +736,60 @@ exprt verilog_rtl_buildert::fold_system_functions(exprt expr) const
   return expr;
 }
 
+/// True iff the given expression, expanded into a tree, has more than the
+/// given number of nodes.
+static bool tree_size_exceeds(const exprt &expr, std::size_t bound)
+{
+  std::size_t count = 0;
+  std::vector<const exprt *> stack{&expr};
+
+  while(!stack.empty())
+  {
+    const exprt &top = *stack.back();
+    stack.pop_back();
+
+    if(++count > bound)
+      return true;
+
+    for(auto &op : top.operands())
+      stack.push_back(&op);
+  }
+
+  return false;
+}
+
+/// True iff the expression refers to a variable or net. Each node of the DAG
+/// is visited once.
+static bool refers_to_symbol(const exprt &expr)
+{
+  std::unordered_set<const void *> visited;
+  std::vector<const exprt *> stack{&expr};
+
+  while(!stack.empty())
+  {
+    const exprt &top = *stack.back();
+    stack.pop_back();
+
+    if(top.id() == ID_symbol || top.id() == ID_nondet_symbol)
+      return true;
+
+    if(
+      top.has_operands() &&
+      (!is_shared_node(top) || visited.insert(&top.read()).second))
+    {
+      for(auto &op : top.operands())
+        stack.push_back(&op);
+    }
+  }
+
+  return false;
+}
+
+/// The values of the variables are DAGs, which may be exponentially larger
+/// as trees, e.g., after a sequence of if statements that update the same
+/// variable. Folding visits an expression as a tree and returns a tree.
+static const std::size_t fold_bound = 10000;
+
 /*******************************************************************\
 
 Function: verilog_rtl_buildert::fold_and_simplify
@@ -744,6 +809,11 @@ exprt verilog_rtl_buildert::fold_and_simplify(const exprt &expr, bool thorough)
   if(expr.is_constant() || expr.id() == ID_symbol)
     return expr;
 
+  // A large expression that refers to a variable or net is kept as it is.
+  // It is rarely a constant.
+  if(tree_size_exceeds(expr, fold_bound) && refers_to_symbol(expr))
+    return expr;
+
   // The same expression, e.g. an index, is folded many times.
   auto &cache = fold_cache[thorough ? 1 : 0];
   auto cache_it = cache.find(expr);
@@ -755,17 +825,9 @@ exprt verilog_rtl_buildert::fold_and_simplify(const exprt &expr, bool thorough)
   // Elaboration-time constants have been substituted; an expression that
   // still refers to a variable or net is a constant only in degenerate
   // cases, e.g. x & 0.
-  auto has_symbol = [](const exprt &expr) -> bool
-  {
-    for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
-      if(it->id() == ID_symbol || it->id() == ID_nondet_symbol)
-        return true;
-    return false;
-  };
-
   exprt result;
 
-  if(!thorough && has_symbol(folded))
+  if(!thorough && refers_to_symbol(folded))
     result = std::move(folded);
   else
   {
@@ -3381,8 +3443,9 @@ Function: verilog_rtl_buildert::merge_guards
           given paths join, e.g., after an if statement or after
           a loop. The paths share the path condition \p base_guard
           at the point where they fork. The joined path condition is
-          \p base_guard conjoined with the disjunction of the
-          conditions the given paths have added since the fork.
+          \p base_guard, conjoined with the conditions that all
+          given paths have added since the fork, and with the
+          disjunction of the further conditions the paths have added.
 
 \*******************************************************************/
 
@@ -3393,45 +3456,84 @@ void verilog_rtl_buildert::merge_guards(
 {
   // base_guard may alias dest.guard
   exprt::operandst result = base_guard;
-  exprt::operandst disjuncts;
-  bool have_unconditional = false;
+
+  // dead paths do not contribute
+  std::vector<const statet *> live_states;
 
   for(auto state : states)
-  {
-    auto relative = relative_guard(*state, base_guard.size());
+    if(!is_dead(*state))
+      live_states.push_back(state);
 
-    if(relative == true)
-    {
-      // The paths that join are mutually exclusive, hence
-      // at most one of them can be unconditional.
-      DATA_INVARIANT(
-        !have_unconditional, "at most one joining path is unconditional");
-      have_unconditional = true;
-    }
-    else if(relative != false) // dead paths do not contribute
-      disjuncts.push_back(std::move(relative));
-  }
-
-  if(have_unconditional)
-  {
-    // one of the paths is unconditional
-  }
-  else if(disjuncts.empty())
+  if(live_states.empty())
   {
     // all paths are dead
     result.push_back(false_exprt{});
+    dest.guard = std::move(result);
+    return;
   }
-  else
-  {
-    // The constant folding recognises complementary disjuncts, e.g.
-    // c || !c, which arise when neither branch of an if statement
-    // alters the path condition.
-    auto disjunction_simplified =
-      fold_and_simplify(disjunction(std::move(disjuncts)), true);
 
-    if(disjunction_simplified != true)
-      result.push_back(std::move(disjunction_simplified));
+  // The conditions that all paths have added since the fork, e.g.,
+  // the conditions of the iterations of a loop before a continue
+  // statement, are conjoined as they are, rather than being repeated
+  // in every disjunct. The disjuncts are otherwise copied into the
+  // path condition at every join, and the path condition, which is
+  // linear in size as a DAG, grows exponentially as a tree, e.g.,
+  // with the number of iterations of a loop with a continue statement.
+  // The paths share these conditions, as they share the path condition
+  // up to the point where they fork.
+  std::size_t common_size = base_guard.size();
+
+  while(true)
+  {
+    auto &first_guard = live_states.front()->guard;
+
+    if(common_size >= first_guard.size())
+      break;
+
+    auto &conjunct = first_guard[common_size];
+
+    bool in_all = std::all_of(
+      live_states.begin(),
+      live_states.end(),
+      [common_size, &conjunct](const statet *state)
+      {
+        return common_size < state->guard.size() &&
+               &state->guard[common_size].read() == &conjunct.read();
+      });
+
+    if(!in_all)
+      break;
+
+    result.push_back(conjunct);
+    common_size++;
   }
+
+  exprt::operandst disjuncts;
+
+  for(auto state : live_states)
+  {
+    auto relative = relative_guard(*state, common_size);
+
+    // A path that adds no further condition makes the disjunction
+    // true; the paths that join are mutually exclusive, and the
+    // other paths are then subsumed.
+    if(relative == true)
+    {
+      dest.guard = std::move(result);
+      return;
+    }
+
+    disjuncts.push_back(std::move(relative));
+  }
+
+  // The constant folding recognises complementary disjuncts, e.g.
+  // c || !c, which arise when neither branch of an if statement
+  // alters the path condition.
+  auto disjunction_simplified =
+    fold_and_simplify(disjunction(std::move(disjuncts)), true);
+
+  if(disjunction_simplified != true)
+    result.push_back(std::move(disjunction_simplified));
 
   dest.guard = std::move(result);
 }
@@ -4799,6 +4901,28 @@ void verilog_rtl_buildert::collect_reads(
   const verilog_rtl_slicet &whole,
   std::vector<verilog_rtl_slicet> &dest)
 {
+  // The expression may be a DAG with shared subexpressions, whose
+  // reads are collected once.
+  std::unordered_set<const void *> visited;
+  collect_reads(expr, identifier, whole, dest, visited);
+}
+
+void verilog_rtl_buildert::collect_reads(
+  const exprt &expr,
+  const irep_idt &identifier,
+  const verilog_rtl_slicet &whole,
+  std::vector<verilog_rtl_slicet> &dest,
+  std::unordered_set<const void *> &visited)
+{
+  // The expression is alive during the traversal; hence, the
+  // addresses of its nodes are not reused.
+  if(
+    expr.has_operands() && is_shared_node(expr) &&
+    !visited.insert(&expr.read()).second)
+  {
+    return;
+  }
+
   if(
     expr.id() == ID_symbol || expr.id() == ID_verilog_bit_select ||
     expr.id() == ID_verilog_non_indexed_part_select ||
@@ -4845,7 +4969,7 @@ void verilog_rtl_buildert::collect_reads(
   }
 
   for(auto &op : expr.operands())
-    collect_reads(op, identifier, whole, dest);
+    collect_reads(op, identifier, whole, dest, visited);
 }
 
 /*******************************************************************\

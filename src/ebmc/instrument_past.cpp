@@ -9,7 +9,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "instrument_past.h"
 
 #include <util/arith_tools.h>
-#include <util/expr_iterator.h>
+#include <util/expr_dag_cache.h>
 #include <util/replace_expr.h>
 
 #include <verilog/verilog_expr.h>
@@ -17,17 +17,37 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "ebmc_error.h"
 
 #include <set>
+#include <unordered_set>
 
 // The set is ordered to get a stable numbering
 using past_sett = std::set<verilog_past_exprt>;
 
+static void collect_past(
+  const exprt &expr,
+  past_sett &past_set,
+  std::unordered_set<const void *> &visited)
+{
+  // The expression may be a DAG with shared subexpressions, which are
+  // visited once. The expression is alive during the traversal; hence,
+  // the addresses of its nodes are not reused.
+  if(
+    expr.has_operands() && is_shared_node(expr) &&
+    !visited.insert(&expr.read()).second)
+  {
+    return;
+  }
+
+  if(expr.id() == ID_verilog_past)
+    past_set.insert(to_verilog_past_expr(expr));
+
+  for(auto &op : expr.operands())
+    collect_past(op, past_set, visited);
+}
+
 void collect_past(const exprt &expr, past_sett &past_set)
 {
-  for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
-  {
-    if(it->id() == ID_verilog_past)
-      past_set.insert(to_verilog_past_expr(*it));
-  }
+  std::unordered_set<const void *> visited;
+  collect_past(expr, past_set, visited);
 }
 
 void collect_past(
@@ -198,6 +218,10 @@ void instrument_past(
   past_sett past_set;
   collect_past(transition_system, past_set);
   collect_past(properties, past_set);
+
+  // nothing to do, and the expressions are not rewritten
+  if(past_set.empty())
+    return;
 
   complete_past_set(past_set);
 

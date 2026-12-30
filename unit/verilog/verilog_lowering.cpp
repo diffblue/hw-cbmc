@@ -17,6 +17,9 @@ Author: Daniel Kroening, Amazon, dkr@amazon.com
 #include <verilog/verilog_lowering.h>
 #include <verilog/verilog_types.h>
 
+#include <unordered_set>
+#include <vector>
+
 /// helper: a constant of the given Verilog real type, with the value
 /// encoded as for the back-ends
 static constant_exprt real_constant(double value, const typet &type)
@@ -254,6 +257,94 @@ SCENARIO("verilog_lowering replaces enum types by their base type")
       auto &component = to_struct_type(lowered).components().front();
       REQUIRE(component.type() == signedbv_typet{32});
       REQUIRE(component.type().get(ID_C_verilog_type) == ID_verilog_enum);
+    }
+  }
+}
+
+/// helper: the number of distinct nodes of \p root, counting a node that
+/// several operands share once
+static std::size_t distinct_nodes(const exprt &root)
+{
+  std::unordered_set<const void *> seen{&root.read()};
+  std::vector<const exprt *> todo{&root};
+  while(!todo.empty())
+  {
+    const exprt &expr = *todo.back();
+    todo.pop_back();
+    for(const auto &op : expr.operands())
+    {
+      if(seen.insert(&op.read()).second)
+        todo.push_back(&op);
+    }
+  }
+  return seen.size();
+}
+
+SCENARIO("verilog_lowering keeps shared subterms shared")
+{
+  // In the expressions below, e_0 is a leaf, and e_{k+1} uses e_k twice:
+  // there are depth levels, but 2^depth paths to e_0.
+  const std::size_t depth = 16;
+
+  GIVEN("a four-valued expression, all of whose nodes are changed")
+  {
+    exprt expr = symbol_exprt{"a", verilog_unsignedbv_typet{8}};
+    for(std::size_t k = 0; k < depth; k++)
+      expr = plus_exprt{expr, expr};
+    REQUIRE(distinct_nodes(expr) == depth + 1);
+
+    THEN("the lowered expression has a number of nodes linear in the depth")
+    {
+      auto lowered = verilog_lowering(expr);
+      // At most one copy of a lowered subterm for each operand that uses it.
+      REQUIRE(distinct_nodes(lowered) <= 3 * depth + 1);
+    }
+  }
+
+  GIVEN("an expression with operands of enum type")
+  {
+    const verilog_enum_typet type{
+      verilog_unsignedbv_typet{2}, "Verilog::$root.main.enum-0"};
+    exprt expr = symbol_exprt{"s", type};
+    for(std::size_t k = 0; k < depth; k++)
+      expr = if_exprt{symbol_exprt{"c", bool_typet{}}, expr, expr};
+
+    THEN("the lowered expression has a number of nodes linear in the depth")
+    {
+      REQUIRE(distinct_nodes(verilog_lowering(expr)) <= 3 * depth + 1);
+    }
+  }
+}
+
+SCENARIO("verilog_lowering keeps the node of an unchanged expression")
+{
+  GIVEN("a two-valued expression")
+  {
+    const symbol_exprt a{"a", unsignedbv_typet{8}};
+    const exprt expr = plus_exprt{a, a};
+
+    THEN("lowering returns that node")
+    {
+      auto lowered = verilog_lowering(expr);
+      REQUIRE(&lowered.read() == &expr.read());
+    }
+  }
+
+  GIVEN("an unchanged operand of a changed expression")
+  {
+    const symbol_exprt a{"a", unsignedbv_typet{8}};
+    const exprt sum = plus_exprt{a, a};
+    const symbol_exprt b{"b", verilog_unsignedbv_typet{8}};
+    const exprt expr = equal_exprt{sum, typecast_exprt{b, sum.type()}};
+
+    THEN("the lowered expression keeps the node of that operand")
+    {
+      auto lowered = verilog_lowering(expr);
+      REQUIRE(&lowered.read() != &expr.read());
+      // the constructor of equal_exprt may have copied the node of sum
+      const exprt &operand = to_equal_expr(expr).lhs();
+      REQUIRE(
+        &to_equal_expr(std::as_const(lowered)).lhs().read() == &operand.read());
     }
   }
 }
