@@ -1,6 +1,6 @@
 CORE
 parameter_option1.sv
 
-assertion violation
-^EXIT=10$
+^N=3 M=4$
+^EXIT=0$
 ^SIGNAL=0$

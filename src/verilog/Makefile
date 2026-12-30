@@ -23,6 +23,7 @@ SRC = aval_bval_encoding.cpp \
       verilog_layout.cpp \
       verilog_lex.yy.cpp \
       verilog_lowering.cpp \
+      verilog_parameter_options.cpp \
       verilog_parse_tree.cpp \
       verilog_parser.cpp \
       verilog_preprocessor.cpp \

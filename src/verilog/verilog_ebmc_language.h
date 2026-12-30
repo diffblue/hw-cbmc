@@ -20,7 +20,6 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <iosfwd>
 #include <map>
 #include <string>
-#include <utility>
 #include <vector>
 
 class show_modulest;
@@ -54,6 +53,13 @@ public:
 
   /// the list of the modules in the given parse trees
   static show_modulest show_modules(const parse_treest &);
+
+  /// Type-checks the given top-level module, with the overrides
+  /// of the --parameter options.
+  void typecheck_top_level_module(
+    const irep_idt &module_identifier,
+    verilog_standardt,
+    symbol_tablet &);
 
   /// The parameter assignments of the --parameter options
   /// for the given top-level module.
@@ -97,9 +103,6 @@ protected:
     symbol_tablet &);
 
   void elaborate_top_level_module(modulet &, symbol_tablet &);
-
-  // The --parameter options: name, value
-  std::vector<std::pair<irep_idt, std::string>> parameter_options() const;
 
   void create_root_module(
     const std::vector<irep_idt> &top_level_modules,

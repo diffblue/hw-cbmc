@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 parameter_option1.sv
 --systemverilog --bound 5
 ^\[main\.test1\.p1\] always main\.counter <= 9: PROVED up to bound 5$

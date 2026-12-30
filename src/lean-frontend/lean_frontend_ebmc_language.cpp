@@ -25,6 +25,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <langapi/mode.h>
 #include <trans-word-level/next_symbol.h>
 #include <verilog/verilog_lowering.h>
+#include <verilog/verilog_parameter_options.h>
 #include <verilog/verilog_standard.h>
 
 #include "lean_bridge.h"
@@ -106,6 +107,12 @@ std::vector<std::string> lean_frontend_ebmc_languaget::arguments() const
   {
     args.push_back("--top");
     args.push_back(cmdline.get_value("module"));
+  }
+
+  for(auto &[name, value] : parameter_options(cmdline))
+  {
+    args.push_back("--parameter");
+    args.push_back(name + '=' + value);
   }
 
   for(auto &file : cmdline.args)

@@ -1,0 +1,6 @@
+CORE svtype
+parameter_option2.sv
+--parameter LOCAL=2
+error: no top-level module has a parameter 'LOCAL'$
+^EXIT=1$
+^SIGNAL=0$
