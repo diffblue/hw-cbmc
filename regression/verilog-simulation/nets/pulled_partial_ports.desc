@@ -1,0 +1,22 @@
+CORE vlsim-unsupported
+pulled_partial_ports.sv
+
+^c=11101 e=010 h=110110 g=001001$
+^t=111 n=111101$
+^wa=1zz0 wo=0zz1 ta=zz0z to=zz1z w=z0z1$
+^m=z1010$
+^s=1111 s\[1\]=Pu1 sw=zz0z sw\[1\]=We0$
+^io=11101 io2\.\.0=111$
+^na=1101 pe=110 v=1xx0$
+^c=11111 e=011 g=000000 n=111111 wa=0zz1 io=11111$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Output and inout ports connected by a part-select, a bit-select or a
+concatenation (23.3.3.7): the bits that the instance does not drive are
+z, so tri0/tri1 bits keep their pull value (6.6.5) and other drivers of
+wand/wor/triand/trior/wire bits resolve alone; nested instances, mixed
+net types, non-ANSI ports and port expressions, strengths through the
+port, an output variable (cross-checked with EBMC, except the strengths
+and the port expression).

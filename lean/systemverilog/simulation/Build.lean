@@ -855,7 +855,10 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
         if ps.isVar && ps.dir == .output && sigs[id]!.isNet then
           modifyThe State fun s => { s with vals := s.vals.set! id (defaultVal ps.ty) }
       | none =>
-        let isNet := ps.dir != .output
+        -- an output port that is a net (23.2.2.3) is z where the child
+        -- does not drive it, and its z bits do not drive the connection
+        -- (6.6.5, 23.3.3.7); an output variable is x until assigned
+        let isNet := ps.dir != .output || !ps.isVar
         let id ← allocSig ps.name ps.ty isNet (defaultVal ps.ty isNet)
         declareIn sid ps.name (.sig id)
         if ps.dir == .output then

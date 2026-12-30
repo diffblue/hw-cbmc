@@ -63,7 +63,9 @@ For the bridge, the synthesis runs in a model-checking mode
 (`Synth.synthesizeMc`), which differs from `svsynth` in two ways:
 
 - **Nondeterminism.** Undriven bits (nets that are never assigned,
-  unconnected input ports, the bits of a partly assigned variable) and the
+  unconnected input ports, the bits of a partly assigned variable),
+  except the bits of `tri0`/`tri1` nets, which have their pull value
+  (6.6.5), and the
   x and z bits of literals (also `'x`, as in `c = 'x`) are free: the
   netlist gets fresh signals `$free…` without drivers, listed in the member
   `"nondet"` of the netlist, which EBMC leaves unconstrained in every

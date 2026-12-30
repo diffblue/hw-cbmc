@@ -1,0 +1,21 @@
+CORE
+pulled_ports.sv
+--lean-frontend --bound 0
+^\[.*p0\] .*: PROVED.*$
+^\[.*p1\] .*: PROVED.*$
+^\[.*p2\] .*: PROVED.*$
+^\[.*p3\] .*: PROVED.*$
+^\[.*p4\] .*: PROVED.*$
+^\[.*p5\] .*: PROVED.*$
+^\[.*p6\] .*: PROVED.*$
+^\[.*p7\] .*: PROVED.*$
+^\[.*p8\] .*: PROVED.*$
+^\[.*p9\] .*: PROVED.*$
+^\[.*p10\] .*: PROVED.*$
+^\[.*p11\] .*: PROVED.*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The default front end does not support an output port with the net type tri1.

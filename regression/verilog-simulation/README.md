@@ -62,3 +62,11 @@ top-level module (`-P` for svsim).  The same option for `ebmc` is tested in
 | Test | Checks |
 |---|---|
 | `parameter_option1.sv` | the defaults of parameters, one of which depends on another one (`parameter_option1.desc`); an override of that parameter (`parameter_option2.desc`); an override of both (`parameter_option4.desc`); an option that names no parameter (`parameter_option3.desc`) |
+
+## nets
+
+Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
+
+| Test | Checks |
+|---|---|
+| `pulled_partial_ports.sv` | ports connected by a part-select, a bit-select or a concatenation: the bits that the instance does not drive are z, and `tri0`/`tri1` bits keep their pull value (6.6.5, 23.3.3.7); `vlsim-unsupported` |

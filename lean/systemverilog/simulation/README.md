@@ -119,7 +119,13 @@ are woken in the order in which they started waiting).
 * Ports: a port connected to a whole net or variable of the same width is
   collapsed with it; otherwise the connection is a continuous assignment from
   the parent expression to the port (`input`, `inout`) or from the port to the
-  parent lvalue (`output`).  A variable output port collapsed with a net of
+  parent lvalue (`output`).  An output port that is a net (23.2.2.3) is
+  then a net of the instance: the bits that the instance does not drive
+  are z and do not drive the parent net, so a part-select, bit-select or
+  concatenation of `tri0`/`tri1` nets keeps the pull value in those bits
+  (6.6.5, 23.3.3.7), and the strengths of the bits that are driven pass
+  to the parent net.  Inside the instance, these undriven bits read z,
+  not the value of the parent net.  A variable output port collapsed with a net of
   the parent starts at the default value of the variable, and an output
   port with an initializer (`output reg o = 1`, 23.2.2) is initialized
   like a variable declaration.  Interface ports bind to interface instances.
