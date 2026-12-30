@@ -1,0 +1,12 @@
+CORE broken-cpp-frontend
+partial_initial2.sv
+--bound 3
+^\[main\.p0\] .*: PROVED up to bound 3$
+^\[main\.n0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An initial block that assigns only some of the bits of a latch. The C++
+front end drops the initial values of latches.
