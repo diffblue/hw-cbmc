@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_illegal_bins1.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.cp\.low\] cover .*: PROVED$
@@ -13,5 +13,5 @@ covergroup_illegal_bins1.sv
 ^warning: ignoring
 \] cover .*(bad|overflow|down)
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 An illegal bin is an assertion that the bin is never hit, not a cover goal.

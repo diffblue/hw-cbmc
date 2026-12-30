@@ -494,6 +494,27 @@ def noteCoverDecl (cg : Covergroup Ann) : SM Unit := do
   if let some m ← effectOfList (coverDeclExprs cg) then
     modify fun s => { s with coverFx := s.coverFx.insert k m }
 
+/-! ### Covergroup instances for model checking (`Covergroups.lean`) -/
+
+def coverAct (id : Nat) (a : CovAct) : SM Unit :=
+  modify fun s => { s with coverActs := s.coverActs.push (id, a) }
+
+/-- A statement of a covergroup that is recorded: its parts `es` must not
+have a side effect, since they are not executed (as `skipCover`).  Is
+that so? -/
+def coverPure (what clause : String) (es : List (Expr Ann)) : SM Bool := do
+  match ← effectOfList es with
+  | some x =>
+    serr s!"{what} {x}, which may have a side effect: it is not executed in the synthesis of covergroups ({clause})"
+    return false
+  | none => return true
+
+/-- The options that have no influence on the bins and on when they are
+covered (19.7). -/
+def harmlessOptions : List String :=
+  ["name", "weight", "goal", "comment", "cross_num_print_missing", "detect_overlap",
+   "per_instance", "get_inst_coverage", "merge_instances"]
+
 /-- Narrow the targets `bs` (each a whole value of width `wb`) to bits
 `[off, off+w)`, clipped to the value. -/
 def clip (bs : List LT) (off : Int) (w wb : Nat) : SM (List LT) := do
@@ -646,6 +667,9 @@ def entValue (fuel : Nat) (en : Ent) (a : Ann) (n : String) : SM (Agg Nat) := do
   | .bad why =>
     serr s!"'{n}': {why}"
     return .leaf (← zero a.final.width)
+  | .cover _ =>
+    serr s!"'{n}': {typeWhy (.cls "")}"
+    return .leaf (← zero 1)
   | .scope _ =>
     serr s!"'{n}' is not a value"
     return .leaf (← zero a.final.width)
@@ -1831,19 +1855,11 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
   match s with
   | .null => pure ()
   | .blocking lhs op ctl rhs =>
-    if ← coverRooted lhs then
-      skipCoverNew lhs.ann.self rhs
-      return ← skipCover "assignments to covergroup instances and their options are ignored by synthesis (19)"
-        "the assignment to a covergroup instance or option has" "19.3, 19.7"
-        (lvalueOperands lhs ++ coverValueParts rhs)
+    if ← coverRooted lhs then return ← coverAssign fuel lhs rhs
     if ctl.isSome then swarn "intra-assignment timing controls are ignored by synthesis"
     discard (assignOpE fuel lhs op rhs true)
   | .nonblocking lhs ctl rhs =>
-    if ← coverRooted lhs then
-      skipCoverNew lhs.ann.self rhs
-      return ← skipCover "assignments to covergroup instances and their options are ignored by synthesis (19)"
-        "the assignment to a covergroup instance or option has" "19.3, 19.7"
-        (lvalueOperands lhs ++ coverValueParts rhs)
+    if ← coverRooted lhs then return ← coverAssign fuel lhs rhs
     if ctl.isSome then swarn "intra-assignment timing controls are ignored by synthesis"
     discard (assignOpE fuel lhs .eq rhs false)
   | .expr e _ => execExpr fuel e
@@ -1952,6 +1968,79 @@ def exec (fuel : Nat) (s : Stmt Ann) : SM Unit := do
   | .randcase _ | .randsequence .. => serr "randcase and randsequence are not synthesized (18.16, 18.17)"
 termination_by structural fuel
 
+/-- The covergroup instance (for model checking) that `e` or the object
+of a member of `e` (`c.cp.option.weight`) denotes. -/
+def coverInst? (fuel : Nat) (e : Expr Ann) : SM (Option Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  if !(← get).mc.asserts then return none
+  -- the indices are evaluated to resolve the name
+  if (← effectOfList (lvalueOperands e)).isSome then return none
+  if ← isCoverTy e.ann.self then
+    if let some (.cover id) ← hierEnt fuel e then return some id
+  match e with
+  | .member _ b _ | .select _ b _ => coverInst? fuel b
+  | _ => return none
+termination_by structural fuel
+
+/-- An assignment to a covergroup handle or a coverage option (19.3,
+19.7): ignored, or for model checking the construction of the instance
+is recorded. -/
+def coverAssign (fuel : Nat) (lhs rhs : Expr Ann) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  let what := "the assignment to a covergroup instance or option has"
+  let parts := lvalueOperands lhs ++ coverValueParts rhs
+  skipCoverNew lhs.ann.self rhs
+  -- a copy of a handle: the instance is also sampled through the copy
+  let src? ← coverInst? fuel rhs
+  if let some id := src? then
+    if ← isCoverTy rhs.ann.self then coverAct id (.bad "its handle is assigned to another variable")
+  match ← coverInst? fuel lhs with
+  | none =>
+    skipCover "assignments to covergroup instances and their options are ignored by synthesis (19)"
+      what "19.3, 19.7" parts
+  | some id =>
+    if !(← coverPure what "19.3, 19.7" parts) then return
+    if ← isCoverTy lhs.ann.self then
+      match rhs with
+      | .newObj _ _ args =>
+        let s ← get
+        if !s.propInitial then
+          coverAct id (.bad "it is constructed in a procedure that is not an initial procedure")
+        else if ← isConst1 (← pathGuard) then coverAct id (.new args s.cur s.frames)
+        else coverAct id (.bad "it is constructed under a condition")
+      | _ => coverAct id (.bad "its handle is assigned a value other than 'new'")
+    else
+      let m := match lhs with
+        | .member _ _ m => m
+        | _ => ""
+      unless harmlessOptions.contains m do
+        coverAct id (.bad s!"its option '{m}' is assigned in a procedure (19.7)")
+termination_by structural fuel
+
+/-- A call of the method `n` of the covergroup, coverpoint or cross `o`
+(19.8): ignored, or for model checking a call of `sample` is recorded. -/
+def coverMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr Ann)) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  let some id ← coverInst? fuel o | skipCoverMethod n (lvalueOperands o) args
+  match n with
+  | "sample" =>
+    if !(← coverPure s!"the call of the method '{n}' of a covergroup has" "19.8" args) then return
+    let guard ← pathGuard
+    if (← get).propInitial then
+      return ← coverAct id (.bad "it is sampled in an initial procedure")
+    let d0 := (← get).diags.size
+    let mut vals : Array (Option (Agg Nat)) := #[]
+    for x in args do
+      if x matches .empty _ then vals := vals.push none
+      else vals := vals.push (some (← cA fuel x))
+    match ← takeErrors d0 with
+    | some why => coverAct id (.bad why)
+    | none => coverAct id (.sample guard vals (← get).p.env)
+  | "stop" => coverAct id (.bad "its method 'stop' is called (19.8)")
+  | "start" => pure ()
+  | _ => skipCoverMethod n (lvalueOperands o) args
+termination_by structural fuel
+
 /-- A statement that is an expression: calls, `++`, assignments. -/
 def execExpr (fuel : Nat) (e : Expr Ann) : SM Unit := do
   let fuel + 1 := fuel | outOfFuel
@@ -1973,8 +2062,7 @@ def execExpr (fuel : Nat) (e : Expr Ann) : SM Unit := do
       match ← hierEnt fuel (.member a o n) with
       | some (.func f sid) => discard (callSub fuel f sid args)
       | _ => serr s!"unknown subroutine '{Sim.hierName o}.{n}'"
-    else if ← coverRooted o then
-      skipCoverMethod n (lvalueOperands o) args
+    else if ← coverRooted o then coverMethod fuel o n args
     else serr s!"the method '{n}' is not synthesized"
   | e => discard (cE fuel e)
 termination_by structural fuel

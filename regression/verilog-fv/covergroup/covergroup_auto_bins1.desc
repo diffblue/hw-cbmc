@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_auto_bins1.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.state\.auto\[IDLE\]\] cover .*: PROVED$
@@ -10,5 +10,5 @@ covergroup_auto_bins1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 This is the common use of a covergroup to cover the states of an FSM.

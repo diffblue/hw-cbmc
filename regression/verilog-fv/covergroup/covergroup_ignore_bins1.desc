@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_ignore_bins1.sv
 --bound 3 --numbered-trace
 ^\[main\.c\.cp\.low\[0\]\] cover .*: PROVED$
@@ -14,5 +14,5 @@ low\[3\]
 reserved
 others
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 There is no property for low[3], reserved and others.

@@ -68,6 +68,9 @@ inductive Ent where
   | const (a : Agg Nat) (ty : Ty) (src : Option (Expr Ann))
   | func (f : Subroutine Ann) (sid : Nat)
   | scope (sid : Nat)
+  /-- a covergroup instance (19.3) that is synthesized for model
+  checking (`SynSt.coverInsts`) -/
+  | cover (id : Nat)
   /-- a declaration that is not synthesized, with the reason -/
   | bad (why : String)
   deriving Inhabited
@@ -200,6 +203,37 @@ structure PropOut where
   pos     : Pos
   deriving Inhabited
 
+/-- A covergroup declaration (19.3) in the scope `sid`; `key` is its
+class.  Each instance of a module has its own. -/
+structure CovDecl where
+  key : String
+  sid : Nat
+  cg  : Covergroup Ann
+  deriving Inhabited
+
+/-- A variable of a covergroup type (19.3), a covergroup instance:
+`name` is relative to the top-level module, `sid` its scope. -/
+structure CovInst where
+  key  : String
+  name : String
+  sid  : Nat
+  inst : String
+  pos  : Pos
+  deriving Inhabited
+
+/-- What the design does with a covergroup instance. -/
+inductive CovAct where
+  /-- the construction with these arguments (19.3), evaluated in the
+  scope `sid` with the local scopes `frames` -/
+  | new (args : List (Expr Ann)) (sid : Nat) (frames : List (Std.HashMap String Ent))
+  /-- a call of `sample()` (19.8) under the condition `guard`: the values
+  of its arguments (`none`: omitted), and the values of the variables
+  when it is called -/
+  | sample (guard : Nat) (args : Array (Option (Agg Nat))) (env : Std.HashMap Nat Entry)
+  /-- an action that is not supported (the reason) -/
+  | bad (why : String)
+  deriving Inhabited
+
 structure SynSt where
   net      : Net := {}
   vars     : Array VarInfo := #[]
@@ -249,6 +283,12 @@ structure SynSt where
   with a possible side effect, described: a construction of one is an
   error, as synthesis skips its sampling (19.3, 19.5) -/
   coverFx  : Std.HashMap String String := {}
+  /-- for model checking (`Covergroups.lean`): the covergroup
+  declarations, the covergroup instances, and what the design does with
+  them (the number of the instance and the action), in order -/
+  coverDecls : Array CovDecl := #[]
+  coverInsts : Array CovInst := #[]
+  coverActs  : Array (Nat × CovAct) := #[]
 
   /-- the options for model checking -/
   mc       : McOpts := {}
@@ -341,7 +381,8 @@ def swarn (msg : String) : SM Unit := report false msg
 
 Covergroups are simulation constructs: they are ignored, with a warning,
 as are the statements that construct, sample or configure their
-instances. -/
+instances.  For model checking (`McOpts.asserts`), their bins are cover
+goals (`Covergroups.lean`). -/
 
 /-- Record the classes of a covergroup declaration. -/
 def noteCover (cg : Covergroup Ann) : SM Unit := do

@@ -437,16 +437,20 @@ def propName (k : AssertKind) (label : Option String) (pos : Pos) : SM String :=
       pure s!"{kw}.{n}"
   return path ++ blocks ++ base
 
+/-- The condition under which the current statement is executed: the path
+to it in its procedure, and the branch of an asynchronous control. -/
+def pathGuard : SM Nat := do
+  let a ← (← get).propPath.foldlM (init := (← get).p.alive) fun a (c, pol) => do
+    andN a (← if pol then pure c else notN c)
+  match (← get).propGuard with
+  | some g => andN a g
+  | none => pure a
+
 /-- Record an assertion executed in the current context. -/
 def recordProp (k : AssertKind) (label : Option String) (pos : Pos) (desc : String)
     (src : PropSrc) (moduleLevel : Bool) : SM Unit := do
   let name ← propName k label pos
-  let guard ← if moduleLevel then one1 else do
-    let a ← (← get).propPath.foldlM (init := (← get).p.alive) fun a (c, pol) => do
-      andN a (← if pol then pure c else notN c)
-    match (← get).propGuard with
-    | some g => andN a g
-    | none => pure a
+  let guard ← if moduleLevel then one1 else pathGuard
   let s ← get
   let r : PropRec := { name, kind := k, pos, inst := s.inst, scope := s.cur,
                        initial := s.propInitial, moduleLevel, guard, blocks := s.blocks, desc, src }

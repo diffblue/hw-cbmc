@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_auto_bins2.sv
 --bound 5
 ^\[main\.c\.cp_op\.auto\[0\]\] cover .*: PROVED$
@@ -14,5 +14,5 @@ covergroup_auto_bins2.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 The traces for the bins must satisfy the assumptions.

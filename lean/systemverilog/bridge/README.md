@@ -101,11 +101,33 @@ For the bridge, the synthesis runs in a model-checking mode
   `expect`, sequence match items, other uses of local variables, goto repetition of a sequence) are
   reported as warnings ("is not supported (...): ignored") and are not
   checked.
-- **Covergroups.** Covergroups (19), their instances, and the statements
-  that construct, sample or configure them are ignored with a warning, as
-  by `svsynth` (`synthesis/README.md`); a skipped statement that may have
-  a side effect (`c.sample(f())`, `c = new(++n)`,
-  `c.get_inst_coverage(covered, total)`) is an error (status 4).
+- **Covergroups** (19; `synthesis/Covergroups.lean`,
+  `regression/verilog-fv/covergroup`).  Each bin of a coverpoint or cross
+  of a covergroup instance is a `cover` property
+  `instance.coverpoint.bin` (`main.u1.c.cp.b[3]`, `main.c.x.<b0,b1>`), and
+  each illegal bin an assertion that it is not hit.  Ignored and default
+  bins have no property.  The bins and their names are those of `svsim`
+  (`simulation/CoverBuild.lean`).
+  - A clocking event is a sample at every tick at which its `iff`
+    condition holds (as for the assertions, the clock is not looked at);
+    `c.sample(...)` in a procedure is a sample when the statement is
+    executed (in combinational logic: once per tick).
+  - Transitions and `option.at_least` have registers (`$cover…`) that
+    change with the samples.
+  - The instance is a variable constructed once, in its declaration or
+    unconditionally in an `initial` procedure.  The values of bins, the
+    options and the `input` arguments of `new` must be constants.
+  - An instance with something that is not supported is reported ("the
+    covergroup instance 'main.c' is not supported (...): ignored") and is
+    not checked: a block event, a clocking event without an edge,
+    `type_option.strobe`, `stop()`, a procedural assignment to an option
+    that has an influence on the bins, a copy of the handle, `sample()` in
+    an `initial` procedure.  Illegal bins of a `default sequence` are
+    reported and not checked.  Arrays of handles, handles in procedures
+    and covergroups in classes are ignored as by `svsynth`.
+  - A statement of a covergroup with a part that may have a side effect
+    (`c.sample(f())`, `c = new(++n)`, `c.get_inst_coverage(covered,
+    total)`) is an error (status 4).
 
 Why JSON: the format exists, is documented and tested
 (`synthesis/tests/json.expected`), the netlist is flat (arrays of

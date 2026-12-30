@@ -3,6 +3,8 @@ covergroup.sv
 --lean-frontend --bound 5
 ^\[main\.p0\] always main\.x <= 3: PROVED up to bound 5$
 ^\[main\.p1\] always main\.x != 2: REFUTED$
+^\[main\.c\.cp_x\.high\] cover main\.x inside \{\[2:3\]\}: PROVED$
+^\[main\.c\.xe\.<low,auto\[1\]>\] cover cross cp_x, cp_en <low,auto\[1\]>: PROVED$
 ^EXIT=10$
 ^SIGNAL=0$
 --

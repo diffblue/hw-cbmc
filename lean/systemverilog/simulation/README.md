@@ -47,6 +47,7 @@ All simulation output goes to stdout, diagnostics to stderr.
 | `Net.lean` | resolution of nets with several drivers, strengths, switches and `trireg` charge |
 | `Cover.lean` | covergroups: values of bins, distribution, transitions, cross bins, coverage numbers (no evaluation of expressions) |
 | `State.lean` | simulator state: signals, scopes, processes, events, assertions |
+| `CoverBuild.lean` | covergroups: the bins of coverpoints and crosses, also used by the synthesis for model checking |
 | `CoverRun.lean` | covergroups: construction of instances, sampling, the built-in methods, the coverage report |
 | `Exec.lean` | expression evaluation, lvalues, subroutines, system tasks, statement machine |
 | `Assert.lean` | evaluation of sequences and properties over sampled traces |

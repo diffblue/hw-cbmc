@@ -1,0 +1,14 @@
+CORE broken-cpp-frontend
+covergroup_initial1.sv
+--bound 7 --numbered-trace
+^\[main\.c\.cp\.zero\] cover .*: REFUTED up to bound 7$
+^\[main\.c\.cp\.two\] cover .*: PROVED$
+^Trace with 3 states:$
+^\[main\.c\.tr\.same\] cover .*: PROVED$
+^Trace with 5 states:$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The C++ front end does not support covergroups.

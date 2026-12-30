@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_transition2.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.cp\.read_write\] cover .*: PROVED$
@@ -7,6 +7,6 @@ covergroup_transition2.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 The bin cannot be covered when the transition is taken to be over two
 successive clock cycles.

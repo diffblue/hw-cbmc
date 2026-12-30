@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 covergroup_iff1.sv
 --bound 10 --numbered-trace
 ^\[main\.c\.cp1\.in_reset\] cover .*: REFUTED up to bound 10$
@@ -12,5 +12,5 @@ covergroup_iff1.sv
 --
 ^warning: ignoring
 --
-Covergroups are not supported by the verification engines.
+The C++ front end does not support covergroups.
 Disabling a coverpoint during reset is the common use of these guards.
