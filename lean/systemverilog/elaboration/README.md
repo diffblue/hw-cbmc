@@ -82,8 +82,8 @@ functions of the implementation (`unaryTy`, `binaryTy`, `condTy`,
   width of an element of the outermost packed dimension, times `|m-l|+1`
   or `w` for literal bounds and widths; an element of an unpacked array has
   the element type, a character of a string is a `byte` (6.16); the
-  elements of arrays of instances and interface instances (23.3.2, 25.3)
-  are not checked;
+  an element of an array of interface instances is an interface (25.3),
+  and those of arrays of module instances (23.3.2) are not checked;
 - members of structures and unions: the member type (7.2);
 - casts (6.24.1, 11.7): `signed'(x)` and `unsigned'(x)` keep the width;
   a cast to a `simple_type` keyword has that type (Table 6-8); a size cast
@@ -1144,18 +1144,23 @@ split per 23.3.3:
 - an unpacked array whose leading unpacked dimensions have the sizes of
   the dimensions of the array of instances is connected element by
   element, left index to left index (23.3.3.5);
+- so is an array of interface instances, or a slice of one (`q[1:2]`,
+  `q[1+:2]`, `q[2-:2]`, 7.4.6), with the dimensions of the array of
+  instances that is connected to an interface port: the elements are
+  bound pairwise (23.3.3.5).  One with other dimensions is an error;
 - any other bit length is an error.
 
 Hierarchical references with constant indices (`a[1].value`,
 `b[1][0].x`, `blk.b[1][0].x`) have the types of the element's own
 parameterization.  The elements of an array of interface instances are
 declared also in the default mode, so that `ifc i[2](); user u(i[1]);`
-(also `i[1].mp`, 25.5) is typed by `svtype` too.
+(also `i[1].mp`, 25.5) is typed by `svtype` too.  The name of the array
+(`Sym.intfArr`) has the type of an unpacked array of interfaces.  In
+unroll mode, the index of an element is a constant (23.6) in the range of
+the array.
 
-Not supported: an array of interface instances connected to an interface
-port of an array of instances, whose elements would be bound pairwise
-(23.3.3.5), is an error in unroll mode; arrays of interface ports
-(`ifc p[2]` in a port list) are not supported (see "Limitations").
+Arrays of interface ports (`ifc p[2]` in a port list) are not supported
+(see "Limitations").
 
 Units that refer to each other hierarchically (e.g. a testbench reading
 `dut.x` and the DUT reading `tb.y`) are checked with a preliminary scope

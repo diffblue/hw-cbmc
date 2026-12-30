@@ -1,0 +1,9 @@
+CORE vlsim-unsupported
+interface_array_defparam.sv
+
+^main\.s\[0\] 1$
+^main\.s\[1\] 9$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

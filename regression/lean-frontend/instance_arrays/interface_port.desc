@@ -1,8 +1,10 @@
 CORE
 interface_port.sv
 --lean-frontend --bound 0
-^file interface_port\.sv line 15: the array of interface instances 'arr' is connected to the interface port 's' of an array of instances: binding its elements to the elements of the array \(23\.3\.3\.5\) is not supported$
-^EXIT=(1|2)$
+^\[main\.p0\] .*: PROVED up to bound 0$
+^\[main\.p1\] .*: PROVED up to bound 0$
+^\[main\.p2\] .*: REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
-^no properties$
+--

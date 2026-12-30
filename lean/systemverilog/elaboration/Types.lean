@@ -615,6 +615,14 @@ def Ty.selectTy? : Ty → Option Ty
   | .string => some (.atom .byte true)
   | t => t.intInfo?.map fun i => .logic i.fs false []
 
+/-- The dimensions, from the outermost one, and the element type of an
+array of interface instances (25.3, 23.3.2) or of a single interface
+instance (no dimensions); `none` for other types. -/
+def Ty.intfArr? : Ty → Option (List Rng × Ty)
+  | .unpacked e (.range r) => e.intfArr?.map fun (rs, t) => (r :: rs, t)
+  | .intf i mp => some ([], .intf i mp)
+  | _ => none
+
 /-- Type of a part-select of width `w` (bounds `r` for unpacked arrays).
 Part-select results are unsigned (11.8.1). -/
 def Ty.sliceTy? (t : Ty) (w : Nat) (r : Rng) : Option Ty :=

@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 instance_array3.sv
 --bound 0
 ^\[main\.p0\] always main\.o1 == 10: PROVED up to bound 0$

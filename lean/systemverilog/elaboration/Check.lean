@@ -188,11 +188,11 @@ structure DeclTable where
   ident : String → Ty → Bool
   ret : String → Ty → Bool
 
-/-- Types of instances, interfaces, blocks and class handles (`this`,
-`super`), which are not checked against declarations. -/
+/-- Types of instances, interfaces, arrays of interfaces, blocks and class
+handles (`this`, `super`), which are not checked against declarations. -/
 def Ty.isScopeLike : Ty → Bool
-  | .scope _ | .intf .. | .cls _ => true
-  | _ => false
+  | .scope _ | .cls _ => true
+  | t => t.intfArr?.isSome
 
 /-- An identifier has the type of a declaration of its name (a variable,
 net, parameter or port: its declared type; an enum name: its enum type,

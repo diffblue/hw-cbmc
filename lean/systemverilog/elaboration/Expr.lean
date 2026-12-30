@@ -105,6 +105,12 @@ def lookupSubr (scope : Option String) (n : String) : TC (Option Sym) := do
     return outer.orElse fun _ => sym
   | _, _ => return sym
 
+/-- The name that a chain of element selects starts with. -/
+def selectRoot : Expr α → Option (Option String × String)
+  | .ident _ s n => some (s, n)
+  | .select _ b _ => selectRoot b
+  | _ => none
+
 /-- The type of a symbol used as an expression. -/
 def symTy (n : String) : Sym → TC Ty
   | .var t _ | .constVar t | .param t _ | .enumConst t _ => pure t
@@ -114,6 +120,7 @@ def symTy (n : String) : Sym → TC Ty
   | .typedef _ | .classT _ => error s!"type '{n}' used as an expression"
   | .inst m => pure (.scope ("unit:" ++ m))
   | .intfInst i mp => pure (.intf i mp)
+  | .intfArr t => pure t
   | .block id _ => pure (.scope id)
   | .svaDecl _ => error s!"sequence or property '{n}' used in an expression"
   | .nettype .. => error s!"nettype '{n}' used in an expression"
@@ -822,7 +829,7 @@ def boundLink? (env : Env) : Expr Ann → Option (String × String)
     match env.curUnit with
     | some (u, base) =>
       -- an instance of the unit being elaborated (not a local name)
-      if (a.self matches .scope _ | .intf ..) && env.dp.boundNames.contains s!"{u}.{n}" &&
+      if (a.self matches .scope _ || a.self.intfArr?.isSome) && env.dp.boundNames.contains s!"{u}.{n}" &&
           env.scopes.findIdx? (·.contains n) == some (env.scopes.length - base - 1) then
         some (s!"{u}.{n}", n)
       else none
@@ -2462,13 +2469,27 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
           else pure (.scope id)
         catch _ => pure (.scope id)
       return .select elem bt it
-    if let .intf .. := bt.ann then
-      -- an element of an array of interface instances (25.3, 23.3.2)
+    if let .unpacked (.intf ..) (.range r) := bt.ann then
+      -- an element of an array of interface instances (25.3, 23.3.2),
+      -- with its own parameterization
+      let v? ← try some <$> evalConst fuel i catch _ => pure none
       let elem ← try
-          let v ← evalConst fuel i
-          instElemTy? fuel b s!"[{v}]"
+          match v? with
+          | some v => instElemTy? fuel b s!"[{v}]"
+          | none => pure none
         catch _ => pure none
       if let some t := elem then return .select t bt it
+      -- the index is a constant (23.6), in the range of the array; not
+      -- so in the default mode, which also checks the generate blocks
+      -- that are not instantiated
+      if (← get).unroll then
+        if let some (s, n) := selectRoot b then
+          if let some (.intfArr _) ← lookup s n then
+            match v? with
+            | some v =>
+              if v < min r.msb r.lsb || v > max r.msb r.lsb then
+                error s!"index {v} is out of the range {r.toString} of the array of interfaces '{n}'"
+            | none => error s!"the index of an element of the array of interfaces '{n}' is not a constant expression (23.6)"
     match bt.ann.selectTy? with
     | some t => return .select t bt it
     | none =>
@@ -3360,6 +3381,10 @@ def inferLvalueAs (fuel : Nat) (procedural : Bool) (e : Expr Pos) : TC (Expr Ty)
         error s!"assignment to const variable '{n}' (6.20.6)"
     | some (.var _ true) =>
       if procedural then error s!"procedural assignment to net '{n}' (10.4)"
+    | some (.intfArr _) =>
+      -- only the members of its elements are assigned
+      if (selectRoot e).isSome || e matches .range .. | .indexed .. then
+        error s!"assignment to '{n}', an array of interface instances"
     | some (.intfInst i (some mp)) =>
       if let .member _ (.ident _ none _) f := e then
         let ports := (((← get).units.get? i).map (·.modports)).getD [] |>.lookup mp

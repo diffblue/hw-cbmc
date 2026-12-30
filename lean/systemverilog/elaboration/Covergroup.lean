@@ -118,7 +118,7 @@ def covExpr (c : Ctx) (what : String) (hidden : List String) (e : Expr Pos) : TC
         withPos p <| error s!"ref argument '{n}' of the covergroup is used in {what}: {allowed}"
       unless isArg do
         withPos p <| error s!"{if isNet then "net" else "variable"} '{n}' is used in {what}: {allowed}"
-    | some (.inst _) | some (.intfInst ..) | some (.block ..) =>
+    | some (.inst _) | some (.intfInst ..) | some (.intfArr _) | some (.block ..) =>
       -- a hierarchical name is not a constant expression (11.2.1)
       withPos p <| error s!"a hierarchical name through '{n}' is used in {what}: {allowed}"
     | some (.constVar _) =>
@@ -572,6 +572,7 @@ def symWhat : Sym → String
   | .subr .. => "a subroutine"
   | .inst _ => "an instance"
   | .intfInst .. => "an interface instance"
+  | .intfArr _ => "an array of interface instances"
   | .block .. => "a generate block or a clocking block"
   | .svaDecl _ => "a sequence or property"
   | .classT _ => "a type"

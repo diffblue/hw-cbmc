@@ -262,8 +262,7 @@ Each of these is a `synthesis error` (exit code 4) unless noted:
 - interface ports of the top module (only an interface instance in the
   design gives the signals of a port), unconnected interface ports,
   virtual interfaces (25.9; dynamic references), interface port arrays
-  and an array of interface instances connected to an interface port of
-  an array of instances (23.3.3.5; both rejected by the elaboration),
+  (rejected by the elaboration),
   `interconnect` (6.6.8),
   user-defined nettypes (6.6.7), classes (8), `real`, `string`, `event`,
   `chandle` variables, dynamic arrays, queues, associative arrays;

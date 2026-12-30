@@ -306,15 +306,22 @@ def IsUnpackedOf (e a : Ty) : Prop :=
 instance (e a : Ty) : Decidable (IsUnpackedOf e a) := by
   unfold IsUnpackedOf; split <;> infer_instance
 
+/-- Is `t` an interface (25.3)? -/
+def Ty.isIntf : Ty → Bool
+  | .intf .. => true
+  | _ => false
+
 /-- `b[i]` (7.4, 11.5.1): an element of the outermost dimension; a
 character of a string is a `byte` (6.16); an element of an unpacked
-array has the element type; an element of an array of instances or
-interface instances (23.3.2, 25.3) is not checked. -/
+array has the element type; an element of an array of interface instances
+(25.3) is an interface, whose parameterization may be its own (a defparam
+of the element, 23.10.1); an element of an array of module instances
+(23.3.2) is not checked. -/
 def SelectSpec (b a : Ty) : Prop :=
   match b with
-  | .unpacked e _ => a = e
+  | .unpacked e _ => a = e ∨ (e.isIntf = true ∧ a.isIntf = true)
   | .string => a = .atom .byte true
-  | .scope _ | .intf .. => True
+  | .scope _ => True
   | b => b.isIntegral = true ∧ IntSelSpec b a (some 1)
 
 instance (b a : Ty) : Decidable (SelectSpec b a) := by
@@ -1061,11 +1068,10 @@ theorem selectTy_spec {b a : Ty} (hp : b.isPackedArr = true → b.isIntegral = t
           by simp [Ty.fs, Ty.intInfo?, hx],
           by simp [elemWidth, Ty.width, Ty.intInfo?, hx, Nat.mul_comm, Nat.mul_assoc]⟩
       exact ⟨hbi, key⟩
-  | unpacked e d => simp [Ty.selectTy?] at h; subst h; rfl
+  | unpacked e d => simp [Ty.selectTy?] at h; subst h; exact Or.inl rfl
   | string => simp [Ty.selectTy?] at h; subst h; rfl
   | scope _ => trivial
-  | intf _ _ => trivial
-  | atom | real | event | chandle | void | null | enum | struct | cls =>
+  | atom | real | event | chandle | void | null | enum | struct | cls | intf =>
     simp only [Ty.selectTy?] at h
     exact sel_fallback h rfl
 
