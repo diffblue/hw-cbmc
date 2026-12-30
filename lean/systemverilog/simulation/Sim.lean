@@ -13,6 +13,7 @@
   clocking event occurs, on those sampled values.
 -/
 import simulation.Build
+import simulation.AssertLv
 
 namespace SV.Sim
 
@@ -94,7 +95,9 @@ def assertTick (aid : Nat) : SimM Unit := do
     | none => pure false
   modify fun s => { s with svaCtx := some (aid, t) }
   let lrow ← try
-      withReadMode 1 (withCtx ca.scope [] (ca.leaves.mapM fun e => do pure (isTrue (← eval e))))
+      withReadMode 1 (withCtx ca.scope [] ((ca.leaves.zipIdx).mapM fun (e, k) => do
+        -- leaves with local variables are evaluated for each thread (16.10)
+        if ca.lvLeaf.contains k then pure false else pure (isTrue (← eval e))))
     catch e =>
       modify fun s => { s with svaCtx := none }
       throw e
@@ -108,7 +111,7 @@ def assertTick (aid : Nat) : SimM Unit := do
   let ca := (← get).asserts[aid]!
   let mut keep := #[]
   for i in ca.pending do
-    match propEval false (ca.kind == .cover || ca.kind == .coverSeq) ca.hist ca.prop i with
+    match ← evalAttempt aid ca false (ca.kind == .cover || ca.kind == .coverSeq) i with
     | .pend => keep := keep.push i
     | .pass =>
       if let some id := ca.trigger then
@@ -143,7 +146,7 @@ def finishAsserts : SimM Unit := do
     if ca.pending.isEmpty || ca.kind == .cover || ca.kind == .coverSeq then continue
     modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with pending := #[] } }
     for i in ca.pending do
-      if propEval true false ca.hist ca.prop i != .fail then continue
+      if (← evalAttempt aid ca true false i) != .fail then continue
       modify fun s => { s with failures := s.failures + 1 }
       match ca.fail with
       | some st =>

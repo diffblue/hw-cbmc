@@ -265,6 +265,13 @@ def wholeSig? (e : Expr Ann) : SimM (Option Nat) := do
 structure CompSt where
   leaves : Array (Expr Ann) := #[]
   sargs  : Array (Expr Ann) := #[]
+  /-- local variables (16.10): the local variables in scope with the name
+  of their signal; the signals; the leaves that depend on them; whether
+  expressions are rewritten for evaluation with local variables -/
+  lvNames : List (String × String) := []
+  slots  : Array Nat := #[]
+  lvIdx  : Array Nat := #[]
+  lvOn   : Bool := false
   deriving Inhabited
 
 abbrev CompM := StateT CompSt (ExceptT String SimM)
@@ -415,6 +422,13 @@ def declCovergroup (sid : Nat) (key : String) (owner : Option String) (cg : Cove
         order := cov.order.push key,
         byTc := cov.byTc.insert tcKey ((cov.byTc.getD tcKey #[]).push key),
         typeInits := cov.typeInits ++ inits } }
+
+/-- The clocking event of a property declaration, which is inside the
+declarations of its local variables (16.10). -/
+def hoistClock : Sva Ann → Option (List (EventExpr Ann) × Sva Ann)
+  | .clocked (.event evs) q => some (evs, q)
+  | .locals ds q => (hoistClock q).map fun (evs, q') => (evs, .locals ds q')
+  | _ => none
 
 namespace BFuel
 
@@ -760,12 +774,9 @@ def registerAssert (fuel : Nat) (sid : Nat) (c : ConcAssert Ann) : BM Unit := do
     if k == .restrict then return
     -- the clock of the property itself takes precedence over the default
     -- clocking and the clock of the enclosing procedure (16.16)
-    let (evs, prop) ← match clock, prop with
-      | _, .locals .. =>
-        warn s!"{p}: unsupported: local variables of sequences and properties (16.10); assertion ignored"
-        return
-      | _, .clocked (.event evs) q => pure (evs, q)
-      | some (.event evs), prop => pure (evs, prop)
+    let (evs, prop) ← match clock, hoistClock prop with
+      | _, some (evs, q) => pure (evs, q)
+      | some (.event evs), none => pure (evs, prop)
       | _, _ =>
         warn s!"{p}: unsupported: concurrent assertion without a clocking event; assertion ignored"
         return
@@ -773,6 +784,7 @@ def registerAssert (fuel : Nat) (sid : Nat) (c : ConcAssert Ann) : BM Unit := do
     | .ok (sp, cs) =>
       let ca : CAssert := { pos := p, kind := k, label, scope := sid, clock := evs.toArray,
                             disableIff := dis, prop := sp, leaves := cs.leaves, sargs := cs.sargs,
+                            lvLeaf := cs.lvIdx.foldl (·.insert ·) {}, slots := cs.slots,
                             pass := pa, fail := fa }
       let aid := (← getThe State).asserts.size
       modifyThe State fun s => { s with asserts := s.asserts.push ca }
@@ -895,7 +907,7 @@ termination_by structural fuel
 def compileSva (fuel : Nat) (sid : Nat) (s : Sva Ann) : CompM SP := do
   let fuel + 1 := fuel | outOfFuel
   let go := (compileSva fuel) sid
-  let leaf := (leafOf fuel) sid
+  let leaf := fun e => (leafOf fuel) sid e false
   match s with
   | .bool e => return .b (← leaf e)
   | .delay l r rhs =>
@@ -955,16 +967,59 @@ def compileSva (fuel : Nat) (sid : Nat) (s : Sva Ann) : CompM SP := do
     | none => return .eventually st 0 none false (← go p)
   | .until st o l r => return .until st o (← go l) (← go r)
   | .abort .. => cfail "accept_on/reject_on"
-  | .matchItems .. => cfail "sequence match items (16.10, 16.11)"
-  | .locals .. => cfail "local variables of sequences and properties (16.10)"
+  | .matchItems x is =>
+    let x' ← go x
+    let mut idx := #[]
+    for it in is do idx := idx.push (← (itemOf fuel) sid it)
+    return .matchItems x' idx
+  | .locals ds x =>
+    let saved := (← get).lvNames
+    let mut decls : Array (Nat × Option Nat) := #[]
+    for d in ds do
+      if let .var _ _ _ xs := d then
+        for v in xs do
+          -- the initial value may refer to the variables declared before
+          let init ← match v.init with
+            | some e => some <$> (leafOf fuel) sid e true
+            | none => pure none
+          let id ← allocSig "$lv" v.ann.self false (defaultVal v.ann.self)
+          let nm := s!"$lv{id}"
+          declareIn sid nm (.sig id)
+          modify fun cs => { cs with lvNames := (v.name, nm) :: cs.lvNames,
+                                     slots := cs.slots.push id }
+          decls := decls.push ((← get).slots.size - 1, init)
+    let x' ← go x
+    modify fun cs => { cs with lvNames := saved }
+    return .locals decls x'
   | .inst _ n _ => throw s!"instance of '{n}'"
 termination_by structural fuel
 
-def leafOf (fuel : Nat) (sid : Nat) (e : Expr Ann) : CompM Nat := do
+def leafOf (fuel : Nat) (sid : Nat) (e : Expr Ann) (force : Bool) : CompM Nat := do
   let fuel + 1 := fuel | outOfFuel
+  let cs ← get
+  -- an expression with local variables (16.10) is evaluated for each
+  -- thread, with the sampled values of its other parts
+  let lv := force || e.idents.any fun (_, s, n) => s.isNone && cs.lvNames.any (·.1 == n)
+  if lv then set { cs with lvOn := true }
   let e' ← (rewriteSampled fuel) sid e
   let cs ← get
-  set { cs with leaves := cs.leaves.push e' }
+  set { cs with leaves := cs.leaves.push e', lvOn := false,
+                lvIdx := if lv then cs.lvIdx.push cs.leaves.size else cs.lvIdx }
+  return cs.leaves.size
+
+/-- A sequence match item (16.10, 16.11): the subroutine call itself is
+executed for the thread; its arguments are sampled. -/
+def itemOf (fuel : Nat) (sid : Nat) (e : Expr Ann) : CompM Nat := do
+  let fuel + 1 := fuel | outOfFuel
+  modify fun cs => { cs with lvOn := true }
+  let r := (rewriteSampled fuel) sid
+  let e' ← match e with
+    | .call a s n es => pure (.call a s n (← es.mapM r))
+    | .sysCall a n es => pure (.sysCall a n (← es.mapM r))
+    | .methodCall a o n es => pure (.methodCall a (← r o) n (← es.mapM r))
+    | _ => r e
+  let cs ← get
+  set { cs with leaves := cs.leaves.push e', lvOn := false, lvIdx := cs.lvIdx.push cs.leaves.size }
   return cs.leaves.size
 
 /-- Rename the sampled value functions of a leaf (16.9.3), recording
@@ -972,14 +1027,43 @@ their arguments. -/
 def rewriteSampled (fuel : Nat) (sid : Nat) (e : Expr Ann) : CompM (Expr Ann) := do
   let fuel + 1 := fuel | outOfFuel
   let r := (rewriteSampled fuel) sid
+  let cs0 ← get
+  let hasLv (e : Expr Ann) : Bool :=
+    e.idents.any fun (_, s, n) => s.isNone && cs0.lvNames.any (·.1 == n)
+  -- expressions with local variables (16.10): the parts without local
+  -- variables are sampled at every tick
+  if cs0.lvOn && !hasLv e then
+    match e with
+    | .lit .. | .dollar _ | .typeArg .. | .empty _ | .patVar .. | .patWild _ => return e
+    | _ =>
+      let n0 := cs0.sargs.size
+      set { cs0 with lvOn := false }
+      let e' ← r e
+      let cs ← get
+      let k := cs.sargs.size
+      if k == n0 && !(e matches .rangeItem .. | .keyMember .. | .keyDefault .. | .keyIndex ..) then
+        set { cs with sargs := cs.sargs.push e', lvOn := true }
+        return .sysCall e.ann s!"$sv#{k}" []
+      -- an expression with sampled value functions, which are evaluated
+      -- for the thread (their arguments are sampled at every tick), or an
+      -- item that is not an expression: its operands are sampled
+      set cs0
+  let cs := cs0
   match e with
+  | .ident a none n =>
+    match cs.lvNames.lookup n with
+    | some m => if cs.lvOn then return .ident a none m else return e
+    | none => return e
   | .sysCall a n args =>
     if ["$past", "$rose", "$fell", "$stable", "$changed"].contains n then
       let some x := args.head? | throw s!"{n} without an argument"
+      -- the history of the argument does not depend on the thread
+      if cs.lvOn && hasLv x then cfail s!"{n} of an expression with local variables"
+      set { cs with lvOn := false }
       let x' ← r x
       let cs ← get
       let k := cs.sargs.size
-      set { cs with sargs := cs.sargs.push x' }
+      set { cs with sargs := cs.sargs.push x', lvOn := cs0.lvOn }
       if n == "$past" then
         if args.length > 2 then cfail "$past with a gating expression or clock"
         let d ← match args[1]? with
@@ -1095,6 +1179,7 @@ set_option maxHeartbeats 200000
 @[inline] def buildInst := BFuel.buildInst topFuel
 @[inline] def compileSva := BFuel.compileSva topFuel
 @[inline] def leafOf := BFuel.leafOf topFuel
+@[inline] def itemOf := BFuel.itemOf topFuel
 @[inline] def rewriteSampled := BFuel.rewriteSampled topFuel
 
 /-! ### Resolved nets (6.6, 28.12) and switch networks (28.8) -/

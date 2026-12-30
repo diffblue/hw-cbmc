@@ -194,6 +194,9 @@ def seqEnds (fin dstr : Bool) (tr : Trace) (s : SP) (i : Int) : List Int × Bool
   | .always .. => propEnds (propEval fin dstr tr s i) i
   | .eventually .. => propEnds (propEval fin dstr tr s i) i
   | .until .. => propEnds (propEval fin dstr tr s i) i
+  -- local variables are handled by `AssertLv.lean`
+  | .matchItems .. => ([], false)
+  | .locals .. => ([], false)
 termination_by (sizeOf s, if s.isProp then 1 else 0)
 decreasing_by all_goals (subst_vars; first | (apply Prod.Lex.left; simp <;> omega) | (apply Prod.Lex.right; simp [SP.isProp]))
 
@@ -286,6 +289,8 @@ def propEval (fin dstr : Bool) (tr : Trace) (p : SP) (i : Int) : PR :=
   | .within .. => seqResult fin dstr (seqEnds fin dstr tr p i) i
   | .throughout .. => seqResult fin dstr (seqEnds fin dstr tr p i) i
   | .firstMatch .. => seqResult fin dstr (seqEnds fin dstr tr p i) i
+  | .matchItems .. => .fail
+  | .locals .. => .fail
 termination_by (sizeOf p, if p.isProp then 0 else 1)
 decreasing_by all_goals (subst_vars; first | (apply Prod.Lex.left; simp <;> omega) | (apply Prod.Lex.right; simp [SP.isProp]))
 

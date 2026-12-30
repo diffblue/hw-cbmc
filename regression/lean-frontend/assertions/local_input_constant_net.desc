@@ -1,0 +1,14 @@
+CORE
+local_input_constant_net.sv
+--lean-frontend --bound 4
+^file local_input_constant_net\.sv line 16: synthesis warning: main: the assert 'main\.p3' is not supported \(a local variable read at a varying distance from its initialization \(16\.10\)\): ignored$
+^\[main\.p1\] always main\.i: PROVED up to bound 4$
+^\[main\.p2\] .*: PROVED up to bound 4$
+^EXIT=0$
+^SIGNAL=0$
+--
+^\[main\.p3\]
+'main\.m1' is not supported
+--
+A `local input` formal whose actual is a constant net can be read at a
+varying distance from the start of the instance (1800-2023 section 16.10).

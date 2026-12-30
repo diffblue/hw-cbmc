@@ -1,0 +1,12 @@
+CORE vlsim-unsupported
+sva_locals_names.sv
+
+^a1 fails \(expected\)$
+^sva_locals_names\.sv:48:14: \$finish called at time 8$
+^EXIT=4$
+^SIGNAL=0$
+--
+^FAIL
+--
+Local variables and local input formals do not capture the names in
+actual arguments or in nested instances (F.4.1).

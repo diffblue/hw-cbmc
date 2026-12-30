@@ -1,0 +1,19 @@
+CORE
+local_input.sv
+--lean-frontend --bound 10
+^file local_input\.sv line 22: synthesis warning: main: the assert 'main\.p5' is not supported \(a local variable read at a varying distance from its initialization \(16\.10\)\): ignored$
+^\[main\.p0\] always v: REFUTED$
+^\[main\.p1\] .*: PROVED up to bound 10$
+^\[main\.p2\] .*: PROVED up to bound 10$
+^\[main\.p3\] .*: PROVED up to bound 10$
+^\[main\.p4\] .*: REFUTED$
+^\[main\.p6\] .*: PROVED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[main\.p5\]
+^internal error
+--
+A `local input` formal that is read a fixed number of ticks after the
+start of the instance has the value of the actual at the start (1800-2023
+section 16.10).

@@ -185,8 +185,11 @@ def constFold4 (e : Expr Ann) : Option Nat :=
   | .ok (.bv v) => if v.b == 0 then some v.a else none
   | _ => none
 
-/-- The hierarchical name of an identifier, as shown by EBMC. -/
+/-- The hierarchical name of an identifier, as shown by EBMC; a local
+variable of a sequence or property (`x k`, `svaExpand`) is shown as in
+the source. -/
 def identText (pkg : Option String) (n : String) : SM String := do
+  if let x :: _ :: _ := n.splitOn " " then return x
   match pkg with
   | some p => return s!"{p}::{n}"
   | none => return s!"{(← get).topName}.{← declPath n}{n}"
