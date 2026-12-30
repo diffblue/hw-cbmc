@@ -9,12 +9,32 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "expr2smv.h"
 #include "expr2smv_class.h"
 
+#include <util/arith_tools.h>
+#include <util/expr_util.h>
 #include <util/mathematical_types.h>
 
 #include <temporal-logic/ltl.h>
 
 #include "smv_expr.h"
 #include "smv_types.h"
+
+/// true iff the expression contains an LTL or CTL operator
+static bool has_temporal_operator(const exprt &expr)
+{
+  return has_subexpr(
+    expr,
+    [](const exprt &node)
+    {
+      auto &id = node.id();
+      return id == ID_G || id == ID_F || id == ID_X || id == ID_U ||
+             id == ID_R || id == ID_weak_U || id == ID_strong_R ||
+             id == ID_AG || id == ID_EG || id == ID_AF || id == ID_EF ||
+             id == ID_AX || id == ID_EX || id == ID_AU || id == ID_EU ||
+             id == ID_AR || id == ID_ER || id == ID_smv_H || id == ID_smv_O ||
+             id == ID_smv_Y || id == ID_smv_Z || id == ID_smv_S ||
+             id == ID_smv_T;
+    });
+}
 
 /*******************************************************************\
 
@@ -290,10 +310,11 @@ expr2smvt::resultt expr2smvt::convert_typecast(const typecast_exprt &expr)
     }
     else if(dest_width > src_width)
     {
-      // Signedness _and_ width change. First go to signed, then extend.
-      return convert_rec(smv_extend_exprt{
-        smv_signed_cast_exprt{expr.op(), signedbv_typet{src_width}},
-        dest_width - src_width,
+      // Signedness _and_ width change. First zero-extend (extend
+      // on an unsigned word), then go signed.
+      return convert_rec(smv_signed_cast_exprt{
+        smv_extend_exprt{
+          expr.op(), dest_width - src_width, unsignedbv_typet{dest_width}},
         dest_type});
     }
     else
@@ -422,6 +443,40 @@ expr2smvt::resultt expr2smvt::convert_typecast(const typecast_exprt &expr)
       typecast_exprt{expr.op(), unsignedbv_typet{dest_width}}, dest_type});
   }
   else if(
+    (src_type.id() == ID_unsignedbv || src_type.id() == ID_signedbv ||
+     src_type.id() == ID_bv) &&
+    dest_type.id() == ID_bool)
+  {
+    // bit vector to Boolean: true iff any bit is set
+    auto src_width = to_bitvector_type(src_type).get_width();
+
+    if(expr.op().is_constant())
+    {
+      auto &value = to_constant_expr(expr.op()).get_value();
+      bool is_zero = true;
+      for(std::size_t i = 0; i < src_width; i++)
+        if(get_bvrep_bit(value, src_width, i))
+          is_zero = false;
+      return {precedencet::MAX, is_zero ? "FALSE" : "TRUE"};
+    }
+    else if(src_width == 1 && src_type.id() != ID_bv)
+    {
+      // bool(...) takes a word of width one
+      return convert_rec(smv_bool_exprt{expr.op(), bool_typet{}});
+    }
+    else
+    {
+      // w != 0
+      auto zero = src_type.id() == ID_bv
+                    ? from_integer(0, unsignedbv_typet{src_width})
+                    : from_integer(0, src_type);
+      auto op = src_type.id() == ID_bv
+                  ? typecast_exprt{expr.op(), unsignedbv_typet{src_width}}
+                  : expr.op();
+      return convert_rec(notequal_exprt{std::move(op), std::move(zero)});
+    }
+  }
+  else if(
     src_type.id() == ID_smv_enumeration && dest_type.id() == ID_smv_enumeration)
   {
     // added by SMV typechecker, implicit
@@ -525,9 +580,15 @@ expr2smvt::resultt expr2smvt::convert_unary(
   // We special-case negation (!), since the precedence
   // of this operator changed between CMU SMV and NuSMV.
 
+  // An operand with one operand is printed in prefix form, unless it is
+  // lowered to an expression with an infix operator, e.g., a reduction.
+  const bool op_prefix_form =
+    op_rec.p == precedencet::MAX || op_rec.p == precedencet::NOT ||
+    op_rec.p == precedencet::UMINUS || op_rec.p == precedencet::TEMPORAL;
+
   // clang-format off
   bool parentheses =
-      op.operands().size() == 1 ? false
+      op.operands().size() == 1 && op_prefix_form ? false
     : src.id() == ID_not && !op.operands().empty() ? true
     : op.id() == ID_concatenation ? true
     : precedence >= op_rec.p;
@@ -561,6 +622,29 @@ Function: expr2smvt::convert_index
 expr2smvt::resultt
 expr2smvt::convert_index(const index_exprt &src, precedencet precedence)
 {
+  // nuXmv cannot index an array-typed WRITE(...) or (c ? a : b).
+  // We push the index into these.
+  if(src.array().id() == ID_with && src.array().operands().size() == 3)
+  {
+    // WRITE(a, j, v)[i] ---> (i = j ? v : a[i])
+    auto &with_expr = to_with_expr(src.array());
+    auto index =
+      typecast_exprt::conditional_cast(src.index(), with_expr.where().type());
+    return convert_rec(if_exprt{
+      equal_exprt{std::move(index), with_expr.where()},
+      with_expr.new_value(),
+      index_exprt{with_expr.old(), src.index(), src.type()}});
+  }
+  else if(src.array().id() == ID_if)
+  {
+    // (c ? a : b)[i] ---> (c ? a[i] : b[i])
+    auto &if_expr = to_if_expr(src.array());
+    return convert_rec(if_exprt{
+      if_expr.cond(),
+      index_exprt{if_expr.true_case(), src.index(), src.type()},
+      index_exprt{if_expr.false_case(), src.index(), src.type()}});
+  }
+
   auto op0_rec = convert_rec(src.op0());
 
   std::string dest;
@@ -597,10 +681,61 @@ expr2smvt::resultt expr2smvt::convert_extractbit(const extractbit_exprt &expr)
   // NuSMV doesn't have an operator that extracts one bit from
   // a word -- the "index subscript" operator applies to arrays only.
   // We use bool(op[x:x]) instead.
-  auto op_rec = convert_rec(expr.src());
-  auto index_rec = convert_rec(expr.index());
+  // The indices of the bit selection operator must be integer constants.
+  // A non-constant index becomes a case split over the bit positions.
+  // An index that is out of range yields FALSE.
+  if(!expr.index().is_constant())
+  {
+    auto &src_type = expr.src().type();
+    if(
+      src_type.id() != ID_unsignedbv && src_type.id() != ID_signedbv &&
+      src_type.id() != ID_bv)
+    {
+      return convert_norep(expr);
+    }
 
-  auto dest = "bool(" + op_rec.s + '[' + index_rec.s + ':' + index_rec.s + "])";
+    auto &index_type = expr.index().type();
+    if(index_type.id() != ID_unsignedbv && index_type.id() != ID_signedbv)
+      return convert_norep(expr);
+
+    auto width = to_bitvector_type(src_type).get_width();
+    auto index_width = to_bitvector_type(index_type).get_width();
+    exprt::operandst cases;
+
+    for(std::size_t i = 0; i < width; i++)
+    {
+      // skip the positions that the index cannot reach
+      if(
+        index_type.id() == ID_unsignedbv && index_width < 64 &&
+        i >= (std::size_t(1) << index_width))
+      {
+        break;
+      }
+
+      cases.push_back(equal_exprt{expr.index(), from_integer(i, index_type)});
+      cases.push_back(
+        extractbit_exprt{expr.src(), from_integer(i, natural_typet{})});
+    }
+
+    cases.push_back(true_exprt{});
+    cases.push_back(false_exprt{});
+
+    return convert_cond(cond_exprt{std::move(cases), bool_typet{}});
+  }
+
+  auto op_rec = convert_rec(expr.src());
+  auto index_int = numeric_cast_v<mp_integer>(to_constant_expr(expr.index()));
+  auto index_string = integer2string(index_int);
+
+  std::string dest = "bool(";
+
+  // the precedence of the operand must be above that of [:]
+  if(precedencet::INDEX >= op_rec.p)
+    dest += '(' + op_rec.s + ')';
+  else
+    dest += op_rec.s;
+
+  dest += '[' + index_string + ':' + index_string + "])";
 
   return {precedencet::MAX, std::move(dest)};
 }
@@ -643,7 +778,7 @@ expr2smvt::resultt expr2smvt::convert_extractbits(const extractbits_exprt &expr)
   }
   else
   {
-    dest += "?:?";
+    return convert_norep(expr);
   }
 
   dest += ']';
@@ -964,6 +1099,24 @@ expr2smvt::resultt expr2smvt::convert_with(const with_exprt &expr)
     else
       return convert_norep(expr);
   }
+  else if(type.id() == ID_array)
+  {
+    // array update -- nuXmv has WRITE(a, i, v); the updates are
+    // applied from left to right
+    auto &operands = expr.operands();
+    if(operands.size() < 3 || operands.size() % 2 != 1)
+      return convert_norep(expr);
+
+    std::string dest = convert_rec(expr.old()).s;
+
+    for(std::size_t i = 1; i + 1 < operands.size(); i += 2)
+    {
+      dest = "WRITE(" + dest + ", " + convert_rec(operands[i]).s + ", " +
+             convert_rec(operands[i + 1]).s + ')';
+    }
+
+    return {precedencet::MAX, std::move(dest)};
+  }
   else
     return convert_norep(expr);
 }
@@ -1033,8 +1186,15 @@ expr2smvt::resultt expr2smvt::convert_rec(const exprt &src)
   {
     auto &equal_expr = to_equal_expr(src);
 
-    if(equal_expr.get_bool(ID_C_smv_iff))
+    // nuXmv does not allow temporal operators below '='; use '<->'
+    if(
+      equal_expr.get_bool(ID_C_smv_iff) ||
+      (equal_expr.lhs().type().id() == ID_bool &&
+       (has_temporal_operator(equal_expr.lhs()) ||
+        has_temporal_operator(equal_expr.rhs()))))
+    {
       return convert_binary(equal_expr, "<->", precedencet::IFF);
+    }
     else
       return convert_binary(equal_expr, "=", precedencet::REL);
   }
@@ -1174,14 +1334,46 @@ expr2smvt::resultt expr2smvt::convert_rec(const exprt &src)
     return convert_binary_associative(concatenation, "::", precedencet::CONCAT);
   }
 
-  else if(src.id() == ID_shl)
+  else if(src.id() == ID_shl || src.id() == ID_lshr || src.id() == ID_ashr)
   {
-    return convert_binary(to_binary_expr(src), "<<", precedencet::SHIFT);
-  }
+    // The shift distance must be an integer or an unsigned word.
+    auto shift = to_binary_expr(src);
+    auto &distance_type = shift.rhs().type();
+    if(shift.rhs().is_constant() && distance_type.id() == ID_signedbv)
+    {
+      auto distance_int =
+        numeric_cast_v<mp_integer>(to_constant_expr(shift.rhs()));
+      if(distance_int >= 0)
+        shift.rhs() = from_integer(distance_int, natural_typet{});
+    }
+    else if(distance_type.id() == ID_signedbv)
+    {
+      auto width = to_signedbv_type(distance_type).get_width();
+      shift.rhs() = smv_unsigned_cast_exprt{
+        std::move(shift.rhs()), unsignedbv_typet{width}};
+    }
 
-  else if(src.id() == ID_lshr || src.id() == ID_ashr)
-  {
-    return convert_binary(to_binary_expr(src), ">>", precedencet::SHIFT);
+    // SMV's >> is arithmetic on signed words and logical on unsigned ones.
+    auto &type = shift.lhs().type();
+    if(src.id() == ID_lshr && type.id() == ID_signedbv)
+    {
+      auto width = to_signedbv_type(type).get_width();
+      shift.lhs() = smv_unsigned_cast_exprt{
+        std::move(shift.lhs()), unsignedbv_typet{width}};
+      shift.type() = shift.lhs().type();
+      return convert_rec(smv_signed_cast_exprt{std::move(shift), type});
+    }
+    else if(src.id() == ID_ashr && type.id() == ID_unsignedbv)
+    {
+      auto width = to_unsignedbv_type(type).get_width();
+      shift.lhs() =
+        smv_signed_cast_exprt{std::move(shift.lhs()), signedbv_typet{width}};
+      shift.type() = shift.lhs().type();
+      return convert_rec(smv_unsigned_cast_exprt{std::move(shift), type});
+    }
+
+    return convert_binary(
+      shift, src.id() == ID_shl ? "<<" : ">>", precedencet::SHIFT);
   }
 
   else if(src.id() == ID_extractbit)

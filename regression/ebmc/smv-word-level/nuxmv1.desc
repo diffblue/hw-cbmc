@@ -1,0 +1,16 @@
+CORE
+nuxmv1.sv
+--smv-word-level
+^TRANS next\(q\) = \(rst\?FALSE:a\)$
+^TRANS next\(b\) = case i = 0ud3_0: bool\(d\[0:0\]\); .* i = 0ud3_7: bool\(d\[7:7\]\); TRUE: FALSE; esac$
+^TRANS next\(c\) = \(d != 0ud8_0\)$
+^TRANS next\(mem\) = WRITE\(mem, s, d\)$
+^TRANS next\(r\) = \(signed\(extend\(s, 2\)\) >= 0sd4_0 .*\) >> i$
+^EXIT=0$
+^SIGNAL=0$
+--
+typecast|with|0sd32_[0-9]+:0sd32
+--
+Word-level SMV for typecasts to Boolean, bit selects with a variable index,
+array updates and shifts, in a form that nuXmv 2.2.0 reads.  nuXmv proves
+both properties, as does --bound 10.

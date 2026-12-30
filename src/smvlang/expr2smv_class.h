@@ -176,7 +176,9 @@ protected:
 
   resultt convert_zero_extend(const zero_extend_exprt &);
 
-  resultt convert_norep(const exprt &);
+  /// Called for expressions that have no SMV form. The default
+  /// returns the internal representation.
+  virtual resultt convert_norep(const exprt &);
 };
 
 #endif // CPROVER_SMV_EXPR2SMV_CLASS_H
