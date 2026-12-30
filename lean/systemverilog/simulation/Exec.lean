@@ -1324,9 +1324,13 @@ def resolveHier (fuel : Nat) (e : Expr Ann) : SimM HRes := do
     match ← (resolveHier fuel) b with
     | .arr sid nm =>
       let some k := valInt? (← (eval fuel) i) i.ann.final.signed | return .none
-      match (← get).scopes[sid]!.names.get? s!"{nm}[{k}]" with
+      let sc := (← get).scopes[sid]!
+      match sc.names.get? s!"{nm}[{k}]" with
       | some x => return .ent x
-      | none => return .none
+      | none =>
+        -- a row of a multi-dimensional array of instances (23.3.2)
+        if sc.names.contains s!"{nm}[{k}][]" then return .arr sid s!"{nm}[{k}]"
+        return .none
     | _ => return .none
   | _ => return .none
 termination_by (fuel, 0)

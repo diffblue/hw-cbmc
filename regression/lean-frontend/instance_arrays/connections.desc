@@ -1,0 +1,12 @@
+CORE
+connections.sv
+--lean-frontend --bound 0
+^\[.*p0\] .*: PROVED.*$
+^\[.*p1\] .*: PROVED.*$
+^\[.*p2\] .*: PROVED.*$
+^\[.*p3\] .*: PROVED.*$
+^\[.*\] always .*main\.d.*: PROVED.*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring

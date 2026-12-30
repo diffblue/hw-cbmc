@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 parameter8.sv
 --bound 1
 ^\[main\.s\[0\]\.p0\] always \$bits\(main\.s\[0\]\.s\.a\) == 4: PROVED up to bound 1$

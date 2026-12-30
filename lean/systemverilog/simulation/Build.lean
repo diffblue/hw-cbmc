@@ -729,6 +729,12 @@ def buildDeferred (fuel : Nat) (d : Deferred) : BM Unit := do
       | some child =>
         let csid ← (buildInst fuel) child (some sid) (some d.instSid)
         declareIn sid i.name (.scope csid)
+        -- an element `n[i]` or `n[i][j]` of an array of instances
+        -- (23.3.2): `n[]` and `n[i][]` mark the arrays for hierarchical
+        -- references
+        let parts := i.name.splitOn "["
+        for k in [1:parts.length] do
+          declareIn sid (String.intercalate "[" (parts.take k) ++ "[]") (.scope sid)
       | none => warn s!"instance '{d.pre ++ i.name}' of '{d.node.path}' was not elaborated"
   | _ => pure ()
 termination_by structural fuel

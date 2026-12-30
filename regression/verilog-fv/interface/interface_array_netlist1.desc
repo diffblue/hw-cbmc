@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 interface_array_netlist1.sv
 --bound 2
 ^\[main\.p0\] .*: PROVED up to bound 2$

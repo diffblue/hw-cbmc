@@ -308,12 +308,13 @@ instance (e a : Ty) : Decidable (IsUnpackedOf e a) := by
 
 /-- `b[i]` (7.4, 11.5.1): an element of the outermost dimension; a
 character of a string is a `byte` (6.16); an element of an unpacked
-array has the element type. -/
+array has the element type; an element of an array of instances or
+interface instances (23.3.2, 25.3) is not checked. -/
 def SelectSpec (b a : Ty) : Prop :=
   match b with
   | .unpacked e _ => a = e
   | .string => a = .atom .byte true
-  | .scope _ => True
+  | .scope _ | .intf .. => True
   | b => b.isIntegral = true ∧ IntSelSpec b a (some 1)
 
 instance (b a : Ty) : Decidable (SelectSpec b a) := by
@@ -1013,10 +1014,7 @@ theorem intSel_of {b a : Ty} {i : IntInfo} (hb : b.intInfo? = some i)
     refine ⟨hbi, hai, Or.inl (by simp [Ty.signed, ha]), by simp [Ty.fs, ha, hb], by simp [Ty.width, ha]⟩
   unfold SelectSpec
   split
-  · simp [Ty.isIntegral, Ty.intInfo?] at hbi
-  · simp [Ty.isIntegral, Ty.intInfo?] at hbi
-  · simp [Ty.isIntegral, Ty.intInfo?] at hbi
-  · exact key
+  all_goals first | exact key | simp [Ty.isIntegral, Ty.intInfo?] at hbi
 
 theorem sel_fallback {b a : Ty} (h : (b.intInfo?.map fun i => Ty.logic i.fs false []) = some a)
     (he : elemWidth b = 1) : SelectSpec b a := by
@@ -1066,7 +1064,8 @@ theorem selectTy_spec {b a : Ty} (hp : b.isPackedArr = true → b.isIntegral = t
   | unpacked e d => simp [Ty.selectTy?] at h; subst h; rfl
   | string => simp [Ty.selectTy?] at h; subst h; rfl
   | scope _ => trivial
-  | atom | real | event | chandle | void | null | enum | struct | cls | intf =>
+  | intf _ _ => trivial
+  | atom | real | event | chandle | void | null | enum | struct | cls =>
     simp only [Ty.selectTy?] at h
     exact sel_fallback h rfl
 

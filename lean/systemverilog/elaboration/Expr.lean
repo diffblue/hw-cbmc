@@ -2374,6 +2374,27 @@ def memberOf (fuel : Nat) (bt : Expr Ty) (f : String) : TC (Expr Ty) :=
       else error s!"type {describe t} has no member '{f}'"
 termination_by structural fuel
 
+/-- The type of the element `n[i]...[j]suffix` of an array of instances
+(23.3.2) that the select chain `b` with the indices `suffix` denotes, if
+the element is declared: in unroll mode, each element of an array of
+module or interface instances is an instance of its own, and the
+elements of an array of interface instances are declared in every mode
+(25.3). -/
+def instElemTy? (fuel : Nat) (b : Expr Pos) (suffix : String) : TC (Option Ty) :=
+  match fuel with
+  | 0 => elabOutOfFuel
+  | fuel + 1 => do
+  let ofSym : Option Sym → Option Ty
+    | some (.inst k) => some (.scope ("unit:" ++ k))
+    | some (.intfInst k mp) => some (.intf k mp)
+    | _ => none
+  match b with
+  | .ident _ s n => return ofSym (← lookup s (n ++ suffix))
+  | .member _ bb f => return ofSym (← memberSym (← infer fuel bb).ann (f ++ suffix))
+  | .select _ bb j => instElemTy? fuel bb (s!"[{← evalConst fuel j}]" ++ suffix)
+  | _ => return none
+termination_by structural fuel
+
 /-- Self-determined type of an expression (Table 11-21, 11.8.1). -/
 def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
   match fuel with
@@ -2429,13 +2450,25 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     | _ => checkIntegral "index" it
     if let .scope id := bt.ann then
       -- an element of a generate-loop block or instance array (23.6); with
-      -- unrolled generate loops, the element has its own scope `id[v]`
+      -- unrolled generate loops, the element has its own scope `id[v]`,
+      -- and in unroll mode an element of an instance array is an
+      -- instance of its own (23.3.2)
       let elem ← try
           let v ← evalConst fuel i
           let eid := s!"{id}[{v}]"
-          pure (if ((← get).blockScopes.get? eid).isSome then eid else id)
-        catch _ => pure id
-      return .select (.scope elem) bt it
+          if ((← get).blockScopes.get? eid).isSome then pure (Ty.scope eid)
+          else if (← get).unroll then
+            pure ((← instElemTy? fuel b s!"[{v}]").getD (.scope id))
+          else pure (.scope id)
+        catch _ => pure (.scope id)
+      return .select elem bt it
+    if let .intf .. := bt.ann then
+      -- an element of an array of interface instances (25.3, 23.3.2)
+      let elem ← try
+          let v ← evalConst fuel i
+          instElemTy? fuel b s!"[{v}]"
+        catch _ => pure none
+      if let some t := elem then return .select t bt it
     match bt.ann.selectTy? with
     | some t => return .select t bt it
     | none =>
@@ -3741,6 +3774,9 @@ def memberOf (bt : Expr Ty) (f : String) : TC (Expr Ty) :=
 
 def infer (e : Expr Pos) : TC (Expr Ty) :=
   F.infer elabFuel e
+
+def instElemTy? (b : Expr Pos) (suffix : String) : TC (Option Ty) :=
+  F.instElemTy? elabFuel b suffix
 
 def letExpand (k : Nat) (as : List (Expr Pos)) : TC (Expr Ty) :=
   F.letExpand elabFuel k as

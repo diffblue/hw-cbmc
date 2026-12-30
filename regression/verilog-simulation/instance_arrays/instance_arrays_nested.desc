@@ -1,0 +1,14 @@
+CORE vlsim-unsupported
+instance_arrays_nested.sv
+
+^e=0d f=12 g=12345678 h=42522121$
+^gen\[1\]\.p\[0\]\.s\[1\]\.P=1 gen\[1\]\.p\[0\]\.s\[0\]\.P=0$
+^po\[1\]: 5a a5$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Arrays of instances in generate loops and in arrays of instances, a
+defparam of an element below them, integer and ascending connections
+split over the elements, unpacked array ports connected element by
+element (23.3.3.5).

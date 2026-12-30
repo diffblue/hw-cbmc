@@ -1,0 +1,7 @@
+CORE
+instance_arrays.sv
+--lean-frontend
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--

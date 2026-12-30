@@ -209,7 +209,12 @@ right widths and partition the bits of every signal that is not an input.
   (not named, after the last ordered connection, or not declared in the
   parent with `.*`) is driven by the default value; `.a()` and a blank
   ordered connection leave it unconnected (23.3.2).  Hierarchical
-  references downwards (`u1.x`) are resolved, also for writes.
+  references downwards (`u1.x`) are resolved, also for writes.  The
+  elements of an array of module or interface instances (23.3.2) are
+  instances of their own, flattened as `u[1].x` and `u[1][0].x`, with
+  their parts of the connections (23.3.3, see `elaboration/README.md`,
+  "Arrays of instances"); references to elements (`u[1].x`,
+  `blk.u[1][0].x`, `.p(bus[1])`) have constant indices.
   The instances that bind directives add (23.11) are instances of their
   target scopes in the elaborated hierarchy (see "Bind directives" in
   `elaboration/README.md`), and are flattened like the others
@@ -256,9 +261,10 @@ Each of these is a `synthesis error` (exit code 4) unless noted:
   arrays of gate instances;
 - interface ports of the top module (only an interface instance in the
   design gives the signals of a port), unconnected interface ports,
-  virtual interfaces (25.9; dynamic references), arrays of interface
-  instances and interface port arrays (rejected by the elaboration, like
-  arrays of module instances), `interconnect` (6.6.8),
+  virtual interfaces (25.9; dynamic references), interface port arrays
+  and an array of interface instances connected to an interface port of
+  an array of instances (23.3.3.5; both rejected by the elaboration),
+  `interconnect` (6.6.8),
   user-defined nettypes (6.6.7), classes (8), `real`, `string`, `event`,
   `chandle` variables, dynamic arrays, queues, associative arrays;
 - procedures with timing controls other than the event control at the
