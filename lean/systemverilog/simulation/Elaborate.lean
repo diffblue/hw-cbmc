@@ -56,6 +56,16 @@ def collectInsts (pre : String) (is : List (Item Ann)) :
 termination_by is
 decreasing_by all_goals (have := List.sizeOf_lt_of_mem ‹_›; simp at this ⊢; omega)
 
+/-- The interface instances that an annotated connection of an array of
+interface ports (25.4) names: the elements of an assignment pattern
+(`Items.intfArrConns`), nested for several dimensions. -/
+def intfLeaves (e : Expr Ann) : List (Expr Ann) :=
+  match e with
+  | .pattern _ items => items.attach.flatMap fun ⟨x, _⟩ => intfLeaves x
+  | e => [e]
+termination_by sizeOf e
+decreasing_by (have := List.sizeOf_lt_of_mem ‹_›; simp at this ⊢; omega)
+
 /-- Units that are not instantiated anywhere: the top-level units
 (23.3.1), except those with a parameter without a default value that
 `-P` does not give (6.20.2).  Interfaces and packages are never top units

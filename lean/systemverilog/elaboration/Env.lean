@@ -1184,7 +1184,13 @@ def assignCompatibleIn (env : Env) (lhs rhs : Ty) : Bool :=
   | .unpacked e1 d1, .unpacked e2 d2 =>
     match d1, d2 with
     | .assoc _, _ | _, .assoc _ => lhs.equiv rhs
-    | .range r1, .range r2 => r1.width == r2.width && e1.equiv e2
+    | .range r1, .range r2 =>
+      r1.width == r2.width && (e1.equiv e2 ||
+        -- arrays of interfaces (25.3, 25.9), as single interfaces
+        match e1.intfArr?, e2.intfArr? with
+        | some (rs1, .intf i _), some (rs2, .intf j _) =>
+          rs1.map (·.width) == rs2.map (·.width) && unitBase i == unitBase j
+        | _, _ => false)
     | _, _ => e1.equiv e2
   | _, _ => if lhs.isNumeric then rhs.isNumeric else lhs.equiv rhs
 

@@ -1,7 +1,7 @@
 CORE
 interface_port_dimensions.sv
 --lean-frontend --bound 0
-^file interface_port_dimensions\.sv line 12: the interface port 's' of an array of instances with the dimensions \[1:0\] is connected to an array of interface instances with the dimensions \[0:2\]: it must be one interface instance, or an array with the dimensions of the array of instances \(23\.3\.3\.5\)$
+^file interface_port_dimensions\.sv line 12: the interface port 's' of an array of instances with the dimensions \[1:0\] is connected to an array of interface instances with the dimensions \[0:2\]: it must be one interface instance, or an array with the dimensions \[1:0\] \(23\.3\.3\.5\)$
 ^EXIT=(1|2)$
 ^SIGNAL=0$
 --

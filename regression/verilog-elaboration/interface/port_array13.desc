@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 port_array13.sv
 --bound 0
 ^\[main\.s\.p0\] always main\.s\.b\[0\]\.a == 1 && main\.s\.b\[1\]\.a == 2: PROVED up to bound 0$
@@ -8,6 +8,7 @@ port_array13.sv
 --
 ^warning: ignoring
 --
-The interface ports are left unconnected, and both properties are refuted.
-The part-select is accepted as an array of interface instances of the
-right size, but its elements are not bound to the elements of the ports.
+With the C++ front end, the interface ports are left unconnected, and both
+properties are refuted.  The part-select is accepted as an array of interface
+instances of the right size, but its elements are not bound to the elements
+of the ports.

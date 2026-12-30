@@ -214,7 +214,9 @@ right widths and partition the bits of every signal that is not an input.
   instances of their own, flattened as `u[1].x` and `u[1][0].x`, with
   their parts of the connections (23.3.3, see `elaboration/README.md`,
   "Arrays of instances"); references to elements (`u[1].x`,
-  `blk.u[1][0].x`, `.p(bus[1])`) have constant indices.
+  `blk.u[1][0].x`, `.p(bus[1])`) have constant indices.  The elements of an
+  array of interface ports (25.4) name the interface instances that they
+  are connected to.
   The instances that bind directives add (23.11) are instances of their
   target scopes in the elaborated hierarchy (see "Bind directives" in
   `elaboration/README.md`), and are flattened like the others
@@ -261,8 +263,7 @@ Each of these is a `synthesis error` (exit code 4) unless noted:
   arrays of gate instances;
 - interface ports of the top module (only an interface instance in the
   design gives the signals of a port), unconnected interface ports,
-  virtual interfaces (25.9; dynamic references), interface port arrays
-  (rejected by the elaboration),
+  virtual interfaces (25.9; dynamic references),
   `interconnect` (6.6.8),
   user-defined nettypes (6.6.7), classes (8), `real`, `string`, `event`,
   `chandle` variables, dynamic arrays, queues, associative arrays;

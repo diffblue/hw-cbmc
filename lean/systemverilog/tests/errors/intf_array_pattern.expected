@@ -1,1 +1,1 @@
-tests/errors/intf_array_pattern.sv:12:16: type error in module 'main', instance of 'sub': an assignment pattern connected to an interface port: arrays of interfaces are not supported
+tests/errors/intf_array_pattern.sv:12:16: type error in module 'main', instance of 'sub': assignment pattern has 2 items, type 'interface myInterface unpacked[0:2]' has 3 elements (10.9.1)

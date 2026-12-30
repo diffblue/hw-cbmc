@@ -76,10 +76,12 @@ top-level module (`-P` for svsim).  The same option for `ebmc` is tested in
 
 ## interface_arrays
 
-Arrays of interface instances (IEEE 1800-2017 25.3, 23.3.2).  vlsim does
-not simulate interfaces, so these are `vlsim-unsupported`.
+Arrays of interface instances (IEEE 1800-2017 25.3, 23.3.2) and of
+interface ports (25.4).  vlsim does not simulate interfaces, so these are
+`vlsim-unsupported`.
 
 | Test | Checks |
 |---|---|
 | `interface_array_binding.sv` | arrays of interface instances, and slices of them, connected to the interface ports of arrays of instances: the elements are bound pairwise (23.3.3.5) |
 | `interface_array_defparam.sv` | a `defparam` of an element |
+| `interface_port_arrays.sv` | arrays of interface ports connected to assignment patterns, arrays of interface instances, their slices and other arrays of interface ports |

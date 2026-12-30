@@ -743,8 +743,14 @@ def connectPorts (node : InstNode) (psid : Option Nat) (isTop : Bool) :
     if let .intf .. := ps.ty then
       connectIntf ps.name conn psid
       continue
-    if let .unpacked (.intf ..) _ := ps.ty then
-      serr s!"interface port '{ps.name}': arrays of interface ports are not synthesized (25.3)"
+    if let some (ds, _) := ps.ty.intfArr? then
+      -- an array of interface ports (25.4): each element is bound to an
+      -- interface instance of its own
+      match conn, psid with
+      | some e, some _ =>
+        for ((s, _), x) in (instIndices ds).zip (Sim.intfLeaves e) do
+          connectIntf (ps.name ++ s) (some x) psid
+      | _, _ => connectIntf ps.name conn psid
       continue
     if ps.interconnect then serr "interconnect ports are not synthesized (6.6.8)"; continue
     if ps.dir == .inout then
