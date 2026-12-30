@@ -126,7 +126,9 @@ structure PDrv where
   /-- the connection of an output port that is a net (23.3.3.7): the
   signal of the port and the bit of the port that drives bit `lo`.  Only
   the bits of the port that have a driver in the instance drive the
-  target; the others are z (6.6.5) and have the value of the target. -/
+  target; the others are z (6.6.5) and have the value of the target.  In
+  the result of `portDrivers`: the signal, and its bit, that the driver
+  copies, in either direction. -/
   via   : Option (Nat × Nat) := none
   deriving Inhabited
 
@@ -246,8 +248,11 @@ structure SynSt where
   /-- reads of the signals of the design give their values at time 0
   (`time0Value`) -/
   initMode : Bool := false
-  /-- in `initMode`: the drivers (indices into `pdrvs`) of each signal -/
-  drvIndex : Std.HashMap Nat (Array Nat) := {}
+  /-- in `initMode`: the drivers of each signal (`portDrivers`) -/
+  drvIndex : Std.HashMap Nat (Array PDrv) := {}
+  /-- in `initMode`: per signal, the masks of the bits with the pull value
+  1 and 0 when they have no driver (`portDrivers`) -/
+  initPull : Array Nat × Array Nat := (#[], #[])
 
   /-- the classes of the covergroups declared so far, and of their
   coverpoints and crosses (Clause 19): covergroups are not synthesized,
@@ -831,35 +836,59 @@ where
 
 def varInfo (v : Nat) : SM VarInfo := return (← get).vars[v]!
 
+/-- The bits `want` of signal `s` at time 0 (`time0Value`): the mask of the
+bits that are not known, and the value of the others.  Follows the port
+connections (`PDrv.via`), at most `fuel` of them in a row. -/
+def time0Bits (st : SynSt) : (fuel : Nat) → (s want : Nat) → Nat × Nat
+  | 0, _, want => (want, 0)
+  | fuel + 1, s, want => Id.run do
+    let some sg := st.net.sigs[s]? | return (want, 0)
+    if sg.dir == .input then return (want, 0)
+    let minus (a b : Nat) : Nat := a ^^^ (a &&& b)
+    let mut driven := 0
+    let mut unk := 0
+    let mut val := 0
+    for pd in st.drvIndex.getD s #[] do
+      -- each bit has the value of its first driver, as in `mergeDrivers`
+      let m := minus ((mask pd.width <<< pd.lo) &&& want) driven
+      if m == 0 then continue
+      match pd.kind with
+      | .comb n =>
+        driven := driven ||| m
+        match st.net.const? n, pd.via with
+        | some c, _ => val := val ||| ((c <<< pd.lo) &&& m)
+        | none, some (p, off) =>
+          -- the bits beyond the signal `p` are an extension: not known
+          let pw := (st.net.sigs[p]?.map (·.width)).getD 0
+          let pm := ((m >>> pd.lo) <<< off) &&& mask pw
+          let (u, v) := time0Bits st fuel p pm
+          let known := ((minus pm u) >>> off) <<< pd.lo
+          unk := unk ||| minus m known
+          val := val ||| (((v >>> off) <<< pd.lo) &&& known)
+        | none, none => unk := unk ||| m
+      | .latch .. =>
+        driven := driven ||| m
+        unk := unk ||| m
+      | .reg .. => pure ()
+    let free := minus want driven
+    let pull1 := free &&& st.initPull.1.getD s 0
+    let pull0 := free &&& st.initPull.2.getD s 0
+    let (iv, im) := st.inits.getD s (0, 0)
+    return (unk, val ||| pull1 ||| (iv &&& im &&& minus free (pull1 ||| pull0)))
+
 /-- The value of signal `s` (of width `w`) at time 0, before the
 procedures run, for the evaluation of initial values (`initMode`): the
-bits driven by a constant continuous driver have its value; the bits of
-an input of the top module and the bits with another continuous driver or
-a latch are not known (the signal); the other bits have their initial
-value so far, or the default value 0 (x and z are synthesized as 0). -/
+bits driven by a constant continuous driver have its value; the bits
+connected to a port (23.3.3.7) have the value of the other side of the
+connection; the bits of an input of the top module and the bits with
+another continuous driver or a latch are not known (the signal); the bits
+of `tri0` and `tri1` nets without a driver have the pull value (6.6.5);
+the other bits have their initial value so far, or the default value 0
+(x and z are synthesized as 0). -/
 def time0Value (s w : Nat) : SM Nat := do
   let st ← get
   let full := mask w
-  let (iv, im) := st.inits.getD s (0, 0)
-  let mut cm := 0
-  let mut cv := 0
-  let mut um := 0
-  if (st.net.sigs[s]?.map (·.dir)) == some .input then um := full
-  else
-    for k in st.drvIndex.getD s #[] do
-      let some pd := st.pdrvs[k]? | continue
-      let m := (mask pd.width <<< pd.lo) &&& full
-      match pd.kind with
-      | .comb n =>
-        match st.net.const? n with
-        | some c =>
-          cm := cm ||| m
-          cv := (cv &&& (full ^^^ m)) ||| ((c <<< pd.lo) &&& m)
-        | none => um := um ||| m
-      | .latch .. => um := um ||| m
-      | .reg .. => pure ()
-  let unk := um &&& (full ^^^ cm)
-  let known := (cv &&& cm) ||| (iv &&& im &&& (full ^^^ cm) &&& (full ^^^ unk))
+  let (unk, known) := time0Bits st (st.net.sigs.size + 1) s full
   if unk == 0 then return ← cnst known w
   let sg ← mk (.sig s) w
   if unk == full then return sg
