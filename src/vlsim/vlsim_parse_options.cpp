@@ -76,27 +76,9 @@ static int vlsim(const cmdlinet &cmdline, message_handlert &message_handler)
 
   lang.check_top_level_parameters(tops, symbol_table);
 
-  const bool warn_implicit_nets = cmdline.isset("warn-implicit-nets");
-  messaget log(message_handler);
-
   for(const auto &top : tops)
-  {
-    const auto module_sym = verilog_module_symbol(top);
-    log.status() << "Type-checking " << module_sym << messaget::eom;
-
-    if(verilog_typecheck(
-         symbol_table,
-         module_sym,
-         parse_trees.front().standard,
-         warn_implicit_nets,
-         message_handler,
-         lang.top_level_parameter_assignments(
-           module_sym, parse_trees.front().standard, symbol_table)))
-    {
-      log.error() << "CONVERSION ERROR" << messaget::eom;
-      throw ebmc_errort{}.with_exit_code(2);
-    }
-  }
+    lang.typecheck_top_level_module(
+      verilog_module_symbol(top), parse_trees.front().standard, symbol_table);
 
   // Run simulation on each top-level module.
   int result = 0;

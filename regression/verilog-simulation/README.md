@@ -52,3 +52,13 @@ Pattern matching (IEEE 1800-2017 12.6).  vlsim does not support
 |---|---|
 | `pattern_matching.sv` | `case`, `casez` and `casex` with `matches`, `if` with `matches`, `&&&`, conditional expressions; constant, wildcard, variable and structure patterns |
 | `pattern_const_types.sv` | constant patterns are compared at the common type of the pattern and the value (12.5, 12.6); predicates with an unknown value (11.4.11) |
+
+## parameters
+
+The `--parameter name=value` option, which overrides a parameter of the
+top-level module (`-P` for svsim).  The same option for `ebmc` is tested in
+`regression/verilog-elaboration/parameters`.
+
+| Test | Checks |
+|---|---|
+| `parameter_option1.sv` | the defaults of parameters, one of which depends on another one (`parameter_option1.desc`); an override of that parameter (`parameter_option2.desc`); an override of both (`parameter_option4.desc`); an option that names no parameter (`parameter_option3.desc`) |

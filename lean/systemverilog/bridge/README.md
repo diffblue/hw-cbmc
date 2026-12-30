@@ -23,8 +23,8 @@ def SV.Bridge.synthesizeForEbmc (args : Array String) : IO String
 
 The arguments are those of `svsynth` (the common options of the
 top-level README, `--top NAME`, the files); EBMC passes its own `-I`,
-`-D`, `+incdir+`, `+define+`, standard options, `--top`/`--module` and file
-names.  The result is one JSON object:
+`-D`, `+incdir+`, `+define+`, standard options, `--top`/`--module`,
+`--parameter` and file names.  The result is one JSON object:
 
 ```
 {"status": N,

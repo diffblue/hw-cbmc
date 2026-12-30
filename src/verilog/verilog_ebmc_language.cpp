@@ -27,6 +27,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "verilog_elaborate_compilation_unit.h"
 #include "verilog_language.h"
 #include "verilog_lowering.h"
+#include "verilog_parameter_options.h"
 #include "verilog_parser.h"
 #include "verilog_preprocessor.h"
 #include "verilog_rtl.h"
@@ -203,30 +204,40 @@ verilog_ebmc_languaget::parse_treest verilog_ebmc_languaget::parse()
   return parse_trees;
 }
 
-/// elaborates a given top-level module
-void verilog_ebmc_languaget::elaborate_top_level_module(
-  modulet &module,
+/// Type-checks the given top-level module, with the overrides
+/// of the --parameter options.
+void verilog_ebmc_languaget::typecheck_top_level_module(
+  const irep_idt &module_identifier,
+  verilog_standardt standard,
   symbol_tablet &symbol_table)
 {
   messaget log(message_handler);
 
-  // type check the module
-  log.status() << "Type-checking " << module.identifier << messaget::eom;
+  log.status() << "Type-checking " << module_identifier << messaget::eom;
 
   const bool warn_implicit_nets = cmdline.isset("warn-implicit-nets");
 
   if(verilog_typecheck(
        symbol_table,
-       module.identifier,
-       module.parse_tree.standard,
+       module_identifier,
+       standard,
        warn_implicit_nets,
        message_handler,
        top_level_parameter_assignments(
-         module.identifier, module.parse_tree.standard, symbol_table)))
+         module_identifier, standard, symbol_table)))
   {
     log.error() << "CONVERSION ERROR" << messaget::eom;
     throw ebmc_errort{}.with_exit_code(2);
   }
+}
+
+/// elaborates a given top-level module
+void verilog_ebmc_languaget::elaborate_top_level_module(
+  modulet &module,
+  symbol_tablet &symbol_table)
+{
+  typecheck_top_level_module(
+    module.identifier, module.parse_tree.standard, symbol_table);
 
   // The RTL representation follows type checking and
   // precedes synthesis.
@@ -328,15 +339,16 @@ static exprt parse_expression(
 /// Is the given parameter declared by the given module, i.e., is it
 /// a parameter that may be overridden?
 /// Local parameters are not parameter declarations, and thus not found.
-static bool has_parameter(const symbolt &source_symbol, const irep_idt &name)
+static bool has_parameter(const symbolt &source_symbol, const std::string &name)
 {
   const auto &module_source =
     to_verilog_module_source(source_symbol.type.find(ID_module_source));
 
   for(auto &declaration : module_source.parameter_port_decls())
-    for(auto &declarator : declaration.declarators())
-      if(declarator.base_name() == name)
-        return true;
+    if(declaration.id() != ID_local_parameter_decl)
+      for(auto &declarator : declaration.declarators())
+        if(declarator.base_name() == name)
+          return true;
 
   for(auto &item : module_source.module_items())
     if(item.id() == ID_parameter_decl)
@@ -345,26 +357,6 @@ static bool has_parameter(const symbolt &source_symbol, const irep_idt &name)
           return true;
 
   return false;
-}
-
-/// The --parameter options, which have the form name=value.
-std::vector<std::pair<irep_idt, std::string>>
-verilog_ebmc_languaget::parameter_options() const
-{
-  std::vector<std::pair<irep_idt, std::string>> result;
-
-  for(auto &option : cmdline.get_values("parameter"))
-  {
-    auto eq = option.find('=');
-
-    if(eq == std::string::npos || eq == 0)
-      throw ebmc_errort{}.with_exit_code(1)
-        << "--parameter expects name=value, but got '" << option << "'";
-
-    result.emplace_back(option.substr(0, eq), option.substr(eq + 1));
-  }
-
-  return result;
 }
 
 /// Creates the parameter assignments of the --parameter options
@@ -379,7 +371,7 @@ exprt::operandst verilog_ebmc_languaget::top_level_parameter_assignments(
   const auto &source_symbol =
     symbol_table.lookup_ref(id2string(module_identifier) + "$source");
 
-  for(auto &[name, value] : parameter_options())
+  for(auto &[name, value] : parameter_options(cmdline))
   {
     if(!has_parameter(source_symbol, name))
       continue;
@@ -400,7 +392,7 @@ void verilog_ebmc_languaget::check_top_level_parameters(
   const std::vector<irep_idt> &top_level_modules,
   const symbol_tablet &symbol_table)
 {
-  for(auto &[name, value] : parameter_options())
+  for(auto &[name, value] : parameter_options(cmdline))
   {
     bool found = false;
 
@@ -413,7 +405,7 @@ void verilog_ebmc_languaget::check_top_level_parameters(
 
     if(!found)
       throw ebmc_errort{}.with_exit_code(1)
-        << "top-level module has no parameter '" << name << "'";
+        << "no top-level module has a parameter '" << name << "'";
   }
 }
 

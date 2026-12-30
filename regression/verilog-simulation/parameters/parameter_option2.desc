@@ -1,0 +1,6 @@
+CORE
+parameter_option1.sv
+--parameter N=7
+^N=7 M=8$
+^EXIT=0$
+^SIGNAL=0$

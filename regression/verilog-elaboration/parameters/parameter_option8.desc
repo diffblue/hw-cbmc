@@ -1,0 +1,7 @@
+CORE svtype
+parameter_option2.sv
+--quiet --parameter "TAPS=8'h2d"
+^EXIT=0$
+^SIGNAL=0$
+--
+error
