@@ -191,7 +191,9 @@ right widths and partition the bits of every signal that is not an input.
 - **Initial procedures** give initial values: the values that an
   `initial` procedure without timing controls assigns are the initial
   values of the variables (registers and latches get `init`, variables
-  that are never written become constants); initial procedures with
+  that are never written become constants); if only some bits of a
+  variable are initialized, its driver is split, and the other bits have
+  no initial value; initial procedures with
   timing controls are testbench code and ignored (warning).  Variable
   declaration initializers are initial values likewise, before the
   initial procedures (6.8).  Values that are not constant expressions are

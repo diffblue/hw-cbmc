@@ -914,18 +914,22 @@ end
 
 /-! ## The netlist -/
 
+/-- The part `[lo, lo+w)` (relative to the driver) of what a driver
+drives. -/
+def subKind (kind : Rtl.DriverKind) (lo w : Nat) : SM Rtl.DriverKind := do
+  let ex (n : Nat) : SM Nat := mk (.extract n lo) w
+  match kind with
+  | .comb n => return .comb (← ex n)
+  | .reg c p d as =>
+    let as' ← as.mapM fun a => do pure { a with val := ← ex a.val }
+    return .reg c p (← ex d) as'
+  | .latch en d =>
+    let en' ← if (← wOf en) == 1 then pure en else ex en
+    return .latch en' (← ex d)
+
 /-- The part `[lo, lo+w)` (relative to the driver) of a driver. -/
 def subDriver (pd : PDrv) (lo w : Nat) : SM PDrv := do
-  let ex (n : Nat) : SM Nat := mk (.extract n lo) w
-  let kind ← match pd.kind with
-    | .comb n => pure (Rtl.DriverKind.comb (← ex n))
-    | .reg c p d as => do
-      let as' ← as.mapM fun a => do pure { a with val := ← ex a.val }
-      pure (.reg c p (← ex d) as')
-    | .latch en d => do
-      let en' ← if (← wOf en) == 1 then pure en else ex en
-      pure (.latch en' (← ex d))
-  return { pd with lo := pd.lo + lo, width := w, kind }
+  return { pd with lo := pd.lo + lo, width := w, kind := ← subKind pd.kind lo w }
 
 /-- The name `n` of a signal with the indices of unpacked elements
 replaced by `*`, for diagnostics about all elements of an array. -/
@@ -989,12 +993,12 @@ def mergeDrivers : SM (Array Rtl.Driver) := do
     if sg.dir == .input || freeSet.contains i then continue
     let free := Rtl.mask sg.width &&& (Rtl.mask sg.width ^^^ cover[i]!)
     if free == 0 then continue
-    -- a variable that is only initialized is a constant (a ROM)
+    -- the bits of a variable that are only initialized are constant (a ROM)
     let (iv, im) := (s.inits.get? i).getD (0, 0)
-    if free &&& im == free then
-      for (lo, w) in runs free sg.width do
-        out := out.push ({ sig := i, lo, width := w, kind := .comb (← cnst ((iv >>> lo) &&& Rtl.mask w) w) } : Rtl.Driver)
-      continue
+    for (lo, w) in runs (free &&& im) sg.width do
+      out := out.push ({ sig := i, lo, width := w, kind := .comb (← cnst ((iv >>> lo) &&& Rtl.mask w) w) } : Rtl.Driver)
+    let free := free &&& (Rtl.mask sg.width ^^^ im)
+    if free == 0 then continue
     let read := net.memo.contains { op := .sig i, width := sg.width }
     let nondet := s.mc.nondet
     if read || sg.dir == .output then
@@ -1012,6 +1016,27 @@ def mergeDrivers : SM (Array Rtl.Driver) := do
       continue
     for (lo, w) in runs free sg.width do
       out := out.push ({ sig := i, lo, width := w, kind := .comb (← zero w) } : Rtl.Driver)
+  return out
+
+/-- Give the registers and latches their initial values.  A driver of
+which only some bits are initialized is split, so that these bits keep
+their initial value and the other bits have none. -/
+def initDrivers (drivers : Array Rtl.Driver) : SM (Array Rtl.Driver) := do
+  let inits := (← get).inits
+  let mut out : Array Rtl.Driver := #[]
+  for d in drivers do
+    let (v, m) := inits.getD d.sig (0, 0)
+    let full := Rtl.mask d.width
+    let (v, m) := ((v >>> d.lo) &&& full, (m >>> d.lo) &&& full)
+    if d.kind matches .comb _ || m == 0 then
+      out := out.push d
+    else if m == full then
+      out := out.push { d with init := some v }
+    else
+      let set := (runs m d.width).map fun (lo, w) => (lo, w, some ((v >>> lo) &&& Rtl.mask w))
+      let unset := (runs (full ^^^ m) d.width).map fun (lo, w) => (lo, w, none)
+      for (lo, w, init) in (set ++ unset).mergeSort (fun a b => a.1 ≤ b.1) do
+        out := out.push { d with lo := d.lo + lo, width := w, init, kind := ← subKind d.kind lo w }
   return out
 
 /-- Keep the nodes used by the drivers, renumbered in order. -/
@@ -1092,16 +1117,8 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
   buildInst synFuel top "" none
   resolveInits
   if (← get).mc.asserts then processProps
-  let drivers ← mergeDrivers
+  let drivers ← initDrivers (← mergeDrivers)
   let s ← get
-  -- initial values of registers and latches
-  let drivers := drivers.map fun d =>
-    match d.kind, s.inits.get? d.sig with
-    | .comb _, _ | _, none => d
-    | _, some (v, m) =>
-      if (m >>> d.lo) &&& Rtl.mask d.width == Rtl.mask d.width then
-        { d with init := some ((v >>> d.lo) &&& Rtl.mask d.width) }
-      else d
   let (nodes, drivers) := compact s.net.nodes drivers
   return { name := top.unit, nodes, sigs := s.net.sigs, drivers, arrays := s.net.arrays,
            free := s.free }
