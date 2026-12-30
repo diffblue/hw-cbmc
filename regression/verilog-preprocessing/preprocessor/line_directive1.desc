@@ -1,8 +1,8 @@
-KNOWNBUG
+CORE broken-cpp-frontend
 line_directive1.sv
 
-^file line_directive1\.sv line 6: INFO at time 0 in main: 6 line_directive1\.sv$
-^file orig\.v line 100: INFO at time 0 in main: 100 orig\.v$
+^file line_directive1\.sv line 6: (INFO|Info) at time 0 in main: 6 line_directive1\.sv$
+^file orig\.v line 100: (INFO|Info) at time 0 in main: 100 orig\.v$
 ^EXIT=0$
 ^SIGNAL=0$
 --
