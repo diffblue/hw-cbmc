@@ -74,7 +74,7 @@ def implicitConnType (p : PortSig) (n : String) (conn : Bool) : TC Unit := do
   let r ← try some <$> annSelf (.ident s.pos none n) catch _ => pure none
   set s
   let some ea := r | return
-  if ea.ann.self matches .intf .. || p.ty matches .void then return
+  if ea.ann.self.intfArr?.isSome || p.ty matches .void then return
   unless p.ty.equiv ea.ann.self do
     let k := if conn then s!"'.{n}'" else "'.*'"
     error s!"implicit connection {k}: port '{n}' of type '{p.ty}' and '{n}' of type '{ea.ann.self}' are not equivalent (23.3.2.3, 6.22.2)"
@@ -116,7 +116,15 @@ def portConn (sig : Option (Array PortSig × Std.HashMap String PortSig)) (idx :
       | .intf j _ =>
         unless unitBase i == unitBase j || i == "*" do
           error s!"interface port of type '{i}' connected to an instance of '{j}' (25.3)"
-      | t => error s!"interface port of type '{i}' connected to {describe t} (25.3)"
+      | t =>
+        -- the port of an array of instances may be connected to an array
+        -- of interface instances (23.3.3.5; the dimensions are checked by
+        -- `elemConn`)
+        match arrayed, t.intfArr? with
+        | true, some (_, .intf j _) =>
+          unless unitBase i == unitBase j || i == "*" do
+            error s!"interface port of type '{i}' connected to an array of instances of '{j}' (25.3)"
+        | _, _ => error s!"interface port of type '{i}' connected to {describe t} (25.3)"
       return ea
     | some { empty := true, .. } =>
       -- nothing inside the instance is connected to an empty port
@@ -274,7 +282,9 @@ def intfArgs (sig : Option (List PortSig)) (cs : List (PortConn Pos)) :
     let r ← try some <$> withPos e.ann (annSelf e) catch _ => pure none
     set s
     let some ea := r | continue
-    let .intf j jm := ea.ann.self | continue
+    -- the elements of an array of interface instances that is connected
+    -- to an array of instances (23.3.3.5) have one type
+    let some (_, .intf j jm) := ea.ann.self.intfArr? | continue
     if i == "*" || (unitBase j == unitBase i && j != i && j != unitBase i ++ "#()") then
       out := out ++ [("." ++ p.name, ParamVal.type (.intf j jm))]
   return out
@@ -1167,43 +1177,62 @@ def sliceConn (fuel : Nat) (e : Expr Pos) (off w : Nat) (lv : Bool) : TC (Expr P
     error s!"the connection of an output or inout port of an array of instances is split over the instances (23.3.3): splitting it is only supported for integral nets and variables, their bit-selects and part-selects (at the boundaries of the elements of a packed array), and concatenations of these"
   return .castPrimary p (lit w) (.binary p .shr e (lit off))
 
+/-- The element at the position `k` (0 for the left index) of the
+expression `x`, an unpacked array with the range `r`.  An element of a
+slice `b[m:l]`, `b[s +: w]` or `b[s -: w]` (7.4.6) is an element of `b`. -/
+def elemAtPos (x : Expr Pos) (r : Rng) (k : Nat) : TC (Expr Pos) := do
+  let sel (b : Expr Pos) (i : Int) : Expr Pos := .select x.ann b (intLitExpr x.ann i)
+  let up? (b : Expr Pos) : TC (Option Rng) := do
+    match ← probeType b with
+    | some (.unpacked _ (.range br)) => return some br
+    | _ => return none
+  match x with
+  | .range _ b _ _ =>
+    let some br ← up? b | return sel x (r.atPos k)
+    if r.width > 1 && (br.msb ≥ br.lsb) != (r.msb ≥ r.lsb) then
+      error s!"the bounds {r.toString} of the slice are not in the order of the range {br.toString} of the array (7.4.6)"
+    return sel b (r.atPos k)
+  | .indexed _ b st up _ =>
+    let some br ← up? b | return sel x (r.atPos k)
+    let s ← evalConst st
+    let lo := if up then s else s - (r.width : Int) + 1
+    return sel b (if br.msb ≥ br.lsb then lo + r.width - 1 - k else lo + k)
+  | _ => return sel x (r.atPos k)
+
 /-- The element `el` of a connection `e` of type `t` that is an unpacked
 array whose leading unpacked dimensions have the sizes of the dimensions
 of the array of instances (23.3.3.5). -/
-def unpackedElem? (e : Expr Pos) (t : Ty) (el : InstElem) : Option (Expr Pos) :=
+def unpackedElem? (e : Expr Pos) (t : Ty) (el : InstElem) : TC (Option (Expr Pos)) :=
   go e t el.dims el.pos
 where
-  go (x : Expr Pos) (t : Ty) : List Rng → List Nat → Option (Expr Pos)
-    | [], _ => some x
-    | d :: ds, k :: ks =>
+  go (x : Expr Pos) (t : Ty) : List Rng → List Nat → TC (Option (Expr Pos))
+    | [], _ => return some x
+    | d :: ds, k :: ks => do
       match t with
       | .unpacked inner (.range r) =>
-        if r.width == d.width then go (.select x.ann x (intLitExpr x.ann (r.atPos k))) inner ds ks
-        else none
-      | _ => none
-    | _, [] => none
-
-/-- Does `n` name an array of interface instances in the scopes visible
-here (whose elements `n[i]` are declared)? -/
-def namesInstArray (n : String) : TC Bool := do
-  let pre := n ++ "["
-  return (← get).scopes.any fun sc => (sc.getKeyGE? pre).any (·.startsWith pre)
+        if r.width == d.width then go (← elemAtPos x r k) inner ds ks
+        else return none
+      | _ => return none
+    | _, [] => return none
 
 /-- The connection of the port `p` of the element `el` of an array of
 instances for the connection `e` of the array (23.3.3): the whole
 connection if it has the type or the bit length of the port; its bits
 for the element if it has the bit length of the port times the number of
 instances (the leftmost bits for the element with the left index); the
-element of an unpacked array whose dimensions are those of the array of
-instances (23.3.3.5). -/
+element of an unpacked array, or of an array of interface instances,
+whose dimensions are those of the array of instances (23.3.3.5). -/
 def elemConn (el : InstElem) (p : PortSig) (e : Expr Pos) : TC (Expr Pos) := withPos e.ann do
   if p.empty || p.interconnect then return e
   let some t ← probeType e | return e
   if let .intf .. := p.ty then
-    if let .ident _ none n := e then
-      if (← get).unroll && (← namesInstArray n) then
-        error s!"the array of interface instances '{n}' is connected to the interface port '{p.name}' of an array of instances: binding its elements to the elements of the array (23.3.3.5) is not supported"
-    return e
+    match t.intfArr? with
+    | some (r :: rs, _) =>
+      if rs.length + 1 == el.dims.length then
+        if let some x ← unpackedElem? e t el then return x
+      let dims (ds : List Rng) := String.join (ds.map Rng.toString)
+      error s!"the interface port '{p.name}' of an array of instances with the dimensions {dims el.dims} is connected to an array of interface instances with the dimensions {dims (r :: rs)}: it must be one interface instance, or an array with the dimensions of the array of instances (23.3.3.5)"
+    | _ => return e
   if t == p.ty then return e
   if t.isIntegral && p.ty.isIntegral then
     let (w, pw) := (t.width, p.ty.width)
@@ -1214,7 +1243,7 @@ def elemConn (el : InstElem) (p : PortSig) (e : Expr Pos) : TC (Expr Pos) := wit
     let what := if p.name.isEmpty then "a port" else s!"port '{p.name}'"
     let bits (n : Nat) := if n == 1 then "1 bit" else s!"{n} bits"
     error s!"the connection of {what} of an array of {el.count} instances has {bits w}: it must have the {bits pw} of the port, or {bits (pw * el.count)} to be split over the instances (23.3.3)"
-  return (unpackedElem? e t el).getD e
+  return (← unpackedElem? e t el).getD e
 
 /-- The connections of the element `el` of an array of instances with
 the ports `ports` for the connections `cs` of the array (23.3.3); `.name`
@@ -1690,10 +1719,16 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
           match ← itemF fuel (.inst p m ps [e]) with
           | .inst _ _ pa ia => psa := pa; out := out ++ ia
           | _ => pure ()
-        -- the name of the array denotes its first element, so that the
-        -- elements `n[i]` are found by hierarchical references (23.6)
+        -- the name of an array of module instances denotes its first
+        -- element, so that the elements `n[i]` are found by hierarchical
+        -- references (23.6); that of an array of interface instances is
+        -- an unpacked array of interfaces
         unless i.udims.isEmpty do
           if let some s := (← currentScope).get? ((elems.head?.map (·.name)).getD "") then
+            let s ← match s with
+              | .intfInst k mp => do
+                pure (.intfArr (withUdims (.intf k mp) ((← instDims i.name i.udims).map .range)))
+              | s => pure s
             withPos p (declare i.name s)
       return .inst p m psa out.toList
     withPos p <| withWhere s!"instance of '{m}'" do
@@ -1882,7 +1917,10 @@ def itemF (fuel : Nat) (it : Item Pos) : TC (Item Ann) := do
         for p in ports.getD [] do
           if p.dir == .output && !seen.contains p.name && !p.name.isEmpty then
             recordDriver .port (.ident (← get).pos none p.name)
-      declare i.name (if u.kind == .interface then .intfInst unitKey none else .inst unitKey)
+      let sym ← if u.kind != .interface then pure (.inst unitKey)
+        else if i.udims.isEmpty then pure (.intfInst unitKey none)
+        else pure (.intfArr (withUdims (.intf unitKey none) ((← instDims i.name i.udims).map .range)))
+      declare i.name sym
       -- the elements of an array of interface instances, for references
       -- to them (25.3, 23.3.2); in unroll mode, each element is an
       -- instance item of its own

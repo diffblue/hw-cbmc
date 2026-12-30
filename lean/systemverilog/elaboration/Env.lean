@@ -81,6 +81,9 @@ inductive Sym where
   | inst (unit : String)
   /-- interface instance, or interface port, with the modport (25.3) -/
   | intfInst (intf : String) (modport : Option String)
+  /-- array of interface instances (25.3, 23.3.2), with its type, an
+  unpacked array of interfaces; its elements are declared as `n[i]` -/
+  | intfArr (ty : Ty)
   /-- named block, generate block, or (`isArray`) generate-loop block;
   `id` keys `Env.blockScopes` (23.6, 27.6) -/
   | block (id : String) (isArray : Bool)

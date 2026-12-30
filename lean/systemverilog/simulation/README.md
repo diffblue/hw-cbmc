@@ -86,7 +86,8 @@ Each element of an array of module or interface instances (23.3.2) is an
 instance of its own, named `n[i]` or `n[i][j]`, with its part of the port
 connections (23.3.3: the whole connection, its bits for the element, the
 leftmost bits for the element with the left index, or the element of an
-unpacked array with the dimensions of the array, 23.3.3.5); see
+unpacked array or array of interface instances with the dimensions of
+the array, 23.3.3.5); see
 `elaboration/README.md`, "Arrays of instances".  A defparam of an element
 (`defparam a[1].P = 9;`) applies to that element only, and hierarchical
 references to elements (`a[1].v`, `b[1][0].x`) have constant indices.
@@ -805,8 +806,7 @@ appended in place (`schedAt`).
   blocks, `srandom` of objects, `rand_mode`, `constraint_mode`, 18), the
   `process` class (9.7: `self`, `status`, `kill`, `await`, `suspend`,
   `resume`), clocking blocks, program semantics (reactive regions),
-  `$readmem*`, file I/O, VPI, and an array of interface instances
-  connected to an interface port of an array of instances (23.3.3.5) are
+  `$readmem*`, file I/O, VPI, and arrays of interface ports are
   not supported; a call of a built-in method of a class that is not simulated
   is `unsupported` (exit code 3).
 * Covergroups (see "Covergroups" above): function declarations in a

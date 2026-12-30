@@ -73,3 +73,13 @@ top-level module (`-P` for svsim).  The same option for `ebmc` is tested in
 | Test | Checks |
 |---|---|
 | `parameter_option1.sv` | the defaults of parameters, one of which depends on another one (`parameter_option1.desc`); an override of that parameter (`parameter_option2.desc`); an override of both (`parameter_option4.desc`); an option that names no parameter (`parameter_option3.desc`) |
+
+## interface_arrays
+
+Arrays of interface instances (IEEE 1800-2017 25.3, 23.3.2).  vlsim does
+not simulate interfaces, so these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `interface_array_binding.sv` | arrays of interface instances, and slices of them, connected to the interface ports of arrays of instances: the elements are bound pairwise (23.3.3.5) |
+| `interface_array_defparam.sv` | a `defparam` of an element |

@@ -1,0 +1,15 @@
+CORE vlsim-unsupported
+interface_array_binding.sv
+
+^10 11$
+^0102 0102 0102 0201 0201$
+^1 2 3 4 5 6$
+^5 5 4$
+^1516 21 22$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Pairwise binding, left index to left index: slices, two dimensions,
+interfaces with other parameter values, generic interface ports, and .name
+and .* connections.
