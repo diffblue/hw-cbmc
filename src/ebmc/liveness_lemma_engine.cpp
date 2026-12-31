@@ -59,6 +59,9 @@ extract_liveness_lemma(const exprt &normalized)
                  const exprt &live,
                  const exprt &ranged_always) -> std::optional<liveness_lemmat>
   {
+    if(ranged_always.id() != ID_sva_ranged_always)
+      return {};
+
     const auto &ranged = to_sva_ranged_always_expr(ranged_always);
 
     // Check [1:1] range
