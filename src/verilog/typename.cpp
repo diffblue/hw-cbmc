@@ -80,6 +80,91 @@ mp_integer verilog_right(const typet &type)
     return 0;
 }
 
+bool is_verilog_array_query_function(const irep_idt &base_name)
+{
+  return base_name == "$left" || base_name == "$right" || base_name == "$low" ||
+         base_name == "$high" || base_name == "$increment" ||
+         base_name == "$size" || base_name == "$dimensions" ||
+         base_name == "$unpacked_dimensions";
+}
+
+std::vector<std::optional<verilog_dimensiont>>
+verilog_dimensions(const typet &type)
+{
+  std::vector<std::optional<verilog_dimensiont>> result;
+  const typet *current = &type;
+
+  while(true)
+  {
+    if(current->id() == ID_array)
+    {
+      result.push_back(
+        verilog_dimensiont{verilog_left(*current), verilog_right(*current)});
+      current = &to_verilog_array_type(*current).element_type();
+    }
+    else if(
+      current->id() == ID_verilog_dynamic_array ||
+      current->id() == ID_verilog_queue ||
+      current->id() == ID_verilog_associative_array)
+    {
+      result.push_back({});
+      current = &to_type_with_subtype(*current).subtype();
+    }
+    else if(current->id() == ID_verilog_enum)
+    {
+      // an enum has the dimensions of its base type
+      current = &to_verilog_enum_type(*current).base_type();
+    }
+    else
+      break;
+  }
+
+  if(
+    current->id() == ID_unsignedbv || current->id() == ID_signedbv ||
+    current->id() == ID_verilog_unsignedbv ||
+    current->id() == ID_verilog_signedbv)
+  {
+    // A single bit without declared range is a scalar. The predefined
+    // integer types have the range [n-1:0].
+    if(
+      to_verilog_vector_type(*current).get_width() != 1 ||
+      !current->get(ID_C_offset).empty())
+    {
+      result.push_back(
+        verilog_dimensiont{verilog_left(*current), verilog_right(*current)});
+    }
+  }
+  else if(
+    (current->id() == ID_struct || current->id() == ID_union) &&
+    current->get_bool(ID_packed))
+  {
+    // the range of a packed structure or union is [n-1:0]
+    result.push_back(verilog_dimensiont{verilog_bits(*current) - 1, 0});
+  }
+  else if(current->id() == ID_verilog_string)
+    result.push_back({});
+
+  return result;
+}
+
+std::size_t verilog_unpacked_dimensions(const typet &type)
+{
+  std::size_t result = 0;
+  const typet *current = &type;
+
+  while((current->id() == ID_array &&
+         to_verilog_array_type(*current).is_unpacked()) ||
+        current->id() == ID_verilog_dynamic_array ||
+        current->id() == ID_verilog_queue ||
+        current->id() == ID_verilog_associative_array)
+  {
+    result++;
+    current = &to_type_with_subtype(*current).subtype();
+  }
+
+  return result;
+}
+
 // The keyword used for a four-valued single-bit element type, i.e.,
 // "reg", "wire" or "logic".  This is used both for scalars and as the
 // prefix of a vector.  See IEEE 1800-2017 20.6.1.

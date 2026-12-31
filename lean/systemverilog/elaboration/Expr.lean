@@ -2663,16 +2663,22 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
           | x => withPos x.ann (error "invalid clocking event")
         return Expr.sysCall Ty.void "$clocking_event" es
       | _ => inferArg fuel a
+    -- the array query functions take an array and, except for the counts of
+    -- dimensions, optionally a dimension (20.7)
+    let countsDims := ["$dimensions", "$unpacked_dimensions"].contains n
+    let isArrayQuery := countsDims ||
+      ["$size", "$left", "$right", "$low", "$high", "$increment"].contains n
+    if countsDims && ats.length != 1 then
+      error s!"{n} takes one argument"
+    if isArrayQuery && (ats.isEmpty || ats.length > 2) then
+      error s!"{n} takes one or two arguments"
     match sysFunTy n (ats.map Expr.ann) with
     | some t => return .sysCall t n ats
     | none =>
       if isSysTask n then return .sysCall .void n ats
       if n == "$get_coverage" then error "'$get_coverage' takes no arguments (19.9)"
-      -- the array query functions (20.7)
-      if !ats.isEmpty then
-        if ["$size", "$left", "$right", "$low", "$high", "$increment", "$dimensions",
-            "$unpacked_dimensions"].contains n then
-          error s!"{n} expects an array or integral argument"
+      if isArrayQuery then
+        error s!"{n} expects an array or integral argument"
       error s!"unsupported system function '{n}' with {as.length} argument(s)"
   | .castSimple _ st x =>
     let t := st.ty

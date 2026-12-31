@@ -20,6 +20,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "aval_bval_encoding.h"
 #include "convert_literals.h"
+#include "typename.h"
 #include "verilog_bits.h"
 #include "verilog_expr.h"
 #include "verilog_initializer.h"
@@ -1339,7 +1340,9 @@ exprt verilog_lowering(exprt expr)
     if(call.is_system_function_call())
     {
       auto base_name = to_verilog_identifier_expr(call.function()).base_name();
-      if(base_name == "$bits" || base_name == "$typename")
+      if(
+        base_name == "$bits" || base_name == "$typename" ||
+        is_verilog_array_query_function(base_name))
       {
         // Don't touch.
         // Will be expanded by elaborate_constant_system_function_call,

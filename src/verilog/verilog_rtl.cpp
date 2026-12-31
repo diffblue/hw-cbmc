@@ -25,6 +25,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "aval_bval_encoding.h"
 #include "expr2verilog.h"
 #include "sva_expr.h"
+#include "typename.h"
 #include "verilog_bits.h"
 #include "verilog_constant_folding.h"
 #include "verilog_expr.h"
@@ -2384,9 +2385,8 @@ exprt verilog_rtl_buildert::substitute(exprt expr, statet &state)
     auto base_name = to_verilog_identifier_expr(call.function()).base_name();
 
     if(
-      base_name == "$bits" || base_name == "$left" || base_name == "$right" ||
-      base_name == "$low" || base_name == "$high" || base_name == "$size" ||
-      base_name == "$increment" || base_name == "$typename")
+      base_name == "$bits" || base_name == "$typename" ||
+      is_verilog_array_query_function(base_name))
     {
       verilog_typecheck_exprt verilog_typecheck_expr(
         standard, false, ns, message_handler);

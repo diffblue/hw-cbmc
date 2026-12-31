@@ -81,3 +81,9 @@ Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
 | Test | Checks |
 |---|---|
 | `pulled_partial_ports.sv` | ports connected by a part-select, a bit-select or a concatenation: the bits that the instance does not drive are z, and `tri0`/`tri1` bits keep their pull value (6.6.5, 23.3.3.7); `vlsim-unsupported` |
+
+## system-functions
+
+System functions (IEEE 1800-2017 Clause 20): the array query functions
+(20.7), with constant and non-constant dimensions, and dynamically sized
+types.
