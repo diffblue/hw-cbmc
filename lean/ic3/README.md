@@ -43,8 +43,17 @@ The counterexample trace that `src/ic3/ic3_engine.cpp` computes for a
 `REFUTED` property (#2694) is covered by `IC3/Unwinding.lean`, as of the
 commits of #2694; it changes no step of the solver.
 
+#2016, the polarity hint of `relative_induction`, is covered too.  It sets
+MiniSat's preferred polarity of the next-state variables of the cube before
+a query that asks for a predecessor.  Like #2698 it changes how the solver
+searches and not the query: neither the clauses, nor the assumptions, nor
+the decision variables, which are all that `Domain.lean` and the
+hypotheses of the step constructors depend on.  The model does not see it.
+`AUDIT.md` §9, which also records that the hinted variables are the
+assumed ones, so the hint acts on the later queries of the solver only.
+
 The line-cited audit is in [`AUDIT.md`](AUDIT.md); §7 is about these four,
-§8 about the trace.
+§8 about the trace, §9 about the polarity hint.
 
 ```bash
 cd lean/ic3 && lake build

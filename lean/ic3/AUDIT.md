@@ -20,9 +20,10 @@ changes, each re-audited:
 Four changes, #2698 to #2701, are audited in §7, against `00a99722`, the
 head of #2701.  The counterexample trace that `ic3_engine.cpp` computes
 (#2694) is audited in §8, against the commit that adds it and with its line
-numbers.
+numbers.  The polarity hint of #2016 is audited in §9, against the commit
+of #2016 that adds §9, on top of `594de89e`.
 
-Line citations are for the revision above, except in §7.  The commit that adds this proof
+Line citations are for the revision above, except in §7, §8 and §9.  The commit that adds this proof
 also gives the modelled functions comments that name their Lean model and
 theorems; those shift the line numbers and change no code.
 
@@ -872,3 +873,70 @@ computed, because none is asked for or because `netlist_trace_supported`
 fails, the engine behaves as before, and `reset1` is still a wrong
 `REFUTED` (§3.9).  The trace can be longer than the solver's
 counterexample (`reset_trace1`).
+
+---
+
+## 9. The polarity hint (#2016)
+
+Audited revision for this section: the commit of #2016 that adds it, on
+top of `594de89e`, file `src/ic3/ic3_solver.cpp` (1645 lines) and
+`ic3_solver.h` (427 lines).
+
+| C++ | Lean | Class |
+|---|---|---|
+| `set_target_polarity` (lines 1096–1117), called by `relative_induction` before a SAT call that asks for a predecessor (lines 1195–1197) | assumption 1 of `README.md`; `Domain.Closed`, `Domain.Implied` | SOUND-OPT: not part of the query |
+
+`set_target_polarity` calls `S.setPolarity` for the variable of
+`latch.next` of every latch of the cube, and nothing else.  MiniSat reads
+the preferred polarity in `pickBranchLit` only
+(`src/old-ic3/minisat/minisat/core/Solver.cc`, lines 270–271), once it has
+chosen a decision variable.  The hint changes neither the clauses, nor the
+assumptions, nor the set of decision variables, and so not the query:
+
+* **The step constructors.**  Their hypotheses are about the answer of the
+  query (assumption 1): "unsatisfiable" with a conflict over the
+  assumptions, or "satisfiable" with an assignment.  The hint can change
+  which conflict or which assignment the solver returns, not that it is
+  one.  `justified_of_core`, `liftsInto_of_query` and the other theorems
+  that the answer feeds hold for every answer.
+* **The decision restriction (§7.3).**  `Domain.lean` assumes about the
+  final state of the solver only `Closed` for every clause, and `Det` for
+  the variables of the non-gate clauses, which `prepare_query` provides by
+  making them decision variables.  Neither mentions the polarity in which a
+  variable was decided.  `setPolarity` does not touch the decision flag, so
+  the hint makes no variable a decision variable or stops one from being
+  one.  `Implied` takes the decisions and assumptions as an arbitrary set
+  of literals (`Implied.given`), so a decision in either polarity is
+  covered, and `implied_holds_in_completion` holds for the trail of a
+  hinted search as well.
+* **The pool and the push witness (§7.2, §7.4).**  `pool_insert(S, level)`
+  stores the model of the hinted query; `Stored.Genuine` and
+  `Stored.inFrames_of_subset` are about any model of the query.  The hint
+  is set after `pool_lookup` and only when there is no hit, so a reused
+  answer is not affected.  The push witness of #2701 is not in `main` at
+  `594de89e`; in #2701, `block_frame` takes it from the push queries of
+  the eager push loop, which call `relative_induction` without a
+  predecessor (line 1586 here) and are not hinted, and `witness_of_model`
+  is about any model of such a query, also one found under a polarity left
+  over from an earlier hinted query of the same solver.
+* **The hinted queries.**  Two calls of `relative_induction` ask for a
+  predecessor: `solve_relative` (line 1269, lifted, for
+  `Step.pushPredecessor`) and `ctg_down` (line 1320, not lifted).  The
+  latter's predecessor is only a cube that `ctg_down` tries to block with
+  a query of its own (line 1331, §4.3); which model it comes from does not
+  matter.
+* **The fall-back of #2698 (§7.1).**  After it, every variable is a
+  decision variable, gates included, and the hint is consulted for a
+  `latch.next` that is a gate.  That is a search heuristic too.
+
+The model is unchanged.
+
+An observation that is about speed only: the variables that the hint
+sets are exactly those of the assumptions `cube'` of the query that
+follows (`to_next(l)` is `latch.next` up to the sign, lines 1214–1219), and
+MiniSat assigns the assumptions before it makes a decision of its own
+(`search`, lines 763–776 of `Solver.cc`).  The hint is therefore not
+consulted in the query it is set for.  It persists, as MiniSat never
+resets `user_pol`, and is consulted in later queries of the same solver in
+which such a variable is an unassigned decision variable, until
+`get_solver` recycles the solver (`SOLVER_RECYCLE_LIMIT`).
