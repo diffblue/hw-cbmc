@@ -60,7 +60,7 @@ in module 'user'
 Errors in the options (status 2) give exit code 1.
 
 For the bridge, the synthesis runs in a model-checking mode
-(`Synth.synthesizeMc`), which differs from `svsynth` in two ways:
+(`Synth.synthesizeMc`), which differs from `svsynth` as follows:
 
 - **Nondeterminism.** Undriven bits (nets that are never assigned,
   unconnected input ports, the bits of a partly assigned variable),
@@ -116,6 +116,24 @@ For the bridge, the synthesis runs in a model-checking mode
   by `svsynth` (`synthesis/README.md`); a skipped statement that may have
   a side effect (`c.sample(f())`, `c = new(++n)`,
   `c.get_inst_coverage(covered, total)`) is an error (status 4).
+
+- **Types.** The signals of the netlist are plain bit vectors.  The
+  members `types` and `signal_types` of the result give their declared
+  types, for the values in traces: `signal_types` is a list of pairs
+  `[SIGNAL, T]`, where `T` is an index into `types`.  Signals without an
+  entry are single bits or unsigned vectors.  A type is `{"kind": K, ...}`:
+  `bit`, `bits` (`width`, `signed`), `enum` (`base`, and `names`, each with
+  its `name`, qualified by the scope that declares the enum as in
+  `main.u1.RED`, `$unit::RED` or `pkg::RED`, and its `value`, hexadecimal),
+  `struct` and `union` (packed; `members`, each with `name` and `type`),
+  `array` (packed; `left`, `right`, `element`), `real`, `shortreal` and
+  `event`.  An enum name whose value has x or z bits is left out
+  (`synthesis/SigTypes.lean`).
+- **Events.** A variable of type `event` is a register of 32 bits that keeps
+  its value, initially 0 for `event e = null;`, so that traces show it, as
+  with the Verilog front end.  Nothing reads it: any use of the event is an
+  error, as for `svsynth`.  There is no register for an event initialized
+  with another event, or for arrays of events.
 
 Why JSON: the format exists, is documented and tested
 (`synthesis/tests/json.expected`), the netlist is flat (arrays of
@@ -180,6 +198,11 @@ system in the style of the Verilog front end:
   checked by the Verilog front end against these symbols.  Single bits are
   Booleans, wider signals unsigned bit vectors (the lowered types of the
   Verilog front end).
+- **Declared types.** The type of a symbol is annotated with the declared
+  type of the signal (`src/verilog/verilog_declared_type.h`), which is used
+  to show its values in traces: `main.s = main.RED`,
+  `main.st = '{ a: 4'b0001, b: 0 }`, `main.x = -3`.  The transition relation,
+  the solvers, and the VCD output see the bit vector.
 - **Wires.** A signal with combinational drivers is a wire: a state
   constraint `s == value`.  Nodes used more than once get an auxiliary
   wire (`main.$n17`, hidden in traces), so that the expressions are as
@@ -286,8 +309,7 @@ Lean front end.
   or z bits are false and true.  Out-of-range reads of arrays are 0, as in
   the Verilog front end.
 - **Signedness.** All signals are unsigned bit vectors, also in the
-  expressions of `-p` (use `$signed`), and signed values are shown as
-  unsigned in traces.
+  expressions of `-p` (use `$signed`).  Traces show signed values.
 - **Partial netlists** (status 4: constructs that are not synthesized,
   combinational loops) are rejected; the diagnostics are shown.
 - **Options.** `--preprocess`, `--show-parse`, `--show-modules`,

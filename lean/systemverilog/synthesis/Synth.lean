@@ -82,6 +82,9 @@ structure ScopeInfo where
   upward name references, 23.8) -/
   unit : Option (String × String) := none
   instParent : Option Nat := none
+  /-- the enums declared in the scope, as the lists of their names
+  (`SigTypes.lean`) -/
+  enums : List (List String) := []
   deriving Inhabited
 
 /-- The value and the written bits of a variable in a procedure. -/
@@ -306,6 +309,9 @@ structure SynSt where
   /-- the signals of the variables (not nets) of the design; for a member
   of an unpacked union, with all signals of that union -/
   varSigs : Std.HashMap Nat (List Nat) := {}
+  /-- the signals of the design with their declared types and the scopes of
+  their declarations (`SigTypes.lean`) -/
+  sigTys : Array (Nat × Ty × Nat) := #[]
   /-- a context whose values must be constants (parameters): x and z bits
   are 0 -/
   noFree   : Bool := false
@@ -750,6 +756,14 @@ def newSignal (name : String) (w : Nat) (dir : PortDir := .none) : SM Nat := do
     (i, { s with net := { net with sigs := net.sigs.push { name, width := w, dir } },
                  origin := s.origin.push o })
 
+/-- A signal with the declared type `ty`, which is recorded for model
+checking (`SigTypes.lean`). -/
+def newTypedSignal (name : String) (w : Nat) (ty : Ty) (dir : PortDir := .none) : SM Nat := do
+  let sid ← newSignal name w dir
+  if (← get).mc.nondet then
+    modify fun s => { s with sigTys := s.sigTys.push (sid, ty, s.cur) }
+  return sid
+
 def newVar (vi : VarInfo) : SM Nat := do
   modifyGet fun s => (s.vars.size, { s with vars := s.vars.push vi })
 
@@ -786,7 +800,7 @@ def allocVar (fuel : Nat) (name : String) (ty : Ty) (sig : Bool) (dir : PortDir 
   match ty.intInfo? with
   | some i =>
     if i.width == 0 || i.width > maxWidth then return none
-    let sid ← if sig then some <$> newSignal name i.width dir else pure none
+    let sid ← if sig then some <$> newTypedSignal name i.width ty dir else pure none
     let v ← newVar { name, width := i.width, signed := i.signed, sig := sid, staticLocal }
     return some (.leaf v)
   | none =>
@@ -809,7 +823,7 @@ def allocVar (fuel : Nat) (name : String) (ty : Ty) (sig : Bool) (dir : PortDir 
     | .real k =>
       if !sig || !(← get).mc.nondet then return none
       let w := if k == .shortreal then 32 else 64
-      let v ← newVar { name, width := w, signed := false, sig := some (← newSignal name w dir) }
+      let v ← newVar { name, width := w, signed := false, sig := some (← newTypedSignal name w ty dir) }
       return some (if k == .shortreal then real32 v else real64 v)
     | _ => return none
 where

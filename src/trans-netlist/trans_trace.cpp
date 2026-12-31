@@ -19,6 +19,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <goto-programs/xml_expr.h>
 
 #include <langapi/language_util.h>
+#include <verilog/verilog_declared_type.h>
 
 #include "instantiate_netlist.h"
 
@@ -130,7 +131,7 @@ void show_trans_state(
 
     std::cout << "  " << symbol.display_name() << " = ";
 
-    const exprt &rhs=a.rhs;
+    const exprt rhs = verilog_declared_value(symbol, a.rhs, ns);
 
     if(rhs.is_nil())
       std::cout << "?";
@@ -234,13 +235,16 @@ xmlt xml(const trans_tracet &trace, const namespacet &ns)
       assert(a.lhs.id()==ID_symbol);
       const symbolt &symbol=ns.lookup(to_symbol_expr(a.lhs));
 
-      std::string value_string=from_expr(ns, symbol.name, a.rhs);
-      std::string type_string=from_type(ns, symbol.name, symbol.type);
+      const exprt rhs = verilog_declared_value(symbol, a.rhs, ns);
+      std::string value_string = from_expr(ns, symbol.name, rhs);
+      std::string type_string =
+        from_type(ns, symbol.name, verilog_declared_type(symbol));
 
-      if(a.rhs.is_nil())
+      if(rhs.is_nil())
         value_string="?";
       else
-        xml_assignment.new_element("value_expression").new_element(xml(a.rhs, ns));
+        xml_assignment.new_element("value_expression")
+          .new_element(xml(rhs, ns));
 
       xml_assignment.new_element("identifier").data=id2string(symbol.name);
       xml_assignment.new_element("base_name").data=id2string(symbol.base_name);
@@ -300,9 +304,13 @@ jsont json(const trans_tracet &trace, const namespacet &ns)
       std::string lhs_string = from_expr(ns, symbol.name, a.lhs);
 
       std::string value_string =
-        a.rhs.is_nil() ? "" : from_expr(ns, symbol.name, a.rhs);
+        a.rhs.is_nil()
+          ? ""
+          : from_expr(
+              ns, symbol.name, verilog_declared_value(symbol, a.rhs, ns));
 
-      std::string type_string = from_type(ns, symbol.name, symbol.type);
+      std::string type_string =
+        from_type(ns, symbol.name, verilog_declared_type(symbol));
 
       json_assignment["lhs"] = json_stringt(lhs_string);
       json_assignment["identifier"] = json_stringt(id2string(symbol.name));
@@ -874,7 +882,7 @@ void show_trans_state_numbered(
 
     std::cout << symbol.display_name() << '@' << timeframe << " = ";
 
-    const exprt &rhs = a.rhs;
+    const exprt rhs = verilog_declared_value(symbol, a.rhs, ns);
 
     if(rhs.is_nil())
       std::cout << "?";

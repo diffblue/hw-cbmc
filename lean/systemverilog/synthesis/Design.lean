@@ -5,6 +5,7 @@
 -/
 import synthesis.Lower
 import synthesis.Assertions
+import synthesis.SigTypes
 
 namespace SV.Synth
 
@@ -561,6 +562,21 @@ where
       | _, _ =>
         for i in ← sigs ag do modify fun s => { s with varSigs := s.varSigs.insert i [] }
 
+/-- A variable `name` of type `event` (15.5) with the initializer `init`.
+Events are not synthesized: a use of the variable is an error.  For model
+checking, there is a register that keeps its value, 0 for `null` (15.5.5),
+so that traces show the variable.  The initializer can also be another
+event, whose value is not known: then there is no register. -/
+def declEvent (name : String) (init : Option (Expr Ann)) : SM Unit := do
+  let isNull := init matches some (.lit _ .null)
+  if !(← get).mc.nondet || !(isNull || init.isNone) then return
+  let w := 32
+  let sig ← newTypedSignal ((← curScope).path ++ name) w .event
+  let kind := .reg (← zero1) true (← mk (.sig sig) w) []
+  let pd : PDrv := { sig, lo := 0, width := w, kind, src := ← newSrc, what := "event" }
+  modify fun s => { s with pdrvs := s.pdrvs.push pd }
+  if isNull then modify fun s => { s with inits := s.inits.insert sig (0, Rtl.mask w) }
+
 /-- Declarations of nets, variables and parameters in the current scope;
 returns the initializers of variables. -/
 def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
@@ -568,7 +584,9 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
   let mut ds := deferred
   let mut inits := #[]
   match d with
-  | .var _ _ _ xs =>
+  | .typedef dt _ _ ty => noteEnums dt ty.self
+  | .var _ _ dt xs =>
+    if let some x := xs.head? then noteEnums dt x.ann.self
     for x in xs do
       if x.ann.self matches .intf .. then
         serr s!"'{x.name}': virtual interfaces are not synthesized (25.9)"
@@ -585,10 +603,13 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
       let existing := (← curScope).names.get? x.name
       let ag? ← match existing with
         | some (.var ag _) => pure (some ag)
-        | _ => declVar x.name x.ann.self
+        | _ => do
+          if x.ann.self matches .event then declEvent x.name x.init
+          declVar x.name x.ann.self
       if let some ag := ag? then noteVar x.ann.self ag
       if let (some init, some ag) := (x.init, ag?) then inits := inits.push (ag, x.ann.self, init)
-  | .net nt _ _ delay xs =>
+  | .net nt _ dt delay xs =>
+    if let some x := xs.head? then noteEnums dt x.ann.self
     if !delay.isEmpty then swarn "net delays are ignored by synthesis"
     match nt with
     | .interconnect => serr "interconnect nets are not synthesized (6.6.8)"
@@ -750,6 +771,8 @@ def connectPorts (node : InstNode) (psid : Option Nat) (isTop : Bool) :
   let mut idx := 0
   let mut inner := #[]
   let mut defaults := #[]
+  for p in node.module.ports do
+    if let some dt := p.dt then noteEnums dt p.d.ann.self
   for ps in node.ports do
     let conn := findConn ix idx ps.name ps.ty
     -- the default value of an omitted input port (23.2.2.4)
@@ -1258,12 +1281,15 @@ structure McResult where
   props  : Array PropOut
   /-- the auxiliary signals -/
   hidden : Array Nat
+  /-- the declared types of the signals -/
+  types  : SigTypes
 
 /-- Synthesize the design for model checking (`McOpts`): also the
 properties of the assertions and the auxiliary signals. -/
 def synthesizeMc (opts : McOpts) (src : SourceText Ann) (top : InstNode) : Except String McResult :=
   match (synthesizeM src top).run { mc := opts, topName := top.unit } with
-  | .ok (d, s) => .ok { design := d, diags := s.diags, props := s.propOuts, hidden := s.hidden }
+  | .ok (d, s) => .ok { design := d, diags := s.diags, props := s.propOuts, hidden := s.hidden,
+                        types := sigTypes s }
   | .error e => .error e
 
 end SV.Synth

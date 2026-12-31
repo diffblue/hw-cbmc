@@ -15,6 +15,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/ieee_float.h>
 #include <util/json.h>
 #include <util/mathematical_expr.h>
 #include <util/mathematical_types.h>
@@ -25,6 +26,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <ebmc/transition_system.h>
 #include <trans-word-level/next_symbol.h>
 #include <verilog/sva_expr.h>
+#include <verilog/verilog_bits.h>
+#include <verilog/verilog_declared_type.h>
 #include <verilog/verilog_types.h>
 
 #include <algorithm>
@@ -63,6 +66,22 @@ static std::size_t json_size(const jsont &value, const char *what)
                         << " is not a natural number: " << text;
   }
   return std::stoull(text);
+}
+
+static mp_integer
+integer_member(const jsont &object, const std::string &key, const char *what)
+{
+  const jsont &value = member(object, key, what);
+  const auto &text = value.value;
+  const std::size_t start = !text.empty() && text[0] == '-' ? 1 : 0;
+  if(
+    !value.is_number() || text.size() == start ||
+    text.find_first_not_of("0123456789", start) != std::string::npos)
+  {
+    throw ebmc_errort{} << "Lean netlist: '" << key << "' of " << what
+                        << " is not an integer";
+  }
+  return string2integer(text);
 }
 
 static std::size_t
@@ -230,6 +249,25 @@ void lean_netlistt::read_properties(const jsont &result)
   if(result["hidden"].is_array())
     hidden = size_array_member(result, "hidden", "the result");
 
+  if(result["types"].is_array())
+  {
+    for(auto &type : to_json_array(result["types"]))
+      types.push_back(type);
+
+    for(auto &pair : array_member(result, "signal_types", "the result"))
+    {
+      if(!pair.is_array() || to_json_array(pair).size() != 2)
+        throw ebmc_errort{} << "Lean netlist: malformed type of a signal";
+      auto it = to_json_array(pair).begin();
+      const auto signal = json_size(*it, "a signal");
+      const auto type = json_size(*std::next(it), "a type");
+      if(signal >= signals.size() || type >= types.size())
+        throw ebmc_errort{} << "Lean netlist: type of an unknown signal, or "
+                               "unknown type";
+      signal_types[signal] = type;
+    }
+  }
+
   if(!result["properties"].is_array())
     return;
 
@@ -281,6 +319,7 @@ protected:
   std::vector<symbol_exprt> signal_symbols;
   std::vector<exprt> node_exprs;
   exprt::operandst invar, init, trans;
+  std::size_t enum_count = 0;
 
   static unsignedbv_typet bv(std::size_t width)
   {
@@ -292,6 +331,14 @@ protected:
     if(expr.is_boolean())
       return 1;
     return to_bitvector_type(expr.type()).get_width();
+  }
+
+  /// the number of bits of a declared type
+  static std::size_t width_of(const typet &type)
+  {
+    if(type.id() == ID_bv || type.id() == ID_floatbv)
+      return to_bitvector_type(type).get_width();
+    return numeric_cast_v<std::size_t>(verilog_bits(type));
   }
 
   /// The type of a signal: as with the Verilog front end, the lowered
@@ -354,6 +401,7 @@ protected:
   symbolt &
   new_symbol(const std::string &name, const std::string &base_name, typet type);
   void add_scopes(const std::string &name);
+  typet declared_type(const jsont &);
   void create_signals();
   symbol_exprt auxiliary(exprt value, const std::string &name);
   exprt build_node(std::size_t i, const lean_netlistt::nodet &);
@@ -437,8 +485,108 @@ void lean_netlist_convertert::add_scopes(const std::string &name)
   symbol.value = exprt{ID_verilog_module_instance};
 }
 
+/// The declared type of a signal, as lowered by the Verilog front end, for
+/// the values in traces (verilog_declared_type.h). Creates the symbols of
+/// the enums and their names. These are not in the module, and hence not
+/// shown in traces.
+typet lean_netlist_convertert::declared_type(const jsont &json)
+{
+  const auto kind = string_member(json, "kind", "a type");
+
+  if(kind == "bit")
+    return bool_typet{};
+  else if(kind == "bits")
+  {
+    const auto width = size_member(json, "width", "a type");
+    if(json["signed"].is_true())
+      return signedbv_typet{width};
+    else
+      return bv(width);
+  }
+  else if(kind == "enum")
+  {
+    const auto base = declared_type(member(json, "base", "a type"));
+    const std::string identifier =
+      "Verilog::$enum" + std::to_string(enum_count++);
+
+    verilog_enum_typet::enum_namest names;
+    for(auto &n : array_member(json, "names", "an enum"))
+    {
+      const auto name = string_member(n, "name", "an enum");
+      const auto value =
+        hex_value(string_member(n, "value", "an enum"), "the value of an enum");
+
+      symbolt symbol{identifier + "::" + name, base, mode};
+      symbol.base_name = name;
+      symbol.pretty_name = name;
+      symbol.is_macro = true;
+      // the value has the bits of the base type
+      symbol.value =
+        base.id() == ID_bool
+          ? exprt{constant_exprt{value == 0 ? ID_false : ID_true, base}}
+          : exprt{constant_exprt{integer2bvrep(value, width_of(base)), base}};
+
+      verilog_enum_typet::enum_namet enum_name;
+      enum_name.base_name(name);
+      enum_name.identifier(symbol.name);
+      names.push_back(std::move(enum_name));
+
+      if(result.symbol_table.add(symbol))
+        throw ebmc_errort{} << "Lean netlist: duplicate name " << name
+                            << " in an enum";
+    }
+
+    type_symbolt type_symbol{
+      identifier, verilog_enum_typet{base, std::move(names)}, mode};
+    result.symbol_table.add(type_symbol);
+
+    return verilog_enum_typet{base, irep_idt{identifier}}.annotated_base_type();
+  }
+  else if(kind == "struct" || kind == "union")
+  {
+    struct_union_typet::componentst components;
+    for(auto &m : array_member(json, "members", "a type"))
+    {
+      components.emplace_back(
+        string_member(m, "name", "a member"),
+        declared_type(member(m, "type", "a member")));
+    }
+    if(components.empty())
+      throw ebmc_errort{} << "Lean netlist: " << kind << " without members";
+    return verilog_struct_union_typet{
+      kind == "struct" ? ID_struct : ID_union, true, std::move(components)};
+  }
+  else if(kind == "array")
+  {
+    const auto left = integer_member(json, "left", "an array");
+    const auto right = integer_member(json, "right", "an array");
+    return verilog_array_typet{
+      ID_verilog_packed_array,
+      declared_type(member(json, "element", "an array")),
+      (left < right ? right - left : left - right) + 1,
+      std::min(left, right),
+      left < right};
+  }
+  else if(kind == "event")
+  {
+    typet type = verilog_event_typet{}.encoding();
+    type.set(ID_C_verilog_type, ID_verilog_event);
+    return type;
+  }
+  else if(kind == "real")
+    return ieee_float_spect::double_precision().to_type();
+  else if(kind == "shortreal")
+    return ieee_float_spect::single_precision().to_type();
+  else
+    throw ebmc_errort{} << "Lean netlist: unknown type " << kind;
+}
+
 void lean_netlist_convertert::create_signals()
 {
+  std::vector<typet> types;
+  for(auto &type : netlist.types)
+    types.push_back(declared_type(type));
+
   // the signals first, then the scopes, which must not clash with them
   for(auto &signal : netlist.signals)
   {
@@ -453,7 +601,21 @@ void lean_netlist_convertert::create_signals()
     symbol.is_input = signal.direction == lean_netlistt::directiont::INPUT;
     symbol.is_output = signal.direction == lean_netlistt::directiont::OUTPUT;
     symbol.is_auxiliary = hidden.count(signal_symbols.size()) != 0;
-    signal_symbols.push_back(symbol.symbol_expr());
+
+    // without the declared type, which is only an annotation of the symbol
+    const auto symbol_expr = symbol.symbol_expr();
+
+    const auto type_it = netlist.signal_types.find(signal_symbols.size());
+    if(type_it != netlist.signal_types.end())
+    {
+      const auto &declared_type = types[type_it->second];
+      if(width_of(declared_type) != signal.width)
+        throw ebmc_errort{} << "Lean netlist: the type of signal "
+                            << signal.name << " has the wrong width";
+      set_verilog_declared_type(symbol.type, declared_type);
+    }
+
+    signal_symbols.push_back(symbol_expr);
   }
 
   for(auto &signal : netlist.signals)

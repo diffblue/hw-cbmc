@@ -17,6 +17,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/json.h>
 #include <util/mp_arith.h>
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -111,13 +112,20 @@ public:
 
   std::vector<propertyt> properties;
 
+  /// the declared types of the signals (lean/systemverilog/bridge/README.md)
+  std::vector<jsont> types;
+
+  /// the signals with a declared type that is not that of an unsigned bit
+  /// vector, with the index of the type in \ref types
+  std::map<std::size_t, std::size_t> signal_types;
+
   /// Reads the netlist from the JSON object; throws ebmc_errort if it is
   /// malformed.
   static lean_netlistt from_json(const jsont &);
 
-  /// Reads the properties and the auxiliary signals from the result
-  /// object of the Lean front end; throws ebmc_errort if they are
-  /// malformed.
+  /// Reads the properties, the auxiliary signals and the types of the
+  /// signals from the result object of the Lean front end; throws
+  /// ebmc_errort if they are malformed.
   void read_properties(const jsont &result);
 };
 
