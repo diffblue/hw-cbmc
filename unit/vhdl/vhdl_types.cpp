@@ -70,6 +70,14 @@ SCENARIO("VHDL types")
     REQUIRE(std_logic.base_name() == "std_ulogic");
     REQUIRE(std_logic.elements().size() == 9);
     REQUIRE(std_logic.position("'H'") == 7);
+
+    // IEEE 1076-2008 16.3: severity_level
+    auto severity_level = vhdl_severity_level_type();
+    REQUIRE(severity_level.name() == "severity_level");
+    REQUIRE(severity_level.elements().size() == 4);
+    REQUIRE(severity_level.position("note") == 0);
+    REQUIRE(severity_level.position("failure") == 3);
+    REQUIRE(!is_vhdl_scalar_bit_type(severity_level));
   }
 
   GIVEN("The integer types")
