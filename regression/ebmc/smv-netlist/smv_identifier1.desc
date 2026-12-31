@@ -1,0 +1,13 @@
+CORE
+smv_identifier1.sv
+--smv-netlist
+^VAR main\._1x: boolean;$
+^VAR main\._word1: boolean;$
+^VAR main\._READ: boolean;$
+^VAR ebmc\._\$36\$past1\$64\$1: boolean;$
+^EXIT=0$
+^SIGNAL=0$
+--
+\$36\$past1\[|\.\$|\\
+--
+Identifier components that nuXmv rejects are prefixed with '_'.

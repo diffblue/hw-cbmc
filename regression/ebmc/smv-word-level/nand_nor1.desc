@@ -1,0 +1,15 @@
+CORE
+nand_nor1.sv
+--smv-word-level
+^INVAR w1 = !\(x & y\)$
+^INVAR w2 = x$
+^INVAR n1 = !\(a & b\)$
+^INVAR n2 = !\(a \| b\)$
+^INVAR r1 = !a$
+^EXIT=0$
+^SIGNAL=0$
+--
+^  \*
+--
+SMV has no nand and nor; a gate or a concatenation with one operand has no
+binary operator.  nuXmv proves both properties, as does --bound 3.

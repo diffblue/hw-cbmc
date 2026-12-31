@@ -47,7 +47,11 @@ std::string id2smv(const irep_idt &id)
     }
   }
 
-  // escape any dot-separated components that are SMV keywords
+  // Each dot-separated component must be an identifier on its own: it
+  // must start with a letter or '_', and must not be a keyword.  nuXmv
+  // rejects components such as '$36$past1', '0x', 'next', and also the
+  // '1' in 'a.1.2', which it reads as a real number.  We prefix these
+  // components with '_'.
   auto components = split_string(result, '.');
   std::string escaped;
   bool first = true;
@@ -59,8 +63,12 @@ std::string id2smv(const irep_idt &id)
     else
       escaped += '.';
 
-    if(is_smv_keyword(component))
-      escaped += '\\';
+    if(
+      component.empty() || is_smv_keyword(component) ||
+      !(isalpha(component[0]) || component[0] == '_'))
+    {
+      escaped += '_';
+    }
 
     escaped += component;
   }

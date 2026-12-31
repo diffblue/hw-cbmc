@@ -7,6 +7,7 @@ Author: Daniel Kroening, dkr@amazon.com
 \*******************************************************************/
 
 #include "output_smv_word_level.h"
+#include <smvlang/expr2smv_class.h>
 
 #include <util/bitvector_types.h>
 #include <util/replace_symbol.h>
@@ -44,9 +45,25 @@ smv_expr_printer(const exprt &expr, const replace_symbolt &smv_identifier_map)
   // now apply replace_symbolt
   smv_identifier_map(tmp);
 
+  // An expression that has no SMV form is an error.
+  class expr2smv_word_levelt : public expr2smvt
+  {
+  public:
+    explicit expr2smv_word_levelt(const namespacet &ns) : expr2smvt(ns)
+    {
+    }
+
+  protected:
+    resultt convert_norep(const exprt &src) override
+    {
+      throw ebmc_errort{} << "no SMV form for " << src.id() << " of type "
+                          << src.type().id();
+    }
+  };
+
   symbol_tablet symbol_table;
   namespacet ns{symbol_table};
-  return expr2smv(tmp, ns);
+  return expr2smv_word_levelt{ns}.convert(tmp);
 }
 
 class smv_type_printert

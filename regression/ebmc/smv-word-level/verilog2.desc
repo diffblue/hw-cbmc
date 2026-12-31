@@ -2,7 +2,7 @@ CORE
 verilog2.sv
 --smv-word-level
 ^MODULE main$
-^INVAR sw1 = extend\(signed\(ui\), 24\)$
+^INVAR sw1 = signed\(extend\(ui, 24\)\)$
 ^INVAR sw2 = extend\(si, 24\)$
 ^INVAR uw1 = extend\(ui, 24\)$
 ^INVAR uw2 = unsigned\(extend\(si, 24\)\)$
