@@ -36,7 +36,7 @@ def runConts (scope : Nat) : Nat → SimM Unit
   | 0 => zeroDelay scope
   | fuel + 1 => do
     let s ← get
-    if s.suspended || s.finished then return
+    if s.suspended || s.finished || s.selfKill || s.selfSusp then return
     match s.stack with
     | [] => return
     | k :: rest =>
@@ -53,24 +53,31 @@ def runProc (pid tok : Nat) : SimM Unit := do
   let s ← get
   let p := s.procs[pid]!
   if p.status == .done || p.token != tok then return
+  if p.susp then
+    -- it runs when it is resumed (9.7)
+    modify fun s => { s with procs := s.procs.modify pid fun p => { p with due := true } }
+    return
   if p.flush then flushDeferred pid
   let s ← get
   set { s with cur := pid, stack := p.stack, scope := p.scope, locals := p.locals,
-               suspended := false, funDepth := 0,
+               suspended := false, funDepth := 0, running := true, selfKill := false, selfSusp := false,
                procs := s.procs.modify pid fun p => { p with status := .ready, stack := [], flush := false } }
   -- the error after `maxProcSteps + 1` continuations
   runConts p.scope (maxProcSteps + 1)
   let s ← get
-  let status := if s.suspended then PStatus.waiting else if s.stack.isEmpty then .done else .ready
+  let status := if s.selfSusp && !s.suspended then PStatus.ready else if s.suspended then PStatus.waiting else if s.stack.isEmpty then .done else .ready
   let st := if s.finished && status == .ready then .waiting else status
   let procs := s.procs.modify pid fun q =>
-    { q with stack := s.stack, scope := s.scope, locals := s.locals, status := st }
-  set { s with procs, stack := [], locals := [] }
-  if st == .done then releaseHeld pid
+    { q with stack := s.stack, scope := s.scope, locals := s.locals, status := st,
+             due := s.selfSusp && st == .ready }
+  set { s with procs, stack := [], locals := [], running := false }
+  if s.selfKill then
+    modify fun s => { s with procs := s.procs.modify pid fun q => { q with status := .ready } }
+    terminate pid
+  else if st == .done then procEnded pid
 
 def spawn (s : Stmt Ann) (sid : Nat) : SimM Unit := do
-  let pid := (← get).procs.size
-  modify fun st => { st with procs := st.procs.push { stack := [.stmt s], scope := sid, locals := [] } }
+  let pid ← newProc [.stmt s] sid
   pushActive (.run pid 0)
 
 /-- Resume the process blocked by an `expect` statement (16.17), with the

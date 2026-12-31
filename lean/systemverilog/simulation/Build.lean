@@ -83,9 +83,10 @@ def hasName (sid : Nat) (n : String) : SimM Bool := do
   return ((← get).scopes[sid]!).names.contains n
 
 def newProc (stack : List K) (sid : Nat) : SimM Nat := do
+  let rng ← newSeed
   let s ← get
   let pid := s.procs.size
-  set { s with procs := s.procs.push { stack, scope := sid, locals := [] } }
+  set { s with procs := s.procs.push { stack, scope := sid, locals := [], rng } }
   return pid
 
 def warn (msg : String) : BM Unit := modify fun b => { b with warnings := b.warnings.push msg }
@@ -542,12 +543,15 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
             own := own.push { owner := key, name := x.name, ty := x.ann.self, init := x.init }
       | d => declDecl csid d
     | .method q f =>
-      -- a method whose body could not be checked (`ClassDecl.stubs`), or
-      -- that is not simulated: the methods of the class `process` of the
-      -- package `std` (9.7)
+      -- the methods of the class `process` of the package `std` (9.7) are
+      -- those of `processCall`
+      let f := if parent.name == "std" && c.name == "process" then
+          let x := .sysCall (Ann.same f.ann.self) ("$process:" ++ f.name) []
+          { f with body := [if f.isTask || f.ann.self matches .void then .expr x false else .ret default (some x)] }
+        else f
+      -- a method whose body could not be checked (`ClassDecl.stubs`)
       let why :=
-        if parent.name == "std" && key == "process" then some "the class process is not simulated (9.7)"
-        else if (c.stubs.getD []).contains f.name then
+        if (c.stubs.getD []).contains f.name then
           some "its body cannot be checked for this specialization of a parameterized class (8.25)"
         else none
       let f := match why with

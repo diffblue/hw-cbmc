@@ -612,12 +612,31 @@ where
       | some (.scope c) => return some c
       | _ => return none
 
-/-- `$random` and friends: a deterministic linear congruential generator. -/
-def nextRandom : SimM Nat := do
+/-- The state of the random number generator of the running process
+(18.14); without one, of the initialization. -/
+def rngState : SimM Nat := do
   let s ← get
-  let x := (s.seed * 1103515245 + 12345) % 2 ^ 31
-  set { s with seed := x }
+  return if s.running then s.procs[s.cur]!.rng else s.seed
+
+def setRng (x : Nat) : SimM Unit := modify fun s =>
+  if s.running then { s with procs := s.procs.modify s.cur fun p => { p with rng := x } }
+  else { s with seed := x }
+
+/-- The next value of the generator of the running process, 32 bits (a
+linear congruential generator, 18.13). -/
+def nextRandom : SimM Nat := do
+  let x := ((← rngState) * 1103515245 + 12345) % 2 ^ 31
+  setRng x
   return (x * 2 + ((x >>> 16) % 2)) % 2 ^ 32
+
+/-- The seed of the generator of a new process (18.14.1): the next value
+of the generator of the process that creates it, mixed (the finalizer of
+SplitMix64), so that the two sequences do not overlap. -/
+def newSeed : SimM Nat := do
+  let x : UInt64 := (← nextRandom).toUInt64 + 0x9e3779b97f4a7c15
+  let x := (x ^^^ (x >>> 30)) * 0xbf58476d1ce4e5b9
+  let x := (x ^^^ (x >>> 27)) * 0x94d049bb133111eb
+  return (x ^^^ (x >>> 31)).toNat % 2 ^ 31
 
 /-- The order of values of type `t` used by the ordering and locator
 methods and by associative array traversal (7.9.4, 7.12). -/
@@ -721,6 +740,7 @@ def udpInput (aid uid idx : Nat) : SimM Unit := do
 or `wait`, a deferred assertion flush point (16.4.2). -/
 def wake (pid : Nat) (flush : Bool := false) : SimM Unit := do
   let p := (← get).procs[pid]!
+  if p.status == .done then return
   modify fun s => { s with procs := s.procs.modify pid fun p =>
     { p with status := .ready, waitEvs := #[], flush := flush } }
   pushActive (.run pid p.token)
@@ -824,13 +844,17 @@ def sampledFun (n : String) (_args : List (Expr Ann)) (_a : Ann) : SimM Val := d
 
 def pushK (ks : List K) : SimM Unit := modify fun s => { s with stack := ks ++ s.stack }
 
-/-- Start a new process with the continuation `ks` in the scope and the
-local variables of the running process. -/
-def spawnK (ks : List K) : SimM Unit := do
+/-- Start a process with the continuation `ks` in the scope and with the
+local variables of the running process; `sub`: a subprocess of it (9.5). -/
+def spawnK (ks : List K) (sub : Bool := false) : SimM Unit := do
+  let held ← holdLocals
+  let rng ← if sub then newSeed else rngState
   let st ← get
   let pid := st.procs.size
-  let held ← holdLocals
-  modify fun s => { s with procs := s.procs.push { stack := ks, scope := st.scope, locals := st.locals, held } }
+  let procs := if sub then st.procs.modify st.cur fun p => { p with kids := p.kids.push pid, live := p.live + 1 }
+    else st.procs
+  set { st with procs := procs.push { stack := ks, scope := st.scope, locals := st.locals, held, rng,
+                                      parent := if sub then some st.cur else none } }
   pushActive (.run pid 0)
 
 /-- Suspend the running process for `d` time units (9.4.1). -/
@@ -852,6 +876,105 @@ def suspendOn (sens : List Nat) (evs : Array (EventExpr Ann × Val)) : SimM Unit
                suspended := true }
   for id in sens.eraseDups do
     modify fun s => { s with watchers := s.watchers.modify id fun l => .proc pid tok :: l }
+
+/-! ### The end of processes, and the class `process` (9.6, 9.7) -/
+
+/-- Run the process `pid` again, if it waits for a condition on processes
+that `p` tests: it is tested again. -/
+def retest (pid : Nat) (p : K → Bool) : SimM Unit := do
+  let q := (← get).procs[pid]!
+  if q.status == .waiting && q.stack.head?.any p then pushActive (.run pid q.token)
+
+/-- A process of the fork `fid` has ended. -/
+def forkEnded (fid : Nat) : SimM Unit := do
+  modify fun s => { s with forks := s.forks.modify fid fun f => { f with finished := f.finished + 1 } }
+  retest ((← get).forks[fid]!).parent fun | .joinK f => f == fid | _ => false
+
+/-- The process `pid` has ended (its status is `done`): free the variables
+that only it kept, and resume the processes that wait for its end. -/
+def procEnded (pid : Nat) : SimM Unit := do
+  releaseHeld pid
+  let p := (← get).procs[pid]!
+  modify fun s => { s with procs := s.procs.modify pid fun p => { p with awaiting := [] } }
+  if let some par := p.parent then
+    modify fun s => { s with procs := s.procs.modify par fun q => { q with live := q.live - 1 } }
+    if (← get).procs[par]!.live == 0 then retest par (· matches .waitForkK)
+  for w in p.awaiting.reverse do retest w fun | .awaitK q => q == pid | _ => false
+
+/-- End the process `pid`, which is not running: free the variables of its
+subroutines and blocks, and count it as a finished process of its fork. -/
+def terminate (pid : Nat) : SimM Unit := do
+  let p := (← get).procs[pid]!
+  if p.status == .done then return
+  modify fun s => { s with procs := s.procs.modify pid fun p =>
+    { p with status := .done, killed := true, token := p.token + 1, stack := [], locals := [],
+             waitEvs := #[], susp := false, due := false } }
+  let mut locals := p.locals
+  for k in p.stack do
+    match k with
+    | .popLocals =>
+      for (_, id) in (locals.headD {}).toList do freeSig id
+      locals := locals.drop 1
+    | .taskRet _ _ ls frame =>
+      for (_, id) in frame.toList do freeSig id
+      locals := ls
+    | .forkDone fid => forkEnded fid
+    | _ => pure ()
+  procEnded pid
+
+/-- The subprocesses of `pid` and their subprocesses, also those of
+processes that have ended (9.6.3).  They are no longer recorded as such. -/
+def takeDescendants (pid : Nat) : SimM (Array Nat) := do
+  let mut todo := [pid]
+  let mut found := #[]
+  for _ in [0:(← get).procs.size] do
+    match todo with
+    | [] => break
+    | p :: rest =>
+      let kids := (← get).procs[p]!.kids
+      modify fun s => { s with procs := s.procs.modify p fun q => { q with kids := #[] } }
+      found := found ++ kids
+      todo := kids.toList ++ rest
+  return found
+
+/-- Terminate processes; the running one ends when its current statement
+does. -/
+def terminateAll (pids : Array Nat) : SimM Unit := do
+  for q in pids do
+    let s ← get
+    if s.running && q == s.cur then set { s with selfKill := true, selfSusp := false }
+    else terminate q
+
+/-- `disable fork` (9.6.3). -/
+def disableFork : SimM Unit := do
+  terminateAll (← takeDescendants (← get).cur)
+
+/-- `suspend` (9.7).  A process that suspends itself stops after its
+current statement. -/
+def suspendProc (pid : Nat) : SimM Unit := do
+  let s ← get
+  if s.procs[pid]!.status == .done then return
+  set { s with procs := s.procs.modify pid fun p => { p with susp := true },
+               selfSusp := s.selfSusp || (s.running && pid == s.cur) }
+
+/-- `resume` (9.7): the process runs, if it was not blocked or its delay
+has expired; else it waits again for its event or condition. -/
+def resumeProc (pid : Nat) : SimM Unit := do
+  let s ← get
+  let p := s.procs[pid]!
+  if !p.susp then return
+  set { s with procs := s.procs.modify pid fun p => { p with susp := false, due := false },
+               selfSusp := s.selfSusp && pid != s.cur }
+  if s.running && pid == s.cur then return
+  if p.due then pushActive (.run pid p.token)
+  else retest pid (· matches .waitK .. | .joinK _ | .waitForkK | .awaitK _)
+
+/-- The state of a process (9.7), a value of `process::state`. -/
+def procState (p : Proc) : Nat :=
+  if p.status == .done then (if p.killed then 4 else 0)
+  else if p.susp then 3
+  else if p.status == .waiting then 2
+  else 1
 
 /-- Unwind the stack to the first frame satisfying `stop`.  Returns the
 ends of the named blocks and tasks left (`K.coverEnd`), innermost first,
@@ -1079,6 +1202,48 @@ def allocObject (k : String) : SimM Nat := do
   let self ← allocSig "this" (.cls k) false (.obj id)
   modify fun s => { s with objs := s.objs.push { cls := k, fields, self } }
   return id
+
+/-- The methods of the class `process` of the package `std` (9.7, 18.13),
+whose bodies `Build.declClass` declares as `$process:method`. -/
+def processCall (n : String) : SimM Val := do
+  let m := (n.drop 9).toString
+  let st ← get
+  if m == "self" then
+    -- null outside of a process, e.g. in the initializer of a static
+    -- variable
+    if !st.running then return .null
+    if let some o := st.procs[st.cur]!.obj then return .obj o
+    let some k := st.scopes[st.scope]!.cls | simError s!"internal error: {n}"
+    let o ← allocObject k
+    modify fun s => { s with procs := s.procs.modify s.cur fun p => { p with obj := some o },
+                             procOf := s.procOf.insert o s.cur }
+    return .obj o
+  let some pid := st.procOf.get? (← thisObj) |
+    simError s!"process::{m}: an object of the class process that process::self() has not created (9.7)"
+  let p := st.procs[pid]!
+  let arg (a : String) : SimM Val := do
+    match st.locals.findSome? (·.get? a) with
+    | some id => readSig id
+    | none => simError s!"internal error: {n}"
+  let setState (x : Nat) : SimM Unit :=
+    modify fun s => { s with procs := s.procs.modify pid fun p => { p with rng := x } }
+  match m with
+  | "status" => return .bv (BV.ofNat 32 (procState p))
+  | "kill" => terminateAll (#[pid] ++ (← takeDescendants pid))
+  | "await" =>
+    if pid == st.cur then simError "process::await: the process waits for its own end (9.7)"
+    pushK [.awaitK pid]
+  | "suspend" => suspendProc pid
+  | "resume" => resumeProc pid
+  | "srandom" => setState (((← arg "seed").toBV 32).a)
+  | "get_randstate" => return .str (toString p.rng)
+  | "set_randstate" =>
+    let x := match ← arg "state" with | .str s => s.toNat? | _ => none
+    let some x := x |
+      simError "process::set_randstate: the argument is not a string that get_randstate returned (18.13.5)"
+    setState (x % 2 ^ 32)
+  | _ => simError s!"internal error: {n}"
+  return .null
 
 /-- The class of the simulator of a handle `v` of the class type `k`:
 an object of a covergroup (or of a coverpoint or cross) is handled by
@@ -2256,7 +2421,8 @@ def notify (fuel : Nat) (id : Nat) : SimM Unit := do
       let p := (← get).procs[pid]!
       if p.token != tok || p.status != .waiting then continue
       if p.waitEvs.isEmpty then
-        wake pid true
+        -- a suspended process misses the event (9.7)
+        if p.susp then keep := w :: keep else wake pid true
       else
         let mut fired := false
         let mut evs := p.waitEvs
@@ -2269,7 +2435,7 @@ def notify (fuel : Nat) (id : Nat) : SimM Unit := do
               | none => pure true
             if ok then fired := true
           evs := evs.set! k (ev, nv)
-        if fired then wake pid true
+        if fired && !p.susp then wake pid true
         else
           modify fun s => { s with procs := s.procs.modify pid fun p => { p with waitEvs := evs } }
           keep := w :: keep
@@ -2539,7 +2705,7 @@ def runUntilFunRet (fuel : Nat) : SimM Unit := do
   -- the last round, if reached, fails with "function does not terminate"
   for _ in [0:maxFunSteps + 1] do
     let s ← get
-    if s.finished then break
+    if s.finished || s.selfKill then break
     match s.stack with
     | [] => break
     | .funRet :: rest =>
@@ -3015,6 +3181,7 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
   let st ← get
   if n.startsWith "$unsupported:" then unsupported (n.drop 13).toString
   -- the built-in methods of covergroups and `$get_coverage` (19.8, 19.9)
+  if n.startsWith "$process:" then return ← processCall n
   if n.startsWith "$covergroup:" then return ← covCall (covHooks fuel) n
   if n == "$get_coverage" then return ← covCall (covHooks fuel) "$covergroup:overall"
   if n.contains '#' then return ← sampledFun n args a
@@ -3060,7 +3227,7 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
   | "$urandom" =>
     if let some x := args[0]? then
       if let some sd := valInt? (← (eval fuel) x) x.ann.final.signed then
-        if st.time == 0 && st.seed == 0 then modify fun s => { s with seed := sd.toNat }
+        setRng (sd % 2 ^ 32).toNat
     return .bv (BV.ofNat 32 (← nextRandom))
   | "$urandom_range" =>
     let hi := (← argI 0).getD 0
@@ -3243,7 +3410,7 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
   | "$srandom" =>
     if let some x := args[0]? then
       if let some sd := valInt? (← (eval fuel) x) x.ann.final.signed then
-        modify fun s => { s with seed := sd.toNat }
+        setRng (sd % 2 ^ 32).toNat
   | "$fdisplay" | "$fwrite" =>
     match args with
     | fd :: rest =>
@@ -3451,14 +3618,7 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
     for (_, id) in frame.toList do freeSig id
   | .funRet => pure ()
   | .coverEnd sid n o => blockTrigger (covHooks fuel) sid n o false
-  | .forkDone fid =>
-    let s ← get
-    let fk := s.forks[fid]!
-    modify fun s => { s with forks := s.forks.modify fid fun f => { f with finished := f.finished + 1 } }
-    let p := s.procs[fk.parent]!
-    if p.status == .waiting then
-      if let some (.joinK f) := p.stack.head? then
-        if f == fid then pushActive (.run fk.parent p.token)
+  | .forkDone fid => forkEnded fid
   | .joinK fid =>
     let fk := (← get).forks[fid]!
     let done : Bool := match fk.kind with
@@ -3467,6 +3627,17 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
       | .join_none => true
     unless done do
       pushK [.joinK fid]
+      suspendOn [] #[]
+  | .waitForkK =>
+    let s ← get
+    if s.procs[s.cur]!.live > 0 then
+      pushK [.waitForkK]
+      suspendOn [] #[]
+  | .awaitK pid =>
+    let s ← get
+    if s.procs[pid]!.status != .done then
+      pushK [.awaitK pid]
+      modify fun s => { s with procs := s.procs.modify pid fun p => { p with awaiting := s.cur :: p.awaiting } }
       suspendOn [] #[]
 termination_by (fuel, 9)
 
@@ -3787,7 +3958,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     let fid := st.forks.size
     modify fun s => { s with forks := s.forks.push { parent := st.cur, total := body.length, kind := jk } }
     for b in body do
-      spawnK [.stmt b, .forkDone fid]
+      spawnK [.stmt b, .forkDone fid] (sub := true)
     let ends := match name with
       | some n => [K.blockEnd n]
       | none => []
@@ -3839,9 +4010,9 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
   | .cont =>
     for (sid, n, o) in ← unwind isLoopK false "continue" do blockTrigger (covHooks fuel) sid n o false
   | .disable n => disableBlock n
-  | .waitFork => unsupported "wait fork (9.6.1)"
+  | .waitFork => pushK [.waitForkK]
   | .ntrigger .. => unsupported "nonblocking event trigger ->> (15.5.1)"
-  | .disableFork => unsupported "disable fork (9.6.3)"
+  | .disableFork => disableFork
   | .trigger e =>
     let r ← (lref fuel) e
     let v ← readRef r

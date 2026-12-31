@@ -50,6 +50,10 @@ are `vlsim-unsupported`.
 | Test | Checks |
 |---|---|
 | `fork_variables.sv` | processes that outlive the function, task, method or block whose arguments and variables they use (6.21, 9.3.2), and an event control of a nonblocking assignment that refers to an argument (9.4.5); `vlsim-unsupported` |
+| `process_status.sv` | the class `process` (9.7): `self`, `status`, `await`, `suspend` and `resume` of processes that are blocked by a delay, an event, a condition, a join, or not at all; `vlsim-unsupported` |
+| `process_kill.sv` | `kill` with the subprocesses, of the running process, and of processes that a join waits for; `wait fork` and `disable fork` (9.6.1, 9.6.3); `vlsim-unsupported` |
+| `process_random.sv` | a random number generator for each process (18.14): `srandom`, `get_randstate`, `set_randstate`, `$urandom` with a seed; `vlsim-unsupported` |
+| `process_err_await.sv` | a process that waits for its own end is an error; `vlsim-unsupported` |
 
 ## strings
 
