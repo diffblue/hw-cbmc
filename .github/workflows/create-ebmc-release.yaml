@@ -1,0 +1,70 @@
+# Creates the tag ebmc-<version> for the selected branch, where <version> is
+# the version reported by the ebmc binary built from that branch, and then
+# starts ebmc-release.yaml for the new tag.
+#
+# Run from the GitHub website: Actions -> Create EBMC Release -> Run workflow.
+
+name: Create EBMC Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  create-tag:
+    name: Create tag and start release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Fetch dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -yq gcc g++ jq flex bison libxml2-utils ccache
+      - name: Prepare ccache
+        uses: actions/cache@v6
+        with:
+          save-always: true
+          path: /home/runner/.cache
+          key: ${{ runner.os }}-24.04-make-gcc-${{ github.ref }}-${{ github.sha }}-release-tag
+          restore-keys: ${{ runner.os }}-24.04-make-gcc
+      - name: Get cadical and minisat
+        run: make -C lib/cbmc/src cadical-download minisat2-download
+      - name: Build ebmc
+        run: |
+          make -C src/ebmc -j4 CXX="ccache g++" MINISAT2=../../minisat-2.2.1 CADICAL=../../cadical
+      - name: Determine version
+        id: version
+        run: |
+          # ebmc --version prints e.g. "6.5 (ebmc-6.4-12-gabcdef)"
+          VERSION=$(src/ebmc/ebmc --version | head -n 1 | cut -d ' ' -f 1)
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+)*$'; then
+            echo "::error::Unexpected version string: '$VERSION'"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=ebmc-$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Check that the tag does not exist yet
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/${{ steps.version.outputs.tag }}" > /dev/null; then
+            echo "::error::Tag ${{ steps.version.outputs.tag }} already exists; increase EBMC_VERSION in src/config.inc"
+            exit 1
+          fi
+      - name: Create and push tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${{ steps.version.outputs.tag }}" -m "EBMC ${{ steps.version.outputs.version }}"
+          git push origin "refs/tags/${{ steps.version.outputs.tag }}"
+      - name: Start the release workflow
+        # Tags pushed with GITHUB_TOKEN do not trigger other workflows,
+        # but workflow_dispatch does.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run ebmc-release.yaml --repo "${{ github.repository }}" --ref "${{ steps.version.outputs.tag }}"
