@@ -1,0 +1,11 @@
+CORE
+unit_scope2.sv
+--bound 0
+^\[main\.p0\] always \$unit::P == 7: PROVED .*$
+^\[main\.p1\] always \$unit::v == \$unit::v: PROVED .*$
+^\[main\.p2\] always \$unit::B == 1: PROVED .*$
+^\[main\.p3\] always \$unit::f\(1\) == 2: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

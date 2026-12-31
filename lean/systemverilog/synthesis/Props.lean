@@ -157,25 +157,15 @@ def litText (l : Literal) (a : Ann) : String :=
         else toString i
     | _ => "?"
 
-/-- The path of the scope that declares `n`, as seen from the current
-scope: the names of a procedure (block-local variables, loop variables)
-are in the named blocks around the statement. -/
-def declPath (n : String) : SM String := do
+/-- The prefix of the names declared in scope `sid`, as shown by EBMC:
+`p::` for the package `p`, `$unit::` for the compilation unit, otherwise
+the hierarchical name of the scope. -/
+def scopePrefix (sid : Nat) : SM String := do
   let s ← get
-  let cur := (s.scopes[s.cur]?.map (·.path)).getD ""
-  if s.frames.any (·.contains n) then
-    return cur ++ String.join (s.blocks.reverse.map (· ++ "."))
-  let rec go : Nat → Nat → Option String
-    | 0, _ => none
-    | k + 1, sid =>
-      match s.scopes[sid]? with
-      | none => none
-      | some sc =>
-        if sc.names.contains n then some sc.path
-        else match sc.parent with
-          | some p => go k p
-          | none => none
-  return (go (s.scopes.size + 1) s.cur).getD cur
+  let path := (s.scopes[sid]?.map (·.path)).getD ""
+  if sid == s.unitScope then return "$unit::"
+  if s.packages.any (·.2 == sid) then return path
+  return s!"{s.topName}.{path}"
 
 /-- The value of an expression without identifiers and calls, with
 4-state values (at its final type), if it has no x or z bits. -/
@@ -185,14 +175,21 @@ def constFold4 (e : Expr Ann) : Option Nat :=
   | .ok (.bv v) => if v.b == 0 then some v.a else none
   | _ => none
 
-/-- The hierarchical name of an identifier, as shown by EBMC; a local
-variable of a sequence or property (`x k`, `svaExpand`) is shown as in
-the source. -/
+/-- The name of an identifier with the scope that declares it, as shown
+by EBMC: `main.u1.x`, `p::x` (also if `x` is imported from the package
+`p`), `$unit::x`; a local variable of a sequence or property (`x k`,
+`svaExpand`) is shown as in the source. -/
 def identText (pkg : Option String) (n : String) : SM String := do
   if let x :: _ :: _ := n.splitOn " " then return x
-  match pkg with
-  | some p => return s!"{p}::{n}"
-  | none => return s!"{(← get).topName}.{← declPath n}{n}"
+  match ← lookupAt pkg n, pkg with
+  | some (some sid, _), _ => return (← scopePrefix sid) ++ n
+  | none, some p => return s!"{p}::{n}"
+  | some (none, _), _ =>
+    -- the names of a procedure (block-local variables, loop variables) are
+    -- in the named blocks around the statement
+    let s ← get
+    return (← scopePrefix s.cur) ++ String.join (s.blocks.reverse.map (· ++ ".")) ++ n
+  | none, none => return (← scopePrefix (← get).cur) ++ n
 
 /-- The source form of an expression; `cst` gives the values of the
 constant bounds of part-selects. -/

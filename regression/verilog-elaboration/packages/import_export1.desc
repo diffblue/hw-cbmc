@@ -1,0 +1,12 @@
+CORE broken-cpp-frontend
+import_export1.sv
+--bound 0
+^\[main\.p0\] always inner::P == 5: PROVED .*$
+^\[main\.p1\] always outer::Q == 6: PROVED .*$
+^\[main\.p2\] always inner::P == 5: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The import of a name that the package exports (1800-2017 26.6) fails an
+invariant of the C++ front end.

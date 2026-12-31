@@ -125,8 +125,9 @@ the function being inlined (13.4.1). -/
 def lookupFunc (pkg : Option String) (n : String) : SM (Option Ent) := do
   let s ← get
   if pkg.isNone then
-    if let some e := s.frames.findSome? (fun f => match f.get? n with
-        | some e@(.func ..) => some e
+    if let some e := s.frames.findSome? (fun f =>
+        match (f.get? n).bind (resolveImport s.scopes s.cur n) with
+        | some (_, e@(.func ..)) => some e
         | _ => none) then return some e
     if let some e@(.func ..) := lookupChain s.scopes s.cur n then return some e
   lookup pkg n
@@ -786,7 +787,7 @@ def hierEnt (fuel : Nat) (e : Expr Ann) : SM (Option Ent) := do
       return (upward st.scopes st.cur n).map Ent.scope
   | .member _ b f =>
     match ← hierEnt fuel b with
-    | some (.scope sid) => return (← get).scopes[sid]?.bind (·.names.get? f)
+    | some (.scope sid) => memberOf sid f
     | _ => return none
   | .select _ b i =>
     let some k ← constIntOf fuel i | return none
@@ -794,7 +795,7 @@ def hierEnt (fuel : Nat) (e : Expr Ann) : SM (Option Ent) := do
     | .ident _ s n => lookup s s!"{n}[{k}]"
     | .member _ bb f =>
       match ← hierEnt fuel bb with
-      | some (.scope sid) => return (← get).scopes[sid]?.bind (·.names.get? s!"{f}[{k}]")
+      | some (.scope sid) => memberOf sid s!"{f}[{k}]"
       | _ => return none
     | _ => return none
   | _ => return none
@@ -830,9 +831,22 @@ def entValue (fuel : Nat) (en : Ent) (a : Ann) (n : String) : SM (Agg Nat) := do
   | .bad why =>
     serr s!"'{n}': {why}"
     return .leaf (← zero a.final.width)
-  | .scope _ =>
+  | .scope _ | .imported .. =>
     serr s!"'{n}' is not a value"
     return .leaf (← zero a.final.width)
+  | .enumName =>
+    -- an enum name (6.19); `n` can be a hierarchical name
+    let items := match a.self with
+      | .enum _ _ is => is
+      | .packedArr (.enum _ _ is) _ => is
+      | _ => []
+    match items.lookup ((n.splitOn ".").getLastD n) with
+    | some v =>
+      if isEnumXZValue v then serr "enum names with x or z values"
+      return .leaf (← toFinalN (← cnst (ofInt v a.self.width) (max a.self.width 1)) a)
+    | none =>
+      serr s!"unknown identifier '{n}'"
+      return .leaf (← zero a.final.width)
 termination_by structural fuel
 
 /-- The value of an expression of any synthesized type at its final
@@ -1066,18 +1080,8 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
       | .leaf x => resize x fw a.final.signed
       | _ => serr s!"'{n}' is not an integral value"; zero fw
     | none =>
-      -- an enum name (6.19)
-      let items := match a.self with
-        | .enum _ _ is => is
-        | .packedArr (.enum _ _ is) _ => is
-        | _ => []
-      match items.lookup n with
-      | some v =>
-        if isEnumXZValue v then serr "enum names with x or z values"
-        toFinalN (← cnst (ofInt v a.self.width) (max a.self.width 1)) a
-      | none =>
-        serr s!"unknown identifier '{n}'"
-        zero fw
+      serr s!"unknown identifier '{n}'"
+      zero fw
   | .select _ b i =>
     if Sim.isScopeTy b.ann.self then
       match ← hierEnt fuel e with
@@ -2110,7 +2114,8 @@ block variable of a static procedure). -/
 def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
   let fuel + 1 := fuel | outOfFuel
   match d with
-  | .var _ lt _ ds =>
+  | .var _ lt dt ds =>
+    declEnums dt
     for x in ds do
       let ty := x.ann.self
       let st := static && lt != some .automatic
@@ -2132,7 +2137,8 @@ def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
           if let some i := x.init then skipCoverNew ty i
         else if let some i := x.init then skipCoverNewsIn ty i
         declare x.name (.bad (typeWhy ty))
-  | .param _ _ ds =>
+  | .param _ dt ds =>
+    declEnums dt
     for x in ds do
       let ty := x.ann.self
       match x.init with
@@ -2141,6 +2147,8 @@ def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
         | .leaf n => declare x.name (.const (.leaf (← resize n (max ty.width 1) init.ann.final.signed)) ty (some init))
         | v => declare x.name (.const v ty (some init))
       | none => declare x.name (.bad "a parameter without a value")
+  | .typedef dt .. => declEnums dt
+  | .import p item => declImport p item
   | _ => pure ()
 termination_by structural fuel
 

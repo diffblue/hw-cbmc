@@ -1,0 +1,11 @@
+CORE
+import_same_name1.sv
+--bound 0
+^\[main\.p0\] always pkg2::X == 2: PROVED .*$
+^\[main\.p1\] always pkg1::Y == 1: PROVED .*$
+^\[main\.p2\] always pkg2::Z == 2: PROVED .*$
+^\[main\.p3\] always pkg2::f\(0\) == 2: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

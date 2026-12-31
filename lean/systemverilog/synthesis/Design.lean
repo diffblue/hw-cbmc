@@ -568,7 +568,8 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
   let mut ds := deferred
   let mut inits := #[]
   match d with
-  | .var _ _ _ xs =>
+  | .var _ _ dt xs =>
+    declEnums dt
     for x in xs do
       if x.ann.self matches .intf .. then
         serr s!"'{x.name}': virtual interfaces are not synthesized (25.9)"
@@ -588,7 +589,8 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
         | _ => declVar x.name x.ann.self
       if let some ag := ag? then noteVar x.ann.self ag
       if let (some init, some ag) := (x.init, ag?) then inits := inits.push (ag, x.ann.self, init)
-  | .net nt _ _ delay xs =>
+  | .net nt _ dt delay xs =>
+    declEnums dt
     if !delay.isEmpty then swarn "net delays are ignored by synthesis"
     match nt with
     | .interconnect => serr "interconnect nets are not synthesized (6.6.8)"
@@ -613,7 +615,8 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
             addComb { var := v, off := .c 0, w := vi.width, cond := none, voff := 0 }
               (← cnst (if nt == .supply1 then Rtl.mask vi.width else 0) vi.width) src
         | _ => pure ()
-  | .param _ _ xs =>
+  | .param _ dt xs =>
+    declEnums dt
     for x in xs do
       let ty := x.ann.self
       match x.init with
@@ -632,6 +635,8 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
         if isConst then declare x.name (.const v ty (some init))
         else declare x.name (.bad "the value of the parameter is not a constant")
       | none => declare x.name (.bad "a parameter without a value")
+  | .typedef dt .. => declEnums dt
+  | .import p item => declImport p item
   | _ => pure ()
   return (ds, inits)
 
@@ -659,9 +664,12 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
       let (ds', is') ← declDecl d ds pre
       ds := ds'
       inits := inits ++ is'
-    | .portDecl _ nt _ _ xs =>
+    | .portDecl _ nt _ dt xs =>
+      declEnums dt
       for x in xs do
-        if ((← curScope).names.get? x.name).isNone then discard (declVar x.name x.ann.self)
+        -- (a port hides a name imported with a wildcard, 26.3)
+        if ((← curScope).names.get? x.name) matches none | some (.imported ..) then
+          discard (declVar x.name x.ann.self)
         if let (some nt, some (.var ag _)) := (nt, (← curScope).names.get? x.name) then
           markPull ag nt
         if let some init := x.init then
@@ -891,6 +899,10 @@ def buildInst (fuel : Nat) (node : InstNode) (pfx : String) (psid : Option Nat) 
     serr s!"'{n}': variables wider than {maxWidth} bits are not synthesized ({w} bits); the instance is not synthesized"
     modify fun s => { s with inst := saved.1, pos := saved.2.1, cur := saved.2.2 }
     return
+  -- the imports in the header (26.4)
+  for d in node.module.imports do discard (declDecl d #[] "")
+  for p in node.module.ports do
+    if let some dt := p.dt then declEnums dt
   -- the parameter port list (23.2.3)
   for d in node.module.params do discard (declDecl d #[] "")
   let (inner, defaults) ← connectPorts node psid psid.isNone
@@ -1208,23 +1220,30 @@ def compact (nodes : Array Node) (drivers : Array Rtl.Driver) : Array Node × Ar
 def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
   let unitSid ← newScope "" none
   modify fun s => { s with unitScope := unitSid, cur := unitSid }
-  -- the compilation unit and the packages (3.12.1, 26)
-  let mut unitItems := #[]
+  -- the compilation unit and the packages (3.12.1, 26), in the order of
+  -- the source: each can use (import) the packages before it
+  predeclare (src.filterMap fun d => match d with
+    | .item i => some i
+    | _ => none)
+  let mut uds := #[]
+  let mut uinits := #[]
   for d in src do
     match d with
-    | .item i => unitItems := unitItems.push i
-    | _ => pure ()
-  modify fun s => { s with inst := "$unit" }
-  let (uds, uinits) ← declItems synFuel "" unitItems.toList
-  for d in src do
-    match d with
+    | .item i =>
+      modify fun s => { s with inst := "$unit", pos := {} }
+      let (ds, inits) ← declItems synFuel "" [i]
+      uds := uds ++ ds
+      uinits := uinits ++ inits
     | .package p =>
       let sid ← newScope (p.name ++ "::") (some unitSid)
       modify fun s => { s with packages := s.packages ++ [(p.name, sid)], inst := p.name, pos := p.pos }
       let (ds, inits) ← withScope sid (declItems synFuel "" p.items)
+      for it in p.items do
+        if let .pkgExport _ q x := it then declExport sid q x
       for (ag, ty, init) in inits do withScope sid (synthVarInit ag ty init)
       for d in ds do withScope d.sid (buildItem d.item)
     | _ => pure ()
+  modify fun s => { s with inst := "$unit" }
   for (ag, ty, init) in uinits do withScope unitSid (synthVarInit ag ty init)
   for d in uds do withScope d.sid (buildItem d.item)
   buildInst synFuel top "" none
