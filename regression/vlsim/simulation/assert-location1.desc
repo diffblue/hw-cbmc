@@ -1,0 +1,12 @@
+CORE
+assert-location1.sv
+
+^file assert-location1\.sv line 3: .*assertion violation$
+^file assert-location1\.sv line 7: .*assertion violation$
+^file assert-location1\.sv line 10: .*assertion violation$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+The source location of an immediate assertion is that of its keyword,
+not that of the token after its action block.
