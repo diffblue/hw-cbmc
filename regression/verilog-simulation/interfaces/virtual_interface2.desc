@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+virtual_interface2.sv
+
+activate-multi-line-match
+^2 posedge\n2 wait\n2 event\nq 0\n4 other\nq 1\n1 1$
+^EXIT=0$
+^SIGNAL=0$

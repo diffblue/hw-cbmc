@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+virtual_interface_null.sv
+
+activate-multi-line-match
+^null\nsimulation error: virtual interface 'v' is null \(25\.9\)$
+^EXIT=3$
+^SIGNAL=0$

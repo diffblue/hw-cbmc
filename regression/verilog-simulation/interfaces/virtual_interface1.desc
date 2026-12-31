@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+virtual_interface1.sv
+
+activate-multi-line-match
+^null 1 0\n92 a5 77 1\n34 4\n34 56 1 1\nabcd 16 8\n13\nport b0\n5 99 6\n41 2\n41\n36 30 20 30\n1 0 1\n77 1 main\.b1$
+^EXIT=0$
+^SIGNAL=0$

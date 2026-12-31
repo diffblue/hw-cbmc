@@ -41,6 +41,7 @@ def valKey (v : Sim.Val) (t : Ty) : String :=
   | .assoc _ => "'{assoc}"
   | .null => "null"
   | .obj i => s!"obj{i}"
+  | .intf _ n => n
 termination_by v
 decreasing_by
   all_goals (have := Array.sizeOf_lt_of_mem ‹_›; simp_wf; omega)

@@ -15,6 +15,7 @@
 * SystemVerilog: assignments to realtime variables are no longer ignored,
   and realtime combined with real or shortreal yields real
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
+* svsim: virtual interfaces
 
 # EBMC 6.5
 

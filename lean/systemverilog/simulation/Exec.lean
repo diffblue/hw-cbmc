@@ -633,6 +633,17 @@ def isScopeTy (t : Ty) : Bool :=
   | .scope _ | .intf .. => true
   | _ => false
 
+/-- A type of variables that are virtual interfaces or arrays of them. -/
+def isIntfVar : Ty → Bool
+  | .intf .. => true
+  | .unpacked e _ => isIntfVar e
+  | _ => false
+
+/-- The value of a virtual interface that refers to the instance with the
+scope `sid` (25.9). -/
+def intfVal (sid : Nat) : SimM Val := do
+  return .intf sid ((← get).scopes[sid]!).name
+
 /-- Literals (5.7): integer literals at their own width; unbased
 unsized literals fill the final width (5.7.1). -/
 def evalLit (l : Literal) (a : Ann) : Val :=
@@ -734,6 +745,7 @@ def fmtDefault (v : Val) (t : Ty) (radix : Char) : String :=
   | .null => "null"
   -- the format of a handle is implementation-specific
   | .obj i => s!"@{i + 1}"
+  | .intf _ n => n
 termination_by 2 * sizeOf v
 decreasing_by
   all_goals first
@@ -1308,7 +1320,7 @@ def resolveHier (fuel : Nat) (e : Expr Ann) : SimM HRes := do
     | some sid => return .ent (.scope sid)
     | none => return .none
   | .member _ b f =>
-    let pre ← match ← (resolveHier fuel) b with
+    let pre ← match ← (resolvePrefix fuel) b with
       | .ent (.subr fn sc) =>
         -- the static variables of a subroutine (23.6)
         match ← staticScope? sc fn.name with
@@ -1358,6 +1370,22 @@ termination_by (fuel, 1)
   | fuel + 1 => evalB fuel e
 termination_by (fuel, 0)
 
+/-- The scope that the prefix `e` of a hierarchical name denotes: a virtual
+interface denotes the instance that it refers to (25.9). -/
+def resolvePrefix (fuel : Nat) (e : Expr Ann) : SimM HRes := do
+  let fuel + 1 := fuel | outOfFuel
+  let r ← (resolveHier fuel) e
+  let .intf .. := e.ann.self | return r
+  let v ← match r with
+    | .ent (.scope _) => return r
+    | .ent (.sig id) => readSig id
+    | _ => (eval fuel) e
+  match v with
+  | .intf sid _ => return .ent (.scope sid)
+  | .null => simError s!"virtual interface{match hierName e with | "" => "" | n => s!" '{n}'"} is null (25.9)"
+  | _ => return .none
+termination_by (fuel, 0)
+
 /-- `eval` with the budget already taken: a separate function keeps the
 check out of the large body (its stack frame stays small, which matters
 for deep recursion). -/
@@ -1373,7 +1401,10 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     | some (.sig id) => return toFinal (← readSig id) a.self a.final
     | some (.const v _) => return toFinal v a.self a.final
     | some (.subr f sc) => return toFinal (← (callEnt fuel) f sc []) a.self a.final
-    | some (.scope _) => simError s!"'{n}' is not a value"
+    | some (.scope sid) =>
+      -- the value of an interface instance is for virtual interfaces (25.9)
+      if a.self matches .intf .. then return ← intfVal sid
+      simError s!"'{n}' is not a value"
     | none =>
       let items := match a.self with
         | .enum _ _ is => is
@@ -1386,6 +1417,9 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       | none =>
         match ← (resolveHier fuel) e with
         | .ent (.sig id) => return toFinal (← readSig id) a.self a.final
+        | .ent (.scope sid) =>
+          if a.self matches .intf .. then return ← intfVal sid
+          simError s!"'{n}' is not a value"
         | _ => simError s!"cannot resolve identifier '{n}'"
   | .select _ b i =>
     if isScopeTy b.ann.self then
@@ -1628,7 +1662,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     return toFinal v l.ann.self a.final
   | .methodCall _ o n args =>
     if isScopeTy o.ann.self then
-      match ← (resolveHier fuel) o with
+      match ← (resolvePrefix fuel) o with
       | .ent (.scope sid) =>
         match (← get).scopes[sid]!.names.get? n with
         | some (.subr f sc) => return toFinal (← (callFunction fuel) f sc args) a.self a.final
@@ -1731,7 +1765,9 @@ def hierValue (fuel : Nat) (e : Expr Ann) : SimM Val := do
   match ← (resolveHier fuel) e with
   | .ent (.sig id) => readSig id
   | .ent (.const v _) => return v
-  | _ => simError s!"cannot resolve hierarchical reference '{hierName e}'"
+  | r =>
+    if let (.ent (.scope sid), .intf ..) := (r, e.ann.self) then return ← intfVal sid
+    simError s!"cannot resolve hierarchical reference '{hierName e}'"
 termination_by (fuel, 1)
 
 def evalBinary (fuel : Nat) (op : BinOp) (l r : Expr Ann) (a : Ann) : SimM Val := do
@@ -2299,9 +2335,11 @@ def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
     | _ => return []
   | .member _ b _ | .select _ b _ =>
     if isScopeTy b.ann.self then
+      -- also the virtual interfaces in the prefix
+      let ps ← (exprSigs fuel) b
       match ← (try (resolveHier fuel) e catch _ => pure HRes.none) with
-      | .ent (.sig id) => return [id]
-      | _ => return []
+      | .ent (.sig id) => return ps ++ [id]
+      | _ => return ps
     else
       match e with
       | .select _ b i => return (← (exprSigs fuel) b) ++ (← (exprSigs fuel) i)
@@ -2344,7 +2382,7 @@ def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
     flatMapM (exprSigs fuel) es
   | .repl _ n es => return (← (exprSigs fuel) n) ++ (← flatMapM (exprSigs fuel) es)
   | .methodCall _ o _ es =>
-    let os ← if isScopeTy o.ann.self then pure [] else (exprSigs fuel) o
+    let os ← (exprSigs fuel) o
     return os ++ (← flatMapM (exprSigs fuel) es)
   | .newArray _ n es => return (← (exprSigs fuel) n) ++ (← flatMapM (exprSigs fuel) es)
   | .uconcat _ es => flatMapM (exprSigs fuel) es
@@ -3285,7 +3323,7 @@ def execExprStmt (fuel : Nat) (e : Expr Ann) : SimM Unit := do
       simError s!"unknown subroutine '{n}'"
   | .methodCall _ o n args =>
     if isScopeTy o.ann.self then
-      match ← (resolveHier fuel) o with
+      match ← (resolvePrefix fuel) o with
       | .ent (.scope sid) =>
         match (← get).scopes[sid]!.names.get? n with
         | some (.subr f sc) =>
@@ -3407,7 +3445,15 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
       pushK [.stmt body, .foreachK vars ts body]
   | .combK sens body =>
     pushK [.stmt body, .combK sens body]
-    suspendOn sens #[]
+    -- what is read through a virtual interface depends on the instance
+    -- that it refers to now (25.9)
+    let sigs := (← get).sigs
+    if sens.any fun id => isIntfVar sigs[id]!.ty then
+      modify fun st => { st with combFuns := some [] }
+      let sens ← (combSens fuel) body
+      modify fun st => { st with combFuns := none }
+      suspendOn sens #[]
+    else suspendOn sens #[]
   | .assignK lhs v vty => (assignTo fuel) lhs v vty
   | .nbaK lhs v vty => for e in ← (nbaEvents fuel) lhs v vty do pushNBA e
   | .waitK c body =>
@@ -4324,6 +4370,7 @@ set_option wf.preprocess true
 /-! ### Entry points of the interpreter, with the full nesting budget -/
 
 @[inline] def resolveHier := Fuel.resolveHier topFuel
+@[inline] def resolvePrefix := Fuel.resolvePrefix topFuel
 @[inline] def indexIn := Fuel.indexIn topFuel
 @[inline] def keyVal := Fuel.keyVal topFuel
 @[inline] def eval := Fuel.eval topFuel
