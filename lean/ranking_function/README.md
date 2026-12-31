@@ -8,7 +8,8 @@ technique (A), spec-and-audit, with Lean core only (no Mathlib).
 
 Audited C++: `src/ebmc/ranking_function.cpp` at commit `cd337d84` (the
 `ebmc: --ranking-function with invariant and fairness assumptions`
-commit). To check that a function has not changed since, use for example
+commit), with the query changed by the commit
+`ebmc: --ranking-function: omit the transition out of timeframe 1`. To check that a function has not changed since, use for example
 
     git log --oneline -L :is_ranking_function:src/ebmc/ranking_function.cpp cd337d84..HEAD
 
@@ -34,8 +35,9 @@ Read these first.
 
 No dead-end hypothesis is needed: liveness is a statement about infinite
 paths, and every step of an infinite path satisfies the query's
-constraints, including the transition relation from timeframe 1 that
-`unwind` adds.
+constraints. The query does not assert the transition out of
+timeframe 1; doing so would be sound as well, but it only adds precision
+when a state may lack a successor.
 
 ## Layout
 

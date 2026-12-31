@@ -24,8 +24,8 @@ theorem step_of_unsat {M : System S} {Inv : List (Pred S)} {r : S → Int}
     {T : Nat} (hnp : ∀ u, T ≤ u → ¬ p (σ u)) :
     ∀ u, T ≤ u → ¬ Violates r c (σ u) (σ (u + 1)) := by
   intro u hu hv
-  exact hunsat (σ u) (σ (u + 1)) (σ (u + 2))
-    ⟨(hpath u).1, (hpath (u + 1)).1, (hpath u).2, (hpath (u + 1)).2,
+  exact hunsat (σ u) (σ (u + 1))
+    ⟨(hpath u).1, (hpath (u + 1)).1, (hpath u).2,
      fun q hq => ⟨hinv q hq u, hinv q hq (u + 1)⟩, hv, hnp u hu,
      hnp (u + 1) (by omega)⟩
 
@@ -70,8 +70,8 @@ any fairness condition: adding a fairness assumption loses no proof. -/
 theorem queryUnsat_some_of_none {M : System S} {Inv : List (Pred S)}
     {r : S → Int} {p : Pred S} (q : Pred S)
     (h : QueryUnsat M Inv r p none) : QueryUnsat M Inv r p (some q) := by
-  intro s₀ s₁ s₂ ⟨h0, h1, h2, h3, h4, hv, h5, h6⟩
-  refine h s₀ s₁ s₂ ⟨h0, h1, h2, h3, h4, ?_, h5, h6⟩
+  intro s₀ s₁ ⟨h0, h1, h2, h4, hv, h5, h6⟩
+  refine h s₀ s₁ ⟨h0, h1, h2, h4, ?_, h5, h6⟩
   show ¬ r s₁ < r s₀
   rcases hv with hv | ⟨_, hv⟩
   · omega

@@ -245,16 +245,28 @@ std::pair<tvt, std::optional<trans_tracet>> is_ranking_function(
   auto solver_wrapper = solver_factory(ns, message_handler);
   auto &solver = solver_wrapper.decision_procedure();
 
-  // *no* initial state, two time frames
+  // *no* initial state, two time frames, and only the transition from
+  // timeframe 0 to 1. Omitting the transition out of timeframe 1 is
+  // sound, as it only adds solutions. It loses precision only when the
+  // state in timeframe 1 may lack a successor. This cannot happen for
+  // Verilog, the only language that parse_ranking_function supports,
+  // whose transition relation defines each next-state variable once.
   word_level_unwind_optionst unwind_options;
   unwind_options.add_initial_state = false;
   unwind(
     transition_system.trans_expr,
     message_handler,
     solver,
-    2,
+    0, // from timeframe
+    1, // to timeframe
+    2, // number of timeframes
     ns,
     unwind_options);
+
+  // The in-state constraints of timeframe 1.
+  const auto &invar = transition_system.trans_expr.invar();
+  if(invar != true)
+    solver.set_to_true(instantiate(invar, 1, 2));
 
   const auto p = [&property]() -> exprt
   {
