@@ -1,0 +1,12 @@
+CORE
+cover_disable_iff1.sv
+--bound 10
+^\[main\.c1\] cover \(disable iff \(main\.rst\) main\.w ##1 !main\.w\): REFUTED up to bound 10$
+^\[main\.c2\] cover \(disable iff \(main\.rst\) main\.w and \(nexttime !main\.w\)\): REFUTED up to bound 10$
+^\[main\.c3\] cover \(disable iff \(main\.rst\) !main\.w ##1 main\.w\): PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+A cover under disable iff (b) needs b to be false at every cycle of the
+match (1800-2017 16.12, 16.14.3), not only in the first one.

@@ -1,0 +1,10 @@
+CORE
+cover_disable_iff1.sv
+--smv-word-level
+^LTLSPEC G !\(!rst & w & X \(!rst & !w\)\)$
+^LTLSPEC G !\(!rst & !w & X \(!rst & w\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The disable condition is false in both cycles of the match.

@@ -16,6 +16,9 @@
   and realtime combined with real or shortreal yields real
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
 
+* SystemVerilog: disable iff in a cover property now disables the attempt if
+  the condition becomes true at any cycle of the attempt, as for cover
+  sequence
 # EBMC 6.5
 
 * EBMC: --aiger writes the state invariant constraints, e.g., the

@@ -118,8 +118,34 @@ exprt normalize_property_rec(exprt expr)
   return expr;
 }
 
-// Turn "disable iff" into an OR for assertions,
-// and into an AND for cover statements.
+/// The sequence \p sequence, restricted to the matches in which
+/// \p condition is false at every cycle.  The condition disables the
+/// attempt if it becomes true at any cycle of the match (1800-2017 16.12).
+static exprt disabled_sequence(const exprt &condition, exprt sequence)
+{
+  auto enabled = not_exprt{condition};
+
+  if(sequence.id() == ID_sva_boolean)
+  {
+    // a sva_disable_iff b --> ¬a and b
+    return sva_and_exprt{
+      sva_boolean_exprt{std::move(enabled), verilog_sva_sequence_typet{}},
+      std::move(sequence),
+      verilog_sva_sequence_typet{}};
+  }
+  else
+  {
+    // a sva_disable_iff b --> ¬a throughout b
+    exprt result =
+      sva_sequence_throughout_exprt{std::move(enabled), std::move(sequence)};
+    result.type() = verilog_sva_sequence_typet{};
+    return result;
+  }
+}
+
+// Turn "disable iff" into accept_on for assertions.  For cover
+// statements, the disable condition must be false at every cycle of
+// the attempt.
 void rewrite_disable_iff(exprt &expr, bool cover)
 {
   expr.visit_post(
@@ -130,8 +156,29 @@ void rewrite_disable_iff(exprt &expr, bool cover)
         auto &disable_iff = to_sva_disable_iff_expr(node);
         if(cover)
         {
-          // a sva_disable_iff b --> ¬a ∧ b
-          node = and_exprt{not_exprt{disable_iff.lhs()}, disable_iff.rhs()};
+          // If the disable condition is true at any time from the start
+          // of the attempt to its end, both inclusive, the evaluation is
+          // disabled (1800-2017 16.12), and a disabled evaluation is not
+          // a success of a cover (16.14.3).  Hence, for a sequence s,
+          //   disable iff (a) s --> ¬a throughout s,
+          // and for any other property p,
+          //   disable iff (a) p --> reject_on(a) p.
+          auto &property = disable_iff.rhs();
+          if(
+            property.id() == ID_sva_implicit_strong ||
+            property.id() == ID_sva_implicit_weak ||
+            property.id() == ID_sva_strong || property.id() == ID_sva_weak)
+          {
+            exprt tmp = property;
+            auto &sequence = to_sva_sequence_property_expr_base(tmp).sequence();
+            sequence = disabled_sequence(disable_iff.lhs(), sequence);
+            node = std::move(tmp);
+          }
+          else
+          {
+            node = sva_abort_exprt{
+              ID_sva_reject_on, disable_iff.lhs(), disable_iff.rhs()};
+          }
         }
         else // assertion
         {
@@ -151,25 +198,7 @@ void rewrite_disable_iff(exprt &expr, bool cover)
         // only used in cover sequence (disable iff ...)
         PRECONDITION(cover);
         auto &disable_iff = to_sva_sequence_disable_iff_expr(node);
-        auto enabled = not_exprt{disable_iff.lhs()};
-
-        if(disable_iff.rhs().id() == ID_sva_boolean)
-        {
-          // a sva_disable_iff b --> ¬a and b
-          node = sva_and_exprt{
-            sva_boolean_exprt{std::move(enabled), verilog_sva_sequence_typet{}},
-            disable_iff.rhs(),
-            verilog_sva_sequence_typet{}};
-        }
-        else
-        {
-          // The condition disables the attempt if it becomes true at any
-          // cycle of the match (1800-2017 16.12).
-          // a sva_disable_iff b --> ¬a throughout b
-          node = sva_sequence_throughout_exprt{
-            std::move(enabled), disable_iff.rhs()};
-          node.type() = verilog_sva_sequence_typet{};
-        }
+        node = disabled_sequence(disable_iff.lhs(), disable_iff.rhs());
       }
     });
 }
