@@ -1,0 +1,18 @@
+CORE
+constant_leaves.sv
+--lean-frontend
+^\[main\.p0\] main\.both: PROVED \(tautology\)$
+^\[main\.p1\] main\.a \|\| main\.both: PROVED \(tautology\)$
+^\[main\.p2\] main\.partly\[0\]: PROVED \(.*\)$
+^\[main\.p3\] main\.partly\[1\]: REFUTED$
+^\[main\.p4\] main\.undriven: REFUTED$
+^\[main\.p5\] main\.q: PROVED \(CT=0\)$
+^\[main\.p6\] main\.a: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The Boolean leaves of properties are auxiliary signals of the netlist. A
+leaf whose value is constant, possibly by way of other nets, is replaced by
+the constant. Registers and nondeterministic signals are not constant.
