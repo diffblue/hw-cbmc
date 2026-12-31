@@ -591,9 +591,10 @@ def finishCall (p : Pos) (n : String) (as : List (Expr Pos)) : TC (Expr Ty) := d
   let one : Expr Pos := .lit p (.int { size := none, based := false, signed := true,
                                         base := .dec, digits := "1" })
   let pos ← inferArg (.lit p (.str (toString p)))
-  let scope ← inferArg (.lit p (.str (".".intercalate (← get).procPath.reverse)))
+  let path := (← get).procPath
+  let scope ← inferArg (.lit p (.str (".".intercalate path.reverse)))
   if n == "$error" || n == "$warning" || n == "$info" then
-    return .sysCall .void n (pos :: scope :: (← as.mapM inferArg))
+    return .sysCall .void n (pos :: scope :: (← (scopeFormats n path as).mapM inferArg))
   if n == "$fatal" then
     -- the string literals are integral, and so are their concatenations
     let str? : Expr Pos → Option String
@@ -608,7 +609,7 @@ def finishCall (p : Pos) (n : String) (as : List (Expr Pos)) : TC (Expr Ty) := d
         | none =>
           if (← inferArg a).ann matches .string then pure (← inferArg one, a :: rest)
           else pure (← level a, rest)
-    return .sysCall .void n (pos :: scope :: lv :: (← msg.mapM inferArg))
+    return .sysCall .void n (pos :: scope :: lv :: (← (scopeFormats n path msg).mapM inferArg))
   let lv ← match as with
     | [] => inferArg one
     | [a] => level a
@@ -661,7 +662,7 @@ def exprStmtF (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
       -- an empty argument of a display task prints a space (21.2.1.1)
       let display := ["$display", "$write", "$fdisplay", "$fwrite", "$strobe", "$monitor"].any
         (n.startsWith ·)
-      let ats ← as.mapM fun a => match a with
+      let ats ← (scopeFormats n (← get).procPath as).mapM fun a => match a with
         | .empty _ => if display then pure (Expr.empty Ty.void) else inferArg a
         | _ => inferArg a
       -- `$set_coverage_db_name ( filename )`, `$load_coverage_db ( filename )` (19.9)

@@ -2651,6 +2651,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
       let pos := if n == "$past" then 3 else 1
       unless (as.findIdx? isClock) == some pos && as.length == pos + 1 do
         withPos p (error s!"the clocking event of {n} is its {if n == "$past" then "fourth" else "second"} argument (16.9.3)")
+    let as := scopeFormats n (← get).procPath as
     let ats ← as.mapM fun a => do
       match a with
       | .sysCall _ "$clocking_event" evs =>

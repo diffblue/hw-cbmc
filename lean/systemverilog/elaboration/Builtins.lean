@@ -160,4 +160,66 @@ def builtinMethod (t : Ty) (m : String) : Option (Ty × List Ty) :=
     | _, _ => none
   | _ => none
 
+/-- Append `sub` to each `%m` (21.2.1.6) of the characters of a format
+string; also returns the number of arguments that its format
+specifications consume, as in `fmtString` of the simulator. -/
+def scopeFormatString (sub : List Char) (cs : List Char) : List Char × Nat :=
+  go cs.length cs
+where
+  go : Nat → List Char → List Char × Nat
+  | 0, cs => (cs, 0)
+  | _, [] => ([], 0)
+  | k + 1, '%' :: rest =>
+    let digits := rest.takeWhile fun c => c.isDigit || c == '.' || c == '-'
+    match rest.drop digits.length with
+    | [] => ('%' :: rest, 0)
+    | c :: rest =>
+      let (r, n) := go k rest
+      let spec := '%' :: digits ++ [c]
+      match c.toLower with
+      | 'm' => (spec ++ sub ++ r, n)
+      | '%' | 'l' => (spec ++ r, n)
+      | _ => (spec ++ r, n + 1)
+  | k + 1, c :: rest =>
+    let (r, n) := go k rest
+    (c :: r, n)
+
+/-- The arguments of a display task, in which `%m` also gives the names
+`path` of the subroutine and the named blocks of the call (21.2.1.6; the
+simulator prints the name of the design element for `%m`).  `skip`
+arguments are not format strings: those in front of the format string,
+and those that a format specification consumes, e.g., the second one of
+`$display("%s", "%m")`. -/
+def scopeFormatArgs {α : Type} (path : String) (skip : Nat) : List (Expr α) → List (Expr α)
+  | [] => []
+  | a :: rest =>
+    match skip, a with
+    | k + 1, _ => a :: scopeFormatArgs path k rest
+    | 0, .lit p (.str s) =>
+      -- `%` in an escaped identifier is not a format specification
+      let sub := ("." ++ path.replace "%" "%%").toList
+      let (cs, n) := scopeFormatString sub s.toList
+      .lit p (.str (String.ofList cs)) :: scopeFormatArgs path n rest
+    | 0, _ => a :: scopeFormatArgs path 0 rest
+
+/-- The number of arguments in front of the format string of a system
+task or function that formats its arguments (21.2, 21.3); `none` for the
+others. -/
+def formatSkip? (n : String) : Option Nat :=
+  let is (l : List String) : Bool := l.any fun t => [t, t ++ "b", t ++ "h", t ++ "o"].contains n
+  if is ["$display", "$write", "$strobe", "$monitor"] then some 0
+  else if ["$sformatf", "$psprintf", "$error", "$warning", "$info", "$fatal"].contains n then some 0
+  else if is ["$fdisplay", "$fwrite", "$fstrobe", "$fmonitor", "$swrite"] || n == "$sformat" then
+    some 1
+  else none
+
+/-- The arguments `as` of the system task or function `n` that is called
+in the subroutine and the named blocks `path`, innermost first
+(`Env.procPath`), see `scopeFormatArgs`. -/
+def scopeFormats {α : Type} (n : String) (path : List String) (as : List (Expr α)) :
+    List (Expr α) :=
+  match path, formatSkip? n with
+  | [], _ | _, none => as
+  | _, some k => scopeFormatArgs (".".intercalate path.reverse) k as
+
 end SV

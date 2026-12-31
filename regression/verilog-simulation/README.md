@@ -81,3 +81,12 @@ Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
 | Test | Checks |
 |---|---|
 | `pulled_partial_ports.sv` | ports connected by a part-select, a bit-select or a concatenation: the bits that the instance does not drive are z, and `tri0`/`tri1` bits keep their pull value (6.6.5, 23.3.3.7); `vlsim-unsupported` |
+
+## system-tasks
+
+vlsim does not support these uses of `%m`, so they are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `percent_m1.sv` | `%m` (21.2.1.6) in functions, tasks, class methods, named blocks and generate blocks |
+| `percent_m2.sv` | `%m` is only replaced in format strings, not in the arguments of `%s` |

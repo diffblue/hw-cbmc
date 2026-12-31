@@ -506,6 +506,14 @@ def predeclare (fuel : Nat) (sid : Nat) (dflt : Bool) (is : List (Item Ann)) : B
     | _ => pure ()
 termination_by structural fuel
 
+/-- The name of the class `key` in the name of its scope (for `%m`): the
+key without the classes it is nested in (`C::N`), which are a part of the
+name of the parent scope. -/
+def classScopeName (key : String) : String :=
+  match key.splitOn "#" with
+  | [] => key
+  | n :: params => "#".intercalate ((n.splitOn "::").getLastD n :: params)
+
 /-- A class declared in scope `sid` (8.2) under the name `key` (`C::D` for
 a class `D` nested in `C`, 8.23): its scope, with the static properties
 (`declDecl`), the methods and the parameters; the non-static properties
@@ -519,7 +527,7 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
   if c.params.any (· matches .typeParam ..) then return
   if (← getThe State).classes.contains key then return
   let parent := (← getThe State).scopes[sid]!
-  let csid ← newScope (parent.name ++ "." ++ key) (some sid)
+  let csid ← newScope (parent.name ++ "." ++ classScopeName key) (some sid)
   modifyThe State fun s => { s with scopes := s.scopes.modify csid fun sc => { sc with cls := some key } }
   -- a base class that is a specialization of a parameterized class is not
   -- simulated: it gets a name that no class has
