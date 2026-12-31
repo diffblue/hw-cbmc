@@ -1,0 +1,19 @@
+CORE vlsim-unsupported
+target_index_sensitivity1.sv
+
+^member:        5 5 5$
+^two indices:   '\{5, 0, 0\} '\{0, 0, 5\} '\{0, 5, 5\}$
+^part-select:   xxxxxx11 xxxx11xx xx1111xx$
+^always_latch:  5 0 5$
+^concatenation: 5 5 5$
+^streaming:     5 5 5$
+^\+\+:            1 1 1$
+^\+=:            5 5 5$
+^output:        5 5 5$
+^inout:         5 5 5$
+^function:      5 5 5$
+^@\*:            '\{0, 0, 0\} '\{0, 0, 5\} '\{0, 5, 5\}$
+^@\(\*\):          xxxxxxxx xxxxx11x xxx1111x$
+^EXIT=0$
+^SIGNAL=0$
+--
