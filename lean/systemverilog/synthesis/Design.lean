@@ -561,10 +561,18 @@ where
       | _, _ =>
         for i in ← sigs ag do modify fun s => { s with varSigs := s.varSigs.insert i [] }
 
+/-- The initializer of a variable, in the scope `sid` of its
+declaration. -/
+structure VarInit where
+  sid  : Nat
+  ag   : Agg Nat
+  ty   : Ty
+  init : Expr Ann
+
 /-- Declarations of nets, variables and parameters in the current scope;
 returns the initializers of variables. -/
 def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
-    SM (Array Deferred × Array (Agg Nat × Ty × Expr Ann)) := do
+    SM (Array Deferred × Array VarInit) := do
   let mut ds := deferred
   let mut inits := #[]
   match d with
@@ -588,7 +596,7 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
         | some (.var ag _) => pure (some ag)
         | _ => declVar x.name x.ann.self
       if let some ag := ag? then noteVar x.ann.self ag
-      if let (some init, some ag) := (x.init, ag?) then inits := inits.push (ag, x.ann.self, init)
+      if let (some init, some ag) := (x.init, ag?) then inits := inits.push { sid := (← get).cur, ag, ty := x.ann.self, init }
   | .net nt _ dt delay xs =>
     declEnums dt
     if !delay.isEmpty then swarn "net delays are ignored by synthesis"
@@ -653,7 +661,7 @@ def predeclare (is : List (Item Ann)) : SM Unit := do
 /-- Phase 1: the declarations of a list of items, in scope `cur`;
 generate blocks get scopes. -/
 def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
-    SM (Array Deferred × Array (Agg Nat × Ty × Expr Ann)) := do
+    SM (Array Deferred × Array VarInit) := do
   let fuel + 1 := fuel | outOfFuel
   predeclare is
   let mut ds : Array Deferred := #[]
@@ -674,7 +682,7 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
           markPull ag nt
         if let some init := x.init then
           if let some (.var ag _) := (← curScope).names.get? x.name then
-            inits := inits.push (ag, x.ann.self, init)
+            inits := inits.push { sid := (← get).cur, ag, ty := x.ann.self, init }
     | .genRegion is =>
       let (ds', is') ← declItems fuel pre is
       ds := ds ++ ds'
@@ -910,7 +918,7 @@ def buildInst (fuel : Nat) (node : InstNode) (pfx : String) (psid : Option Nat) 
   for (ag, d) in defaults do
     let v ← withWhat "default port value" (staticA d)
     driveAgg ag v d.ann.final.signed
-  for (ag, ty, init) in inits do withScope sid (synthVarInit ag ty init)
+  for v in inits do withScope v.sid (synthVarInit v.ag v.ty v.init)
   -- non-ANSI port expressions (23.2.2.1)
   for (ag, dir, ie) in inner do
     if dir == .output then
@@ -1240,11 +1248,11 @@ def synthesizeM (src : SourceText Ann) (top : InstNode) : SM Design := do
       let (ds, inits) ← withScope sid (declItems synFuel "" p.items)
       for it in p.items do
         if let .pkgExport _ q x := it then declExport sid q x
-      for (ag, ty, init) in inits do withScope sid (synthVarInit ag ty init)
+      for v in inits do withScope v.sid (synthVarInit v.ag v.ty v.init)
       for d in ds do withScope d.sid (buildItem d.item)
     | _ => pure ()
   modify fun s => { s with inst := "$unit" }
-  for (ag, ty, init) in uinits do withScope unitSid (synthVarInit ag ty init)
+  for v in uinits do withScope v.sid (synthVarInit v.ag v.ty v.init)
   for d in uds do withScope d.sid (buildItem d.item)
   buildInst synFuel top "" none
   resolveInits
