@@ -290,6 +290,12 @@ for example, a part-select `[4*n-1:0]` with an unsigned `n = 0` has
 2^32 bits). -/
 def constWidthLimit : Nat := 1 <<< 24
 
+/-- `convert` for a value that is assigned to a target of type `dst`, or to
+a slice of `slice` elements, with the same number of elements (7.6). -/
+def convertTo (v : Val) (src dst : Ty) (slice : Option Nat := none) : TC Val := do
+  if let some msg := arrSizeError? v dst slice then error msg
+  return convert v src dst
+
 def unsupported (what : String := "") : TC α :=
   error (if what.isEmpty then "unsupported constant expression"
          else s!"unsupported constant expression: {what}")
@@ -556,12 +562,12 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
       let v ← evalA h x
       match x.ann.self with
       | xt@(.unpacked xe _) =>
-        if Ty.equiv et xt then es := es.push (convert v x.ann.final et)
+        if Ty.equiv et xt then es := es.push (← convertTo v x.ann.final et)
         else
           match v with
-          | .arr vs => for y in vs do es := es.push (convert y xe et)
+          | .arr vs => for y in vs do es := es.push (← convertTo y xe et)
           | _ => pure ()
-      | _ => es := es.push (convert v x.ann.final et)
+      | _ => es := es.push (← convertTo v x.ann.final et)
     return .arr es
   | .methodCall _ o n as =>
     if o.ann.self matches .cls _ then
@@ -679,7 +685,7 @@ decreasing_by all_goals (have := Expr.sizeOf_pos l; have := Expr.sizeOf_pos r; c
 /-- An item of an assignment pattern, as a value of the element type `et`. -/
 def evalItem (h : Hooks) (x : Expr Ann) (et : Ty) : TC Val := do
   let v ← evalA h x
-  return convert v x.ann.final et
+  convertTo v x.ann.final et
 termination_by (sizeOf x, 1)
 decreasing_by all_goals ceval_dec
 
@@ -1116,7 +1122,7 @@ def declLocals (c : Ctx) (fr : Frame) (ds : List LocalDecl) : TC Frame := do
   for d in ds do
     let v ← match d.val, d.init with
       | some v, _ => pure v
-      | none, some i => do pure (convert (← evalA (c.hooks fr) i) i.ann.final d.ty)
+      | none, some i => do convertTo (← evalA (c.hooks fr) i) i.ann.final d.ty
       | none, none => pure (defaultVal d.ty)
     fr := fr.decl d.name v
   return fr
@@ -1137,10 +1143,10 @@ def assignTo (c : Ctx) (fr : Frame) (lhs : Expr Ann) (v : Val) (vty : Ty) : TC F
   | _ =>
     let some (n, path, t) ← lpath (c.hooks fr) lhs | return fr
     let cur := (fr.get? n).getD .null
-    if let (some (.slice _ k), .arr vs) := (path.getLast?, v) then
-      if vs.size != k then
-        error s!"an array of {vs.size} elements is assigned to a slice of {k} elements (7.6)"
-    return fr.set n (updatePath cur path (convert v vty t))
+    let slice? := match path.getLast? with
+      | some (.slice _ k) => some k
+      | _ => none
+    return fr.set n (updatePath cur path (← convertTo v vty t slice?))
 termination_by sizeOf lhs
 
 /-- The current value of the lvalue `lhs`. -/
@@ -1303,7 +1309,7 @@ def exec (c : Ctx) (fr : Frame) (s : CStmt) : TC (Flow × Frame) := do
   | .ret none => return (.ret none, fr)
   | .ret (some e) =>
     let v ← evalA (c.hooks fr) e
-    return (.ret (some (convert v e.ann.final c.ret)), fr)
+    return (.ret (some (← convertTo v e.ann.final c.ret)), fr)
   | .brk => return (.brk, fr)
   | .cont => return (.cont, fr)
 termination_by (sizeOf s, 0)

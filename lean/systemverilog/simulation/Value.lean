@@ -602,6 +602,20 @@ def convert (v : Val) (src dst : Ty) : Val :=
       | v, _ => v
     | _ => v
 
+/-- The number of elements of an array that is assigned to a fixed-size
+array or to a slice shall be that of the target (7.6).  For a dynamically
+sized source, this is only known at run time: the message if the value `v`
+has another number of elements than its target, which has type `dst` or is
+a slice of `slice` elements. -/
+def arrSizeError? (v : Val) (dst : Ty) (slice : Option Nat := none) : Option String :=
+  let check (es : Array Val) (n : Nat) (what : String) :=
+    if es.size == n then none
+    else some s!"an array of {es.size} elements is assigned to {what} of {n} elements (7.6)"
+  match v, slice, dst with
+  | .arr es, some n, _ => check es n "a slice"
+  | .arr es, none, .unpacked _ (.range r) => check es r.width "a fixed-size array"
+  | _, _, _ => none
+
 /-! ## Bit streams (6.24.3, 11.4.14) -/
 
 /-- Order of the keys of an associative array with index type `k`

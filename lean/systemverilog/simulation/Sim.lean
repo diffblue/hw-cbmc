@@ -300,6 +300,26 @@ def runFinals : SimM Unit := do
     if (← get).procs[pid]!.status != .done then
       simError "a final procedure must not suspend (9.2.3)"
 
+/-- A continuous assignment of a dynamically sized array to a fixed-size
+one that does not have its size before time 0, e.g., as an `initial`
+procedure allocates it.  The order of the events of time 0 is arbitrary
+(4.7): it is evaluated after these procedures, as a size mismatch is an
+error (7.6). -/
+def sizeLater (ca : CAssign) : SimM Bool := do
+  let dst := match ca.lhs with
+    | .expr e _ => e.ann.self
+    | .sig _ t => t
+    | _ => .void
+  unless dst matches .unpacked _ (.range _) do return false
+  match ca.rhs with
+  | .sig id _ => return (arrSizeError? (← readSig id) dst).isSome
+  | .expr e sid =>
+    if e.ann.self matches .unpacked _ (.range _) then return false
+    -- a function may have side effects: it is only called once
+    if e matches .call .. | .methodCall .. then return true
+    return (arrSizeError? (← withCtx sid [] (eval e)) dst).isSome
+  | _ => return false
+
 /-- Build the model of the design hierarchy `tops` with the packages and
 compilation-unit items of `src`, and run it.  Returns the warnings. -/
 def runDesign (src : SourceText Ann) (tops : List InstNode)
@@ -365,7 +385,7 @@ def runDesign (src : SourceText Ann) (tops : List InstNode)
     -- checked, 8.25) is an error when the class is used
     try
       let v ← withCtx sid [] (eval init)
-      writeSig id (convert v init.ann.final (← get).sigs[id]!.ty)
+      writeSig id (← convertTo v init.ann.final (← get).sigs[id]!.ty)
     catch e =>
       let msg := toString e
       match ((← get).scopes[sid]!).cls with
@@ -440,11 +460,18 @@ def runDesign (src : SourceText Ann) (tops : List InstNode)
     let ca := (← get).asserts[aid]!
     let olds ← ca.clock.mapM fun ev => withCtx ca.scope [] (eval ev.e)
     modify fun s => { s with asserts := s.asserts.modify aid fun c => { c with clockOld := olds } }
-  -- time 0: continuous assignments, then the processes
+  -- time 0: continuous assignments, then the processes; `always_comb` and
+  -- `always_latch` start after the `initial` and `always` procedures
+  -- (9.2.2.2, 9.2.2.3)
+  let mut late := #[]
   for aid in [0:(← get).assigns.size] do
     modify fun s => { s with assigns := s.assigns.modify aid fun c => { c with pending := true } }
-    pushActive (.assign aid)
-  for pid in [0:(← get).procs.size] do pushActive (.run pid 0)
+    if ← sizeLater (← get).assigns[aid]! then late := late.push aid else pushActive (.assign aid)
+  let isComb (p : Proc) := p.stack.any (· matches .combK ..)
+  let procs := (← get).procs
+  for pid in [0:procs.size] do unless isComb procs[pid]! do pushActive (.run pid 0)
+  for aid in late do pushActive (.assign aid)
+  for pid in [0:procs.size] do if isComb procs[pid]! then pushActive (.run pid 0)
   simulate
   finishAsserts
   runFinals

@@ -216,7 +216,7 @@ def declDecl (sid : Nat) (d : Decl Ann) : BM Unit := do
       let v ← match x.init with
         | some init => do
           let v ← withCtx sid [] (eval init)
-          pure (convert v init.ann.final ty)
+          convertTo v init.ann.final ty
         | none => pure (defaultVal ty)
       declareIn sid x.name (.const v ty)
   | _ => pure ()

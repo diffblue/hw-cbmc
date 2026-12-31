@@ -695,6 +695,13 @@ def addSlice (r : LRef) (d : UDim) (m l : Int) (ty : Ty) : SimM LRef :=
     let (lo, n) := slicePos d m l
     return { r with path := r.path ++ [.slice lo n], ty }
 
+/-- The number of elements of an lvalue that is a slice of an unpacked
+array. -/
+def LRef.slice? (r : LRef) : Option Nat :=
+  match r.path.getLast? with
+  | some (.slice _ n) => some n
+  | _ => none
+
 def readRef (r : LRef) : SimM Val := do
   let v ← readSig r.sig
   return readPath v r.path r.ty
@@ -1719,14 +1726,14 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       let v ← (eval fuel) x
       match x.ann.self with
       | xt@(.unpacked xe xd) =>
-        if Ty.equiv et xt then es := es.push (convert v x.ann.final et)
+        if Ty.equiv et xt then es := es.push (← convertTo v x.ann.final et)
         else
           match v with
-          | .arr vs => for y in vs do es := es.push (convert y xe et)
+          | .arr vs => for y in vs do es := es.push (← convertTo y xe et)
           | .assoc kvs =>
-            for (_, y) in arrElems xd (.assoc kvs) do es := es.push (convert y xe et)
+            for (_, y) in arrElems xd (.assoc kvs) do es := es.push (← convertTo y xe et)
           | _ => pure ()
-      | _ => es := es.push (convert v x.ann.final et)
+      | _ => es := es.push (← convertTo v x.ann.final et)
     return .arr es
   | .stream _ l sl items =>
     let bits ← (streamPack fuel) l sl items
@@ -1872,7 +1879,7 @@ termination_by (fuel, 2)
 def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
   let itemVal (x : Expr Ann) (et : Ty) : SimM Val := do
     let v ← (eval fuel) x
-    return convert v x.ann.final et
+    convertTo v x.ann.final et
   match t with
   | .unpacked et (.range r) =>
     let mut es := Array.replicate r.width (defaultVal et)
@@ -2082,9 +2089,6 @@ termination_by (fuel, 0)
 
 def writeRef (fuel : Nat) (r : LRef) (v : Val) : SimM Unit := do
   if r.void then return
-  if let (some (.slice _ n), .arr vs) := (r.path.getLast?, v) then
-    if vs.size != n then
-      simError s!"an array of {vs.size} elements is assigned to a slice of {n} elements (7.6)"
   if r.path.isEmpty then (writeSig fuel) r.sig v
   else
     let s ← get
@@ -2155,7 +2159,7 @@ def assignTo (fuel : Nat) (lhs : Expr Ann) (v : Val) (vty : Ty) : SimM Unit := d
         pos := pos + avail
   | _ =>
     let r ← (lref fuel) lhs
-    (writeRef fuel) r (convert v vty r.ty)
+    (writeRef fuel) r (← convertTo v vty r.ty r.slice?)
 termination_by (fuel, 0)
 
 /-- `l op= r` (11.4.1); returns the new value of `l`. -/
@@ -2416,10 +2420,10 @@ def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics
             continue
     let v ← match arg?, p.dir with
       | some _, .output => pure (defaultVal ty)
-      | some x, _ => do pure (convert (← (eval fuel) x) x.ann.final ty)
+      | some x, _ => do convertTo (← (eval fuel) x) x.ann.final ty
       | none, _ =>
         match p.d.init with
-        | some x => do pure (convert (← (eval fuel) x) x.ann.final ty)
+        | some x => do convertTo (← (eval fuel) x) x.ann.final ty
         | none => pure (defaultVal ty)
     let id ← match stScope.get? p.d.name with
       | some (.sig id) =>
@@ -2452,12 +2456,12 @@ def declLocals (fuel : Nat) (ds : List (Decl Ann)) : SimM Unit := do
         addLocal x.name id
         if let some init := x.init then
           let v ← (eval fuel) init
-          (writeSig fuel) id (convert v init.ann.final ty)
+          (writeSig fuel) id (← convertTo v init.ann.final ty)
     | .param _ _ items =>
       for x in items do
         let ty := x.ann.self
         let v ← match x.init with
-          | some init => do pure (convert (← (eval fuel) init) init.ann.final ty)
+          | some init => do convertTo (← (eval fuel) init) init.ann.final ty
           | none => pure (defaultVal ty)
         let id ← allocSig x.name ty false v
         addLocal x.name id
@@ -2509,7 +2513,7 @@ def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : Lis
     if watched && !(← get).finished then blockTrigger (covHooks fuel) defScope f.name self false
     let st ← get
     let res ← match st.retVal, retId with
-      | some (v, t), _ => pure (convert v t retTy)
+      | some (v, t), _ => convertTo v t retTy
       | none, some id => readSig id
       | none, none => pure Val.null
     let outVals ← outs.mapM fun (x, id, t) => do pure (x, ← readSig id, t)
@@ -2778,14 +2782,14 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
       return .null
     | "push_back" | "push_front" =>
       let some x := args[0]? | simError s!"{n} without an argument"
-      let x' := convert (← (eval fuel) x) x.ann.final et
+      let x' ← convertTo (← (eval fuel) x) x.ann.final et
       let r ← (lref fuel) o
       (writeRef fuel) r (.arr (if n == "push_back" then es.push x' else #[x'] ++ es))
       return .null
     | "insert" =>
       let i ← argInt 0
       let some x := args[1]? | simError "insert without a value"
-      let x' := convert (← (eval fuel) x) x.ann.final et
+      let x' ← convertTo (← (eval fuel) x) x.ann.final et
       let r ← (lref fuel) o
       let i := min (max i 0).toNat es.size
       (writeRef fuel) r (.arr ((es.extract 0 i).push x' ++ es.extract i es.size))
@@ -3801,7 +3805,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
         let ty := d.ann.self
         let id ← allocSig d.name ty false (defaultVal ty)
         addLocal d.name id
-        if let some x := d.init then (writeSig fuel) id (convert (← (eval fuel) x) x.ann.final ty)
+        if let some x := d.init then (writeSig fuel) id (← convertTo (← (eval fuel) x) x.ann.final ty)
       | .assign l r => (assignTo fuel) l (← (eval fuel) r) r.ann.final
     let ok ← match c with
       | some c => do pure (isTrue (← (eval fuel) c))
@@ -3912,7 +3916,7 @@ def nbaEvents (fuel : Nat) (lhs : Expr Ann) (v : Val) (vty : Ty) : SimM (List Ev
     return out
   | _ =>
     let r ← (lref fuel) lhs
-    return [.update r (convert v vty r.ty)]
+    return [.update r (← convertTo v vty r.ty r.slice?)]
 termination_by (fuel, 0)
 
 /-- The signal denoted by an expression that names a whole signal. -/
@@ -4094,7 +4098,7 @@ def assignNow (fuel : Nat) (ca : CAssign) (v : Val) (vty : Ty) (cs : Option (Arr
   let bit1 : Ty := Ty.logic true false []
   match ca.lhs with
   | .expr e sid => withCtx sid [] ((assignTo fuel) e v vty)
-  | .sig id ty => (writeSig fuel) id (convert v vty ty)
+  | .sig id ty => (writeSig fuel) id (← convertTo v vty ty)
   | .bitOf e bit sid => withCtx sid [] do
     let r ← (lref fuel) e
     (writeRef fuel) (addBits r bit 1 bit1) (convert v vty bit1)
@@ -4128,7 +4132,7 @@ def runAssign (fuel : Nat) (aid : Nat) : SimM Unit := do
       return
     | .sig id ty, .expr r rsid =>
       let v ← withCtx rsid [] ((eval fuel) r)
-      (writeSig fuel) id (convert v r.ann.final ty)
+      (writeSig fuel) id (← convertTo v r.ann.final ty)
       return
     | .expr e sid, .gate k ins gsid =>
       if (gateClass? k) != some .enable then
@@ -4187,7 +4191,7 @@ def runAssign (fuel : Nat) (aid : Nat) : SimM Unit := do
   match ca.lhs with
   | .expr e sid =>
     evs := evs ++ (← withCtx sid [] ((nbaEvents fuel) e v vty))
-  | .sig id ty => evs := evs.push (.updateSig id (convert v vty ty))
+  | .sig id ty => evs := evs.push (.updateSig id (← convertTo v vty ty))
   | .bitOf e bit sid =>
     let r ← withCtx sid [] ((lref fuel) e)
     evs := evs.push (.update (addBits r bit 1 bit1) (convert v vty bit1))
@@ -4264,9 +4268,9 @@ def applyPCA (fuel : Nat) (aid : Nat) (v : Val) (vty : Ty) : SimM Unit := do
       (applyNet fuel) nid
     | none =>
       let ty := s.sigs[sig]!.ty
-      let nv := if tgts.size == 1 && off == 0 && (s.ns.forced.get? sig).all (·.2.isNone) then
-          convert v vty ty
-        else .bv ((s.vals[sig]!.toBV ty.width).insert off part)
+      let nv ← if tgts.size == 1 && off == 0 && (s.ns.forced.get? sig).all (·.2.isNone) then
+          convertTo v vty ty
+        else pure <| .bv ((s.vals[sig]!.toBV ty.width).insert off part)
       (writeSigRaw fuel) sig nv
   unless live do
     modify fun s => { s with assigns := s.assigns.modify aid fun c => { c with dead := true } }

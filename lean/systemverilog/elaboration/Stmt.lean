@@ -90,7 +90,7 @@ def paramDeclarator (isLocal : Bool) (dt : DataType Pos) (d : Declarator Pos) (d
     if let some r ← nonConstRef? x then
       error s!"parameter '{d.name}': '{r}' is not a constant (11.2.1)"
     -- the value at the type of the parameter (11.8.2, 6.20.2)
-    let v ← try some <$> (do return Sim.convert (← evalAnn xa) xa.ann.final t) catch msg => do
+    let v ← try some <$> (do CEval.convertTo (← evalAnn xa) xa.ann.final t) catch msg => do
       -- a call that violates the rules of constant functions is an error
       -- (13.4.3); other errors (also statements that the evaluator does not
       -- support, such as `disable`) are reported if the parameter is used

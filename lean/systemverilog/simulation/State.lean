@@ -627,4 +627,11 @@ def simError (msg : String) : SimM α := throw (IO.userError msg)
 
 def unsupported (what : String) : SimM α := simError s!"unsupported: {what}"
 
+/-- `convert` for a value that is assigned to a target of type `dst`, or to
+a slice of `slice` elements: another number of elements is a run-time
+error, and nothing is assigned (7.6). -/
+def convertTo (v : Val) (src dst : Ty) (slice : Option Nat := none) : SimM Val := do
+  if let some msg := arrSizeError? v dst slice then simError msg
+  return convert v src dst
+
 end SV.Sim
