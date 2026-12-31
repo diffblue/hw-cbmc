@@ -888,7 +888,7 @@ def evalConstAt (fuel : Nat) (t : Ty) (e : Expr Pos) : TC Sim.Val :=
   | fuel + 1 => withPos e.ann do
   atNoValue e do
     let ea ← annAssign fuel t e
-    return Sim.convert (← evalAnn fuel ea) ea.ann.final t
+    CEval.convertTo (← evalAnn fuel ea) ea.ann.final t
 termination_by structural fuel
 
 /-- Evaluate a self-determined constant expression (11.2.1) whose value
@@ -1006,10 +1006,10 @@ def constRun (fuel : Nat) (c : FCtx) (f : Subroutine Pos) (args : List (Option (
     let t := us.foldr (fun d t => Ty.unpacked t d) t
     declare p.d.name (.var t false)
     let v ← match args[i]?, p.d.init with
-      | some (some (v, vt)), _ => pure (Sim.convert v vt t)
+      | some (some (v, vt)), _ => CEval.convertTo v vt t
       | _, some d => do
         let da ← annAssign fuel t d
-        pure (Sim.convert (← withPos d.ann (CEval.evalA (constHooks fuel c fr) da)) da.ann.final t)
+        CEval.convertTo (← withPos d.ann (CEval.evalA (constHooks fuel c fr) da)) da.ann.final t
       | _, none => error s!"constant function '{c.name}': no value for the argument '{p.d.name}' (13.5.3)"
     fr := fr.decl p.d.name v
     i := i + 1
@@ -1220,7 +1220,7 @@ def paramTyVal (fuel : Nat) (dt : DataType Pos) (v : Sim.Val) (vt : Ty) : TC (Ty
     return (t, Sim.convert v vt t)
   | _ =>
     let (_, t) ← elabType fuel dt
-    return (t, Sim.convert v vt t)
+    return (t, ← CEval.convertTo v vt t)
 termination_by structural fuel
 
 /-- If `e` names a type (typedef, type parameter, class), return it. -/

@@ -97,10 +97,14 @@ suspend; a process woken by an event is appended to the Active region (waiters
 are woken in the order in which they started waiting).
 
 * Processes: `initial`, `always`, `always_ff` (a `forever` loop),
-  `always_comb`/`always_latch` (run once at time 0, then on a change of any
+  `always_comb`/`always_latch` (run once at time 0, after the `initial` and
+  `always` procedures have started, then on a change of any
   signal read and not written, including the signals read by the functions
   they call, 9.2.2.2.1), `final`, forked processes.
 * Continuous assignments, net declaration assignments and port connections are
+  evaluated at time 0, before the procedures (after the `initial` and
+  `always` procedures, if the source is a dynamically sized array that does
+  not have the size of its fixed-size target yet), and
   re-evaluated when an operand changes.  Delays of continuous assignments,
   gates, switches and UDPs are inertial (10.3.3, 28.16): the new value
   is scheduled `d` later (an Active event of that time step); if the
@@ -178,8 +182,12 @@ are woken in the order in which they started waiting).
   and `ref` arguments: the elements correspond from left to right (7.6).
   Elements that are out of range are not written, and read as the default
   value of the element type (Table 7-1); with an x/z index, this applies
-  to the whole slice.  A source whose number of elements differs from
-  that of the slice is a run-time error.
+  to the whole slice.
+* Dynamic arrays, queues and slices of them as the source of a fixed-size
+  array or a slice, in assignments, initializers, port connections,
+  subroutine arguments and return values, and items of assignment patterns:
+  another number of elements than that of the target is a run-time error,
+  which ends the simulation, and nothing is assigned (7.6).
 * Functions and tasks with input/output/inout arguments (copy-in/copy-out),
   `ref` and `const ref` arguments (13.5.2): the formal is an alias of the
   actual (a variable, an element of an unpacked array, a member of an

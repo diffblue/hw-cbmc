@@ -1,0 +1,8 @@
+CORE vlsim-unsupported
+array_size_mismatch.sv
+-D CONSTANT
+^.*an array of 3 elements is assigned to a fixed-size array of 4 elements \(7\.6\)$
+^EXIT=1$
+^SIGNAL=0$
+--
+^not reached$

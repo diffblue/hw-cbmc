@@ -1,0 +1,20 @@
+CORE vlsim-unsupported
+array_size_match.sv
+
+^port:       '\{1, 2, 3, 4\}$
+^continuous: '\{1, 2, 3, 4\}$
+^comb:       '\{1, 2, 3, 4\}$
+^ranges:     '\{1, 2, 3, 4\} 1 4$
+^queue:      '\{6, 7, 8, 9\}$
+^slice:      '\{1, 2, 3, 4\}$
+^NBA:        '\{5, 6, 7, 8\}$
+^nested:     '\{'\{1, 2, 3, 4\}, 0\} '\{'\{0, 0, 0, 0\}, '\{1, 2, 3, 4\}\}$
+^concat:     '\{5, 6, 3, 4\}$
+^return:     '\{6, 7, 8, 9\}$
+^output:     '\{9, 8, 7, 6\}$
+^resize:     4 4$
+^resize:     2$
+^constant:   12$
+^EXIT=0$
+^SIGNAL=0$
+--

@@ -84,7 +84,8 @@ Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
 
 ## arrays
 
-Slices of unpacked arrays (IEEE 1800-2017 7.4.3, 7.4.5, 7.6).  vlsim does
+Assignments to unpacked arrays and slices of them (IEEE 1800-2017 7.4.3,
+7.4.5, 7.6).  vlsim does
 not support `foreach`, dynamic arrays, queues and `%p`, so these are
 `vlsim-unsupported`.
 
@@ -94,3 +95,5 @@ not support `foreach`, dynamic arrays, queues and `%p`, so these are
 | `slice_assignment2.sv` | slices as targets of continuous assignments, of output ports (variables and nets) and in `always_comb`, which is sensitive to the index of the row |
 | `slice_assignment_size.sv` | a dynamic array of another size than the slice is a run-time error (7.6) |
 | `slice_assignment_queue.sv` | a slice of a queue as the target is reported as unsupported |
+| `array_size_match.sv` | dynamic arrays, queues and slices of them assigned to fixed-size arrays of the same size: procedural and continuous assignments, `always_comb`, ports, members and rows, subroutine arguments and return values, constant functions; an array allocated by an `initial` procedure at time 0; dynamically sized targets are resized |
+| `array_size_mismatch.sv` | a source of another size than the fixed-size target is an error (7.6), with a `.desc` file for each kind of assignment |
