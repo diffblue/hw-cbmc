@@ -1,0 +1,9 @@
+CORE
+concatenation_scalars1.vhd
+--show-symbol-table
+^EXIT=0$
+^SIGNAL=0$
+^  vhdl::concatenation_scalars1$
+--
+^warning: ignoring
+^CONVERSION ERROR
