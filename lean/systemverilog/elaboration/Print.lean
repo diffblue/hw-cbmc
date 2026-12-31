@@ -52,8 +52,13 @@ def _root_.SV.SimpleType.text (t : SimpleType) : String :=
   | .vec .bit => "bit" | .vec .logic => "logic" | .vec .reg => "reg"
   | .atom k => k.name | .real k => k.name | .string => "string"
 
+def displayTy : Ty → String
+  | .cls k => s!"class {TC.classDisplayName k}"
+  | t => t.toString
+
 def ann (a : Ann) : String :=
-  if a.self = a.final then s!" : {a.self}" else s!" : {a.self} ⇒ {a.final}"
+  if a.self = a.final then s!" : {displayTy a.self}" else
+    s!" : {displayTy a.self} ⇒ {displayTy a.final}"
 
 def line (n : Nat) (s : String) : Doc := .cat [.indent n, .text s, .text "\n"]
 
@@ -419,8 +424,8 @@ def covergroup (n : Nat) (c : Covergroup Ann) : Doc :=
              | .unresolved => ""
              | .block _ => " : named block"
              | .subr t _ => if t then " : task" else " : function"
-             | .method c m none => s!" : method {c}::{m}"
-             | .method c m (some _) => s!" : method {m} through a handle of class {c}"
+             | .method c m none => s!" : method {TC.classDisplayName c}::{m}"
+             | .method c m (some _) => s!" : method {m} through a handle of class {TC.classDisplayName c}"
            line (n + 2) s!"{if ev.isBegin then "begin" else "end"} {Show.expr ev.name}{what}" ++
              (match ev.target with
               | .method _ _ (some o) => expr (n + 3) o

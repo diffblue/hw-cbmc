@@ -342,7 +342,7 @@ def runDesign (src : SourceText Ann) (tops : List InstNode)
     -- the specializations of parameterized classes (8.25), in the scope of
     -- their generic class
     for (key, cd) in specs do
-      let g := (key.splitOn "#(").headD key
+      let g := genericClass key
       if let some p := (← getThe BuildSt).classScopes.get? g then
         declClass p key { cd with name := key }
   -- the user-defined primitives (29)

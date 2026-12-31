@@ -83,7 +83,9 @@ def canonScope (scope : Option String) : TC (Option String) := do
   | some p =>
     -- inside a class, its name denotes the current specialization (8.25)
     if let some c := env.curClass then
-      if c != p && (c.splitOn "#(").headD c == p then return some c
+      if c != p then
+        if let some (.classT k) ← lookup none p then
+          if k == genericClass c then return some c
     if p == "$unit" || p == "local" || (env.packages.lookup p).isSome then return scope
     -- a covergroup type visible here (19.3), by its key
     if let some k := coverOfName? env p then return some k
@@ -477,7 +479,7 @@ def constCallCheck' (s : Option String) (n : String) : TC (Ty × Nat × FunDecl)
       | none => env.curClass.filter fun c => (memberDecl? env c n).isSome
     if let some c := cls? then
       if let some (d, _) := memberDecl? env c n then
-        error s!"the method '{n}' of class '{d}' is not static: only static methods of classes are constant functions (13.4.3, 8.10)"
+        error s!"the method '{n}' of class '{classDisplayName d}' is not static: only static methods of classes are constant functions (13.4.3, 8.10)"
     error s!"the function '{n}' cannot be called in a constant expression: only functions of the calling design element, a package or the compilation unit are constant functions (13.4.3)"
   let some fd := (← get).funDecls.get? k | error s!"unknown function '{n}'"
   for p in fd.f.ports do
@@ -1754,7 +1756,7 @@ def specialize (fuel : Nat) (c : String) (ps : List (ParamConn Pos)) : TC String
   | 0 => elabOutOfFuel
   | fuel + 1 => do
   -- inside a class, its name denotes the current specialization (8.25)
-  let c := (c.splitOn "#(").headD c
+  let c := genericClass c
   -- a nested class (8.23) by its name
   let c ← if ((← get).classDecls.get? c).isSome then pure c else
     match ← lookup none c with
@@ -1763,7 +1765,10 @@ def specialize (fuel : Nat) (c : String) (ps : List (ParamConn Pos)) : TC String
   let some (cd, _) := (← get).classDecls.get? c | do
     -- a class that is only forward declared so far (6.18): the
     -- specialization is elaborated with the class declaration
-    let some (.classT _) ← lookup none c | error s!"'{c}' is not a parameterized class"
+    -- (`c` is its name or its key)
+    let some (.classT k) ← lookup none (classSelfName c) | error s!"'{classDisplayName c}' is not a parameterized class"
+    unless k == c || classSelfName c == c do error s!"'{classDisplayName c}' is not a parameterized class"
+    let c := genericClass k
     let vals ← ps.mapM fun
       | .ordered e => do
         match ← typeName? fuel e with
@@ -1860,14 +1865,14 @@ def classSig (fuel : Nat) (cd : ClassDecl Pos) (key : String) (vals : List (Stri
   | 0 => elabOutOfFuel
   | fuel + 1 => withPos cd.pos do
   let env ← get
-  let some (_, declScopes) := env.classDecls.get? cd.name | error s!"unknown class '{cd.name}'"
+  let some (_, declScopes) := env.classDecls.get? cd.name | error s!"unknown class '{classDisplayName cd.name}'"
   let savedScopes := env.scopes
   let savedRedecl := env.redeclarable
   -- the scopes have no ids here: no writes are recorded (6.5)
   modify fun e => { e with scopes := {} :: declScopes, scopeIds := [], redeclarable := {} }
   -- the class may refer to itself (8.4); a nested class by its own name
   -- (8.23)
-  let self := (cd.name.splitOn "::").getLast!
+  let self := classSelfName cd.name
   declare self (.classT key)
   allowRedeclaration self
   for d in cd.params do
@@ -1893,12 +1898,12 @@ def classSig (fuel : Nat) (cd : ClassDecl Pos) (key : String) (vals : List (Stri
             if key == cd.name then
               let (_, t) ← elabType fuel dt
               declare x.name (.param t none)
-            else error s!"parameter '{x.name}' of class '{cd.name}' has no value"
+            else error s!"parameter '{x.name}' of class '{classDisplayName cd.name}' has no value"
     | .typeParam _ n dflt _ =>
       match vals.lookup n, dflt with
       | some (.type t), _ => declare n (.typedef t)
       | _, some dt => declare n (.typedef (← elabType fuel dt).2)
-      | _, none => error s!"type parameter '{n}' of class '{cd.name}' has no type"
+      | _, none => error s!"type parameter '{n}' of class '{classDisplayName cd.name}' has no type"
     | _ => pure ()
   let base ← match cd.base with
     | some (b, bps) =>
@@ -1907,7 +1912,7 @@ def classSig (fuel : Nat) (cd : ClassDecl Pos) (key : String) (vals : List (Stri
         | _ => (none, b)
       match ← lookup sc bn with
       | some (.classT bk) =>
-        if bps.isEmpty then pure (some bk) else pure (some (← specialize fuel bn bps))
+        if bps.isEmpty then pure (some bk) else pure (some (← specialize fuel bk bps))
       -- a type parameter or typedef of a class type (8.13, 8.25)
       | some (.typedef (.cls bk)) =>
         if bps.isEmpty then pure (some bk)
@@ -1921,14 +1926,14 @@ def classSig (fuel : Nat) (cd : ClassDecl Pos) (key : String) (vals : List (Stri
       | _ => (none, i)
     match ← lookup sc i with
     | some (.classT ik) =>
-      let ik ← if ips.isEmpty then pure ik else (specialize fuel) i ips
+      let ik ← if ips.isEmpty then pure ik else (specialize fuel ik ips)
       unless ((← get).classes.get? ik).any (·.isInterface) do
         error s!"'{i}' is not an interface class (8.26)"
       pure ik
     | _ => error s!"unknown interface class '{i}'"
   if let some b := base then
     if ((← get).classes.get? b).any (·.isInterface) then
-      error s!"class '{cd.name}' extends the interface class '{b}': a class implements interface classes (8.26)"
+      error s!"class '{classDisplayName cd.name}' extends the interface class '{classDisplayName b}': a class implements interface classes (8.26)"
   modify fun e => { e with
     classes := e.classes.insert key { name := key, base, isVirtual := cd.isVirtual, members := {},
                                       isInterface := cd.isInterface, ifaces },
@@ -2035,7 +2040,7 @@ def classSig (fuel : Nat) (cd : ClassDecl Pos) (key : String) (vals : List (Stri
     for (n, d) in inh do
       if let some (_, d') := inh.find? fun (n', d') => n' == n && d' != d then
         unless members.contains n do
-          error s!"interface class '{cd.name}' inherits '{n}' from both '{d}' and '{d'}'; it must declare '{n}' to resolve the conflict (8.26.6.2)"
+          error s!"interface class '{classDisplayName cd.name}' inherits '{n}' from both '{classDisplayName d}' and '{classDisplayName d'}'; it must declare '{n}' to resolve the conflict (8.26.6.2)"
   modify fun e => { e with
     classes := e.classes.insert key { name := key, base, isVirtual := cd.isVirtual, members, quals,
                                       isInterface := cd.isInterface, ifaces },
@@ -2251,7 +2256,7 @@ def randomizeArgs (fuel : Nat) (as : List (Expr Pos)) (cls : Option String := no
         unless t.isIntegral || t matches .unpacked .. | .cls _ | .real _ do
           error s!"randomize of a variable of type {describe t} (18.4)"
         return .ident t none n
-      | _ => error s!"'{n}' is not a property of class '{k}' (18.11)"
+      | _ => error s!"'{n}' is not a property of class '{classDisplayName k}' (18.11)"
     unless isLv a do error "the arguments of randomize must be variables (18.11)"
     let xt ← infer fuel a
     unless xt.ann.isIntegral || xt.ann matches .unpacked .. | .cls _ | .real _ do
@@ -2419,7 +2424,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
         if parts.length > 1 then
           let outer := String.intercalate "::" parts.dropLast
           if (classMember? (← get) outer n).isSome then
-            error s!"'{n}' is a non-static member of the containing class '{outer}': a nested class accesses it through a handle (8.23)"
+            error s!"'{n}' is a non-static member of the containing class '{classDisplayName outer}': a nested class accesses it through a handle (8.23)"
       error s!"undeclared identifier '{n}'"
   | .select _ b i =>
     let bt ← infer fuel b
@@ -2887,22 +2892,22 @@ def inferWith (fuel : Nat) (t : Ty) (e : Expr Pos) : TC (Expr Ty) :=
     let cls ← match c with
       | some n =>
         -- a class name, or the key of a specialization (from `C #(...)::new`)
-        let sym ← if ((← get).classes.get? n).isSome && (n.splitOn "#(").length > 1 then
+        let sym ← if ((← get).classes.get? n).isSome then
             pure (some (Sym.classT n))
           else lookup none n
         match sym with
         | some (.classT k) =>
           unless derivesFrom (← get) k target do
-            error s!"class '{k}' is not derived from '{target}' (8.8)"
+            error s!"class '{classDisplayName k}' is not derived from '{classDisplayName target}' (8.8)"
           pure k
         | _ => error s!"unknown class '{n}'"
       | none => pure target
     if let some ci := (← get).classes.get? cls then
-      if ci.isInterface then error s!"cannot construct an object of interface class '{cls}' (8.26)"
+      if ci.isInterface then error s!"cannot construct an object of interface class '{classDisplayName cls}' (8.26)"
       -- in the generic body of a class with type parameters, the class may
       -- be a type parameter's default (8.25)
       if ci.isVirtual && !(← get).genericTypes then
-        error s!"cannot construct an object of virtual class '{cls}' (8.21)"
+        error s!"cannot construct an object of virtual class '{classDisplayName cls}' (8.21)"
     let as' ← match classMember? (← get) cls "new" with
       | some (.subr _ _ fs nreq nms) => callArgs fuel "constructor" fs nreq true as nms
       | _ => callArgs fuel "constructor" [] 0 true as

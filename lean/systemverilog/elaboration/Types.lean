@@ -497,6 +497,38 @@ def opAssignCtx (op : AssignOp) (l r : Ty) : Ty :=
 
 /-! ## Printing types -/
 
+/-- `genericClass` on the characters of a key: `kept` is the result so
+far, `pend` the parameter values since the last `#(` (both reversed), and
+`d` the nesting of parentheses in them. -/
+def genericClassGo : List Char → (kept pend : List Char) → (d : Nat) → List Char
+  | [], kept, _, _ => kept
+  | c :: cs, kept, [], _ =>
+    if c == '#' && cs.head? == some '(' then genericClassGo cs kept ['#'] 0
+    else genericClassGo cs (c :: kept) [] 0
+  | c :: cs, kept, pend@(_ :: _), 0 =>
+    if c == '(' && pend.length == 1 then genericClassGo cs kept (c :: pend) 1
+    -- the parameter values of the unit that declares the class
+    else if c == '.' then genericClassGo cs (c :: pend ++ kept) [] 0
+    else kept
+  | c :: cs, kept, pend@(_ :: _), d + 1 =>
+    genericClassGo cs kept (c :: pend) (if c == '(' then d + 2 else if c == ')' then d else d + 1)
+
+/-- The key of the generic class of a class key: without the parameter
+values of a specialization `C#(...)` (8.25), but with those of a unit
+that declares the class, `m#(W=8).C`. -/
+def genericClass (k : String) : String :=
+  String.ofList (genericClassGo k.toList [] [] 0).reverse
+
+/-- The source-level name of an internal class key, for diagnostics. -/
+def classTypeName (k : String) : String :=
+  let k := genericClass k
+  match k.splitOn "::" with
+  | [] => k
+  | first :: rest =>
+    if first == "$unit" then String.intercalate "::" rest
+    else String.intercalate "::" (first :: rest)
+
+
 def Rng.toString (r : Rng) : String := s!"[{r.msb}:{r.lsb}]"
 
 def AtomKind.name : AtomKind → String
@@ -526,7 +558,8 @@ def scopeName (d : String) : String := Id.run do
   return out
 
 mutual
-def Ty.toString : Ty → String
+/-- A type as text; `cn` gives the name of a class from its key. -/
+def Ty.textWith (cn : String → String) : Ty → String
   | .logic fs s ds =>
     let base := if fs then "logic" else "bit"
     let sgn := if s then " signed" else ""
@@ -543,18 +576,18 @@ def Ty.toString : Ty → String
   | .null => "null"
   | .enum (some n) _ _ => s!"enum {n}"
   | .enum none b is =>
-    s!"enum {Ty.toString b} \{{String.intercalate ", " (is.map (·.1))}}"
+    s!"enum {Ty.textWith cn b} \{{String.intercalate ", " (is.map (·.1))}}"
   | .struct (some n) k _ _ _ =>
     (match k with | .struct => "struct " | _ => "union ") ++ n
   | .struct none k p s ms =>
     let kw := match k with | .struct => "struct" | .union => "union" | .taggedUnion => "union tagged"
     let pk := if p then " packed" else ""
     let sg := if p && s then " signed" else ""
-    let mems := String.join (ms.toList.attach.map fun ⟨(n, t), _⟩ => s!"{Ty.toString t} {n}; ")
+    let mems := String.join (ms.toList.attach.map fun ⟨(n, t), _⟩ => s!"{Ty.textWith cn t} {n}; ")
     s!"{kw}{pk}{sg} \{ {mems}}"
-  | .packedArr e ds => s!"{Ty.toString e} {String.join (ds.map Rng.toString)}"
-  | .unpacked e d => Ty.unpackedString e (UDim.dimString d)
-  | .cls n => s!"class {n}"
+  | .packedArr e ds => s!"{Ty.textWith cn e} {String.join (ds.map Rng.toString)}"
+  | .unpacked e d => Ty.unpackedTextWith cn e (UDim.dimTextWith cn d)
+  | .cls n => s!"class {cn n}"
   | .intf n none => s!"interface {n}"
   | .intf n (some m) => s!"interface {n}.{m}"
   | .scope d => s!"scope {scopeName d}"
@@ -569,17 +602,27 @@ decreasing_by
 /-- The base type of the unpacked array `t` of an unpacked array type with
 the dimension strings `dims` so far (outermost first), and its unpacked
 dimensions. -/
-def Ty.unpackedString (t : Ty) (dims : String) : String :=
+def Ty.unpackedTextWith (cn : String → String) (t : Ty) (dims : String) : String :=
   match t with
-  | .unpacked e d => Ty.unpackedString e (dims ++ UDim.dimString d)
-  | t => s!"{Ty.toString t} unpacked{dims}"
+  | .unpacked e d => Ty.unpackedTextWith cn e (dims ++ UDim.dimTextWith cn d)
+  | t => s!"{Ty.textWith cn t} unpacked{dims}"
 termination_by (sizeOf t, 2)
 
-def UDim.dimString : UDim → String
+def UDim.dimTextWith (cn : String → String) : UDim → String
   | .range r => r.toString | .dynamic => "[]" | .queue => "[$]" | .assoc .void => "[*]"
-  | .assoc k => s!"[{Ty.toString k}]"
+  | .assoc k => s!"[{Ty.textWith cn k}]"
 termination_by d => (sizeOf d, 0)
 end
+
+/-- A type for messages and listings, with the source-level names of the
+classes. -/
+def Ty.toString (t : Ty) : String := t.textWith classTypeName
+
+/-- A type for keys: with the keys of the classes, so that different
+classes, and specializations of a class, are different (8.25). -/
+def Ty.keyText (t : Ty) : String := t.textWith id
+
+def UDim.dimString (d : UDim) : String := d.dimTextWith classTypeName
 
 instance : ToString Ty := ⟨Ty.toString⟩
 

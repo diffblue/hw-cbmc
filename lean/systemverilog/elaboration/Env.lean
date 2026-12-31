@@ -61,7 +61,7 @@ def ParamVal.key : ParamVal → String
     -- different specializations) may have the same name, so that the key
     -- of a type with a named part also has its structure (6.22.1)
     let r := reprStr t
-    if (r.splitOn "(some \"").length > 1 then s!"{t}~{r}" else toString t
+    if (r.splitOn "(some \"").length > 1 then s!"{t.keyText}~{r}" else t.keyText
 
 /-- Symbols. -/
 inductive Sym where
@@ -935,8 +935,22 @@ def memberDecl? (env : Env) (c : String) (n : String) (fuel : Nat := 64) :
   | k + 1, some b => memberDecl? env b n k
   | _, _ => none
 
-/-- The generic class of a class specialization key `C#(...)`. -/
-def genericClass (k : String) : String := (k.splitOn "#(").headD k
+/-- The name in its scope of the class declaration with the key `k`. -/
+def classSelfName (k : String) : String :=
+  let n := (k.splitOn "::").getLastD k
+  (n.splitOn ".").getLastD n
+
+/-- The source-level class name used in diagnostics.  Internal class keys
+include the enclosing unit or package so that distinct declarations do not
+collide, but diagnostics retain the names users wrote. -/
+def classDisplayName (k : String) : String :=
+  let k := genericClass k
+  match k.splitOn "::" with
+  | [] => k
+  | first :: rest =>
+    let first := (first.splitOn ".").getLastD first
+    if first == "$unit" then String.intercalate "::" rest
+    else String.intercalate "::" (first :: rest)
 
 /-- Whether the member `n` of an object of class `c` may be accessed in
 the current class (8.18): a `local` member only in the class that
@@ -958,7 +972,7 @@ def memberVisible (env : Env) (c : String) (n : String) : Option String := do
   let ok := nested || if q.isLocal then chain.head?.any (genericClass · == g)
     else chain.any (genericClass · == g)
   if ok then none
-  else some s!"'{n}' is a {if q.isLocal then "local" else "protected"} member of class '{d}': it is not visible here (8.18)"
+  else some s!"'{n}' is a {if q.isLocal then "local" else "protected"} member of class '{classDisplayName d}': it is not visible here (8.18)"
 
 /-- The types and parameters visible in interface class `c`, with the
 class that declares each (8.26.6.2). -/
@@ -1037,7 +1051,10 @@ def lookupIn (env : Env) (scope : Option String) (n : String) : Option Sym :=
 package or class name: a type name of a class type, such as a typedef of
 a class specialization (8.23). -/
 def classOfName? (env : Env) (scope : Option String) (n : String) : Option String :=
-  match lookupIn env scope n with
+  let sym := match lookupIn env scope n with
+    | some s => some s
+    | none => if scope.isNone then (env.packages.lookup "std").bind (·.get? n) else none
+  match sym with
   | some (.typedef (.cls k)) | some (.classT k) =>
     if (env.classes.get? k).isSome then some k else none
   | _ => none
@@ -1055,7 +1072,15 @@ def coverOfName? (env : Env) (n : String) : Option String :=
 /-- Resolve a scope prefix: a package or class name, a type name of a
 class type, or a chain `A::B` of those (8.23); `none` if it is not one. -/
 def resolveScope? (env : Env) (p : String) : Option String :=
-  match p.splitOn "::" with
+  let parts := p.splitOn "::"
+  -- the longest prefix that is the key of a class: a key has the package of
+  -- the class, and parameter values with keys (`p::C#(p::D)::T`)
+  let isKey (i : Nat) : Bool :=
+    env.classes.contains (String.intercalate "::" (parts.take i))
+  let parts := match (List.range (parts.length + 1)).reverse.find? isKey with
+    | some i => String.intercalate "::" (parts.take i) :: parts.drop i
+    | none => parts
+  match parts with
   | [] => none
   | first :: rest =>
     let start : Option String :=
@@ -1085,6 +1110,16 @@ def lookup (scope : Option String) (n : String) : TC (Option Sym) := do
     -- a reference `p::x` inside package `p` itself
     if let some (cp, len) := env.curPackage then
       if cp == p then return env.scopes[env.scopes.length - len]?.bind (·.get? n)
+    -- The unadorned name of a parameterized class is only a class scope
+    -- inside that class (8.25.1).  Resolve it before the general scope
+    -- lookup below, which would otherwise return its members directly.
+    if (env.packages.lookup p).isNone then
+      if let some ck := classOfName? env none p then
+        if let some (cd, _) := env.classDecls.get? ck then
+          if !cd.params.isEmpty then
+            let inside := env.curClass.any fun c => genericClass c == genericClass ck
+            unless inside || env.adornedScope do
+              error s!"'{p}::{n}': outside of the class, a parameterized class scope needs a specialization '{p}#(...)::' (8.25.1)"
     -- a covergroup type visible here (19.3)
     if (env.packages.lookup p).isNone then
       if let some k := coverOfName? env p then return lookupIn env (some k) n
@@ -1094,11 +1129,13 @@ def lookup (scope : Option String) (n : String) : TC (Option Sym) := do
       | none => error s!"unknown package or class '{p}'"
     -- the unadorned name of a parameterized class as a class scope only
     -- inside the class (8.25.1)
-    if let some (cd, _) := env.classDecls.get? p then
-      if !cd.params.isEmpty && (env.packages.lookup p).isNone then
-        let inside := env.curClass.any fun c => ((c.splitOn "#(").headD c) == p
-        unless inside || env.adornedScope do
-          error s!"'{p}::{n}': outside of the class, a parameterized class scope needs a specialization '{p}#(...)::' (8.25.1)"
+    let classKey? := (env.classDecls.get? p).map (fun _ => p) |>.orElse fun _ => classOfName? env none p
+    if let some ck := classKey? then
+      if let some (cd, _) := env.classDecls.get? ck then
+        if !cd.params.isEmpty && (env.packages.lookup p).isNone then
+          let inside := env.curClass.any fun c => genericClass c == genericClass ck
+          unless inside || env.adornedScope do
+            error s!"'{p}::{n}': outside of the class, a parameterized class scope needs a specialization '{p}#(...)::' (8.25.1)"
   match lookupIn env scope n, scope with
   -- the names of the built-in package `std` are visible everywhere,
   -- unless declared (26.7)
@@ -1132,6 +1169,38 @@ def adorned (m : TC α) : TC α := do
 def currentScope : TC Scope := do
   return (← get).scopes.headD {}
 
+/-- The fully qualified scope key of a declaration in the current scope.
+Classes and covergroups use the same qualification rules: package and
+compilation-unit declarations use `p::n` and `$unit::n`; declarations in a
+unit use the enclosing generate path, including the unit specialization but
+not generate-loop indices (19.3, 23.9, 26.3). -/
+def scopeKeyHere (n : String) : TC String := do
+  let e ← get
+  if let some (p, _) := e.curPackage then return s!"{p}::{n}"
+  if e.curUnit.isSome then
+    let path := match e.path.reverse, e.overrides with
+      | m :: rest, ov@(_ :: _) =>
+        let fmt (p : String × ParamVal) := s!"{p.1}={ParamVal.key p.2}"
+        let k := s!"{m}#({String.intercalate "," (ov.map fmt)})"
+        k :: rest
+      | p, _ => p
+    let strip (c : String) : String := (c.splitOn "[").headD c
+    return String.intercalate "." ((path.take 1 ++ (path.drop 1).map strip) ++ [n])
+  return s!"$unit::{n}"
+
+/-- Resolve the internal key of a class declaration in the current scope.
+The class name is already qualified while checking a specialization or a
+nested class. -/
+def classKeyOf (n : String) : TC String := do
+  let e ← get
+  match (← currentScope).get? n with
+  | some (.classT k) => pure k
+  | _ =>
+    if n.contains "::" || n.contains '#' || e.classDecls.contains n then pure n
+    else if let some c := e.curClass then pure (c ++ "::" ++ n)
+    else scopeKeyHere n
+
+/-- Declare a name in the current scope. -/
 def declare (n : String) (s : Sym) : TC Unit := do
   if (← currentScope).contains n && !(← get).redeclarable.contains n then
     let e ← get

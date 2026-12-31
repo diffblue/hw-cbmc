@@ -723,6 +723,19 @@ def weightOf (l : CoverLevel) (isType : Bool) (v : Val) (what : String) : SimM I
     simError s!"{if isType then "type_option" else "option"}.weight of {what} is {w}: a weight is not negative (19.7)"
   return w
 
+/-- The source-level name of a covergroup key.  Embedded covergroups
+carry the qualified key of their owning class internally, but reports use
+the class name written by the user (19.11.3). -/
+def coverDisplayKey (key : String) : String :=
+  match key.splitOn "::" with
+  | first :: rest =>
+    if rest.isEmpty then key
+    else if first == "$unit" then String.intercalate "::" rest
+    else if first.contains "." then
+      TC.classDisplayName first ++ "::" ++ String.intercalate "::" rest
+    else key
+  | _ => key
+
 /-- Construct the instance with the object `oid` of the covergroup with
 the class `key` (19.3); `locals` are its formal arguments, and the
 properties of the object of the class of an embedded covergroup.  The
@@ -734,7 +747,7 @@ def construct (h : Hooks) (key : String) (oid : Nat) (locals : List (Std.HashMap
   let cg := ty.decl
   let optSig ← fieldSig oid "option"
   h.write optSig (optSet .group false (optDefault .group false) "name"
-    (.str s!"{key}_{ty.insts.size}"))
+    (.str s!"{coverDisplayKey key}_{ty.insts.size}"))
   -- the objects of the coverpoints and crosses
   let mut objs : Array (String × Nat × CoverLevel × Nat) := #[]
   for (n, l) in itemsOf cg do
@@ -878,7 +891,7 @@ def optionChanged (h : Hooks) (oid : Nat) : SimM Unit := do
 def instName (h : Hooks) (inst : Inst) : SimM String := do
   match optGet .group false (← h.read inst.optSig) "name" with
   | .str s => return s
-  | _ => return inst.cls
+  | _ => return coverDisplayKey inst.cls
 
 /-- Sample the coverpoint `p` of the instance `inst` (19.5): the bins
 that have its value, or complete a transition with it, are hit.  An
@@ -1260,10 +1273,10 @@ def report (h : Hooks) : SimM String := do
   for key in st.cov.order do
     let some ty := st.cov.types.get? key | continue
     if ty.insts.isEmpty then
-      out := out ++ s!"covergroup {key}: no instances\n"
+      out := out ++ s!"covergroup {coverDisplayKey key}: no instances\n"
       continue
     let (_, r) ← typeCov h key
-    out := out ++ s!"covergroup {key}: coverage {fmt2 r.pct}% ({r.cnt.covered}/{r.cnt.total} bins)\n"
+    out := out ++ s!"covergroup {coverDisplayKey key}: coverage {fmt2 r.pct}% ({r.cnt.covered}/{r.cnt.total} bins)\n"
     out := out ++ comment (← h.read (← typeOptSig key)) .group true "  "
     for oid in ty.insts do
       let inst ← instOf oid

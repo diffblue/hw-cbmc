@@ -116,7 +116,8 @@ def main (args : List String) : IO UInt32 := do
     IO.eprintln "warning: no top-level module: only the initializers of packages, classes and the compilation unit are run"
   let st0 : State := { opts := { maxTime := o.maxTime }, cov := { report := o.coverage } }
   try
-    let (warnings, st) ← (runDesign typed tops (specializationBodies env) (classFacts env)).run st0
+    let (specs, env) := specializationBodies env
+    let (warnings, st) ← (runDesign typed tops specs (classFacts env)).run st0
     (← IO.getStdout).flush
     if st.failures > 0 then return 4
     if !warnings.isEmpty then return 3

@@ -289,10 +289,9 @@ def decl (d : Decl Pos) : TC (Decl Ann) := do
   | .forwardType n _ =>
     -- a forward declaration of a class (8.27) or other type (6.18)
     if (← lookup none n).isNone then
-      if ((← get).classDecls.get? n).isSome then declare n (.classT n)
-      else
-        declare n (.classT n)
-        allowRedeclaration n
+      let key ← classKeyOf n
+      declare n (.classT key)
+      allowRedeclaration n
     return .forwardType n (.same Ty.void)
   | .letDecl p n ps body => withPos p <| withWhere s!"let '{n}'" do
     let mut seen : List String := []

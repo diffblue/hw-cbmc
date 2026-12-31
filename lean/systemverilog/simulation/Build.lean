@@ -519,7 +519,8 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
   if c.params.any (· matches .typeParam ..) then return
   if (← getThe State).classes.contains key then return
   let parent := (← getThe State).scopes[sid]!
-  let csid ← newScope (parent.name ++ "." ++ key) (some sid)
+  let className := TC.classDisplayName key
+  let csid ← newScope (parent.name ++ "." ++ className) (some sid)
   modifyThe State fun s => { s with scopes := s.scopes.modify csid fun sc => { sc with cls := some key } }
   -- a base class that is a specialization of a parameterized class is not
   -- simulated: it gets a name that no class has
@@ -546,7 +547,7 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
       -- that is not simulated: the methods of the class `process` of the
       -- package `std` (9.7)
       let why :=
-        if parent.name == "std" && key == "process" then some "the class process is not simulated (9.7)"
+        if parent.name == "std" && key == "std::process" then some "the class process is not simulated (9.7)"
         else if (c.stubs.getD []).contains f.name then
           some "its body cannot be checked for this specialization of a parameterized class (8.25)"
         else none
@@ -568,11 +569,26 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
       declCovergroup csid ck (some key) cg
       own := own.push { owner := key, name := cg.name, ty := .cls ck }
   let cr : ClassR :=
-    { name := key, base, ifaces := c.implements.map (·.1), isAbstract := c.isVirtual,
+    { name := key, base, ifaces := facts.ifaces, isAbstract := c.isVirtual,
       isInterface := c.isInterface, scope := csid, baseArgs := c.baseArgs, ownProps := own,
       methods := meths }
   modifyThe State fun s => { s with classes := s.classes.insert key cr }
 termination_by structural fuel
+
+/-- The internal key of a class declaration in a runtime scope.  The
+elaborator qualifies classes by their package, compilation-unit, unit and
+generate scope; annotated class declarations retain their source name. -/
+def classKey (node : InstNode) (pre n : String) (scope : String)
+    (facts : Std.HashMap String ClassFacts) : String :=
+  -- the unit with the parameter values of the instance, and the generate
+  -- blocks without the indices of loops (`TC.scopeKeyHere`)
+  let unit := if node.params.isEmpty then node.unit else specKey node.unit node.params
+  let gp := (pre.splitOn "." |>.filter (!·.isEmpty)).map fun c => (c.splitOn "[").headD c
+  let candidates := if scope == "$unit" then
+      [s!"$unit::{n}"]
+    else
+      [s!"{String.intercalate "." ([unit] ++ gp ++ [n])}", s!"{scope}.{n}", s!"{scope}::{n}"]
+  (candidates.find? (facts.contains ·)).getD n
 
 /-- Phase 1: declarations, generate blocks, subroutines. -/
 def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) (is : List (Item Ann))
@@ -625,7 +641,11 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
     | .svaDecl d =>
       if !d.isProperty && d.ports.isEmpty then
         modify fun b => { b with seqDecls := ((sid, d.name), d) :: b.seqDecls }
-    | .classDecl c => (declClass fuel) sid c.name c
+    | .classDecl c =>
+      let scope := (← getThe State).scopes[sid]!.name
+      let facts := (← getThe BuildSt).classFacts
+      let key := classKey node pre c.name scope facts
+      declClass fuel sid key c
     | .covergroup c =>
       declCovergroup sid (((← getThe State).scopes[sid]!).name ++ "." ++ c.name) none c
     | .defaultClocking _ | .defaultDisable _ | .modport ..
