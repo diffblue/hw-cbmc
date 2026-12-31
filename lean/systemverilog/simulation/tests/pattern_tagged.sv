@@ -1,5 +1,4 @@
-// pattern matching (12.6) is not simulated: svsim reports it as
-// unsupported (exit 3)
+// tagged patterns (12.6) in a case statement
 module top;
   typedef union tagged { void Invalid; int Valid; } VInt;
   VInt v;

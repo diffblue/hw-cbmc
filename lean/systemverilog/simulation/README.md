@@ -135,8 +135,12 @@ are woken in the order in which they started waiting).
   expression whose predicate is unknown combines its branches (11.4.11); an
   `if` takes the `else` branch.  `.name` binds a local constant
   that lives for the branch; `.*` and structure patterns (positional or
-  named, packed or unpacked) are supported.  `tagged` patterns report
-  `unsupported`.
+  named, packed or unpacked) are supported.  `tagged m [p]` matches a
+  packed or unpacked tagged union whose current member is `m` if `p`
+  matches the value of `m`.  If another member is the current one, or none
+  is (see the tagged unions under "Limitations"), the pattern does not
+  match, which is not an error; this includes a tag with x or z bits, also
+  for `casez` and `casex`.
 * Event controls `@(e)`, `@(posedge e)`, `@(negedge e)`, `@(edge e)`, `or`/`,`
   lists, `iff`, `@*`, named events (`->`), `#delay`, `wait (c)`,
   intra-assignment delays, event controls and `repeat (n) @(e)` (also of
@@ -844,7 +848,7 @@ appended in place (`schedAt`).
 * These constructs are type-checked but reported as `unsupported` (exit
   code 3) when executed: calls of DPI imported subroutines, `wait fork`,
   `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
-  event triggers `->>`, tagged patterns, enum names with x/z values, `randsequence`, bidirectional
+  event triggers `->>`, enum names with x/z values, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
   nettypes with a resolution function, and `interconnect` nets and ports
   (6.6.7, 6.6.8).  A net of a nettype without a resolution function (it

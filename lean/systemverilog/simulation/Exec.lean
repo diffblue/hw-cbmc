@@ -3547,7 +3547,7 @@ termination_by (fuel, 9)
 /-- Does value `v` of type `t` match the pattern `pat` (12.6)?  The pattern
 identifiers are bound as local variables of the innermost frame.  `kind`
 makes `x` and `z` bits of constant patterns wildcards for `casex` and
-`casez` (12.6.1). -/
+`casez` (12.6.1), but not those of the tag of a tagged union. -/
 def patMatch (fuel : Nat) (kind : CaseKind) (v : Val) (t : Ty) (pat : Expr Ann) : SimM Bool := do
   let fuel + 1 := fuel | outOfFuel
   let a := pat.ann
@@ -3557,14 +3557,25 @@ def patMatch (fuel : Nat) (kind : CaseKind) (v : Val) (t : Ty) (pat : Expr Ann) 
     let id ← allocSig n a.self false v
     addLocal n id
     return true
-  | .tagged .. => unsupported "tagged patterns"
+  | .tagged _ m p =>
+    -- a union with another current member, or with none, does not match;
+    -- unlike the access `v.m`, this is not an error (11.9)
+    let t := a.self
+    let some (i, mt) := memberIndex t m | simError s!"no member '{m}'"
+    if currentMember? v t != some i then return false
+    if mt == .void then return true
+    let mv := match v with
+      | .strct fs => fs[1]!
+      | v => toFinal (.bv ((v.toBV t.width).extract 0 mt.width)) t mt
+    (patMatch fuel kind mv mt p)
   | .pattern _ items =>
     let t := a.self
     let member (f : String) : SimM (Val × Ty) := do
       match t, v with
       | .struct _ _ true _ _, _ =>
         match memberLayout t f with
-        | some (off, w, mt) => return (.bv ((v.toBV t.width).extract off w), mt)
+        -- the value has the type of the member, as that of `v.f`
+        | some (off, w, mt) => return (toFinal (.bv ((v.toBV t.width).extract off w)) t mt, mt)
         | none => simError s!"no member '{f}'"
       | .struct _ _ false _ _, .strct fs =>
         match memberIndex t f with
