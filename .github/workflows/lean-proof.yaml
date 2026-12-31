@@ -53,6 +53,7 @@ jobs:
         lean/ltl2tgba
         lean/ranking_function
         lean/temporal_logic
+        lean/trans_word_level
     steps:
       - uses: actions/checkout@v7
         with:
