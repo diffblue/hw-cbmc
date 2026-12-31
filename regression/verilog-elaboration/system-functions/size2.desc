@@ -1,4 +1,4 @@
-CORE
+CORE lean-frontend-accepts
 size2.sv
 
 ^file .* line 10: \$size expects an array or integral argument$
@@ -6,3 +6,6 @@ size2.sv
 ^SIGNAL=0$
 --
 ^warning: ignoring
+--
+The Lean front end follows 1800-2017 20.7: $dimensions of a real is 0, and
+hence $size of it is 'x.

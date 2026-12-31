@@ -1184,7 +1184,7 @@ def constType (fuel : Nat) (s : Stmt Pos) : TC CEval.CStmt :=
   | .forever body => return .forever (← constType fuel body)
   | .foreach arr vars body =>
     let aa ← annSelf fuel arr
-    let dims := CEval.queryDims aa.ann.self
+    let dims := Sim.queryDims aa.ann.self
     if vars.length > dims.length then
       withPos arr.ann (error s!"foreach over {describe aa.ann.self} with {vars.length} loop variables (12.7.3)")
     withScope do
@@ -2677,8 +2677,6 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     | none =>
       if isSysTask n then return .sysCall .void n ats
       if n == "$get_coverage" then error "'$get_coverage' takes no arguments (19.9)"
-      if isArrayQuery then
-        error s!"{n} expects an array or integral argument"
       error s!"unsupported system function '{n}' with {as.length} argument(s)"
   | .castSimple _ st x =>
     let t := st.ty
