@@ -136,8 +136,9 @@ std::string gen_interfacet::type_to_string(const typet& type)
       type_str+="long long int";
     else
       type_str+="__CPROVER_bitvector["+std::to_string(width)+"]";
-    
-    std::string name="_u"+std::to_string(width);
+
+    std::string name =
+      (type.id() == ID_unsignedbv ? "_u" : "_s") + std::to_string(width);
 
     std::map<std::string,std::string>::const_iterator cit =
       typedef_map.find(type_str);
