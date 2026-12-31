@@ -38,7 +38,7 @@ def valKey (v : Sim.Val) (t : Ty) : String :=
       | .struct _ _ _ _ ms => ms.toList.map (fun (p : String × Ty) => p.2)
       | _ => []
     "'{" ++ String.intercalate "," ((fs.attach.toList.zipIdx).map fun (⟨f, _⟩, i) => valKey f (ts[i]?.getD .void)) ++ "}"
-  | .assoc _ => "'{assoc}"
+  | .assoc .. => "'{assoc}"
   | .null => "null"
   | .obj i => s!"obj{i}"
 termination_by v

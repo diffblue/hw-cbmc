@@ -3098,10 +3098,13 @@ def typePattern (fuel : Nat) (t : Ty) (items : List (Expr Pos)) : TC (Expr Ty) :
           pure (Expr.keyIndex et kt xt)
         | none => error s!"type {describe t} has no member '{n}'"
       | .keyDefault _ x => do
-        let xt ← match t.patternElemTy? with
-          | some et => inferWith fuel et x
-          | none => infer fuel x
-        pure (Expr.keyDefault xt.ann xt)
+        -- in an array pattern, the value is evaluated as in an assignment
+        -- to an element (10.9.1)
+        match t.patternElemTy? with
+        | some et => pure (Expr.keyDefault et (← inferWith fuel et x))
+        | none => do
+          let xt ← infer fuel x
+          pure (Expr.keyDefault xt.ann xt)
       | .keyIndex _ (.typeArg _ st) x => typeKey st.ty (.typeArg st.ty st) x
       | .keyIndex _ k x => do
         -- a package-scoped type name `p::t` (`ps_type_identifier`)
@@ -3138,6 +3141,22 @@ def typePattern (fuel : Nat) (t : Ty) (items : List (Expr Pos)) : TC (Expr Ty) :
     if items.all (fun x => !(x matches .keyMember .. | .keyDefault .. | .keyIndex .. | .repl ..)) &&
        items.length != r.width then
       error s!"assignment pattern has {items.length} items, type {describe t} has {r.width} elements (10.9.1)"
+  -- the items of an associative array literal are `index: value` and
+  -- `default: value` (7.9.11)
+  if let .unpacked et (.assoc kt) := t then
+    for (it, x) in items.zip out do
+      withPos it.ann <| match x with
+        | .keyDefault _ v => do
+          unless assignCompatibleIn (← get) et v.ann do
+            error s!"unsupported: a default of type '{v.ann}' in a literal of type {describe t}"
+        | .keyIndex _ (.typeArg ..) _ | .keyIndex _ (.sysCall _ "$type" []) _ =>
+          error s!"type key in a pattern of type {describe t} (7.9.11)"
+        | .keyIndex _ k v => do
+          -- an integral index is cast to the index type (7.8.1, 7.8.4)
+          if kt matches .void || kt.isIntegral then checkIntegral "index" k
+          else checkAssign kt k.ann
+          checkAssign et v.ann
+        | _ => error s!"item without an index in a pattern of type {describe t} (7.9.11)"
   return .pattern t out
 termination_by structural fuel
 

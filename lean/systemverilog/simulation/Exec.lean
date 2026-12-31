@@ -142,7 +142,17 @@ def valInt? (v : Val) (signed : Bool) : Option Int :=
   | .real r => some (floatToInt r)
   | _ => none
 
-/-- Update the part of a stored value selected by `path`. -/
+/-- The value of the entry `k`, of type `et`, of an associative array: that
+of an entry that does not exist is the `default` of the literal assigned to
+the array, if any (7.9.11), else the default value of the type (7.8.6). -/
+def assocGet (kvs : Array (Val × Val)) (dflt : Option Val) (k : Val) (et : Ty) : Val :=
+  match kvs.find? (fun (k', _) => k' == k) with
+  | some (_, x) => x
+  | none => dflt.getD (defaultVal et)
+
+/-- Update the part of a stored value selected by `path`.  An entry of an
+associative array that does not exist is allocated with the `default` of
+the array first (7.8.7). -/
 def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
   match path, old with
   | [], _ => v
@@ -158,10 +168,10 @@ def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
       let c := Char.ofNat ((v.toBV 8).a % 256)
       if c.toNat == 0 then old else .str (String.ofList (cs.set i.toNat c))
     else old
-  | .key k :: rest, .assoc kvs =>
+  | .key k :: rest, .assoc kvs d =>
     match kvs.findIdx? (fun (k', _) => k' == k) with
-    | some j => .assoc (kvs.set! j (k, updatePath kvs[j]!.2 rest v))
-    | none => .assoc (kvs.push (k, updatePath .null rest v))
+    | some j => .assoc (kvs.set! j (k, updatePath kvs[j]!.2 rest v)) d
+    | none => .assoc (kvs.push (k, updatePath (d.getD .null) rest v)) d
   | _, _ => old
 
 /-- Read the part of a stored value selected by `path`. -/
@@ -175,11 +185,24 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .char i :: _, .str s =>
     let cs := s.toList
     .bv (BV.ofNat 8 (if i ≥ 0 && i.toNat < cs.length then (cs[i.toNat]!).toNat else 0))
-  | .key k :: rest, .assoc kvs =>
-    match kvs.find? (fun (k', _) => k' == k) with
-    | some (_, x) => readPath x rest ty
+  | .key k :: rest, .assoc kvs d =>
+    match (kvs.find? (fun (k', _) => k' == k)).map (·.2) <|> d with
+    | some x => readPath x rest ty
     | none => defaultVal ty
   | _, _ => defaultVal ty
+
+/-- Does `path` select an entry of an associative array that does not
+exist, or a part of one?  A write allocates it (7.8.7). -/
+def pathAllocates (v : Val) (path : List Sel) : Bool :=
+  match path, v with
+  | .key k :: rest, .assoc kvs _ =>
+    match kvs.find? (fun (k', _) => k' == k) with
+    | some (_, x) => pathAllocates x rest
+    | none => true
+  | .elem i :: rest, .arr es =>
+    i ≥ 0 && i.toNat < es.size && pathAllocates es[i.toNat]! rest
+  | .field i :: rest, .strct fs => i < fs.size && pathAllocates fs[i]! rest
+  | _, _ => false
 
 /-- Fixed-point notation with `p` decimals (`%.pf`). -/
 def fmtFixed (f : Float) (p : Nat) : String :=
@@ -617,7 +640,7 @@ the indices of an associative array are its keys (7.9.4, 7.12). -/
 def arrElems (d : UDim) (v : Val) : Array (Val × Val) :=
   match v with
   | .arr es => es.mapIdx fun p x => (.bv (BV.ofInt 32 (d.indexAt p)), x)
-  | .assoc kvs => kvs.qsort (fun p q => valLt d.indexTy p.1 q.1)
+  | .assoc kvs _ => kvs.qsort (fun p q => valLt d.indexTy p.1 q.1)
   | _ => #[]
 
 def flatMapM (f : α → SimM (List β)) (xs : List α) : SimM (List β) := do
@@ -730,7 +753,7 @@ def fmtDefault (v : Val) (t : Ty) (radix : Char) : String :=
       | _ => []
     "'{" ++ String.intercalate ", " ((es.toList.attach.zip (ts ++ List.replicate es.size .void)).map
       fun (⟨e, _⟩, et) => fmtElem e et radix) ++ "}"
-  | .assoc _ => "'{...}"
+  | .assoc .. => "'{...}"
   | .null => "null"
   -- the format of a handle is implementation-specific
   | .obj i => s!"@{i + 1}"
@@ -1394,9 +1417,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     let r ← match b.ann.self with
       | .unpacked et d =>
         match d, bv with
-        | .assoc _, .assoc kvs =>
-          let k ← (keyVal fuel) d i
-          pure ((kvs.find? (fun (k', _) => k' == k)).map (·.2) |>.getD (defaultVal et))
+        | .assoc _, .assoc kvs dv => do pure (assocGet kvs dv (← (keyVal fuel) d i) et)
         | _, .arr es =>
           match ← (indexIn fuel) es i with
           | some k =>
@@ -1708,8 +1729,8 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         else
           match v with
           | .arr vs => for y in vs do es := es.push (convert y xe et)
-          | .assoc kvs =>
-            for (_, y) in arrElems xd (.assoc kvs) do es := es.push (convert y xe et)
+          | .assoc .. =>
+            for (_, y) in arrElems xd v do es := es.push (convert y xe et)
           | _ => pure ()
       | _ => es := es.push (convert v x.ann.final et)
     return .arr es
@@ -1790,7 +1811,7 @@ def evalBinary (fuel : Nat) (op : BinOp) (l r : Expr Ann) (a : Ann) : SimM Val :
           let eq := x == y.toStr
           pure (.ofBool (if op == .neq || op == .caseNeq then !eq else eq))
         | x, y =>
-          let eq := x == y
+          let eq := x.eqv y
           pure (.ofBool (if op == .neq || op == .caseNeq then !eq else eq))
     return toFinal (.bv (BV.ofB3 res)) a.self f
   else if op.isLogical then
@@ -1889,6 +1910,19 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
         if i < es.size then es := es.set! i (← itemVal x et)
         i := i + 1
     return .arr es
+  | .unpacked et d@(.assoc _) =>
+    -- an associative array literal (7.9.11): `index: value` and `default`
+    let mut kvs : Array (Val × Val) := #[]
+    let mut dflt : Option Val := none
+    for it in items do
+      match it with
+      | .keyDefault _ x => dflt := some (← itemVal x et)
+      | .keyIndex _ k x =>
+        let kv ← (keyVal fuel) d k
+        let v ← itemVal x et
+        kvs := (kvs.filter (·.1 != kv)).push (kv, v)
+      | _ => unsupported "an item without an index in an associative array literal (7.9.11)"
+    return .assoc kvs dflt
   | .unpacked et _ =>
     let mut es := #[]
     for it in items do
@@ -1961,7 +1995,7 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
         if i < n then es := es.set! i ((← itemVal x et).toBV ew)
         i := i + 1
     return .bv (es.foldl (fun acc v => acc.concat v) (BV.zero 0))
-termination_by (fuel, 1)
+termination_by (fuel, 2)
 
 /-- The type of an lvalue that names signal `id` of type `t` as an
 identifier of type `self`: a port collapsed with a connected signal of
@@ -2071,7 +2105,7 @@ def writeRef (fuel : Nat) (r : LRef) (v : Val) : SimM Unit := do
         (s.ns.forced.contains r.sig || s.ns.assigned.contains r.sig) then
       (writeSig fuel) r.sig (updatePath whole r.path v)
       return
-    if readPath whole r.path r.ty == v then return
+    if readPath whole r.path r.ty == v && !pathAllocates whole r.path then return
     let pv := if s.prevVal.contains r.sig then s.prevVal else s.prevVal.insert r.sig whole
     -- take the value out of the store, so that the update is done in place
     set { s with vals := s.vals.set! r.sig .null, prevVal := pv }
@@ -2723,14 +2757,14 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
     match n with
     | "size" | "num" =>
       match v with
-      | .assoc kvs => return .bv (BV.ofNat 32 kvs.size)
+      | .assoc kvs _ => return .bv (BV.ofNat 32 kvs.size)
       | _ => return .bv (BV.ofNat 32 es.size)
     | "exists" =>
       let k ← match args[0]? with
         | some x => (keyVal fuel) d x
         | none => pure .null
       match v with
-      | .assoc kvs => return .bv (BV.ofNat 32 (if kvs.any (·.1 == k) then 1 else 0))
+      | .assoc kvs _ => return .bv (BV.ofNat 32 (if kvs.any (·.1 == k) then 1 else 0))
       | _ => return .bv (BV.zero 32)
     | "sum" | "product" | "and" | "or" | "xor" =>
       let w := et.width
@@ -2745,10 +2779,11 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
     | "delete" =>
       let r ← (lref fuel) o
       match v, args with
-      | .assoc kvs, [x] =>
+      -- the `default` of a literal is not an entry (7.9.11): it is kept
+      | .assoc kvs dv, [x] =>
         let k ← (keyVal fuel) d x
-        (writeRef fuel) r (.assoc (kvs.filter (·.1 != k)))
-      | .assoc _, _ => (writeRef fuel) r (.assoc #[])
+        (writeRef fuel) r (.assoc (kvs.filter (·.1 != k)) dv)
+      | .assoc _ dv, _ => (writeRef fuel) r (.assoc #[] dv)
       | _, [] => (writeRef fuel) r (.arr #[])
       | _, _ =>
         let i ← argInt 0
@@ -2781,7 +2816,7 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
       let elems := arrElems d v
       (arrayOp fuel) n o d et elems (elems.map (·.2)) et rty
     | "first" | "last" | "next" | "prev" =>
-      let .assoc _ := v | return .bv (BV.zero 32)
+      let .assoc .. := v | return .bv (BV.zero 32)
       let some x := args[0]? | simError s!"{n} without an argument"
       let kt := d.indexTy
       let ks := (arrElems d v).map (·.1)
@@ -2864,7 +2899,7 @@ def arrayOp (fuel : Nat) (n : String) (o : Expr Ann) (d : UDim) (et : Ty) (elems
     return .null
   | "map" =>
     match d with
-    | .assoc _ => return .assoc (items.map fun ((k, _), w) => (k, w))
+    | .assoc _ => return .assoc (items.map fun ((k, _), w) => (k, w)) none
     | _ => return .arr ws
   | _ => unsupported s!"array method '{n}'"
 termination_by (fuel, 5)
@@ -3086,7 +3121,7 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
       | .unpacked _ _ => do
         match ← (eval fuel) x with
         | .arr es => pure ⟨0, (es.size : Int) - 1⟩
-        | .assoc kvs => pure ⟨0, (kvs.size : Int) - 1⟩
+        | .assoc kvs _ => pure ⟨0, (kvs.size : Int) - 1⟩
         | _ => pure ⟨0, -1⟩
       | .string => do
         match ← (eval fuel) x with

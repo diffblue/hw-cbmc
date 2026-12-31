@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+assoc_literal_err1.sv
+
+^file assoc_literal_err1\.sv line 4: type error in module 'main': item without an index in a pattern of type 'int unpacked\[int\]' \(7\.9\.11\)$
+^EXIT=1$
+^SIGNAL=0$
+--

@@ -45,6 +45,16 @@ are `vlsim-unsupported`.
 | `conditional_operator_x2.sv` | the same on strings, class handles, dynamic arrays, queues and associative arrays |
 | `conditional_operator_types1.sv` | the type of the result for operands of different types (11.3.1, 11.4.11), arrays of equivalent types (6.22.2) |
 
+## arrays
+
+Unpacked arrays (IEEE 1800-2017 Clause 7).  vlsim does not support
+literals of associative arrays, so these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `assoc_default.sv` | associative array literals with indices and `default` (7.9.11): the value of the entries that do not exist, which are not allocated, for several index types and nested element types; the methods, `delete`, copies, arguments, results, `==`, and entries allocated by a write (7.8.7) |
+| `assoc_default_err1.sv`, `assoc_literal_err1.sv` | a default that is not a value of the element type is `unsupported`; an item without an index is an error (7.9.11) |
+
 ## strings
 
 The `string` data type (IEEE 1800-2017 6.16).  vlsim does not support
