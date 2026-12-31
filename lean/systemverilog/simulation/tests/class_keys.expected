@@ -1,0 +1,12 @@
+1
+7
+class_keys.c.a 12 7 4 5 4
+class_keys.c.b 15 10 7 5 7
+1
+class_keys.d.a 4
+1
+class_keys.d.b 7
+class_keys.d.a.g[0] 4
+class_keys.d.a.g[1] 4
+class_keys.d.b.g[0] 7
+class_keys.d.b.g[1] 7

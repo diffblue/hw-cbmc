@@ -568,10 +568,8 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
       let ck := key ++ "::" ++ cg.name
       declCovergroup csid ck (some key) cg
       own := own.push { owner := key, name := cg.name, ty := .cls ck }
-  let ifaces ← c.implements.mapM fun (i, _) => do
-    pure (classRefKey parent.name i (← getThe BuildSt).classFacts)
   let cr : ClassR :=
-    { name := key, base, ifaces, isAbstract := c.isVirtual,
+    { name := key, base, ifaces := facts.ifaces, isAbstract := c.isVirtual,
       isInterface := c.isInterface, scope := csid, baseArgs := c.baseArgs, ownProps := own,
       methods := meths }
   modifyThe State fun s => { s with classes := s.classes.insert key cr }
@@ -580,24 +578,17 @@ termination_by structural fuel
 /-- The internal key of a class declaration in a runtime scope.  The
 elaborator qualifies classes by their package, compilation-unit, unit and
 generate scope; annotated class declarations retain their source name. -/
-def classKey (unit pre n : String) (scope : String)
+def classKey (node : InstNode) (pre n : String) (scope : String)
     (facts : Std.HashMap String ClassFacts) : String :=
-  let gp := pre.splitOn "." |>.filter (!·.isEmpty)
+  -- the unit with the parameter values of the instance, and the generate
+  -- blocks without the indices of loops (`TC.scopeKeyHere`)
+  let unit := if node.params.isEmpty then node.unit else specKey node.unit node.params
+  let gp := (pre.splitOn "." |>.filter (!·.isEmpty)).map fun c => (c.splitOn "[").headD c
   let candidates := if scope == "$unit" then
       [s!"$unit::{n}"]
     else
       [s!"{String.intercalate "." ([unit] ++ gp ++ [n])}", s!"{scope}.{n}", s!"{scope}::{n}"]
   (candidates.find? (facts.contains ·)).getD n
-
-/-- Resolve a source-level class reference against the qualified runtime
-class keys. -/
-def classRefKey (scope n : String) (facts : Std.HashMap String ClassFacts) : String :=
-  if facts.contains n then n
-  else
-    let candidates := if n.contains "::" then [n]
-      else if scope == "$unit" then [s!"$unit::{n}"]
-      else [s!"{scope}.{n}", s!"{scope}::{n}"]
-    (candidates.find? (facts.contains ·)).getD n
 
 /-- Phase 1: declarations, generate blocks, subroutines. -/
 def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) (is : List (Item Ann))
@@ -653,7 +644,7 @@ def declItems (fuel : Nat) (node : InstNode) (instSid sid : Nat) (pre : String) 
     | .classDecl c =>
       let scope := (← getThe State).scopes[sid]!.name
       let facts := (← getThe BuildSt).classFacts
-      let key := classKey node.unit pre c.name scope facts
+      let key := classKey node pre c.name scope facts
       declClass fuel sid key c
     | .covergroup c =>
       declCovergroup sid (((← getThe State).scopes[sid]!).name ++ "." ++ c.name) none c

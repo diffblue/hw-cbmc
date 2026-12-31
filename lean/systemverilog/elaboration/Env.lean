@@ -61,7 +61,7 @@ def ParamVal.key : ParamVal → String
     -- different specializations) may have the same name, so that the key
     -- of a type with a named part also has its structure (6.22.1)
     let r := reprStr t
-    if (r.splitOn "(some \"").length > 1 then s!"{t}~{r}" else toString t
+    if (r.splitOn "(some \"").length > 1 then s!"{t.keyText}~{r}" else t.keyText
 
 /-- Symbols. -/
 inductive Sym where
@@ -935,14 +935,16 @@ def memberDecl? (env : Env) (c : String) (n : String) (fuel : Nat := 64) :
   | k + 1, some b => memberDecl? env b n k
   | _, _ => none
 
-/-- The generic class of a class specialization key `C#(...)`. -/
-def genericClass (k : String) : String := (k.splitOn "#(").headD k
+/-- The name in its scope of the class declaration with the key `k`. -/
+def classSelfName (k : String) : String :=
+  let n := (k.splitOn "::").getLastD k
+  (n.splitOn ".").getLastD n
 
 /-- The source-level class name used in diagnostics.  Internal class keys
 include the enclosing unit or package so that distinct declarations do not
 collide, but diagnostics retain the names users wrote. -/
 def classDisplayName (k : String) : String :=
-  let k := (k.splitOn "#(").headD k
+  let k := genericClass k
   match k.splitOn "::" with
   | [] => k
   | first :: rest =>
@@ -1070,7 +1072,15 @@ def coverOfName? (env : Env) (n : String) : Option String :=
 /-- Resolve a scope prefix: a package or class name, a type name of a
 class type, or a chain `A::B` of those (8.23); `none` if it is not one. -/
 def resolveScope? (env : Env) (p : String) : Option String :=
-  match p.splitOn "::" with
+  let parts := p.splitOn "::"
+  -- the longest prefix that is the key of a class: a key has the package of
+  -- the class, and parameter values with keys (`p::C#(p::D)::T`)
+  let isKey (i : Nat) : Bool :=
+    env.classes.contains (String.intercalate "::" (parts.take i))
+  let parts := match (List.range (parts.length + 1)).reverse.find? isKey with
+    | some i => String.intercalate "::" (parts.take i) :: parts.drop i
+    | none => parts
+  match parts with
   | [] => none
   | first :: rest =>
     let start : Option String :=
@@ -1186,7 +1196,7 @@ def classKeyOf (n : String) : TC String := do
   match (← currentScope).get? n with
   | some (.classT k) => pure k
   | _ =>
-    if n.contains "::" then pure n
+    if n.contains "::" || n.contains '#' || e.classDecls.contains n then pure n
     else if let some c := e.curClass then pure (c ++ "::" ++ n)
     else scopeKeyHere n
 

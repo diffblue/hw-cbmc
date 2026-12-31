@@ -2576,7 +2576,7 @@ values; its body checked with the declaration may keep only the
 signatures of methods that depend on the types (8.25), so it is checked
 again here. -/
 def specializationBody (key : String) : TC (ClassDecl Ann) := do
-  let g := (key.splitOn "#(").headD key
+  let g := genericClass key
   let some (cd, declScopes) := (← get).classDecls.get? g | error s!"unknown class '{g}'"
   let env ← get
   modify fun e => { e with scopes := declScopes, scopeIds := [], redeclarable := {},
@@ -2589,16 +2589,19 @@ def specializationBody (key : String) : TC (ClassDecl Ann) := do
 
 /-- What the simulator needs to know about a class beyond its annotated
 declaration: the key of its base class (a specialization `B#(...)` has
-its own key) and the values of its parameters (8.25). -/
+its own key), those of its interface classes, and the values of its
+parameters (8.25). -/
 structure ClassFacts where
   base   : Option String := none
+  /-- the keys of the interface classes that it implements or extends -/
+  ifaces : List String := []
   consts : List (String × Sim.Val × Ty) := []
   deriving Inhabited
 
 /-- The facts of the classes of `env`, by class key. -/
 def classFacts (env : Env) : Std.HashMap String ClassFacts :=
   env.classes.fold (fun m k ci =>
-    m.insert k { base := ci.base,
+    m.insert k { base := ci.base, ifaces := ci.ifaces,
                  consts := ci.members.toList.filterMap fun
                    | (n, .param t (some v)) => some (n, v, t)
                    | _ => none }) {}
@@ -2606,17 +2609,17 @@ def classFacts (env : Env) : Std.HashMap String ClassFacts :=
 /-- The annotated bodies of the specializations of the classes of `env`,
 and of the generic classes with type parameters (`specializationBody`),
 by class key.  A specialization may request others; a specialization
-whose body does not check is left out. -/
-def specializationBodies (env : Env) : List (String × ClassDecl Ann) := Id.run do
+whose body does not check is left out.  Also the environment with the
+specializations requested by the bodies, for `classFacts`. -/
+def specializationBodies (env : Env) : List (String × ClassDecl Ann) × Env := Id.run do
   let mut env := env
   let mut done : Std.HashSet String := {}
   let mut out : Array (String × ClassDecl Ann) := #[]
   for _ in [0:1000] do
     -- nested classes are checked with their enclosing class
     let nested (k : String) :=
-      let ps := k.splitOn "::"
       (k.splitOn ")::").length > 1 ||
-        ps.length > 2 || (ps.length == 2 && (ps.headD "").contains ".")
+        env.classDecls.contains (String.intercalate "::" ((genericClass k).splitOn "::").dropLast)
     let generic := env.classDecls.toList.filterMap fun (k, (cd, _)) =>
       if !nested k && !classNoDefault cd && cd.params.any (· matches .typeParam ..) then some k else none
     let specs := env.classes.toList.filterMap fun (k, _) =>
@@ -2634,7 +2637,7 @@ def specializationBodies (env : Env) : List (String × ClassDecl Ann) := Id.run 
   for (a, b) in env.classSame.toList do
     if let some (_, d) := out.find? (·.1 == b) then
       if !out.any (·.1 == a) then out := out.push (a, d)
-  return out.toList
+  return (out.toList, env)
 
 /-- The annotated items of a scope (see `itemsF`). -/
 def items (is : List (Item Pos)) (deferSubroutines : Bool := false) : TC (List (Item Ann)) :=

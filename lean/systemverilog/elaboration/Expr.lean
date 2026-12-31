@@ -83,7 +83,9 @@ def canonScope (scope : Option String) : TC (Option String) := do
   | some p =>
     -- inside a class, its name denotes the current specialization (8.25)
     if let some c := env.curClass then
-      if c != p && (c.splitOn "#(").headD c == p then return some c
+      if c != p then
+        if let some (.classT k) ← lookup none p then
+          if k == genericClass c then return some c
     if p == "$unit" || p == "local" || (env.packages.lookup p).isSome then return scope
     -- a covergroup type visible here (19.3), by its key
     if let some k := coverOfName? env p then return some k
@@ -1754,7 +1756,7 @@ def specialize (fuel : Nat) (c : String) (ps : List (ParamConn Pos)) : TC String
   | 0 => elabOutOfFuel
   | fuel + 1 => do
   -- inside a class, its name denotes the current specialization (8.25)
-  let c := (c.splitOn "#(").headD c
+  let c := genericClass c
   -- a nested class (8.23) by its name
   let c ← if ((← get).classDecls.get? c).isSome then pure c else
     match ← lookup none c with
@@ -1763,7 +1765,10 @@ def specialize (fuel : Nat) (c : String) (ps : List (ParamConn Pos)) : TC String
   let some (cd, _) := (← get).classDecls.get? c | do
     -- a class that is only forward declared so far (6.18): the
     -- specialization is elaborated with the class declaration
-    let some (.classT _) ← lookup none c | error s!"'{c}' is not a parameterized class"
+    -- (`c` is its name or its key)
+    let some (.classT k) ← lookup none (classSelfName c) | error s!"'{classDisplayName c}' is not a parameterized class"
+    unless k == c || classSelfName c == c do error s!"'{classDisplayName c}' is not a parameterized class"
+    let c := genericClass k
     let vals ← ps.mapM fun
       | .ordered e => do
         match ← typeName? fuel e with
@@ -1867,7 +1872,7 @@ def classSig (fuel : Nat) (cd : ClassDecl Pos) (key : String) (vals : List (Stri
   modify fun e => { e with scopes := {} :: declScopes, scopeIds := [], redeclarable := {} }
   -- the class may refer to itself (8.4); a nested class by its own name
   -- (8.23)
-  let self := (cd.name.splitOn "::").getLast!
+  let self := classSelfName cd.name
   declare self (.classT key)
   allowRedeclaration self
   for d in cd.params do
@@ -2887,7 +2892,7 @@ def inferWith (fuel : Nat) (t : Ty) (e : Expr Pos) : TC (Expr Ty) :=
     let cls ← match c with
       | some n =>
         -- a class name, or the key of a specialization (from `C #(...)::new`)
-        let sym ← if ((← get).classes.get? n).isSome && (n.splitOn "#(").length > 1 then
+        let sym ← if ((← get).classes.get? n).isSome then
             pure (some (Sym.classT n))
           else lookup none n
         match sym with
