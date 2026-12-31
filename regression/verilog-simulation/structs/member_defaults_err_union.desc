@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+member_defaults_err_union.sv
+
+^file .* line 3: type error in module 'main': member 'a' of a union cannot have a default value \(7\.2\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

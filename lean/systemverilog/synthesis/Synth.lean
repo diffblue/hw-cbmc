@@ -133,10 +133,12 @@ structure PDrv where
   deriving Inhabited
 
 /-- Work that gives initial values: an `initial` procedure without timing
-controls, or the initializer of a variable declaration (6.8). -/
+controls, the initializer of a variable declaration (6.8), or the default
+member values of the type of a variable without one (7.2.2). -/
 inductive InitWork where
   | proc (s : Stmt Ann)
   | decl (ag : Agg Nat) (init : Expr Ann)
+  | dflt (ag : Agg Nat) (ty : Ty)
   deriving Inhabited
 
 /-- Initial-value work deferred to after the design is built, with the

@@ -19,6 +19,25 @@ structure Rng where
 
 def Rng.width (r : Rng) : Nat := (r.msb - r.lsb).natAbs + 1
 
+/-- A constant value as a part of a type: the default value of a member of
+an unpacked structure (7.2.2).  The values of `Sim.Val` (`Val.toConst?`,
+`ConstVal.toVal`) with decidable equality: a real by its bits, and lists as
+`nil` and `cons`. -/
+inductive ConstVal where
+  | bv (w a b : Nat)
+  | real (bits : Nat)
+  | str (s : String)
+  | null
+  | nil
+  | cons (hd tl : ConstVal)
+  /-- an unpacked array, dynamic array or queue: the list of its elements -/
+  | arr (es : ConstVal)
+  /-- an unpacked structure: the list of its members -/
+  | strct (fs : ConstVal)
+  /-- an associative array: the list of its keys and values, alternating -/
+  | assoc (kvs : ConstVal)
+  deriving Repr, DecidableEq, Inhabited
+
 mutual
 /-- Unpacked dimensions (7.4, 7.5, 7.8, 7.10); the index type of an
 associative array is `void` for a wildcard index `[*]` (7.8.1). -/
@@ -63,10 +82,14 @@ inductive Ty where
   | scope (desc : String)
   deriving Repr, DecidableEq
 
-/-- Members of a structure or union, in declaration order. -/
+/-- Members of a structure or union, in declaration order, with the default
+value of a member of an unpacked structure (7.2.2), if any.  The value is
+part of the equality of types, but does not distinguish matching types
+(6.22.1): the uses of one declaration have the same value, except in
+different instances of a module, whose types do not match. -/
 inductive Members where
   | nil
-  | cons (name : String) (ty : Ty) (rest : Members)
+  | cons (name : String) (ty : Ty) (rest : Members) (dflt : Option ConstVal)
   deriving Repr, DecidableEq
 end
 
@@ -76,23 +99,32 @@ instance : Inhabited Ty := ⟨.void⟩
 
 def Members.toList : Members → List (String × Ty)
   | .nil => []
-  | .cons n t r => (n, t) :: r.toList
+  | .cons n t r _ => (n, t) :: r.toList
+
+/-- The default values of the members (7.2.2), in order. -/
+def Members.dflts : Members → List (Option ConstVal)
+  | .nil => []
+  | .cons _ _ r d => d :: r.dflts
 
 /-- The members of a structure are smaller than it (for well-founded
 recursion over the member types). -/
 theorem Members.sizeOf_lt_of_mem_toList :
     ∀ {ms : Members} {p : String × Ty}, p ∈ ms.toList → sizeOf p.2 < sizeOf ms
   | .nil, _, h => by simp [Members.toList] at h
-  | .cons n t r, p, h => by
+  | .cons n t r _, p, h => by
     simp only [Members.toList, List.mem_cons] at h
     rcases h with rfl | h
     · simp; omega
     · have := Members.sizeOf_lt_of_mem_toList h
       simp; omega
 
-def Members.ofList : List (String × Ty) → Members
+def Members.ofListD : List (String × Ty × Option ConstVal) → Members
   | [] => .nil
-  | (n, t) :: r => .cons n t (Members.ofList r)
+  | (n, t, d) :: r => .cons n t (Members.ofListD r) d
+
+/-- Members without default values. -/
+def Members.ofList (ms : List (String × Ty)) : Members :=
+  Members.ofListD (ms.map fun (n, t) => (n, t, none))
 
 /-- The elements of a list, each with the fact that it is smaller than the
 list, for well-founded recursion through `map` and similar functions
@@ -143,11 +175,35 @@ def Ty.intInfo? : Ty → Option IntInfo
 packed members; `none` if a member is not integral. -/
 def membersInfo (isStruct : Bool) : Members → Option (Nat × Bool)
   | .nil => some (0, false)
-  | .cons _ t ms =>
+  | .cons _ t ms _ =>
     match t.intInfo?, membersInfo isStruct ms with
     | some i, some (w, fs) =>
       some (if isStruct then i.width + w else max i.width w, i.fs || fs)
     | _, _ => none
+end
+
+mutual
+/-- Is `t` a union, or an array or structure that contains one? -/
+def Ty.containsUnion : Ty → Bool
+  | .struct _ k _ _ ms => k != .struct || membersContainUnion ms
+  | .packedArr e _ | .unpacked e _ => e.containsUnion
+  | _ => false
+
+def membersContainUnion : Members → Bool
+  | .nil => false
+  | .cons _ t r _ => t.containsUnion || membersContainUnion r
+end
+
+mutual
+/-- Do the members of a structure in `t` have default values (7.2.2)? -/
+def Ty.hasDefault : Ty → Bool
+  | .struct _ _ _ _ ms => membersHaveDefault ms
+  | .unpacked e _ => e.hasDefault
+  | _ => false
+
+def membersHaveDefault : Members → Bool
+  | .nil => false
+  | .cons _ t r d => d.isSome || t.hasDefault || membersHaveDefault r
 end
 
 def Ty.isIntegral (t : Ty) : Bool := t.intInfo?.isSome
@@ -598,12 +654,12 @@ namespace SV
 
 def Members.lookup (n : String) : Members → Option Ty
   | .nil => none
-  | .cons m t r => if m = n then some t else r.lookup n
+  | .cons m t r _ => if m = n then some t else r.lookup n
 
 def Members.nth : Members → Nat → Option Ty
   | .nil, _ => none
-  | .cons _ t _, 0 => some t
-  | .cons _ _ r, i + 1 => r.nth i
+  | .cons _ t _ _, 0 => some t
+  | .cons _ _ r _, i + 1 => r.nth i
 
 /-- Type of `e[i]` for `e : t`: the element type of an array; a bit of
 an integral type.  Bit-select results are unsigned (11.8.1). -/

@@ -148,7 +148,7 @@ def validNetTy : Ty → Bool
   | t => t.intInfo?.any (·.fs)
 where go : Members → Bool
   | .nil => true
-  | .cons _ t r => validNetTy t && go r
+  | .cons _ t r _ => validNetTy t && go r
 
 /-- Valid data type of a user-defined nettype (6.6.7): a 2- or 4-state
 integral type, `real` or `shortreal`, or a fixed-size unpacked array or
@@ -160,7 +160,7 @@ def validNettypeTy : Ty → Bool
   | t => t.intInfo?.isSome
 where go : Members → Bool
   | .nil => true
-  | .cons _ t r => validNettypeTy t && go r
+  | .cons _ t r _ => validNettypeTy t && go r
 
 /-- The resolution function `[scope::]f` of a nettype of data type `t`
 (6.6.7): a function returning `t` with a single argument, a dynamic array

@@ -534,6 +534,13 @@ subexpression (exit code 3).
   constraints of a class or an inline block (18.5.9); function calls
   are checked as calls; a scope randomize takes no identifier list and
   no `null` (18.7, 18.12);
+- default member values of unpacked structures (7.2.2): constant
+  expressions, evaluated in the scope of the type at the type of the
+  member and kept in the type (`Members`, `ConstVal`); not for members of
+  packed structures, of unions, or of structures that contain a union, also
+  in a nested structure or array.  They distinguish the types of two
+  instances of a module that differ in the value, which do not match
+  anyway (6.22.1);
 - random variables (18.4): no `randc` of real types, class handles or
   unpacked structures; no `rand`/`randc` of unpacked or tagged unions;
 - streaming concatenation (11.4.14): bit-stream operands, slice sizes,

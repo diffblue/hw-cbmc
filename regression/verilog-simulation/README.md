@@ -45,6 +45,19 @@ are `vlsim-unsupported`.
 | `conditional_operator_x2.sv` | the same on strings, class handles, dynamic arrays, queues and associative arrays |
 | `conditional_operator_types1.sv` | the type of the result for operands of different types (11.3.1, 11.4.11), arrays of equivalent types (6.22.2) |
 
+## structs
+
+Unpacked structures (IEEE 1800-2017 7.2).  vlsim ignores default member
+values, or does not support other constructs in these (classes, dynamic
+arrays, the type operator), so they are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `member_defaults1.sv` | default member values (7.2.2) of variables declared in modules, packages, blocks, subroutines and classes; nested structures and arrays of structures; defaults that depend on the parameters of a module instance or class specialization; explicit initializers; automatic variables |
+| `member_defaults2.sv` | new elements of dynamic arrays, queues and associative arrays |
+| `member_defaults_scope1.sv` | type rules (6.22) for types with default member values: assignment, equality, ports, arguments, type parameters |
+| `member_defaults_err_packed.sv`, `member_defaults_err_union.sv`, `member_defaults_err_contains_union.sv`, `member_defaults_err_not_constant.sv` | illegal default values: members of a packed structure, of a union, of a structure that contains a union, and a value that is not a constant expression |
+
 ## strings
 
 The `string` data type (IEEE 1800-2017 6.16).  vlsim does not support

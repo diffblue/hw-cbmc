@@ -57,7 +57,7 @@ def tyEnums : Ty → List Ty
   | _ => []
 def membersEnums : Members → List Ty
   | .nil => []
-  | .cons _ t ms => tyEnums t ++ membersEnums ms
+  | .cons _ t ms _ => tyEnums t ++ membersEnums ms
 end
 
 /-- The markers of a name declared with the type `t`, and of the enum
@@ -89,8 +89,8 @@ def dataType (acc : Acc) : DataType Ann → Acc
     let acc := is.foldl (fun acc x => match x with | .mk _ v => optE acc v) acc
     (sized ds).foldl (fun acc x => dim acc x.1) acc
   | .struct _ _ _ ms ds =>
-    let acc := (sized ms).foldl (fun acc ⟨.mk t _ ud, _⟩ =>
-      (sized ud).foldl (fun acc x => dim acc x.1) (dataType acc t)) acc
+    let acc := (sized ms).foldl (fun acc ⟨.mk t _ ud v, _⟩ =>
+      optE ((sized ud).foldl (fun acc x => dim acc x.1) (dataType acc t)) v) acc
     (sized ds).foldl (fun acc x => dim acc x.1) acc
   | .typeOf e => acc.push e
   | _ => acc

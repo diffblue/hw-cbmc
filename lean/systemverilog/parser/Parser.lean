@@ -1308,7 +1308,7 @@ termination_by (rem, lvl)
 decreasing_by all_goals (simp_wf; omega)
 
 /-- The members of one `struct_union_member` (A.2.2.1); default member
-values are skipped, and not allowed in a packed structure (7.2.2). -/
+values are not allowed in a packed structure (7.2.2). -/
 def structMembers (rem lvl : Nat) (packed : Bool) : P (List (StructMember Pos)) := do
   let _ ← rc% attrs
   let _ ← acceptKw "rand"
@@ -1318,10 +1318,11 @@ def structMembers (rem lvl : Nat) (packed : Bool) : P (List (StructMember Pos)) 
     let n ← ident
     let ud ← rc% unpackedDims
     let q ← curPos
-    if ← acceptOp "=" then
-      if packed then failAt q "members of a packed structure cannot have default values (7.2.2)"
-      let _ ← rc% expr
-    return StructMember.mk dt n ud) ","
+    let dflt ← if ← acceptOp "=" then do
+        if packed then failAt q "members of a packed structure cannot have default values (7.2.2)"
+        pure (some (← rc% expr))
+      else pure none
+    return StructMember.mk dt n ud dflt) ","
   expectOp ";"
   return ms
 termination_by (rem, lvl)

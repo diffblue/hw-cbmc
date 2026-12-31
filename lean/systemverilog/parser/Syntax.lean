@@ -260,7 +260,7 @@ inductive EnumItem (α : Type) where
 
 /-- `struct_union_member` (A.2.2.1) with one declarator. -/
 inductive StructMember (α : Type) where
-  | mk (ty : DataType α) (name : String) (udims : List (Dim α))
+  | mk (ty : DataType α) (name : String) (udims : List (Dim α)) (dflt : Option (Expr α))
 
 /-- Parameter value assignment `#( ... )` (A.4.1.1). -/
 inductive ParamConn (α : Type) where

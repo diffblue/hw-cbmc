@@ -158,10 +158,11 @@ def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
       let c := Char.ofNat ((v.toBV 8).a % 256)
       if c.toNat == 0 then old else .str (String.ofList (cs.set i.toNat c))
     else old
-  | .key k :: rest, .assoc kvs =>
+  | .key k et :: rest, .assoc kvs =>
     match kvs.findIdx? (fun (k', _) => k' == k) with
     | some j => .assoc (kvs.set! j (k, updatePath kvs[j]!.2 rest v))
-    | none => .assoc (kvs.push (k, updatePath .null rest v))
+    -- a new element (7.8.6): its other parts have their default values
+    | none => .assoc (kvs.push (k, updatePath (defaultVal et) rest v))
   | _, _ => old
 
 /-- Read the part of a stored value selected by `path`. -/
@@ -175,10 +176,11 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .char i :: _, .str s =>
     let cs := s.toList
     .bv (BV.ofNat 8 (if i ≥ 0 && i.toNat < cs.length then (cs[i.toNat]!).toNat else 0))
-  | .key k :: rest, .assoc kvs =>
+  | .key k et :: rest, .assoc kvs =>
     match kvs.find? (fun (k', _) => k' == k) with
     | some (_, x) => readPath x rest ty
-    | none => defaultVal ty
+    -- a part of the default value of the element (7.8.6)
+    | none => readPath (defaultVal et) rest ty
   | _, _ => defaultVal ty
 
 /-- Fixed-point notation with `p` decimals (`%.pf`). -/
@@ -765,7 +767,7 @@ def bitsOf (t : Ty) : Nat :=
 /-- `bitsOf` of the members, in order. -/
 def bitsOfMembers : Members → List Nat
   | .nil => []
-  | .cons _ t r => bitsOf t :: bitsOfMembers r
+  | .cons _ t r _ => bitsOf t :: bitsOfMembers r
 end
 
 /-- Sampled value functions (16.9.3) on the history of a concurrent
@@ -2020,7 +2022,7 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
     match r.ty with
     | .unpacked et d =>
       match d with
-      | .assoc _ => return { r with path := r.path ++ [.key (← (keyVal fuel) d i)], ty := et }
+      | .assoc _ => return { r with path := r.path ++ [.key (← (keyVal fuel) d i) et], ty := et }
       | d =>
         let size := match readPath ((← get).vals[r.sig]!) r.path r.ty with
           | .arr es => es.size

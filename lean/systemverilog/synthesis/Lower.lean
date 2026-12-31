@@ -742,6 +742,34 @@ def pureIdx (fuel : Nat) (e : Expr Ann) : Bool :=
     | .cond _ c t f => pureIdx fuel c && pureIdx fuel t && pureIdx fuel f
     | _ => false
 
+/-- Write the default member values (7.2.2) in the variable `ag` of type
+`ty`; `v`: the value of all of it. -/
+def writeDefaults (fuel : Nat) (ty : Ty) (ag : Agg Nat) (v : Option Sim.Val := none) : SM Unit := do
+  let fuel + 1 := fuel | outOfFuel
+  let leaf (var x : Nat) : SM Unit := do
+    let w := (← varInfo var).width
+    writeLeaf var (.c 0) w (← cnst x w) true (fresh := true)
+  match v, ty, ag with
+  | none, .unpacked et _, .arr _ es =>
+    if et.hasDefault then for e in es do writeDefaults fuel et e
+  | none, .struct _ .struct false _ ms, .strct _ fs =>
+    for ((_, mt), d, f) in ms.toList.zip (ms.dflts.zip fs.toList) do
+      writeDefaults fuel mt f (d.map (·.toVal))
+  | none, _, _ =>
+    if ty.hasDefault then serr s!"the default member values of type '{ty}' are not synthesized (7.2.2)"
+  | some (.arr vs), .unpacked et _, .arr _ es =>
+    for (x, e) in vs.toList.zip es.toList do writeDefaults fuel et e (some x)
+  | some (.strct vs), .struct _ .struct false _ ms, .strct _ fs =>
+    for ((_, mt), x, f) in ms.toList.zip (vs.toList.zip fs.toList) do
+      writeDefaults fuel mt f (some x)
+  | some (.bv x), _, .leaf var => leaf var (x.a &&& (x.a ^^^ x.b))  -- x is 0
+  | some (.real r), _, _ =>
+    match realLeaf? ag with
+    | some (var, short) => leaf var (if short then r.toFloat32.toBits.toNat else r.toBits.toNat)
+    | none => serr s!"a default member value of type '{ty}' is not synthesized (7.2.2)"
+  | _, _, _ => serr s!"a default member value of type '{ty}' is not synthesized (7.2.2)"
+termination_by structural fuel
+
 mutual
 
 /-- The variables denoted by `e` if it is a variable, or a chain of
@@ -2065,6 +2093,7 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
           let vi ← varInfo var
           writeLeaf var (.c 0) vi.width (← resize x vi.width false) true (fresh := true)
           pure 0) ag v
+      else writeDefaults aggFuel ty ag
       formals := formals.push (tp, some ag)
     | none =>
       serr s!"the argument '{tp.d.name}' of '{f.name}': {typeWhy ty}"
@@ -2076,6 +2105,7 @@ def callSub (fuel : Nat) (f : Subroutine Ann) (sid : Nat) (args : List (Expr Ann
       match ← allocVar aggFuel f.name rty false with
       | some ag =>
         declare f.name (.var ag rty)
+        writeDefaults aggFuel rty ag
         pure (some ag)
       | none => serr s!"the result of '{f.name}': {typeWhy rty}"; pure none
     else pure none
@@ -2123,6 +2153,12 @@ def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
             let vi ← varInfo var
             writeLeaf var (.c 0) vi.width (← resize y vi.width init.ann.final.signed) true (fresh := true)
             pure 0) ag v
+        -- a static variable has them only once: a read before a write is
+        -- reported (`staticReadErr`)
+        else if !st then
+          if lt == some .static && ty.hasDefault then
+            serr s!"the static variable '{x.name}' with default member values is not synthesized (6.21, 7.2.2)"
+          else writeDefaults aggFuel ty ag
       | none =>
         if ← isCoverTy ty then
           -- an instance of a covergroup (19.3), with its construction
