@@ -39,6 +39,9 @@ inductive Val where
   /-- handle of the class object with this index in `State.objs` (8.4);
   `null` is the null handle -/
   | obj (id : Nat)
+  /-- the interface instance that a virtual interface refers to (25.9): its
+  scope and its hierarchical name; `null` if there is none -/
+  | intf (scope : Nat) (name : String)
   deriving Inhabited
 
 theorem Val.sizeOf_lt_arr {x : Val} {xs : Array Val} (h : x ∈ xs.toList) :
@@ -69,6 +72,7 @@ def Val.beq : Val → Val → Bool
       Val.beq k k' && Val.beq v v'
   | .null, .null => true
   | .obj x, .obj y => x == y
+  | .intf x _, .intf y _ => x == y
   | _, _ => false
 termination_by x => sizeOf x
 decreasing_by

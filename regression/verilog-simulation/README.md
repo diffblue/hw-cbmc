@@ -81,3 +81,14 @@ Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
 | Test | Checks |
 |---|---|
 | `pulled_partial_ports.sv` | ports connected by a part-select, a bit-select or a concatenation: the bits that the instance does not drive are z, and `tri0`/`tri1` bits keep their pull value (6.6.5, 23.3.3.7); `vlsim-unsupported` |
+
+## interfaces
+
+Virtual interfaces (IEEE 1800-2017 25.9).  vlsim does not support them, so
+these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `virtual_interface1.sv` | reads, writes, functions, tasks, parameters and modports through a virtual interface; comparisons; arrays, arguments, class properties and type parameters that are virtual interfaces; an interface port as the value |
+| `virtual_interface2.sv` | event controls, `wait`, `always_comb` and nonblocking assignments through a virtual interface that changes |
+| `virtual_interface_null.sv` | a member of a null virtual interface is a run-time error |

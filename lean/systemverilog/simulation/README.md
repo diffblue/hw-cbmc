@@ -129,6 +129,13 @@ are woken in the order in which they started waiting).
   the parent starts at the default value of the variable, and an output
   port with an initializer (`output reg o = 1`, 23.2.2) is initialized
   like a variable declaration.  Interface ports bind to interface instances.
+* Virtual interfaces (25.9): a variable holds the scope of the interface
+  instance (`Val.intf`), or null.  A prefix of a name that is a virtual
+  interface denotes the instance that it refers to when the name is
+  evaluated (`resolvePrefix`); null is a run-time error (exit code 3).
+  Event controls, `wait` and `always_comb` are sensitive to the virtual
+  interface and to the member of its instance.  `%p` prints the
+  hierarchical name of the instance.
   Non-ANSI ports with port expressions (`.x(e)`, `{a, b}`, `a[i:j]`) are a
   port signal with continuous assignments to and from the expression inside
   the instance; empty ports connect nothing.
