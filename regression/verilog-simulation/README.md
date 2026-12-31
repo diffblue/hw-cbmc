@@ -45,6 +45,12 @@ are `vlsim-unsupported`.
 | `conditional_operator_x2.sv` | the same on strings, class handles, dynamic arrays, queues and associative arrays |
 | `conditional_operator_types1.sv` | the type of the result for operands of different types (11.3.1, 11.4.11), arrays of equivalent types (6.22.2) |
 
+## processes
+
+| Test | Checks |
+|---|---|
+| `fork_variables.sv` | processes that outlive the function, task, method or block whose arguments and variables they use (6.21, 9.3.2), and an event control of a nonblocking assignment that refers to an argument (9.4.5); `vlsim-unsupported` |
+
 ## strings
 
 The `string` data type (IEEE 1800-2017 6.16).  vlsim does not support
