@@ -451,9 +451,50 @@ With `-P` the automaton has a parity condition (`parityWith` in
   (`Parity.chain_complete`): copy 0 follows `P` without marks and may
   jump into the copy of an accepting colour `c`, which follows only the
   edges whose colours are at least `c` and marks those with colour `c`.
-  For a deterministic `P` the check is complete.  When no candidate is
-  valid, `ltl2tgba` stops with an error (`-D with parity acceptance: ...`,
-  exit status 2).
+  For a deterministic `P` the check is complete.
+* **The proved determinization (`-D`).** When no determinized candidate
+  is valid (or the port above exceeds 20000 states) and there is no
+  other deterministic candidate, the result is the proved determinization
+  of the Büchi automaton of the formula (`Impl/PSafra.lean`,
+  `provedDet`), which needs no check.  It is bounded by a work budget
+  (`provedDetLimit`: at most 20000 trees, and at most 50,000,000 edges
+  of the Büchi automaton followed for one class of letters), so that a
+  formula whose determinization is too costly still fails within
+  seconds.  It is Safra's
+  construction in Piterman's form for transition-based Büchi automata,
+  with Spot's use of strongly connected components but without its
+  simulation-based optimisations and without minimization: a tree is a
+  list of (state, path of braces) pairs, a step follows the enabled
+  edges, opens a new brace on every accepting edge inside a component
+  with accepting edges and resets the path of a state that enters
+  another component, keeps for each state the best path (the older brace
+  at the first difference, the deeper of two nested ones), cuts the paths
+  after the braces that end no path (green, colour `2b + 1`), and
+  renumbers the braces that remain; a brace `b` that disappears is red
+  (colour `2b`); the condition is `parity min odd`.  The component numbers
+  are checked to never increase along an edge, and whether a component
+  has an accepting edge is computed directly, so they need no proof.
+  `PSafra.determinize_correct` (`Proof/PSafra.lean`) proves that the
+  result is well formed, complete, deterministic, with transition-based
+  acceptance `parity min odd` over an even number of colours, and accepts
+  exactly the words of the Büchi automaton.  Soundness
+  (`Proof/PSafraSound.lean`): when the least colour seen infinitely often
+  is `2b + 1`, brace `b` eventually stays, and between two green steps
+  every state in it is reached from one in it by a path with an
+  accepting edge; König's lemma on these levels gives an accepting run.
+  Completeness (`Proof/PSafraComplete.lean`): an accepting run
+  eventually stays in one component, which has accepting edges; from then
+  on the path of its state up to its first brace `≥ b` never gets worse
+  while no colour below `2b` is emitted, and gets better at every
+  accepting edge or red step of `b`, which a sequence of bounded lists
+  cannot do infinitely often (`PSafra.stab`, `Proof/PSafraOrder.lean`).  With `-S`
+  the result gets state-based acceptance by `toStateBased`, proved for
+  any condition (`PSafra.toStateBased_eAut`).  It is 35% to 50% larger
+  than the validated port with minimization (forced on every formula of
+  the random corpora), so it never replaces a valid candidate; on
+  `genltl2` it translates 3 of the 28 formulas that used to stop with the
+  determinization error, and the others now run into the time limit
+  (`doc/optimisation.md`, "Proved determinization").
 * The final automaton is checked for the shape the options ask for (the
   parity condition of the requested kind written as `AccCond.parity`,
   well-formedness, completeness with `-C`, state-based acceptance with
@@ -468,11 +509,12 @@ than Spot's.  On 1000 random LTL formulas `-P` gives 3997 states
 (Spot's `-P`: 4280) and `-P -D` 4835 (Spot: 5075), every automaton
 deterministic and none failing; on 932 random PSL formulas 2837 and 3064
 (Spot: 2957 and 3093).  On `genltl` (624 formulas, 30 s each) `-P -D`
-fails on 57 formulas that Spot translates (timeouts, and
+failed on 57 formulas that Spot translates (timeouts, and
 determinizations beyond 20000 states, for example for `gf-equiv`, whose
 products have conditions that are not parity conditions and which Spot
 converts by its ACD) and on none that Spot fails (`doc/optimisation.md`,
-"Parity acceptance").
+"Parity acceptance"); with the proved fallback 4 of the 28 formulas on
+which the determinization stopped with an error are translated.
 
 ## Monitors (`-M`)
 

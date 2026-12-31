@@ -1988,6 +1988,111 @@ in geometric mean (larger mostly on `ms-example`, `gh-q`, `gf-implies`).  The
 ACD (or a latest-appearance-record conversion of the deterministic
 Emerson-Lei products, validated by the same check) is the next step.
 
+### Proved determinization, fallback of `-P -D` (implemented)
+
+*Problem.*  The determinization of `-D` with parity acceptance
+(`Impl/Safra.lean`) is unproved and only used after `Parity.valid`
+checks it; when no candidate passed the check, or the port exceeded
+20000 states, and no other deterministic candidate existed, `ltl2tgba`
+stopped with an error.
+
+*Construction* (`Impl/PSafra.lean`).  Safra's construction in Piterman's
+form (Piterman, LMCS 2007) for transition-based Büchi automata, written
+for the proof rather than for speed: a tree is a list of (state, path of
+braces) pairs, the braces numbered in the order of their creation; a
+step takes the best candidate path per destination (`better`: the older
+brace at the first difference, the deeper of two nested braces), cuts
+the paths after green braces (braces that end no path, colour `2b + 1`),
+and renumbers the remaining braces by rank; a brace that disappears is
+red (colour `2b`); `parity min odd`.  Considered and not chosen:
+proving the port itself (its `finalize` works on bit arrays and parent
+arrays, and its SCC data come from unproved code: the invariants would
+have to be restated on that representation first) and Schewe's history
+trees or the profile construction (same proof structure, no smaller
+automata).  As in Spot, braces are opened only in components with an
+accepting edge, and a state that enters another component gets a fresh
+path; the component numbers (`Acc.components`) are checked to never
+increase along an edge, and "has an accepting edge" is computed
+directly, so neither needs a proof.  Spot's simulation and stutter
+optimisations and the Moore minimization of the port are not used.
+
+Measured by forcing the construction on every `-D` formula (a temporary
+build in which `parityAut` always calls `provedDet`; `bench.py`, 30 s,
+4 jobs, against the port forced the same way):
+
+| corpus | options | port + minimization | proved | proved without components |
+|---|---|---:|---:|---:|
+| rand-ltl (1000) | `-P -D` | 5410 | 8154 | 10914 |
+| rand-ltl (1000) | `-p -D` | 5410 | 8154 | 10914 |
+| rand-psl (932) | `-P -D` | 3649 | 4912 | 8545 |
+| rand-psl (932) | `-p -D` | 3649 | 4912 | 8545 |
+
+(Spot's own `-P -D`: 5075 and 3093 states.)  Moore minimization, which
+would need a proof too, took the variant without components from 10914
+to 7590 and from 8545 to 5115 states; it is not used.
+The proved construction is 51% (rand-ltl) and 35% (rand-psl) larger
+than the port with minimization, so it does not replace it: it is used
+only where the old code stopped with an error.  The components matter
+on Boolean combinations of `G F` and `F G`: `ms-phi-r=3` takes 46 s
+(4115 states) with them and more than 110 s without them (Spot: 18
+states, by ACD).
+
+*Proof* (`Proof/PSafraOrder.lean`, `PSafraStep`, `PSafraBraces`,
+`PSafraSound`, `PSafraComplete`, `PSafra`, 2600 lines).
+`PSafra.determinize_correct`: well formed, complete, deterministic,
+`parity min odd` over an even number of colours, the language of the
+Büchi automaton.  Soundness: when the least colour seen infinitely often
+is `2b + 1`, brace `b` stays with its number, and between two green steps
+every state in it is reached from one in it by a path with an accepting
+edge; König's lemma on these levels and the concatenation of the paths
+give the accepting run.  Completeness: an accepting run eventually stays
+in one component, which has accepting edges; from then on the path of
+its state up to its first brace `≥ b` (`pre b`) never gets worse while no
+colour below `2b` is emitted, and gets better at every accepting edge
+(no brace `≥ b` on the path) and every red step of `b` (one on it), which
+a sequence of lists of bounded length cannot do infinitely often
+(`PSafra.stab`).  If the least colour seen infinitely often were `2b`,
+or there were none (then the number of braces stabilizes and serves as
+`b`), that would happen.  The bound on path lengths comes from the
+explored automaton being finite, so no invariant on the shape of the
+trees is needed.  `-S` uses `toStateBased`, now proved for any condition
+(`PSafra.toStateBased_eAut`).
+
+*Verification.*  Output byte-identical to the base binary on rand-ltl
+and rand-psl with no option, `-B -C`, `-P -D`, `-p -D` and `-P -D -S`
+(the fallback is never needed there).  The forced build against Spot
+with ltlcross: 1200 random LTL formulas with `-P -D`, 1200 with
+`-p -D`, 1200 PSL with `-P -D`, 400 with `-P -D -S`, 400 with
+`-p -D -S -C`: no bogus formula, no timeout.
+
+*Result on genltl2* (624 formulas, `-P -D`, 30 s and 4 GiB per formula,
+4 jobs, base binary and this one in the same run): on every formula
+both translate the output is the same.  Of the 28 formulas on which the
+base binary stopped with the determinization error, 3 were translated
+by the fallback without a bound (`(GFa1 & … & GFa5) <-> GFz`: 13053
+states in 21 s, Spot 26; `G(p1 -> (p1 U (p2 & … (p6 U p7))))`: 626
+states, Spot 4994; one `sejk`-like formula, 4371 states, Spot 3057),
+while 24 ran into the timeout and 1 into the memory limit instead of
+stopping within seconds.
+
+*Bound.*  The fallback is therefore bounded.  A cap of 20000 trees
+alone does not make it fail quickly: with 5 to 7 propositions each tree
+has many classes of letters to follow, and on the 28 formulas (60 s
+each) it translated 3, failed on 6 and ran into the timeout on 19.  The
+bound is a work budget instead (`provedDetLimit`): a tree has at most
+`labelClasses B` successors, each computed from at most every edge of
+the Büchi automaton `B`, so the number of trees is limited to the budget
+divided by classes × edges, and to 20000.  On the 28 formulas, 60 s and
+4 GiB each, 4 jobs:
+
+| | translated | error | timeout | memory | error after (median / max) |
+|---|---:|---:|---:|---:|---|
+| base binary (no fallback) | 0 | 28 | 0 | 0 | 8.8 s / 24.5 s |
+| budget 200,000,000 | 5 | 18 | 2 | 3 | 18.7 s / 47.7 s |
+| budget 50,000,000 (adopted) | 4 | 23 | 1 | 0 | 12.5 s / 34.5 s |
+
+The theorem holds for any bound, so the proofs do not depend on it.
+
 ### Monitors, `-M` (implemented)
 
 *Spot.* `-M` sets the postprocessor type to `Monitor` (the last of `-b`,

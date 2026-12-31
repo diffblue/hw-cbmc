@@ -31,6 +31,7 @@ import Ltl2tgba.Proof.Det
 import Ltl2tgba.Proof.Generic
 import Ltl2tgba.Proof.Parity
 import Ltl2tgba.Proof.Monitor
+import Ltl2tgba.Proof.PSafra
 
 namespace Ltl2tgba
 
@@ -1540,8 +1541,32 @@ def ParOk (aps : List String) (φ : LTL) (E : EAut) : Prop :=
 theorem genOk_parOk {aps : List String} {o : Options} {c : Bool} {φ : LTL} {E : EAut}
     (h : GenOk aps o c φ E) : ParOk aps φ E := ⟨h.1, h.2.wf⟩
 
-theorem detParity_spec (aps : List String) (t : Tuning) (o : Options) (φ : LTL) (P : EAut)
-    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : detParity aps t o φ = .ok P) :
+/-- The proved determinization needs no validation (`PSafra.determinize_spec`). -/
+theorem provedDet_spec (aps : List String) (t : Tuning) (o : Options) (φ : LTL) (P : EAut)
+    (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : provedDet aps t o φ = .ok P) :
+    ParOk aps φ P := by
+  unfold provedDet at h
+  have hin :
+      ({ partOpts o false with buchi := true, stateBased := false } : Options).input φ = φ := by
+    simp [partOpts, Options.input]
+  obtain ⟨B, hB, h⟩ := except_bind_ok h
+  obtain ⟨lB, gB⟩ := tgbaAps_spec aps t _ φ B (by rw [hin]; exact hocc) hB
+  rw [hin] at lB
+  obtain ⟨P0, hP0, h⟩ := except_bind_ok h
+  obtain ⟨lP, wP, -, sP, -, -⟩ :=
+    PSafra.determinize_spec B (by rw [gB.buchi rfl]; exact Nat.le_refl _) (provedDetLimit B) P0 hP0
+  have ok0 : ParOk aps φ P0 := ⟨fun w => (lP _).trans (lB w), wP⟩
+  split at h
+  · obtain ⟨S, hS, h⟩ := except_bind_ok h
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    obtain ⟨lS, wS, -, -⟩ := PSafra.toStateBased_eAut P0 wP sP stateLimit S hS
+    exact ⟨fun w => (lS _).trans (ok0.1 w), wS⟩
+  · simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h; exact ok0
+
+theorem detParity_spec (aps : List String) (t : Tuning) (o : Options) (fb : Bool) (φ : LTL)
+    (P : EAut) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : detParity aps t o fb φ = .ok P) :
     ParOk aps φ P := by
   unfold detParity at h
   simp only at h
@@ -1559,7 +1584,9 @@ theorem detParity_spec (aps : List String) (t : Tuning) (o : Options) (φ : LTL)
     have hv := (List.mem_filter.mp (smallestE_mem _ _ hP')).2
     obtain ⟨hwf, -, -, hl⟩ := Parity.valid_sound B Bn P' hv
     exact ⟨fun w => hl _ _ (lB w) (lBn w), hwf⟩
-  · split at h <;> cases h
+  · split at h
+    · exact provedDet_spec aps t o φ P hocc h
+    · split at h <;> cases h
 
 theorem parityDet_spec (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL)
     (E E' : EAut) (split : Bool) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (ok0 : ParOk aps φ E)
@@ -1596,11 +1623,11 @@ theorem parityDet_spec (aps : List String) (t : Tuning) (o : Options) (c : Bool)
         simp only [pure, Except.pure, Except.ok.injEq] at h
         subst h
         split
-        · exact detParity_spec aps t o φ D hocc hD
+        · exact detParity_spec aps t o false φ D hocc hD
         · exact okC
       · simp only [pure, Except.pure, Except.ok.injEq] at h
         subst h; exact okC
-  · exact detParity_spec aps t o φ E' hocc h
+  · exact detParity_spec aps t o true φ E' hocc h
 
 theorem parityAut_spec (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL)
     (E : EAut) (hocc : ∀ p, LTL.Occurs p φ → p ∈ aps) (h : parityAut aps t o c φ = .ok E) :

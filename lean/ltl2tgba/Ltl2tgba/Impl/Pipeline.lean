@@ -31,7 +31,8 @@ smaller (`Proof/Generic.lean`).  With `-P`/`-p` (`parityWith`) the `-G`
 stage runs with Büchi parts and its result, or the automaton of the
 whole formula, gets a parity condition of the requested kind
 (`Impl/Parity.lean`); with `-D` a deterministic one, if need be by a
-determinization that is validated (`Impl/Safra.lean`).  With `-M`
+determinization that is validated (`Impl/Safra.lean`), or else by the
+proved one (`Impl/PSafra.lean`).  With `-M`
 (`monitorWith`) the generalized Büchi automaton is turned into a monitor
 (`Impl/Monitor.lean`).
 `Proof/Pipeline.lean` proves
@@ -57,6 +58,7 @@ import Ltl2tgba.Impl.Det
 import Ltl2tgba.Impl.Generic
 import Ltl2tgba.Impl.Parity
 import Ltl2tgba.Impl.Safra
+import Ltl2tgba.Impl.PSafra
 import Ltl2tgba.Impl.Monitor
 import Ltl2tgba.SpotContract.Options
 
@@ -728,10 +730,46 @@ def smallestE : List EAut → Option EAut
     | some F => some (if betterAut F.aut E.aut then F else E)
     | none => some E
 
+/-- The largest automaton the proved determinization (`provedDet`) may
+build, as for the checked one (`detParMax`). -/
+def provedDetMax : Nat := 20000
+
+/-- The work the proved determinization may do, in units of one edge of
+the Büchi automaton followed for one class of letters, so that a formula
+whose determinization is too costly fails quickly. -/
+def provedDetBudget : Nat := 50000000
+
+/-- The number of classes of letters on which every label of `B` is
+constant, which bounds the successors of each tree. -/
+def labelClasses (B : GAut) : Nat :=
+  (Monitor.split (B.edges.toList.flatMap fun es => es.map fun e => ⟨0, e.label, []⟩)).length
+
+/-- The number of trees the proved determinization of `B` may build: a
+tree has at most `labelClasses B` successors, each computed from at most
+every edge of `B`, so the work is at most states × classes × edges. -/
+def provedDetLimit (B : GAut) : Nat :=
+  let edges := B.edges.foldl (fun n es => n + es.length) 0
+  min provedDetMax (provedDetBudget / (max 1 (labelClasses B) * max 1 edges))
+
+/-- The proved determinization (`Impl/PSafra.lean`) of the Büchi
+automaton of `φ` (not completed), with state-based acceptance when `-S`
+asks for it; it needs no validation, and fails only beyond
+`provedDetLimit B` states. -/
+def provedDet (aps : List String) (t : Tuning) (o : Options) (φ : LTL) : Except String EAut := do
+  let B ← tgbaAps aps t { partOpts o false with buchi := true, stateBased := false } φ
+  let P ← PSafra.determinize B (provedDetLimit B)
+  if o.stateBased then
+    let S ← toStateBased P.aut stateLimit
+    return ⟨S, P.acc⟩
+  else return P
+
 /-- A deterministic parity automaton for `φ` by determinization of its
 Büchi automaton or of that of `¬φ` (complemented), the smaller one
-that the validation (`Parity.valid`) accepts; otherwise an error. -/
-def detParity (aps : List String) (t : Tuning) (o : Options) (φ : LTL) : Except String EAut := do
+that the validation (`Parity.valid`) accepts; when there is none, with
+`fb` the proved determinization (`provedDet`), which is larger, and
+otherwise an error. -/
+def detParity (aps : List String) (t : Tuning) (o : Options) (fb : Bool) (φ : LTL) :
+    Except String EAut := do
   let bo : Options := { partOpts o true with buchi := true, stateBased := false }
   let B ← tgbaAps aps t bo φ
   let Bn ← tgbaAps aps t bo (.not φ)
@@ -739,7 +777,8 @@ def detParity (aps : List String) (t : Tuning) (o : Options) (φ : LTL) : Except
   match smallestE (cs.filter (Parity.valid B Bn)) with
   | some P => return P
   | none =>
-      if cs.isEmpty then .error "-D with parity acceptance: the determinization is too large"
+      if fb then provedDet aps t o φ
+      else if cs.isEmpty then .error "-D with parity acceptance: the determinization is too large"
       else .error "-D with parity acceptance: the determinization failed its validation"
 
 /-- With `-D`, the determinization is also tried when the smallest
@@ -756,7 +795,8 @@ def wholeIf (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL)
 deterministic or the formula is `split`: the smallest deterministic
 candidate among `E`, the automaton of the whole formula and the dual of
 the negation's, and, when there is none or it is large
-(`detParRatio`), the determinizations. -/
+(`detParRatio`), the determinizations; the proved one only when there is
+no deterministic candidate. -/
 def parityDet (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LTL) (E : EAut)
     (split : Bool) : Except String EAut := do
   let W ← wholeIf aps t o c φ E split
@@ -765,10 +805,10 @@ def parityDet (aps : List String) (t : Tuning) (o : Options) (c : Bool) (φ : LT
   | some C =>
       if C.aut.numStates ≤ detParRatio * W.aut.numStates then return C
       else
-        match detParity aps t o φ with
+        match detParity aps t o false φ with
         | .ok D => return (if betterAut D.aut C.aut then D else C)
         | .error _ => return C
-  | none => detParity aps t o φ
+  | none => detParity aps t o true φ
 
 /-- The parity automaton of `φ`; with `-D` a deterministic one (complete
 when `c`): that of `parityCand` when it is deterministic and the formula
