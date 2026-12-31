@@ -3452,17 +3452,20 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
     let items := File.formatItems fmt
     for i in items do
       if let .conv c _ _ := i then
-        unless "bodhxfegtcsm".contains c do unsupported s!"the conversion '%{c}' of {n} (21.3.4.3)"
+        unless "bodhxfegtcsmuzv".contains c do unsupported s!"the conversion '%{c}' of {n} (21.3.4.3)"
+    let convs := items.filterMap fun | .conv c false _ => some c | _ => none
+    let targets := args.drop 2
+    for (c, x) in convs.zip targets do
+      if (c == 'u' || c == 'z') && !x.ann.self.isIntegral then
+        unsupported s!"the conversion '%{c}' of {n} to a variable of type '{x.ann.self}' (21.3.4.3)"
     let src ← argV 0
-    let act := File.scan (← scopeName) items
+    let act := File.scan (← scopeName) (targets.map (·.ann.self.width)) items
     let (vals, early) ← if n == "$sscanf" then do pure (← (File.guarded (#[], true) act).run (.ofString (textOf src))).1
       else do pure ((← withFile (descriptor src) (File.guarded (#[], true) act)).getD (#[], true))
-    let targets := args.drop 2
     -- `%t` is in the time unit of `$timeformat`, the variable in that of
     -- the caller
     let (tu, _, pg) ← curTimeScale
     let scale := pow10F (st.timeFormat.unit.getD pg - tu)
-    let convs := items.filterMap fun | .conv c false _ => some c | _ => none
     for (((v, t), c), x) in (vals.toList.zip convs).zip targets do
       let v := match c, v with
         | 't', .real f => .real (f * scale)

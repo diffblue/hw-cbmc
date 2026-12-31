@@ -1,0 +1,6 @@
+CORE vlsim-unsupported
+file_err_scanf_real.sv
+
+^simulation error: unsupported: the conversion '%u' of \$sscanf to a variable of type 'real' \(21\.3\.4\.3\)$
+^EXIT=3$
+^SIGNAL=0$

@@ -311,9 +311,42 @@ def takeReal (n : Nat) : FileM (Option Float) := do
   let f := sciToFloat (((ip ++ fp).toNat?).getD 0) (ex - fp.length)
   return some (if sign == "-" then -f else f)
 
+/-- Unformatted data for a variable of `w` bits: 32-bit words, the least
+significant one first, each in the byte order of the host (little endian).
+With `four` (`%z`), each word is followed by one with the `bval` bits, as
+in `s_vpi_vecval` (38.15); without (`%u`), the data is two-valued. -/
+def takeWords (four : Bool) (w : Nat) : FileM (Option BV) := do
+  let words := max 1 ((w + 31) / 32)
+  let size := words * (if four then 8 else 4)
+  let bs ← readBytes false size
+  if bs.size < size then return none
+  let word (i : Nat) : Nat :=
+    (List.range 4).foldl (init := 0) fun v k => v + (bs.get! (4 * i + k)).toNat <<< (8 * k)
+  let value (f : Nat → Nat) : Nat :=
+    (List.range words).foldl (init := 0) fun v i => v + word (f i) <<< (32 * i)
+  let v : BV := if four then ⟨32 * words, value (2 * ·), value (2 * · + 1)⟩
+    else .ofNat (32 * words) (value id)
+  return some (v.resize w false)
+
+/-- The 4-state value of a signal strength as `%v` prints it (21.2.1.4): a
+mnemonic or two digits for the strength, and the value, where `L` (0 or z)
+and `H` (1 or z) are x. -/
+def takeStrength : FileM (Option BV) := do
+  let s ← takeWhile (fun c => !isSpace c.toNat.toUInt8) 3
+  let strength := (s.take 2).toString
+  let digit (c : Char) : Bool := '0' ≤ c && c ≤ '7'
+  unless ["Su", "St", "Pu", "La", "We", "Me", "Sm", "Hi"].contains strength ||
+      (strength.length == 2 && strength.all digit) do return none
+  match (s.drop 2).toString with
+  | "0" => return some (.ofNat 1 0)
+  | "1" => return some (.ofNat 1 1)
+  | "Z" => return some (.allZ 1)
+  | "X" | "L" | "H" => return some (.allX 1)
+  | _ => return none
+
 /-- The value of a conversion with its type; `none` if the input does not
-match. -/
-def convItem (c : Char) (width : Option Nat) : FileM (Option (Val × Ty)) := do
+match.  `dest` is the width of the variable, for unformatted data. -/
+def convItem (c : Char) (width : Option Nat) (dest : Nat) : FileM (Option (Val × Ty)) := do
   let n := match width with | some 0 | none => maxField | some n => n
   let radix (k : Nat) : FileM (Option (Val × Ty)) := do
     let s ← takeWhile (isDigitOf k) n
@@ -337,6 +370,8 @@ def convItem (c : Char) (width : Option Nat) : FileM (Option (Val × Ty)) := do
     let some k := ds.toNat? | return none
     let w := max 64 (4 * ds.length + 1)
     return some (.bv (BV.ofInt w (if sign == "-" then -(k : Int) else k)), .bv w true false)
+  | 'u' | 'z' => return (← takeWords (c == 'z') dest).map fun v => (.bv v, .bv v.w false true)
+  | 'v' => return (← takeStrength).map fun v => (.bv v, .bv 1 false true)
   | 'f' | 'e' | 'g' | 't' => return (← takeReal n).map fun f => (.real f, .real .real)
   | 's' =>
     let s ← takeWhile (fun c => !isSpace c.toNat.toUInt8) n
@@ -350,9 +385,11 @@ def convItem (c : Char) (width : Option Nat) : FileM (Option (Val × Ty)) := do
 
 /-- Read the input for the format `items`: the values of the conversions
 that are assigned, in order, and whether the input ended before the first
-conversion or mismatch.  The values of `%m` do not depend on the input:
+conversion or mismatch.  `dests` are the widths of the variables; without
+one (`%*u`), unformatted data is one word.  The values of `%m` do not depend on the input:
 they are `scope`. -/
-def scan (scope : String) (items : List Item) : FileM (Array (Val × Ty) × Bool) := go items #[] false
+def scan (scope : String) (dests : List Nat) (items : List Item) :
+    FileM (Array (Val × Ty) × Bool) := go items #[] false
 where
   go : List Item → Array (Val × Ty) → Bool → FileM (Array (Val × Ty) × Bool)
   | [], acc, _ => return (acc, false)
@@ -368,9 +405,10 @@ where
       go is acc conv
   | .conv c skip width :: is, acc, conv => do
     if c == 'm' then return ← go is (if skip then acc else acc.push (.str scope, .string)) conv
-    if c != 'c' then skipSpace
+    -- white space is part of characters and of unformatted data
+    unless "cuz".contains c do skipSpace
     if (← peek).isNone then return (acc, !conv)
-    match ← convItem c width with
+    match ← convItem c width (if skip then 32 else dests.getD acc.size 32) with
     | none => return (acc, false)
     | some v => go is (if skip then acc else acc.push v) true
 

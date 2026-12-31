@@ -273,9 +273,12 @@ files, the scanner of `$fscanf`, the parser of memory files) and
   `$fmonitor` (and their `b`/`h`/`o` variants), `$fgetc`, `$ungetc`,
   `$fgets`, `$fscanf`, `$sscanf`, `$fread`, `$ftell`, `$fseek`, `$rewind`,
   `$fflush`, `$ferror`, `$feof`.
-* `$fscanf` and `$sscanf` support `%b %o %d %h %x %f %e %g %t %s %c %m %%`
-  with field widths and `*`.  The conversions `%v`, `%u` and `%z` are
-  `unsupported`.
+* `$fscanf` and `$sscanf` support all conversions of 21.3.4.3, with field
+  widths and `*`.  `%u` and `%z` read 32-bit little-endian words (for `%z`,
+  pairs of an `aval` and a `bval` word), the least significant word first,
+  as many as the variable, which must be integral, needs; `%*u` and `%*z`
+  skip one word or pair.  They do not match if the file has fewer bytes.
+  `%v` gives the 4-state value of a strength; `L` and `H` are x.
 * A character of a string is one byte of a file; a character of a string
   literal that is not in 0 to 255 is written in UTF-8.
 * `$fread` leaves the bytes of a word that the file does not have

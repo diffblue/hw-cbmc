@@ -93,6 +93,8 @@ directory.
 | `file_write.sv` | `$fopen`, `$fclose`, `$fdisplay` and `$fwrite` with their radix variants, appending, file and multichannel descriptors, all byte values |
 | `file_position.sv` | `$fgetc`, `$ungetc`, `$fgets`, `$ftell`, `$fseek`, `$rewind`, `$feof`, `$ferror`; writes in the middle of a file and behind its end |
 | `file_scanf.sv` | `$fscanf` and `$sscanf`: the conversions, field widths, suppressed assignments, mismatches and the end of the input |
+| `file_scanf_binary.sv` | the unformatted data of `%u` and `%z`, and the strengths of `%v` |
+| `file_err_scanf_real.sv` | unformatted data for a variable that is not integral is `unsupported` |
 | `file_fread.sv` | `$fread` of variables and memories, with start and count, at the end of the file |
 | `file_monitor.sv` | `$fmonitor` and `$fstrobe`, which `$fclose` cancels |
 | `readmem.sv` | `$readmemb`, `$readmemh`, `$writememb`, `$writememh`: comments, addresses, ranges in both directions, several dimensions, associative arrays and queues |
