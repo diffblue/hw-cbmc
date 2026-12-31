@@ -23,6 +23,10 @@ assumptions by hypothesis, earlier proved properties by `hQ`) and all proved
 properties in the first `k` timeframes (by the induction hypothesis); the step
 query for the set of proved properties is unsatisfiable, so none of them is
 violated in timeframe `j`.
+
+Both queries are about paths with one more transition, out of timeframe `k`
+(Spec/Checks.lean).  The infinite path has it, so the proof needs no
+assumption about states without successor.
 -/
 
 import JointInduction.Proof.Step
@@ -60,7 +64,7 @@ theorem joint_induction_sound
     | _ j ih =>
       intro i hi
       by_cases hj : j ≤ k
-      · exact hbase i hi σ hinit (hpath.isPath k)
+      · exact hbase i hi σ hinit (hpath.isPath (k + 1))
           (fun j _ => hass j) j hj
       · -- the window of k + 1 timeframes ending in j
         let τ : Nat → S := fun m => σ (j - k + m)

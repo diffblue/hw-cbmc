@@ -38,6 +38,10 @@ Author: Daniel Kroening, dkr@amazon.com
               constraint, that satisfies all properties in S in the first
               k timeframes, and violates one of them in timeframe k
               (joint induction step).
+          Both queries also have the transition constraint of timeframe
+          k (cf. unwind), i.e., they are about paths whose state in
+          timeframe k has a successor. A counterexample is an infinite
+          path, and thus has that successor.
           The step is always checked for exactly the set S that is
           reported as proved, and every property in S passed the base
           case. The heuristics that drop properties from S only decide
@@ -387,7 +391,7 @@ Function: joint_inductiont::induction_step
 \*******************************************************************/
 
 // Lean model, in lean/joint_induction/JointInduction:
-//   Impl/Step.lean: inductionStep, droppedAt, remainingAt
+//   Impl/Step.lean: inductionStep, dropped, remaining
 // Lean theorems:
 //   Proof/Step.lean: inductionStep_unsat, inductionStep_partition,
 //     dropped_ne_nil

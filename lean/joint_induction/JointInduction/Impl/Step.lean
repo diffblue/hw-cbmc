@@ -58,8 +58,14 @@ Models `joint_inductiont::induction_step` (src/ebmc/joint_induction.cpp):
 
 The decision procedure is modelled as an `Oracle`: for every cluster it either
 returns evidence of unsatisfiability (`StepUnsat`), or a witness path of the
-step formula (`StepCex`).  `solver.get(handles[i]).is_false()` is
-"`inv i` is false in timeframe `k` of the witness".
+step formula (`StepCex`) together with `handleFalse : ι → Bool`, where
+`handleFalse i` is the outcome of `solver.get(handles[i]).is_false()`.
+
+Nothing is assumed about `handleFalse`.  A decision procedure need not give a
+value for a handle (`get` then returns nil, which is not false), and the
+properties that are marked `proved` must hold whichever properties are
+dropped.  `dropped_ne_nil` (Proof/Step.lean) is the only statement about a
+`handleFalse` that agrees with the witness.
 
 The result is the pair (proved, inconclusive).  The `while` loop is partial in
 C++; here it is well-founded recursion on the length of the cluster, and
@@ -75,9 +81,6 @@ import JointInduction.Spec.Checks
 
 namespace JointInduction
 
--- `is_false()` on a model value is decided; classically in the model.
-attribute [local instance] Classical.propDecidable
-
 -- The `h` bound by `if h : ...` is used by the termination proof, not by the
 -- branches.
 set_option linter.unusedVariables false
@@ -90,9 +93,10 @@ inductive StepResult (M : System S) (inv : ι → Pred S) (As : List (Pred S))
   /-- D_UNSATISFIABLE -/
   | unsat {cluster : List ι} (h : StepUnsat M inv As k cluster) :
       StepResult M inv As k cluster
-  /-- D_SATISFIABLE, with the path that `solver.get` reads the model from -/
-  | sat {cluster : List ι} (σ : Nat → S) (h : StepCex M inv As k cluster σ) :
-      StepResult M inv As k cluster
+  /-- D_SATISFIABLE, with a model of the step formula, and with the outcome of
+  `solver.get(handles[i]).is_false()` for every property `i` -/
+  | sat {cluster : List ι} (σ : Nat → S) (h : StepCex M inv As k cluster σ)
+      (handleFalse : ι → Bool) : StepResult M inv As k cluster
 
 /-- The decision procedure, for every cluster the loop may ask about. -/
 def Oracle (M : System S) (inv : ι → Pred S) (As : List (Pred S)) (k : Nat) :=
@@ -100,41 +104,39 @@ def Oracle (M : System S) (inv : ι → Pred S) (As : List (Pred S)) (k : Nat) :
 
 variable {M : System S} {inv : ι → Pred S} {As : List (Pred S)} {k : Nat}
 
-/-- The properties whose handle is false in the witness: `dropped`. -/
-noncomputable def droppedAt (inv : ι → Pred S) (σ : Nat → S) (k : Nat) (cluster : List ι) :
-    List ι :=
-  cluster.filter (fun i => !decide (inv i (σ k)))
+/-- The properties whose handle is false: `dropped`. -/
+def dropped (handleFalse : ι → Bool) (cluster : List ι) : List ι :=
+  cluster.filter handleFalse
 
 /-- The other properties: `remaining`. -/
-noncomputable def remainingAt (inv : ι → Pred S) (σ : Nat → S) (k : Nat)
-    (cluster : List ι) : List ι :=
-  cluster.filter (fun i => decide (inv i (σ k)))
+def remaining (handleFalse : ι → Bool) (cluster : List ι) : List ι :=
+  cluster.filter (fun i => !handleFalse i)
 
-theorem remainingAt_length_lt {σ : Nat → S} {cluster : List ι}
-    (hd : droppedAt inv σ k cluster ≠ []) :
-    (remainingAt inv σ k cluster).length < cluster.length := by
+theorem remaining_length_lt {handleFalse : ι → Bool} {cluster : List ι}
+    (hd : dropped handleFalse cluster ≠ []) :
+    (remaining handleFalse cluster).length < cluster.length := by
   apply List.length_filter_lt_length_iff_exists.mpr
   obtain ⟨x, hx⟩ := List.exists_mem_of_ne_nil _ hd
-  have hx' : x ∈ cluster ∧ ¬inv x (σ k) := by simpa [droppedAt] using hx
-  exact ⟨x, hx'.1, by simpa using hx'.2⟩
+  have hx' : x ∈ cluster ∧ handleFalse x = true := by simpa [dropped] using hx
+  exact ⟨x, hx'.1, by simp [hx'.2]⟩
 
 /-- `joint_inductiont::induction_step`. Returns the properties marked
 `proved` and the properties marked `inconclusive`. -/
-noncomputable def inductionStep (O : Oracle M inv As k) (cluster : List ι) :
+def inductionStep (O : Oracle M inv As k) (cluster : List ι) :
     List ι × List ι :=
   if cluster = [] then
     ([], [])
   else
     match O cluster with
     | .unsat _ => (cluster, [])
-    | .sat σ _ =>
-      if hd : droppedAt inv σ k cluster = [] then
+    | .sat _ _ handleFalse =>
+      if hd : dropped handleFalse cluster = [] then
         -- `dropped == 0`: give up on all of them
         ([], cluster)
       else
-        let r := inductionStep O (remainingAt inv σ k cluster)
-        (r.1, droppedAt inv σ k cluster ++ r.2)
+        let r := inductionStep O (remaining handleFalse cluster)
+        (r.1, dropped handleFalse cluster ++ r.2)
 termination_by cluster.length
-decreasing_by exact remainingAt_length_lt hd
+decreasing_by exact remaining_length_lt hd
 
 end JointInduction

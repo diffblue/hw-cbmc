@@ -9,46 +9,50 @@ it answers according to its specification):
 * every property of the cluster is marked `proved` or `inconclusive`
   (`inductionStep_partition`).
 
+Neither statement depends on which properties the loop drops: the model of
+`solver.get(handles[i]).is_false()` is an arbitrary function.
+
 Termination is not a theorem here: Lean accepted `inductionStep` as a total
 function.  `dropped_ne_nil` shows that the `dropped == 0` branch of the C++
-cannot be taken when the solver delivers a witness of the step formula; the
-branch is there for a solver that does not.
+is not taken when every property that is violated in timeframe `k` of the
+witness has a handle that reads false; the branch is there for a decision
+procedure that does not give these values.
 -/
 
 import JointInduction.Impl.Step
 
 namespace JointInduction
 
-attribute [local instance] Classical.propDecidable
-
 variable {S ι : Type} {M : System S} {inv : ι → Pred S}
   {As : List (Pred S)} {k : Nat}
 
-/-- Every property is either violated in timeframe `k` of the witness
-(dropped) or not (remaining). -/
-theorem mem_dropped_or_remaining (σ : Nat → S) (cluster : List ι) (i : ι) :
+/-- Every property of the cluster is either dropped or remains. -/
+theorem mem_dropped_or_remaining (handleFalse : ι → Bool) (cluster : List ι)
+    (i : ι) :
     i ∈ cluster ↔
-      i ∈ remainingAt inv σ k cluster ∨ i ∈ droppedAt inv σ k cluster := by
-  simp only [remainingAt, droppedAt, List.mem_filter, decide_eq_true_eq,
-    Bool.not_eq_true', decide_eq_false_iff_not]
+      i ∈ remaining handleFalse cluster ∨ i ∈ dropped handleFalse cluster := by
+  simp only [remaining, dropped, List.mem_filter]
   constructor
   · intro h
-    by_cases hv : inv i (σ k)
-    · exact Or.inl ⟨h, hv⟩
-    · exact Or.inr ⟨h, hv⟩
+    cases hv : handleFalse i
+    · exact Or.inl ⟨h, rfl⟩
+    · exact Or.inr ⟨h, rfl⟩
   · intro h
     cases h with
     | inl h => exact h.1
     | inr h => exact h.1
 
 /-- A witness of the step formula violates some property of the cluster in
-timeframe `k`, so `dropped == 0` is not taken. -/
-theorem dropped_ne_nil {σ : Nat → S} {cluster : List ι}
-    (h : StepCex M inv As k cluster σ) : droppedAt inv σ k cluster ≠ [] := by
+timeframe `k`.  If the handles of the violated properties read false, then
+`dropped == 0` is not taken. -/
+theorem dropped_ne_nil {σ : Nat → S} {cluster : List ι} {handleFalse : ι → Bool}
+    (h : StepCex M inv As k cluster σ)
+    (hget : ∀ i ∈ cluster, ¬ inv i (σ k) → handleFalse i = true) :
+    dropped handleFalse cluster ≠ [] := by
   obtain ⟨_, _, _, i, hi, hv⟩ := h
   intro hnil
-  have : i ∈ droppedAt inv σ k cluster := by
-    simp [droppedAt, hi, hv]
+  have : i ∈ dropped handleFalse cluster := by
+    simp [dropped, hi, hget i hi hv]
   rw [hnil] at this
   cases this
 
@@ -85,22 +89,22 @@ theorem inductionStep_spec (O : Oracle M inv As k) :
       | unsat h =>
         simp only
         exact ⟨fun i hi => hi, h, fun i => by simp⟩
-      | sat σ h =>
+      | sat σ h handleFalse =>
         simp only
-        by_cases hd : droppedAt inv σ k cluster = []
+        by_cases hd : dropped handleFalse cluster = []
         · rw [dite_pos' hd]
           refine ⟨fun i hi => (by cases hi), ?_, fun i => ?_⟩
           · rintro ⟨σ', _, _, _, i, hi, _⟩
             cases hi
           · simp
         · rw [dite_neg' hd]
-          have hlt := remainingAt_length_lt (inv := inv) (k := k) hd
+          have hlt := remaining_length_lt hd
           obtain ⟨h1, h2, h3⟩ :=
-            ih _ (hlen ▸ hlt) (remainingAt inv σ k cluster) rfl
+            ih _ (hlen ▸ hlt) (remaining handleFalse cluster) rfl
           refine ⟨fun i hi => ?_, h2, fun i => ?_⟩
-          · exact ((mem_dropped_or_remaining σ cluster i).mpr
+          · exact ((mem_dropped_or_remaining handleFalse cluster i).mpr
               (Or.inl (h1 i hi)))
-          · rw [mem_dropped_or_remaining (k := k) σ cluster i]
+          · rw [mem_dropped_or_remaining handleFalse cluster i]
             have := h3 i
             simp only [List.mem_append]
             constructor
