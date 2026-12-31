@@ -15,6 +15,11 @@ Author: Daniel Kroening, dkr@amazon.com
 #include "ltl.h"
 #include "temporal_expr.h"
 
+// Lean model, in lean/temporal_logic/TemporalLogic:
+//   Impl/NNF.lean: negateNode
+// Lean theorems:
+//   Proof/NNF.lean: negateNode_sound, negateNode_eq_none
+//   Proof/Dualities.lean: one theorem per rewrite
 std::optional<exprt> negate_property_node(const exprt &expr)
 {
   if(expr.id() == ID_U)
@@ -220,6 +225,11 @@ std::optional<exprt> negate_property_node(const exprt &expr)
     return {};
 }
 
+// Lean model, in lean/temporal_logic/TemporalLogic:
+//   Impl/NNF.lean: propertyNnf
+// Lean theorems:
+//   Proof/NNF.lean: propertyNnf_sound, propertyNnf_isNNF,
+//     propertyNnf_postcondition, propertyNnf_idem
 static exprt property_nnf_rec(exprt expr)
 {
   // Do the node
@@ -273,6 +283,10 @@ exprt property_nnf(exprt expr)
   return result;
 }
 
+// Lean model, in lean/temporal_logic/TemporalLogic:
+//   Impl/NNF.lean: isPropertyNnf
+// Lean theorems:
+//   Proof/NNF.lean: isPropertyNnf_iff
 bool is_property_nnf(const exprt &expr)
 {
   if(expr.id() == ID_not)
