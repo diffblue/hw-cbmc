@@ -1,0 +1,21 @@
+CORE
+main.v
+--module top --gen-interface
+^struct block_top_genblk1 \{$
+^  _u8 inner;$
+^struct block_top_named \{$
+^  _Bool flag;$
+^  struct block_top_named_sub sub;$
+^struct block_top_named_sub \{$
+^  _u4 deep;$
+^struct module_top \{$
+^  _Bool clk;$
+^  _u8 outer;$
+^  struct block_top_genblk1 genblk1;$
+^  struct block_top_named named;$
+^extern struct module_top top;$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Case named_block not implemented$

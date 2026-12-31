@@ -1,0 +1,10 @@
+CORE
+main.v
+--module top --gen-interface
+^generate block top\.gen\[[01]\] with index not supported$
+^EXIT=6$
+^SIGNAL=0$
+--
+^warning: ignoring
+^Case named_block not implemented$
+^struct block_top_gen\[

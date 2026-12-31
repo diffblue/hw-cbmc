@@ -1,0 +1,9 @@
+CORE
+main.c
+--module top --bound 2 main.v
+^EXIT=0$
+^SIGNAL=0$
+^VERIFICATION SUCCESSFUL$
+--
+^warning: ignoring
+type inconsistency when mapping
