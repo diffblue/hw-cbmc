@@ -170,6 +170,7 @@ def runEv (ev : Ev) : SimM Unit := do
   | .assign aid => runAssign aid
   | .update r v => writeRef r v
   | .updateSig id v => writeSig id v
+  | .trigger r => triggerRef r
   | .atick aid => assertTick aid
   | .drive did v => driveSlot did v
   | .decay nid e => decayNet nid e
@@ -282,7 +283,7 @@ def timeSteps : Nat → SimM Unit
       for ev in evs do
         match ev with
         -- the propagation of a continuous assignment is an active event
-        | .update .. | .updateSig .. | .drive .. => pushNBA ev
+        | .update .. | .updateSig .. | .drive .. | .trigger .. => pushNBA ev
         | ev => pushActive ev
       timeSteps fuel
 

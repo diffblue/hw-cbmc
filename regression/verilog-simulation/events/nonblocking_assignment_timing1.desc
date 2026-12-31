@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+nonblocking_assignment_timing1.sv
+
+activate-multi-line-match
+^strobe a=1\nb=1\nm\[0\]=7 m\[1\]=0\nm\[0\]=7 m\[1\]=0\nm\[0\]=7 m\[1\]=8$
+^EXIT=0$
+^SIGNAL=0$

@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+nonblocking_trigger2.sv
+
+activate-multi-line-match
+^1: x\.e\n3: y\.e\n4: x\.e\n6: y\.e\n11: e\n17: v=7\n18: l\n20: done\n21: done\nn=2\nfile nonblocking_trigger2\.sv line 74: \$finish called at time 22$
+^EXIT=0$
+^SIGNAL=0$

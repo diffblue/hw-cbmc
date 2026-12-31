@@ -1,0 +1,9 @@
+CORE vlsim-unsupported
+nonblocking_trigger_null.sv
+
+activate-multi-line-match
+^before\nsimulation error: null object handle dereferenced \(8\.4\)$
+^EXIT=3$
+^SIGNAL=0$
+--
+^wrong$
