@@ -1,0 +1,19 @@
+CORE vlsim-unsupported
+queue_append.sv
+
+^append: '\{1, 0, 3, 4\}$
+^ignored: '\{1, 0, 3, 4\}$
+^existing: '\{1, 7, 13, 6\}, 13 0$
+^read: 0 4$
+^read and write: '\{1, 7, 13, 6, 1, 2\}$
+^part: 2 1 xxxx xxx1$
+^part: '\{'\{0, 0, 1\}\} 1 xxxx0101$
+^nested: '\{'\{1, 2\}, '\{3\}\} 2 6 1$
+^nested: 1 7 1$
+^arguments: '\{5, 3, 6\}$
+^before: 0$
+^nonblocking: '\{3, 2\} 0$
+^constant: 1240 1240$
+^EXIT=0$
+^SIGNAL=0$
+--

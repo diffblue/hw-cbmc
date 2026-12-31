@@ -48,13 +48,15 @@ are `vlsim-unsupported`.
 ## arrays
 
 Unpacked arrays (IEEE 1800-2017 Clause 7).  vlsim does not support
-literals of associative arrays and writes to parts of their entries, so these are `vlsim-unsupported`.
+literals of associative arrays and writes to parts of their entries, and rejects the constructs of `queue_append.sv`, so these are `vlsim-unsupported`.
 
 | Test | Checks |
 |---|---|
 | `assoc_default.sv` | associative array literals with indices and `default` (7.9.11): the value of the entries that do not exist, which are not allocated, for several index types and nested element types; the methods, `delete`, copies, arguments, results, `==`, and entries allocated by a write (7.8.7) |
 | `assoc_partial_write.sv` | a write to a part of an entry of an associative array that does not exist allocates the entry with its initial value first (7.8.7): elements, members, bit- and part-selects, nested arrays, `++` and `+=`, nonblocking assignments, `output`, `inout` and `ref` arguments |
 | `assoc_partial_write_err1.sv` | elements of associative arrays in constant functions are `unsupported`, also if they are only written |
+| `assoc_invalid_index.sv` | indices of associative arrays with x or z bits (7.8.6): writes have no effect and reads yield the value of an entry that does not exist, for several index types; partial writes, `++` and `+=`, `exists`, `delete`, literals, arguments, nonblocking assignments |
+| `queue_append.sv` | a write to the element after the last one of a queue appends an element (7.10.1), also a part of it, in nested arrays, by arguments, by nonblocking assignments and in constant functions; writes to other elements that do not exist have no effect; `$` in index expressions |
 | `assoc_default_err1.sv`, `assoc_literal_err1.sv` | a default that is not a value of the element type is `unsupported`; an item without an index is an error (7.9.11) |
 
 ## strings

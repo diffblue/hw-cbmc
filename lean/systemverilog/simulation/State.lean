@@ -131,6 +131,9 @@ inductive Sel where
   | char (i : Int)
   /-- element of an associative array with elements of type `et` -/
   | key (k : Val) (et : Ty)
+  /-- element of a queue with elements of type `et`: a write to the
+  position after the last element appends one (7.10.1) -/
+  | queueElem (i : Int) (et : Ty)
   deriving Inhabited
 
 /-- A resolved lvalue: a signal and a path into its value, and the type

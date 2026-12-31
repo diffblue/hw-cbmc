@@ -152,13 +152,19 @@ def assocGet (kvs : Array (Val × Val)) (dflt : Option Val) (k : Val) (et : Ty) 
 
 /-- Update the part of a stored value selected by `path`.  An entry of an
 associative array that does not exist is allocated with its initial value
-first (7.8.7). -/
+first (7.8.7), and so is the element after the last one of a queue
+(7.10.1). -/
 def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
   match path, old with
   | [], _ => v
   | .bits off _ :: _, .bv x => .bv (x.insert off (v.toBV 0))
   | .elem i :: rest, .arr es =>
     if i ≥ 0 && i.toNat < es.size then .arr (es.set! i.toNat (updatePath es[i.toNat]! rest v))
+    else old
+  | .queueElem i et :: rest, .arr es =>
+    if i == es.size then .arr (es.push (updatePath (defaultVal et) rest v))
+    else if i ≥ 0 && i.toNat < es.size then
+      .arr (es.set! i.toNat (updatePath es[i.toNat]! rest v))
     else old
   | .field i :: rest, .strct fs =>
     if i < fs.size then .strct (fs.set! i (updatePath fs[i]! rest v)) else old
@@ -181,6 +187,8 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .bits off w :: _, .bv x => .bv (x.extract off w)
   | .elem i :: rest, .arr es =>
     if i ≥ 0 && i.toNat < es.size then readPath es[i.toNat]! rest ty else defaultVal ty
+  | .queueElem i et :: rest, .arr es =>
+    readPath (if i ≥ 0 && i.toNat < es.size then es[i.toNat]! else defaultVal et) rest ty
   | .field i :: rest, .strct fs => if i < fs.size then readPath fs[i]! rest ty else defaultVal ty
   | .char i :: _, .str s =>
     let cs := s.toList
@@ -188,8 +196,9 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .key k et :: rest, .assoc kvs d => readPath (assocGet kvs d k et) rest ty
   | _, _ => defaultVal ty
 
-/-- Does `path` select an entry of an associative array that does not
-exist, or a part of one?  A write allocates it (7.8.7). -/
+/-- Does `path` select (a part of) an entry of an associative array that
+does not exist, or of the element after the last one of a queue?  A write
+allocates it (7.8.7, 7.10.1). -/
 def pathAllocates (v : Val) (path : List Sel) : Bool :=
   match path, v with
   | .key k _ :: rest, .assoc kvs _ =>
@@ -198,8 +207,46 @@ def pathAllocates (v : Val) (path : List Sel) : Bool :=
     | none => true
   | .elem i :: rest, .arr es =>
     i ≥ 0 && i.toNat < es.size && pathAllocates es[i.toNat]! rest
+  | .queueElem i _ :: rest, .arr es =>
+    i == es.size || (i ≥ 0 && i.toNat < es.size && pathAllocates es[i.toNat]! rest)
   | .field i :: rest, .strct fs => i < fs.size && pathAllocates fs[i]! rest
   | _, _ => false
+
+/-- Does passing the lvalue with `path` by reference allocate an entry of
+an associative array (7.8.7)?  An element is appended to a queue only when
+it is written (7.10.1). -/
+def refAllocates (v : Val) (path : List Sel) : Bool :=
+  match path, v with
+  | .key k _ :: rest, .assoc kvs _ =>
+    match kvs.find? (fun (k', _) => k' == k) with
+    | some (_, x) => refAllocates x rest
+    | none => !rest.any (· matches .queueElem ..)
+  | .elem i :: rest, .arr es | .queueElem i _ :: rest, .arr es =>
+    i ≥ 0 && i.toNat < es.size && refAllocates es[i.toNat]! rest
+  | .field i :: rest, .strct fs => i < fs.size && refAllocates fs[i]! rest
+  | _, _ => false
+
+/-- An index of an associative array with x or z bits is invalid: no entry
+has it, and a write has no effect (7.8.6). -/
+def invalidKey (k : Val) : Bool :=
+  match k with
+  | .bv x => x.b != 0
+  | _ => false
+
+/-- An index expression of a queue with the position `last` of its last
+element for `$` (7.10.1).  The `$` in an index of another array in the
+expression belongs to that array. -/
+def substDollar (last : Int) (e : Expr Ann) : Expr Ann :=
+  match e with
+  | .dollar a =>
+    let digits := String.ofList (Nat.toDigits 16 (BV.ofInt 32 last).a)
+    .lit a (.int { size := some 32, based := true, signed := true, base := .hex, digits })
+  | .unary a op x => .unary a op (substDollar last x)
+  | .binary a op l r => .binary a op (substDollar last l) (substDollar last r)
+  | .cond a c t f => .cond a (substDollar last c) (substDollar last t) (substDollar last f)
+  | .castSimple a t x => .castSimple a t (substDollar last x)
+  | .castSign a s x => .castSign a s (substDollar last x)
+  | e => e
 
 /-- Fixed-point notation with `p` decimals (`%.pf`). -/
 def fmtFixed (f : Float) (p : Nat) : String :=
@@ -1359,15 +1406,19 @@ termination_by (fuel, 0)
 /-- The value of an index into the array elements `es`; `$` is the last
 element of a queue (7.10.1). -/
 def indexIn (fuel : Nat) (es : Array Val) (i : Expr Ann) : SimM (Option Int) := do
-  if i matches .dollar _ then return some ((es.size : Int) - 1)
-  return valInt? (← (eval fuel) i) i.ann.final.signed
+  let last := (es.size : Int) - 1
+  if i matches .dollar _ then return some last
+  return valInt? (← (eval fuel) (substDollar last i)) i.ann.final.signed
 termination_by (fuel, 1)
 
 /-- The value of an index of an associative array with dimension `d`,
-converted to the index type (7.8). -/
+converted to the index type (7.8); an invalid one (`invalidKey`) is not
+converted, since x and z bits would become 0 in a 2-state type. -/
 def keyVal (fuel : Nat) (d : UDim) (i : Expr Ann) : SimM Val := do
   match d with
-  | .assoc k => if k matches .void then (eval fuel) i else return convert (← (eval fuel) i) i.ann.final k
+  | .assoc k =>
+    let v ← (eval fuel) i
+    return if k matches .void || invalidKey v then v else convert v i.ann.final k
   | _ => (eval fuel) i
 termination_by (fuel, 1)
 
@@ -1917,7 +1968,7 @@ def evalPattern (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SimM Val := do
       | .keyIndex _ k x =>
         let kv ← (keyVal fuel) d k
         let v ← itemVal x et
-        kvs := (kvs.filter (·.1 != kv)).push (kv, v)
+        unless invalidKey kv do kvs := (kvs.filter (·.1 != kv)).push (kv, v)
       | _ => unsupported "an item without an index in an associative array literal (7.9.11)"
     return .assoc kvs dflt
   | .unpacked et _ =>
@@ -2051,15 +2102,17 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
     match r.ty with
     | .unpacked et d =>
       match d with
-      | .assoc _ => return { r with path := r.path ++ [.key (← (keyVal fuel) d i) et], ty := et }
+      | .assoc _ =>
+        let k ← (keyVal fuel) d i
+        return { r with path := r.path ++ [.key k et], ty := et, void := r.void || invalidKey k }
       | d =>
-        let size := match readPath ((← get).vals[r.sig]!) r.path r.ty with
-          | .arr es => es.size
-          | _ => 0
-        let k? ← if i matches .dollar _ then pure (some ((size : Int) - 1))
-          else pure (valInt? (← (eval fuel) i) i.ann.final.signed)
-        match k? with
-        | some k => return { r with path := r.path ++ [.elem (arrPos d k)], ty := et }
+        let es := match readPath ((← get).vals[r.sig]!) r.path r.ty with
+          | .arr es => es
+          | _ => #[]
+        match ← (indexIn fuel) es i with
+        | some k =>
+          let sel := if d matches .queue then .queueElem k et else .elem (arrPos d k)
+          return { r with path := r.path ++ [sel], ty := et }
         | none => return { r with void := true, ty := et }
     | .string =>
       match valInt? (← (eval fuel) i) i.ann.final.signed with
@@ -2420,7 +2473,7 @@ def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics
           if !r.void then
             let cur ← readRef r
             -- an entry of an associative array is allocated (7.8.7)
-            if pathAllocates (← readSig r.sig) r.path then
+            if refAllocates (← readSig r.sig) r.path then
               let fuel + 1 := fuel | outOfFuel
               (writeRef fuel) r cur
             let id ← allocSig p.d.name ty false cur
