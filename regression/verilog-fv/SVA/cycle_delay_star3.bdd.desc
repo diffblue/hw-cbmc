@@ -1,4 +1,4 @@
-CORE lean-frontend-output
+CORE
 cycle_delay_star3.sv
 --bdd
 ^\[main.p0\] ##\[\*\] main\.x == 4: FAILURE: property not supported by BDD engine$

@@ -448,10 +448,12 @@ def Deferral.isDeferred : Deferral → Bool
 /-! ## Sequences and properties (16.6–16.13, A.2.10) -/
 
 /-- A cycle delay or repetition range (A.2.10): `lo` alone
-(`hi = none`), `lo:$` (`hi = some none`) or `lo:hi`. -/
+(`hi = none`), `lo:$` (`hi = some none`) or `lo:hi`.  `[*]` and `[+]` are
+`0:$` and `1:$` (16.7, 16.9.2) with `shorthand`, which is only for printing. -/
 structure SRange (α : Type) where
   lo : Expr α
   hi : Option (Option (Expr α))
+  shorthand : Bool := false
   deriving Inhabited
 
 /-- Repetition operators (16.9.2). -/
