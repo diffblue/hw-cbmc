@@ -1,0 +1,13 @@
+CORE
+disable_iff1.sv
+
+^Attempting liveness lemma$
+^\[main\.p0\] always \(disable iff \(main\.rst\) main\.x <= 3\): PROVED .*$
+^\[main\.p1\] always s_eventually main\.x == 3: PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+A proved property that is a disjunction, but not a ranking function lemma,
+used to violate an invariant in the liveness lemma engine.
