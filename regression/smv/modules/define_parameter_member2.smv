@@ -1,0 +1,15 @@
+MODULE cell(left)
+VAR
+  out : boolean;
+ASSIGN
+  init(out) := FALSE;
+  next(out) := left.ack;
+DEFINE
+  left.ack := !out;
+
+MODULE main
+VAR
+  c1 : cell(c2);
+  c2 : cell(c1);
+SPEC
+  AG !c1.out
