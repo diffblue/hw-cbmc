@@ -50,7 +50,8 @@ structure Hooks where
   write    : Nat → Val → SimM Unit
   alloc    : String → Ty → Val → SimM Nat
   allocObj : String → SimM Nat
-  bind     : Subroutine Ann → List (Expr Ann) → SimM (Std.HashMap String Nat)
+  bind     : Subroutine Ann → Nat → List (Std.HashMap String Nat) → List (Expr Ann) →
+    SimM (Std.HashMap String Nat)
   /-- the signals that an expression reads -/
   sigs     : Expr Ann → SimM (List Nat)
   edge     : Option Edge → Val → Val → Bool

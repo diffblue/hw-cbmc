@@ -1,0 +1,12 @@
+CORE vlsim-unsupported
+default_argument_scope1.sv
+
+^f 56 16 52$
+^s 5$
+^n 1 2$
+^id 1$
+^w 1$
+^w 2$
+^EXIT=0$
+^SIGNAL=0$
+--

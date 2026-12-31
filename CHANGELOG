@@ -15,6 +15,8 @@
 * SystemVerilog: assignments to realtime variables are no longer ignored,
   and realtime combined with real or shortreal yields real
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
+* svsim: default arguments are evaluated in the scope of the declaration of
+  the subroutine
 
 # EBMC 6.5
 
