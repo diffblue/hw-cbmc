@@ -85,22 +85,15 @@ void verilog_typecheckt::elaborate_genvar_decl(
     symbol.name = hierarchical_identifier(symbol.base_name);
     symbol.pretty_name = strip_verilog_root_prefix(symbol.name);
 
-    genvars[symbol.base_name] = -1;
+    genvars[symbol.base_name] = {}; // not assigned yet
 
     add_symbol(symbol);
 
     // When used in a for loop, these come with an initial value.
     if(declarator.has_value())
     {
-      mp_integer rhs = convert_integer_constant_expression(declarator.value());
-
-      if(rhs < 0)
-      {
-        throw errort().with_location(declarator.value().source_location())
-          << "must not assign negative value to genvar";
-      }
-
-      genvars[symbol.base_name] = rhs;
+      genvars[symbol.base_name] =
+        convert_integer_constant_expression(declarator.value());
     }
   }
 }
@@ -142,7 +135,8 @@ verilog_typecheckt::module_itemst verilog_typecheckt::elaborate_generate_item(
     irept &variables = set_genvars.add("variables");
 
     for(const auto &it : genvars)
-      variables.set(it.first, integer2string(it.second));
+      if(it.second.has_value())
+        variables.set(it.first, integer2string(*it.second));
 
     dest = elaborate_level({set_genvars});
   }
@@ -290,15 +284,7 @@ void verilog_typecheckt::elaborate_generate_assign(
       << "expected genvar on left hand side of assignment";
   }
 
-  mp_integer rhs = convert_integer_constant_expression(statement.rhs());
-
-  if(rhs<0)
-  {
-    throw errort().with_location(statement.rhs().source_location())
-      << "must not assign negative value to genvar";
-  }
-  
-  it->second=rhs;
+  it->second = convert_integer_constant_expression(statement.rhs());
 }
 
 /*******************************************************************\

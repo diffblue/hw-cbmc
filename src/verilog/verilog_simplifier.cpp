@@ -240,6 +240,44 @@ static exprt verilog_simplifier_rec(exprt expr, const namespacet &ns)
     if(op.is_constant())
       expr = onehot0(to_constant_expr(op), ns);
   }
+  else if(expr.id() == ID_shl || expr.id() == ID_lshr || expr.id() == ID_ashr)
+  {
+    // The shift distance is always treated as unsigned, 1800-2017 11.4.10,
+    // but the simplifier doesn't know how to simplify negative distances.
+    // Everything is shifted out by the width of the operand.
+    auto &shift_expr = to_shift_expr(expr);
+    auto distance = numeric_cast<mp_integer>(shift_expr.distance());
+    auto type = type_try_dynamic_cast<bitvector_typet>(expr.type());
+    if(distance.has_value() && type != nullptr)
+    {
+      if(*distance < 0)
+      {
+        const auto &distance_type = shift_expr.distance().type();
+        *distance += power(2, to_bitvector_type(distance_type).get_width());
+      }
+
+      shift_expr.distance() = from_integer(
+        std::min(*distance, mp_integer{type->get_width()}), natural_typet{});
+    }
+  }
+  else if(expr.id() == ID_power)
+  {
+    // The simplifier doesn't know how to simplify negative exponents,
+    // 1800-2017 Table 11-4
+    auto &power_expr = to_power_expr(expr);
+    auto base = numeric_cast<mp_integer>(power_expr.base());
+    auto exponent = numeric_cast<mp_integer>(power_expr.exponent());
+    if(base.has_value() && exponent.has_value() && *exponent < 0)
+    {
+      // the result for base zero is 'x, which is 0 when two-valued
+      mp_integer result = 0;
+      if(*base == 1 || (*base == -1 && *exponent % 2 == 0))
+        result = 1;
+      else if(*base == -1)
+        result = -1;
+      expr = from_integer(result, expr.type());
+    }
+  }
 
   // We fall back to the simplifier to approximate
   // the standard's definition of 'constant expression'.

@@ -152,7 +152,7 @@ protected:
   ranget convert_range(const exprt &range);
 
   // to be overridden
-  virtual mp_integer genvar_value(const irep_idt &identifier)
+  virtual std::optional<mp_integer> genvar_value(const irep_idt &identifier)
   {
     PRECONDITION(false);
   }
