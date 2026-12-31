@@ -369,10 +369,9 @@ void random_traces(
   std::size_t number_of_traces,
   std::size_t number_of_trace_steps,
   const ebmc_solver_factoryt &solver_factory,
-  message_handlert &message_handler)
+  message_handlert &message_handler,
+  std::size_t random_seed)
 {
-  std::size_t random_seed = 0;
-
   random_tracest(transition_system, solver_factory, message_handler)(
     consumer, random_seed, number_of_traces, number_of_trace_steps);
 }
