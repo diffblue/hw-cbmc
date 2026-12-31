@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+assoc_partial_write_err1.sv
+
+^file assoc_partial_write_err1\.sv line 7: type error in module 'main', constant function 'f': unsupported constant expression: a select of an associative array$
+^EXIT=1$
+^SIGNAL=0$
+--

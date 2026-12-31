@@ -48,11 +48,13 @@ are `vlsim-unsupported`.
 ## arrays
 
 Unpacked arrays (IEEE 1800-2017 Clause 7).  vlsim does not support
-literals of associative arrays, so these are `vlsim-unsupported`.
+literals of associative arrays and writes to parts of their entries, so these are `vlsim-unsupported`.
 
 | Test | Checks |
 |---|---|
 | `assoc_default.sv` | associative array literals with indices and `default` (7.9.11): the value of the entries that do not exist, which are not allocated, for several index types and nested element types; the methods, `delete`, copies, arguments, results, `==`, and entries allocated by a write (7.8.7) |
+| `assoc_partial_write.sv` | a write to a part of an entry of an associative array that does not exist allocates the entry with its initial value first (7.8.7): elements, members, bit- and part-selects, nested arrays, `++` and `+=`, nonblocking assignments, `output`, `inout` and `ref` arguments |
+| `assoc_partial_write_err1.sv` | elements of associative arrays in constant functions are `unsupported`, also if they are only written |
 | `assoc_default_err1.sv`, `assoc_literal_err1.sv` | a default that is not a value of the element type is `unsupported`; an item without an index is an error (7.9.11) |
 
 ## strings
