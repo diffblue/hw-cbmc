@@ -1,0 +1,13 @@
+CORE
+import_scope1.sv
+--bound 0
+^\[main\.p0\] always my_pkg::P == 3: PROVED .*$
+^\[main\.p1\] always other_pkg::Q == 4: PROVED .*$
+^\[main\.p2\] always my_pkg::v == my_pkg::v: PROVED .*$
+^\[main\.p3\] always my_pkg::B == 1: PROVED .*$
+^\[main\.p4\] always my_pkg::f\(1\) == 2: PROVED .*$
+^\[main\.p5\] always main\.w\[3:0\] == main\.w\[3:0\]: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--

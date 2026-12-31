@@ -70,6 +70,13 @@ inductive Ent where
   | scope (sid : Nat)
   /-- a declaration that is not synthesized, with the reason -/
   | bad (why : String)
+  /-- a name of an enumeration (6.19): its value is that of the enum type
+  of the expression -/
+  | enumName
+  /-- a name imported from a package (26.3), declared in the scope `sid`
+  of a package; `exported`: in the scope of a package that exports it
+  (26.6) -/
+  | imported (sid : Nat) (exported : Bool)
   deriving Inhabited
 
 structure ScopeInfo where
@@ -668,20 +675,41 @@ def declare (n : String) (e : Ent) : SM Unit := do
       | f :: fs => { s with frames := f.insert n e :: fs }
       | [] => s
 
-def lookupChain (scopes : Array ScopeInfo) (sid : Nat) (n : String) : Option Ent :=
+/-- The entity `e` found for the name `n` in scope `sid`, and the scope
+that declares it: that of the package for an imported name (26.3). -/
+def resolveImport (scopes : Array ScopeInfo) (sid : Nat) (n : String) (e : Ent) :
+    Option (Nat × Ent) :=
+  match e with
+  | .imported psid _ => (scopes[psid]?.bind (·.names.get? n)).map (psid, ·)
+  | e => some (sid, e)
+
+/-- The member `n` of scope `sid`, and the scope that declares it. -/
+def memberAt (scopes : Array ScopeInfo) (sid : Nat) (n : String) : Option (Nat × Ent) :=
+  (scopes[sid]?.bind (·.names.get? n)).bind (resolveImport scopes sid n)
+
+/-- The member `n` of scope `sid`. -/
+def memberOf (sid : Nat) (n : String) : SM (Option Ent) := do
+  return (memberAt (← get).scopes sid n).map (·.2)
+
+/-- The declaration of `n` visible in scope `sid` (23.9), and the scope
+that declares it. -/
+def lookupChainAt (scopes : Array ScopeInfo) (sid : Nat) (n : String) : Option (Nat × Ent) :=
   go (scopes.size + 1) sid
 where
-  go : Nat → Nat → Option Ent
+  go : Nat → Nat → Option (Nat × Ent)
   | 0, _ => none
   | k + 1, sid =>
     match scopes[sid]? with
     | none => none
     | some sc =>
       match sc.names.get? n with
-      | some e => some e
+      | some e => resolveImport scopes sid n e
       | none => match sc.parent with
         | some p => go k p
         | none => none
+
+def lookupChain (scopes : Array ScopeInfo) (sid : Nat) (n : String) : Option Ent :=
+  (lookupChainAt scopes sid n).map (·.2)
 
 /-- The scope of an instance named by the first component `n` of a
 hierarchical name, upwards from scope `sid` (23.8): an enclosing instance
@@ -708,21 +736,71 @@ where
         | some p => go k p
         | none => none
 
+/-- Resolve `[scope::]n` (23.9, 26.3): the entity and the scope that
+declares it, `none` for a name of a block or subroutine (`frames`). -/
+def lookupAt (pkg : Option String) (n : String) : SM (Option (Option Nat × Ent)) := do
+  let s ← get
+  let inScope (r : Option (Nat × Ent)) : Option (Option Nat × Ent) := r.map fun (sid, e) => (some sid, e)
+  match pkg with
+  | some "$unit" => return inScope (memberAt s.scopes s.unitScope n)
+  | some p => return inScope ((s.packages.lookup p).bind (memberAt s.scopes · n))
+  | none =>
+    match (s.frames.findSome? (·.get? n) : Option Ent) with
+    | some (.imported psid _) => return inScope (memberAt s.scopes psid n)
+    | some e => return some (none, e)
+    | none => return inScope (lookupChainAt s.scopes s.cur n)
+
 /-- Resolve `[scope::]n` (23.9, 26.3). -/
 def lookup (pkg : Option String) (n : String) : SM (Option Ent) := do
+  return (← lookupAt pkg n).map (·.2)
+
+/-- Declare the names that `import p::item` or `import p::*` (`item` is
+`none`) makes visible in the current scope (26.3).  A wildcard import does
+not hide the names declared in the scope so far, and later declarations
+replace its names.  Names that have no entity (types) are skipped. -/
+def declImport (p : String) (item : Option String) : SM Unit := do
   let s ← get
-  match pkg with
-  | some "$unit" => return (s.scopes[s.unitScope]?.bind (·.names.get? n))
-  | some p =>
-    match s.packages.lookup p with
-    | some sid => return s.scopes[sid]?.bind (·.names.get? n)
-    | none => return none
+  let some psid := s.packages.lookup p | return
+  let some psc := s.scopes[psid]? | return
+  match item with
+  | some n =>
+    if let some (o, _) := memberAt s.scopes psid n then declare n (.imported o false)
   | none =>
-    if let some e := s.frames.findSome? (·.get? n) then return some e
-    if let some e := lookupChain s.scopes s.cur n then return some e
-    if let some e := lookupChain s.scopes s.unitScope n then return some e
-    -- names imported from packages (26.3)
-    return s.packages.findSome? fun (_, sid) => s.scopes[sid]?.bind (·.names.get? n)
+    let here : Std.HashMap String Ent := match s.frames with
+      | f :: _ => f
+      | [] => (s.scopes[s.cur]?.map (·.names)).getD {}
+    for (n, e) in psc.names.toList do
+      if here.contains n then continue
+      match e with
+      | .imported o true => declare n (.imported o false)
+      | .imported _ false => pure ()
+      | _ => declare n (.imported psid false)
+
+/-- The export declaration `export q::x`, `export q::*` (`x?` is `none`)
+or `export *::*` (both are `none`) of the package with scope `sid` (26.6):
+other scopes can import the names from it. -/
+def declExport (sid : Nat) (q? x? : Option String) : SM Unit := do
+  let s ← get
+  let some sc := s.scopes[sid]? | return
+  let qsid? := q?.bind fun q => s.packages.lookup q
+  for (n, e) in sc.names.toList do
+    let .imported o false := e | continue
+    let named := x?.all (· == n)
+    -- the declaration imported from `q`
+    let fromQ := q?.isNone || (qsid?.bind (memberAt s.scopes · n)).any (·.1 == o)
+    if named && fromQ then declareIn sid n (.imported o true)
+
+/-- The names of the enumerations declared by a data type (6.19), also in
+its members. -/
+def enumNames (fuel : Nat) (dt : DataType Ann) : List String :=
+  match fuel, dt with
+  | _ + 1, .enum _ items _ => items.map fun | .mk n _ => n
+  | fuel + 1, .struct _ _ _ ms _ => ms.flatMap fun | .mk t _ _ => enumNames fuel t
+  | _, _ => []
+
+/-- Declare the names of the enumerations of a data type (6.19). -/
+def declEnums (dt : DataType Ann) : SM Unit := do
+  for n in enumNames aggFuel dt do declare n .enumName
 
 /-! ## Signals and variables -/
 

@@ -1,0 +1,8 @@
+CORE
+generate_block_initializer.sv
+--lean-frontend --bound 1
+^\[main\.p0\] .*: PROVED up to bound 1$
+^\[main\.p1\] .*: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--

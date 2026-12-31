@@ -1,0 +1,11 @@
+CORE broken-cpp-frontend
+import_scope2.sv
+--bound 0
+^\[main\.p0\] always main\.P == 9: PROVED .*$
+^\[main\.p1\] always my_pkg::Q == 4: PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A local declaration hides the name of a wildcard import (1800-2017 26.3).
+The C++ front end uses the parameter of the package.

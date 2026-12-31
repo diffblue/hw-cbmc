@@ -101,8 +101,9 @@ For the bridge, the synthesis runs in a model-checking mode
   EBMC: the label with the path of instances, generate blocks and named
   blocks (`main.s.chk.q0`), else `assert.N`, `assume.N`, `cover.N`,
   numbered per module in source order; the description follows EBMC's
-  `expr2verilog`.  A local variable with an initial value (a `local
-  input` formal, `int x = e;`) that is read a fixed number `k` of ticks
+  `expr2verilog`, where a name has the scope that declares it, also when it
+  is imported (`main.x`, `p::x`, `$unit::x`).  A local variable with an
+  initial value (a `local input` formal, `int x = e;`) that is read a fixed number `k` of ticks
   after the start of its sequence or property is `$past(e, k)`.
   If `e` is constant (also a net with a constant driver), it can be read
   at any tick.
