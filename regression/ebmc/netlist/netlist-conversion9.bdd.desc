@@ -1,0 +1,13 @@
+CORE
+netlist-conversion9.sv
+--bdd
+^\[main\.p0\] .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Element 1 of w reads element 0 as a whole, while the bits of element 0
+are assigned one by one. The netlist conversion must not use the bits of
+element 0 before they are set; before it converted only the operand bits
+that selects take (#2844), --aig, --bdd and --ic3 proved p0.
