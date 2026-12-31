@@ -157,7 +157,7 @@ inductive K where
   | foreverK (body : Stmt Ann)
   | doWhileK (body : Stmt Ann) (c : Expr Ann)
   /-- remaining index tuples of a `foreach` loop and the loop variables -/
-  | foreachK (vars : List Nat) (tuples : List (List Int)) (body : Stmt Ann)
+  | foreachK (vars : List Nat) (tuples : List (List Val)) (body : Stmt Ann)
   /-- `always_comb`/`always_latch`/`@*`: after the body, wait for a change of
   one of the signals read, then run it again -/
   | combK (sens : List Nat) (body : Stmt Ann)

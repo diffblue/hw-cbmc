@@ -969,6 +969,29 @@ def foreachDims (t : Ty) (v : Option Val) : List (List Int) :=
     | _ => []
   | _ => []
 
+/-- The types of the loop variables of a `foreach` over an array of type
+`t`: the index type for an associative array, else `int` (12.7.3). -/
+def foreachTys : Ty → List Ty
+  | .unpacked e d => d.indexTy :: foreachTys e
+  | _ => []
+
+/-- Index tuples of a `foreach` loop with the loop variables `vars` over
+the value `v` of type `t` (12.7.3), the last variable changing fastest.
+The indices of each dynamically sized dimension (dynamic array, queue,
+associative array) are those of the element selected by the indices before
+it; if that dimension is skipped, those of its first element. -/
+def foreachIdx : (vars : List (Option String)) → (t : Ty) → (v : Val) → List (List Val)
+  | [], _, _ => [[]]
+  | x :: xs, .unpacked e d, v =>
+    let es := (arrElems d v).toList
+    let es := if x.isSome then es else es.take 1
+    es.flatMap fun (k, w) =>
+      (foreachIdx xs e w).map fun t => if x.isSome then k :: t else t
+  | x :: xs, t, v =>
+    let dims := (foreachDims t (some v)).take (xs.length + 1)
+    -- only the dimensions with a loop variable are iterated
+    let used := (dims.zip (x :: xs)).filterMap fun (d, x) => x.map fun _ => d
+    used.foldr (fun d acc => d.flatMap fun i => acc.map (Val.bv (BV.ofInt 32 i) :: ·)) [[]]
 
 
 /-! ### Classes (Clause 8) -/
@@ -3374,12 +3397,8 @@ def suspendEvents (fuel : Nat) (evs : List (EventExpr Ann)) : SimM Unit := do
 termination_by (fuel, 1)
 
 /-- Index tuples of a `foreach` loop (12.7.3). -/
-def foreachTuples (fuel : Nat) (arr : Expr Ann) (vars : List (Option String)) : SimM (List (List Int)) := do
-  let v ← (eval fuel) arr
-  let dims := (foreachDims arr.ann.self (some v)).take vars.length
-  -- only the dimensions with a loop variable are iterated
-  let used := (dims.zip vars).filterMap fun (d, x) => x.map fun _ => d
-  return used.foldr (fun d acc => d.flatMap fun i => acc.map (i :: ·)) [[]]
+def foreachTuples (fuel : Nat) (arr : Expr Ann) (vars : List (Option String)) : SimM (List (List Val)) := do
+  return foreachIdx vars arr.ann.self (← (eval fuel) arr)
 termination_by (fuel, 1)
 
 /-- Execute one continuation. -/
@@ -3403,7 +3422,7 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
     match tuples with
     | [] => pure ()
     | t :: ts =>
-      for (id, i) in vars.zip t do (writeSig fuel) id (.bv (BV.ofInt 32 i))
+      for (id, i) in vars.zip t do (writeSig fuel) id i
       pushK [.stmt body, .foreachK vars ts body]
   | .combK sens body =>
     pushK [.stmt body, .combK sens body]
@@ -3864,9 +3883,10 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     let tuples ← (foreachTuples fuel) arr vars
     pushLocals
     let mut ids := []
-    for v in vars do
+    -- the packed dimensions, after the unpacked ones, have `int` indices
+    for (v, ty) in vars.zip (foreachTys arr.ann.self ++ vars.map fun _ => Ty.int) do
       if let some n := v then
-        let id ← allocSig n Ty.int false (.bv (BV.zero 32))
+        let id ← allocSig n ty false (defaultVal ty)
         addLocal n id
         ids := ids ++ [id]
     pushK [.foreachK ids tuples body, .popLocals true]

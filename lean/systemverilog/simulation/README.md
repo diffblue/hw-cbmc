@@ -173,6 +173,9 @@ are woken in the order in which they started waiting).
 * Blocking, nonblocking (with delay) and operator assignments; `++`/`--`;
   `if`, `case`/`casez`/`casex`/`case inside`, `for`, `while`, `do`-`while`,
   `repeat`, `forever`, `foreach`, `break`, `continue`, `return`.
+  `foreach` (12.7.3) visits the entries that exist when the loop starts;
+  the loop variable of an associative dimension has its index type, and
+  the keys are visited in their order (7.9.4).
 * Functions and tasks with input/output/inout arguments (copy-in/copy-out),
   `ref` and `const ref` arguments (13.5.2): the formal is an alias of the
   actual (a variable, an element of an unpacked array, a member of an

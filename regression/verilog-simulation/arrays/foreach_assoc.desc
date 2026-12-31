@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+foreach_assoc.sv
+
+activate-multi-line-match
+^name a=1\nname b=2\nname c=3\nint -3=minus\nint 2=two\nint 10=ten\nbyte 7 bits=8\nbyte 200 bits=8\nenum RED=2\nenum BLUE=1\nnested o 9=90\nnested p 4=40\nnested p 5=50\nouter o 1\nouter p 2\nqueue u 0=1\nqueue u 1=2\nqueue w 0=3\nfixed_assoc 1 z\ndyn 0 0\ndyn 1 0\ndyn 1 1\npacked 6 3=0\npacked 6 2=1\npacked 6 1=1\npacked 6 0=0\nfixed 1 2\nfixed 1 3\nfixed 0 2\nfixed 0 3\nskipped 2\nskipped 3\nstatic q\nproperty 3\nproperty 4\ntotal=26 count=3\nfirst b\nleft 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^FAIL
+--
+foreach over associative arrays and nested dynamically sized arrays.
