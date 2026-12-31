@@ -1,7 +1,7 @@
-CORE lean-frontend-output
+CORE
 generate-inst4.v
 --module main --bound 0
-^Type-checking Verilog::main$
+^no properties$
 ^EXIT=10$
 ^SIGNAL=0$
 --
