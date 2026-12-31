@@ -81,3 +81,16 @@ Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
 | Test | Checks |
 |---|---|
 | `pulled_partial_ports.sv` | ports connected by a part-select, a bit-select or a concatenation: the bits that the instance does not drive are z, and `tri0`/`tri1` bits keep their pull value (6.6.5, 23.3.3.7); `vlsim-unsupported` |
+
+## arrays
+
+Slices of unpacked arrays (IEEE 1800-2017 7.4.3, 7.4.5, 7.6).  vlsim does
+not support `foreach`, dynamic arrays, queues and `%p`, so these are
+`vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `slice_assignment1.sv` | slices `[m:l]`, `[i+:w]` and `[i-:w]` as targets of procedural assignments: ascending and descending ranges, assignment patterns, overlapping source and target, slices of rows and of structure members, nonblocking assignments, elements that are out of range, an x index, output arguments, dynamic arrays, constant functions |
+| `slice_assignment2.sv` | slices as targets of continuous assignments, of output ports (variables and nets) and in `always_comb`, which is sensitive to the index of the row |
+| `slice_assignment_size.sv` | a dynamic array of another size than the slice is a run-time error (7.6) |
+| `slice_assignment_queue.sv` | a slice of a queue as the target is reported as unsupported |

@@ -62,6 +62,11 @@ def arrPos (d : UDim) (i : Int) : Int :=
   | .range r => if r.msb ≤ r.lsb then i - r.msb else r.msb - i
   | _ => i
 
+/-- Position of the first element and number of elements of the slice
+`[m:l]` of an unpacked dimension (7.4.5). -/
+def slicePos (d : UDim) (m l : Int) : Int × Nat :=
+  (min (arrPos d m) (arrPos d l), (m - l).natAbs + 1)
+
 def memberLayout (t : Ty) (f : String) : Option (Int × Nat × Ty) :=
   match t with
   | .struct _ k _ _ ms =>
@@ -137,6 +142,7 @@ denotes. -/
 inductive Sel where
   | bits (off : Int) (w : Nat)
   | elem (i : Int)
+  | slice (lo : Int) (n : Nat)
   | field (i : Nat)
   deriving Inhabited
 
@@ -149,6 +155,10 @@ def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
     else old
   | .field i :: rest, .strct fs =>
     if i < fs.size then .strct (fs.set! i (updatePath fs[i]! rest v)) else old
+  | .slice lo n :: rest, .arr es =>
+    match updatePath (.arr (arrSlice es lo n .null)) rest v with
+    | .arr vs => .arr (arrSetSlice es lo vs)
+    | _ => old
   | _, _ => old
 
 def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
@@ -158,6 +168,8 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .elem i :: rest, .arr es =>
     if i ≥ 0 && i.toNat < es.size then readPath es[i.toNat]! rest ty else defaultVal ty
   | .field i :: rest, .strct fs => if i < fs.size then readPath fs[i]! rest ty else defaultVal ty
+  | .slice lo n :: rest, .arr es =>
+    readPath (.arr (arrSlice es lo n (if rest.isEmpty then elemDefault ty else .null))) rest ty
   | _, _ => defaultVal ty
 
 /-- The value of a case item label matches the case expression (12.5):
@@ -394,13 +406,8 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
       return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     match b.ann.self, bv with
     | .unpacked et d, .arr es =>
-      let p1 := arrPos d mi
-      let p2 := arrPos d li
-      let lo := min p1 p2
-      let n := (p1 - p2).natAbs + 1
-      return .arr ((List.range n).toArray.map fun (k : Nat) =>
-        let p := lo + k
-        if p ≥ 0 && p.toNat < es.size then es[p.toNat]! else defaultVal et)
+      let (lo, n) := slicePos d mi li
+      return .arr (arrSlice es lo n (defaultVal et))
     | bt, _ =>
       let (off, w) := rangeLayout bt mi li
       return toFinal (.bv (((bv.toBV bt.width).extract off w).selIn a.self)) a.self a.final
@@ -409,17 +416,15 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
     let some w := valInt? (← evalA h wd) wd.ann.final.signed | unsupported "an x/z part-select width"
     let bt := b.ann.self
     match valInt? (← evalA h st) st.ann.final.signed with
-    | none => return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
+    | none =>
+      if let .unpacked et _ := bt then return .arr (Array.replicate w.toNat (defaultVal et))
+      return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     | some s =>
       let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
       match bt, bv with
       | .unpacked et d, .arr es =>
-        let p1 := arrPos d m
-        let p2 := arrPos d l
-        let lo := min p1 p2
-        return .arr ((List.range w.toNat).toArray.map fun (k : Nat) =>
-          let p := lo + k
-          if p ≥ 0 && p.toNat < es.size then es[p.toNat]! else defaultVal et)
+        let (lo, n) := slicePos d m l
+        return .arr (arrSlice es lo n (defaultVal et))
       | _, _ =>
         let (r, _) := leadDim bt
         let (m, l) := if r.msb ≥ r.lsb then (m, l) else (l, m)
@@ -976,6 +981,7 @@ def lpath (h : Hooks) (e : Expr Ann) : TC (Option (String × List Sel × Ty)) :=
     let some (n, p, t) ← lpath h b | return none
     let some mi := valInt? (← evalA h m) m.ann.final.signed | return none
     let some li := valInt? (← evalA h l) l.ann.final.signed | return none
+    if let .unpacked _ d := t then return some (n, ← addSlice p d mi li, a.self)
     let (off, w) := rangeLayout t mi li
     return some (n, addBits p off w, a.self)
   | .indexed a b st up wd =>
@@ -983,6 +989,7 @@ def lpath (h : Hooks) (e : Expr Ann) : TC (Option (String × List Sel × Ty)) :=
     let some w := valInt? (← evalA h wd) wd.ann.final.signed | return none
     let some s := valInt? (← evalA h st) st.ann.final.signed | return none
     let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
+    if let .unpacked _ d := t then return some (n, ← addSlice p d m l, a.self)
     let (rg, _) := leadDim t
     let (m, l) := if rg.msb ≥ rg.lsb then (m, l) else (l, m)
     let (off, ww) := rangeLayout t m l
@@ -993,6 +1000,12 @@ where
     match p.getLast? with
     | some (.bits o _) => p.dropLast ++ [.bits (o + off) w]
     | _ => p ++ [.bits off w]
+  addSlice (p : List Sel) (d : UDim) (m l : Int) : TC (List Sel) :=
+    match d with
+    | .queue | .assoc _ => unsupported "a slice of a queue or associative array as an lvalue"
+    | _ =>
+      let (lo, n) := slicePos d m l
+      return p ++ [.slice lo n]
 
 /-! ## Constant functions (13.4.3) -/
 
@@ -1124,6 +1137,9 @@ def assignTo (c : Ctx) (fr : Frame) (lhs : Expr Ann) (v : Val) (vty : Ty) : TC F
   | _ =>
     let some (n, path, t) ← lpath (c.hooks fr) lhs | return fr
     let cur := (fr.get? n).getD .null
+    if let (some (.slice _ k), .arr vs) := (path.getLast?, v) then
+      if vs.size != k then
+        error s!"an array of {vs.size} elements is assigned to a slice of {k} elements (7.6)"
     return fr.set n (updatePath cur path (convert v vty t))
 termination_by sizeOf lhs
 
