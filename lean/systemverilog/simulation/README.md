@@ -853,6 +853,12 @@ appended in place (`schedAt`).
   Forced values are strong (`St`).  An `L`/`H` input of a UDP on a net is
   x.  `defparam` takes effect, since it is
   merged into the parameter values during elaboration.
+* The `default` of an associative array literal (7.9.11) is stored with the
+  value of the array: it is copied by assignments, arguments and function
+  results, removed by a literal without `default`, and kept by `delete`.
+  It is not an entry, so that `==` does not compare it.  A `default` that
+  is not a value of the element type is not applied to the elements or
+  members of an unpacked element (`unsupported`).
 * References to elements of dynamic arrays, queues and associative arrays
   do not become outdated (13.5.2) when the array is resized or the
   element deleted: they denote the element at the same position or key.

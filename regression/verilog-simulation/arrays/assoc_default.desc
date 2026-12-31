@@ -1,0 +1,36 @@
+CORE vlsim-unsupported
+assoc_default.sv
+
+^words: hello 0$
+^words: hello world 1$
+^a: 10 50 7$
+^a: 2 2 0 1$
+^a: first 1, next 1 5, end 0$
+^s: 1 -1 2$
+^w: 33 9 1$
+^e: 1 2 1$
+^context: 1111 400$
+^p: 1 2 0$
+^q: 2 3 0$
+^n: 11 12 5 1$
+^st: 44 8$
+^LP: 22 21$
+^delete: 7 1$
+^delete: 7 0$
+^same value: 1 1$
+^no default: 0$
+^copy: 7 40 7, 1$
+^argument: 8, 1$
+^result: 77 0$
+^==: 1 0$
+^==: 0 1$
+^replaced: 6$
+^removed: 1 0$
+^7\.8\.7: 8 17 6 7 3$
+^7\.8\.7: 5 2 1$
+^7\.8\.7: 1110 1111 1$
+^7\.8\.7: 3 2$
+^7\.8\.7: 6 5 1$
+^EXIT=0$
+^SIGNAL=0$
+--

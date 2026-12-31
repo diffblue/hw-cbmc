@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+assoc_default_err1.sv
+
+^file assoc_default_err1\.sv line 5: type error in module 'main': unsupported: a default of type 'logic signed \[31:0\]' in a literal of type 'int unpacked\[int\]\[0:2\]'$
+^EXIT=1$
+^SIGNAL=0$
+--

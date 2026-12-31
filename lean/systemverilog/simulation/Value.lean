@@ -33,8 +33,10 @@ inductive Val where
   | arr (es : Array Val)
   /-- unpacked structure: members in declaration order -/
   | strct (fs : Array Val)
-  /-- associative array: key/value pairs, in insertion order -/
-  | assoc (kvs : Array (Val × Val))
+  /-- associative array: key/value pairs, in insertion order, and the
+  value of the entries that do not exist, if a literal set one with
+  `default` (7.9.11) -/
+  | assoc (kvs : Array (Val × Val)) (dflt : Option Val)
   | null
   /-- handle of the class object with this index in `State.objs` (8.4);
   `null` is the null handle -/
@@ -51,11 +53,14 @@ theorem Val.sizeOf_lt_strct {x : Val} {xs : Array Val} (h : x ∈ xs.toList) :
   cases xs with
   | mk l => have := List.sizeOf_lt_of_mem h; simp at this ⊢; omega
 
-theorem Val.sizeOf_lt_assoc {k v : Val} {xs : Array (Val × Val)} (h : (k, v) ∈ xs.toList) :
-    sizeOf k < sizeOf (Val.assoc xs) ∧ sizeOf v < sizeOf (Val.assoc xs) := by
+theorem Val.sizeOf_lt_assoc {k v : Val} {xs : Array (Val × Val)} {d : Option Val}
+    (h : (k, v) ∈ xs.toList) :
+    sizeOf k < sizeOf (Val.assoc xs d) ∧ sizeOf v < sizeOf (Val.assoc xs d) := by
   cases xs with
   | mk l => have := List.sizeOf_lt_of_mem h; simp at this ⊢; omega
 
+/-- Identity of values, used to detect changes.  The equality operators are
+`Val.eqv`. -/
 def Val.beq : Val → Val → Bool
   | .bv x, .bv y => x == y
   | .real x, .real y => x == y
@@ -64,9 +69,13 @@ def Val.beq : Val → Val → Bool
     xs.size == ys.size && (xs.toList.attach.zip ys.toList).all fun (⟨x, _⟩, y) => Val.beq x y
   | .strct xs, .strct ys =>
     xs.size == ys.size && (xs.toList.attach.zip ys.toList).all fun (⟨x, _⟩, y) => Val.beq x y
-  | .assoc xs, .assoc ys =>
-    xs.size == ys.size && (xs.toList.attach.zip ys.toList).all fun (⟨(k, v), _⟩, (k', v')) =>
-      Val.beq k k' && Val.beq v v'
+  | .assoc xs d, .assoc ys d' =>
+    (xs.size == ys.size && (xs.toList.attach.zip ys.toList).all fun (⟨(k, v), _⟩, (k', v')) =>
+      Val.beq k k' && Val.beq v v') &&
+    match d, d' with
+    | none, none => true
+    | some x, some y => Val.beq x y
+    | _, _ => false
   | .null, .null => true
   | .obj x, .obj y => x == y
   | _, _ => false
@@ -77,8 +86,31 @@ decreasing_by
     | exact Val.sizeOf_lt_strct ‹_›
     | exact (Val.sizeOf_lt_assoc ‹_›).1
     | exact (Val.sizeOf_lt_assoc ‹_›).2
+    | (simp; omega)
 
 instance : BEq Val := ⟨Val.beq⟩
+
+/-- Equality of the operators `==` and `===` for values that are not
+integral (11.4.5): associative arrays are equal if they have the same
+entries, in any order; the `default` of a literal is not an entry
+(7.9.11). -/
+def Val.eqv : Val → Val → Bool
+  | .arr xs, .arr ys =>
+    xs.size == ys.size && (xs.toList.attach.zip ys.toList).all fun (⟨x, _⟩, y) => Val.eqv x y
+  | .strct xs, .strct ys =>
+    xs.size == ys.size && (xs.toList.attach.zip ys.toList).all fun (⟨x, _⟩, y) => Val.eqv x y
+  | .assoc xs _, .assoc ys _ =>
+    xs.size == ys.size && xs.toList.attach.all fun ⟨(k, v), _⟩ =>
+      match ys.find? (·.1 == k) with
+      | some (_, v') => Val.eqv v v'
+      | none => false
+  | x, y => x == y
+termination_by x => sizeOf x
+decreasing_by
+  all_goals first
+    | exact Val.sizeOf_lt_arr ‹_›
+    | exact Val.sizeOf_lt_strct ‹_›
+    | exact (Val.sizeOf_lt_assoc ‹_›).2
 
 /-- Three-valued truth (11.4.7). -/
 inductive B3 where
@@ -469,7 +501,7 @@ def defaultVal (t : Ty) (isNet : Bool := false) : Val :=
   | .string => .str ""
   | .event => .bv (BV.zero 32)
   | .unpacked e (.range r) => .arr (Array.replicate r.width (defaultVal e isNet))
-  | .unpacked _ (.assoc _) => .assoc #[]
+  | .unpacked _ (.assoc _) => .assoc #[] none
   | .unpacked _ _ => .arr #[]
   | .struct _ _ false _ ms => .strct (defaultVals ms isNet).toArray
   | .cls _ | .chandle | .null | .intf .. => .null
@@ -598,7 +630,7 @@ def packBits (v : Val) (t : Ty) : Option BV :=
   let cat (acc : Option BV) (x : Option BV) : Option BV := do pure ((← acc).concat (← x))
   match t, v with
   | .string, .str s => some (BV.ofStr s)
-  | .unpacked e (.assoc k), .assoc kvs =>
+  | .unpacked e (.assoc k), .assoc kvs _ =>
     (kvs.qsort (fun p q => keyLt k p.1 q.1)).foldl (fun acc (_, x) => cat acc (packBits x e))
       (some (BV.zero 0))
   | .unpacked e _, .arr es => es.foldl (fun acc x => cat acc (packBits x e)) (some (BV.zero 0))
@@ -646,7 +678,7 @@ def unpackBits (t : Ty) (b : BV) (pos : Nat) : Val × Nat :=
       es := es.push v
       p := p + k
     return (.arr es, p - pos)
-  | .unpacked _ (.assoc _) => (.assoc #[], 0)
+  | .unpacked _ (.assoc _) => (.assoc #[] none, 0)
   | .unpacked e _ => Id.run do
     let rest := b.w - min pos b.w
     let ew := (unpackBits e (BV.zero 0) 0).2
