@@ -43,6 +43,11 @@ The counterexample trace that `src/ic3/ic3_engine.cpp` computes for a
 `REFUTED` property (#2694) is covered by `IC3/Unwinding.lean`, as of the
 commits of #2694; it changes no step of the solver.
 
+#2019 adds tie-breaks to the obligation order (`proof_obligationt::operator>`:
+level, then depth, then cube size).  The steps of `IC3/Algorithm.lean` take
+any queued obligation (`Step.pop_any`), so the model does not see the order
+and no proof changed; see §3.4 of `AUDIT.md`.
+
 The line-cited audit is in [`AUDIT.md`](AUDIT.md); §7 is about these four,
 §8 about the trace.
 
@@ -353,8 +358,8 @@ nothing, so `IC3/Sanity.lean` is part of the proof:
   again through both frames: a `block` in frame 1, then the bad cube and two
   predecessor obligations in frame 2, with a concrete 3-state counterexample;
 * `drop_non_head` — a queue-consuming step takes an obligation that is not
-  the head of the list, as the minimum-level pop of `std::priority_queue`
-  does after a re-queue; with `Step.pop_any` this makes every pop order an
+  the head of the list, as the pop of `std::priority_queue` (minimum level
+  first) does after a re-queue; with `Step.pop_any` this makes every pop order an
   instance of `Step`;
 * `latch_block_strengthens` — a real step satisfying `Strengthens`, so the
   termination measure is not a statement about an empty set;

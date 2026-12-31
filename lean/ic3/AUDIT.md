@@ -15,7 +15,10 @@ changes, each re-audited:
 * `8bfefd09`, the parent-lemma optimization in `generalize`, which changes
   the order in which MIC tries to drop literals and nothing else (see 4.2);
 * `c801b37d`, the recycling of frame solvers in `get_solver` (see 5.4);
-* `162c44de` (#2642), the lifting solver and the lift target (see 3.1).
+* `162c44de` (#2642), the lifting solver and the lift target (see 3.1);
+* #2019, the tie-breaks of the obligation order in
+  `proof_obligationt::operator>`, which changes which obligation is popped
+  and nothing else (see 3.4).
 
 Four changes, #2698 to #2701, are audited in §7, against `00a99722`, the
 head of #2701.  The counterexample trace that `ic3_engine.cpp` computes
@@ -74,7 +77,7 @@ Classification used below:
 | `add_clause` redundancy early return | `Step.block` with `f' = f` | MATCH, see 3.6 |
 | `is_blocked` syntactic subsumption | `blocked_of_superset` | INCOMPLETENESS, see 4.1 |
 | `init_intersects` fast path | — | UNMODELLED, can flip a verdict, see 3.3 |
-| level-ordered `std::priority_queue` | `Obligation.sound_requeue`, queue as a list | SOUND-OPT, see 3.4 |
+| `std::priority_queue` ordered by `proof_obligationt::operator>` (level, then depth, then cube size) | `Step.pop_any`, `Obligation.sound_requeue`, queue as a list | SOUND-OPT, see 3.4 |
 | `MIC_FAIL_MAX`, activity sort, `JOIN_MAX`, `CTG_MAX` | clause left free in `Step.block` | INCOMPLETENESS, see 4.2 |
 | `extract_state` skipping don't-care bits | — | SOUND-OPT with a precondition, see 3.5 |
 | `constraint_lit` protocol | `Netlist.con` for `lift`; otherwise partly, see 5.1 | LEAN-GAP |
@@ -314,17 +317,31 @@ afterwards.  The re-queue level is free in `Step.block`.
 
 ### 3.4 The priority queue is a heuristic
 
-`std::priority_queue` with `std::greater` on `level` decides *which*
-obligation is popped. In the model the queue is a list, and the steps that
-consume an obligation (`drop`, `pushPredecessor`, `block`, `blockAtZero`) take
-any member of it: their hypothesis is `c.queue.Perm (o :: rest)`, which
-`Step.pop_any` supplies for every queued `o`, so the minimum-level pop of the
-C++ is an instance whatever the list order. `Sanity.drop_non_head` checks
-that a non-head obligation can be taken. `Obligation.sound_requeue` shows the
-level cannot affect obligation soundness, so the pop order cannot affect
-either verdict. This is the theorem behind the
-header's caveat that the counterexample is genuine but not necessarily
-shortest.
+`std::priority_queue` with `std::greater` decides *which* obligation is
+popped. In the model the queue is a list, and the steps that consume an
+obligation (`drop`, `pushPredecessor`, `block`, `blockAtZero`) take any
+member of it: their hypothesis is `c.queue.Perm (o :: rest)`, which
+`Step.pop_any` supplies for every queued `o`, so the pop of the C++ is an
+instance whatever the list order and whatever the comparator.
+`Sanity.drop_non_head` checks that a non-head obligation can be taken.
+`Obligation.sound_requeue` shows the level cannot affect obligation
+soundness, so the pop order cannot affect either verdict. This is the
+theorem behind the header's caveat that the counterexample is genuine but
+not necessarily shortest.
+
+Since #2019, `proof_obligationt::operator>` (lines 1483 to 1492 of
+`src/ic3/ic3_solver.cpp` at the commit that adds it) orders
+lexicographically: lower `level` first, then larger `depth`, then larger
+`cube.size()`; before, it compared `level` only. This is a strict weak
+ordering, as `std::priority_queue` requires. `obligations.top()` in
+`block_frame` (line 1521) still returns a queued obligation and the pushes
+are unchanged, so the new order is covered by `Step.pop_any` as it stands;
+no definition, lemma or constructor of the model changed. The counterexample
+length `depth + 1` that `refuted` reports is the `depth` of whichever
+obligation intersects the initial states, which `counterexample_of_run`
+covers for every queued obligation. The termination gap of 5.3 is
+unchanged: the order still pops the minimum level first, and the model
+still does not record it.
 
 ### 3.5 `extract_state` skips don't-care bits — a live hazard for the COI work
 

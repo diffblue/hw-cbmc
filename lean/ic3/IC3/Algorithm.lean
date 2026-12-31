@@ -54,8 +54,9 @@ the order would add detail without adding content.
 
 For this abstraction to cover the implementation, the steps that consume an
 obligation must be able to take *any* queued obligation, not only the head of
-the list: `std::priority_queue` with `std::greater` pops the minimum level,
-which after a re-queue is in general not the obligation pushed last.  So these
+the list: `std::priority_queue` with `std::greater` pops the minimum level
+(ties broken by larger depth, then larger cube), which after a re-queue is in
+general not the obligation pushed last.  So these
 steps take `hq : c.queue.Perm (o :: rest)` rather than an equation, and
 `Step.pop_any` supplies it for every `o ∈ c.queue`. -/
 structure Config (S : Type) where
