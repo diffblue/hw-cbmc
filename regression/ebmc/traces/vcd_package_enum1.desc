@@ -1,0 +1,12 @@
+CORE
+vcd_package_enum1.sv
+--top top --random-trace --trace-steps 1 --vcd -
+^\$var wire 2 p::A Verilog::p::A \[1:0\] \$end$
+^\$var wire 2 p::B Verilog::p::B \[1:0\] \$end$
+^b00 p::A$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Every identifier with a value change in the VCD has a $var,
+including the constants of a package enum.
