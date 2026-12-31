@@ -254,8 +254,7 @@ def symValue (h : Hooks) (n : String) (sym : Option Sym) (unscoped : Bool := fal
         if let some msg := env.paramErrors.get? (env.scopeIds[i]?.getD 0, n) then throw msg
     notConst h n
   | some (.enumConst t v) =>
-    if isEnumXZValue v then error s!"enum name '{n}' with an x or z value in a constant expression"
-    return (.bv (BV.ofInt t.width v), t)
+    return (.bv (enumBV t v), t)
   | some (.genvar (some v)) => return (.bv (BV.ofInt 32 v), Ty.int)
   | some _ => notConst h n
   | none => error s!"undeclared identifier '{n}'"
@@ -577,7 +576,7 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
       match n, items.head?, items.getLast? with
       | "num", _, _ => return toFinal (.bv (BV.ofNat 32 items.length)) a.self a.final
       | "first", some (_, v), _ | "last", _, some (_, v) =>
-        return toFinal (.bv (BV.ofInt t.width v)) a.self a.final
+        return toFinal (.bv (enumBV t v)) a.self a.final
       | _, _, _ => unsupported s!"method '{n}'"
     | _, _ => unsupported s!"method '{n}'"
   | .dollar _ => unsupported "'$'"
@@ -852,8 +851,9 @@ def sysFun (h : Hooks) (n : String) (args : List (Expr Ann)) (a : Ann) : TC Val 
     let ones := BV.popCount x.ones
     match n with
     | "$countones" => return .bv (BV.ofNat 32 ones)
-    | "$onehot" => return .bv (BV.ofBool (ones == 1 && x.b == 0))
-    | "$onehot0" => return .bv (BV.ofBool (ones ≤ 1 && x.b == 0))
+    -- x and z bits are not counted: `$countbits(e, '1)` is 1, or at most 1 (20.9)
+    | "$onehot" => return .bv (BV.ofBool (ones == 1))
+    | "$onehot0" => return .bv (BV.ofBool (ones ≤ 1))
     | "$isunknown" => return .bv (BV.ofBool (x.b != 0))
     | _ =>
       let mut cnt := 0

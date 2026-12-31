@@ -1,0 +1,22 @@
+CORE vlsim-unsupported
+operators_xz1.sv
+
+^bitwise 00xx 0111 01xx 10xx$
+^reduction 0 1 x$
+^logical 0 1 x$
+^equality x 1 1$
+^shift 1xz0 001x xxxx$
+^arith xxxx xxxx$
+^cond 1xx0$
+^if else$
+^two 0100$
+^bus zzzz$
+^bus 1010$
+^bus xx10$
+^EXIT=0$
+^SIGNAL=0$
+--
+^if then$
+--
+x and z bits in the operators of 1800-2017 11.4, in assignments to two-valued
+variables (6.3.1) and in nets with several drivers (6.6.1).

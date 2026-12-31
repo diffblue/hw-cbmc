@@ -210,7 +210,8 @@ are woken in the order in which they started waiting).
   shifts, power, conditional (with merging of x conditions), concatenation,
   replication, `inside`, casts, assignment patterns.
 * Data: 2- and 4-state vectors of any width, integer atoms, enums (with
-  `name`, `next`, `prev`, `first`, `last`, `num`), packed structures and
+  `name`, `next`, `prev`, `first`, `last`, `num`; names may have x/z values,
+  6.19), packed structures and
   unions, packed arrays, unpacked arrays, dynamic arrays (`new[]`), queues,
   associative arrays, unpacked structures, `real`/`shortreal`, `string` (with
   the common methods), packages, `$unit`, parameters, hierarchical references
@@ -255,7 +256,7 @@ are woken in the order in which they started waiting).
   `$urandom_range` (a deterministic linear congruential generator),
   `$signed`, `$unsigned`, `$bits`, `$clog2`, `$size` and the other array
   queries (first dimension), `$countones`, `$countbits`, `$onehot`,
-  `$onehot0`, `$isunknown`, `$itor`, `$rtoi`, `$realtobits`, `$bitstoreal`,
+  `$onehot0` (x and z bits are not counted, 20.9), `$isunknown`, `$itor`, `$rtoi`, `$realtobits`, `$bitstoreal`,
   the math functions, `$sampled`, `$sformatf`, `$typename`.
 
 ## Classes
@@ -838,7 +839,7 @@ appended in place (`schedAt`).
 * These constructs are type-checked but reported as `unsupported` (exit
   code 3) when executed: calls of DPI imported subroutines, `wait fork`,
   `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
-  event triggers `->>`, tagged unions and tagged patterns, enum names with x/z values, `randsequence`, bidirectional
+  event triggers `->>`, tagged unions and tagged patterns, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
   nettypes with a resolution function, and `interconnect` nets and ports
   (6.6.7, 6.6.8).  A net of a nettype without a resolution function (it

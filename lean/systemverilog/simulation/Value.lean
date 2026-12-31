@@ -544,6 +544,17 @@ def condMerge (t : Ty) (x y : Val) : Val :=
       else defaultVal t
     | _, _, _ => defaultVal t
 
+/-- The value `v` recorded for a name of the enum type `t`, or of the
+elements of the packed array `t` of an enum, as a vector of the width of `t`
+(6.19); it may have x and z bits. -/
+def enumBV (t : Ty) (v : Int) : BV :=
+  let base := match t with
+    | .packedArr e _ => e
+    | t => t
+  match enumXZBits? base.width v with
+  | some (a, b) => (⟨base.width, a, b⟩ : BV).resize t.width base.signed
+  | none => BV.ofInt t.width v
+
 /-- 2-state conversion: x and z become 0 (6.22.3). -/
 def BV.to2 (v : BV) : BV := ⟨v.w, v.a &&& (mask v.w ^^^ v.b), 0⟩
 

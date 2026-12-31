@@ -64,6 +64,18 @@ Pattern matching (IEEE 1800-2017 12.6).  vlsim does not support
 | `pattern_matching.sv` | `case`, `casez` and `casex` with `matches`, `if` with `matches`, `&&&`, conditional expressions; constant, wildcard, variable and structure patterns |
 | `pattern_const_types.sv` | constant patterns are compared at the common type of the pattern and the value (12.5, 12.6); predicates with an unknown value (11.4.11) |
 
+## four-valued
+
+Values with x and z bits (IEEE 1800-2017 6.3.1).  vlsim is two-valued, so
+these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `operators_xz1.sv` | x and z bits in the operators of 11.4, in conditions, in assignments to two-valued variables, and in nets with several drivers |
+| `enum_xz1.sv` | enum names with x or z values (6.19), also in constant expressions, with the enum methods, `case` and `$cast` |
+| `enum_xz2.sv` | the enum methods of an uninitialized variable (6.19.5) |
+| `onehot_xz1.sv` | `$onehot` and `$onehot0` do not count x and z bits (20.9) |
+
 ## parameters
 
 The `--parameter name=value` option, which overrides a parameter of the

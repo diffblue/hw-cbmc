@@ -1,0 +1,13 @@
+CORE vlsim-unsupported
+onehot_xz1.sv
+
+^a 1 1$
+^b 0 1$
+^c 0 0$
+^const 1 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+1800-2017 20.9: $onehot(e) is $countbits(e, '1)==1, and $onehot0(e) is
+$countbits(e, '1)<=1, i.e., x and z bits are not counted.
