@@ -1,9 +1,9 @@
-CORE lean-frontend-output
+CORE
 increasing-range-part-select1.sv
 --module main
 ^\[main\.p0\] always main\.w\[0\] == 1: PROVED .*$
-^\[main\.p1\] always main\.w\[3:0\] == 4'b1010: PROVED .*$
-^\[main\.p2\] always main\.w\[7:4\] == 4'b0101: PROVED .*$
+^\[main\.p1\] always main\.w\[0:3\] == 4'b1010: PROVED .*$
+^\[main\.p2\] always main\.w\[4:7\] == 4'b0101: PROVED .*$
 ^\[main\.p3\] always main\.w\[2\+:2\] == 2'b10: PROVED .*$
 ^\[main\.p4\] always main\.w\[3-:2\] == 2'b10: PROVED .*$
 ^EXIT=0$

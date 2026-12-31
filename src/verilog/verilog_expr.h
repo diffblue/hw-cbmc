@@ -3419,6 +3419,9 @@ inline verilog_bit_select_exprt &to_verilog_bit_select_expr(exprt &expr)
   return static_cast<verilog_bit_select_exprt &>(expr);
 }
 
+/// The type checker orders the bounds such that msb() >= lsb(), for either
+/// direction of the declared range. increasing() records that the source
+/// text has the smaller bound first, as in w[0:3].
 class verilog_non_indexed_part_select_exprt : public ternary_exprt
 {
 public:
@@ -3464,6 +3467,17 @@ public:
   exprt &lsb()
   {
     return op2();
+  }
+
+  /// for output only; ignored when comparing expressions
+  bool increasing() const
+  {
+    return get_bool(ID_C_increasing);
+  }
+
+  void increasing(bool increasing)
+  {
+    set(ID_C_increasing, increasing);
   }
 
   // lowering to extractbits

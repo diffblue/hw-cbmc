@@ -5057,7 +5057,10 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
       mp_integer lsb = convert_integer_constant_expression(part_select.lsb());
 
       if(msb < lsb)
+      {
         std::swap(msb, lsb); // now msb>=lsb
+        part_select.increasing(true);
+      }
 
       // The selected range must be within the declared bounds of the
       // array (1800-2017 7.4.3, 11.5.1).
@@ -5101,7 +5104,10 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
     mp_integer lsb = convert_integer_constant_expression(part_select.lsb());
 
     if(msb < lsb)
+    {
       std::swap(msb, lsb); // now msb>=lsb
+      part_select.increasing(true);
+    }
 
     // store these back onto the expression
     expr.op1() = from_integer(msb, integer_typet())
