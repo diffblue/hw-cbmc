@@ -1,0 +1,17 @@
+CORE
+constant_property1.sv
+
+^\[main\.assert\.1\] 1: PROVED \(tautology\)$
+^\[main\.p0\] main\.P == 3 && 4'b1010 > 9: PROVED \(tautology\)$
+^\[main\.p1\] always 1: PROVED \(transition property\)$
+^\[main\.p2\] always \(disable iff \(main\.a\) main\.P == 3\): PROVED \(transition property\)$
+^\[main\.p3\] always main\.P == 4: REFUTED$
+^\[main\.p4\] always main\.q: PROVED \(CT=1\)$
+^\[main\.p5\] always main\.a: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Immediate assertions in an initial block with a constant condition are
+proved by the tautology check, without the transition system.

@@ -15,10 +15,14 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/find_symbols.h>
 #include <util/json.h>
 #include <util/mathematical_expr.h>
 #include <util/mathematical_types.h>
 #include <util/message.h>
+#include <util/namespace.h>
+#include <util/replace_symbol.h>
+#include <util/simplify_expr.h>
 #include <util/std_expr.h>
 
 #include <ebmc/ebmc_error.h>
@@ -30,6 +34,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <algorithm>
 #include <limits>
 #include <set>
+#include <unordered_map>
 
 /*******************************************************************\
 
@@ -282,6 +287,14 @@ protected:
   std::vector<exprt> node_exprs;
   exprt::operandst invar, init, trans;
 
+  /// The values of the wires, i.e., of the signals (and auxiliary symbols)
+  /// that are given by a combinational function in every state. There is
+  /// no entry for registers, latches, inputs and free signals.
+  std::unordered_map<irep_idt, exprt> wire_values;
+
+  /// The wires visited by constant_value: the constant, or nil
+  std::unordered_map<irep_idt, exprt> constant_values;
+
   static unsignedbv_typet bv(std::size_t width)
   {
     return unsignedbv_typet{width};
@@ -310,14 +323,17 @@ protected:
     return expr.is_boolean() ? from_bool(expr) : expr;
   }
 
+  /// the given bit-vector value as a value of a signal
+  static exprt as_signal_value(exprt value)
+  {
+    return width(value) == 1 ? to_bool(value) : value;
+  }
+
   /// the constraint that the signal (or its next state) has the given
   /// bit-vector value
   static exprt define(const exprt &lhs, exprt value)
   {
-    if(lhs.is_boolean())
-      return equal_exprt{lhs, to_bool(value)};
-    else
-      return equal_exprt{lhs, std::move(value)};
+    return equal_exprt{lhs, as_signal_value(std::move(value))};
   }
 
   static exprt to_bool(const exprt &expr)
@@ -370,6 +386,8 @@ protected:
     std::size_t s,
     const std::vector<const lean_netlistt::drivert *> &);
   void initial_value(const exprt &state, const lean_netlistt::drivert &);
+  void add_wire(const symbol_exprt &, exprt value);
+  exprt constant_value(const symbol_exprt &);
   exprt property_expr(const jsont &);
   exprt property_expr_rec(const jsont &);
   void create_properties();
@@ -468,8 +486,74 @@ lean_netlist_convertert::auxiliary(exprt value, const std::string &name)
   auto &symbol = new_symbol(name, name, value.type());
   symbol.is_auxiliary = true;
   auto symbol_expr = symbol.symbol_expr();
-  invar.push_back(equal_exprt{symbol_expr, std::move(value)});
+  add_wire(symbol_expr, std::move(value));
   return symbol_expr;
+}
+
+/// The wire has the given value (of the type of the symbol) in every state
+void lean_netlist_convertert::add_wire(
+  const symbol_exprt &symbol_expr,
+  exprt value)
+{
+  invar.push_back(equal_exprt{symbol_expr, value});
+  wire_values.emplace(symbol_expr.identifier(), std::move(value));
+}
+
+/// The value of the given symbol if it is a wire whose value simplifies to
+/// a constant, possibly by way of other such wires; nil otherwise.
+exprt lean_netlist_convertert::constant_value(const symbol_exprt &symbol_expr)
+{
+  const namespacet ns{result.symbol_table};
+
+  // Depth-first, with an explicit stack: chains of wires can be long.
+  // The flag says whether the wires in the value have been visited.
+  std::vector<std::pair<irep_idt, bool>> stack;
+  stack.emplace_back(symbol_expr.identifier(), false);
+
+  while(!stack.empty())
+  {
+    const auto [identifier, operands_done] = stack.back();
+    const auto value = wire_values.find(identifier);
+
+    if(!operands_done)
+    {
+      // The entry is nil until the value is known. Hence, a wire on a
+      // combinational loop is not a constant for the wires on the loop.
+      if(
+        value == wire_values.end() ||
+        !constant_values.emplace(identifier, nil_exprt{}).second)
+      {
+        stack.pop_back();
+        continue;
+      }
+
+      stack.back().second = true;
+      for(auto &operand : find_symbol_identifiers(value->second))
+        stack.emplace_back(operand, false);
+      continue;
+    }
+
+    stack.pop_back();
+
+    replace_symbolt replace_constants;
+    for(auto &operand : find_symbols(value->second))
+    {
+      const auto constant = constant_values.find(operand.identifier());
+      if(constant != constant_values.end() && constant->second.is_not_nil())
+        replace_constants.insert(operand, constant->second);
+    }
+
+    exprt simplified = value->second;
+    replace_constants(simplified);
+    simplify(simplified, ns);
+    if(simplified.is_constant())
+      constant_values[identifier] = std::move(simplified);
+  }
+
+  const auto constant = constant_values.find(symbol_expr.identifier());
+  if(constant == constant_values.end())
+    return nil_exprt{};
+  return constant->second;
 }
 
 exprt lean_netlist_convertert::shift(
@@ -953,7 +1037,7 @@ void lean_netlist_convertert::convert_signal(
       if(width(slices.back()) != driver->width)
         throw ebmc_errort{} << "Lean netlist: driver of the wrong width";
     }
-    invar.push_back(define(symbol_expr, compose(std::move(slices), w)));
+    add_wire(symbol_expr, as_signal_value(compose(std::move(slices), w)));
   }
   else if(all_dff)
   {
@@ -1254,6 +1338,12 @@ exprt lean_netlist_convertert::property_expr_rec(const jsont &tree)
     const auto s = size_member(tree, "signal", "a property");
     if(s >= signal_symbols.size() || !signal_symbols[s].is_boolean())
       throw ebmc_errort{} << "Lean netlist: property leaf of the wrong width";
+    // The leaves are auxiliary wires. A constant is given as such, so that
+    // the property can be simplified or decided without the transition
+    // system, e.g., by the tautology check.
+    auto constant = constant_value(signal_symbols[s]);
+    if(constant.is_not_nil())
+      return constant;
     return signal_symbols[s];
   }
   else if(op == "not")
