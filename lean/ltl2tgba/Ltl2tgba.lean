@@ -9,6 +9,7 @@ import Ltl2tgba.Spec.Sere
 import Ltl2tgba.Spec.LTL
 import Ltl2tgba.Spec.Omega
 import Ltl2tgba.Spec.Safety
+import Ltl2tgba.Spec.Hoa
 -- What Spot's ltl2tgba promises for its options
 import Ltl2tgba.SpotContract.Options
 -- Implementation
@@ -102,3 +103,11 @@ import Ltl2tgba.Proof.ParityCond
 import Ltl2tgba.Proof.Parity
 import Ltl2tgba.Proof.Monitor
 import Ltl2tgba.Proof.Pipeline
+-- The HOA printer, against the HOA reader of Spec/Hoa.lean
+import Ltl2tgba.Proof.HoaLex
+import Ltl2tgba.Proof.HoaExpr
+import Ltl2tgba.Proof.HoaPrintExpr
+import Ltl2tgba.Proof.HoaText
+import Ltl2tgba.Proof.HoaRead
+import Ltl2tgba.Proof.HoaPrint
+import Ltl2tgba.Proof.HoaSanity

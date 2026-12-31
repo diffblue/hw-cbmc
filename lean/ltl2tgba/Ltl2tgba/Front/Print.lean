@@ -15,7 +15,13 @@ pipeline checks it, `Aut.coloredB_spec`), in Spot's order, and breaks the
 `properties:` line where Spot does (`propLines`).  It writes the
 acceptance condition, and the `acc-name:` that Spot's printer gives the
 condition Spot reads from that line (`Front/SpotAcc.lean`).
-Both printers are trusted, and tested by parsing their output with Spot.
+`Aut.hoaText` is the text the executable prints.
+
+The HOA printer is proved correct against the HOA reader of
+`Spec/Hoa.lean` (`Hoa.read_hoaText` in `Proof/HoaRead.lean`,
+`Hoa.printed_correct` in `Proof/HoaPrint.lean`).  The formula printer
+(`LTL.toSpot`, for the `name:` line) and the text of the `acc-name:` line
+are trusted, and tested by parsing their output with Spot.
 -/
 
 import Ltl2tgba.Spec.LTL
@@ -229,6 +235,15 @@ def hoaLines (A : Aut) (name : String) (v11 : Bool) (complete : Bool)
     (s!"State: {q}" ++ marksStr (A.marksOf q)) ::
       (A.out q).map fun e => "[" ++ e.label.toHoa ++ "] " ++ toString e.dst ++ marksStr e.marks
   header ++ body ++ ["--END--"]
+
+/-- The text the executable prints for the automaton: the lines of
+`hoaLines`, joined by spaces and ended by a newline in one-line output
+(`-Hl`), otherwise each ended by a newline. -/
+def hoaText (A : Aut) (name : String) (v11 : Bool) (complete : Bool)
+    (oneLine : Bool := false) (colored : Bool := false) : String :=
+  let lines := A.hoaLines name v11 complete oneLine colored
+  if oneLine then " ".intercalate lines ++ "\n"
+  else String.join (lines.map (· ++ "\n"))
 
 end Aut
 

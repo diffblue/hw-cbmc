@@ -60,6 +60,33 @@ only with `-S`/`-B`, `colored` only with `-p`, and never `stutter-invariant`,
 `semi-deterministic`, nor the negated properties of HOA v1.1
 (`!complete`, `!deterministic`, `exist-branch`, ...).
 
+`printed_correct` (`Proof/HoaPrint.lean`) extends the theorem to the text
+the executable prints.  `Spec/Hoa.lean` specifies how HOA text is read
+(`Hoa.read`: a lexer for the format's tokens and a parser for the part of
+the format that describes an `Aut`, written after the grammar of
+https://adl.github.io/hoaf/ and not after our printer).  For every
+formula on which `translateWith t o φ` returns `A`, every name, both HOA
+versions (`-H1`, `-H1.1`) and both layouts (multi-line and `-Hl`), the
+reader reads the printed text as a file with that version and name, whose
+automaton is `A.reread`, and
+
+* `A.reread` is well formed and accepts exactly the words `A` accepts
+  (`Aut.reread_accepts`), so the language the contract promises: the
+  models of the (possibly negated) formula, or their safety closure with
+  `-M`;
+* every property of the `properties:` lines holds of it
+  (`Hoa.PropHolds`: `state-acc`, `trans-acc`, `complete`, `colored`,
+  `deterministic` as HOA defines them; `trans-labels` and
+  `explicit-labels` hold by the way the reader works);
+* `A.reread` is `A` with each label and the acceptance condition replaced
+  by what the reader reads from their printed form, which has the same
+  truth value (`Label.eval_reread`, `AccCond.holds_reread`): the printer
+  writes `x&y&z` for both `(x&y)&z` and `x&(y&z)` and the reader reads
+  chains of `&` and `|` as right-nested, so the label read back can differ
+  from `A`'s as a term.  Everything else (propositions, start state,
+  states, edge destinations and marks, state marks, number of sets,
+  `stateBased`) is equal.
+
 The executable calls `translateWith t o φ`, where the tuning `t`
 (`Tuning` in `Impl/Pipeline.lean`) holds our own options that are not
 part of the contract (`--redirect-sinks`); `translateWith_correct` proves
@@ -80,22 +107,42 @@ The trusted part, which the theorem does not cover:
    special case `AccCond.genBuchi`), `Spec/Safety.lean` (the safety
    closure of a language) and `SpotContract/Options.lean` (what each
    option promises).  Read these first; they are short.
-2. **The front end** (`Front/`): the scanner and parser (a port of
+2. **The HOA reader** `Spec/Hoa.lean`, which says what printed text
+   means; it is part of the specification and has to be checked against
+   the HOA format by reading.  It is strict on structure (header items,
+   states, edges, label and acceptance precedence, mark and state bounds)
+   and lax where our printer never goes: it accepts integers with leading
+   zeros and `.` in identifiers (for `v1.1`), reads `\c` in strings as
+   `c`, ignores the arguments of `acc-name:`, and does not check that
+   label propositions are below the `AP:` count or that AP names are
+   distinct (`Aut.WellFormed` does not promise either; `Label.eval` reads
+   an out-of-range proposition as false).  `Proof/HoaSanity.lean` runs
+   the reader on hand-written HOA texts (comments, other header items,
+   states out of order, precedence without parentheses) and on texts it
+   must reject.
+3. **The front end** (`Front/`): the scanner and parser (a port of
    `spot/parsetl/scantl.ll` and `parsetl.yy`), the formula printer for the
-   HOA `name:` line, the HOA printer (with a port of Spot's naming of
-   acceptance conditions, `Front/SpotAcc.lean`), the FORMAT expansion and
-   the command line.  They are tested against Spot (`tools/parsefuzz.py`,
-   `tools/crosscheck.sh`, `tools/fmtcheck.py`), not proved.
+   HOA `name:` line (`LTL.toSpot`; the name is a string, so its contents
+   do not affect the automaton read), the text of the `acc-name:` line
+   (a port of Spot's naming of acceptance conditions,
+   `Front/SpotAcc.lean`; proved only to lex as an `acc-name:` item), the
+   FORMAT expansion (including `%h`, which prints `hoaLines` on one line
+   and may drop the `name:` line; `printed_correct` covers the output of
+   `Main.lean`, not `%h`), and the command line.  They are tested against
+   Spot (`tools/parsefuzz.py`, `tools/crosscheck.sh`, `tools/fmtcheck.py`),
+   not proved.  The HOA printer itself (`Aut.hoaLines`, `Aut.hoaText`,
+   `Label.toHoa`, `AccCond.toHoa`, `propLines`, `escapeQuoted`) is no
+   longer trusted: `printed_correct` covers it.
    In particular, the claim that the parser reads a string as Spot does is
    a tested claim; this includes the expansion of SERE sugar (`[+]`,
    `[->]`, `[=]`, `##`, `[:*]`, `[:*i..j]`, `[:*i..]`, `{r}!`, `[]=>`,
    `<>=>`).
-3. **Termination.** Every construction gives up after `stateLimit` states,
+4. **Termination.** Every construction gives up after `stateLimit` states,
    and the search that decides whether a SERE can still be completed gives
    up after a fixed number of derivatives, with an error; the theorem says
    nothing about runs that fail.
-4. **Lean's compiler and runtime**, which turn the definitions into the
-   executable.
+5. **Lean's compiler and runtime**, which turn the definitions into the
+   executable, and `Main.lean`, which writes `Aut.hoaText` to the output.
 
 ## Supported options
 
@@ -549,11 +596,12 @@ and their proof boundaries.
 
 | Module | Role |
 |---|---|
-| `Spec/` | LTL and automata semantics; no code |
+| `Spec/` | LTL and automata semantics, and the HOA reader (`Spec/Hoa.lean`) that gives printed text its meaning; no code of the translator |
 | `SpotContract/Options.lean` | what `ltl2tgba` promises for each option |
 | `Impl/` | the translator |
 | `Proof/` | one file per construction (`TableauSound`/`TableauComplete` for the tableau, `Sere` for derivatives), and `Pipeline.lean` for the headline theorem |
-| `Front/` | scanner, parser, printers, command line (trusted, tested) |
+| `Front/` | scanner, parser, printers, command line (trusted and tested, except the HOA printer) |
+| `Proof/Hoa*.lean` | the HOA printer against the reader: lexing (`HoaLex`, `HoaText`), expressions (`HoaExpr`, `HoaPrintExpr`), the whole text (`HoaRead`), the contract (`HoaPrint`) |
 | `Main.lean` | the executable |
 | `tools/` | differential testing against Spot (`fmtcheck.py`: `--name`, `-o`) |
 | `tools/cert/` | certificates and per-formula Lean equivalence proofs against Spot's automata (`doc/proof-patterns.md`) |
