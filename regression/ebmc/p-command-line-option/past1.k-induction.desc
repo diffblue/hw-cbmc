@@ -1,0 +1,11 @@
+CORE
+past1.sv
+--k-induction -p 'main.counter >= $past(main.counter)'
+^\[command-line assertion\] always main\.counter >= \$past\(main\.counter\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+$past in a property given on the command line. The step case of the
+induction has no initial state; $past is an auxiliary state variable.

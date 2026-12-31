@@ -1,0 +1,12 @@
+CORE
+past5.sv
+--ranking-function '{top.cnt, !$stable(top.cnt)}'
+^\[top\.live\] always s_eventually top\.cnt == 0: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+$stable in the ranking function. It uses the auxiliary state variable
+that the design has for $past(cnt), and hence the check relates the
+ranking function to the transitions of the design.

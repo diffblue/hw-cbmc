@@ -12,6 +12,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <langapi/language_util.h>
 #include <langapi/mode.h>
 #include <temporal-logic/normalize_property.h>
+#include <verilog/instrument_past.h>
 #include <verilog/sva_expr.h>
 
 #include "ebmc_error.h"
@@ -201,7 +202,7 @@ void ebmc_propertiest::select_property(
 
 ebmc_propertiest ebmc_propertiest::from_command_line(
   const cmdlinet &cmdline,
-  const transition_systemt &transition_system,
+  transition_systemt &transition_system,
   message_handlert &message_handler)
 {
   // Property given as expression on command line?
@@ -239,6 +240,14 @@ ebmc_propertiest ebmc_propertiest::from_command_line(
     message.debug() << "Property: " << expr_as_string << messaget::eom;
     message.debug() << "Mode: " << transition_system.main_symbol->mode
                     << messaget::eom;
+
+    // $past becomes auxiliary state variables, as in the properties of
+    // the design. The description shows the property as given.
+    instrument_past(
+      transition_system.trans_expr,
+      expr,
+      transition_system.main_symbol->name,
+      transition_system.symbol_table);
 
     ebmc_propertiest properties;
     properties.properties.push_back(propertyt());

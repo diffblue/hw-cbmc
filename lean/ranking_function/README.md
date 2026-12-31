@@ -27,7 +27,10 @@ Read these first.
   ranking function are state predicates (respectively a state function)
   that `instantiate` evaluates in the given timeframe; `instantiate`
   rejects temporal operators, and `fairness_assumption` and
-  `invariant_assumption` check for them.
+  `invariant_assumption` check for them. `$past` is no exception, in the
+  design, in its properties and in the ranking function: it is replaced
+  by auxiliary state variables (`src/verilog/instrument_past.cpp`), which
+  are part of the state `S`, and `instantiate` rejects `$past`.
 * **The assumption shapes mean what `Assumption` says**: `always q` and
   `G q` are `invariant q`, `always s_eventually q` and `G F q` are
   `fairness q`. Everything else is `other`, with an arbitrary meaning.

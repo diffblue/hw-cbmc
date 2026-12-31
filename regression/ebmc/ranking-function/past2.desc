@@ -1,0 +1,15 @@
+CORE
+past2.sv
+--ranking-function top.cnt
+^\[top\.fair\] always s_eventually \$past\(top\.a\): ASSUMED$
+^\[top\.live\] always s_eventually top\.cnt == 0: INCONCLUSIVE$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[top\.live\] .*: PROVED$
+--
+$past in a fairness assumption. $past(a) in the first timeframe of the
+query is the value of a in the state before. With the value that $past
+has before the first clock tick, the fairness condition never holds in
+the first timeframe, and the property was reported as PROVED.
+BMC refutes it.
