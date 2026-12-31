@@ -217,10 +217,10 @@ def postponed : SimM Unit := do
   modify fun s => { s with strobes := #[] }
   for m in strobes do
     let txt ← withCtx m.scope m.locals (formatArgs m.args m.radix)
-    emit (txt ++ "\n")
-  if !s.monitorOn then return
+    emitTo m.dest (txt ++ "\n")
   for k in [0:s.monitors.size] do
     let m := (← get).monitors[k]!
+    if !m.file && !s.monitorOn then continue
     -- changes of `$time` do not trigger the monitor
     let vals ← withCtx m.scope m.locals (m.args.mapM fun a => match a with
       | .sysCall _ n _ => if n == "$time" || n == "$stime" || n == "$realtime" then pure Val.null else eval a
@@ -228,7 +228,7 @@ def postponed : SimM Unit := do
       | a => eval a)
     if m.last.all (fun l => !(l == vals)) then
       let txt ← withCtx m.scope m.locals (formatArgs m.args m.radix)
-      emit (txt ++ "\n")
+      emitTo m.dest (txt ++ "\n")
       modify fun s => { s with monitors := s.monitors.modify k fun m => { m with last := some vals } }
 
 /-- The regions of the current time step (4.4), until no events remain
@@ -448,6 +448,7 @@ def runDesign (src : SourceText Ann) (tops : List InstNode)
   simulate
   finishAsserts
   runFinals
+  flushFiles none
   -- the coverage report (`svsim --coverage`)
   if (← get).cov.report then emit (← Cov.report covHooks)
   return b.warnings

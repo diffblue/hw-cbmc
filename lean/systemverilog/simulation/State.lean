@@ -6,6 +6,7 @@
 import simulation.Value
 import simulation.Strength
 import simulation.Cover
+import simulation.File
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Std.Data.TreeMap
@@ -464,8 +465,14 @@ inductive Ev where
   | delayed (aid gen : Nat) (evs : Array Ev)
   deriving Inhabited
 
-/-- `$monitor` (21.2.3) and `$strobe` (21.2.2) requests. -/
+/-- `$monitor` (21.2.3) and `$strobe` (21.2.2) requests, also those of
+`$fmonitor` and `$fstrobe` (21.3.2). -/
 structure Monitor where
+  /-- the descriptor of the output -/
+  dest  : Nat := 1
+  /-- `$fmonitor`: until its file is closed, whatever `$monitor` and
+  `$monitoroff` do -/
+  file  : Bool := false
   args  : List (Expr Ann)
   scope : Nat
   locals : List (Std.HashMap String Nat)
@@ -597,6 +604,8 @@ structure State where
   strobes  : Array Monitor := #[]
   monitors : Array Monitor := #[]
   monitorOn : Bool := true
+  /-- the open files (21.3) -/
+  files    : Files := {}
   finished : Bool := false
   stopReq  : Bool := false
   /-- the assertions of `expect` statements (16.17), by scope and position -/

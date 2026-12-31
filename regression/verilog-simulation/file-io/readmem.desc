@@ -1,0 +1,31 @@
+CORE vlsim-unsupported
+readmem.sv
+
+^all: 01 02 05 06 x7 zz 08 09$
+^start: 00 00 00 00 00 11 22 33$
+^range: 00 00 11 22 33 00 00 00$
+^down: 00 00 33 22 11 00 00 00$
+^address: 00 11 00 00 00 00 66 77$
+^00001010 00000011 00001x0z$
+^01 08$
+^1 3 4 6$
+^3: aa bb cc$
+^3: 0a 0b 0c$
+^> 01$
+^> 02$
+^> xx$
+^> zz$
+^> 05$
+^> 06$
+^> 07$
+^> 08$
+^> 00000010$
+^> xxxxxxxx$
+^> 1 2 3$
+^> 4 5 6$
+^> @10 aa$
+^> @11 bb$
+^> @1000 cc$
+^warning: \$readmemh: data_readmem\.out: the address 10 is outside of the range of addresses$
+^EXIT=0$
+^SIGNAL=0$

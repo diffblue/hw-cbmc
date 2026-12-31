@@ -51,6 +51,7 @@ All simulation output goes to stdout, diagnostics to stderr.
 | `Exec.lean` | expression evaluation, lvalues, subroutines, system tasks, statement machine |
 | `Assert.lean` | evaluation of sequences and properties over sampled traces |
 | `AssertLv.lean` | the same with local variables and match items (16.10) |
+| `File.lean` | open files, formatted input, memory files (21.3, 21.4) |
 | `Build.lean` | runtime model: scopes, signals, port connections, processes, assertions |
 | `Sim.lean` | the scheduler, `runDesign` |
 | `Main.lean` | the `svsim` executable |
@@ -217,8 +218,8 @@ are woken in the order in which they started waiting).
   (downward, upward, `$root`, generate blocks).
 * System tasks: `$display`/`$write`/`$strobe`/`$monitor` (and their `b`/`h`/`o`
   variants), `$finish`, `$stop`, `$exit`, `$error`, `$warning`, `$info`,
-  `$fatal`, `$sformat`, `$swrite`, `$srandom`; `$fdisplay`/`$fwrite` to
-  stdout; `$timeformat` (20.4.3) and `$printtimescale` (20.4.2, of the
+  `$fatal`, `$sformat`, `$swrite`, `$srandom`; the tasks for files and
+  memories (see "Files" below); `$timeformat` (20.4.3) and `$printtimescale` (20.4.2, of the
   current design element, of one given by a hierarchical name, or of
   `$root`).  Format specifiers `%d %b %o %h %x %s %c %t %m %e %f %g %p %%` with
   widths (`%0d`, `%5d`, `%-5d`, `%.2f`); `%t` converts its argument from
@@ -256,7 +257,43 @@ are woken in the order in which they started waiting).
   `$signed`, `$unsigned`, `$bits`, `$clog2`, `$size` and the other array
   queries (first dimension), `$countones`, `$countbits`, `$onehot`,
   `$onehot0`, `$isunknown`, `$itor`, `$rtoi`, `$realtobits`, `$bitstoreal`,
-  the math functions, `$sampled`, `$sformatf`, `$typename`.
+  the math functions, `$sampled`, `$sformatf`, `$typename`, and the
+  functions for files (see "Files" below).
+
+## Files
+
+File I/O (21.3) and memory files (21.4, 21.5) are in `File.lean` (the open
+files, the scanner of `$fscanf`, the parser of memory files) and
+`Exec.lean` (the system tasks and functions).
+
+* `$fopen` with a type gives a file descriptor (bit 31 is set; 0, 1 and 2
+  are the standard input, output and error), without one a multichannel
+  descriptor (bit 0 is the standard output).  File names are relative to
+  the current directory.  `$fclose`, `$fdisplay`, `$fwrite`, `$fstrobe`,
+  `$fmonitor` (and their `b`/`h`/`o` variants), `$fgetc`, `$ungetc`,
+  `$fgets`, `$fscanf`, `$sscanf`, `$fread`, `$ftell`, `$fseek`, `$rewind`,
+  `$fflush`, `$ferror`, `$feof`.
+* `$fscanf` and `$sscanf` support all conversions of 21.3.4.3, with field
+  widths and `*`.  `%u` and `%z` read 32-bit little-endian words (for `%z`,
+  pairs of an `aval` and a `bval` word), the least significant word first,
+  as many as the variable, which must be integral, needs; `%*u` and `%*z`
+  skip one word or pair.  They do not match if the file has fewer bytes.
+  `%v` gives the 4-state value of a strength; `L` and `H` are x.
+* A character of a string is one byte of a file; a character of a string
+  literal that is not in 0 to 255 is written in UTF-8.
+* `$fread` leaves the bytes of a word that the file does not have
+  unchanged.
+* `$readmemb`, `$readmemh`, `$writememb` and `$writememh` support memories
+  with several dimensions, dynamic arrays, queues, and associative arrays
+  with an integral index.  A file that cannot be read, has an error, or
+  does not have the number of words of the memory is a warning on the
+  standard error output, which does not change the exit code; the words
+  up to the error are loaded.
+* `$ferror` gives the error number of the operating system.  Reading from
+  or writing to a descriptor that is not open has no other effect than
+  this error.
+* A write before the end of a file writes the whole file again, since the
+  file handles of Lean cannot seek.
 
 ## Classes
 
@@ -803,7 +840,7 @@ appended in place (`schedAt`).
   blocks, `srandom` of objects, `rand_mode`, `constraint_mode`, 18), the
   `process` class (9.7: `self`, `status`, `kill`, `await`, `suspend`,
   `resume`), clocking blocks, program semantics (reactive regions),
-  `$readmem*`, file I/O, VPI, and arrays of module instances are not
+  VPI, and arrays of module instances are not
   supported; a call of a built-in method of a class that is not simulated
   is `unsupported` (exit code 3).
 * Covergroups (see "Covergroups" above): function declarations in a

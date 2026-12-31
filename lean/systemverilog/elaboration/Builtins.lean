@@ -52,8 +52,7 @@ def sysFunTy (n : String) (args : List Ty) : Option Ty :=
   | "$rising_gclk", [_] | "$falling_gclk", [_] | "$steady_gclk", [_] | "$changing_gclk", [_] =>
     some (.bit1 false)
   | "$sformatf", _ | "$typename", _ | "$psprintf", _ => some .string
-  | "$test$plusargs", _ | "$value$plusargs", _ | "$fopen", _ | "$feof", _
-  | "$fgetc", _ | "$fscanf", _ | "$sscanf", _ | "$fgets", _ => some integer
+  | "$test$plusargs", _ | "$value$plusargs", _ => some integer
   | "$ln", _ | "$log10", _ | "$exp", _ | "$sqrt", _ | "$pow", _ | "$floor", _
   | "$ceil", _ | "$sin", _ | "$cos", _ | "$tan", _ | "$asin", _ | "$acos", _
   | "$atan", _ | "$atan2", _ | "$hypot", _ | "$sinh", _ | "$cosh", _
@@ -74,9 +73,20 @@ def sysFunTy (n : String) (args : List Ty) : Option Ty :=
     some integer
   | "$get_coverage", [] => some (.real .real)
   -- file I/O (21.3)
-  | "$ferror", [_, _] | "$fread", _ | "$fseek", [_, _, _] | "$ftell", [_] | "$rewind", [_]
+  | "$fopen", [_] | "$fopen", [_, _] | "$feof", [_] | "$fgetc", [_] | "$fgets", [_, _]
+  | "$fscanf", _ :: _ :: _ | "$sscanf", _ :: _ :: _ | "$ferror", [_]
+  | "$ferror", [_, _] | "$fread", [_, _] | "$fread", [_, _, _] | "$fread", [_, _, _, _] | "$fseek", [_, _, _] | "$ftell", [_] | "$rewind", [_]
   | "$ungetc", [_, _] => some integer
   | _, _ => none
+
+/-- The arguments (by position) of a system task or function that it writes:
+they are variables (21.3, 21.4). -/
+def sysOutArg (n : String) (i : Nat) : Bool :=
+  match n with
+  | "$fgets" | "$fread" | "$sformat" | "$swrite" | "$swriteb" | "$swriteh" | "$swriteo" => i == 0
+  | "$ferror" | "$readmemb" | "$readmemh" => i == 1
+  | "$fscanf" | "$sscanf" => i ≥ 2
+  | _ => false
 
 /-- Names of system tasks (used as statements). -/
 def isSysTask (n : String) : Bool :=

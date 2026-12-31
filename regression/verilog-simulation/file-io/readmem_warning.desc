@@ -1,0 +1,15 @@
+CORE vlsim-unsupported
+readmem_warning.sv
+
+^01 02 00 00$
+^03 04 05 06$
+^03 04 08 06$
+^0a 0b 08 06$
+^done$
+^warning: \$readmemh: data_readmem_warning\.out: 2 words for 4 words of the memory$
+^warning: \$readmemh: data_readmem_warning\.out: there are more words than addresses$
+^warning: \$readmemh: data_readmem_warning\.out: the address 9 is outside of the range of addresses$
+^warning: \$readmemh: data_readmem_warning\.out: line 2: invalid number 'q'$
+^warning: \$readmemh: no_such_file\.out: cannot read the file: no such file or directory$
+^EXIT=0$
+^SIGNAL=0$

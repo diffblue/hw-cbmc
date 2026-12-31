@@ -1,0 +1,6 @@
+CORE vlsim-unsupported
+file_err_variable.sv
+
+^file file_err_variable\.sv line 5: type error in module 'main', initial: argument 3 of '\$sscanf' must be a variable \(21\.3\)$
+^EXIT=1$
+^SIGNAL=0$

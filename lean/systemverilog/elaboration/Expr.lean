@@ -55,6 +55,12 @@ def isLv : Expr Pos → Bool
   | .concat _ es | .pattern _ es | .stream _ _ _ es => es.all isLv
   | _ => false
 
+/-- The arguments that a system task or function writes are variables. -/
+def checkSysOut (n : String) (as : List (Expr Pos)) : TC Unit := do
+  for (a, i) in as.zipIdx do
+    if sysOutArg n i && !isLv a then
+      withPos a.ann (error s!"argument {i + 1} of '{n}' must be a variable (21.3)")
+
 /-- The identifiers an lvalue assigns to. -/
 def lvRoots : Expr Pos → List (Option String × String)
   | .ident _ s n => [(s, n)]
@@ -2651,6 +2657,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
       let pos := if n == "$past" then 3 else 1
       unless (as.findIdx? isClock) == some pos && as.length == pos + 1 do
         withPos p (error s!"the clocking event of {n} is its {if n == "$past" then "fourth" else "second"} argument (16.9.3)")
+    checkSysOut n as
     let ats ← as.mapM fun a => do
       match a with
       | .sysCall _ "$clocking_event" evs =>

@@ -81,3 +81,22 @@ Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
 | Test | Checks |
 |---|---|
 | `pulled_partial_ports.sv` | ports connected by a part-select, a bit-select or a concatenation: the bits that the instance does not drive are z, and `tri0`/`tri1` bits keep their pull value (6.6.5, 23.3.3.7); `vlsim-unsupported` |
+
+## file-io
+
+File I/O (IEEE 1800-2017 21.3 to 21.5).  vlsim does not support it, so
+these are `vlsim-unsupported`.  The tests write files `data_*.out` in their
+directory.
+
+| Test | Checks |
+|---|---|
+| `file_write.sv` | `$fopen`, `$fclose`, `$fdisplay` and `$fwrite` with their radix variants, appending, file and multichannel descriptors, all byte values |
+| `file_position.sv` | `$fgetc`, `$ungetc`, `$fgets`, `$ftell`, `$fseek`, `$rewind`, `$feof`, `$ferror`; writes in the middle of a file and behind its end |
+| `file_scanf.sv` | `$fscanf` and `$sscanf`: the conversions, field widths, suppressed assignments, mismatches and the end of the input |
+| `file_scanf_binary.sv` | the unformatted data of `%u` and `%z`, and the strengths of `%v` |
+| `file_err_scanf_real.sv` | unformatted data for a variable that is not integral is `unsupported` |
+| `file_fread.sv` | `$fread` of variables and memories, with start and count, at the end of the file |
+| `file_monitor.sv` | `$fmonitor` and `$fstrobe`, which `$fclose` cancels |
+| `readmem.sv` | `$readmemb`, `$readmemh`, `$writememb`, `$writememh`: comments, addresses, ranges in both directions, several dimensions, associative arrays and queues |
+| `readmem_warning.sv` | the messages for files that do not fit the memory |
+| `file_err_variable.sv`, `file_err_target.sv` | the arguments that are written must be variables |
