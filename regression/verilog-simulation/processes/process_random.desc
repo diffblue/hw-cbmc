@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+process_random.sv
+
+activate-multi-line-match
+^state 1 1\nseed 1\nthreads 1 1\ndrawn 1\nstable 1\nurandom 1$
+^EXIT=0$
+^SIGNAL=0$

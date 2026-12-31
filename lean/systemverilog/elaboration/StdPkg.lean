@@ -4,8 +4,8 @@
   that the front end parses ahead of the design (file `<std>`).  Its
   names are visible in every scope unless declared there (26.7); the
   package is not printed.  The bodies of `process` only make the methods type check;
-  the simulator runs the bodies of `semaphore` and `mailbox`; those of
-  `process` are placeholders.
+  the simulator runs the bodies of `semaphore` and `mailbox`, and replaces
+  those of `process` (`processCall` in `simulation/Exec.lean`).
 -/
 
 namespace SV

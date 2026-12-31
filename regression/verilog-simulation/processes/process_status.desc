@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+process_status.sv
+
+activate-multi-line-match
+^early 1\nsame 1\n0 main: RUNNING\n0 p: WAITING\nother 1\n5 p: FINISHED\n6 p: SUSPENDED\n10 resume\n10 delay done\n12 p: WAITING\n14 delay done\n16 condition\n17 p: WAITING\n17 q: FINISHED\n17 event\n18 p: FINISHED\n18 before\n20 p: SUSPENDED\n20 after\n21 p: FINISHED\n26 joined\n29 child\narg 1\n29 p: FINISHED\n29 p: FINISHED$
+^EXIT=0$
+^SIGNAL=0$

@@ -148,7 +148,18 @@ are woken in the order in which they started waiting).
   intra-assignment delays, event controls and `repeat (n) @(e)` (also of
   nonblocking assignments, whose update is scheduled when the event control
   completes), `fork`/`join`/`join_any`/
-  `join_none`, `disable` of named blocks and tasks (9.6.2).
+  `join_none`, `disable` of named blocks and tasks (9.6.2), `wait fork`
+  (9.6.1) and `disable fork` (9.6.3).
+* The class `process` (9.7): `self`, `status`, `kill`, `await`, `suspend`,
+  `resume`, and `srandom`, `get_randstate` and `set_randstate` (18.13).
+  Its methods are those of `processCall`.  A process that kills or
+  suspends itself stops after its current statement; within a function,
+  `suspend` takes effect when the function returns to the process.
+  Events that occur while a process is suspended are lost; a delay that
+  expires, and a condition of `wait` that is true, resume it with
+  `resume`.  A killed process counts as ended for `join` and `wait fork`.
+  Outside of a process, e.g. in the initializer of a static variable,
+  `process::self()` is null.
 * Time units (3.14, 22.7): each module, interface, program and package has
   the time unit and precision of its `timeunit`/`timeprecision`
   declarations, else of the `` `timescale `` in effect at its declaration
@@ -254,7 +265,10 @@ are woken in the order in which they started waiting).
   omitted.
 * System functions: `$time`, `$stime`, `$realtime`, `$random` (the
   algorithm of Annex N, writing back its seed argument), `$urandom`,
-  `$urandom_range` (a deterministic linear congruential generator),
+  `$urandom_range` (a deterministic linear congruential generator; each
+  process has its own, which is seeded by that of the process that forks
+  it, 18.14; the seed argument of `$urandom` and `$srandom` seed that of
+  the calling process),
   `$signed`, `$unsigned`, `$bits`, `$clog2`, `$size` and the other array
   queries (first dimension), `$countones`, `$countbits`, `$onehot`,
   `$onehot0`, `$isunknown`, `$itor`, `$rtoi`, `$realtobits`, `$bitstoreal`,
@@ -802,9 +816,8 @@ appended in place (`schedAt`).
 ## Limitations
 
 * Constraints and randomization (`rand`, `randc`, `randomize`, `constraint`
-  blocks, `srandom` of objects, `rand_mode`, `constraint_mode`, 18), the
-  `process` class (9.7: `self`, `status`, `kill`, `await`, `suspend`,
-  `resume`), clocking blocks, program semantics (reactive regions),
+  blocks, `srandom` of objects, `rand_mode`, `constraint_mode`, 18),
+  clocking blocks, program semantics (reactive regions),
   `$readmem*`, file I/O, VPI, and arrays of module instances are not
   supported; a call of a built-in method of a class that is not simulated
   is `unsupported` (exit code 3).
@@ -838,8 +851,7 @@ appended in place (`schedAt`).
   fewer keys (15.3 requires FIFO order of the requests).  The format of
   a handle printed with `%p` is `@N`, where `N` numbers the objects.
 * These constructs are type-checked but reported as `unsupported` (exit
-  code 3) when executed: calls of DPI imported subroutines, `wait fork`,
-  `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
+  code 3) when executed: calls of DPI imported subroutines, `randomize(...) with`, `std::randomize`, nonblocking
   event triggers `->>`, tagged unions and tagged patterns, enum names with x/z values, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
   nettypes with a resolution function, and `interconnect` nets and ports

@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+process_kill.sv
+
+activate-multi-line-match
+^1 KILLED KILLED KILLED\n3 join\n4 wait fork\n6 stopped\n6 KILLED\n6 KILLED\n7 first\n8 second\n8 wait fork\n8 disable fork\n9 child 1\n9 disable\n28 not a child of the task\n28 end$
+^EXIT=0$
+^SIGNAL=0$

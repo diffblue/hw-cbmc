@@ -188,6 +188,10 @@ disabled -/
   | forkDone (fid : Nat)
   /-- wait for the children of a fork (9.3.2) -/
   | joinK (fid : Nat)
+  /-- `wait fork`: wait for the immediate subprocesses (9.6.1) -/
+  | waitForkK
+  /-- `await`: wait for the end of the process `pid` (9.7) -/
+  | awaitK (pid : Nat)
   deriving Inhabited
 
 inductive PStatus where
@@ -210,6 +214,24 @@ structure Proc where
   /-- the local variables of the spawning process that the process shares
   (6.21): released when it ends -/
   held : Array Nat := #[]
+  /-- the process that spawned it with `fork` -/
+  parent : Option Nat := none
+  /-- its subprocesses (9.5), also those that have ended, until they are
+  terminated by `kill` or `disable fork` -/
+  kids   : Array Nat := #[]
+  /-- the number of its subprocesses that have not ended -/
+  live   : Nat := 0
+  /-- the processes that `await` its end (9.7) -/
+  awaiting : List Nat := []
+  /-- ended by `kill` or `disable fork` -/
+  killed : Bool := false
+  /-- suspended by `suspend` (9.7); `due`: it shall run when it is resumed -/
+  susp   : Bool := false
+  due    : Bool := false
+  /-- the state of its random number generator (18.14) -/
+  rng    : Nat := 0
+  /-- the object of the class `process` that stands for it (9.7) -/
+  obj    : Option Nat := none
   deriving Inhabited
 
 /-- Something that reacts to the change of a signal. -/
@@ -573,6 +595,14 @@ structure State where
   brokenClasses : Std.HashMap String String := {}
   -- the running activation
   cur      : Nat := 0
+  /-- whether the process `cur` is running: not in the initialization of
+  variables or in the Postponed region -/
+  running  : Bool := false
+  /-- the running process has killed or suspended itself (9.7) -/
+  selfKill : Bool := false
+  selfSusp : Bool := false
+  /-- the processes of the objects of the class `process` -/
+  procOf   : Std.HashMap Nat Nat := {}
   stack    : List K := []
   scope    : Nat := 0
   locals   : List (Std.HashMap String Nat) := []
@@ -613,6 +643,8 @@ structure State where
   /-- number of assertion failures and `$error`/`$fatal` calls -/
   failures : Nat := 0
   fatal    : Bool := false
+  /-- the generator that seeds those of the processes (18.14.1), and that
+  of the initialization of variables -/
   seed     : Nat := 0
   /-- the seed of `$random` without a seed argument (20.14.1) -/
   rseed    : Nat := 0

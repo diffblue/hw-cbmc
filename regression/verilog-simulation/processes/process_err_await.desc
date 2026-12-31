@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+process_err_await.sv
+
+activate-multi-line-match
+^simulation error: process::await: the process waits for its own end \(9\.7\)$
+^EXIT=3$
+^SIGNAL=0$
