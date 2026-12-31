@@ -1,0 +1,9 @@
+CORE
+modulo_by_zero.vhd
+--show-symbol-table
+^EXIT=2$
+^SIGNAL=0$
+^file modulo_by_zero\.vhd line 9 column \d+: division by zero$
+^CONVERSION ERROR$
+--
+^warning: ignoring
