@@ -238,7 +238,9 @@ std::string verilog_typename(const typet &type, const namespacet &ns)
   {
     return "shortint";
   }
-  else if(type.id() == ID_verilog_realtime)
+  else if(
+    type.id() == ID_verilog_realtime ||
+    type.get(ID_C_verilog_type) == ID_verilog_realtime)
   {
     return "realtime";
   }
