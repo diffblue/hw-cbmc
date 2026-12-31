@@ -990,10 +990,11 @@ expr2verilogt::resultt expr2verilogt::convert_non_indexed_part_select(
   if(precedence > op.p)
     dest += ')';
 
+  // the bounds in the order given in the source text
   dest += '[';
-  dest += convert_rec(src.msb()).s;
+  dest += convert_rec(src.increasing() ? src.lsb() : src.msb()).s;
   dest += ':';
-  dest += convert_rec(src.lsb()).s;
+  dest += convert_rec(src.increasing() ? src.msb() : src.lsb()).s;
   dest += ']';
 
   return {precedence, dest};

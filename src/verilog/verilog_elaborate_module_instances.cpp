@@ -1505,12 +1505,14 @@ exprt verilog_typecheckt::instance_array_element_connection(
         std::swap(index1, index2); // now index1 >= index2
 
       // Part-select expressions are unsigned.
-      return verilog_non_indexed_part_select_exprt{
+      auto part_select = verilog_non_indexed_part_select_exprt{
         connection,
         from_integer(index1, integer_typet{}),
         from_integer(index2, integer_typet{}),
-        unsignedbv_typet{numeric_cast_v<std::size_t>(*port_width)}}
-        .with_source_location(source_location);
+        unsignedbv_typet{numeric_cast_v<std::size_t>(*port_width)}};
+      part_select.increasing(increasing);
+      part_select.add_source_location() = source_location;
+      return std::move(part_select);
     }
   }
 
