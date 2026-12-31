@@ -38,10 +38,18 @@ The decision procedure is an *oracle with evidence*, not a `Bool`: "unsat"
 is the statement `StepUnsat`, "sat" comes with a path satisfying the step
 formula.
 
-A counterexample is an infinite path, as everywhere in ebmc. Finite
-unrollings (base and step) are statements about finite paths; every finite
-prefix of an infinite path is such a path, so dead ends cannot make the
-engine claim more than the infinite-path semantics gives.
+`Holds` is over infinite paths. ebmc's semantics for safety properties is
+finite reachability instead (see `AGENTS.md`): a property is refuted iff a
+violation is reachable along a finite path that satisfies the assumptions,
+whether or not that path extends to an infinite one. The two agree when no
+dead end is reachable. With a reachable dead end, `induction_step_sound`
+says less than the convention requires, and the C++ does not meet the
+convention: with `INIT x = 1`, `TRANS (x = 0 & next(x) = 0) | (x = 1 &
+next(x) = 2)`, `x = 2` is reachable in one step and is a dead end, and
+`--joint-induction --bound 1` (also `--k-induction` and BMC with
+`--bound 1`) reports `G x != 2` as `PROVED`. The base and step queries
+assert the transition relation in their last timeframe, so they only see
+violations that have a successor.
 
 ## Assumptions and what is not modelled
 

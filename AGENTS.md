@@ -291,6 +291,30 @@ This codebase uses CBMC's `irept`/`exprt`/`typet` IR. Key points:
 - **IC3/PDR:** Unbounded model checking via `src/ic3/`.
 - **SVA:** SystemVerilog Assertions are parsed by the Verilog front-end and
   lowered to temporal logic. See `src/temporal-logic/`.
+- **Safety semantics:** a safety property (`AG p`, `G p`, `always p` with a
+  state predicate `p`, and in general any property whose violation is
+  witnessed by a finite prefix) is decided by *finite reachability*. It is
+  REFUTED iff some finite path from an initial state, all of whose states
+  satisfy the constraints and assumptions (INVAR, TRANS, `assume`), violates
+  it. The path need not extend to an infinite one: a dead end after the
+  violation does not make the property hold. Every engine, and every Lean
+  specification of an engine, uses this reading for safety properties.
+  Liveness properties are interpreted over infinite paths.
+
+  **Open issue:** the reading of a safety property under a liveness
+  assumption (a fairness constraint), e.g.,
+  `assume property (always s_eventually q)`, is not decided. Such an
+  assumption is not a condition on states, and no finite path violates it.
+  There are two candidates:
+  - The assumption has no effect on safety properties. A reachable
+    violation refutes the property. This is the reading of bad-state
+    properties in AIGER 1.9 and of `INVARSPEC` in NuSMV.
+  - A violation only counts if a path that satisfies the assumption
+    continues from it. This is the reading of `LTLSPEC G p` in NuSMV.
+
+  The two differ only when a state without such a continuation is
+  reachable. The engines do not agree on designs of that kind, so do not
+  rely on either reading. See the discussion in #2849 and #2882.
 
 ---
 

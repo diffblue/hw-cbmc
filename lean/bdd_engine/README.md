@@ -220,8 +220,8 @@ Two consequences of the reference semantics to be aware of:
   so the verdicts can differ from NuSMV's when a dead end is reachable.
 * A top-level `AG p` is decided by finite reachability: `proved` iff no
   initial state reaches a state that satisfies the constraints and violates
-  `p`. This is the invariant reading that BMC also uses; it can differ from
-  the infinite-path `AG p` when a dead end is reachable.
+  `p`. This is ebmc's semantics for safety properties (see `AGENTS.md`); it
+  can differ from the infinite-path `AG p` when a dead end is reachable.
 * `check_AGp` intersects with `initial_BDDs` only, while `check_CTL` and
   `Holds` use the initial states that satisfy the constraints. Every state
   that the `check_AGp` loop reaches satisfies the constraints up to the

@@ -186,9 +186,10 @@ void ic3_solvert::initialize_base_cnf(
   // core, each unlifted (full-state) cube via the constraint unit in
   // the frame solver that produced it, and the bad state via the
   // weakened property.
-  // What is not established is that the counterexample extends to an
-  // infinite path: its last state has a successor, which may be a state
-  // without successor.
+  // The counterexample need not extend to an infinite path, as safety
+  // is finite reachability (AGENTS.md). Its bad state has a successor,
+  // though, as the property is weakened under the transition
+  // constraints; a violation in a dead end is hence not found.
   if(!netlist.constraints.empty() || !netlist.transition.empty())
   {
     // land and lor either return one of their operands (or a constant),
