@@ -1,0 +1,12 @@
+CORE
+safety_fairness1.sv
+--bound 10 --liveness-to-safety
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p0\] always !main\.dead: REFUTED$
+^\[main\.p1\] always s_eventually always !main\.dead: PROVED up to bound 10$
+--
+--
+The fairness assumption restricts the liveness property p1 only. The
+safety property p0 is refuted by a reachable violation, as it is without
+--liveness-to-safety, although no fair path continues from that state.

@@ -1,0 +1,12 @@
+CORE buechi
+liveness_to_safety_buechi1.sv
+--buechi --bound 10 --liveness-to-safety
+^EXIT=10$
+^SIGNAL=0$
+^\[main\.p0\] always \(main\.req \|=> \(s_eventually main\.ack\)\): PROVED up to bound 10$
+^\[main\.p1\] always \(main\.req \|=> \(s_eventually main\.ack_en\)\): REFUTED$
+^\[main\.p2\] always \(main\.req \|=> \(main\.ack and \(s_eventually main\.done\)\)\): PROVED up to bound 10$
+^\[main\.p3\] always \(main\.req \|=> \(main\.ack_en and \(s_eventually main\.done\)\)\): REFUTED$
+--
+--
+--buechi yields F G !accept, and F G !accept ∧ G !error for p2 and p3.

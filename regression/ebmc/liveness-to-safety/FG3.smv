@@ -1,0 +1,16 @@
+MODULE main
+
+VAR counter : 0..10;
+
+ASSIGN
+  init(counter) := 0;
+  next(counter) := counter = 10 ? 10 : counter + 1;
+
+-- expected to pass
+LTLSPEC F G counter = 10
+
+-- expected to fail
+LTLSPEC F G counter = 9
+
+-- expected to pass
+LTLSPEC G F counter = 10
