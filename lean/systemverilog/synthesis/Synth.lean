@@ -82,6 +82,9 @@ structure ScopeInfo where
   upward name references, 23.8) -/
   unit : Option (String × String) := none
   instParent : Option Nat := none
+  /-- for the block of an iteration of a generate loop: the genvar, which
+  is a local parameter of the block (27.4) -/
+  genvar : Option String := none
   deriving Inhabited
 
 /-- The value and the written bits of a variable in a procedure. -/

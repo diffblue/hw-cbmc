@@ -157,25 +157,35 @@ def litText (l : Literal) (a : Ann) : String :=
         else toString i
     | _ => "?"
 
-/-- The path of the scope that declares `n`, as seen from the current
-scope: the names of a procedure (block-local variables, loop variables)
-are in the named blocks around the statement. -/
-def declPath (n : String) : SM String := do
+/-- The path of the named blocks around the current statement. -/
+def blockPath : SM String := do
+  return (← curScope).path ++ String.join ((← get).blocks.reverse.map (· ++ "."))
+
+/-- The generate block or instance that declares `n`, upwards from the
+current scope. -/
+def declScope (n : String) : SM (Option ScopeInfo) := do
   let s ← get
-  let cur := (s.scopes[s.cur]?.map (·.path)).getD ""
-  if s.frames.any (·.contains n) then
-    return cur ++ String.join (s.blocks.reverse.map (· ++ "."))
-  let rec go : Nat → Nat → Option String
+  let rec go : Nat → Nat → Option ScopeInfo
     | 0, _ => none
     | k + 1, sid =>
       match s.scopes[sid]? with
       | none => none
-      | some sc =>
-        if sc.names.contains n then some sc.path
-        else match sc.parent with
-          | some p => go k p
-          | none => none
-  return (go (s.scopes.size + 1) s.cur).getD cur
+      | some sc => if sc.names.contains n then some sc else sc.parent.bind (go k)
+  return go (s.scopes.size + 1) s.cur
+
+/-- The path of the scope that declares `n`, as seen from the current
+scope: the names of a procedure (block-local variables, loop variables)
+are in the named blocks around the statement. -/
+def declPath (n : String) : SM String := do
+  if (← get).frames.any (·.contains n) then return ← blockPath
+  match ← declScope n with
+  | some sc => return sc.path
+  | none => return (← curScope).path
+
+/-- Is `n` the genvar of a generate loop around the current scope? -/
+def isGenvar (n : String) : SM Bool := do
+  if (← get).frames.any (·.contains n) then return false
+  return (← declScope n).any (·.genvar == some n)
 
 /-- The value of an expression without identifiers and calls, with
 4-state values (at its final type), if it has no x or z bits. -/
@@ -194,8 +204,35 @@ def identText (pkg : Option String) (n : String) : SM String := do
   | some p => return s!"{p}::{n}"
   | none => return s!"{(← get).topName}.{← declPath n}{n}"
 
+/-- The hierarchical name of the generate block or instance that `e`
+denotes, from the top-level module: the first component is resolved like
+in `Lower.hierEnt` (23.6, 23.8), and the indices of generate blocks and
+instances are constants (`cst`).  An interface port is shown with the name
+of the port. -/
+def scopeText (cst : Expr Ann → SM (Option Int)) (fuel : Nat) (e : Expr Ann) : SM (Option String) := do
+  let fuel + 1 := fuel | return none
+  match e with
+  | .ident _ none n =>
+    let s ← get
+    if s.frames.any (·.contains n) || (← declScope n).isSome then return some (← identText none n)
+    -- an upward reference to an enclosing instance or one of its instances
+    let some sc := (upward s.scopes s.cur n).bind (s.scopes[·]?) | return none
+    return some (if sc.path.isEmpty then s.topName else s!"{s.topName}.{sc.path.dropEnd 1}")
+  | .member _ b f => return (← scopeText cst fuel b).map (s!"{·}.{f}")
+  | .select _ b i =>
+    let some k ← cst i | return none
+    match b with
+    | .ident _ none n =>
+      -- the block of an iteration is declared as `n[k]`
+      if (← declScope s!"{n}[{k}]").isSome then return some (← identText none s!"{n}[{k}]")
+      return some s!"{← identText none n}[{k}]"
+    | b => return (← scopeText cst fuel b).map (s!"{·}[{k}]")
+  | _ => return none
+
 /-- The source form of an expression; `cst` gives the values of the
-constant bounds of part-selects. -/
+constant bounds of part-selects and of the indices of generate blocks and
+instances in hierarchical names.  A genvar is shown as its value, except
+as the operand of a select. -/
 def ppE (cst : Expr Ann → SM (Option Int)) (fuel : Nat) (e : Expr Ann) : SM PP := do
   let fuel + 1 := fuel | return { prec := Prec.max, s := "..." }
   let r := ppE cst fuel
@@ -204,24 +241,37 @@ def ppE (cst : Expr Ann → SM (Option Int)) (fuel : Nat) (e : Expr Ann) : SM PP
     | some v => return toString v
     | none => return (← r b).s
   let atom (s : String) : PP := { prec := Prec.max, s }
+  -- the operand of a select
+  let base (b : Expr Ann) : SM PP := do
+    match b with
+    | .ident _ s n => return atom (← identText s n)
+    | b => r b
+  -- the member `f` of an object, or the name `f` in a scope (23.6)
+  let member (b : Expr Ann) (f : String) : SM PP := do
+    if Sim.isScopeTy b.ann.self then
+      if let some p ← scopeText cst fuel b then return { prec := Prec.member, s := p ++ "." ++ f, ops := 1 }
+    let pb ← r b
+    return { prec := Prec.member, s := paren (Prec.member > pb.prec) pb.s ++ "." ++ f, ops := 1 }
   match e with
   | .lit a l => return atom (litText l a)
-  | .ident _ s n => return atom (← identText s n)
+  | .ident _ s n =>
+    if s.isNone && (← isGenvar n) then
+      if let some v ← cst e then
+        return { prec := if v < 0 then Prec.not_ else Prec.max, s := toString v }
+    return atom (← identText s n)
   | .select _ b i =>
-    let pb ← r b
+    let pb ← base b
     return { prec := Prec.member, s := paren (Prec.member > pb.prec) pb.s ++ "[" ++ (← r i).s ++ "]", ops := 2 }
   | .range _ b m l =>
-    let pb ← r b
+    let pb ← base b
     return { prec := Prec.member, ops := 3,
              s := paren (Prec.member > pb.prec) pb.s ++ "[" ++ (← bound m) ++ ":" ++ (← bound l) ++ "]" }
   | .indexed _ b st up w =>
-    let pb ← r b
+    let pb ← base b
     return { prec := Prec.member, ops := 3,
              s := paren (Prec.member > pb.prec) pb.s ++ "[" ++ (← r st).s ++ (if up then "+:" else "-:") ++
                (← bound w) ++ "]" }
-  | .member _ b f =>
-    let pb ← r b
-    return { prec := Prec.member, s := paren (Prec.member > pb.prec) pb.s ++ "." ++ f, ops := 1 }
+  | .member _ b f => member b f
   | .unary _ op x =>
     let px ← r x
     -- `~` of a 1-bit scalar is `!` for the Verilog front end (its type is
@@ -271,6 +321,9 @@ def ppE (cst : Expr Ann → SM (Option Int)) (fuel : Nat) (e : Expr Ann) : SM PP
   | .call _ s n args =>
     let items ← args.mapM fun x => do return (← r x).s
     return { prec := Prec.member, s := (← identText s n) ++ "(" ++ ", ".intercalate items ++ ")", ops := 2 }
+  | .methodCall _ o n args =>
+    let items ← args.mapM fun x => do return (← r x).s
+    return { prec := Prec.member, s := (← member o n).s ++ "(" ++ ", ".intercalate items ++ ")", ops := 2 }
   | .castSign _ sg x =>
     return atom ((if sg == .signed then "signed" else "unsigned") ++ "'(" ++ (← r x).s ++ ")")
   | .castPrimary _ t x => return atom ((← r t).s ++ "'(" ++ (← r x).s ++ ")")
