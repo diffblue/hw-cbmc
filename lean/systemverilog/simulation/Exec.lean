@@ -3355,23 +3355,23 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
         match fa with
         | some x => pushK [.stmt x]
         | none => emit s!"{p}: assertion failed at time {(← get).time}\n"
-  | .concurrent (.mk p .expect ..) =>
-    -- `expect` (16.17): block until the single attempt, started at the
-    -- next clock tick, succeeds or fails; the assertion resumes the process
+  | .concurrent (.mk p k ..) =>
     let s ← get
-    let some aid := s.procAsserts.get? s!"{s.scope}:{p}" |
-      unsupported s!"{p}: expect statement outside of an initial or always procedure, or with an unsupported property (16.17)"
-    let pid := s.cur
-    let tok := s.procs[pid]!.token + 1
-    set { s with procs := s.procs.modify pid fun q => { q with token := tok, status := .waiting },
-                 suspended := true,
-                 asserts := s.asserts.modify aid fun c => { c with armed := true, waiter := some pid } }
-  | .concurrent (.mk p ..) =>
-    -- a procedural concurrent assertion (16.14.6): there is an attempt at
-    -- the next tick of its clock, which may be in this time step
-    let s ← get
-    if let some aid := s.procAsserts.get? s!"{s.scope}:{p}" then
-      set { s with asserts := s.asserts.modify aid fun c => { c with armed := true } }
+    if k == .expect then
+      -- `expect` (16.17): block until the single attempt, started at the
+      -- next clock tick, succeeds or fails; the assertion resumes the process
+      let some aid := s.procAsserts.get? s!"{s.scope}:{p}" |
+        unsupported s!"{p}: expect statement outside of an initial or always procedure, or with an unsupported property (16.17)"
+      let pid := s.cur
+      let tok := s.procs[pid]!.token + 1
+      set { s with procs := s.procs.modify pid fun q => { q with token := tok, status := .waiting },
+                   suspended := true,
+                   asserts := s.asserts.modify aid fun c => { c with armed := true, waiter := some pid } }
+    else
+      -- a procedural concurrent assertion (16.14.6): there is an attempt at
+      -- the next tick of its clock, which may be in this time step
+      if let some aid := s.procAsserts.get? s!"{s.scope}:{p}" then
+        set { s with asserts := s.asserts.modify aid fun c => { c with armed := true } }
   | .foreach arr vars body =>
     let tuples ← (foreachTuples fuel) arr vars
     pushLocals
