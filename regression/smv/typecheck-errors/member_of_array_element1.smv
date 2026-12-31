@@ -1,0 +1,4 @@
+MODULE main
+VAR a : array 0..2 of boolean;
+VAR i : 0..2;
+CTLSPEC a[i].x

@@ -69,6 +69,7 @@ public:
   void create_var_symbols(const smv_parse_treet::modulet::element_listt &);
 
   void convert(exprt &);
+  void convert_complex_identifier(const std::vector<exprt *> &chain);
 
   void typecheck(exprt &, modet);
   void typecheck_op(exprt &, const typet &, modet);
@@ -1682,6 +1683,13 @@ void smv_typecheckt::typecheck_expr_node(exprt &expr, modet mode)
 
     expr.type() = smv_set_typet{integer_range_typet{from, to}};
   }
+  else if(expr.id() == ID_member)
+  {
+    // Member operators that are part of a variable are merged into the
+    // variable's identifier by convert(exprt &).
+    throw errort().with_location(expr.find_source_location())
+      << "operand to member operator must be a module instance";
+  }
   else
   {
     throw errort().with_location(expr.find_source_location())
@@ -2338,82 +2346,196 @@ Function: smv_typecheckt::convert
 
 void smv_typecheckt::convert(exprt &expr)
 {
+  // A complex identifier is a smv_identifier, to which a sequence of
+  // member and index operators is applied, e.g., a.b[1].c.
+  // We want to find the maximally deep prefix of this sequence that
+  // is a variable. Any remaining operators are genuine member or
+  // index operators, e.g., indexing into a variable of array type.
+  // Hence, this is done as a pre-traversal.
+  if(
+    expr.id() == ID_smv_identifier || expr.id() == ID_symbol ||
+    expr.id() == ID_member || expr.id() == ID_index)
+  {
+    // The operators, outermost first, ending in the smv_identifier.
+    std::vector<exprt *> chain;
+
+    for(exprt *e = &expr;;)
+    {
+      chain.push_back(e);
+
+      if(e->id() == ID_member)
+        e = &to_member_expr(*e).compound();
+      else if(e->id() == ID_index)
+        e = &to_index_expr(*e).array();
+      else
+        break;
+    }
+
+    // The base may be a symbol already, when it is a module
+    // argument that was converted when the module was instantiated.
+    if(
+      chain.back()->id() == ID_smv_identifier ||
+      chain.back()->id() == ID_symbol)
+    {
+      convert_complex_identifier(chain);
+      return;
+    }
+  }
+
   for(auto &op : expr.operands())
     convert(op);
 
-  if(expr.id() == ID_smv_identifier)
-  {
-    const std::string &identifier=expr.get_string(ID_identifier);
-
-    DATA_INVARIANT(
-      identifier.find("::") == std::string::npos, "conversion is done once");
-
-    // enum or variable?
-    if(index.enum_names.find(identifier) == index.enum_names.end())
-    {
-      std::string id = module_identifier + "::var::" + identifier;
-
-      expr.set(ID_identifier, id);
-      expr.id(ID_symbol);
-    }
-    else
-    {
-      expr.id(ID_constant);
-      expr.type() = typet(ID_smv_enumeration);
-      expr.set(ID_value, identifier);
-      expr.remove(ID_identifier);
-    }
-  }
-  else if(expr.id() == ID_member)
-  {
-    auto &member_expr = to_member_expr(expr);
-    DATA_INVARIANT_WITH_DIAGNOSTICS(
-      member_expr.compound().id() == ID_symbol,
-      "unexpected complex_identifier",
-      expr.pretty());
-
-    auto tmp = to_symbol_expr(member_expr.compound());
-    tmp.identifier(
-      id2string(tmp.identifier()) + '.' +
-      id2string(member_expr.get_component_name()));
-    expr = tmp;
-  }
-  else if(expr.id() == ID_index)
-  {
-    auto &index_expr = to_index_expr(expr);
-
-    // This could be part of a complex_identifier, or an array index.
-    if(index_expr.array().id() == ID_symbol)
-    {
-      // look that up
-      auto symbol_ptr =
-        symbol_table.lookup(to_symbol_expr(index_expr.array()).identifier());
-      if(symbol_ptr != nullptr && symbol_ptr->type.id() == ID_array)
-      {
-        // a proper array -- leave as is
-      }
-      else
-      {
-        auto &index = index_expr.index();
-        if(!index.is_constant())
-          throw errort().with_location(expr.source_location())
-            << "non-constant index for non-array";
-
-        auto index_string = id2string(to_constant_expr(index).get_value());
-        auto tmp = to_symbol_expr(index_expr.array());
-        tmp.identifier(id2string(tmp.identifier()) + '.' + index_string);
-        expr = tmp;
-      }
-    }
-    else
-    {
-      // leave as is
-    }
-  }
-  else if(expr.id() == ID_smv_self)
+  if(expr.id() == ID_smv_self)
   {
     throw errort().with_location(expr.source_location())
       << "no support for self";
+  }
+}
+
+/*******************************************************************\
+
+Function: smv_typecheckt::convert_complex_identifier
+
+  Inputs: the sub-expressions of a complex identifier, outermost first,
+          ending in the smv_identifier
+
+ Outputs:
+
+ Purpose: Replace the maximally deep variable prefix of the
+          complex identifier by a symbol, or the identifier
+          by an enum constant. The operators that are not part of the
+          variable are retained, and their operands are converted.
+
+\*******************************************************************/
+
+void smv_typecheckt::convert_complex_identifier(
+  const std::vector<exprt *> &chain)
+{
+  PRECONDITION(!chain.empty());
+
+  // number of operators applied to the base
+  const std::size_t steps = chain.size() - 1;
+
+  // The sub-expression after applying the first n operators.
+  auto at_step = [&chain, steps](std::size_t n) -> exprt &
+  { return *chain[steps - n]; };
+
+  const bool base_is_symbol = chain.back()->id() == ID_symbol;
+
+  // the identifier of the base, with the module prefix
+  std::string base_name;
+
+  if(base_is_symbol)
+  {
+    base_name = id2string(to_symbol_expr(*chain.back()).identifier());
+  }
+  else
+  {
+    PRECONDITION(chain.back()->id() == ID_smv_identifier);
+    auto identifier = to_smv_identifier_expr(*chain.back()).identifier();
+
+    DATA_INVARIANT(
+      id2string(identifier).find("::") == std::string::npos,
+      "conversion is done once");
+
+    if(index.enum_names.find(identifier) == index.enum_names.end())
+      base_name = module_identifier + "::var::" + id2string(identifier);
+  }
+
+  // the number of operators that are part of the variable
+  std::size_t variable_steps = 0;
+
+  if(base_name.empty())
+  {
+    // an enum constant, no operators merged
+    auto &base = at_step(0);
+    auto identifier = to_smv_identifier_expr(base).identifier();
+    base.id(ID_constant);
+    base.type() = typet(ID_smv_enumeration);
+    base.set(ID_value, identifier);
+    base.remove(ID_identifier);
+  }
+  else
+  {
+    // Which prefixes are variables? Only member operators, and
+    // index operators with a constant index can be part of the
+    // identifier of a variable.
+    auto extend = [&at_step](std::string &name, std::size_t n) -> bool
+    {
+      auto &op = at_step(n);
+
+      if(op.id() == ID_member)
+        name += '.' + id2string(to_member_expr(op).get_component_name());
+      else if(op.id() == ID_index && to_index_expr(op).index().is_constant())
+      {
+        name +=
+          '.' +
+          id2string(to_constant_expr(to_index_expr(op).index()).get_value());
+      }
+      else
+        return false;
+
+      return true;
+    };
+
+    std::string name = base_name;
+    std::size_t mergeable_steps = 0;
+    bool found = symbol_table.lookup(name) != nullptr;
+
+    for(std::size_t n = 1; n <= steps && extend(name, n); n++)
+    {
+      mergeable_steps = n;
+
+      if(symbol_table.lookup(name) != nullptr)
+      {
+        variable_steps = n;
+        found = true;
+      }
+    }
+
+    // If there is no such variable, merge as much as possible,
+    // to give the user a sensible error message.
+    if(!found)
+      variable_steps = mergeable_steps;
+
+    // build the identifier of the variable
+    name = base_name;
+
+    for(std::size_t n = 1; n <= variable_steps; n++)
+      extend(name, n);
+
+    // The symbol takes the place of the base and the merged operators.
+    exprt symbol = *chain.back();
+    symbol.id(ID_symbol);
+    symbol.set(ID_identifier, name);
+    at_step(variable_steps) = std::move(symbol);
+
+    // Indexing into something that isn't an array must use a constant.
+    if(variable_steps < steps)
+    {
+      auto &op = at_step(variable_steps + 1);
+
+      if(op.id() == ID_index && !to_index_expr(op).index().is_constant())
+      {
+        auto symbol_ptr = symbol_table.lookup(
+          to_symbol_expr(at_step(variable_steps)).identifier());
+
+        if(symbol_ptr == nullptr || symbol_ptr->type.id() != ID_array)
+        {
+          throw errort().with_location(op.source_location())
+            << "non-constant index for non-array";
+        }
+      }
+    }
+  }
+
+  // convert the index operands of the remaining operators
+  for(std::size_t n = variable_steps + 1; n <= steps; n++)
+  {
+    auto &op = at_step(n);
+
+    if(op.id() == ID_index)
+      convert(to_index_expr(op).index());
   }
 }
 
