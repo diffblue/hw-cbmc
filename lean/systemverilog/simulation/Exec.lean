@@ -1115,8 +1115,10 @@ in a class also sees the properties of the object that constructs it
 event occurs (`Cov.eventChanged`, 19.3). -/
 def covNew (h : Cov.Hooks) (key : String) (args : List (Expr Ann)) : SimM Val := do
   let ty ← covType key
-  let frame ← h.bind (covCtor ty) args
-  let locals := frame :: (← covEnclosing ty)
+  let obj ← covEnclosing ty
+  -- the scope that contains the declaration of the covergroup
+  let declScope := ((← get).scopes[ty.scope]?.bind (·.parent)).getD ty.scope
+  let locals := (← h.bind (covCtor ty) declScope obj args) :: obj
   let oid ← allocObject key
   Cov.construct h key oid locals
   return .obj oid
@@ -2331,15 +2333,18 @@ def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
     -- `always_comb` is also sensitive to the signals that the functions
     -- it calls read, other than their own variables (9.2.2.2.1)
     let some seen := (← get).combFuns | return as
+    let some (.subr f sc) ← resolveSubr s n | return as
+    if f.isTask then return as
+    -- the defaults of the omitted arguments (13.5.3)
+    let omitted := (f.ports.zipIdx.filter fun (_, i) =>
+      match es[i]? with | none | some (.empty _) => true | _ => false).filterMap (·.1.d.init)
+    let as := as ++ (← withCtx sc [] (flatMapM (exprSigs fuel) omitted))
+    let seen := ((← get).combFuns).getD seen
     if seen.contains n then return as
     modify fun st => { st with combFuns := some (n :: seen) }
-    match ← resolveSubr s n with
-    | some (.subr f sc) =>
-      if f.isTask then return as
-      let rws ← withCtx sc [] (f.body.mapM (stmtReads fuel))
-      let ws := (rws.map (·.2)).flatten
-      return as ++ ((rws.map (·.1)).flatten.filter (!ws.contains ·))
-    | _ => return as
+    let rws ← withCtx sc [] (f.body.mapM (stmtReads fuel))
+    let ws := (rws.map (·.2)).flatten
+    return as ++ ((rws.map (·.1)).flatten.filter (!ws.contains ·))
   | .concat _ es | .pattern _ es | .sysCall _ _ es | .newObj _ _ es =>
     flatMapM (exprSigs fuel) es
   | .repl _ n es => return (← (exprSigs fuel) n) ++ (← flatMapM (exprSigs fuel) es)
@@ -2359,9 +2364,13 @@ termination_by (fuel, 0)
 
 /-- Bind the actual arguments of a call to the formals (13.5): new
 variables for an automatic subroutine, the static storage (`statics`, see
-`staticScope?`) of a static one.  Returns the frame and the output
+`staticScope?`) of a static one.  The default of an omitted argument is
+evaluated in the scope `defScope` that contains the declaration of the
+subroutine (13.5.3), for a method with the properties `obj` of its object,
+not in the scope of the call.  Returns the frame and the output
 arguments. -/
-def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics : Option Nat) :
+def bindArgs (fuel : Nat) (f : Subroutine Ann) (defScope : Nat)
+    (obj : List (Std.HashMap String Nat)) (args : List (Expr Ann)) (statics : Option Nat) :
     SimM (Std.HashMap String Nat × List (Expr Ann × Nat × Ty)) := do
   let mut frame : Std.HashMap String Nat := {}
   let mut outs := []
@@ -2397,7 +2406,7 @@ def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics
       | some x, _ => do pure (convert (← (eval fuel) x) x.ann.final ty)
       | none, _ =>
         match p.d.init with
-        | some x => do pure (convert (← (eval fuel) x) x.ann.final ty)
+        | some x => do pure (convert (← withCtx defScope obj ((eval fuel) x)) x.ann.final ty)
         | none => pure (defaultVal ty)
     let id ← match stScope.get? p.d.name with
       | some (.sig id) =>
@@ -2458,7 +2467,7 @@ def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : Lis
   if (← get).funDepth ≥ maxCallDepth then
     simError s!"function calls nested too deeply (more than {maxCallDepth} nested calls, at '{f.name}')"
   let statics ← staticScope? defScope f.name
-  let (frame, outs) ← (bindArgs fuel) f args statics
+  let (frame, outs) ← (bindArgs fuel) f defScope obj.toList args statics
   let s ← get
   let saved := (s.stack, s.scope, s.locals, s.retVal, s.suspended)
   set { s with stack := [], scope := defScope, locals := frame :: obj.toList, retVal := none,
@@ -2538,7 +2547,7 @@ def callTaskO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : List (E
   if f.name.startsWith "DPI:" then
     unsupported s!"call of the DPI imported task '{(f.name.drop 4).toString}' (35.5)"
   if (← get).funDepth > 0 then simError s!"task '{f.name}' called from a function (13.4)"
-  let (frame, outs) ← (bindArgs fuel) f args (← staticScope? defScope f.name)
+  let (frame, outs) ← (bindArgs fuel) f defScope obj.toList args (← staticScope? defScope f.name)
   let s ← get
   let (callerScope, callerLocals) := (s.scope, s.locals)
   set { s with scope := defScope, locals := frame :: obj.toList }
@@ -2633,13 +2642,13 @@ def covHooks (fuel : Nat) : Cov.Hooks :=
   match fuel with
   | 0 =>
     { eval := fun _ => outOfFuel, read := readSig, write := fun _ _ => outOfFuel,
-      alloc := fun _ _ _ => outOfFuel, allocObj := fun _ => outOfFuel, bind := fun _ _ => outOfFuel,
+      alloc := fun _ _ _ => outOfFuel, allocObj := fun _ => outOfFuel, bind := fun _ _ _ _ => outOfFuel,
       sigs := fun _ => outOfFuel, edge := edgeFired, hier := fun _ => outOfFuel }
   | fuel + 1 =>
     { eval := fun e => (eval fuel) e, read := readSig,
       write := fun id v => (writeSig fuel) id v,
       alloc := fun n t v => allocSig n t false v, allocObj := allocObject,
-      bind := fun f args => do return (← (bindArgs fuel) f args none).1,
+      bind := fun f sc obj args => do return (← (bindArgs fuel) f sc obj args none).1,
       sigs := fun e => (exprSigs fuel) e, edge := edgeFired,
       hier := fun e => do
         match ← (resolveHier fuel) e with

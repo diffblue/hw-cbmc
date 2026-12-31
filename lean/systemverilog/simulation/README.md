@@ -180,7 +180,8 @@ are woken in the order in which they started waiting).
   selects are evaluated at the call), so writes are visible at once in
   both directions, also while a task is suspended, and an event control
   on the formal waits for the actual (`State.refs`); default arguments
-  (also for omitted arguments `f(a, , c)`), recursion.
+  (also for omitted arguments `f(a, , c)`), which are evaluated in the
+  scope of the declaration of the subroutine (13.5.3), recursion.
   Tasks may contain timing controls.
 * Lifetimes (6.21, 13.3.1, 13.4.2): subroutines and blocks are static
   unless declared `automatic` or in a `module automatic` (`interface`,

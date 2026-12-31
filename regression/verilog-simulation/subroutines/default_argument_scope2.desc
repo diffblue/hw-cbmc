@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+default_argument_scope2.sv
+
+^k 7$
+^s 4$
+^m 926$
+^t 7$
+^cg 25\.0$
+^EXIT=0$
+^SIGNAL=0$
+--

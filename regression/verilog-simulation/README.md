@@ -81,3 +81,12 @@ Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
 | Test | Checks |
 |---|---|
 | `pulled_partial_ports.sv` | ports connected by a part-select, a bit-select or a concatenation: the bits that the instance does not drive are z, and `tri0`/`tri1` bits keep their pull value (6.6.5, 23.3.3.7); `vlsim-unsupported` |
+
+## subroutines
+
+vlsim does not support these, so they are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `default_argument_scope1.sv` | default arguments are evaluated at each call, in the scope of the declaration of the subroutine and not of the call (13.5.3): functions of packages and modules, `always_comb` |
+| `default_argument_scope2.sv` | the same for methods, constructors and tasks of classes, with the properties and virtual methods of the object, and for covergroups |
