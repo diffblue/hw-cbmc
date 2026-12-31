@@ -1,0 +1,11 @@
+CORE
+assignment-truncation1.sv
+
+^done$
+^EXIT=0$
+^SIGNAL=0$
+--
+assertion violation
+--
+A value that is wider than the variable is truncated by the assignment
+(1800-2017 10.7).

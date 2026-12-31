@@ -311,6 +311,23 @@ void vl_simulatort::execute(processt &process)
 
 /*******************************************************************\
 
+Function: vl_simulatort::assign_declared
+
+  Purpose: Assign to a declared variable, given by its identifier.
+
+\*******************************************************************/
+
+void vl_simulatort::assign_declared(
+  const irep_idt &identifier,
+  const mp_integer &value)
+{
+  const symbolt *symbol = symbol_table.lookup(identifier);
+  sim_state.assign(
+    identifier, symbol == nullptr ? typet{} : symbol->type, value);
+}
+
+/*******************************************************************\
+
 Function: vl_simulatort::declare
 
   Purpose: Make the declared names visible, and apply initializers.
@@ -324,7 +341,7 @@ void vl_simulatort::declare(const verilog_declt &decl)
     const irep_idt identifier = sim_state.declarator_identifier(d);
     sim_state.visible[d.base_name()] = identifier;
     if(d.has_value())
-      sim_state.state[identifier] = sim_state.eval_expr(d.value());
+      assign_declared(identifier, sim_state.eval_expr(d.value()));
   }
 }
 
@@ -420,7 +437,7 @@ vl_simulatort::enter_function(const verilog_function_callt &call)
     if(declaration.get_class() == ID_input)
       bind(declaration);
   for(const auto &[name, value] : bindings)
-    sim_state.state[name] = value;
+    assign_declared(name, value);
   for(const auto &port : decl.ports())
     for(const auto &d : port.declarators())
       sim_state.visible[d.base_name()] = sim_state.declarator_identifier(d);
@@ -453,7 +470,14 @@ mp_integer vl_simulatort::call_function(const verilog_function_callt &call)
   execute(process);
   --synchronous;
 
-  return return_value;
+  // the value is converted to the return type (1800-2017 13.4.1)
+  const symbolt *symbol =
+    symbol_table.lookup(decl->declarators()[0].identifier());
+  if(symbol == nullptr || symbol->type.id() != ID_code)
+    return return_value;
+
+  return vl_simulator_statet::truncate(
+    return_value, to_code_type(symbol->type).return_type());
 }
 
 /*******************************************************************\

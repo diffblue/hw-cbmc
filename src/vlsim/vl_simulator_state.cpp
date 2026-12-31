@@ -14,7 +14,10 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/mp_arith.h>
 #include <util/std_expr.h>
 
+#include <verilog/verilog_bits.h>
 #include <verilog/verilog_expr.h>
+#include <verilog/verilog_lowering.h>
+#include <verilog/verilog_types.h>
 
 #include <algorithm>
 #include <cctype>
@@ -50,6 +53,29 @@ static mp_integer normalize(const mp_integer &value, const typet &type)
   if(is_signed && result * 2 >= modulus)
     result -= modulus;
   return result;
+}
+
+mp_integer
+vl_simulator_statet::truncate(const mp_integer &value, const typet &type)
+{
+  // packed structs, unions and arrays are vectors (1800-2017 7.2.1, 7.4.1)
+  const bool is_packed_aggregate =
+    ((type.id() == ID_struct || type.id() == ID_union) &&
+     type.get_bool(ID_packed)) ||
+    (type.id() == ID_array &&
+     type.get(ID_C_verilog_type) == ID_verilog_packed_array);
+
+  if(is_packed_aggregate)
+  {
+    auto width = verilog_bits_opt(type);
+    if(!width.has_value())
+      return value;
+    return normalize(
+      value, unsignedbv_typet{numeric_cast_v<std::size_t>(*width)});
+  }
+
+  // this gives the vector type of 'integer' and of enums
+  return normalize(value, verilog_lowering(type));
 }
 
 /// A bitwise operation on the two's complement representations of
@@ -200,6 +226,7 @@ vl_simulator_statet::lvalue(const exprt &lhs)
   {
     lvaluet result;
     result.identifier = lookup_key(lhs);
+    result.type = &lhs.type();
     return result;
   }
 
@@ -222,7 +249,7 @@ void vl_simulator_statet::assign(const lvaluet &lvalue, const mp_integer &value)
 {
   if(!lvalue.is_select)
   {
-    state[lvalue.identifier] = value;
+    assign(lvalue.identifier, *lvalue.type, value);
     return;
   }
 
@@ -253,6 +280,14 @@ void vl_simulator_statet::assign(const lvaluet &lvalue, const mp_integer &value)
 
   bits += (new_field - old_field) * power(2, lo);
   state[lvalue.identifier] = normalize(bits, *lvalue.type);
+}
+
+void vl_simulator_statet::assign(
+  const irep_idt &identifier,
+  const typet &type,
+  const mp_integer &value)
+{
+  state[identifier] = truncate(value, type);
 }
 
 void vl_simulator_statet::assign(const exprt &lhs, const mp_integer &value)
@@ -307,6 +342,16 @@ mp_integer vl_simulator_statet::eval_expr(const exprt &expr)
         return string2integer(value_str);
     }
     return 0;
+  }
+  else if(id == ID_verilog_unbased_unsized_literal)
+  {
+    // '0, '1, 'x, 'z, with the width given by the type checker
+    return eval_expr(to_verilog_unbased_unsized_literal_expr(expr).expand());
+  }
+  else if(id == ID_verilog_based_unsized_literal)
+  {
+    // e.g., 'h1f, with the width given by the type checker
+    return eval_expr(to_verilog_based_unsized_literal_expr(expr).expand());
   }
   else if(id == ID_symbol)
   {
