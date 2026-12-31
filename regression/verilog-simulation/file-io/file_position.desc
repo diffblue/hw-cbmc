@@ -1,0 +1,25 @@
+CORE vlsim-unsupported
+file_position.sv
+
+^tell 23$
+^seek 0 tell 3$
+^getc 3$
+^getc 6$
+^gets 5 line$
+^eof 0$
+^getc -1 eof 1$
+^rewind 0 eof 0$
+^unget ab0$
+^gets 3 123$
+^tell 7$
+^line 01234XY789$
+^0 0 0 101 110 100 $
+^only written aZcdefg$
+^last efg$
+^seek -1 error 1$
+^error 0 ''$
+^write error 1$
+^closed -1$
+^open 0 errno 2 no such file or directory$
+^EXIT=0$
+^SIGNAL=0$

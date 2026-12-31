@@ -1,0 +1,21 @@
+CORE vlsim-unsupported
+file_write.sv
+
+^fd: 1$
+^> a=10$
+^> b=ff 010177ab$
+^> 0001xxxx$
+^> $
+^> appended$
+^mcd: 2 4$
+^to all$
+^> to all$
+^> to the second$
+^> after close$
+^mcd: 2$
+^stdout$
+^end: -1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^byte

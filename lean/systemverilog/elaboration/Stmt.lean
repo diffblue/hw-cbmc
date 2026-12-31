@@ -658,6 +658,7 @@ def exprStmtF (fuel : Nat) (e : Expr Pos) : TC (Expr Ann) := withPos e.ann do
     if ["$finish", "$stop", "$exit", "$fatal", "$error", "$warning", "$info"].contains n then
       return propagateSelf (← formals) (← finishCall p n as)
     if isSysTask n then
+      checkSysOut n as
       -- an empty argument of a display task prints a space (21.2.1.1)
       let display := ["$display", "$write", "$fdisplay", "$fwrite", "$strobe", "$monitor"].any
         (n.startsWith ·)

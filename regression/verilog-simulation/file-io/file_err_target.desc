@@ -1,0 +1,6 @@
+CORE vlsim-unsupported
+file_err_target.sv
+
+^file file_err_target\.sv line 5: type error in module 'main', initial: argument 2 of '\$readmemh' must be a variable \(21\.3\)$
+^EXIT=1$
+^SIGNAL=0$

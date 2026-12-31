@@ -342,6 +342,149 @@ def emit (line : String) : SimM Unit := do
   IO.print line
   (← IO.getStdout).flush
 
+/-! ### Files (21.3) -/
+
+/-- Run `m` on the open file `fd`; `none` if there is none. -/
+def withFile (fd : Nat) (m : FileM α) : SimM (Option α) := do
+  let k := fd % fdBit
+  if fd ≥ fdBit && k == 0 then
+    -- standard input, which is read without its handle
+    if (← get).files.fds[0]!.isNone then
+      let f : File := { stdin := true, readable := true }
+      modify fun s => { s with files := { s.files with fds := s.files.fds.set! 0 (some f) } }
+  let s ← get
+  let some f := (if fd ≥ fdBit then s.files.fds[k]?.join else none) |
+    set { s with files := { s.files with err := some badFd } }
+    return none
+  -- take the file out of the state, so that its buffer is updated in place
+  set { s with files := { s.files with fds := s.files.fds.set! k none } }
+  let (r, f) ← m.run f
+  modify fun s => { s with files := { s.files with fds := s.files.fds.set! k (some f), err := f.err } }
+  return some r
+
+/-- Write to the files of the descriptor `d` (21.3.1): one file, or the
+files of a multichannel descriptor. -/
+def emitTo (d : Nat) (txt : String) : SimM Unit := do
+  if d == 1 || d == fdBit + 1 then emit txt
+  else if d == fdBit + 2 then IO.eprint txt
+  else if d ≥ fdBit then
+    let bs := strBytes txt
+    discard (withFile d (File.guarded () (File.write bs)))
+  else
+    if d.testBit 0 then emit txt
+    let bs := strBytes txt
+    for k in [1:(← get).files.mcds.size] do
+      if d.testBit k then
+        if let some f := (← get).files.mcds[k]! then
+          let ((), f) ← (File.guarded () (File.write bs)).run f
+          modify fun s => { s with files := { s.files with mcds := s.files.mcds.set! k (some f), err := f.err } }
+
+/-- `$fopen` (21.3.1): without a type, a multichannel descriptor. -/
+def openFile (path : String) (type : Option String) : SimM Nat := do
+  let r ← File.openFile path (match type with
+    | none => "w"
+    | some t => (t.replace "b" ""))
+  match r with
+  | .error e =>
+    modify fun s => { s with files := { s.files with err := some e } }
+    return 0
+  | .ok f =>
+    let fs := (← get).files
+    let place (a : Array (Option File)) (lo : Nat) : Nat × Array (Option File) :=
+      match (List.range a.size).find? fun i => i ≥ lo && a[i]!.isNone with
+      | some i => (i, a.set! i (some f))
+      | none => (a.size, a.push (some f))
+    if type.isNone then
+      let (i, a) := place fs.mcds 1
+      if i > 30 then
+        modify fun s => { s with files := { s.files with err := some (24, "Too many open files") } }
+        return 0
+      modify fun s => { s with files := { fs with mcds := a, err := none } }
+      return 2 ^ i
+    else
+      let (i, a) := place fs.fds 3
+      modify fun s => { s with files := { fs with fds := a, err := none } }
+      return fdBit + i
+
+/-- `$fflush` (21.3.6) of the files of the descriptor `d`, or of all. -/
+def flushFiles (d : Option Nat) : SimM Unit := do
+  let fs := (← get).files
+  for k in [3:fs.fds.size] do
+    if d.all (· == fdBit + k) then
+      if let some f := fs.fds[k]! then discard ((File.guarded () File.flush).run f)
+  for k in [1:fs.mcds.size] do
+    if d.all (fun d => d < fdBit && d.testBit k) then
+      if let some f := fs.mcds[k]! then discard ((File.guarded () File.flush).run f)
+
+/-- `$fclose` (21.3.1): also cancels the active `$fmonitor` and `$fstrobe`
+tasks of the descriptor. -/
+def closeFiles (d : Nat) : SimM Unit := do
+  flushFiles (some d)
+  let fs := (← get).files
+  if d ≥ fdBit then
+    let k := d - fdBit
+    if k < 3 || (fs.fds[k]?.join).isNone then
+      modify fun s => { s with files := { fs with err := if k < 3 then none else some badFd } }
+      return
+    modify fun s => { s with files := { fs with fds := fs.fds.set! k none, err := none } }
+  else
+    let mcds := fs.mcds.mapIdx fun k f => if k > 0 && d.testBit k then none else f
+    modify fun s => { s with files := { fs with mcds, err := none } }
+  let cancel (ms : Array Monitor) : Array Monitor := ms.filterMap fun m =>
+    if !m.file then some m
+    else if d ≥ fdBit then (if m.dest == d then none else some m)
+    else if m.dest ≥ fdBit then some m
+    else
+      let rest := m.dest - (m.dest &&& d)
+      if rest == 0 then none else some { m with dest := rest }
+  modify fun s => { s with monitors := cancel s.monitors, strobes := cancel s.strobes }
+
+/-- The default radix of a display task: the suffix of its name. -/
+def radixOf (n : String) : Char :=
+  if n.endsWith "b" then 'b' else if n.endsWith "h" then 'h' else if n.endsWith "o" then 'o' else 'd'
+
+/-- The descriptor that is the value of an argument. -/
+def descriptor (v : Val) : Nat :=
+  let b := v.toBV 32
+  if b.b != 0 then 0 else b.a
+
+/-- The text of a value that names a file or is a format (21.3.1): a
+string, an integral value, or an array of bytes. -/
+def textOf (v : Val) : String :=
+  match v with
+  | .arr es => String.join (es.toList.map fun x => (x.toBV 8).toStr)
+  | .str s => s
+  | v => (v.toBV 0).toStr
+
+/-! ### Memories (21.3.4.4, 21.4, 21.5) -/
+
+/-- The addresses of a memory of type `t` with the value `v`: the lowest
+and highest one (`none`: an associative array, any). -/
+def memRange (d : UDim) (v : Val) : Option (Int × Int) :=
+  match d, v with
+  | .range r, _ => some (min r.msb r.lsb, max r.msb r.lsb)
+  | .assoc _, _ => none
+  | _, .arr es => some (0, (es.size : Int) - 1)
+  | _, _ => some (0, -1)
+
+/-- The words at one address of a memory with elements of type `t`, in
+row-major order with ascending indices (21.4.3), as paths into the element,
+and their type; `none` if they are not integral. -/
+def memWords (t : Ty) : Option (List (List Sel) × Ty) :=
+  match t with
+  | .unpacked e (.range r) => do
+    let (ps, w) ← memWords e
+    let lo := min r.msb r.lsb
+    let idx := (List.range r.width).map fun (i : Nat) => Sel.elem (arrPos (.range r) (lo + i))
+    pure (idx.flatMap fun s => ps.map (s :: ·), w)
+  | t => if t.isIntegral then some ([[]], t) else none
+
+/-- The selection of the address `a`. -/
+def memSel (d : UDim) (a : Int) : Sel :=
+  match d with
+  | .assoc k => .key (.bv ((BV.ofInt (if k matches .void then 32 else k.width) a)))
+  | d => .elem (arrPos d a)
+
 def readSigBase (s : State) (id : Nat) : Val :=
   match s.readMode with
   | 0 => s.vals[id]!
@@ -678,6 +821,129 @@ def addBits (r : LRef) (off : Int) (w : Nat) (ty : Ty) : LRef :=
 def readRef (r : LRef) : SimM Val := do
   let v ← readSig r.sig
   return readPath v r.path r.ty
+
+/-- `$fread` (21.3.4.4) into a variable or memory of type `ty` with the
+value `old`, from the address `start?`, for at most `count?` addresses:
+the new value and the number of bytes read. -/
+def readMem (fd : Nat) (old : Val) (ty : Ty) (start? : Option Int) (count? : Option Nat) :
+    SimM (Val × Nat) := do
+  let read (n : Nat) : SimM ByteArray := do
+    return (← withFile fd (File.guarded .empty (File.readBytes false n))).getD .empty
+  -- the bytes fill the word from its most significant one; those that
+  -- the file does not have are unchanged
+  let word (bs : ByteArray) (need : Nat) (old : Val) (t : Ty) : Val :=
+    let v := bs.foldl (init := 0) fun v b => v * 256 + b.toNat
+    let r := ((old.toBV t.width).resize (8 * need) false).insert (8 * (need - bs.size) : Nat)
+      (BV.ofNat (8 * bs.size) v)
+    convert (.bv r) (.bv (8 * need) false true) t
+  match ty with
+  | .unpacked e d =>
+    let some (ps, wt) := memWords e | unsupported s!"$fread of an array of '{e}'"
+    let some (lo, hi) := memRange d old | unsupported "$fread of an associative array"
+    let start := start?.getD lo
+    if start < lo || start > hi then return (old, 0)
+    let count := match count? with
+      | some c => min c (hi - start + 1).toNat
+      | none => (hi - start + 1).toNat
+    let need := (wt.width + 7) / 8
+    let mut v := old
+    let mut got := 0
+    for i in [0:count] do
+      for p in ps do
+        let bs ← read need
+        if bs.isEmpty then break
+        got := got + bs.size
+        let p := memSel d (start + i) :: p
+        v := updatePath v p (word bs need (readPath v p wt) wt)
+      if got < (i + 1) * ps.length * need then break
+    return (v, got)
+  | t =>
+    unless t.isIntegral do unsupported s!"$fread of a variable of type '{t}'"
+    let need := (t.width + 7) / 8
+    let bs ← read need
+    return (if bs.isEmpty then old else word bs need old t, bs.size)
+
+/-- A message about the memory file `path`. -/
+def memWarn (n path msg : String) : SimM Unit := IO.eprintln s!"warning: {n}: {path}: {msg}"
+
+/-- `$readmemb` and `$readmemh` (21.4): the value of the memory, which has
+the value `old` and the dimension `d`, with the words of the file; `ps`
+and `wt` are the `memWords` of its elements. -/
+def loadMem (n path : String) (old : Val) (d : UDim) (ps : List (List Sel)) (wt : Ty)
+    (first last : Option Int) : SimM (Option Val) := do
+  let k := if n.endsWith "b" then 1 else 4
+  let warn := memWarn n path
+  let range := memRange d old
+  let bytes ← try IO.FS.readBinFile path catch e =>
+    warn s!"cannot read the file: {(ioErr e).2}"
+    return none
+  let (items, err) := memItems k bytes
+  if let some m := err then warn m
+  let start := first.getD (range.map (·.1) |>.getD 0)
+  let stop? := last <|> range.map (·.2)
+  let down := last.isSome && stop?.any (· < start)
+  let inside (a : Int) : Bool := match stop? with
+    | some b => min start b ≤ a && a ≤ max start b
+    | none => a ≥ start || first.isNone
+  let mut v := old
+  let mut a := start
+  let mut todo := ps
+  let mut words := 0
+  let mut hasAddr := false
+  for it in items do
+    match it with
+    | .addr b =>
+      hasAddr := true
+      a := b
+      todo := ps
+      if !inside a then
+        warn s!"the address {b} is outside of the range of addresses"
+        break
+    | .word w =>
+      if !inside a then
+        warn "there are more words than addresses"
+        break
+      if let p :: more := todo then
+        v := updatePath v (memSel d a :: p) (convert (.bv w) (.bv w.w false true) wt)
+        words := words + 1
+        todo := more
+        if more.isEmpty then
+          todo := ps
+          a := if down then a - 1 else a + 1
+  if let some b := stop? then
+    let want := (max start b - min start b + 1).toNat * ps.length
+    if err.isNone && words < want && (!hasAddr || last.isSome) then
+      warn s!"{words} words for {want} words of the memory"
+  return some v
+
+/-- `$writememb` and `$writememh` (21.5), as `loadMem`; `e` is the type of
+the elements. -/
+def storeMem (n path : String) (old : Val) (d : UDim) (e : Ty) (ps : List (List Sel)) (wt : Ty)
+    (first last : Option Int) : SimM Unit := do
+  let k := if n.endsWith "b" then 1 else 4
+  let warn := memWarn n path
+  let range := memRange d old
+  let as : List (Int × Val) := match old, range with
+    | .assoc kvs, _ =>
+      let kt := match d with | .assoc k => k | _ => .void
+      let kvs := kvs.qsort fun x y => keyLt kt x.1 y.1
+      let kvs := kvs.toList.filterMap fun (k, v) => (valInt? k kt.signed).map (·, v)
+      kvs.filter fun (a, _) => first.all (· ≤ a) && last.all (a ≤ ·)
+    | v, some (lo, hi) =>
+      let start := first.getD lo
+      let stop := last.getD hi
+      let n := (max start stop - min start stop + 1).toNat
+      (List.range n).map fun (i : Nat) =>
+        let a := if stop < start then start - i else start + i
+        (a, readPath v [memSel d a] e)
+    | _, none => []
+  let txt := as.map fun (a, v) =>
+    let ws := ps.map fun p => fmtRadix ((readPath v p wt).toBV wt.width) k true
+    -- an associative array may have gaps (21.5.2)
+    let adr := if range.isNone then "@" ++ String.ofList (Nat.toDigits 16 a.toNat) ++ " " else ""
+    adr ++ String.intercalate " " ws ++ "\n"
+  try IO.FS.writeFile path (String.join txt)
+  catch e => warn s!"cannot write the file: {(ioErr e).2}"
 
 /-- A change of input `idx` of UDP instance `uid`: recorded for the order
 of the changes (29.6), and its continuous assignment `aid` is scheduled. -/
@@ -3134,6 +3400,87 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
   | "$sampled" =>
     let some x := args[0]? | simError "$sampled"
     withReadMode 1 ((eval fuel) x)
+  -- file I/O (21.3)
+  | "$fopen" =>
+    let some x := args[0]? | simError "$fopen without a file name"
+    let ty ← match args[1]? with
+      | some t => some <$> textOf <$> (eval fuel) t
+      | none => pure none
+    return .bv (BV.ofNat 32 (← openFile (textOf (← (eval fuel) x)) ty))
+  | "$feof" =>
+    let r ← withFile (descriptor (← argV 0)) fun f => pure (f.eof && f.back.isEmpty, f)
+    return .bv (BV.ofNat 32 (if r.getD true then 1 else 0))
+  | "$ferror" =>
+    -- of the file, or, without one, of the most recent operation (21.3.7)
+    let d := descriptor (← argV 0)
+    let e := match (if d ≥ fdBit then st.files.fds[d - fdBit]?.join else none) with
+      | some f => f.err
+      | none => st.files.err
+    if let some x := args[1]? then
+      (assignTo fuel) x (.str (e.map (·.2) |>.getD "")) .string
+    return .bv (BV.ofNat 32 (e.map (·.1) |>.getD 0))
+  | "$fgetc" =>
+    let r ← withFile (descriptor (← argV 0)) (File.guarded none File.getc)
+    return .bv (match r.join with | some c => BV.ofNat 32 c.toNat | none => BV.ofInt 32 (-1))
+  | "$ungetc" =>
+    let c ← argV 0
+    let r ← withFile (descriptor (← argV 1)) (File.ungetc (((c.toBV 32).a % 256).toUInt8))
+    return .bv (BV.ofInt 32 (if r.isSome then 0 else -1))
+  | "$fgets" =>
+    let some x := args[0]? | simError "$fgets without arguments"
+    let t := x.ann.self
+    let n := if t.isIntegral then t.width / 8 else File.maxField
+    let bs := (← withFile (descriptor (← argV 1)) (File.guarded .empty (File.readBytes true n))).getD .empty
+    if !bs.isEmpty then (assignTo fuel) x (.str (bytesStr bs)) .string
+    return .bv (BV.ofNat 32 bs.size)
+  | "$ftell" =>
+    let r ← withFile (descriptor (← argV 0)) fun f => pure (f.tell, f)
+    return .bv (match r with | some n => BV.ofNat 32 n | none => BV.ofInt 32 (-1))
+  | "$fseek" | "$rewind" =>
+    let d := descriptor (← argV 0)
+    let r ← if n == "$rewind" then withFile d (File.guarded false (File.seek 0 0))
+      else do
+        let some off := ← argI 1 | return .bv (BV.ofInt 32 (-1))
+        let some op := ← argI 2 | return .bv (BV.ofInt 32 (-1))
+        withFile d (File.guarded false (File.seek off op))
+    return .bv (BV.ofInt 32 (if r == some true then 0 else -1))
+  | "$fscanf" | "$sscanf" =>
+    let some fx := args[1]? | simError s!"{n} without a format"
+    let fmt ← match fx with
+      | .lit _ (.str s) => pure s
+      | x => textOf <$> (eval fuel) x
+    let items := File.formatItems fmt
+    for i in items do
+      if let .conv c _ _ := i then
+        unless "bodhxfegtcsm".contains c do unsupported s!"the conversion '%{c}' of {n} (21.3.4.3)"
+    let src ← argV 0
+    let act := File.scan (← scopeName) items
+    let (vals, early) ← if n == "$sscanf" then do pure (← (File.guarded (#[], true) act).run (.ofString (textOf src))).1
+      else do pure ((← withFile (descriptor src) (File.guarded (#[], true) act)).getD (#[], true))
+    let targets := args.drop 2
+    -- `%t` is in the time unit of `$timeformat`, the variable in that of
+    -- the caller
+    let (tu, _, pg) ← curTimeScale
+    let scale := pow10F (st.timeFormat.unit.getD pg - tu)
+    let convs := items.filterMap fun | .conv c false _ => some c | _ => none
+    for (((v, t), c), x) in (vals.toList.zip convs).zip targets do
+      let v := match c, v with
+        | 't', .real f => .real (f * scale)
+        | _, v => v
+      (assignTo fuel) x v t
+    if vals.size > targets.length then
+      simError s!"{n}: the format has more conversions than there are arguments (21.3.4.3)"
+    return .bv (BV.ofInt 32 (if early && vals.isEmpty then -1 else vals.size))
+  | "$fread" =>
+    let some x := args[0]? | simError "$fread without arguments"
+    let fd := descriptor (← argV 1)
+    let count? := (← argI 3).map Int.toNat
+    let start? ← argI 2
+    let r ← (lref fuel) x
+    let (v, got) ← readMem fd (← readRef r) r.ty start? count?
+    let fuel + 1 := fuel | outOfFuel
+    if got > 0 then (writeRef fuel) r v
+    return .bv (BV.ofNat 32 got)
   | "$sformatf" | "$psprintf" => return .str (← (formatArgs fuel) args 'd')
   | "$test$plusargs" | "$value$plusargs" => return .bv (BV.zero 32)
   | "$typename" =>
@@ -3162,7 +3509,8 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
   | "$monitor" | "$monitorb" | "$monitorh" | "$monitoro" =>
     let radix := if n.endsWith "b" then 'b' else if n.endsWith "h" then 'h'
       else if n.endsWith "o" then 'o' else 'd'
-    modify fun s => { s with monitors := #[{ args, scope := st.scope, locals := st.locals, radix }] }
+    let m : Monitor := { args, scope := st.scope, locals := st.locals, radix }
+    modify fun s => { s with monitors := (s.monitors.filter (·.file)).push m }
   | "$monitoron" => modify fun s => { s with monitorOn := true }
   | "$monitoroff" => modify fun s => { s with monitorOn := false }
   | "$finish" | "$stop" | "$fatal" =>
@@ -3205,24 +3553,58 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
       | "$error" => "Error" | "$warning" => "Warning" | _ => "Info"
     emit (← severityLine (locText pos) kind st.scope msg sub)
     if n == "$error" then modify fun s => { s with failures := s.failures + 1 }
-  | "$sformat" | "$swrite" =>
+  | "$sformat" | "$swrite" | "$swriteb" | "$swriteh" | "$swriteo" =>
     match args with
     | lhs :: rest =>
-      let s ← (formatArgs fuel) rest 'd'
+      let s ← (formatArgs fuel) rest (radixOf n)
       (assignTo fuel) lhs (.str s) .string
     | [] => pure ()
   | "$srandom" =>
     if let some x := args[0]? then
       if let some sd := valInt? (← (eval fuel) x) x.ann.final.signed then
         modify fun s => { s with seed := sd.toNat }
-  | "$fdisplay" | "$fwrite" =>
-    match args with
-    | fd :: rest =>
-      let f := valInt? (← (eval fuel) fd) false
-      if f == some 1 || f == some 0x80000001 then
-        let s ← (formatArgs fuel) rest 'd'
-        emit (if n == "$fdisplay" then s ++ "\n" else s)
-    | [] => pure ()
+  | "$fdisplay" | "$fdisplayb" | "$fdisplayh" | "$fdisplayo"
+  | "$fwrite" | "$fwriteb" | "$fwriteh" | "$fwriteo" =>
+    let fd :: rest := args | simError s!"{n} without a file descriptor"
+    let d := descriptor (← (eval fuel) fd)
+    let s ← (formatArgs fuel) rest (radixOf n)
+    emitTo d (if n.startsWith "$fdisplay" then s ++ "\n" else s)
+  | "$fstrobe" | "$fstrobeb" | "$fstrobeh" | "$fstrobeo"
+  | "$fmonitor" | "$fmonitorb" | "$fmonitorh" | "$fmonitoro" =>
+    let fd :: rest := args | simError s!"{n} without a file descriptor"
+    let dest := descriptor (← (eval fuel) fd)
+    let m : Monitor := { dest, file := true, args := rest, scope := st.scope, locals := st.locals,
+                         radix := radixOf n }
+    if n.startsWith "$fstrobe" then modify fun s => { s with strobes := s.strobes.push m }
+    else modify fun s => { s with monitors := s.monitors.push m }
+  | "$fclose" =>
+    let some fd := args[0]? | simError "$fclose without a file descriptor"
+    closeFiles (descriptor (← (eval fuel) fd))
+  | "$fflush" =>
+    flushFiles (← args[0]?.mapM fun fd => do pure (descriptor (← (eval fuel) fd)))
+  | "$readmemb" | "$readmemh" | "$writememb" | "$writememh" =>
+    let fx :: x :: rest := args | simError s!"{n} needs a file name and a memory"
+    let path := textOf (← (eval fuel) fx)
+    let addrs ← rest.mapM fun a => do pure (valInt? (← (eval fuel) a) a.ann.final.signed)
+    if addrs.any Option.isNone then simError s!"{n}: an address is x or z"
+    let r ← (lref fuel) x
+    let old ← readRef r
+    let .unpacked e d := r.ty | simError s!"{n}: the argument is not a memory"
+    let some (ps, wt) := memWords e | unsupported s!"{n} of an array of '{e}'"
+    let range := memRange d old
+    let first := addrs[0]?.join
+    let last := addrs[1]?.join
+    -- the addresses are within the memory (21.4)
+    for a in [first, last] do
+      if let (some a, some (lo, hi)) := (a, range) then
+        if a < lo || a > hi then
+          simError s!"{n}: the address {a} is not an address of the memory"
+    if n.startsWith "$readmem" then
+      let some v ← loadMem n path old d ps wt first last | return
+      let fuel + 1 := fuel | outOfFuel
+      (writeRef fuel) r v
+    else
+      storeMem n path old d e ps wt first last
   | "$timeformat" =>
     -- (20.4.3); without arguments, the defaults
     let int (k : Nat) : SimM (Option Int) := do
@@ -3268,7 +3650,7 @@ def sysTask (fuel : Nat) (n : String) (args : List (Expr Ann)) : SimM Unit := do
     let (u, p) := if sid == s.rootScope then (s.prec, s.prec) else (sc.tu, sc.tp)
     emit s!"Time scale of ({sc.name}) is {fmtTimeUnit u} / {fmtTimeUnit p}\n"
   | "$dumpfile" | "$dumpvars" | "$dumpon" | "$dumpoff"
-  | "$dumpall" | "$fclose" | "$assertoff" | "$asserton" | "$assertkill" => pure ()
+  | "$dumpall" | "$assertoff" | "$asserton" | "$assertkill" => pure ()
   -- there is no coverage database (19.9)
   | "$set_coverage_db_name" | "$load_coverage_db" => pure ()
   | _ => unsupported s!"system task '{n}'"
