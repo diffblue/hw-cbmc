@@ -1,0 +1,7 @@
+CORE
+legality.sv
+--lean-frontend --top chain
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--

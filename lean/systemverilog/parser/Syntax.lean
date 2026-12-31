@@ -1287,6 +1287,8 @@ structure Module (α : Type) where
   /-- the time unit and precision of the `` `timescale `` in effect at
   the declaration (22.7, 3.14.2.3), as powers of ten in seconds -/
   timescale : Option (Int × Int) := none
+  /-- declared in SystemVerilog (1800), not in Verilog (1364) (22.14) -/
+  isSV : Bool := true
   deriving Inhabited
 
 /-- `package_declaration` (A.1.2). -/

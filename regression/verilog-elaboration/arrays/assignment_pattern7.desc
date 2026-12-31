@@ -1,8 +1,7 @@
-CORE lean-frontend-accepts
+CORE
 assignment_pattern7.sv
 
-^file .* line 5: array index 0 is given more than once$
-^CONVERSION ERROR$
-^EXIT=2$
+^(file .* line 5: array index 0 is given more than once|file .* line 5: index 0 is specified more than once in an array assignment pattern \(10\.9\.1\))$
+^EXIT=(1|2)$
 ^SIGNAL=0$
 --

@@ -1,7 +1,7 @@
-CORE lean-frontend-accepts
+CORE
 missing_connection1.v
 
-^file missing_connection1\.v line 7: wrong number of port connections: expected 2 but got 1$
-^EXIT=2$
+^(file missing_connection1\.v line 7: wrong number of port connections: expected 2 but got 1|file .* line 7: too few port connections: 'my_module' has 2 port\(s\), got 1: port 'y' is not connected)$
+^EXIT=(1|2)$
 ^SIGNAL=0$
 --

@@ -1,0 +1,7 @@
+CORE
+parameter_ports12.sv
+
+^(file .* line 5: expected constant expression, but got `int'|file .* line 5: the value parameter 'N' cannot be assigned a type \(23\.10\))$
+^EXIT=(1|2)$
+^SIGNAL=0$
+--

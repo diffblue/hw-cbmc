@@ -224,7 +224,13 @@ def sva (fuel : Nat) (lvs : List Lv) (s : Sva Ann) : PM String := do
     return jop "throughout" [← leaf (later none lvs) ce, ← go x]
   | .firstMatch x => return jop "first_match" [← go x]
   -- every transition is a clock tick
-  | .clocked _ x => go x
+  | .clocked t x =>
+    -- the condition of `@(... iff c)` restricts the ticks of the clock:
+    -- it must not be dropped (9.4.2.3)
+    if let .event evs := t then
+      if evs.any (·.iff.isSome) then
+        throw "clocking events with iff (9.4.2.3)"
+    go x
   | .strong x => return jop "strong" [← go x]
   | .weak x => return jop "weak" [← go x]
   | .not_ x => return jop "not" [← go x]
@@ -301,6 +307,11 @@ def lowerRec (r : PropRec) : SM (Except String String) := do
   | .conc c env frames =>
     let .mk _ k _ clock dis prop _ _ := c
     if k == .expect then return .error "expect statements (16.17)"
+    -- the condition of `@(... iff c)` restricts the ticks of the clock:
+    -- it must not be dropped (9.4.2.3)
+    if let some (.event evs) := clock then
+      if evs.any (·.iff.isSome) then
+        return .error "clocking events with iff (9.4.2.3)"
     -- the context of the assertion
     let s0 ← get
     let fresh ← freshPSt

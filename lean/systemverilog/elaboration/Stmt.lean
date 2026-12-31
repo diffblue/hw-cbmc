@@ -109,6 +109,7 @@ def paramDeclarator (isLocal : Bool) (dt : DataType Pos) (d : Declarator Pos) (d
     return { name := d.name, udims := uda, init := some xa, ann := .same t }
 
 def importDecl (p : String) (item : Option String) : TC Unit := do
+  checkPackageOrder p
   let env ← get
   match env.packages.lookup p with
   | none => error s!"unknown package '{p}'"

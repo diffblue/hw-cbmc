@@ -1,4 +1,4 @@
-CORE lean-frontend-accepts
+CORE lean-frontend-unsupported
 iff3.sv
 --bound 5
 ^file iff3\.sv line 7: syntax error, unexpected iff, .*$
