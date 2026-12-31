@@ -1,0 +1,17 @@
+CORE
+generate_loop_block8.sv
+--module main --bound 0
+^\[main\.chk\[0\]\.inner\.p1\] main\.outer\[0\]\.u\.s >= 1: PROVED up to bound 0$
+^\[main\.chk\[0\]\.inner\.p2\] main\.outer\[1\]\.u\.g\.t >= 1: PROVED up to bound 0$
+^\[main\.chk\[0\]\.inner\.p3\] main\.outer\[1\]\.x == 1 && main\.chk\[0\]\.y == 7: PROVED up to bound 0$
+^\[main\.chk\[1\]\.inner\.p1\] main\.outer\[1\]\.u\.s >= 1: PROVED up to bound 0$
+^\[main\.chk\[1\]\.inner\.p2\] main\.outer\[0\]\.u\.g\.t >= 1: PROVED up to bound 0$
+^\[main\.chk\[1\]\.inner\.p3\] main\.outer\[1\]\.x == 1 && main\.chk\[1\]\.y == 7: PROVED up to bound 0$
+^\[main\.p4\] main\.outer\[0\]\.u\.g\.t == 1: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The names of generate blocks that are declared in an enclosing scope are
+shown with the path from the top-level module and the values of the indices.

@@ -1,0 +1,15 @@
+CORE broken-cpp-frontend
+upward_reference1.sv
+--module main --bound 0
+^\[main\.m\.s\.g\.p1\] main\.data == 5 && main\.m\.s\.a == 5: PROVED up to bound 0$
+^\[main\.m\.s\.g\.p2\] main\.outer\[1\]\.x == 1: PROVED up to bound 0$
+^\[main\.m\.s\.g\.p3\] main\.m\.v == 6: PROVED up to bound 0$
+^\[main\.m\.s\.g\.p4\] main\.first\.w == 3: PROVED up to bound 0$
+^\[main\.m\.s\.g\.p5\] main\.first\.f\(4\) == 4: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Upward references are shown with the path from the top-level module.
+The C++ front end does not resolve upward references.

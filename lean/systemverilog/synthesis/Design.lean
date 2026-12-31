@@ -676,6 +676,10 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
       let sid := (← get).cur
       let path := (← curScope).path
       let child ← newScope (path ++ n ++ ".") (some sid)
+      -- the block `n[i]` of an iteration of a generate loop begins with the
+      -- local parameter for the genvar
+      if let (true, .decl (.param true _ [x]) :: _) := (n.endsWith "]", is) then
+        modify fun s => { s with scopes := s.scopes.modify child ({ · with genvar := some x.name }) }
       declare n (.scope child)
       let (ds', is') ← withScope child (declItems fuel (pre ++ n ++ ".") is)
       ds := ds ++ ds'
