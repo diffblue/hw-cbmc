@@ -215,6 +215,13 @@ are woken in the order in which they started waiting).
   associative arrays, unpacked structures, `real`/`shortreal`, `string` (with
   the common methods), packages, `$unit`, parameters, hierarchical references
   (downward, upward, `$root`, generate blocks).
+  A variable of an unpacked structure type (also a property, an element of
+  an array, a result or output argument) starts with the default values of
+  its members (7.2.2), which the elaboration evaluates and keeps in the type
+  (`Members`); an initializer of the variable overrides all of them.  Nets
+  do not have them.  They are also the values of an element of an array
+  that does not exist (Table 7-1), and of the other members when a write to
+  a member adds an element to an associative array (7.8.6).
 * System tasks: `$display`/`$write`/`$strobe`/`$monitor` (and their `b`/`h`/`o`
   variants), `$finish`, `$stop`, `$exit`, `$error`, `$warning`, `$info`,
   `$fatal`, `$sformat`, `$swrite`, `$srandom`; `$fdisplay`/`$fwrite` to

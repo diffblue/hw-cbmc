@@ -460,9 +460,56 @@ def litValueIn (l : IntLit) (t : Ty) : BV :=
     if fi.width > v.w && v.w > 0 && v.bitB (v.w - 1) then v.resize fi.width true else v
   | _, _ => v
 
+/-- `v` as a part of a type; `none` for (a value with) an object handle. -/
+def Val.toConst? (v : Val) : Option ConstVal :=
+  match v with
+  | .bv x => some (.bv x.w x.a x.b)
+  | .real r => some (.real r.toBits.toNat)
+  | .str s => some (.str s)
+  | .arr es => do
+    let cs ← es.toList.attach.mapM fun ⟨x, _⟩ => x.toConst?
+    pure (.arr (cs.foldr .cons .nil))
+  | .strct fs => do
+    let cs ← fs.toList.attach.mapM fun ⟨x, _⟩ => x.toConst?
+    pure (.strct (cs.foldr .cons .nil))
+  | .assoc kvs => do
+    let cs ← kvs.toList.attach.mapM fun ⟨(k, x), _⟩ => do pure (← k.toConst?, ← x.toConst?)
+    pure (.assoc (cs.foldr (fun (k, x) l => .cons k (.cons x l)) .nil))
+  | .null => some .null
+  | .obj _ => none
+termination_by sizeOf v
+decreasing_by
+  all_goals first
+    | exact Val.sizeOf_lt_arr ‹_›
+    | exact Val.sizeOf_lt_strct ‹_›
+    | exact (Val.sizeOf_lt_assoc ‹_›).1
+    | exact (Val.sizeOf_lt_assoc ‹_›).2
+
+mutual
+/-- The value of a constant that is a part of a type. -/
+def _root_.SV.ConstVal.toVal : ConstVal → Val
+  | .bv w a b => .bv ⟨w, a, b⟩
+  | .real n => .real (Float.ofBits n.toUInt64)
+  | .str s => .str s
+  | .null | .nil | .cons .. => .null
+  | .arr es => .arr es.toVals.toArray
+  | .strct fs => .strct fs.toVals.toArray
+  | .assoc kvs => .assoc (pairs kvs.toVals).toArray
+where pairs : List Val → List (Val × Val)
+  | k :: v :: r => (k, v) :: pairs r
+  | _ => []
+
+/-- The values of a list of constants. -/
+def _root_.SV.ConstVal.toVals : ConstVal → List Val
+  | .cons c r => c.toVal :: r.toVals
+  | _ => []
+end
+
 mutual
 /-- Default (uninitialized) value of a type (6.8, Table 6-7): x for
-4-state variables, z for 4-state nets, 0 for 2-state types. -/
+4-state variables, z for 4-state nets, 0 for 2-state types; the members of
+an unpacked structure that is not a net have the default values of its
+declaration, if any (7.2.2). -/
 def defaultVal (t : Ty) (isNet : Bool := false) : Val :=
   match t with
   | .real _ => .real 0
@@ -482,7 +529,10 @@ def defaultVal (t : Ty) (isNet : Bool := false) : Val :=
 def defaultVals (ms : Members) (isNet : Bool) : List Val :=
   match ms with
   | .nil => []
-  | .cons _ t r => defaultVal t isNet :: defaultVals r isNet
+  | .cons _ t r d =>
+    (match isNet, d with
+      | false, some c => c.toVal
+      | _, _ => defaultVal t isNet) :: defaultVals r isNet
 end
 
 def Val.toBV (v : Val) (w : Nat) : BV :=
@@ -605,7 +655,7 @@ def packBits (v : Val) (t : Ty) : Option BV :=
   | .struct _ .struct false _ ms, .strct fs => packMembers ms fs.toList (some (BV.zero 0))
   | .struct _ _ false _ ms, .strct fs =>
     match ms, fs.toList with
-    | .cons _ mt _, x :: _ => packBits x mt
+    | .cons _ mt _ _, x :: _ => packBits x mt
     | _, _ => some (BV.zero 0)
   | .cls _, _ | .chandle, _ | .null, _ | .event, _ => none
   | t, v => if t.isIntegral then some ((v.toBV t.width).resize t.width false) else none
@@ -614,7 +664,7 @@ def packBits (v : Val) (t : Ty) : Option BV :=
 concatenated to `acc`, first member first. -/
 def packMembers (ms : Members) (fs : List Val) (acc : Option BV) : Option BV :=
   match ms, fs with
-  | .cons _ mt r, x :: xs =>
+  | .cons _ mt r _, x :: xs =>
     packMembers r xs (do pure ((← acc).concat (← packBits x mt)))
   | _, _ => acc
 end
@@ -664,7 +714,7 @@ def unpackBits (t : Ty) (b : BV) (pos : Nat) : Val × Nat :=
     (.strct fs, p - pos)
   | .struct _ _ false _ ms =>
     match ms with
-    | .cons _ mt rest =>
+    | .cons _ mt rest _ =>
       let (v, k) := unpackBits mt b pos
       (.strct (#[v] ++ (rest.toList.map fun (_, t) => defaultVal t).toArray), k)
     | .nil => (.strct #[], 0)
@@ -680,7 +730,7 @@ returns the members and the end position. -/
 def unpackMembers (ms : Members) (b : BV) (fs : Array Val) (p : Nat) : Array Val × Nat :=
   match ms with
   | .nil => (fs, p)
-  | .cons _ mt r =>
+  | .cons _ mt r _ =>
     let (v, k) := unpackBits mt b p
     unpackMembers r b (fs.push v) (p + k)
 end

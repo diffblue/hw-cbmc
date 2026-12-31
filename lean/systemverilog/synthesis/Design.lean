@@ -374,6 +374,7 @@ def runInit (w : InitWork) : SM PSt := do
     let (_, st) ← inContext true (Lower.exec synFuel s)
     modify fun s => { s with propInitial := init0 }
     return st
+  | .dflt ag ty => return (← inContext true (Lower.writeDefaults aggFuel ty ag)).2
   | .decl ag init =>
     let (_, st) ← inContext true do
       let v ← fitReal ag init.ann.final.signed (← Lower.cA synFuel init)
@@ -483,10 +484,12 @@ def synthInitial (s : Stmt Ann) : SM Unit := withWhat "initial" do
     return
   initWork (.proc s)
 
-/-- Initial values of variable declarations (6.8). -/
-def synthVarInit (ag : Agg Nat) (ty : Ty) (init : Expr Ann) : SM Unit := withWhat "initializer" do
-  let _ := ty
-  initWork (.decl ag init)
+/-- Initial values of variable declarations (6.8); without an initializer,
+the default member values of the type (7.2.2). -/
+def synthVarInit (ag : Agg Nat) (ty : Ty) (init : Option (Expr Ann)) : SM Unit := withWhat "initializer" do
+  match init with
+  | some init => initWork (.decl ag init)
+  | none => if ty.hasDefault then initWork (.dflt ag ty)
 
 /-! ## Gates (28.4) -/
 
@@ -564,7 +567,7 @@ where
 /-- Declarations of nets, variables and parameters in the current scope;
 returns the initializers of variables. -/
 def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
-    SM (Array Deferred × Array (Agg Nat × Ty × Expr Ann)) := do
+    SM (Array Deferred × Array (Agg Nat × Ty × Option (Expr Ann))) := do
   let mut ds := deferred
   let mut inits := #[]
   match d with
@@ -587,7 +590,8 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
         | some (.var ag _) => pure (some ag)
         | _ => declVar x.name x.ann.self
       if let some ag := ag? then noteVar x.ann.self ag
-      if let (some init, some ag) := (x.init, ag?) then inits := inits.push (ag, x.ann.self, init)
+      if let some ag := ag? then
+        if x.init.isSome || x.ann.self.hasDefault then inits := inits.push (ag, x.ann.self, x.init)
   | .net nt _ _ delay xs =>
     if !delay.isEmpty then swarn "net delays are ignored by synthesis"
     match nt with
@@ -648,7 +652,7 @@ def predeclare (is : List (Item Ann)) : SM Unit := do
 /-- Phase 1: the declarations of a list of items, in scope `cur`;
 generate blocks get scopes. -/
 def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
-    SM (Array Deferred × Array (Agg Nat × Ty × Expr Ann)) := do
+    SM (Array Deferred × Array (Agg Nat × Ty × Option (Expr Ann))) := do
   let fuel + 1 := fuel | outOfFuel
   predeclare is
   let mut ds : Array Deferred := #[]
@@ -659,14 +663,18 @@ def declItems (fuel : Nat) (pre : String) (is : List (Item Ann)) :
       let (ds', is') ← declDecl d ds pre
       ds := ds'
       inits := inits ++ is'
-    | .portDecl _ nt _ _ xs =>
+    | .portDecl dir nt isVar dt xs =>
       for x in xs do
         if ((← curScope).names.get? x.name).isNone then discard (declVar x.name x.ann.self)
         if let (some nt, some (.var ag _)) := (nt, (← curScope).names.get? x.name) then
           markPull ag nt
         if let some init := x.init then
           if let some (.var ag _) := (← curScope).names.get? x.name then
-            inits := inits.push (ag, x.ann.self, init)
+            inits := inits.push (ag, x.ann.self, some init)
+        else if x.ann.self.hasDefault && nt.isNone && (isVar || (dir == .output && !(dt matches .implicit ..))) then
+          -- an output port that is a variable (23.2.2.3)
+          if let some (.var ag _) := (← curScope).names.get? x.name then
+            inits := inits.push (ag, x.ann.self, none)
     | .genRegion is =>
       let (ds', is') ← declItems fuel pre is
       ds := ds ++ ds'
@@ -785,10 +793,11 @@ def connectPorts (node : InstNode) (psid : Option Nat) (isTop : Bool) :
     if let some p := node.module.ports.find? (·.d.name == ps.name) then
       if let some nt := p.nt then markPull ag nt
       if let (some init, .output) := (p.d.init, ps.dir) then
-        if ps.isVar then synthVarInit ag ps.ty init
+        if ps.isVar then synthVarInit ag ps.ty (some init)
         else
           let v ← withWhat "net declaration assignment" (staticA init)
           driveAgg ag v init.ann.final.signed
+      else if ps.isVar && ps.dir == .output then synthVarInit ag ps.ty none
     if let some d := dflt then
       defaults := defaults.push (ag, d)
       continue

@@ -1,0 +1,71 @@
+CORE svsynth
+member_defaults_synth.sv
+
+^design main$
+^  input clk : 1$
+^  input a : 4$
+^  output y : 4$
+^  output z : 4$
+^  output f : 4$
+^  output w : 4$
+^  signal x\.lo : 4$
+^  signal x\.hi : 4$
+^  signal over\.lo : 4$
+^  signal over\.hi : 4$
+^  signal c\.lo : 4$
+^  signal c\.hi : 4$
+^  signal arr\[0\]\.lo : 4$
+^  signal arr\[0\]\.hi : 4$
+^  signal arr\[1\]\.lo : 4$
+^  signal arr\[1\]\.hi : 4$
+^  signal i_child\.clk : 1$
+^  signal i_child\.o\.lo : 4$
+^  signal i_child\.o\.hi : 4$
+^  signal i_child\.r\.v : 4$
+^  array arr : 2 x 0$
+^  %0 : 4 = const 4'h5$
+^  %1 : 4 = sig x\.lo$
+^  %2 : 4 = const 4'h0$
+^  %3 : 32 = const 32'h1$
+^  %4 : 4 = const 4'h2$
+^  %5 : 4 = sig over\.lo$
+^  %6 : 4 = sig c\.lo$
+^  %7 : 4 = sig arr\[1\]\.lo$
+^  %8 : 1 = sig clk$
+^  %9 : 4 = sig i_child\.o\.lo$
+^  %10 : 4 = sig i_child\.o\.hi$
+^  %11 : 4 = sig i_child\.r\.v$
+^  %12 : 1 = sig i_child\.clk$
+^  %13 : 32 = zext %11$
+^  %14 : 32 = add %13 %3$
+^  %15 : 4 = extract %14 0$
+^  %16 : 4 = sig a$
+^  %17 : 4 = add %1 %16$
+^  %18 : 4 = add %5 %16$
+^  %19 : 4 = add %7 %1$
+^  %20 : 4 = xor %1 %5$
+^  %21 : 4 = add %16 %0$
+^  %22 : 4 = sig c\.hi$
+^  %23 : 4 = xor %6 %22$
+^  assign i_child\.clk = %8$
+^  assign c\.lo = %9$
+^  assign c\.hi = %10$
+^  dff i_child\.o\.hi = %11 \@\(posedge %12\)$
+^  dff i_child\.r\.v = %15 \@\(posedge %12\) init 4'h7$
+^  dff x\.lo = %17 \@\(posedge %8\) init 4'h5$
+^  dff over\.lo = %18 \@\(posedge %8\) init 4'h1$
+^  dff arr\[1\]\.lo = %19 \@\(posedge %8\) init 4'h5$
+^  assign y = %20$
+^  assign z = %7$
+^  assign f = %21$
+^  assign w = %23$
+^  assign x\.hi = %2$
+^  assign over\.hi = %4$
+^  assign arr\[0\]\.lo = %0$
+^  assign arr\[0\]\.hi = %2$
+^  assign arr\[1\]\.hi = %2$
+^  assign i_child\.o\.lo = %0$
+^end$
+^EXIT=0$
+^SIGNAL=0$
+--

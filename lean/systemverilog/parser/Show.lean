@@ -288,7 +288,11 @@ def dataType : DataType α → String
 termination_by t => sizeOf t
 
 def member : StructMember α → String
-  | .mk t n u => sexp "member" [dataType t, atom n, sexp "udims" (u.attach.map fun ⟨x, _⟩ => dim x)]
+  | .mk t n u d =>
+    let ds := match d with
+      | some e => [expr e]
+      | none => []
+    sexp "member" ([dataType t, atom n, sexp "udims" (u.attach.map fun ⟨x, _⟩ => dim x)] ++ ds)
 termination_by m => sizeOf m
 
 def paramConn : ParamConn α → String

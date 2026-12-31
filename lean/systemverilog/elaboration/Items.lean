@@ -295,7 +295,7 @@ def dpiFormalOk : Ty → Bool
   | _ => false
 where go : Members → Bool
   | .nil => true
-  | .cons _ t r => dpiFormalOk t && go r
+  | .cons _ t r _ => dpiFormalOk t && go r
 
 /-! ### Predeclaration -/
 
@@ -325,7 +325,7 @@ def predeclareSubroutines (items : List (Item Pos)) : TC Unit := do
 
 def hasEnum : DataType Pos → Bool
   | .enum .. => true
-  | .struct _ _ _ ms _ => ms.attach.any fun | ⟨.mk t _ _, _⟩ => hasEnum t
+  | .struct _ _ _ ms _ => ms.attach.any fun | ⟨.mk t _ _ _, _⟩ => hasEnum t
   | _ => false
 decreasing_by have := List.sizeOf_lt_of_mem ‹_›; simp_wf; simp at this; omega
 

@@ -59,9 +59,11 @@ def ParamVal.key : ParamVal → String
     -- a named structure, union or enum type is printed by its name; two
     -- such types of different scopes (typedefs of different modules, or of
     -- different specializations) may have the same name, so that the key
-    -- of a type with a named part also has its structure (6.22.1)
+    -- of a type with a named part also has its structure (6.22.1), and so
+    -- does that of a structure with default member values (7.2.2), which
+    -- `toString` does not print
     let r := reprStr t
-    if (r.splitOn "(some \"").length > 1 then s!"{t}~{r}" else toString t
+    if (r.splitOn "(some ").length > 1 then s!"{t}~{r}" else toString t
 
 /-- Symbols. -/
 inductive Sym where

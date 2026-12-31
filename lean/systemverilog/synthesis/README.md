@@ -197,7 +197,8 @@ right widths and partition the bits of every signal that is not an input.
   that are never written become constants); initial procedures with
   timing controls are testbench code and ignored (warning).  Variable
   declaration initializers are initial values likewise, before the
-  initial procedures (6.8).  Values that are not constant expressions are
+  initial procedures (6.8), and so are the default member values of the
+  type of a variable without an initializer (7.2.2).  Values that are not constant expressions are
   evaluated at time 0, in order: a variable read has its initial value so
   far (`initial n = 0; initial n = n + 1;` gives 1), a net or variable
   with a constant continuous driver has that value (also through an

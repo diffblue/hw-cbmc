@@ -1,0 +1,21 @@
+CORE vlsim-unsupported
+member_defaults1.sv
+
+^p1 a 5$
+^o '\{'\{1, 0, 3\}, '\{10, 20, 30\}, '\{1, 2, 3\}, 1\.5, "hi", 2, 44, '\{4, 5\}\}$
+^init '\{7, 8, 9\} '\{4, 4, 4\}$
+^copy '\{1, 2, 3\}$
+^grid '\{'\{'\{1, 0, 3\}, '\{1, 0, 3\}\}, '\{'\{1, 0, 3\}, '\{1, 0, 3\}\}\}$
+^package '\{7, x, "pkg"\} '\{7, x, "pkg"\}$
+^instances 6 6 2 2$
+^count 11 21$
+^constant function 104$
+^block '\{1, 0, 3\}$
+^block '\{1, 0, 3\}$
+^static '\{1, 0, 3\}$
+^output '\{1, 5, 3\}$
+^class '\{1, 0, 3\} '\{1, 0, 3\} 10$
+^specialization 8 3 1x0z$
+^EXIT=0$
+^SIGNAL=0$
+--

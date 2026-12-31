@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+member_defaults_err_packed.sv
+
+^file .* line 3: syntax error: members of a packed structure cannot have default values \(7\.2\.2\)$
+^EXIT=1$
+^SIGNAL=0$
+--

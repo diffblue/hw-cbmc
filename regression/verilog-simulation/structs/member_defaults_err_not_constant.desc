@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+member_defaults_err_not_constant.sv
+
+^file .* line 4: type error in module 'main': 'v' is not a constant$
+^EXIT=1$
+^SIGNAL=0$
+--

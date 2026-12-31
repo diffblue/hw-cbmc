@@ -148,7 +148,7 @@ def Ty.streamBits? : Ty → Option Nat
   | .struct _ _ false _ ms =>
     -- an unpacked union streams its first member (11.4.14.1)
     match ms with
-    | .cons _ t _ => t.streamBits?
+    | .cons _ t _ _ => t.streamBits?
     | .nil => some 0
   | t => if t.isIntegral then some t.width else none
 decreasing_by
@@ -1448,19 +1448,34 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
     let (da, rs) ← packedDims fuel ds
     return (.enum baseA itemsA.toList da, if rs.isEmpty then ety else .packedArr ety rs)
   | .struct kind packed s members ds =>
-    let mut ms : Array (String × Ty) := #[]
+    let mut ms : Array (String × Ty × Option ConstVal) := #[]
     let mut msA : Array (StructMember Ann) := #[]
     for m in members do
       match m with
-      | .mk mdt n ud =>
+      | .mk mdt n ud dflt =>
         let (mda, mty) ← elabType fuel mdt
         let (uda, us) ← unpackedDims fuel ud
         let full := us.foldr (fun d t => Ty.unpacked t d) mty
         if packed && !full.isIntegral then
           error s!"member '{n}' of a packed structure has non-integral type {describe full}"
-        ms := ms.push (n, full)
-        msA := msA.push (StructMember.mk mda n uda)
-    let sty := Ty.struct name kind packed (s == some .signed) (Members.ofList ms.toList)
+        -- the default value (7.2.2): a constant expression
+        let (da, dv) ← match dflt with
+          | none => pure (none, none)
+          | some x => withPos x.ann do
+            if kind != .struct then
+              error s!"member '{n}' of a union cannot have a default value (7.2.2)"
+            let xa ← annAssign fuel full x
+            let v ← atNoValue x do return Sim.convert (← evalAnn fuel xa) xa.ann.final full
+            let some c := v.toConst? |
+              error s!"the default value of member '{n}' is not a constant (7.2.2)"
+            pure (some xa, some c)
+        ms := ms.push (n, full, dv)
+        msA := msA.push (StructMember.mk mda n uda da)
+    let sty := Ty.struct name kind packed (s == some .signed) (Members.ofListD ms.toList)
+    if let some (u, _) := ms.toList.find? (·.2.1.containsUnion) then
+      for m in members do
+        if let .mk _ n _ (some x) := m then
+          withPos x.ann <| error s!"member '{n}' of a structure that contains a union (member '{u}') cannot have a default value (7.2.2)"
     let (da, rs) ← packedDims fuel ds
     unless rs.isEmpty || packed do error "packed dimensions on an unpacked structure"
     return (.struct kind packed s msA.toList da, if rs.isEmpty then sty else .packedArr sty rs)

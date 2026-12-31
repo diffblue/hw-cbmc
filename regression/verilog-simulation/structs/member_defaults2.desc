@@ -1,0 +1,13 @@
+CORE vlsim-unsupported
+member_defaults2.sv
+
+^new '\{'\{1, 0\}, '\{1, 0\}\}$
+^resized '\{'\{1, 0\}, '\{1, 5\}, '\{1, 0\}\}$
+^queue '\{'\{1, 6\}\}$
+^assoc '\{1, 7\} 1$
+^increment '\{2, 0\} 2$
+^nested '\{1, 8\}$
+^deep '\{'\{1, 0\}, '\{3, 9\}\}$
+^EXIT=0$
+^SIGNAL=0$
+--
