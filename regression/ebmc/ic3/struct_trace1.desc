@@ -3,10 +3,11 @@ struct_trace1.sv
 --ic3 --trace
 ^\[main\.p0\] always main\.s\.hi == main\.x\[7:4\]: PROVED$
 ^\[main\.p1\] always main\.s\.lo != 3: REFUTED$
+^  main\.s = '\{ hi: 4'b[01]+, lo: 4'b0011 \}$
 ^EXIT=10$
 ^SIGNAL=0$
 --
 ^Invariant check failed
+^IC3 cannot show
 --
-The netlist trace code cannot show variables of struct type.  The engine
-reports the verdicts without a trace.
+The engine computes a trace for a design with a variable of struct type.
