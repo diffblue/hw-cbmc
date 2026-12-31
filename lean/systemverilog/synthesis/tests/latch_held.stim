@@ -1,0 +1,14 @@
+# held: the value at the start of the step
+set en 1
+set d 0001
+init
+print old cnt q
+settle
+print old cnt q
+settle
+print old cnt q
+# closed: the latches keep their values
+set en 0
+set d 0011
+settle
+print old cnt q

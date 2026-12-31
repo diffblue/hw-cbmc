@@ -73,7 +73,8 @@ A `Design` has
   register) or `latch en d`;
 - `arrays`: the flattened unpacked arrays (for the statistics).
 
-The operators (`Op`) are `const`, `sig` (read a signal), `not`, `neg`,
+The operators (`Op`) are `const`, `sig` (read a signal), `held` (the
+value of a signal in the previous state), `not`, `neg`,
 `redand`, `redor`, `redxor`, `and`, `or`, `xor`, `add`, `sub`, `mul`,
 `udiv`, `sdiv`, `umod`, `smod` (operands and result of one width), `eq`,
 `ult`, `ule`, `slt`, `sle` (1-bit result), `shl`, `lshr`, `ashr` (unsigned
@@ -187,7 +188,12 @@ right widths and partition the bits of every signal that is not an input.
   any 1-bit expression of the event list (derived clocks become nodes).
 - **Latch procedures** (`always_latch`): variables not assigned on all
   paths are latches with the "assigned" condition as the enable;
-  variables assigned on all paths are combinational (warning).
+  variables assigned on all paths are combinational (warning).  The
+  procedure does not wake up on its own writes (9.2.2.2.1, 9.2.2.3): a
+  read of a bit that it writes, before it writes it, is the value in the
+  previous state (`held`), as in ebmc's Verilog front end.  The bits of
+  the same variable that other procedures write are read with `sig`
+  (`synthesis/tests/latch_held.sv`).
 - **Initial procedures** give initial values: the values that an
   `initial` procedure without timing controls assigns are the initial
   values of the variables (registers and latches get `init`, variables
@@ -355,7 +361,9 @@ The evaluator is cycle-based: `settle` evaluates the combinational logic,
 updates the latches, and then fires, all at once, the registers whose
 clock had its edge or whose asynchronous control became active since the
 previous evaluation; this repeats until nothing changes (derived clocks,
-latches), at most 1000 rounds.  A stimulus file has one command per line:
+latches), at most 1000 rounds.  A `held` node gives the value of its
+signal at the start of the `settle`.  A stimulus file has one command per
+line:
 `set NAME BITS` (an input, or the state of a register or latch),
 `init` (evaluate without firing registers: the start state), `settle`,
 `print NAME...` (prints `NAME=BITS ...`), and `#` comments.

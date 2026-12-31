@@ -50,6 +50,10 @@ inductive Op where
   | const (v : Nat)
   /-- the value of signal `s` -/
   | sig (s : Nat)
+  /-- the value of signal `s` in the previous state: what a latch holds
+  while it is closed, and what an `always_latch` procedure reads for a
+  variable that it writes, before it writes it -/
+  | held (s : Nat)
   | not (a : Nat)
   | neg (a : Nat)
   | redAnd (a : Nat)
@@ -84,7 +88,7 @@ structure Node where
 
 /-- The operands of an operator (nodes). -/
 def Op.args : Op → List Nat
-  | .const _ | .sig _ => []
+  | .const _ | .sig _ | .held _ => []
   | .not a | .neg a | .redAnd a | .redOr a | .redXor a | .extract a _ | .zext a | .sext a
   | .repl _ a => [a]
   | .bin _ a b | .cmp _ a b | .shift _ a b | .pow _ _ a b => [a, b]
@@ -187,13 +191,15 @@ def powVal (w a wb b : Nat) (sa sb : Bool) : Nat :=
     else 0
 
 /-- The raw result of an operator; `v` and `wd` give the values and
-widths of the operands (nodes), `sv` the values of the signals.  Division
+widths of the operands (nodes), `sv` the values of the signals, `hv` their
+values in the previous state.  Division
 by zero (x in 1800-2023, 11.4.2) gives all ones, remainder by zero the
 dividend; an out-of-range `amux` gives `d`. -/
-def evalRaw (w : Nat) (op : Op) (v wd sv : Nat → Nat) : Nat :=
+def evalRaw (w : Nat) (op : Op) (v wd sv hv : Nat → Nat) : Nat :=
   match op with
   | .const c => c
   | .sig s => sv s
+  | .held s => hv s
   | .not a => mask w - v a % 2 ^ w
   | .neg a => (2 ^ w - v a % 2 ^ w)
   | .redAnd a => if v a == mask (wd a) then 1 else 0
@@ -248,10 +254,10 @@ def evalRaw (w : Nat) (op : Op) (v wd sv : Nat → Nat) : Nat :=
     | none => v d
 
 /-- The value of an operator at width `w`. -/
-def evalOp (w : Nat) (op : Op) (v wd sv : Nat → Nat) : Nat := evalRaw w op v wd sv % 2 ^ w
+def evalOp (w : Nat) (op : Op) (v wd sv hv : Nat → Nat) : Nat := evalRaw w op v wd sv hv % 2 ^ w
 
 /-- Every value computed by `evalOp` fits in the width of its node. -/
-theorem evalOp_lt (w : Nat) (op : Op) (v wd sv : Nat → Nat) : evalOp w op v wd sv < 2 ^ w :=
+theorem evalOp_lt (w : Nat) (op : Op) (v wd sv hv : Nat → Nat) : evalOp w op v wd sv hv < 2 ^ w :=
   Nat.mod_lt _ (Nat.two_pow_pos w)
 
 /-! ## Well-formedness -/
@@ -262,6 +268,7 @@ operator `op` of node `i` with width `w` refers only to earlier nodes of
 inductive OpWF (wd : Nat → Nat) (lt : Nat → Prop) (sigW : Nat → Option Nat) : Op → Nat → Prop where
   | const : v < 2 ^ w → OpWF wd lt sigW (.const v) w
   | sig : sigW s = some w → OpWF wd lt sigW (.sig s) w
+  | held : sigW s = some w → OpWF wd lt sigW (.held s) w
   | not : lt a → wd a = w → OpWF wd lt sigW (.not a) w
   | neg : lt a → wd a = w → OpWF wd lt sigW (.neg a) w
   | redAnd : lt a → OpWF wd lt sigW (.redAnd a) 1
@@ -294,7 +301,7 @@ def WF (ns : Array Node) (ss : Array Signal) : Prop :=
 def opOk (wd : Nat → Nat) (i : Nat) (sigW : Nat → Option Nat) (op : Op) (w : Nat) : Bool :=
   match op with
   | .const v => decide (v < 2 ^ w)
-  | .sig s => sigW s == some w
+  | .sig s | .held s => sigW s == some w
   | .not a | .neg a => decide (a < i) && wd a == w
   | .redAnd a | .redOr a | .redXor a => decide (a < i) && w == 1
   | .bin _ a b => decide (a < i) && decide (b < i) && wd a == w && wd b == w
@@ -315,6 +322,7 @@ theorem opOk_sound (wd : Nat → Nat) (i : Nat) (sigW : Nat → Option Nat) (op 
   cases op with
   | const v => exact .const (by simpa [opOk] using h)
   | sig s => exact .sig (by simpa [opOk] using h)
+  | held s => exact .held (by simpa [opOk] using h)
   | not a => simp [opOk] at h; exact .not h.1 h.2
   | neg a => simp [opOk] at h; exact .neg h.1 h.2
   | redAnd a => simp [opOk] at h; rw [h.2]; exact .redAnd h.1
