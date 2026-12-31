@@ -1,0 +1,29 @@
+CORE vlsim-unsupported
+array_query2.sv
+
+^s: 0 x x x$
+^se: 0 x$
+^r: 0 x$
+^const s: 0 0 x x$
+^sa: 1 4 x 0$
+^ua: 1 4 x 0$
+^stra: 1 3 x 1$
+^const: 1 x 1 x$
+^ea: 3 1$
+^ea,0: x x x x$
+^ea,1: 0 1 -1 2$
+^ea,2: 3 1 1 3$
+^ea,3: 0 2 -1 3$
+^ea,4: x x x x$
+^const ea: 3 0 2 x$
+^eq: 2 -1 -1 0 2$
+^str: 0 2 0 2 -1 3$
+^str0: 0 -1 -1 0 x$
+^const str: 5 4 -1$
+^foreach: 5 13$
+^d: -1 -1 0$
+^as: 2 x x$
+^x: x x$
+^EXIT=0$
+^SIGNAL=0$
+--

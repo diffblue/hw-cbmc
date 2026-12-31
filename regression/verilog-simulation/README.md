@@ -22,6 +22,8 @@ these are `vlsim-unsupported`.
 | Test | Checks |
 |---|---|
 | `array_query.sv` | array query functions (20.7) for packed and unpacked dimensions, through type definitions, on types and expressions, at run time and in localparams; dynamic arrays, queues, associative arrays and strings; `'x` for a dimension that does not exist (cross-checked with Verilator 5.054, which agrees except where it does not follow the clause: it gives `$left(q, 2)` of a queue of `int` as 0 instead of 31, `$size(dq, 3)` of `int dq [][3]` as 2 instead of 32, `$dimensions` of an unpacked structure as 1 instead of 0, values instead of `'x` for a dimension that does not exist, and does not implement the queries on associative arrays) |
+| `array_query2.sv` | array query functions (20.7) of scalars (no dimensions), enums (the range of the base type) and strings, also as the elements of arrays and queues; empty arrays; an x dimension; `foreach` in constant functions, which uses the same dimensions |
+| `array_query3.sv` | a dynamically sized dimension other than the first is an error (20.7.1) |
 | `inside_arrays.sv` | unpacked arrays (fixed-size, nested, dynamic, queues, associative) in the set of `inside` (11.4.13) and of a `case inside` item (12.5.4); the elements are compared at the common type, x bits in them are don't-care (cross-checked with Verilator 5.054, which is 2-state, compares a `byte` element at its own width rather than at the common width of `==` (11.8.2), rejects associative arrays, nested arrays and arrays in `case` items) |
 
 ## assignment-patterns
