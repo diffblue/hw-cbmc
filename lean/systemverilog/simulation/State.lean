@@ -129,8 +129,8 @@ inductive Sel where
   | field (i : Nat)
   /-- character of a string -/
   | char (i : Int)
-  /-- element of an associative array -/
-  | key (k : Val)
+  /-- element of an associative array with elements of type `et` -/
+  | key (k : Val) (et : Ty)
   deriving Inhabited
 
 /-- A resolved lvalue: a signal and a path into its value, and the type

@@ -151,8 +151,8 @@ def assocGet (kvs : Array (Val × Val)) (dflt : Option Val) (k : Val) (et : Ty) 
   | none => dflt.getD (defaultVal et)
 
 /-- Update the part of a stored value selected by `path`.  An entry of an
-associative array that does not exist is allocated with the `default` of
-the array first (7.8.7). -/
+associative array that does not exist is allocated with its initial value
+first (7.8.7). -/
 def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
   match path, old with
   | [], _ => v
@@ -168,10 +168,10 @@ def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
       let c := Char.ofNat ((v.toBV 8).a % 256)
       if c.toNat == 0 then old else .str (String.ofList (cs.set i.toNat c))
     else old
-  | .key k :: rest, .assoc kvs d =>
+  | .key k et :: rest, .assoc kvs d =>
     match kvs.findIdx? (fun (k', _) => k' == k) with
     | some j => .assoc (kvs.set! j (k, updatePath kvs[j]!.2 rest v)) d
-    | none => .assoc (kvs.push (k, updatePath (d.getD .null) rest v)) d
+    | none => .assoc (kvs.push (k, updatePath (d.getD (defaultVal et)) rest v)) d
   | _, _ => old
 
 /-- Read the part of a stored value selected by `path`. -/
@@ -185,17 +185,14 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .char i :: _, .str s =>
     let cs := s.toList
     .bv (BV.ofNat 8 (if i ≥ 0 && i.toNat < cs.length then (cs[i.toNat]!).toNat else 0))
-  | .key k :: rest, .assoc kvs d =>
-    match (kvs.find? (fun (k', _) => k' == k)).map (·.2) <|> d with
-    | some x => readPath x rest ty
-    | none => defaultVal ty
+  | .key k et :: rest, .assoc kvs d => readPath (assocGet kvs d k et) rest ty
   | _, _ => defaultVal ty
 
 /-- Does `path` select an entry of an associative array that does not
 exist, or a part of one?  A write allocates it (7.8.7). -/
 def pathAllocates (v : Val) (path : List Sel) : Bool :=
   match path, v with
-  | .key k :: rest, .assoc kvs _ =>
+  | .key k _ :: rest, .assoc kvs _ =>
     match kvs.find? (fun (k', _) => k' == k) with
     | some (_, x) => pathAllocates x rest
     | none => true
@@ -2054,7 +2051,7 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
     match r.ty with
     | .unpacked et d =>
       match d with
-      | .assoc _ => return { r with path := r.path ++ [.key (← (keyVal fuel) d i)], ty := et }
+      | .assoc _ => return { r with path := r.path ++ [.key (← (keyVal fuel) d i) et], ty := et }
       | d =>
         let size := match readPath ((← get).vals[r.sig]!) r.path r.ty with
           | .arr es => es.size
@@ -2421,7 +2418,12 @@ def bindArgs (fuel : Nat) (f : Subroutine Ann) (args : List (Expr Ann)) (statics
         let r? ← try some <$> (lref fuel) x catch _ => pure none
         if let some r := r? then
           if !r.void then
-            let id ← allocSig p.d.name ty false (← readRef r)
+            let cur ← readRef r
+            -- an entry of an associative array is allocated (7.8.7)
+            if pathAllocates (← readSig r.sig) r.path then
+              let fuel + 1 := fuel | outOfFuel
+              (writeRef fuel) r cur
+            let id ← allocSig p.d.name ty false cur
             modify fun s => { s with refs := s.refs.insert id r }
             frame := frame.insert p.d.name id
             i := i + 1

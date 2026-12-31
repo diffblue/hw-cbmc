@@ -961,6 +961,7 @@ def lpath (h : Hooks) (e : Expr Ann) : TC (Option (String × List Sel × Ty)) :=
   | .select a b i =>
     let some (n, p, t) ← lpath h b | return none
     match t with
+    | .unpacked _ (.assoc _) => unsupported "a select of an associative array"
     | .unpacked et d =>
       match valInt? (← evalA h i) i.ann.final.signed with
       | some k => return some (n, p ++ [.elem (arrPos d k)], et)

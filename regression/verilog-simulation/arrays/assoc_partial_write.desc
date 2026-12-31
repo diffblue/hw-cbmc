@@ -1,0 +1,23 @@
+CORE vlsim-unsupported
+assoc_partial_write.sv
+
+^f: 1 0 1$
+^f: 1 4 9 3$
+^m: 3 0$
+^s: 2 xxxx xxx1 4 3$
+^k: xxxx0011$
+^v: xxxxxxx1 xx10xxxx 0111xxxx 00001000 10010000 00000010$
+^n: 3 1 1 2$
+^deep: 5 0 1$
+^q: 7 0 1$
+^d: 8 0 1$
+^str: <> 1$
+^same: 1 1$
+^args: a5 5 6$
+^ref: 3 3 1$
+^default: 8 8 7 11$
+^before: 0 0$
+^nonblocking: 23 1 7$
+^EXIT=0$
+^SIGNAL=0$
+--
