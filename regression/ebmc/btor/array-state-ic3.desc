@@ -1,0 +1,7 @@
+CORE
+array-state-netlist1.btor2
+--ic3
+^error: netlist engines do not support mem: it has no finite bit width$
+^EXIT=6$
+^SIGNAL=0$
+--
