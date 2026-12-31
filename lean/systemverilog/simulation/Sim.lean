@@ -66,6 +66,7 @@ def runProc (pid tok : Nat) : SimM Unit := do
   let procs := s.procs.modify pid fun q =>
     { q with stack := s.stack, scope := s.scope, locals := s.locals, status := st }
   set { s with procs, stack := [], locals := [] }
+  if st == .done then releaseHeld pid
 
 def spawn (s : Stmt Ann) (sid : Nat) : SimM Unit := do
   let pid := (← get).procs.size
@@ -194,7 +195,7 @@ def runReport (r : DReport) (now : Bool) : SimM Unit := do
   if r.fail then modify fun s => { s with failures := s.failures + 1 }
   match r.action with
   | some st =>
-    let pid ← newProc [.stmt st, .popLocals true] r.scope
+    let pid ← newProc [.stmt st, .popLocals] r.scope
     modify fun s => { s with procs := s.procs.modify pid fun p => { p with locals := r.frame :: r.locals } }
     if now then runProc pid 0 else pushActive (.run pid 0)
   | none =>

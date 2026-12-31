@@ -57,6 +57,12 @@ structure SigInfo where
   /-- a static variable of a subroutine or block (6.21): never freed when
   its subroutine or block is left -/
   persistent : Bool := false
+  /-- the number of spawned processes that can still refer to this local
+  variable (`Proc.held`): it is not freed before they end (6.21) -/
+  holds : Nat := 0
+  /-- its subroutine or block was left while `holds` was not 0: the last
+  of these processes frees it -/
+  left : Bool := false
   deriving Inhabited
 
 /-! ### Classes (Clause 8) -/
@@ -146,9 +152,9 @@ structure LRef where
 /-- Continuations of a process (the statement machine). -/
 inductive K where
   | stmt (s : Stmt Ann)
-  /-- leave a block: pop the innermost local scope (and free its
-  variables, unless forked processes share them) -/
-  | popLocals (free : Bool)
+  /-- leave a block: pop the innermost local scope and free its
+  variables (those that forked processes share when these end) -/
+  | popLocals
   /-- end of a named block (for `disable`, 9.6.2) -/
   | blockEnd (name : String)
   | whileK (c : Expr Ann) (body : Stmt Ann)
@@ -201,6 +207,9 @@ structure Proc where
   /-- woken by an event control or `wait`: a deferred assertion flush
   point (16.4.2) when it runs -/
   flush : Bool := false
+  /-- the local variables of the spawning process that the process shares
+  (6.21): released when it ends -/
+  held : Array Nat := #[]
   deriving Inhabited
 
 /-- Something that reacts to the change of a signal. -/

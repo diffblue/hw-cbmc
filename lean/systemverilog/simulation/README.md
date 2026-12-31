@@ -190,7 +190,9 @@ are woken in the order in which they started waiting).
   have one storage per instance of their module (or package), allocated
   before time 0; their initializers run once, with the module variable
   initializers.  Automatic subroutines and blocks get fresh variables on
-  each call or entry.  `Build.lean` rewrites the subroutines and
+  each call or entry; a process that `fork` starts shares those that it
+  can see, and they exist until it ends, also when the subroutine or block
+  is left before (`Proc.held`, 9.3.2).  `Build.lean` rewrites the subroutines and
   procedures of each instance: a static declaration gets a marker
   initializer that refers to its storage.  Named blocks and subroutines
   with static variables have runtime scopes for hierarchical references

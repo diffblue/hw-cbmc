@@ -379,10 +379,38 @@ def allocSig (name : String) (ty : Ty) (isNet : Bool) (v : Val) : SimM Nat := do
                  watchers := s.watchers.push [] }
     return id
 
+/-- Free the storage of the local variable `id`, or leave that to the last
+of the spawned processes that share it (`releaseHeld`). -/
 def freeSig (id : Nat) : SimM Unit := modify fun s =>
-  if s.sigs[id]!.persistent then s else
+  let i := s.sigs[id]!
+  if i.persistent then s else
+  if i.holds > 0 then { s with sigs := s.sigs.modify id fun i => { i with left := true } } else
   { s with freeSigs := id :: s.freeSigs, watchers := s.watchers.set! id [], vals := s.vals.set! id .null,
            refs := s.refs.erase id }
+
+/-- The local variables visible in the running process, which a process
+that it spawns shares: they are not freed before that process ends, also
+when their subroutine or block is left earlier (6.21, 9.3.2). -/
+def holdLocals : SimM (Array Nat) := do
+  let s ← get
+  let ids := s.locals.foldl (init := #[]) fun acc fr => fr.fold (init := acc) fun acc _ id =>
+    if s.sigs[id]!.persistent then acc else acc.push id
+  modify fun s =>
+    let sigs := ids.foldl (init := s.sigs) fun sg id =>
+      sg.modify id fun i => { i with holds := i.holds + 1 }
+    { s with sigs }
+  return ids
+
+/-- The process `pid` has ended: free the variables that only it kept. -/
+def releaseHeld (pid : Nat) : SimM Unit := do
+  let ids := (← get).procs[pid]!.held
+  if ids.isEmpty then return
+  modify fun s =>
+    let sigs := ids.foldl (init := s.sigs) fun sg id =>
+      sg.modify id fun i => { i with holds := i.holds - 1 }
+    { s with sigs, procs := s.procs.modify pid fun p => { p with held := #[] } }
+  for id in ids do
+    if (← get).sigs[id]!.left then freeSig id
 
 /-- Allocate the storage of a static variable of a subroutine or block
 (6.21); it lives for the whole simulation. -/
@@ -407,12 +435,12 @@ def staticScope? (sid : Nat) (n : String) : SimM (Option Nat) := do
   | some (.scope c) => return some c
   | _ => return none
 
-def popLocalsM (free : Bool) : SimM Unit := do
+def popLocalsM : SimM Unit := do
   let s ← get
   match s.locals with
   | fr :: rest =>
     set { s with locals := rest }
-    if free then for (_, id) in fr.toList do freeSig id
+    for (_, id) in fr.toList do freeSig id
   | [] => pure ()
 
 def pushLocals : SimM Unit := modify fun s => { s with locals := {} :: s.locals }
@@ -801,7 +829,8 @@ local variables of the running process. -/
 def spawnK (ks : List K) : SimM Unit := do
   let st ← get
   let pid := st.procs.size
-  modify fun s => { s with procs := s.procs.push { stack := ks, scope := st.scope, locals := st.locals } }
+  let held ← holdLocals
+  modify fun s => { s with procs := s.procs.push { stack := ks, scope := st.scope, locals := st.locals, held } }
   pushActive (.run pid 0)
 
 /-- Suspend the running process for `d` time units (9.4.1). -/
@@ -842,7 +871,7 @@ def unwind (stop : K → Bool) (drop : Bool) (what : String) :
       set { s with stack := rest }
       match k with
       | .coverEnd sid n obj => ends := (sid, n, obj) :: ends
-      | .popLocals free => popLocalsM free
+      | .popLocals => popLocalsM
       | .funRet => simError s!"{what} outside of its context"
       | .taskRet _ scope locals frame =>
         -- `disable` of a block or task enclosing a task call leaves the
@@ -902,7 +931,7 @@ def disableBlock (n : String) : SimM Unit := do
           stack := rest
           if isEnd k then break
           match k with
-          | .popLocals _ => locals := locals.drop 1
+          | .popLocals => locals := locals.drop 1
           | .taskRet _ sc ls _ => scope := sc; locals := ls
           | _ => pure ()
       let tok := p.token + 1
@@ -1531,7 +1560,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       -- but not in `f`
       let ok ← (matchPred fuel .case none c)
       let tv ← if ok == .f then pure none else some <$> (eval fuel) t
-      popLocalsM true
+      popLocalsM
       let tv := tv.map (condBranch · t.ann.final a.final)
       if let (.t, some tv) := (ok, tv) then return tv
       let fv := condBranch (← (eval fuel) f) f.ann.final a.final
@@ -1666,7 +1695,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       (writeSig fuel) vid x
       (writeSig fuel) iid k
       ws := ws.push (← (eval fuel) w)
-    popLocalsM true
+    popLocalsM
     return toFinal (← (arrayOp fuel) n o d et elems ws w.ann.final a.self) a.self a.final
   | .newArray _ n init =>
     let some k := valInt? (← (eval fuel) n) n.ann.final.signed | simError "new[] size is x"
@@ -3386,7 +3415,7 @@ termination_by (fuel, 1)
 def execK (fuel : Nat) (k : K) : SimM Unit := do
   match k with
   | .stmt s => (execStmt fuel) s
-  | .popLocals free => popLocalsM free
+  | .popLocals => popLocalsM
   | .blockEnd _ => pure ()
   | .whileK c body =>
     if isTrue (← (eval fuel) c) then pushK [.stmt body, .whileK c body]
@@ -3672,9 +3701,9 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     if c.hasMatch then
       -- the pattern identifiers are visible in the true branch (12.6.2)
       pushLocals
-      if (← (matchPred fuel .case none c)) == .t then pushK [.stmt t, .popLocals true]
+      if (← (matchPred fuel .case none c)) == .t then pushK [.stmt t, .popLocals]
       else
-        popLocalsM true
+        popLocalsM
         if let some e := e then pushK [.stmt e]
     else if isTrue (← (eval fuel) c) then pushK [.stmt t]
     else if let some e := e then pushK [.stmt e]
@@ -3709,9 +3738,9 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
           for l in ls do
             if !ok then ok := (← (matchPred fuel k (some v) l)) == .t
           if ok then
-            pushK [.stmt b, .popLocals true]
+            pushK [.stmt b, .popLocals]
             return
-          popLocalsM true
+          popLocalsM
       if let some b := items.findSome? fun | .mk [] b => some b | _ => none then
         pushK [.stmt b]
       return
@@ -3745,7 +3774,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
       pushLocals
       (declLocals fuel) decls
       if let some sid := mark then blockTrigger (covHooks fuel) sid "" none true
-      pushK (body.map K.stmt ++ cend ++ ends ++ [.popLocals true])
+      pushK (body.map K.stmt ++ cend ++ ends ++ [.popLocals])
   | .block name (some jk) decls body =>
     let (mark, body) := coverMark? body
     if !decls.isEmpty then
@@ -3758,10 +3787,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     let fid := st.forks.size
     modify fun s => { s with forks := s.forks.push { parent := st.cur, total := body.length, kind := jk } }
     for b in body do
-      let pid := (← get).procs.size
-      modify fun s => { s with procs := s.procs.push { stack := [.stmt b, .forkDone fid],
-                                                       scope := st.scope, locals := st.locals } }
-      pushActive (.run pid 0)
+      spawnK [.stmt b, .forkDone fid]
     let ends := match name with
       | some n => [K.blockEnd n]
       | none => []
@@ -3769,7 +3795,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
       | some sid => K.coverEnd sid "" none :: ends
       | none => ends
     pushK ((if jk == .join_none then [] else [K.joinK fid]) ++ ends ++
-      (if decls.isEmpty then [] else [.popLocals false]))
+      (if decls.isEmpty then [] else [.popLocals]))
   | .forLoop init c step body =>
     pushLocals
     for i in init do
@@ -3783,8 +3809,8 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     let ok ← match c with
       | some c => do pure (isTrue (← (eval fuel) c))
       | none => pure true
-    if ok then pushK [.stmt body, .forK c step body, .popLocals true]
-    else pushK [.popLocals true]
+    if ok then pushK [.stmt body, .forK c step body, .popLocals]
+    else pushK [.popLocals]
   | .whileLoop c b => pushK [.whileK c b]
   | .doWhile b c => pushK [.stmt b, .doWhileK b c]
   | .repeatLoop n b =>
@@ -3869,7 +3895,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
         let id ← allocSig n Ty.int false (.bv (BV.zero 32))
         addLocal n id
         ids := ids ++ [id]
-    pushK [.foreachK ids tuples body, .popLocals true]
+    pushK [.foreachK ids tuples body, .popLocals]
 termination_by (fuel, 8)
 
 /-- The updates of a nonblocking assignment (10.4.2): the lvalue is

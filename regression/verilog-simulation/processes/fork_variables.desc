@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+fork_variables.sv
+
+activate-multi-line-match
+^f a=5 l=6 s=five\nf a=6 l=7 s=six\nf l=7\nf l=8\nt a=3 l=31\nC v=1 k=2 peer=2\nnested a=1 b=2\nk=0\nk=1\nk=2\nm=42\nd=9\nq=0\nq=7\nsum=140$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Processes that outlive the subroutine or block whose variables they use.
