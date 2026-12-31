@@ -1396,8 +1396,7 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
     let mut vals : Array (String × Int) := #[]
     let mut itemsA : Array (EnumItem Ann) := #[]
     let mut afterXZ := false
-    let mut nXZ := 0
-    -- the names of the values without x or z bits so far
+    -- the names of the values so far
     let mut named : Std.HashMap Int String := {}
     for it in items do
       match it with
@@ -1411,36 +1410,35 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
                 withPos x.ann (error s!"the value of enum name '{n}' is a {w}-bit literal, the base type {describe baseTy} has {baseTy.width} bits (6.19)")
           let xa ← annAssign fuel baseTy x
           itemsA := itemsA.push (EnumItem.mk n (some xa))
-          if hasXZ x then
-            unless baseTy.fs do
+          let xv ← evalAnn fuel xa
+          -- the value as in an assignment to the base type (6.19)
+          let cv := Sim.convert xv xa.ann.final baseTy
+          if !baseTy.fs then
+            if hasXZ x || (xv matches .bv ⟨_, _, _ + 1⟩) then
               withPos x.ann (error s!"enum name '{n}' has a value with x or z bits, but the base type {describe baseTy} is 2-state (6.19)")
-            v := enumXZValue nXZ
-            nXZ := nXZ + 1
+          match cv with
+          | .bv ⟨w, a, b + 1⟩ =>
+            v := enumXZValue w a (b + 1)
             afterXZ := true
-          else
-            -- the value as in an assignment to the base type (6.19)
-            v ← withPos x.ann (constInt (Sim.convert (← evalAnn fuel xa) xa.ann.final baseTy) baseTy)
+          | _ =>
+            v ← withPos x.ann (constInt cv baseTy)
             afterXZ := false
         | none =>
           if afterXZ then
             error s!"enum name '{n}' follows a name with an x or z value and needs an explicit value (6.19)"
           itemsA := itemsA.push (EnumItem.mk n none)
         -- the values are unique (6.19)
-        let isXZ := match val with
-          | some x => hasXZ x
-          | none => false
-        if !isXZ then
-          if let some m := named.get? v then
-            let p0 := (← get).pos
-            let p := match val with
-              | some x => x.ann
-              | none => p0
-            withPos p (error s!"enum name '{n}' has the same value {v} as '{m}' (6.19)")
-          named := named.insert v n
+        if let some m := named.get? v then
+          let p0 := (← get).pos
+          let p := match val with
+            | some x => x.ann
+            | none => p0
+          withPos p (error s!"enum name '{n}' has the same value {enumValueText baseTy.width v} as '{m}' (6.19)")
+        named := named.insert v n
         vals := vals.push (n, v)
         -- usable in later initializers of the same enum, as a constant of
         -- the base type, since the enum type is not yet complete (6.19)
-        declare n (.param baseTy (some (.bv (Sim.BV.ofInt baseTy.width v))))
+        declare n (.param baseTy (some (.bv (Sim.enumBV baseTy v))))
         allowRedeclaration n
         v := v + 1
     let ety := Ty.enum name baseTy vals.toList

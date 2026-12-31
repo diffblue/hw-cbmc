@@ -1,0 +1,1 @@
+tests/errors/enum_xz_dup.sv:2:54: type error in module 'm': enum name 'D' has the same value 2'bx1 as 'B' (6.19)

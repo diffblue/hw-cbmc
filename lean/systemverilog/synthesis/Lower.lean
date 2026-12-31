@@ -1073,7 +1073,7 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
         | _ => []
       match items.lookup n with
       | some v =>
-        if isEnumXZValue v then serr "enum names with x or z values"
+        if (enumXZBits? a.self.width v).isSome then serr "enum names with x or z values"
         toFinalN (← cnst (ofInt v a.self.width) (max a.self.width 1)) a
       | none =>
         serr s!"unknown identifier '{n}'"

@@ -1,0 +1,19 @@
+CORE vlsim-unsupported
+enum_xz1.sv
+
+^init xx XX$
+^zx zx ZX$
+^param zx$
+^next 01 ONE$
+^prev xx XX$
+^eq 1 0 x$
+^case ZX$
+^cast 1 0$
+^none \[\] xx$
+^EXIT=0$
+^SIGNAL=0$
+--
+^case (XX|default)$
+--
+1800-2017 6.19: enum names with x or z values. 6.19.5.3: next() of a value
+that is not the value of a name is the default initial value.

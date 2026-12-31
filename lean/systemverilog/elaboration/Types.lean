@@ -164,12 +164,42 @@ def Ty.ws? (t : Ty) : Option (Nat × Bool) := t.intInfo?.map fun i => (i.width, 
 
 def Ty.width (t : Ty) : Nat := (t.intInfo?.map (·.width)).getD 0
 
-/-- The placeholder value of the `k`-th enum name whose value has x or z
-bits (6.19), below the value of any other enum name: `Ty.enum` records
-integer values only. -/
-def enumXZValue (k : Nat) : Int := -(2 ^ 128 : Int) - k
+/-- `Ty.enum` records the values of the names as integers.  A value with x
+or z bits (6.19) of a base type of width `w`, with the bit patterns `a` and
+`b` of the `aval`/`bval` encoding (38.15), is recorded as an integer below
+all values of a base type of this width. -/
+def enumXZValue (w a b : Nat) : Int := -(2 ^ w : Int) - (a * 2 ^ w + b : Nat)
 
-def isEnumXZValue (v : Int) : Bool := v ≤ -(2 ^ 128 : Int)
+/-- The bit patterns `aval` and `bval` of the value `v` of a name of an enum
+with a base type of width `w`, if it has x or z bits. -/
+def enumXZBits? (w : Nat) (v : Int) : Option (Nat × Nat) :=
+  if v ≤ -(2 ^ w : Int) then
+    let k := (-v - 2 ^ w).toNat
+    some (k / 2 ^ w, k % 2 ^ w)
+  else none
+
+theorem enumXZBits?_enumXZValue (w a b : Nat) (h : b < 2 ^ w) :
+    enumXZBits? w (enumXZValue w a b) = some (a, b) := by
+  have hk : (-(enumXZValue w a b) - 2 ^ w).toNat = a * 2 ^ w + b := by
+    unfold enumXZValue; omega
+  have hle : enumXZValue w a b ≤ -(2 ^ w : Int) := by
+    unfold enumXZValue; omega
+  have hp : 0 < 2 ^ w := Nat.two_pow_pos w
+  simp only [enumXZBits?, hle, ite_true, hk]
+  rw [Nat.mul_comm, Nat.mul_add_div hp, Nat.mul_add_mod, Nat.div_eq_of_lt h, Nat.mod_eq_of_lt h]
+  simp
+
+/-- The value `v` of a name of an enum with a base type of width `w` as
+text: in binary if it has x or z bits. -/
+def enumValueText (w : Nat) (v : Int) : String :=
+  match enumXZBits? w v with
+  | none => toString v
+  | some (a, b) =>
+    let digits := (List.range w).reverse.map fun i =>
+      match a.testBit i, b.testBit i with
+      | false, false => '0' | true, false => '1' | false, true => 'z' | true, true => 'x'
+    s!"{w}'b{String.ofList digits}"
+
 def Ty.signed (t : Ty) : Bool := (t.intInfo?.map (·.signed)).getD false
 def Ty.fs (t : Ty) : Bool := (t.intInfo?.map (·.fs)).getD false
 
@@ -586,7 +616,7 @@ instance : ToString Ty := ⟨Ty.toString⟩
 /-- Like `toString`, but expands a named enum or structure type. -/
 def Ty.describe : Ty → String
   | .enum _ b is =>
-    s!"enum {b} \{{String.intercalate ", " (is.map fun (n, v) => s!"{n}={v}")}}"
+    s!"enum {b} \{{String.intercalate ", " (is.map fun (n, v) => s!"{n}={enumValueText b.width v}")}}"
   | .struct _ k p sg ms => Ty.toString (.struct none k p sg ms)
   | t => t.toString
 

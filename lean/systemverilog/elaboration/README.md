@@ -1200,8 +1200,6 @@ to its result variable (13.4.1).
   for the default specialization; if that fails (code that only makes
   sense for other type arguments), the method is kept with its prototype
   only.
-- An enum name with an x/z value is an error in a constant expression;
-  `svsim` reports such names as unsupported.
 - Constant functions: that a constant function is not declared in a
   generate block that is not the one of the call (13.4.3) and the
   restrictions on `static` variables are not checked.  The method bodies

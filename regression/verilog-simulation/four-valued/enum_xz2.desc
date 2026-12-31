@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+enum_xz2.sv
+
+^name \[\]$
+^next xx$
+^prev xx$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+1800-2017 6.19.5.3, 6.19.5.4, 6.19.5.6: methods of an enum variable with x bits.

@@ -1381,8 +1381,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
         | _ => []
       match items.lookup n with
       | some v =>
-        if isEnumXZValue v then unsupported "enum names with x or z values (6.19)"
-        return toFinal (.bv (BV.ofInt a.self.width v)) a.self a.final
+        return toFinal (.bv (enumBV a.self v)) a.self a.final
       | none =>
         match ← (resolveHier fuel) e with
         | .ent (.sig id) => return toFinal (← readSig id) a.self a.final
@@ -1486,7 +1485,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
             | .enum _ _ is => is
             | _ => []
           match items.lookup f with
-          | some v => return toFinal (.bv (BV.ofInt a.self.width v)) a.self a.final
+          | some v => return toFinal (.bv (enumBV a.self v)) a.self a.final
           | none => simError s!"no member '{f}' in class '{k}'"
     | t@(.struct _ _ true _ _) =>
       match memberLayout t f with
@@ -2699,10 +2698,12 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
     | _ => unsupported s!"string method '{n}'"
   | .enum _ _ items | .packedArr (.enum _ _ items) _ =>
     let v ← (eval fuel) o
-    let cur := (valInt? v ot.signed).getD 0
-    let idx := items.findIdx? (·.2 == cur)
     let w := ot.width
-    let mkV (x : Int) := Val.bv (BV.ofInt w x)
+    -- compared with x and z bits, as with `===`: a value with x or z bits
+    -- is only that of a name with the same x and z bits (6.19.5)
+    let cur := v.toBV w
+    let idx := items.findIdx? fun (_, x) => (enumBV ot x).caseEq cur
+    let mkV (x : Int) := Val.bv (enumBV ot x)
     match n with
     | "name" => return .str ((idx.map fun i => (items[i]!).1).getD "")
     | "num" => return .bv (BV.ofNat 32 items.length)
@@ -2711,7 +2712,8 @@ def builtinMethod (fuel : Nat) (o : Expr Ann) (n : String) (args : List (Expr An
     | "next" | "prev" =>
       let k ← if args.isEmpty then pure 1 else argInt 0
       match idx with
-      | none => return mkV 0
+      -- not the value of a name: the default initial value (6.19.5.3, 6.19.5.4)
+      | none => return defaultVal ot
       | some i =>
         let len := items.length
         let j := if n == "next" then (i + k.toNat) % len else (i + len - k.toNat % len) % len
@@ -3007,7 +3009,7 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
     let v := convert (← (eval fuel) s) s.ann.final dt
     let ok := match dt with
       | .enum _ _ items | .packedArr (.enum _ _ items) _ =>
-        items.any fun (_, x) => valInt? v dt.signed == some x
+        items.any fun (_, x) => (enumBV dt x).caseEq (v.toBV dt.width)
       | _ => true
     if ok then (assignTo fuel) d v dt
     return .bv (BV.ofNat 32 (if ok then 1 else 0))
@@ -3063,8 +3065,9 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
     let ones := BV.popCount x.ones
     match n with
     | "$countones" => return .bv (BV.ofNat 32 ones)
-    | "$onehot" => return .bv (BV.ofBool (ones == 1 && x.b == 0))
-    | "$onehot0" => return .bv (BV.ofBool (ones ≤ 1 && x.b == 0))
+    -- x and z bits are not counted: `$countbits(e, '1)` is 1, or at most 1 (20.9)
+    | "$onehot" => return .bv (BV.ofBool (ones == 1))
+    | "$onehot0" => return .bv (BV.ofBool (ones ≤ 1))
     | "$isunknown" => return .bv (BV.ofBool (x.b != 0))
     | _ =>
       -- `$countbits(e, c...)`: count the bits equal to one of the controls
