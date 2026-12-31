@@ -68,6 +68,11 @@ def arrPos (d : UDim) (i : Int) : Int :=
   | .range r => if r.msb ≤ r.lsb then i - r.msb else r.msb - i
   | _ => i
 
+/-- Position of the first element and number of elements of the slice
+`[m:l]` of an unpacked dimension (7.4.5). -/
+def slicePos (d : UDim) (m l : Int) : Int × Nat :=
+  (min (arrPos d m) (arrPos d l), (m - l).natAbs + 1)
+
 /-- Do `x` and `y` match as case labels of kind `kind` (12.5, 12.5.1)? -/
 def caseEqBV (kind : CaseKind) (x y : BV) : Bool :=
   let w := max x.w y.w
@@ -152,6 +157,10 @@ def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
     else old
   | .field i :: rest, .strct fs =>
     if i < fs.size then .strct (fs.set! i (updatePath fs[i]! rest v)) else old
+  | .slice lo n :: rest, .arr es =>
+    match updatePath (.arr (arrSlice es lo n .null)) rest v with
+    | .arr vs => .arr (arrSetSlice es lo vs)
+    | _ => old
   | .char i :: _, .str s =>
     let cs := s.toList
     if i ≥ 0 && i.toNat < cs.length then
@@ -172,6 +181,8 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .elem i :: rest, .arr es =>
     if i ≥ 0 && i.toNat < es.size then readPath es[i.toNat]! rest ty else defaultVal ty
   | .field i :: rest, .strct fs => if i < fs.size then readPath fs[i]! rest ty else defaultVal ty
+  | .slice lo n :: rest, .arr es =>
+    readPath (.arr (arrSlice es lo n (if rest.isEmpty then elemDefault ty else .null))) rest ty
   | .char i :: _, .str s =>
     let cs := s.toList
     .bv (BV.ofNat 8 (if i ≥ 0 && i.toNat < cs.length then (cs[i.toNat]!).toNat else 0))
@@ -674,6 +685,15 @@ def addBits (r : LRef) (off : Int) (w : Nat) (ty : Ty) : LRef :=
   match r.path.getLast? with
   | some (.bits o _) => { r with path := r.path.dropLast ++ [.bits (o + off) w], ty }
   | _ => { r with path := r.path ++ [.bits off w], ty }
+
+/-- The slice `[m:l]` of an lvalue that is an unpacked array (7.4.5). -/
+def addSlice (r : LRef) (d : UDim) (m l : Int) (ty : Ty) : SimM LRef :=
+  match d with
+  | .queue => unsupported "a slice of a queue as an lvalue"
+  | .assoc _ => unsupported "a slice of an associative array"
+  | _ =>
+    let (lo, n) := slicePos d m l
+    return { r with path := r.path ++ [.slice lo n], ty }
 
 def readRef (r : LRef) : SimM Val := do
   let v ← readSig r.sig
@@ -1433,14 +1453,10 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     let some mi := valInt? (← (eval fuel) m) m.ann.final.signed | return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     let some li := valInt? (← (eval fuel) l) l.ann.final.signed | return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     match b.ann.self, bv with
-    | .unpacked _ d, .arr es =>
-      let p1 := arrPos d mi
-      let p2 := arrPos d li
-      let lo := min p1 p2
-      let n := (p1 - p2).natAbs + 1
-      return .arr ((List.range n).toArray.map fun (k : Nat) =>
-        let p := lo + k
-        if p ≥ 0 && p.toNat < es.size then es[p.toNat]! else .null)
+    | .unpacked et d, .arr es =>
+      let (lo, n) := slicePos d mi li
+      return .arr (arrSlice es lo n (defaultVal et))
+    | _, .assoc _ => unsupported "a slice of an associative array"
     | bt, _ =>
       let (off, w) := rangeLayout bt mi li
       return toFinal (.bv (((bv.toBV bt.width).extract off w).selIn a.self)) a.self a.final
@@ -1449,17 +1465,16 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     let some w := valInt? (← (eval fuel) wd) wd.ann.final.signed | simError "indexed part-select width"
     let bt := b.ann.self
     match valInt? (← (eval fuel) st) st.ann.final.signed with
-    | none => return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
+    | none =>
+      if let .unpacked et _ := bt then return .arr (Array.replicate w.toNat (defaultVal et))
+      return toFinal (.bv ((BV.allX a.self.width).selIn a.self)) a.self a.final
     | some s =>
       let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
       match bt, bv with
-      | .unpacked _ d, .arr es =>
-        let p1 := arrPos d m
-        let p2 := arrPos d l
-        let lo := min p1 p2
-        return .arr ((List.range w.toNat).toArray.map fun (k : Nat) =>
-          let p := lo + k
-          if p ≥ 0 && p.toNat < es.size then es[p.toNat]! else .null)
+      | .unpacked et d, .arr es =>
+        let (lo, n) := slicePos d m l
+        return .arr (arrSlice es lo n (defaultVal et))
+      | _, .assoc _ => unsupported "a slice of an associative array"
       | _, _ =>
         let (r, _) := leadDim bt
         -- the bounds in the order of the declared range
@@ -1979,7 +1994,9 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
     | some (.sig id) =>
       let st ← get
       -- the formal of a `ref` argument: the actual (13.5.2)
-      if let some r := st.refs.get? id then return r
+      if let some r := st.refs.get? id then
+        -- an array is indexed with the range of the formal
+        return if a.self matches .unpacked _ (.range _) then { r with ty := a.self } else r
       return { sig := id, path := [], ty := identTy st.sigs[id]!.ty a.self }
     | some _ => simError s!"cannot assign to '{n}'"
     | none =>
@@ -2045,6 +2062,7 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
     let r ← (lref fuel) b
     let some mi := valInt? (← (eval fuel) m) m.ann.final.signed | return { r with void := true, ty := a.self }
     let some li := valInt? (← (eval fuel) l) l.ann.final.signed | return { r with void := true, ty := a.self }
+    if let .unpacked _ d := r.ty then return ← addSlice r d mi li a.self
     let (off, w) := rangeLayout r.ty mi li
     return addBits r off w a.self
   | .indexed a b st up wd =>
@@ -2054,6 +2072,7 @@ def lref (fuel : Nat) (e : Expr Ann) : SimM LRef := do
     | none => return { r with void := true, ty := a.self }
     | some s =>
       let (m, l) := if up then (s + w - 1, s) else (s, s - w + 1)
+      if let .unpacked _ d := r.ty then return ← addSlice r d m l a.self
       let (rg, _) := leadDim r.ty
       let (m, l) := if rg.msb ≥ rg.lsb then (m, l) else (l, m)
       let (off, ww) := rangeLayout r.ty m l
@@ -2063,6 +2082,9 @@ termination_by (fuel, 0)
 
 def writeRef (fuel : Nat) (r : LRef) (v : Val) : SimM Unit := do
   if r.void then return
+  if let (some (.slice _ n), .arr vs) := (r.path.getLast?, v) then
+    if vs.size != n then
+      simError s!"an array of {vs.size} elements is assigned to a slice of {n} elements (7.6)"
   if r.path.isEmpty then (writeSig fuel) r.sig v
   else
     let s ← get
@@ -3544,12 +3566,13 @@ def stmtReads (fuel : Nat) (s : Stmt Ann) : SimM (List Nat × List Nat) := do
     | some r => pure [r.sig]
     | none => pure []
   let lvIdx (e : Expr Ann) : SimM (List Nat) := do
+    let base (b : Expr Ann) : SimM (List Nat) := match b with
+      | .ident .. => pure []
+      | b => (exprSigs fuel) b
     match e with
-    | .select _ b i => return (← (exprSigs fuel) i) ++ (← match b with
-        | .ident .. => pure []
-        | b => (exprSigs fuel) b)
-    | .range _ _ m l => return (← (exprSigs fuel) m) ++ (← (exprSigs fuel) l)
-    | .indexed _ _ st _ w => return (← (exprSigs fuel) st) ++ (← (exprSigs fuel) w)
+    | .select _ b i => return (← (exprSigs fuel) i) ++ (← base b)
+    | .range _ b m l => return (← (exprSigs fuel) m) ++ (← (exprSigs fuel) l) ++ (← base b)
+    | .indexed _ b st _ w => return (← (exprSigs fuel) st) ++ (← (exprSigs fuel) w) ++ (← base b)
     | _ => return []
   match s with
   | .null | .brk | .cont | .disable _ | .waitFork | .disableFork | .ret _ none | .concurrent _ => return ([], [])

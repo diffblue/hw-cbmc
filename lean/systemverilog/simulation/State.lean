@@ -125,6 +125,8 @@ inductive Sel where
   | bits (off : Int) (w : Nat)
   /-- element of an unpacked array (position from the left bound) -/
   | elem (i : Int)
+  /-- `n` elements of an unpacked array, from position `lo` -/
+  | slice (lo : Int) (n : Nat)
   /-- member of an unpacked structure -/
   | field (i : Nat)
   /-- character of a string -/

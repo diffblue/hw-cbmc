@@ -1,0 +1,9 @@
+CORE vlsim-unsupported
+slice_assignment_queue.sv
+
+^'\{2, 3\}$
+^simulation error: unsupported: a slice of a queue as an lvalue$
+^EXIT=3$
+^SIGNAL=0$
+--
+^not reached$

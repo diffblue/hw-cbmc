@@ -544,6 +544,26 @@ def condMerge (t : Ty) (x y : Val) : Val :=
       else defaultVal t
     | _, _, _ => defaultVal t
 
+/-- The `n` elements of `es` from position `lo` (a slice, 7.4.5); a
+position that is out of range reads as `d`. -/
+def arrSlice (es : Array Val) (lo : Int) (n : Nat) (d : Val) : Array Val :=
+  (Array.range n).map fun (k : Nat) =>
+    let p := lo + k
+    if p ≥ 0 && p.toNat < es.size then es[p.toNat]! else d
+
+/-- Write the elements `vs` to `es` from position `lo` (a slice, 7.4.5);
+those that are out of range are dropped. -/
+def arrSetSlice (es : Array Val) (lo : Int) (vs : Array Val) : Array Val :=
+  vs.size.fold (init := es) fun k _ es =>
+    let p := lo + k
+    if p ≥ 0 && p.toNat < es.size then es.set! p.toNat vs[k] else es
+
+/-- The default value of an element of an array of type `t` (Table 7-1). -/
+def elemDefault (t : Ty) : Val :=
+  match t with
+  | .unpacked e _ => defaultVal e
+  | _ => .null
+
 /-- 2-state conversion: x and z become 0 (6.22.3). -/
 def BV.to2 (v : BV) : BV := ⟨v.w, v.a &&& (mask v.w ^^^ v.b), 0⟩
 

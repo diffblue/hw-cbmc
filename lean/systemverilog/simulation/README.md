@@ -173,6 +173,13 @@ are woken in the order in which they started waiting).
 * Blocking, nonblocking (with delay) and operator assignments; `++`/`--`;
   `if`, `case`/`casez`/`casex`/`case inside`, `for`, `while`, `do`-`while`,
   `repeat`, `forever`, `foreach`, `break`, `continue`, `return`.
+* Slices of unpacked fixed-size and dynamic arrays (7.4.5), `[m:l]`,
+  `[i+:w]` and `[i-:w]`, as targets of assignments and as output, inout
+  and `ref` arguments: the elements correspond from left to right (7.6).
+  Elements that are out of range are not written, and read as the default
+  value of the element type (Table 7-1); with an x/z index, this applies
+  to the whole slice.  A source whose number of elements differs from
+  that of the slice is a run-time error.
 * Functions and tasks with input/output/inout arguments (copy-in/copy-out),
   `ref` and `const ref` arguments (13.5.2): the formal is an alias of the
   actual (a variable, an element of an unpacked array, a member of an
@@ -853,6 +860,8 @@ appended in place (`schedAt`).
   Forced values are strong (`St`).  An `L`/`H` input of a UDP on a net is
   x.  `defparam` takes effect, since it is
   merged into the parameter values during elaboration.
+* A slice of a queue as the target of an assignment, and any slice of an
+  associative array, are reported as `unsupported`.
 * References to elements of dynamic arrays, queues and associative arrays
   do not become outdated (13.5.2) when the array is resized or the
   element deleted: they denote the element at the same position or key.
