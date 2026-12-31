@@ -221,7 +221,9 @@ are woken in the order in which they started waiting).
   stdout; `$timeformat` (20.4.3) and `$printtimescale` (20.4.2, of the
   current design element, of one given by a hierarchical name, or of
   `$root`).  Format specifiers `%d %b %o %h %x %s %c %t %m %e %f %g %p %%` with
-  widths (`%0d`, `%5d`, `%-5d`, `%.2f`); `%t` converts its argument from
+  widths (`%0d`, `%5d`, `%-5d`, `%.2f`); `%m` includes the names of the
+  subroutine and the named blocks of the call, which the elaboration adds to
+  the format string (`scopeFormatArgs`); `%t` converts its argument from
   the time unit of the caller to the unit of `$timeformat` (by default the
   global precision) with its decimals and suffix, padded to its minimum
   width (20 by default) unless a width is given.  `%e`, `%f` and `%g` (also

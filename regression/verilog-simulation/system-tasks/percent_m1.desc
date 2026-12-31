@@ -1,0 +1,20 @@
+CORE vlsim-unsupported
+percent_m1.sv
+
+^initial main$
+^f p\.f$
+^b p\.f\.b$
+^s p\.C\.s$
+^n p\.C\.N\.n$
+^g p\.C\.g$
+^x p\.C\.x$
+^cu \$unit\.cu$
+^t main\.u\.t\.fk$
+^inner main\.outer\.inner$
+^file percent_m1\.sv line \d+: Error at time 0 in main\.outer: message main\.outer$
+^after main$
+^gen main\.gen\.ini$
+^strobe main\.gen\.ini$
+^EXIT=4$
+^SIGNAL=0$
+--

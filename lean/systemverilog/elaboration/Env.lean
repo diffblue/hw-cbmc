@@ -489,7 +489,8 @@ structure EnvCore where
   path     : List String := []
   /-- the names of the subroutine and the named blocks around the current
   statement, innermost first: the part of the hierarchical name of its
-  scope below the design element (for the messages of 20.10) -/
+  scope below the design element (for the messages of 20.10, and `%m`,
+  21.2.1.6) -/
   procPath : List String := []
   where_   : List String := []
   pos      : Pos := {}

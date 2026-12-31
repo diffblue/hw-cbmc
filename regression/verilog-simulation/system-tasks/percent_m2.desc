@@ -1,0 +1,11 @@
+CORE vlsim-unsupported
+percent_m2.sv
+
+^1 %m\|main\.b$
+^2 %m main\.b main\.b$
+^3   5 main\.b$
+^4 main\.b$
+^5 main\.b\.x%d 7$
+^EXIT=0$
+^SIGNAL=0$
+--
