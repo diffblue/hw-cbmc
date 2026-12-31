@@ -175,3 +175,24 @@ import Ltl2tgba
 #print axioms Ltl2tgba.Monitor.detMonitor_spec
 #print axioms Ltl2tgba.monitorG_spec
 #print axioms Ltl2tgba.monitorWith_correct
+-- Termination bounds: finitely many derivatives, the liveness search
+-- answers, the tableau has a bounded number of states, exploration and the
+-- reductions do not fail below `stateLimit`, and the translation of the
+-- generalized Büchi automaton returns an automaton within `totalFits`.
+#print axioms Ltl2tgba.length_dc
+#print axioms Ltl2tgba.dc_closed
+#print axioms Ltl2tgba.isLive_isSome
+#print axioms Ltl2tgba.isLive_isSome_of_dc
+#print axioms Ltl2tgba.tabCl_next
+#print axioms Ltl2tgba.tabCl_queries
+#print axioms Ltl2tgba.cmp_lt_trans
+#print axioms Ltl2tgba.tableau_closed
+#print axioms Ltl2tgba.tableau_closed_sorted
+#print axioms Ltl2tgba.explore_ok
+#print axioms Ltl2tgba.reduce_ok
+#print axioms Ltl2tgba.product_ok
+#print axioms Ltl2tgba.coreN_ok
+#print axioms Ltl2tgba.tgbaOf_ok
+#print axioms Ltl2tgba.translate_total
+#print axioms Ltl2tgba.translate_total_correct
+#print axioms Ltl2tgba.Sanity.gfa_total
