@@ -97,3 +97,14 @@ not support `foreach`, dynamic arrays, queues and `%p`, so these are
 | `slice_assignment_queue.sv` | a slice of a queue as the target is reported as unsupported |
 | `array_size_match.sv` | dynamic arrays, queues and slices of them assigned to fixed-size arrays of the same size: procedural and continuous assignments, `always_comb`, ports, members and rows, subroutine arguments and return values, constant functions; an array allocated by an `initial` procedure at time 0; dynamically sized targets are resized |
 | `array_size_mismatch.sv` | a source of another size than the fixed-size target is an error (7.6), with a `.desc` file for each kind of assignment |
+
+## processes
+
+Implicit sensitivity lists (IEEE 1800-2017 9.2.2.2.1, 9.4.2.2).  vlsim does
+not support structures in unpacked arrays and streaming concatenations, so
+these are `vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `target_index_sensitivity1.sv` | `always_comb`, `always_latch` and `always @*` are sensitive to the index expressions in the targets of assignments: with members, nested indices and part-selects, in concatenations and streaming concatenations, of `++` and `+=`, in output and inout arguments, and in functions that the block calls |
+| `target_index_sensitivity2.sv` | what is not in the list: variables that are only written, expressions that are also written (compared by their longest static prefixes, 11.5.3), variables of the block and of functions |

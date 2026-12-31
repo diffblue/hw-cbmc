@@ -636,6 +636,90 @@ def flatMapM (f : α → SimM (List β)) (xs : List α) : SimM (List β) := do
   for x in xs do out := out ++ (← f x)
   return out
 
+/-! ### Sensitivity (9.2.2.2.1, 9.4.2.2) -/
+
+/-- A select of a static prefix (11.5.3): a member, or the constant
+indices `lo` to `hi`. -/
+inductive PrefixSel where
+  | field (name : String)
+  | idx (lo hi : Int)
+
+/-- A signal that is read or written, with the longest static prefix of
+the expression that does. -/
+structure Use where
+  sig    : Nat
+  path   : List PrefixSel := []
+
+/-- The signals that an expression or statement reads and writes. -/
+structure Uses where
+  reads  : List Use := []
+  writes : List Use := []
+
+instance : Append Uses := ⟨fun a b => ⟨a.reads ++ b.reads, a.writes ++ b.writes⟩⟩
+
+/-- A variable, possibly with selects, as an operand or as a target:
+the uses in its index expressions (and of the class handles that it
+dereferences), its signal, and its longest static prefix. -/
+structure Operand where
+  inner : Uses := {}
+  sig?  : Option Nat := none
+  path  : List PrefixSel := []
+  /-- no select that ends the static prefix so far -/
+  isStatic : Bool := true
+
+def Operand.uses (o : Operand) : List Use := o.sig?.toList.map fun sig => { sig, path := o.path }
+def Operand.asRead (o : Operand) : Uses := { o.inner with reads := o.uses ++ o.inner.reads }
+def Operand.asWrite (o : Operand) : Uses := { o.inner with writes := o.uses ++ o.inner.writes }
+
+/-- Add a select with the uses `u` in its index; `none` ends the static
+prefix, and so does a part-select. -/
+def Operand.sel (o : Operand) (u : Uses) (p : Option PrefixSel) (isPart : Bool := false) : Operand :=
+  let path := if o.isStatic then o.path ++ p.toList else o.path
+  { o with inner := o.inner ++ u, path, isStatic := o.isStatic && p.isSome && !isPart }
+
+/-- Can the static prefixes `p` and `q` of a signal have common bits? -/
+def prefixOverlap : List PrefixSel → List PrefixSel → Bool
+  | .field a :: p, .field b :: q => a == b && prefixOverlap p q
+  | .idx l h :: p, .idx l' h' :: q => l ≤ h' && l' ≤ h && prefixOverlap p q
+  | _, _ => true
+
+def flatUses (f : α → SimM Uses) (xs : List α) : SimM Uses := do
+  let mut out := {}
+  for x in xs do out := out ++ (← f x)
+  return out
+
+def hasCall (e : Expr α) : Bool :=
+  match e with
+  | .call .. | .sysCall .. | .methodCall .. | .withCall .. | .newObj .. => true
+  | e' => e'.children.attach.any fun ⟨c, _⟩ => hasCall c
+decreasing_by exact Expr.sizeOf_lt_of_mem_children ‹_›
+
+/-- The uses of `m`, in which the names `ns` denote variables that are
+declared there: these are not in a sensitivity list, and may hide other
+variables. -/
+def hidingLocals (ns : List String) (m : SimM Uses) : SimM Uses := do
+  if ns.isEmpty then return ← m
+  let id ← allocSig "" .void false .null
+  let locals := (← get).locals
+  modify fun s => { s with locals := .ofList (ns.map (·, id)) :: locals }
+  try
+    let u ← m
+    return { reads := u.reads.filter (·.sig != id), writes := u.writes.filter (·.sig != id) }
+  finally
+    modify fun s => { s with locals }
+    freeSig id
+
+/-- The direction of the argument for the formal `p` (13.5); a `const
+ref` is only read. -/
+def argDir (p : TfPort α) : Dir := if p.dir == .ref && p.isConst then .input else p.dir
+
+/-- The directions of the arguments of a system task or function that
+writes one of them (6.24.2, 20.14.1, 21.3.3). -/
+def sysArgDirs : String → List Dir
+  | "$cast" | "$sformat" | "$swrite" => [.output]
+  | "$random" => [.inout]
+  | _ => []
+
 /-! ## The interpreter -/
 
 
@@ -2315,72 +2399,127 @@ def notify (fuel : Nat) (id : Nat) : SimM Unit := do
   modify fun s => { s with watchers := s.watchers.modify id fun l => l ++ keep }
 termination_by (fuel, 1)
 
-/-- Signals read by an expression (for sensitivity, 9.2.2.2.1, 9.4.2). -/
-def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
+/-- The index of a select if it is constant; `u` are its uses. -/
+def constIndex? (fuel : Nat) (i : Expr Ann) (u : Uses) : SimM (Option Int) := do
+  if !u.reads.isEmpty || !u.writes.isEmpty || hasCall i then return none
+  try return valInt? (← (eval fuel) i) i.ann.final.signed catch _ => return none
+termination_by (fuel, 1)
+
+/-- The variable that `e` denotes, as an operand or as a target. -/
+def operand (fuel : Nat) (e : Expr Ann) : SimM Operand := do
   let fuel + 1 := fuel | outOfFuel
   match e with
   | .ident _ s n =>
     match ← resolve s n with
-    | some (.sig id) => return [← baseSig id]
-    | _ => return []
+    | some (.sig id) =>
+      let base ← baseSig id
+      -- the actual of a `ref` formal may be a part of its signal
+      return { sig? := some base, isStatic := base == id }
+    | _ => return {}
   | .member _ b _ | .select _ b _ =>
     if isScopeTy b.ann.self then
       match ← (try (resolveHier fuel) e catch _ => pure HRes.none) with
-      | .ent (.sig id) => return [id]
-      | _ => return []
-    else
-      match e with
-      | .select _ b i => return (← (exprSigs fuel) b) ++ (← (exprSigs fuel) i)
-      | .member _ b f =>
-        -- a property of an object: the handle and the property
-        match b.ann.self with
-        | .cls k =>
-          let hs ← (exprSigs fuel) b
-          let fs ← try
-              match ← classFieldSig k (← (eval fuel) b) f with
-              | some id => pure [id]
-              | none => pure []
-            catch _ => pure []
-          return hs ++ fs
-        | _ => (exprSigs fuel) b
-      | _ => (exprSigs fuel) b
-  | .range _ b m l => return (← (exprSigs fuel) b) ++ (← (exprSigs fuel) m) ++ (← (exprSigs fuel) l)
-  | .indexed _ b s _ w => return (← (exprSigs fuel) b) ++ (← (exprSigs fuel) s) ++ (← (exprSigs fuel) w)
-  | .unary _ _ x | .castSimple _ _ x | .castPrimary _ _ x | .castSign _ _ x
-  | .castConst _ x | .newCopy _ x | .incDec _ _ x | .keyMember _ _ x | .keyDefault _ x => (exprSigs fuel) x
-  | .binary _ _ l r | .assign _ _ l r | .rangeItem _ l r | .keyIndex _ l r =>
-    return (← (exprSigs fuel) l) ++ (← (exprSigs fuel) r)
-  | .cond _ c t f => return (← (exprSigs fuel) c) ++ (← (exprSigs fuel) t) ++ (← (exprSigs fuel) f)
-  | .inside _ x s => return (← (exprSigs fuel) x) ++ (← flatMapM (exprSigs fuel) s)
+      | .ent (.sig id) => return { sig? := some id }
+      | _ => return {}
+    match e with
+    | .select _ b i =>
+      let u ← (exprUses fuel) i
+      return (← (operand fuel) b).sel u ((← (constIndex? fuel) i u).map fun k => .idx k k)
+    | .member _ b f =>
+      match b.ann.self with
+      | .cls k =>
+        -- a property of an object: the handle is read
+        let sig? ← try classFieldSig k (← (eval fuel) b) f catch _ => pure none
+        return { inner := ← (exprUses fuel) b, sig? }
+      | .struct _ .struct .. => return (← (operand fuel) b).sel {} (some (.field f))
+      | _ => return (← (operand fuel) b).sel {} none
+    | _ => return {}
+  | .range _ b m l =>
+    let um ← (exprUses fuel) m
+    let ul ← (exprUses fuel) l
+    let sel := match ← (constIndex? fuel) m um, ← (constIndex? fuel) l ul with
+      | some m, some l => some (.idx (min m l) (max m l))
+      | _, _ => none
+    return (← (operand fuel) b).sel (um ++ ul) sel (isPart := true)
+  | .indexed _ b s up w =>
+    let us ← (exprUses fuel) s
+    let uw ← (exprUses fuel) w
+    let sel := match ← (constIndex? fuel) s us, ← (constIndex? fuel) w uw with
+      | some s, some w => some (if up then .idx s (s + w - 1) else .idx (s - w + 1) s)
+      | _, _ => none
+    return (← (operand fuel) b).sel (us ++ uw) sel (isPart := true)
+  | e => return { inner := ← (exprUses fuel) e }
+termination_by (fuel, 0)
+
+/-- The uses of the target of an assignment: the variables in it are
+written, those in its index expressions are read. -/
+def targetUses (fuel : Nat) (e : Expr Ann) : SimM Uses := do
+  let fuel + 1 := fuel | outOfFuel
+  match e with
+  | .concat _ es | .pattern _ es | .stream _ _ _ es => flatUses (targetUses fuel) es
+  | e => return (← (operand fuel) e).asWrite
+termination_by (fuel, 0)
+
+/-- The uses of the arguments of a call; those without a direction are
+inputs. -/
+def argUses (fuel : Nat) (dirs : List Dir) (args : List (Expr Ann)) : SimM Uses :=
+  flatUses (fun (x, k) => do
+    let dir := dirs[k]?.getD .input
+    let r ← if dir == .output then pure {} else (exprUses fuel) x
+    let w ← if dir == .input then pure {} else (targetUses fuel) x
+    return r ++ w) args.zipIdx
+termination_by (fuel, 1)
+
+/-- The uses of a call of `f`, declared in scope `sc`.  `always_comb` is
+also sensitive to the signals that the functions it calls read, other
+than their own variables (9.2.2.2.1). -/
+def callUses (fuel : Nat) (f : Subroutine Ann) (sc : Nat) (args : List (Expr Ann)) : SimM Uses := do
+  let as ← (argUses fuel) (f.ports.map argDir) args
+  let some seen := (← get).combFuns | return as
+  let key := s!"{sc} {f.name}"
+  if f.isTask || seen.contains key then return as
+  modify fun st => { st with combFuns := some (key :: seen) }
+  return as ++ (← withCtx sc [] (hidingLocals (f.name :: f.ports.map (·.d.name))
+    ((stmtUses fuel) (.block none none f.decls f.body))))
+termination_by (fuel, 2)
+
+/-- The signals that an expression reads and writes. -/
+def exprUses (fuel : Nat) (e : Expr Ann) : SimM Uses := do
+  let fuel + 1 := fuel | outOfFuel
+  match e with
+  | .ident .. | .member .. | .select .. | .range .. | .indexed .. =>
+    return (← (operand fuel) e).asRead
+  | .incDec _ _ x => return (← (exprUses fuel) x) ++ (← (targetUses fuel) x)
+  | .assign _ op l r =>
+    let old ← if op == .eq then pure {} else (exprUses fuel) l
+    return old ++ (← (targetUses fuel) l) ++ (← (exprUses fuel) r)
   | .call _ s n es =>
-    let as ← flatMapM (exprSigs fuel) es
-    -- `always_comb` is also sensitive to the signals that the functions
-    -- it calls read, other than their own variables (9.2.2.2.1)
-    let some seen := (← get).combFuns | return as
-    if seen.contains n then return as
-    modify fun st => { st with combFuns := some (n :: seen) }
-    match ← resolveSubr s n with
-    | some (.subr f sc) =>
-      if f.isTask then return as
-      let rws ← withCtx sc [] (f.body.mapM (stmtReads fuel))
-      let ws := (rws.map (·.2)).flatten
-      return as ++ ((rws.map (·.1)).flatten.filter (!ws.contains ·))
-    | _ => return as
-  | .concat _ es | .pattern _ es | .sysCall _ _ es | .newObj _ _ es =>
-    flatMapM (exprSigs fuel) es
-  | .repl _ n es => return (← (exprSigs fuel) n) ++ (← flatMapM (exprSigs fuel) es)
-  | .methodCall _ o _ es =>
-    let os ← if isScopeTy o.ann.self then pure [] else (exprSigs fuel) o
-    return os ++ (← flatMapM (exprSigs fuel) es)
-  | .newArray _ n es => return (← (exprSigs fuel) n) ++ (← flatMapM (exprSigs fuel) es)
-  | .uconcat _ es => flatMapM (exprSigs fuel) es
-  | .stream _ _ sl es => return (← (exprSigs fuel) sl) ++ (← flatMapM (exprSigs fuel) es)
-  | .tagged _ _ x => (exprSigs fuel) x
-  | .withCall _ o _ _ w => return (← (exprSigs fuel) o) ++ (← (exprSigs fuel) w)
-  | .patVar .. | .patWild _ => return []
-  | .matchPat _ x p => return (← (exprSigs fuel) x) ++ (← (exprSigs fuel) p)
-  | .guarded _ l r => return (← (exprSigs fuel) l) ++ (← (exprSigs fuel) r)
-  | .lit .. | .dollar _ | .typeArg .. | .empty _ => return []
+    match ← (try resolveSubr s n catch _ => pure none) with
+    | some (.subr f sc) => (callUses fuel) f sc es
+    | _ => flatUses (exprUses fuel) es
+  | .sysCall _ n es => (argUses fuel) (sysArgDirs n) es
+  | .methodCall _ o n es =>
+    if isScopeTy o.ann.self then
+      -- a subroutine with a hierarchical name (23.6)
+      if let .ent (.scope sid) ← (try (resolveHier fuel) o catch _ => pure HRes.none) then
+        if let some (.subr f sc) := (← get).scopes[sid]!.names.get? n then
+          return ← (callUses fuel) f sc es
+      return ← flatUses (exprUses fuel) es
+    let classes := (← get).classes
+    let dirs := match o.ann.self with
+      | .cls k => ((findMethod classes k n).map (·.2.f.ports.map argDir)).getD []
+      -- the traversal methods of associative arrays (7.9.4 to 7.9.7)
+      | .unpacked _ (.assoc _) => if n ∈ ["first", "last", "next", "prev"] then [.inout] else []
+      | _ => []
+    return (← (exprUses fuel) o) ++ (← (argUses fuel) dirs es)
+  | .castPrimary _ _ x => (exprUses fuel) x
+  | e => flatUses (exprUses fuel) e.children
+termination_by (fuel, 0)
+
+/-- Signals read by an expression (for sensitivity, 9.4.2). -/
+def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
+  let fuel + 1 := fuel | outOfFuel
+  return (← (exprUses fuel) e).reads.map (·.sig)
 termination_by (fuel, 0)
 
 /-- Bind the actual arguments of a call to the formals (13.5): new
@@ -3561,98 +3700,57 @@ def caseMatch (fuel : Nat) (kind : CaseKind) (inside : Bool) (v : Val) (l : Expr
   | x, y => return x == y
 termination_by (fuel, 1)
 
-/-- Signals read by a statement, excluding the variables it writes
-(for `always_comb` and `@*`, 9.2.2.2.1, 9.4.2.2). -/
-def stmtReads (fuel : Nat) (s : Stmt Ann) : SimM (List Nat × List Nat) := do
+/-- The signals that a statement reads and writes. -/
+def stmtUses (fuel : Nat) (s : Stmt Ann) : SimM Uses := do
   let fuel + 1 := fuel | outOfFuel
-  let lvSigs (e : Expr Ann) : SimM (List Nat) := do
-    match ← (try some <$> (lref fuel) e catch _ => pure none) with
-    | some r => pure [r.sig]
-    | none => pure []
-  let lvIdx (e : Expr Ann) : SimM (List Nat) := do
-    let base (b : Expr Ann) : SimM (List Nat) := match b with
-      | .ident .. => pure []
-      | b => (exprSigs fuel) b
-    match e with
-    | .select _ b i => return (← (exprSigs fuel) i) ++ (← base b)
-    | .range _ b m l => return (← (exprSigs fuel) m) ++ (← (exprSigs fuel) l) ++ (← base b)
-    | .indexed _ b st _ w => return (← (exprSigs fuel) st) ++ (← (exprSigs fuel) w) ++ (← base b)
-    | _ => return []
+  let expr := (exprUses fuel)
+  let target := (targetUses fuel)
+  let stmt := (stmtUses fuel)
+  let caseItem : CaseItem Ann → SimM Uses
+    | .mk ls b => return (← flatUses expr ls) ++ (← stmt b)
   match s with
-  | .null | .brk | .cont | .disable _ | .waitFork | .disableFork | .ret _ none | .concurrent _ => return ([], [])
-  | .blocking l _ _ r | .nonblocking l _ r =>
-    return ((← (exprSigs fuel) r) ++ (← lvIdx l), ← lvSigs l)
-  | .expr e _ =>
-    match e with
-    | .incDec _ _ x => return ([], ← lvSigs x)
-    | .assign _ _ l r => return (← (exprSigs fuel) r, ← lvSigs l)
-    | .sysCall _ n as => if n.startsWith "$display" || n.startsWith "$write" then
-        return (← flatMapM (exprSigs fuel) as, []) else return (← flatMapM (exprSigs fuel) as, [])
-    | e => return (← (exprSigs fuel) e, [])
-  | .ifStmt _ c t e =>
-    let (r1, w1) ← (stmtReads fuel) t
-    let (r2, w2) ← match e with
-      | some e => (stmtReads fuel) e
-      | none => pure ([], [])
-    return ((← (exprSigs fuel) c) ++ r1 ++ r2, w1 ++ w2)
-  | .caseStmt _ _ _ e items =>
-    let mut rs ← (exprSigs fuel) e
-    let mut ws := []
-    for it in items do
-      match it with
-      | .mk ls b =>
-        rs := rs ++ (← flatMapM (exprSigs fuel) ls)
-        let (r, w) ← (stmtReads fuel) b
-        rs := rs ++ r; ws := ws ++ w
-    return (rs, ws)
-  | .randcase items =>
-    let mut rs := []
-    let mut ws := []
-    for it in items do
-      match it with
-      | .mk ls b =>
-        rs := rs ++ (← flatMapM (exprSigs fuel) ls)
-        let (r, w) ← (stmtReads fuel) b
-        rs := rs ++ r; ws := ws ++ w
-    return (rs, ws)
-  | .randsequence .. => return ([], [])
-  | .block _ _ _ body =>
-    let mut rs := []
-    let mut ws := []
-    for b in body do
-      let (r, w) ← (stmtReads fuel) b
-      rs := rs ++ r; ws := ws ++ w
-    return (rs, ws)
-  | .forLoop _ c step body =>
-    let (r, w) ← (stmtReads fuel) body
-    let cs ← match c with
-      | some c => (exprSigs fuel) c
-      | none => pure []
-    return (cs ++ (← flatMapM (exprSigs fuel) step) ++ r, w)
-  | .whileLoop c b | .doWhile b c | .repeatLoop c b | .wait c b =>
-    let (r, w) ← (stmtReads fuel) b
-    return ((← (exprSigs fuel) c) ++ r, w)
-  | .forever b | .timed _ b => (stmtReads fuel) b
-  | .procAssign _ l r =>
-    return (← match r with | some r => (exprSigs fuel) r | none => pure [], ← lvSigs l)
-  | .foreach a _ b =>
-    let (r, w) ← (stmtReads fuel) b
-    return ((← (exprSigs fuel) a) ++ r, w)
-  | .ret _ (some e) | .trigger e | .ntrigger _ e => return (← (exprSigs fuel) e, [])
-  | .assertion _ _ _ c pa fa =>
-    let (r1, w1) ← match pa with
-      | some x => (stmtReads fuel) x
-      | none => pure ([], [])
-    let (r2, w2) ← match fa with
-      | some x => (stmtReads fuel) x
-      | none => pure ([], [])
-    return ((← (exprSigs fuel) c) ++ r1 ++ r2, w1 ++ w2)
+  | .null | .brk | .cont | .disable _ | .waitFork | .disableFork | .ret _ none | .concurrent _
+  | .randsequence .. => return {}
+  | .blocking l op _ r =>
+    let old ← if op == .eq then pure {} else expr l
+    return old ++ (← target l) ++ (← expr r)
+  | .nonblocking l _ r => return (← target l) ++ (← expr r)
+  | .procAssign _ l r => return (← target l) ++ (← flatUses expr r.toList)
+  | .expr e _ | .ret _ (some e) => expr e
+  | .trigger e | .ntrigger _ e => target e
+  | .ifStmt _ c t e => return (← expr c) ++ (← stmt t) ++ (← flatUses stmt e.toList)
+  | .caseStmt _ _ _ e items => return (← expr e) ++ (← flatUses caseItem items)
+  | .randcase items => flatUses caseItem items
+  | .block _ _ ds body =>
+    let items := ds.flatMap fun
+      | .var _ _ _ xs | .param _ _ xs => xs
+      | _ => []
+    -- a static variable is initialized once, before time 0
+    let inits := items.filterMap fun x => if (staticId? x.init).isSome then none else x.init
+    hidingLocals (items.map (·.name)) do
+      return (← flatUses expr inits) ++ (← flatUses stmt body)
+  | .forLoop init c step body =>
+    let names := init.filterMap fun
+      | .decl _ d => some d.name
+      | .assign .. => none
+    hidingLocals names do
+      let i ← flatUses (fun
+        | .decl _ d => flatUses expr d.init.toList
+        | .assign l r => return (← target l) ++ (← expr r)) init
+      return i ++ (← flatUses expr (c.toList ++ step)) ++ (← stmt body)
+  | .whileLoop c b | .doWhile b c | .repeatLoop c b | .wait c b => return (← expr c) ++ (← stmt b)
+  | .forever b | .timed _ b => stmt b
+  | .foreach a vs b => return (← expr a) ++ (← hidingLocals (vs.filterMap id) (stmt b))
+  | .assertion _ _ _ c pa fa => return (← expr c) ++ (← flatUses stmt (pa.toList ++ fa.toList))
 termination_by (fuel, 0)
 
-/-- Sensitivity of `always_comb`: the signals read and not written. -/
+/-- Sensitivity of `always_comb` and `@*`: the signals of the expressions
+that are read and not written (9.2.2.2.1), compared by their longest
+static prefixes. -/
 def combSens (fuel : Nat) (s : Stmt Ann) : SimM (List Nat) := do
-  let (rs, ws) ← (stmtReads fuel) s
-  return (rs.filter (!ws.contains ·)).eraseDups
+  let u ← (stmtUses fuel) s
+  let written (r : Use) := u.writes.any fun w => w.sig == r.sig && prefixOverlap r.path w.path
+  return (u.reads.filter (!written ·)).map (·.sig) |>.eraseDups
 termination_by (fuel, 1)
 
 /-- Execute a statement. -/
@@ -4387,7 +4485,6 @@ set_option wf.preprocess true
 @[inline] def caseMatch := Fuel.caseMatch topFuel
 @[inline] def matchPred := Fuel.matchPred topFuel
 @[inline] def patMatch := Fuel.patMatch topFuel
-@[inline] def stmtReads := Fuel.stmtReads topFuel
 @[inline] def combSens := Fuel.combSens topFuel
 @[inline] def execStmt := Fuel.execStmt topFuel
 @[inline] def nbaEvents := Fuel.nbaEvents topFuel

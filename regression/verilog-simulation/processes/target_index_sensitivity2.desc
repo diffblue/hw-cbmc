@@ -1,0 +1,13 @@
+CORE vlsim-unsupported
+target_index_sensitivity2.sv
+
+^time 0:  0 0 1 1 1$
+^i:       1 0 1 1 1$
+^start:   1 1 2 1 1$
+^g:       1 1 2 2 1$
+^sum, n:  10 5$
+^chain:   0101$
+^written: 1 1 2 2 1$
+^EXIT=0$
+^SIGNAL=0$
+--

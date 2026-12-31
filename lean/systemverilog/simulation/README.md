@@ -98,9 +98,14 @@ are woken in the order in which they started waiting).
 
 * Processes: `initial`, `always`, `always_ff` (a `forever` loop),
   `always_comb`/`always_latch` (run once at time 0, after the `initial` and
-  `always` procedures have started, then on a change of any
-  signal read and not written, including the signals read by the functions
-  they call, 9.2.2.2.1), `final`, forked processes.
+  `always` procedures have started, then on a change of any signal in the
+  sensitivity list), `final`, forked processes.  The list of
+  `always_comb`, `always_latch` and `@*` has the signals that are read,
+  also in the index expressions of targets, and for the former two also in
+  the functions they call.  An expression is left out if its longest static
+  prefix (11.5.3) overlaps with one that is written: `a[0]` stays out if
+  the block writes `a` or `a[i]`, but not if it writes `a[1]`.  A process
+  waits for a change of the whole signal.
 * Continuous assignments, net declaration assignments and port connections are
   evaluated at time 0, before the procedures (after the `initial` and
   `always` procedures, if the source is a dynamically sized array that does
