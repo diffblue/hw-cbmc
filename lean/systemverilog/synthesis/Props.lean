@@ -130,24 +130,32 @@ def digitsOf (v b n : Nat) : String :=
   let ds := ds.map Char.toUpper
   String.ofList (List.replicate (n - ds.length) '0' ++ ds)
 
+/-- Is bit `i` of a based number written with the digit `?`?  The bits to
+the left of the leftmost digit are those of its extension (5.7.1); a
+decimal number with a `?` has only that digit. -/
+def isQuestionBit (l : IntLit) (i : Nat) : Bool :=
+  let ds := l.raw.toList
+  let k := if l.base == .dec then 0 else i / l.base.bitsPerDigit
+  (ds.reverse[k]?.or ds.head?) == some '?'
+
 /-- A literal, from its value at its self-determined type (as
-`expr2verilogt::convert_constant`). -/
+`expr2verilogt::convert_constant`); `?` is shown as written. -/
 def litText (l : Literal) (a : Ann) : String :=
   match l with
   | .unbased c => s!"'{c}"
   | .str s => "\"" ++ s ++ "\""
   | .real t | .time t => t
   | .null => "null"
-  | .int _ =>
+  | .int il =>
     match Sim.evalLit l (Ann.same a.self) with
     | .bv x =>
       let w := x.w
       let sg := a.self.signed
       let s := if sg then "s" else ""
       if x.b != 0 then
-        -- a 4-state value: binary, with x and z
+        -- a 4-state value: binary, with x, z and ?
         let bits := (List.range w).reverse.map fun i =>
-          if (x.b >>> i) % 2 == 1 then (if (x.a >>> i) % 2 == 1 then 'x' else 'z')
+          if (x.b >>> i) % 2 == 1 then (if (x.a >>> i) % 2 == 1 then 'x' else if isQuestionBit il i then '?' else 'z')
           else if (x.a >>> i) % 2 == 1 then '1' else '0'
         s!"{w}'{s}b{String.ofList bits}"
       else

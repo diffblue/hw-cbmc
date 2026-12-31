@@ -305,17 +305,19 @@ private def tryBase : LexM (Option (Bool × Base)) := do
   | _ => return none
 
 /-- Lex the value part of a based number (whitespace allowed before it,
-5.7.1). -/
-private def lexBasedValue (b : Base) : LexM String := do
+5.7.1).  Returns `digits` and `raw` of `IntLit`. -/
+private def lexBasedValue (b : Base) : LexM (String × String) := do
   skipBlanks
   match ← peek with
   | some c =>
     if isBaseDigit b c then
       let s ← takeWhile (fun c => isBaseDigit b c || c == '_')
-      let s := String.ofList ((s.toList.filter (· != '_')).map normDigit)
+      let written := s.toList.filter (· != '_')
+      let raw := if written.contains '?' then String.ofList (written.map Char.toLower) else ""
+      let s := String.ofList (written.map normDigit)
       if b == .dec && s.length > 1 && s.any (fun c => c == 'x' || c == 'z') then
         lexError "decimal number with x/z digits must have a single digit"
-      return s
+      return (s, raw)
     else lexError "missing digits after base specifier"
   | none => lexError "missing digits after base specifier"
 
@@ -368,8 +370,8 @@ where
     match ← tryBase with
     | some (signed, b) =>
       if n == 0 then lexError "size of an integer literal must be nonzero"
-      let v ← lexBasedValue b
-      return .int { size := some n, based := true, signed, base := b, digits := v }
+      let (digits, raw) ← lexBasedValue b
+      return .int { size := some n, based := true, signed, base := b, digits, raw }
     | none =>
       set save
       let raw := String.ofList (text.toList.filter (· != '_'))
@@ -463,8 +465,8 @@ private def lexToken : LexM Tok := do
       -- based number without size, unbased unsized literal, `'{`, or cast
       match ← tryBase with
       | some (signed, b) =>
-        let v ← lexBasedValue b
-        return .int { size := none, based := true, signed, base := b, digits := v }
+        let (digits, raw) ← lexBasedValue b
+        return .int { size := none, based := true, signed, base := b, digits, raw }
       | none =>
         match ← peekAt 1 with
         | some d =>

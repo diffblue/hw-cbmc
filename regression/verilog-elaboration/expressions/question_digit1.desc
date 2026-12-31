@@ -1,0 +1,19 @@
+CORE
+question_digit1.sv
+
+^\[main\.p0\] always 8'b1\?0zx\?z1 === 8'b1z0\?xz\?1: PROVED .*$
+^\[main\.p1\] always 9'b\?\?\?zzz111 === 9'bzzz\?\?\?111: PROVED .*$
+^\[main\.p2\] always 12'b\?\?\?\?zzzzxxxx === 12'bzzzz\?\?\?\?xxxx: PROVED .*$
+^\[main\.p3\] always 4'sb\?\?\?\? === 4'sbzzzz: PROVED .*$
+^\[main\.p4\] always 8'b\?{8} === 8'bz{8}: PROVED .*$
+^\[main\.p5\] always 6'b\?\?1111 === 6'bzz1111: PROVED .*$
+^\[main\.p6\] always 4'b\?\?\?1 === 4'bzzz1: PROVED .*$
+^\[main\.p7\] always 8'b\?{8} === 8'bz{8}: PROVED .*$
+^\[main\.p8\] always 32'b\?{32} === 32'bz{32}: PROVED .*$
+^\[main\.p9\] always 4'b1010 ==\? 4'b1\?z0: PROVED .*$
+^\[main\.p10\] always 4'b1010 inside \{4'b1\?z0\}: PROVED .*$
+^\[main\.p11\] always !\(4'b1011 inside \{4'b1\?z0\}\): PROVED .*$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
