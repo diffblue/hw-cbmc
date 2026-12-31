@@ -55,8 +55,12 @@ structure IntLit where
   signed : Bool
   base   : Base
   digits : String
-  /-- the text of an unsized decimal number without a base if it has
-  leading zeros (for the tables of UDPs, 29.3.4), otherwise empty -/
+  /-- the digits as written where `digits` does not show them, otherwise
+  empty: those of an unsized decimal number without a base if it has
+  leading zeros (for the tables of UDPs, 29.3.4), and those of a based
+  number (lower case, without underscores) if it has a `?` (for the
+  descriptions of properties).  Not part of the value: `?` is an
+  alternative for `z` (5.7.1). -/
   raw    : String := ""
   deriving DecidableEq, Repr, Inhabited
 
