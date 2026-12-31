@@ -1,4 +1,4 @@
-CORE lean-frontend-output
+CORE
 cycle_delay_star3.sv
 --bound 10
 ^\[main.p0\] ##\[\*\] main\.x == 4: PROVED up to bound 10$

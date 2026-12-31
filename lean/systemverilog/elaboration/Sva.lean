@@ -29,7 +29,7 @@ def substTiming (σ : String → Option (Expr Pos)) : Timing Pos → Timing Pos
   | .repeat_ n ev => .repeat_ (substExpr σ n) (substTiming σ ev)
 
 def substRange (σ : String → Option (Expr Pos)) (r : SRange Pos) : SRange Pos :=
-  { lo := substExpr σ r.lo, hi := r.hi.map (·.map (substExpr σ)) }
+  { r with lo := substExpr σ r.lo, hi := r.hi.map (·.map (substExpr σ)) }
 
 /-- The part of a substitution that applies within expressions. -/
 def substBool (σ : String → Option (Sva Pos)) (n : String) : Option (Expr Pos) :=
@@ -132,7 +132,7 @@ def svaRange (what : String) (r : SRange Pos) : TC (SRange Ann) := do
       let hv ← evalConst h
       if hv < lv then withPos h.ann (error "the upper bound of a range is below its lower bound")
       pure (some (some ha))
-  return { lo, hi }
+  return { lo, hi, shorthand := r.shorthand }
 
 /-- A Boolean operand (16.6): integral. -/
 def svaBool (e : Expr Pos) : TC (Expr Ann) := do

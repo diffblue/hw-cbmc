@@ -291,6 +291,11 @@ def rangeText (cst : Expr Ann → SM (Option Int)) (r : SRange Ann) : SM (String
   | some none => return (lo, some "$")
   | some (some h) => return (lo, some (← num h))
 
+/-- The shorthand `*` (`0:$`) or `+` (`1:$`) of a range written as `[*]` or
+`[+]`. -/
+def shorthandText (r : SRange Ann) (lo : String) : Option String :=
+  if r.shorthand then some (if lo == "0" then "*" else "+") else none
+
 /-- The source form of a sequence or property, as EBMC prints the
 expression of its Verilog front end (`expr2verilogt::convert_sva_*`):
 Booleans in sequences and sequences in properties are converted
@@ -314,13 +319,17 @@ def ppS (cst : Expr Ann → SM (Option Int)) (fuel : Nat) (s : Sva Ann) : SM PP 
   | .inst _ n _ => return mn n 0 2
   | .delay l rg rhs =>
     let (lo, hi) ← rangeText cst rg
-    let rs := match hi with
-      | none => lo
-      | some h => "[" ++ lo ++ ":" ++ h ++ "]"
+    let short := shorthandText rg lo
+    let rs := match short, hi with
+      | some t, _ => "[" ++ t ++ "]"
+      | none, none => lo
+      | none, some h => "[" ++ lo ++ ":" ++ h ++ "]"
     let lt ← match l with
       | some l => do
         let pl ← r l
-        pure (paren (pl.prec == Prec.min && pl.op != "delay") pl.s ++ " ")
+        -- EBMC omits the parentheses of a delay only on the left of `##n`, `##[m:n]`
+        let bare := pl.op == "delay" && short.isNone
+        pure (paren (pl.prec == Prec.min && !bare) pl.s ++ " ")
       | none => pure ""
     let pr ← r rhs
     return mn (lt ++ "##" ++ rs ++ " " ++ paren (pr.prec == Prec.min) pr.s) 4 1 "delay"
@@ -331,10 +340,11 @@ def ppS (cst : Expr Ann → SM (Option Int)) (fuel : Nat) (s : Sva Ann) : SM PP 
       | .consecutive => "*"
       | .goto => "->"
       | .nonconsecutive => "="
-    let reps := match hi with
-      | none => lo
-      | some h => lo ++ ":" ++ h
-    return mn (paren (px.prec == Prec.min) px.s ++ " [" ++ name ++ reps ++ "]") 3 1
+    let reps := match shorthandText rg lo, hi with
+      | some t, _ => t
+      | none, none => name ++ lo
+      | none, some h => name ++ lo ++ ":" ++ h
+    return mn (paren (px.prec == Prec.min) px.s ++ " [" ++ reps ++ "]") 3 1
   | .and_ x y => do
     let px ← r x
     let py ← r y

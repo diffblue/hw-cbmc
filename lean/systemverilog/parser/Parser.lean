@@ -1927,9 +1927,9 @@ def cycleDelay : P (SRange Pos) := do
   let p ← curPos
   if ← acceptOp "[" then
     if (← peek) == .op "*" && (← peekN 1) == .op "]" then
-      advance; advance; return { lo := natLit p 0, hi := some none }
+      advance; advance; return { lo := natLit p 0, hi := some none, shorthand := true }
     if (← peek) == .op "+" && (← peekN 1) == .op "]" then
-      advance; advance; return { lo := natLit p 1, hi := some none }
+      advance; advance; return { lo := natLit p 1, hi := some none, shorthand := true }
     return ← rangeBody
   -- `## constant_primary` (A.2.10), which includes constant function
   -- calls: `##d (a)` is a call of `d`
@@ -2067,11 +2067,11 @@ def svaRep (rem lvl : Nat) : P (Sva Pos) := do
     match ← peek with
     | .op "*" =>
       advance
-      if ← acceptOp "]" then s := .rep .consecutive s { lo := natLit p 0, hi := some none }
+      if ← acceptOp "]" then s := .rep .consecutive s { lo := natLit p 0, hi := some none, shorthand := true }
       else s := .rep .consecutive s (← rangeBody)
     | .op "+" =>
       advance; expectOp "]"
-      s := .rep .consecutive s { lo := natLit p 1, hi := some none }
+      s := .rep .consecutive s { lo := natLit p 1, hi := some none, shorthand := true }
     | .op "->" => advance; s := .rep .goto s (← rangeBody)
     | _ => expectOp "="; s := .rep .nonconsecutive s (← rangeBody)
   return s

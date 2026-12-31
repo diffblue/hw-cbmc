@@ -1,4 +1,4 @@
-CORE lean-frontend-output
+CORE
 sequence3.sv
 --bound 20 --numbered-trace
 ^\[main\.ps0\] strong\(##\[\*\] main\.x == 6\): PROVED up to bound 20$
