@@ -1,0 +1,22 @@
+CORE vlsim-unsupported
+tagged_patterns_xz.sv
+
+^xxxxxx: none, none, none$
+^001010: A 1010, A 1\?\?0, A 1xx0$
+^001x00: A 1x00, A 1\?\?0, A 1xx0$
+^00xxxx: A xxxx, A, A 1xx0$
+^01x1z0: B x1z0, B, B$
+^10x1z0: C 0100, C 0\?00, C$
+^110000: none, none, none$
+^0x1010: none, none, none$
+^z01010: none, none, none$
+^struct 0 x$
+^unset$
+^if a 9$
+^casez a 9$
+^casex a 9$
+^casex b 200$
+^EXIT=0$
+^SIGNAL=0$
+--
+^wrong

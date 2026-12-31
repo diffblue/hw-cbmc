@@ -1,0 +1,37 @@
+CORE vlsim-unsupported
+tagged_patterns.sv
+
+^none$
+^add r1 r2 r3$
+^nop$
+^jmp 77$
+^jmpc 2 88$
+^None$
+^S -1 12$
+^S -2 12$
+^N three$
+^N -5 4$
+^nested -6$
+^none$
+^R 2\.50$
+^small$
+^Str abc$
+^B -1$
+^B 5$
+^no member$
+^cond -1$
+^invalid$
+^cond 42$
+^chain 42$
+^filter$
+^rec 7 9$
+^arr 0 none$
+^arr 1 valid 5$
+^arr 2 invalid$
+^w 0$
+^w 11$
+^w 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^wrong

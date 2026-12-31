@@ -1,0 +1,7 @@
+CORE svsynth
+tagged_pattern.sv
+
+^.*synthesis error: main: tagged unions and pattern matching are not synthesized \(11\.9, 12\.6\)$
+^EXIT=4$
+^SIGNAL=0$
+--

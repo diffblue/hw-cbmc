@@ -236,9 +236,10 @@ def startsTaggedValue : Tok → Bool
   | _ => false
 
 /-- Whether a token may start the nested pattern of `tagged m pattern`
-(12.6). -/
+(12.6); a constant expression may start with a sign or a negation. -/
 def startsPattern (t : Tok) : Bool :=
-  startsTaggedValue t || t == .op "." || t == .op ".*"
+  startsTaggedValue t || t == .op "." || t == .op ".*" || t == .op "-" || t == .op "+" ||
+    t == .op "~" || t == .op "!"
 
 def assignOpOf : Tok → Option AssignOp
   | .op "=" => some .eq | .op "+=" => some .add | .op "-=" => some .sub
@@ -463,9 +464,15 @@ def pattern (rem lvl : Nat) : P (Expr Pos) := do
     expectOp "}"
     return .pattern p items.toList
   if (← peek) == .op "(" then
-    -- a parenthesized constant expression or `( pattern )`
+    -- a parenthesized constant expression or `( pattern )`; the tokens
+    -- after the parentheses decide, if they can: `(tagged m .v)` would
+    -- otherwise be the member `v` of a tagged union expression
+    let mut n := 1
+    while (← peekN n) == .op "(" do n := n + 1
+    let isPattern := (← peekN n) matches .kw "tagged" | .op "'{" | .op "." | .op ".*"
     let save ← get
-    let e? ← try pure (some (← rc% binary 1)) catch _ => pure none
+    let e? ← if isPattern then pure none else
+      try pure (some (← rc% binary 1)) catch _ => pure none
     match e? with
     | some e => return e
     | none =>
