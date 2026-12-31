@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+randomize_arrays.sv
+
+^ok$
+^EXIT=0$
+^SIGNAL=0$
+--
+^FAIL
+--
+Random arrays and their sizes, foreach, unique, reduction methods, random objects and random indices.

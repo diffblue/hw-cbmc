@@ -723,6 +723,8 @@ source text): `ConstraintItem.encodeBlock` and `decodeBlock?`. -/
 
 namespace ConstraintItem
 
+def list (a : α) (es : List (Expr α)) : Expr α := .call a none "constraint list" es
+
 def encodeDist (a : α) (d : DistItem α) : Expr α :=
   match d.range, d.weight with
   | some r, none => .call a none "dist item" [r]
@@ -734,18 +736,18 @@ mutual
 def encode (a : α) : ConstraintItem α → Expr α
   | .expr s e d =>
     .call a none (if s then "constraint soft" else "constraint expr")
-      (e :: (d.map fun is => [Expr.concat a (is.map (encodeDist a))]).getD [])
+      (e :: (d.map fun is => [list a (is.map (encodeDist a))]).getD [])
   | .unique es => .call a none "constraint unique" es
   | .implies c b => .call a none "constraint implies" (c :: encodeList a b)
-  | .ifElse c t none => .call a none "constraint if" [c, .concat a (encodeList a t)]
+  | .ifElse c t none => .call a none "constraint if" [c, list a (encodeList a t)]
   | .ifElse c t (some e) =>
-    .call a none "constraint if" [c, .concat a (encodeList a t), .concat a (encodeList a e)]
+    .call a none "constraint if" [c, list a (encodeList a t), list a (encodeList a e)]
   | .foreach arr vs b =>
-    .call a none "constraint foreach" (arr :: .concat a (vs.map fun
+    .call a none "constraint foreach" (arr :: list a (vs.map fun
       | some v => Expr.ident a none v
       | none => .empty a) :: encodeList a b)
   | .disableSoft e => .call a none "constraint disable soft" [e]
-  | .solve b f => .call a none "constraint solve" [.concat a b, .concat a f]
+  | .solve b f => .call a none "constraint solve" [list a b, list a f]
 
 def encodeList (a : α) : List (ConstraintItem α) → List (Expr α)
   | [] => []
@@ -757,7 +759,7 @@ of a restricted block (`some ids`, 18.7). -/
 def encodeBlock (a : α) (ids : Option (List String)) (cs : List (ConstraintItem α)) : Expr α :=
   .call a none "constraint block"
     ((match ids with
-      | some ids => Expr.concat a (ids.map (Expr.ident a none ·))
+      | some ids => list a (ids.map (Expr.ident a none ·))
       | none => .empty a) :: encodeList a cs)
 
 def decodeDist? : Expr α → Option (DistItem α)
@@ -772,30 +774,64 @@ def decode? : Expr α → Option (ConstraintItem α)
   | .call _ none "constraint expr" (e :: d) => mk false e d
   | .call _ none "constraint unique" es => some (.unique es)
   | .call _ none "constraint implies" (c :: b) => do return .implies c (← b.mapM decode?)
-  | .call _ none "constraint if" [c, .concat _ t] => do return .ifElse c (← t.mapM decode?) none
-  | .call _ none "constraint if" [c, .concat _ t, .concat _ e] => do
+  | .call _ none "constraint if" [c, .call _ none "constraint list" t] => do return .ifElse c (← t.mapM decode?) none
+  | .call _ none "constraint if" [c, .call _ none "constraint list" t, .call _ none "constraint list" e] => do
     return .ifElse c (← t.mapM decode?) (some (← e.mapM decode?))
-  | .call _ none "constraint foreach" (arr :: .concat _ vs :: b) => do
+  | .call _ none "constraint foreach" (arr :: .call _ none "constraint list" vs :: b) => do
     let vs ← vs.mapM fun
       | .ident _ none v => some (some v)
       | .empty _ => some none
       | _ => none
     return .foreach arr vs (← b.mapM decode?)
   | .call _ none "constraint disable soft" [e] => some (.disableSoft e)
-  | .call _ none "constraint solve" [.concat _ b, .concat _ f] => some (.solve b f)
+  | .call _ none "constraint solve" [.call _ none "constraint list" b, .call _ none "constraint list" f] => some (.solve b f)
   | _ => none
 where
   mk (s : Bool) (e : Expr α) : List (Expr α) → Option (ConstraintItem α)
     | [] => some (.expr s e none)
-    | [.concat _ is] => do return .expr s e (some (← is.mapM decodeDist?))
+    | [.call _ none "constraint list" is] => do return .expr s e (some (← is.mapM decodeDist?))
     | _ => none
+
+/-- The encoding of an annotated inline constraint block, as it is kept
+in the annotated tree.  The expression and the values of a distribution
+are one `inside` expression, so that they keep their common type
+(18.5.3) when the types are propagated; `b1` is its annotation. -/
+def mergeDist (a : α) (b1 : List (Expr α) → α) : ConstraintItem α → ConstraintItem α
+  | .expr s e (some ds) =>
+    .expr s (.inside (b1 (e :: ds.filterMap (·.range))) e (ds.filterMap (·.range)))
+      (some (ds.map fun d => { d with range := d.range.map fun _ => .empty a }))
+  | .implies c b => .implies c (mergeList a b1 b)
+  | .ifElse c t none => .ifElse c (mergeList a b1 t) none
+  | .ifElse c t (some e) => .ifElse c (mergeList a b1 t) (some (mergeList a b1 e))
+  | .foreach x vs b => .foreach x vs (mergeList a b1 b)
+  | c => c
+where
+  mergeList (a : α) (b1 : List (Expr α) → α) : List (ConstraintItem α) → List (ConstraintItem α)
+    | [] => []
+    | c :: cs => mergeDist a b1 c :: mergeList a b1 cs
+
+/-- The inverse of `mergeDist`. -/
+def splitDist : ConstraintItem α → ConstraintItem α
+  | .expr s (.inside _ e rs) (some ds) =>
+    .expr s e (some (ds.foldl (fun (out, rs) d => match d.range, rs with
+      | some _, r :: rs => (out ++ [{ d with range := some r }], rs)
+      | _, rs => (out ++ [d], rs)) ([], rs)).1)
+  | .implies c b => .implies c (splitList b)
+  | .ifElse c t none => .ifElse c (splitList t) none
+  | .ifElse c t (some e) => .ifElse c (splitList t) (some (splitList e))
+  | .foreach x vs b => .foreach x vs (splitList b)
+  | c => c
+where
+  splitList : List (ConstraintItem α) → List (ConstraintItem α)
+    | [] => []
+    | c :: cs => splitDist c :: splitList cs
 
 /-- Decode an inline constraint block (see `encodeBlock`). -/
 def decodeBlock? : Expr α → Option (Option (List String) × List (ConstraintItem α))
   | .call _ none "constraint block" (ids :: cs) => do
     let ids ← match ids with
       | .empty _ => some none
-      | .concat _ xs => some (some (← xs.mapM fun | .ident _ none n => some n | _ => none))
+      | .call _ none "constraint list" xs => some (some (← xs.mapM fun | .ident _ none n => some n | _ => none))
       | _ => none
     return (ids, ← cs.mapM decode?)
   | _ => none

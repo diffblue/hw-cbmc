@@ -531,15 +531,20 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
   for (n, v, t) in facts.consts do declareIn csid n (.const v t)
   let mut own : Array PropR := #[]
   let mut meths : Std.HashMap String MethR := {}
+  let mut randStatics := []
+  let mut constraints := []
   for it in c.items do
     match it with
     | .prop q d =>
       match d with
       | .var _ lt _ items =>
-        if q.isStatic || lt == some .static then declDecl csid d
+        if q.isStatic || lt == some .static then
+          declDecl csid d
+          if q.isRand then randStatics := randStatics ++ items.map fun x => (x.name, q.isRandc)
         else
           for x in items do
-            own := own.push { owner := key, name := x.name, ty := x.ann.self, init := x.init }
+            own := own.push { owner := key, name := x.name, ty := x.ann.self, init := x.init,
+                              isRand := q.isRand, isRandc := q.isRandc }
       | d => declDecl csid d
     | .method q f =>
       -- a method whose body could not be checked (`ClassDecl.stubs`), or
@@ -560,7 +565,8 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
     | .proto q f =>
       meths := meths.insert f.name { f, quals := { q with isPure := true } }
       declareIn csid f.name (.subr f csid)
-    | .constraint .. => pure ()
+    | .constraint q n _ body =>
+      unless q.isPure do constraints := constraints ++ [(n, q.isStatic, body)]
     | .cls icd => (declClass fuel) csid (key ++ "::" ++ icd.name) icd
     | .covergroup cg =>
       -- an embedded covergroup (19.4): a property of its covergroup type
@@ -570,7 +576,7 @@ def declClass (fuel : Nat) (sid : Nat) (key : String) (c : ClassDecl Ann) : BM U
   let cr : ClassR :=
     { name := key, base, ifaces := c.implements.map (·.1), isAbstract := c.isVirtual,
       isInterface := c.isInterface, scope := csid, baseArgs := c.baseArgs, ownProps := own,
-      methods := meths }
+      methods := meths, randStatics, constraints }
   modifyThe State fun s => { s with classes := s.classes.insert key cr }
 termination_by structural fuel
 

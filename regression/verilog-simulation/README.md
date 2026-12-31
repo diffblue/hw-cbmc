@@ -45,6 +45,21 @@ are `vlsim-unsupported`.
 | `conditional_operator_x2.sv` | the same on strings, class handles, dynamic arrays, queues and associative arrays |
 | `conditional_operator_types1.sv` | the type of the result for operands of different types (11.3.1, 11.4.11), arrays of equivalent types (6.22.2) |
 
+## randomize
+
+Constrained random values (IEEE 1800-2023 Clause 18).  vlsim does not
+support classes and `randomize`, so these are `vlsim-unsupported`.  The
+tests check that the values satisfy the constraints and that all legal
+values occur; they do not depend on the values that the solver chooses.
+
+| Test | Checks |
+|---|---|
+| `randomize_class.sv` | constraints of classes: ranges, `inside`, enumerations, packed structures, signed and wide arithmetic, `if`-`else`, state variables, inheritance (18.5.2), constraints without a solution (18.6.3) |
+| `randomize_inline.sv` | `randomize() with`, restricted identifier lists and `local::` (18.7), argument lists and `randomize(null)` (18.11), `std::randomize` (18.12), `rand_mode`, `constraint_mode`, `pre_randomize`, `post_randomize` |
+| `randomize_arrays.sv` | arrays, their sizes, `foreach`, `unique`, `sum() with`, objects and arrays of objects (18.5.8), random indices, guards (18.5.12) |
+| `randomize_order.sv` | `randc`, `dist`, `soft` and `disable soft`, `solve`-`before`, uniform solutions of an implication, `srandom`, `get_randstate`, `set_randstate` |
+| `randomize_err_x.sv`, `randomize_err_function.sv` | run-time errors: x in a state variable (18.3), and a function with random arguments, which is not supported |
+
 ## strings
 
 The `string` data type (IEEE 1800-2017 6.16).  vlsim does not support

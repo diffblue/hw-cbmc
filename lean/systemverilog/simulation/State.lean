@@ -68,6 +68,9 @@ structure PropR where
   name  : String
   ty    : Ty
   init  : Option (Expr Ann) := none
+  /-- `rand` or `randc`, and `randc` (18.4) -/
+  isRand  : Bool := false
+  isRandc : Bool := false
   deriving Inhabited
 
 /-- A method of a class with its qualifiers. -/
@@ -95,6 +98,11 @@ parent is the scope in which the class is declared -/
   baseArgs  : List (Expr Ann) := []
   ownProps  : Array PropR := #[]
   methods   : Std.HashMap String MethR := {}
+  /-- the static random properties, and whether they are `randc` (18.4) -/
+  randStatics : List (String × Bool) := []
+  /-- the constraint blocks declared in the class, and whether they are
+  static (18.5, 18.5.10) -/
+  constraints : List (String × Bool × List (ConstraintItem Ann)) := []
   /-- the constructor, with the property initializers and the call of
 the constructor of the base class (8.7, 8.15), once `Sim.linkClasses` has
 run -/
@@ -117,6 +125,8 @@ structure ObjR where
   cls    : String
   fields : Array Nat
   self   : Nat
+  /-- the state of the random number generator of the object (18.14) -/
+  rng    : UInt64 := 0
   deriving Inhabited
 
 /-- Selection inside a stored value, for writes (lvalues). -/
@@ -537,6 +547,17 @@ structure NetSt where
   assigned : Std.HashMap Nat Nat := {}
   deriving Inhabited
 
+/-- The state of the randomization (Clause 18). -/
+structure RandSt where
+  /-- the inactive random variables (18.8) -/
+  varOff  : Std.HashSet Nat := {}
+  /-- the inactive constraint blocks, by object (`none` if static) and name (18.9) -/
+  consOff : Std.HashSet (Option Nat × String) := {}
+  /-- the values of the current cycle of the `randc` variables, by signal
+  and path (18.4.2) -/
+  cycles  : Std.HashMap (Nat × String) (Std.HashSet Int) := {}
+  deriving Inhabited
+
 structure State where
   vals     : Array Val := #[]
   sigs     : Array SigInfo := #[]
@@ -566,6 +587,9 @@ structure State where
   cur      : Nat := 0
   stack    : List K := []
   scope    : Nat := 0
+  /-- while an inline constraint (18.7) is evaluated: the scope of the
+  class of the object, and the scope and the local variables of the call -/
+  inlineCtx : Option (Option Nat × Nat × List (Std.HashMap String Nat)) := none
   locals   : List (Std.HashMap String Nat) := []
   /-- nesting depth of function calls (no timing controls allowed) -/
   funDepth : Nat := 0
@@ -615,6 +639,7 @@ structure State where
   ns       : NetSt := {}
   /-- the covergroups and their instances (Clause 19) -/
   cov      : Cov.St := {}
+  rnd      : RandSt := {}
   deriving Inhabited
 
 abbrev SimM := StateT State IO

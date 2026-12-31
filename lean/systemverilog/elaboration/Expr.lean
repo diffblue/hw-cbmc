@@ -2395,7 +2395,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     | none => error "'super' outside of a class (8.15)"
   | .ident _ (some "local") "this" =>
     match (← get).localScope with
-    | some (_, some c) => return .ident (.cls c) none "this"
+    | some (_, some c) => return .ident (.cls c) (some "local") "this"
     | some (_, none) => error "'local::this' outside of a class (8.11, 18.7.1)"
     | none => error "'local::this' outside of an inline constraint (18.7.1)"
   | .ident _ none "$root" => return .ident (.scope "$root") none "$root"
@@ -2486,7 +2486,7 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
   | .member _ b f => memberOf fuel (← inferMemberPrefix fuel b) f
   | .withCall _ o n "{}" w =>
     -- `randomize(...) with { ... }` (18.7): the constraints are checked,
-    -- and not kept in the annotated tree
+    -- and kept in the annotated tree (`ConstraintItem.encodeBlock`)
     let ot ← infer fuel o
     if let some (ids, cs) := ConstraintItem.decodeBlock? w then
       -- the class of the object, or a scope randomize (18.12.1)
@@ -2498,7 +2498,8 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
       if k?.isNone then
         if ids.isSome then
           error "a scope randomize 'randomize(...) with' takes no identifier list (18.7, A.8.2)"
-      inlineConstraints fuel k? ids cs
+      let w ← inlineConstraints fuel k? ids cs
+      return .withCall ot.ann ot n "{}" w
     return .withCall ot.ann ot n "{}" (.empty .void)
   | .withCall _ o n it w =>
     let ot ← inferPrefix fuel o
@@ -3570,17 +3571,17 @@ termination_by structural fuel
 class of the object (`none` for a scope randomize, 18.12.1), `ids` the
 identifier list of a restricted block.  Unqualified names resolve in the
 class first, then in the local scope; `local::` names in the local
-scope (18.7.1). -/
+scope (18.7.1).  Returns the encoded block. -/
 def inlineConstraints (fuel : Nat) (k? : Option String) (ids : Option (List String))
-    (cs : List (ConstraintItem Pos)) : TC Unit :=
+    (cs : List (ConstraintItem Pos)) : TC (Expr Ty) :=
   match fuel with
   | 0 => elabOutOfFuel
   | fuel + 1 => do
   let env ← get
-  match k? with
+  let items ← match k? with
   | none =>
     modify fun e => { e with localScope := some (e.scopes, e.curClass) }
-    let _ ← consItems fuel none cs
+    consItems fuel none cs
   | some k =>
     let full := classScope env k
     let layer : Scope := match ids with
@@ -3591,10 +3592,13 @@ def inlineConstraints (fuel : Nat) (k? : Option String) (ids : Option (List Stri
     modify fun e => { e with scopes := layer :: e.scopes, scopeIds := e.uid :: e.scopeIds,
                              uid := e.uid + 1, curClass := some k,
                              localScope := some (e.scopes, e.curClass) }
-    let _ ← consItems fuel (some (k, (← get).scopes.length)) cs
+    consItems fuel (some (k, (← get).scopes.length)) cs
   checkSolveOrder cs
   modify fun e => { e with scopes := env.scopes, scopeIds := env.scopeIds, curClass := env.curClass,
                            localScope := env.localScope }
+  let v : Ann := Ann.same .void
+  return (ConstraintItem.encodeBlock v ids (items.map (ConstraintItem.mergeDist v fun es =>
+    Ann.same (.bit1 (es.any (·.ann.self.fs)))))).map (·.self)
 termination_by structural fuel
 
 end
@@ -3797,7 +3801,7 @@ def consItems (cc : Option (String × Nat)) (cs : List (ConstraintItem Pos)) : T
   F.consItems elabFuel cc cs
 
 def inlineConstraints (k? : Option String) (ids : Option (List String))
-    (cs : List (ConstraintItem Pos)) : TC Unit :=
+    (cs : List (ConstraintItem Pos)) : TC (Expr Ty) :=
   F.inlineConstraints elabFuel k? ids cs
 
 

@@ -429,6 +429,8 @@ def description (d : Description Ann) : Acc :=
 (7.12) and pattern identifiers (12.6). -/
 def boundNames (acc : Std.HashSet String) (e : Expr Ann) : Std.HashSet String :=
   let acc := match e with
+    -- the names of an inline constraint are looked up in the class first (18.7)
+    | .withCall _ _ _ "{}" w => w.idents.foldl (fun acc (_, _, n) => acc.insert n) acc
     | .withCall _ _ _ i _ => (acc.insert i).insert (i ++ ".index")
     | .patVar _ n => acc.insert n
     | _ => acc

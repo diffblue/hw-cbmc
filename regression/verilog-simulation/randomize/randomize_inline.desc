@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+randomize_inline.sv
+
+^ok$
+^EXIT=0$
+^SIGNAL=0$
+--
+^FAIL
+--
+Inline constraints, local::, argument lists, std::randomize, rand_mode and constraint_mode, pre_randomize and post_randomize.

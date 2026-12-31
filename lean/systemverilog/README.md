@@ -109,6 +109,12 @@ the width of their node (`evalOp_lt`) and that the well-formedness checker
 of netlists is sound (`checkNodes_sound`); `svsynth` runs the checker on
 every netlist it produces.
 
+`simulation/SolveProof.lean` proves that the constraint solver of
+`randomize` is correct (`solve_sat`, `solve_unsat`), and
+`simulation/CircuitProof.lean` that the circuits that it solves compute
+the operators; see "Proofs about the constraint solver" in
+`simulation/README.md`.
+
 `svtype`, `svsim` and `svsynth` check `SelfRule`, `PropRule`, no truncation and the
 declared types of identifiers and calls on every expression the
 elaborator produces, including the labels of case statements (exit code 3

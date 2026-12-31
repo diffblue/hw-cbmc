@@ -48,6 +48,10 @@ All simulation output goes to stdout, diagnostics to stderr.
 | `Cover.lean` | covergroups: values of bins, distribution, transitions, cross bins, coverage numbers (no evaluation of expressions) |
 | `State.lean` | simulator state: signals, scopes, processes, events, assertions |
 | `CoverRun.lean` | covergroups: construction of instances, sampling, the built-in methods, the coverage report |
+| `Circuit.lean`, `CircuitProof.lean` | Boolean circuits for the operators in constraints; proofs that they compute them |
+| `Refute.lean` | a verified checker for the refutations of the SAT solver |
+| `Solve.lean`, `SolveProof.lean` | the constraint solver: satisfiability, random solutions (no evaluation of expressions); its correctness theorems |
+| `Random.lean` | `randomize`: the translation of constraints to a problem of the solver |
 | `Exec.lean` | expression evaluation, lvalues, subroutines, system tasks, statement machine |
 | `Assert.lean` | evaluation of sequences and properties over sampled traces |
 | `AssertLv.lean` | the same with local variables and match items (16.10) |
@@ -301,6 +305,76 @@ resolves in it (`resolve`).
   enums declared in classes.
 * The package `std` (`StdPkg.lean`): `semaphore` and `mailbox` are
   classes written in SystemVerilog that block with `wait` (15.3, 15.4).
+
+## Randomization
+
+`obj.randomize()` (Clause 18), with `with { ... }` (18.7) and an argument
+list (18.11), and `std::randomize` (18.12).
+
+* Random variables: integral `rand` and `randc` properties, also static
+  ones, arrays of them, and the objects that `rand` handles (and arrays of
+  handles) refer to, whose variables and constraints are solved together
+  (18.5.8).  Variables of an enumeration type get one of its named values.
+* Constraints: expressions, `inside`, `dist`, `unique`, `->`, `if`-`else`,
+  `foreach`, `soft`, `disable soft`, `solve`-`before`, the array reduction
+  methods, elements with random indices, `$countones`, `$onehot`,
+  `$onehot0`.  Constraint blocks are inherited and overridden (18.5.2).
+* The sizes of `rand` dynamic arrays and queues that constraints refer to
+  are solved before the elements.  Without an upper bound in the
+  constraints, a size below 64 is preferred.
+* The constraints are translated to a Boolean circuit (`Random.lean`), for
+  which `Solve.lean` draws values from the ranges that the constraints
+  give for each variable, until all constraints hold: each solution has
+  the same probability (18.3).  If that finds none, a SAT solver decides
+  whether there is a solution, and a random walk from the solution that it
+  finds approximates the uniform distribution.  `randomize` returns 0 only
+  if the solver has shown that there is no solution; giving up is
+  `unsupported`.  The interpreter evaluates the constraints for the values
+  found, as a check of the translation.
+* If there is no solution, the variables keep their values, and
+  `post_randomize` is not called (18.6.2, 18.6.3).
+* A state variable with x or z bits in a constraint, `===` and `!==` are
+  run-time errors (18.3).  A constraint in which a division by zero or an
+  array index out of range is not guarded (18.5.12) does not hold.
+* `rand_mode`, `constraint_mode`, `srandom`, `get_randstate` and
+  `set_randstate`; each object has its own generator, seeded when it is
+  created (18.14.2).  The processes share one generator, which `$urandom`
+  and `std::randomize` use.
+
+### Proofs about the constraint solver
+
+The theorems are about the functions that `randomize` calls, not about a
+model of them, and hold for all problems and all random numbers.
+
+* `solve_sat`: if `solve` returns values, they satisfy the hard
+  constraints, are values of the types of the variables, and a soft
+  constraint fails only if it cannot hold together with the hard
+  constraints and the soft constraints of higher priority that hold
+  (18.5.13.1).
+* `solve_unsat`: if `solve` returns `unsat`, the hard constraints have no
+  solution.
+* `CircuitProof.lean`: the circuits of the operators compute the operators
+  of `BitVec`: `+`, `-`, `*`, division and remainder (signed and unsigned,
+  for a divisor that is not 0), comparisons, shifts, bitwise operators,
+  reductions with and and or, the conditional operator, extension and
+  truncation, and
+  `$countones`.
+
+The heuristics of the solver need no proof.  The SAT solver names the
+clauses that imply each clause that it learns, and `Refute.lean` checks
+that they do; values that are found are evaluated (`certify`).  If a check
+failed, `randomize` would give up (`unsupported`), not give a wrong answer.
+
+Not proved:
+
+* that the solver does not give up, and that its values have the
+  distribution of the standard;
+* the translation of expressions to circuits in `Random.lean`, that is,
+  that it uses the right operator, width and sign.  The evaluation of the
+  constraints by the interpreter checks it for the values found, but not
+  for `unsat`.
+* the choices for `randc` variables, distributions and `solve`-`before`
+  (the hard and soft constraints hold for them, too).
 
 ## Covergroups
 
@@ -799,9 +873,15 @@ appended in place (`schedAt`).
 
 ## Limitations
 
-* Constraints and randomization (`rand`, `randc`, `randomize`, `constraint`
-  blocks, `srandom` of objects, `rand_mode`, `constraint_mode`, 18), the
-  `process` class (9.7: `self`, `status`, `kill`, `await`, `suspend`,
+* Randomization (see "Randomization" above): random variables of real
+  types and of unpacked structures, functions with random arguments in
+  constraints (18.5.11), powers with a random base, random keys of
+  associative arrays, a conditional `disable soft`, `std::randomize` of a
+  part of a variable, and `rand_mode` of an element of an array are not
+  supported.  The size of an array inside a random array is not changed.  With
+  `solve`-`before`, soft constraints and distributions, the distribution
+  of the values is only approximately that of the standard.
+* The `process` class (9.7: `self`, `status`, `kill`, `await`, `suspend`,
   `resume`), clocking blocks, program semantics (reactive regions),
   `$readmem*`, file I/O, VPI, and arrays of module instances are not
   supported; a call of a built-in method of a class that is not simulated
@@ -837,7 +917,7 @@ appended in place (`schedAt`).
   a handle printed with `%p` is `@N`, where `N` numbers the objects.
 * These constructs are type-checked but reported as `unsupported` (exit
   code 3) when executed: calls of DPI imported subroutines, `wait fork`,
-  `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
+  `disable fork`, nonblocking
   event triggers `->>`, tagged unions and tagged patterns, enum names with x/z values, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
   nettypes with a resolution function, and `interconnect` nets and ports
