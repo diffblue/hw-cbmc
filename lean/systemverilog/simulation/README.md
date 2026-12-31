@@ -859,6 +859,9 @@ appended in place (`schedAt`).
   It is not an entry, so that `==` does not compare it.  A `default` that
   is not a value of the element type is not applied to the elements or
   members of an unpacked element (`unsupported`).
+* A write to an array element with an invalid index, and a read of one,
+  give no warning (7.8.6, 7.10.1).  A write to `Q[$+1]` appends to a queue
+  regardless of its maximum size (7.10.5), which is not enforced.
 * References to elements of dynamic arrays, queues and associative arrays
   do not become outdated (13.5.2) when the array is resized or the
   element deleted: they denote the element at the same position or key.

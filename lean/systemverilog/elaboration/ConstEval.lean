@@ -138,6 +138,9 @@ inductive Sel where
   | bits (off : Int) (w : Nat)
   | elem (i : Int)
   | field (i : Nat)
+  /-- element of a queue with elements of type `et`: a write to the
+  position after the last element appends one (7.10.1) -/
+  | queueElem (i : Int) (et : Ty)
   deriving Inhabited
 
 def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
@@ -146,6 +149,11 @@ def updatePath (old : Val) (path : List Sel) (v : Val) : Val :=
   | .bits off _ :: _, .bv x => .bv (x.insert off (v.toBV 0))
   | .elem i :: rest, .arr es =>
     if i ≥ 0 && i.toNat < es.size then .arr (es.set! i.toNat (updatePath es[i.toNat]! rest v))
+    else old
+  | .queueElem i et :: rest, .arr es =>
+    if i == es.size then .arr (es.push (updatePath (defaultVal et) rest v))
+    else if i ≥ 0 && i.toNat < es.size then
+      .arr (es.set! i.toNat (updatePath es[i.toNat]! rest v))
     else old
   | .field i :: rest, .strct fs =>
     if i < fs.size then .strct (fs.set! i (updatePath fs[i]! rest v)) else old
@@ -157,6 +165,8 @@ def readPath (v : Val) (path : List Sel) (ty : Ty) : Val :=
   | .bits off w :: _, .bv x => .bv (x.extract off w)
   | .elem i :: rest, .arr es =>
     if i ≥ 0 && i.toNat < es.size then readPath es[i.toNat]! rest ty else defaultVal ty
+  | .queueElem i et :: rest, .arr es =>
+    readPath (if i ≥ 0 && i.toNat < es.size then es[i.toNat]! else defaultVal et) rest ty
   | .field i :: rest, .strct fs => if i < fs.size then readPath fs[i]! rest ty else defaultVal ty
   | _, _ => defaultVal ty
 
@@ -964,7 +974,9 @@ def lpath (h : Hooks) (e : Expr Ann) : TC (Option (String × List Sel × Ty)) :=
     | .unpacked _ (.assoc _) => unsupported "a select of an associative array"
     | .unpacked et d =>
       match valInt? (← evalA h i) i.ann.final.signed with
-      | some k => return some (n, p ++ [.elem (arrPos d k)], et)
+      | some k =>
+        let sel := if d matches .queue then .queueElem k et else .elem (arrPos d k)
+        return some (n, p ++ [sel], et)
       | none => return none
     | bt =>
       match valInt? (← evalA h i) i.ann.final.signed with
