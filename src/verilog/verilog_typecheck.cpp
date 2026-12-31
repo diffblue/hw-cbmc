@@ -502,6 +502,10 @@ void verilog_typecheckt::convert_function_or_task(
   function_or_task_name="";
 
   symbol.value=decl.body();
+
+  // for the initial values of the variables of constant functions
+  symbol.value.add(ID_verilog_declarations) =
+    decl.find(ID_verilog_declarations);
 }
 
 /*******************************************************************\
@@ -557,6 +561,20 @@ void verilog_typecheckt::convert_class(verilog_classt &class_decl)
   current_class_identifier = old_class_identifier;
 }
 
+/// The base type of an enum type, and the given type otherwise
+static const typet &vector_type(const typet &type)
+{
+  return type.id() == ID_verilog_enum ? to_verilog_enum_type(type).base_type()
+                                      : type;
+}
+
+static bool is_vector_or_bool(const typet &type)
+{
+  auto &id = vector_type(type).id();
+  return id == ID_bool || id == ID_unsignedbv || id == ID_signedbv ||
+         id == ID_verilog_unsignedbv || id == ID_verilog_signedbv;
+}
+
 /*******************************************************************\
 
 Function: verilog_typecheckt::elaborate_constant_function_call
@@ -587,6 +605,7 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
     ns.lookup(to_symbol_expr(function_call.function()));
 
   verilog_function_or_task_declt::bodyt function_body;
+  verilog_function_or_task_declt::declarationst declarations;
 
   // If the function is in a package, it is already type checked.
   if(function_symbol.value.id() == ID_verilog_tf_source)
@@ -603,11 +622,15 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
       convert_statement(statement);
 
     function_body = decl.body();
+    declarations = decl.declarations();
   }
   else
   {
     function_body = static_cast<const verilog_function_or_task_declt::bodyt &>(
       function_symbol.value);
+    declarations =
+      (const verilog_function_or_task_declt::declarationst
+         &)(function_symbol.value.find(ID_verilog_declarations).get_sub());
   }
 
   const code_typet &code_type=
@@ -622,9 +645,22 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
       << "function call has wrong number of arguments";
   }
 
+  if(
+    code_type.return_type().id() == ID_struct ||
+    code_type.return_type().id() == ID_union ||
+    code_type.return_type().id() == ID_array)
+  {
+    throw errort().with_location(function_call.source_location())
+      << "constant functions that return `"
+      << to_string(code_type.return_type()) << "' are not supported";
+  }
+
   // elaborate the arguments of the call and assign to parameter
 
-  varst old_vars;
+  // The variables start out without a value in each call (1800-2017 13.4.3).
+  // The arguments may contain calls, and hence are evaluated using the
+  // variables of the caller.
+  varst new_vars;
 
   for(std::size_t i=0; i<arguments.size(); i++)
   {
@@ -638,13 +674,24 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
 
     irep_idt p_identifier=parameters[i].get_identifier();
 
-    old_vars[p_identifier]=var_value(p_identifier);
-    vars[p_identifier]=value;
+    new_vars[p_identifier] = value;
 
 #if 0
     status() << "ASSIGN " << p_identifier << " <- " << to_string(value) << eom;
 #endif
   }
+
+  std::swap(vars, new_vars);
+
+  // back to the variables of the caller when this call is done, or throws
+  struct restore_varst
+  {
+    varst &current, &callers;
+    ~restore_varst()
+    {
+      std::swap(current, callers);
+    }
+  } restore_vars{vars, new_vars};
 
   // The return variable (and any local variables) start out with their
   // default value, i.e., 0 (IEEE 1800-2017 13.4.3). We initialise the
@@ -652,7 +699,44 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
   // not-yet-assigned return value sees a constant.
   irep_idt return_identifier = id2string(function_symbol.name) + "." +
                                id2string(function_symbol.base_name);
-  vars[return_identifier] = verilog_from_integer(0, code_type.return_type());
+  if(is_vector_or_bool(code_type.return_type()))
+    vars[return_identifier] = verilog_from_integer(0, code_type.return_type());
+
+  // The initial values of the local variables. A declaration that completes
+  // the declaration of an argument does not change the value of the argument.
+  // A variable whose initial value is not supported has no value; this is an
+  // error only if the variable is read before it is assigned.
+  for(auto &decl : declarations)
+  {
+    for(auto &declarator : decl.declarators())
+    {
+      if(vars.find(declarator.identifier()) != vars.end())
+        continue;
+
+      if(declarator.has_value())
+      {
+        try
+        {
+          auto value = elaborate_constant_expression(declarator.value());
+
+          if(value.is_constant())
+            vars[declarator.identifier()] = std::move(value);
+        }
+        catch(const errort &)
+        {
+          // not supported, e.g., a call of a function with a 'while'
+        }
+      }
+      else if(
+        is_vector_or_bool(declarator.type()) &&
+        !is_four_valued(vector_type(declarator.type())))
+      {
+        // 1800-2017 Table 6-7
+        vars[declarator.identifier()] =
+          verilog_from_integer(0, declarator.type());
+      }
+    }
+  }
 
   // interpret it
   for(auto &statement : function_body.statements())
@@ -662,9 +746,7 @@ exprt verilog_typecheckt::elaborate_constant_function_call(
 
   // get return value
 
-  exprt return_value = var_value(return_identifier);
-
-  return return_value;
+  return var_value(return_identifier);
 }
 
 /*******************************************************************\
