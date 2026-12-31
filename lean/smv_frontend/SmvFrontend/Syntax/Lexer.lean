@@ -10,8 +10,8 @@ Points of the scanner that are easy to get wrong, and are reproduced here:
 * identifiers may contain `-`, `#` and `$` after the first character, so
   `x-1` is one identifier;
 * `--`, `//` and `#` start a comment that runs to the end of the line;
-* only space, tab and newline are white space: a carriage return is an
-  unknown character, which the parser rejects;
+* space, tab, carriage return and newline are white space, so lines may
+  end in CRLF (`[ \t\r\n]+`);
 * the `[us]` of a word constant is lower case only, the base letter is
   either case;
 * a string literal may span lines.
@@ -150,7 +150,7 @@ def lex (input : String) : Except LexError (Array Token) :=
       let c := s[i]
       let next := s.getD (i + 1) ' '
       -- white space
-      if c == ' ' || c == '\t' || c == '\n' then
+      if c == ' ' || c == '\t' || c == '\r' || c == '\n' then
         go fuel (i + 1) (if c == '\n' then line + 1 else line) acc
       -- comments
       else if c == '/' && next == '*' then
