@@ -1,0 +1,9 @@
+CORE vlsim-unsupported
+nonblocking_trigger_star.sv
+
+activate-multi-line-match
+^simulation error: unsupported: nonblocking assignment or event trigger with the event control @\* \(9\.4\.5\)$
+^EXIT=3$
+^SIGNAL=0$
+--
+^wrong$

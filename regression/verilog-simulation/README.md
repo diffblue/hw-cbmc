@@ -45,6 +45,21 @@ are `vlsim-unsupported`.
 | `conditional_operator_x2.sv` | the same on strings, class handles, dynamic arrays, queues and associative arrays |
 | `conditional_operator_types1.sv` | the type of the result for operands of different types (11.3.1, 11.4.11), arrays of equivalent types (6.22.2) |
 
+## events
+
+Named events and timing controls (IEEE 1800-2017 9.4, 15.5).  vlsim ignores
+delays and the timing controls of nonblocking assignments and event triggers,
+and does not support arrays of events and classes, so these are
+`vlsim-unsupported`.
+
+| Test | Checks |
+|---|---|
+| `nonblocking_trigger1.sv` | `->>` (15.5.1) without a timing control and with a delay, an event control and `repeat`; the order with nonblocking assignments, `#0` and `$strobe`; hierarchical events and elements of arrays |
+| `nonblocking_trigger2.sv` | `->>` of members of objects, `ref` formals and automatic events; the object is the one at the time of the statement; `->` and `->>` in `always_comb` |
+| `nonblocking_trigger3.sv` | the event control of `->>` refers to `this`, arguments and automatic variables of a task that has returned |
+| `nonblocking_trigger_null.sv`, `nonblocking_trigger_star.sv` | errors: `->>` of an event of a null object; `->> @*` is unsupported |
+| `nonblocking_assignment_timing1.sv` | nonblocking assignments with the delay 0, and with an event control: the wait starts, and the index of the left-hand side is evaluated, when the statement is executed (9.4.5) |
+
 ## strings
 
 The `string` data type (IEEE 1800-2017 6.16).  vlsim does not support

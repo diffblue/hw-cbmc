@@ -1,0 +1,7 @@
+CORE vlsim-unsupported
+nonblocking_trigger1.sv
+
+activate-multi-line-match
+^1: not blocked a=0 b=0\n1: inactive a=0 b=0\n1: e a=1 b=1\n10: go\n20: e a=1 b=1\n30: delay not blocked\n35: e a=2 b=1\n40: e a=3 b=1\n40: strobe a=3\n50: e a=4 b=1\n63: e a=4 b=1\n72: e a=5 b=1\n80: e a=5 b=1\n80: c\.e\n90: c\.e\n91: arr\[0\]\n92: arr\[1\]\nfile nonblocking_trigger1\.sv line 80: \$finish called at time 93$
+^EXIT=0$
+^SIGNAL=0$

@@ -144,10 +144,12 @@ are woken in the order in which they started waiting).
   named, packed or unpacked) are supported.  `tagged` patterns report
   `unsupported`.
 * Event controls `@(e)`, `@(posedge e)`, `@(negedge e)`, `@(edge e)`, `or`/`,`
-  lists, `iff`, `@*`, named events (`->`), `#delay`, `wait (c)`,
+  lists, `iff`, `@*`, named events (`->`, `->>`), `#delay`, `wait (c)`,
   intra-assignment delays, event controls and `repeat (n) @(e)` (also of
-  nonblocking assignments, whose update is scheduled when the event control
-  completes), `fork`/`join`/`join_any`/
+  nonblocking assignments and nonblocking event triggers `->>`, 15.5.1: the
+  left-hand side or the event is evaluated when the statement is executed,
+  and the update or trigger is scheduled in the NBA region of the time step
+  in which the delay or event control completes), `fork`/`join`/`join_any`/
   `join_none`, `disable` of named blocks and tasks (9.6.2).
 * Time units (3.14, 22.7): each module, interface, program and package has
   the time unit and precision of its `timeunit`/`timeprecision`
@@ -837,13 +839,18 @@ appended in place (`schedAt`).
   a handle printed with `%p` is `@N`, where `N` numbers the objects.
 * These constructs are type-checked but reported as `unsupported` (exit
   code 3) when executed: calls of DPI imported subroutines, `wait fork`,
-  `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
-  event triggers `->>`, tagged unions and tagged patterns, enum names with x/z values, `randsequence`, bidirectional
+  `disable fork`, `randomize(...) with`, `std::randomize`, tagged unions and tagged patterns, enum names with x/z values, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
   nettypes with a resolution function, and `interconnect` nets and ports
   (6.6.7, 6.6.8).  A net of a nettype without a resolution function (it
   has at most one driver) is simulated like a variable of its data type,
   with the default value of the data type (6.7.3).
+* Named events are not handles (15.5.5): each event variable is an event of
+  its own.  An assignment `e1 = e2` does not make `e1` a name of the event
+  `e2`, and an event that was assigned `null` can still be triggered.  The
+  method `triggered` (15.5.3) is reported as `unsupported`.
+* The event control `@*` in a nonblocking assignment or nonblocking event
+  trigger is reported as `unsupported`.
 * Nets (see "Nets and strengths" above): user-defined nettypes, unpacked
   and non-integral nets keep "last update wins"; strengths of nets of a
   user-defined nettype are ignored.  `trireg` decay times are per net (a

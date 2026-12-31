@@ -384,11 +384,16 @@ def freeSig (id : Nat) : SimM Unit := modify fun s =>
   { s with freeSigs := id :: s.freeSigs, watchers := s.watchers.set! id [], vals := s.vals.set! id .null,
            refs := s.refs.erase id }
 
+/-- Keep the storage of a variable for the rest of the simulation:
+something may refer to it after the end of its scope. -/
+def keepSig (id : Nat) : SimM Unit := modify fun s =>
+  { s with sigs := s.sigs.modify id fun i => { i with persistent := true } }
+
 /-- Allocate the storage of a static variable of a subroutine or block
 (6.21); it lives for the whole simulation. -/
 def allocStatic (name : String) (ty : Ty) : SimM Nat := do
   let id ← allocSig name ty false (defaultVal ty)
-  modify fun s => { s with sigs := s.sigs.modify id fun i => { i with persistent := true } }
+  keepSig id
   return id
 
 /-- In a declaration rewritten by `Build.staticStmt`, the initializer
@@ -795,14 +800,6 @@ def sampledFun (n : String) (_args : List (Expr Ann)) (_a : Ann) : SimM Val := d
   | _ => unsupported s!"sampled value function {name}"
 
 def pushK (ks : List K) : SimM Unit := modify fun s => { s with stack := ks ++ s.stack }
-
-/-- Start a new process with the continuation `ks` in the scope and the
-local variables of the running process. -/
-def spawnK (ks : List K) : SimM Unit := do
-  let st ← get
-  let pid := st.procs.size
-  modify fun s => { s with procs := s.procs.push { stack := ks, scope := st.scope, locals := st.locals } }
-  pushActive (.run pid 0)
 
 /-- Suspend the running process for `d` time units (9.4.1). -/
 def suspendDelay (d : Nat) : SimM Unit := do
@@ -2079,6 +2076,13 @@ def writeRef (fuel : Nat) (r : LRef) (v : Val) : SimM Unit := do
     modify fun s => { s with vals := s.vals.set! r.sig new }
     (notify fuel) r.sig
 termination_by (fuel, 4)
+
+/-- Trigger the event stored in `r` (15.5.1): its value counts the
+triggers. -/
+def triggerRef (fuel : Nat) (r : LRef) : SimM Unit := do
+  let v ← readRef r
+  (writeRef fuel) r (.bv ((v.toBV 32).add (BV.ofNat 32 1)))
+termination_by (fuel, 5)
 
 /-- Assign value `v` of type `vty` to the lvalue `lhs` (10.4, 10.7). -/
 def assignTo (fuel : Nat) (lhs : Expr Ann) (v : Val) (vty : Ty) : SimM Unit := do
@@ -3373,6 +3377,45 @@ def suspendEvents (fuel : Nat) (evs : List (EventExpr Ann)) : SimM Unit := do
   else suspendOn sens ws
 termination_by (fuel, 1)
 
+/-- Start a process that schedules `evs` in the NBA region after `n`
+occurrences of the event control `c`.  It waits from now on, so that it does
+not miss an event that the running process triggers next. -/
+def nbaAfter (fuel : Nat) (n : Nat) (c : List (EventExpr Ann)) (evs : List Ev) : SimM Unit := do
+  -- `c` may refer to automatic variables, also after the end of their scope
+  for fr in (← get).locals do
+    for (_, id) in fr.toList do keepSig id
+  let s ← get
+  let pid := s.procs.size
+  set { s with
+    procs := s.procs.push { stack := [.repeatK (n - 1) (.timed (.event c) .null), .nbaK evs],
+                            scope := s.scope, locals := s.locals },
+    cur := pid }
+  (suspendEvents fuel) c
+  modify fun s' => { s' with cur := s.cur, suspended := s.suspended }
+termination_by (fuel, 2)
+
+/-- Schedule the updates `evs` of a nonblocking assignment (9.4.5, 10.4.2)
+or nonblocking event trigger (15.5.1) in the NBA region of the time step in
+which the delay or event control `ctl` completes.  The running process
+continues. -/
+def schedNonblocking (fuel : Nat) (ctl : Option (Timing Ann)) (evs : List Ev) : SimM Unit := do
+  match ctl with
+  | none => for e in evs do pushNBA e
+  | some (.delay d) =>
+    let d ← (delayValue fuel) d
+    if d == 0 then for e in evs do pushNBA e
+    else
+      let t := (← get).time + d
+      for e in evs do schedAt t e
+  | some (.event c) => (nbaAfter fuel) 1 c evs
+  | some (.repeat_ n (.event c)) =>
+    -- `repeat (n) @c`: the n-th occurrence of the event (9.4.5)
+    let k := ((valInt? (← (eval fuel) n) n.ann.final.signed).getD 0)
+    if k ≤ 0 then for e in evs do pushNBA e
+    else (nbaAfter fuel) k.toNat c evs
+  | some _ => unsupported "nonblocking assignment or event trigger with the event control @* (9.4.5)"
+termination_by (fuel, 3)
+
 /-- Index tuples of a `foreach` loop (12.7.3). -/
 def foreachTuples (fuel : Nat) (arr : Expr Ann) (vars : List (Option String)) : SimM (List (List Int)) := do
   let v ← (eval fuel) arr
@@ -3409,7 +3452,7 @@ def execK (fuel : Nat) (k : K) : SimM Unit := do
     pushK [.stmt body, .combK sens body]
     suspendOn sens #[]
   | .assignK lhs v vty => (assignTo fuel) lhs v vty
-  | .nbaK lhs v vty => for e in ← (nbaEvents fuel) lhs v vty do pushNBA e
+  | .nbaK evs => for e in evs do pushNBA e
   | .waitK c body =>
     if isTrue (← (eval fuel) c) then pushK [.stmt body]
     else
@@ -3611,7 +3654,9 @@ def stmtReads (fuel : Nat) (s : Stmt Ann) : SimM (List Nat × List Nat) := do
   | .foreach a _ b =>
     let (r, w) ← (stmtReads fuel) b
     return ((← (exprSigs fuel) a) ++ r, w)
-  | .ret _ (some e) | .trigger e | .ntrigger _ e => return (← (exprSigs fuel) e, [])
+  | .ret _ (some e) => return (← (exprSigs fuel) e, [])
+  -- a trigger does not read the event
+  | .trigger e | .ntrigger _ e => return (← lvIdx e, ← lvSigs e)
   | .assertion _ _ _ c pa fa =>
     let (r1, w1) ← match pa with
       | some x => (stmtReads fuel) x
@@ -3652,21 +3697,7 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     else discard ((opAssign fuel) lhs op rhs)
   | .nonblocking lhs ctl rhs =>
     let v ← (eval fuel) rhs
-    match ctl with
-    | some (.delay d) =>
-      let ev ← (nbaEvents fuel) lhs v rhs.ann.final
-      let dv ← (delayValue fuel) d
-      let t := (← get).time + dv
-      for e in ev do schedAt t e
-    | some (.event evs) =>
-      -- the update is scheduled when the event occurs (9.4.5); the
-      -- process continues
-      spawnK [.stmt (.timed (.event evs) .null), .nbaK lhs v rhs.ann.final]
-    | some (.repeat_ n ev) =>
-      let k := ((valInt? (← (eval fuel) n) n.ann.final.signed).getD 0)
-      if k ≤ 0 then for e in ← (nbaEvents fuel) lhs v rhs.ann.final do pushNBA e
-      else spawnK [.repeatK k.toNat (.timed ev .null), .nbaK lhs v rhs.ann.final]
-    | _ => for e in ← (nbaEvents fuel) lhs v rhs.ann.final do pushNBA e
+    (schedNonblocking fuel) ctl (← (nbaEvents fuel) lhs v rhs.ann.final)
   | .expr e _ => (execExprStmt fuel) e
   | .ifStmt _ c t e =>
     if c.hasMatch then
@@ -3814,12 +3845,14 @@ def execStmt (fuel : Nat) (s : Stmt Ann) : SimM Unit := do
     for (sid, n, o) in ← unwind isLoopK false "continue" do blockTrigger (covHooks fuel) sid n o false
   | .disable n => disableBlock n
   | .waitFork => unsupported "wait fork (9.6.1)"
-  | .ntrigger .. => unsupported "nonblocking event trigger ->> (15.5.1)"
   | .disableFork => unsupported "disable fork (9.6.3)"
-  | .trigger e =>
+  | .trigger e => (triggerRef fuel) (← (lref fuel) e)
+  | .ntrigger ctl e =>
+    -- the event is the one that `e` denotes now
     let r ← (lref fuel) e
-    let v ← readRef r
-    (writeRef fuel) r (.bv ((v.toBV 32).add (BV.ofNat 32 1)))
+    -- an automatic event may be out of scope when it is triggered
+    keepSig r.sig
+    (schedNonblocking fuel) ctl [.trigger r]
   | .assertion p k d c pa fa =>
     let ok := isTrue (← (eval fuel) c)
     let isCover := k == .cover || k == .coverSeq
@@ -4334,6 +4367,7 @@ set_option wf.preprocess true
 @[inline] def evalPattern := Fuel.evalPattern topFuel
 @[inline] def lref := Fuel.lref topFuel
 @[inline] def writeRef := Fuel.writeRef topFuel
+@[inline] def triggerRef := Fuel.triggerRef topFuel
 @[inline] def assignTo := Fuel.assignTo topFuel
 @[inline] def opAssign := Fuel.opAssign topFuel
 @[inline] def writeSig := Fuel.writeSig topFuel

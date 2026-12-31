@@ -143,6 +143,26 @@ structure LRef where
   void : Bool := false
   deriving Inhabited
 
+/-- Events of the scheduler (4.4). -/
+inductive Ev where
+  | run (pid token : Nat)
+  | assign (aid : Nat)
+  /-- an update (nonblocking assignment, delayed continuous assignment) -/
+  | update (r : LRef) (v : Val)
+  | updateSig (id : Nat) (v : Val)
+  /-- a nonblocking trigger `->>` of the event stored in `r` (15.5.1) -/
+  | trigger (r : LRef)
+  | atick (aid : Nat)
+  /-- a new value of a driver of a resolved net -/
+  | drive (did : Nat) (v : DV)
+  /-- the charge decay of a `trireg` net (28.16.2) in the given epoch of
+  its capacitive state -/
+  | decay (nid epoch : Nat)
+  /-- the propagation of a delayed continuous assignment `aid` (10.3.3):
+  its updates, unless it was descheduled (generation `gen`) -/
+  | delayed (aid gen : Nat) (evs : Array Ev)
+  deriving Inhabited
+
 /-- Continuations of a process (the statement machine). -/
 inductive K where
   | stmt (s : Stmt Ann)
@@ -163,9 +183,9 @@ inductive K where
   | combK (sens : List Nat) (body : Stmt Ann)
   /-- a blocking assignment after its intra-assignment delay -/
   | assignK (lhs : Expr Ann) (v : Val) (vty : Ty)
-  /-- a nonblocking assignment after its intra-assignment event control
-  (9.4.5): schedule the update in the NBA region -/
-  | nbaK (lhs : Expr Ann) (v : Val) (vty : Ty)
+  /-- a nonblocking assignment or event trigger after its event control
+  (9.4.5, 15.5.1): schedule its updates in the NBA region -/
+  | nbaK (evs : List Ev)
   /-- re-test a `wait` condition -/
   | waitK (c : Expr Ann) (body : Stmt Ann)
   /-- return from a task: copy out output arguments, restore the caller -/
@@ -444,24 +464,6 @@ structure CAssert where
   its single attempt starts at the next tick -/
   waiter : Option Nat := none
   armed : Bool := false
-  deriving Inhabited
-
-/-- Events of the scheduler (4.4). -/
-inductive Ev where
-  | run (pid token : Nat)
-  | assign (aid : Nat)
-  /-- an update (nonblocking assignment, delayed continuous assignment) -/
-  | update (r : LRef) (v : Val)
-  | updateSig (id : Nat) (v : Val)
-  | atick (aid : Nat)
-  /-- a new value of a driver of a resolved net -/
-  | drive (did : Nat) (v : DV)
-  /-- the charge decay of a `trireg` net (28.16.2) in the given epoch of
-  its capacitive state -/
-  | decay (nid epoch : Nat)
-  /-- the propagation of a delayed continuous assignment `aid` (10.3.3):
-  its updates, unless it was descheduled (generation `gen`) -/
-  | delayed (aid gen : Nat) (evs : Array Ev)
   deriving Inhabited
 
 /-- `$monitor` (21.2.3) and `$strobe` (21.2.2) requests. -/
