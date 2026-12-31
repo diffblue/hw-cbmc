@@ -9,6 +9,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #ifndef CPROVER_VERILOG_LOWERING_H
 #define CPROVER_VERILOG_LOWERING_H
 
+#include <util/mp_arith.h>
+
 class exprt;
 class symbol_table_baset;
 class typecast_exprt;
@@ -34,5 +36,12 @@ void verilog_lower_symbol_types(symbol_table_baset &);
 /// packed arrays, the most significant index occupy the most-significant
 /// bits). Non-aggregate expressions are returned unchanged.
 exprt to_bitvector(const exprt &);
+
+/// The inverse of \ref to_bitvector: the value of the given lowered type
+/// in the bits of the given bit-vector that start at the given offset.
+exprt from_bitvector(
+  const exprt &,
+  const mp_integer &offset,
+  const typet &dest);
 
 #endif

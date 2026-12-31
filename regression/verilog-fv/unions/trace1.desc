@@ -1,4 +1,4 @@
-CORE lean-frontend-output
+CORE
 trace1.sv
 --trace
 ^  main\.u = '\{ field1: 1 \}$

@@ -1,0 +1,26 @@
+CORE broken-smt-backend
+trace_types1.sv
+--bound 1 --trace
+^  main\.st = '\{ a: 4'b0000, e: 0, b: 0 \}$
+^  main\.st = '\{ a: 4'b0011, e: pkg::C, b: 1 \}$
+^  main\.un = '\{ w: 83 \}$
+^  main\.minus = \$unit::MINUS \(1{32}\)$
+^  main\.no_member = -5 \(1{29}011\)$
+^  main\.from_pkg = pkg::B \(010\)$
+^  main\.port = pkg::B \(010\)$
+^  main\.signed_byte = -3 \(11111101\)$
+^  main\.ascending = \{ 4'b0001, 4'b0010 \}$
+^  main\.vector = 1'b1$
+^  main\.r = 1\.5$
+^  main\.e = null \(0{32}\)$
+^  main\.g\.in_block = main\.g\.GB \(0{31}1\)$
+^  main\.instance1\.in = pkg::B \(010\)$
+^  main\.instance1\.s = main\.instance1\.SA \(00\)$
+^  main\.instance1\.s = main\.instance1\.SB \(01\)$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+The values in a trace are shown according to the declared types.
+The SMT2 back-end does not return the values of bv-typed variables (e),
+which are shown as ?.

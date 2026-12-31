@@ -117,21 +117,27 @@ def propJson (p : Synth.PropOut) : String :=
   s!"\"description\": {Rtl.jsonStr p.desc}, \"file\": {Rtl.jsonStr p.pos.file}, " ++
   s!"\"line\": {p.pos.line}, \"property\": {p.json}}"
 
-/-- The properties and the auxiliary signals of the netlist. -/
+/-- The properties, the auxiliary signals and the types of the signals of
+the netlist. -/
 structure Extra where
   props  : Array Synth.PropOut := #[]
   hidden : Array Nat := #[]
+  types  : Synth.SigTypes := {}
 
 /-- The result object. -/
 def result (status : Nat) (diags : Array String) (netlist : String) (extra : Extra := {}) : String :=
   "{\"status\": " ++ toString status ++ ",\n \"diagnostics\": [" ++
   ",\n  ".intercalate diags.toList ++ "],\n \"netlist\": " ++ netlist ++
   ",\n \"properties\": [" ++ ",\n  ".intercalate (extra.props.toList.map propJson) ++
-  "],\n \"hidden\": " ++ Rtl.jsonList (extra.hidden.toList.map toString) ++ "}\n"
+  "],\n \"hidden\": " ++ Rtl.jsonList (extra.hidden.toList.map toString) ++
+  ",\n \"types\": [" ++ ",\n  ".intercalate extra.types.types.toList ++
+  "],\n \"signal_types\": " ++
+  Rtl.jsonList (extra.types.sigs.toList.map fun (s, t) => s!"[{s}, {t}]") ++ "}\n"
 
 /-- The pipeline of `svsynth`, with the options for model checking: the
 status, the diagnostics, the netlist as JSON (`null` if there is none),
-the properties of the assertions and the auxiliary signals. -/
+the properties of the assertions, the auxiliary signals and the types of
+the signals. -/
 def run (args : List String) : IO (Nat × Array String × String × Extra) := do
   let o ← match parseArgs args {} with
     | .ok o => pure o
@@ -162,7 +168,7 @@ def run (args : List String) : IO (Nat × Array String × String × Extra) := do
       return (1, #[plainError s!"error: several top-level modules ({names}); use --top"], "null", {})
   let mc : Synth.McOpts := { asserts := true, nondet := true, initialZero := o.initialZero }
   let (d, diags, extra) ← match Synth.synthesizeMc mc typed top with
-    | .ok r => pure (r.design, r.diags, ({ props := r.props, hidden := r.hidden } : Extra))
+    | .ok r => pure (r.design, r.diags, ({ props := r.props, hidden := r.hidden, types := r.types } : Extra))
     | .error e => return (3, #[plainError s!"internal error: {e}"], "null", {})
   let bad := Rtl.checkDesign d
   if !bad.isEmpty then

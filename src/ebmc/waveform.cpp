@@ -13,6 +13,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/symbol.h>
 
 #include <langapi/language_util.h>
+#include <verilog/verilog_declared_type.h>
 
 #include <algorithm>
 #include <map>
@@ -93,7 +94,10 @@ void show_waveform(const trans_tracet &trace, const namespacet &ns)
         auto identifier = to_symbol_expr(lhs).identifier();
         if(assignment.rhs.is_not_nil())
         {
-          auto as_string = from_expr(ns, identifier, assignment.rhs);
+          auto as_string = from_expr(
+            ns,
+            identifier,
+            verilog_declared_value(ns.lookup(identifier), assignment.rhs, ns));
           value_map[std::make_pair(identifier, timeframe)] = as_string;
           auto &width = column_width[timeframe];
           width = std::max(width, as_string.size());
