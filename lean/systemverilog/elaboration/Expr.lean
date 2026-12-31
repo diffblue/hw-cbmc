@@ -615,7 +615,8 @@ def memberSym (t : Ty) (f : String) : TC (Option Sym) := do
           -- a subroutine of the interface only if the modport imports it
           -- (25.5, 25.7)
           -- parameters, types and enum constants of the interface are not
-          -- restricted by a modport (25.5 lists the ports and subroutines)
+          -- restricted by a modport (25.5 lists the ports and subroutines;
+          -- 25.10)
           let restricted := match sc.get? f with
             | some (.param ..) | some (.typedef _) | some (.enumConst ..) | some (.constVar _) => false
             | _ => true
@@ -2050,11 +2051,13 @@ def subroutineSig (fuel : Nat) (f : Subroutine Pos) : TC (Ty × List Ty × Nat �
   | 0 => elabOutOfFuel
   | fuel + 1 => do
   let (_, ret) ← elabType fuel f.ret
-  let redecl (n : String) : Option (DataType Pos) := f.decls.findSome? fun
-    | .var _ _ dt ds => if ds.any (·.name == n) then some dt else none
-    | _ => none
+  -- an old-style port declared again as a variable (13.3)
+  let redecl (p : TfPort Pos) : Option (DataType Pos) := if !p.oldStyle then none else
+    f.decls.findSome? fun
+      | .var _ _ dt ds => if ds.any (·.name == p.d.name) then some dt else none
+      | _ => none
   let fs ← f.ports.mapM fun p => do
-    let (_, t) ← elabType fuel ((redecl p.d.name).getD p.dt)
+    let (_, t) ← elabType fuel ((redecl p).getD p.dt)
     let (_, us) ← unpackedDims fuel p.d.udims
     pure (us.foldr (fun d t => Ty.unpacked t d) t)
   let nreq := (f.ports.takeWhile (·.d.init.isNone)).length

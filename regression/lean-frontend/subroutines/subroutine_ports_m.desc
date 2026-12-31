@@ -1,0 +1,7 @@
+CORE
+subroutine_ports.sv
+--lean-frontend --top m
+^no properties$
+^EXIT=10$
+^SIGNAL=0$
+--

@@ -1,0 +1,7 @@
+CORE
+port_variable_constant1.sv
+
+^(file .* line 7: expected constant expression, but got `user\.p\.data'|port_variable_constant1\.sv:7:18: type error in module 'user': 'data' is not a constant)$
+^EXIT=(1|2)$
+^SIGNAL=0$
+--

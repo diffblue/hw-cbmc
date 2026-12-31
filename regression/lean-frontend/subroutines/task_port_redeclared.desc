@@ -1,0 +1,8 @@
+CORE
+task_port_redeclared.sv
+--lean-frontend
+^task_port_redeclared\.sv:5:9: type error in module 'm', task 't': 'b' is already declared in this scope$
+^error: the Lean front end rejected the input$
+^EXIT=1$
+^SIGNAL=0$
+--

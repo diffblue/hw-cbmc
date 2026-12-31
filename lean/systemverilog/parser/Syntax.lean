@@ -557,6 +557,9 @@ structure TfPort (α : Type) where
   d   : Declarator α
   /-- `const ref` (13.5.2) -/
   isConst : Bool := false
+  /-- declared in the body (`input x;`, 13.3), not in a port list in
+  parentheses: may be declared again as a variable -/
+  oldStyle : Bool := false
   deriving Inhabited
 
 mutual
@@ -1149,7 +1152,7 @@ inductive Item (α : Type) where
   | contAssign (strength : Strength) (delay : List (Expr α)) (assigns : List (Assignment α))
   | initial (s : Stmt α)
   | final (s : Stmt α)
-  | always (k : AlwaysKind) (s : Stmt α)
+  | always (pos : Pos) (k : AlwaysKind) (s : Stmt α)
   | subroutine (f : Subroutine α)
   /-- `module_instantiation`, `interface_instantiation` (A.4.1) -/
   | inst (pos : Pos) (module : String) (params : List (ParamConn α)) (insts : List (Instance α))

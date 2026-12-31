@@ -1,0 +1,12 @@
+CORE
+instance_parameter.sv
+--lean-frontend
+^file instance_parameter\.sv line \d+ column \d+: synthesis error: top: unresolved hierarchical reference 'b16\.W'$
+^error: the Lean front end did not synthesize the design completely$
+^EXIT=2$
+^SIGNAL=0$
+--
+type error
+--
+The design is legal, and passes the type checker. Synthesis does not resolve
+the parameter yet.
