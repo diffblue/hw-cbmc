@@ -1168,6 +1168,8 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
         | _ => serr "not an integral value"; return ← zero fw
       | none => serr s!"unresolved hierarchical reference '{Sim.hierName e}'"; return ← zero fw
     match b.ann.self with
+    -- the tag would neither be set nor checked (11.9)
+    | .struct _ .taggedUnion true _ _ => serr "packed tagged unions are not synthesized (7.3.2)"; zero fw
     | t@(.struct _ _ true _ _) =>
       let nb ← resize (← cE fuel b) (max t.width 1) false
       match Sim.memberLayout t f with
@@ -1542,6 +1544,7 @@ def patternPacked (fuel : Nat) (t : Ty) (items : List (Expr Ann)) : SM Nat := do
   let itemVal (x : Expr Ann) (et : Ty) : SM Nat := do
     resize (← cE fuel x) (max et.width 1) x.ann.final.signed
   match t with
+  | .struct _ .taggedUnion true _ _ => serr "packed tagged unions are not synthesized (7.3.2)"; zero t.width
   | .struct _ k true _ ms =>
     let l := ms.toList
     let mut vals : Array Nat := #[]
@@ -1897,6 +1900,7 @@ def lvBits (fuel : Nat) (e : Expr Ann) : SM (List LT) := do
   | .member _ b f =>
     if Sim.isScopeTy b.ann.self then return ← leafTargets
     match b.ann.self with
+    | .struct _ .taggedUnion true _ _ => serr "packed tagged unions are not synthesized (7.3.2)"; return []
     | t@(.struct _ _ true _ _) =>
       let bs ← lvBits fuel b
       match Sim.memberLayout t f with

@@ -127,10 +127,12 @@ def symTy (n : String) : Sym → TC Ty
 
 /-- Bit-stream types (6.24.3): integral, packed and string types, and
 unpacked arrays, structures and classes of them, including dynamically
-sized arrays. -/
+sized arrays.  An unpacked union is streamed as its first member, but only
+an untagged one (11.4.14.1). -/
 def Ty.isBitStream : Ty → Bool
   | .string | .cls _ => true
   | .unpacked e _ => e.isBitStream
+  | .struct _ .taggedUnion false _ _ => false
   | .struct _ _ false _ ms => ms.toList.attach.all fun ⟨m, _⟩ => m.2.isBitStream
   | t => t.isIntegral
 decreasing_by
@@ -1456,7 +1458,8 @@ def elabType (fuel : Nat) (dt : DataType Pos) (name : Option String := none) :
         let (mda, mty) ← elabType fuel mdt
         let (uda, us) ← unpackedDims fuel ud
         let full := us.foldr (fun d t => Ty.unpacked t d) mty
-        if packed && !full.isIntegral then
+        -- a packed tagged union may have `void` members (7.3.2)
+        if packed && !full.isIntegral && !(kind == .taggedUnion && full == .void) then
           error s!"member '{n}' of a packed structure has non-integral type {describe full}"
         ms := ms.push (n, full)
         msA := msA.push (StructMember.mk mda n uda)

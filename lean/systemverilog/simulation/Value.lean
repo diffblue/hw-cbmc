@@ -471,6 +471,11 @@ def defaultVal (t : Ty) (isNet : Bool := false) : Val :=
   | .unpacked e (.range r) => .arr (Array.replicate r.width (defaultVal e isNet))
   | .unpacked _ (.assoc _) => .assoc #[]
   | .unpacked _ _ => .arr #[]
+  | .struct _ .taggedUnion false _ ms =>
+    -- tag (the index of the member; `count` while uninitialized) and the
+    -- value of the member (7.3.2)
+    .strct #[.bv (BV.ofNat 32 ms.count),
+      match ms with | .cons _ mt _ => defaultVal mt isNet | .nil => .null]
   | .struct _ _ false _ ms => .strct (defaultVals ms isNet).toArray
   | .cls _ | .chandle | .null | .intf .. => .null
   | t =>
@@ -492,6 +497,33 @@ def Val.toBV (v : Val) (w : Nat) : BV :=
   | .str s => BV.ofStr s
   | _ => BV.allX w
 
+/-- The index of the current member of the tagged union value `v` of type
+`t` (7.3.2); `none` if it has none: the value is uninitialized, or the tag
+has x or z bits or is not the index of a member. -/
+def currentMember? (v : Val) (t : Ty) : Option Nat :=
+  match t with
+  | .struct _ .taggedUnion packed _ ms =>
+    let tag := match packed, v with
+      | true, v => (v.toBV t.width).extract (t.width - tagBits ms.count : Nat) (tagBits ms.count)
+      | false, .strct fs => (fs[0]?.getD Val.null).toBV 32
+      | false, _ => BV.allX 32
+    if tag.b != 0 || tag.a ≥ ms.count then none else some tag.a
+  | _ => none
+
+/-- The value of the tagged union type `t` whose current member is the one
+with index `i`, with the value `v` (ignored for a `void` member). -/
+def taggedVal (t : Ty) (i : Nat) (v : Val) : Val :=
+  match t with
+  | .struct _ _ packed _ ms =>
+    let mt := ((ms.toList[i]?).map (·.2)).getD .void
+    if packed then
+      let tb := tagBits ms.count
+      let dw := t.width - tb
+      let d := if mt == .void then BV.zero dw else (v.toBV mt.width).resize dw false
+      .bv ((BV.ofNat tb i).concat d)
+    else .strct #[.bv (BV.ofNat 32 i), if mt == .void then .null else v]
+  | _ => .null
+
 /-- The packed value of an assignment pattern (10.9.2) of the packed
 structure or union `t` with the member values `vals`, where `ord` lists
 the members in the order in which the pattern sets them.  A structure is
@@ -507,6 +539,18 @@ def packedStructVal (t : Ty) (vals : Array Val) (ord : List Nat) : Val :=
     let init := (defaultVal t).toBV t.width
     .bv (ord.foldl (fun acc j => acc.insert 0 ((vals.getD j .null).toBV (ws.getD j 0))) init)
   | _ => .bv (BV.zero 0)
+
+/-- The value of an assignment pattern (10.9.2) of the structure or union
+`t`; `vals` and `ord` as in `packedStructVal`.  The member of a tagged
+union that is set last is the current one. -/
+def structPatternVal (t : Ty) (vals : Array Val) (ord : List Nat) : Val :=
+  match t with
+  | .struct _ .taggedUnion _ _ _ =>
+    match ord.getLast? with
+    | some i => taggedVal t i (vals.getD i .null)
+    | none => defaultVal t
+  | .struct _ _ true _ _ => packedStructVal t vals ord
+  | _ => .strct vals
 
 def Val.toReal (v : Val) (signed : Bool) : Float :=
   match v with
@@ -593,7 +637,8 @@ def keyLt (k : Ty) : Val → Val → Bool
 
 mutual
 /-- The bits of a value of a bit-stream type, element 0 or the first
-member first (6.24.3, 11.4.14.1); `none` for class handles. -/
+member first (6.24.3, 11.4.14.1); `none` for class handles and unpacked tagged
+unions. -/
 def packBits (v : Val) (t : Ty) : Option BV :=
   let cat (acc : Option BV) (x : Option BV) : Option BV := do pure ((← acc).concat (← x))
   match t, v with
@@ -603,6 +648,8 @@ def packBits (v : Val) (t : Ty) : Option BV :=
       (some (BV.zero 0))
   | .unpacked e _, .arr es => es.foldl (fun acc x => cat acc (packBits x e)) (some (BV.zero 0))
   | .struct _ .struct false _ ms, .strct fs => packMembers ms fs.toList (some (BV.zero 0))
+  -- only an untagged union can be streamed (11.4.14.1)
+  | .struct _ .taggedUnion false _ _, _ => none
   | .struct _ _ false _ ms, .strct fs =>
     match ms, fs.toList with
     | .cons _ mt _, x :: _ => packBits x mt
@@ -662,6 +709,8 @@ def unpackBits (t : Ty) (b : BV) (pos : Nat) : Val × Nat :=
   | .struct _ .struct false _ ms =>
     let (fs, p) := unpackMembers ms b #[] pos
     (.strct fs, p - pos)
+  -- not a bit-stream type (`Ty.isBitStream`)
+  | .struct _ .taggedUnion false _ _ => (defaultVal t, 0)
   | .struct _ _ false _ ms =>
     match ms with
     | .cons _ mt rest =>

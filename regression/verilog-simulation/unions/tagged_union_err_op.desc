@@ -1,0 +1,9 @@
+CORE vlsim-unsupported
+tagged_union_err_op.sv
+
+^before$
+^.*tagged union member 'Valid' accessed while it is not the current member$
+^EXIT=3$
+^SIGNAL=0$
+--
+^not reached$

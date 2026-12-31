@@ -835,10 +835,22 @@ appended in place (`schedAt`).
   semaphore request for several keys does not block later requests for
   fewer keys (15.3 requires FIFO order of the requests).  The format of
   a handle printed with `%p` is `@N`, where `N` numbers the objects.
+* Tagged unions (7.3.2, 11.9): an unpacked one is stored as the tag (the
+  index of the member) and the value of that member; a packed one has the
+  tag in the most significant bits.  Reading or writing a member (or a part
+  of it) other than the current one is a runtime error (exit code 3).  A
+  write to a member of a union that has no current member makes that member
+  the current one: an uninitialized unpacked union, or a packed one whose
+  tag has x or z bits or is not the index of a member.  The tag of an
+  uninitialized packed union of 2-state members is 0, so its first member is
+  the current one.  An unpacked tagged union is not a bit-stream type
+  (11.4.14.1).  `%p` shows an unpacked one as `'{member:value}` and a packed
+  one as a number.  Constant functions (13.4.3) cannot assign to a member of
+  a tagged union.
 * These constructs are type-checked but reported as `unsupported` (exit
   code 3) when executed: calls of DPI imported subroutines, `wait fork`,
   `disable fork`, `randomize(...) with`, `std::randomize`, nonblocking
-  event triggers `->>`, tagged unions and tagged patterns, enum names with x/z values, `randsequence`, bidirectional
+  event triggers `->>`, tagged patterns, enum names with x/z values, `randsequence`, bidirectional
   switches with a terminal that is not a net, and clocking blocks with clocking variables, nets of user-defined
   nettypes with a resolution function, and `interconnect` nets and ports
   (6.6.7, 6.6.8).  A net of a nettype without a resolution function (it

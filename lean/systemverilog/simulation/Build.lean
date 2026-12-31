@@ -1216,6 +1216,8 @@ def lvParts (e : Expr Ann) (voff : Nat) : SimM (Array LPart) := do
     let r ← try (some <$> lref e) catch _ => pure none
     let some r := r | return none'
     if r.void then return none'
+    -- a write to a member of a tagged union also checks or sets the tag
+    if !r.tags.isEmpty then return none'
     if (← get).sigs[r.sig]?.isNone then return none'
     match r.path with
     | [] => return #[{ off := voff, w, tgt := some (r.sig, 0), e := some e }]

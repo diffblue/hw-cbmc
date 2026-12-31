@@ -128,6 +128,18 @@ def AtomKind.defaultSigned : AtomKind → Bool
 
 def dimsWidth (ds : List Rng) : Nat := ds.foldr (fun r w => r.width * w) 1
 
+/-- Number of members of a structure or union. -/
+def Members.count : Members → Nat
+  | .nil => 0
+  | .cons _ _ r => 1 + r.count
+
+/-- Width of the tag of a packed tagged union with `n` members: the
+smallest `w` with `2^w ≥ n` (7.3.2). -/
+def tagBits (n : Nat) : Nat := Id.run do
+  let mut w := 0
+  while 2 ^ w < n do w := w + 1
+  return w
+
 mutual
 /-- The integral view of a type (6.11.1); `none` for non-integral types. -/
 def Ty.intInfo? : Ty → Option IntInfo
@@ -135,7 +147,9 @@ def Ty.intInfo? : Ty → Option IntInfo
   | .atom k s => some ⟨k.width, s, k.fourState⟩
   | .enum _ b _ => b.intInfo?
   | .struct _ k true s ms =>
-    (membersInfo (k == .struct) ms).map fun (w, fs) => ⟨w, s, fs⟩
+    (membersInfo (k == .struct) ms).map fun (w, fs) =>
+      -- a packed tagged union has the tag in the most significant bits (7.3.2)
+      ⟨if k == .taggedUnion then w + tagBits ms.count else w, s, fs⟩
   | .packedArr e ds => e.intInfo?.map fun i => ⟨i.width * dimsWidth ds, false, i.fs⟩
   | _ => none
 
@@ -144,7 +158,11 @@ packed members; `none` if a member is not integral. -/
 def membersInfo (isStruct : Bool) : Members → Option (Nat × Bool)
   | .nil => some (0, false)
   | .cons _ t ms =>
-    match t.intInfo?, membersInfo isStruct ms with
+    -- a `void` member of a tagged union has no bits (7.3.2)
+    let ti := match t with
+      | .void => some (⟨0, false, false⟩ : IntInfo)
+      | _ => t.intInfo?
+    match ti, membersInfo isStruct ms with
     | some i, some (w, fs) =>
       some (if isStruct then i.width + w else max i.width w, i.fs || fs)
     | _, _ => none

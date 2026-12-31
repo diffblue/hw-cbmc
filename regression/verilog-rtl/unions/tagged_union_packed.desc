@@ -1,0 +1,7 @@
+CORE svsynth
+tagged_union_packed.sv
+
+^.*synthesis error: main: packed tagged unions are not synthesized \(7\.3\.2\)$
+^EXIT=4$
+^SIGNAL=0$
+--

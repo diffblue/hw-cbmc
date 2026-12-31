@@ -264,6 +264,8 @@ right widths and partition the bits of every signal that is not an input.
 
 Each of these is a `synthesis error` (exit code 4) unless noted:
 
+- members and assignment patterns of packed tagged unions (7.3.2): the tag
+  would neither be set nor checked;
 - tri-state primitives, switches, pulls (28.6-28.8) and user-defined
   primitives (29): their outputs are not resolved logic functions in a
   2-state netlist; `inout` ports (treated as inputs) and `ref` ports

@@ -127,10 +127,23 @@ inductive Sel where
   | elem (i : Int)
   /-- member of an unpacked structure -/
   | field (i : Nat)
+  /-- member of an unpacked tagged union of type `t` (7.3.2) -/
+  | member (i : Nat) (t : Ty)
   /-- character of a string -/
   | char (i : Int)
   /-- element of an associative array -/
   | key (k : Val)
+  deriving Inhabited
+
+/-- The tag of a packed tagged union that contains the bits denoted by an
+lvalue: its bits `[off, off+w)` in the same vector, the index and name of
+the member that the lvalue selects, and the number of members. -/
+structure TagRef where
+  off   : Int
+  w     : Nat
+  idx   : Nat
+  name  : String
+  count : Nat
   deriving Inhabited
 
 /-- A resolved lvalue: a signal and a path into its value, and the type
@@ -141,6 +154,8 @@ structure LRef where
   ty   : Ty
   /-- an index was x/z or out of range: the write has no effect -/
   void : Bool := false
+  /-- the tags of the packed tagged unions in the path, outermost first -/
+  tags : List TagRef := []
   deriving Inhabited
 
 /-- Continuations of a process (the statement machine). -/
