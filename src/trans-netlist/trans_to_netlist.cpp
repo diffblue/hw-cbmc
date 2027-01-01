@@ -519,6 +519,11 @@ void convert_trans_to_netlistt::convert_constraints()
   {
     literalt l = solver.convert(*it);
 
+    // This goes by whether the constraint mentions the next state, not by
+    // whether it is a conjunct of trans.trans(). A conjunct of an SMV TRANS
+    // without next() is hence made an in-state constraint, although it is
+    // a transition constraint of the design; see the KNOWNBUG test
+    // regression/ebmc/BDD/trans_current_state1.
     if(has_subexpr(*it, ID_next_symbol))
       transition_constraints.push_back(l);
     else

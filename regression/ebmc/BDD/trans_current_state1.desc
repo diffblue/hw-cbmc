@@ -1,0 +1,20 @@
+KNOWNBUG
+trans_current_state1.smv
+--bdd
+^\[spec1\] AG x: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+This is transition_counterexample1 with TRANS x instead of TRANS x | next(x),
+which means the same here, as next(x) is FALSE.  x = FALSE is reachable
+in one step and is a dead end, and by finite reachability (#2860) AG x is
+refuted.  NuSMV's check_invar reports INVARSPEC x as false.
+convert_trans_to_netlistt::convert_constraints classifies a conjunct of
+the transition relation by whether it mentions the next state, and hence
+turns TRANS x into an in-state constraint, as if it were INVAR x.  The
+word-level transition system keeps it as a transition constraint
+(--show-trans).  The netlist then has no state with x = FALSE, and --bdd
+reports PROVED.  The same happens to the conjunct x of
+TRANS x & (y | next(x)).
