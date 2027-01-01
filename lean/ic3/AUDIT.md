@@ -884,8 +884,9 @@ of `ts` when the last timeframe satisfies `netlist.transition` as well;
 `dead_end_trace_shape` is an answer whose last state has no successor, on
 a system without a counterexample of `ts`
 (`deadEndTrace_reachesViolation`).  That the netlist denotes the design is
-assumption 2 of `README.md`; for a `TRANS` conjunct without `next` it
-fails (`regression/ebmc/BDD/trans_current_state1`).
+assumption 2 of `README.md`; before #3059 it failed for a `TRANS`
+conjunct without `next`, which the netlist made an invariant constraint
+(`regression/ebmc/BDD/transition_no_next1`).
 
 The length of the window is a heuristic.  Nothing is claimed about
 it: if it is too short, the engine reports `FAILURE` instead of `REFUTED`,

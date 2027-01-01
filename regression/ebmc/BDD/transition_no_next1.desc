@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 transition_no_next1.smv
 --bdd
 ^\[spec1\] AG .*: REFUTED$
@@ -6,10 +6,10 @@ transition_no_next1.smv
 ^SIGNAL=0$
 --
 ^warning: ignoring
+^SAT solver says UNSAT!$
 --
-The BDD fixpoint finds the two-state counterexample, but then computes
-the counterexample using the netlist BMC unrolling, which asserts the
-transition constraints at the final timeframe as well.  The final state is
-a deadend, so the SAT instance is unsatisfiable and the engine aborts with
-"SAT solver says UNSAT!" instead of reporting the counterexample.  See
-transition_counterexample1.
+x = FALSE is reachable in one step and is a dead end, as the TRANS
+conjunct x, which does not mention next(), is a transition constraint.
+By finite reachability (#2860), AG x is refuted.  The counterexample is
+computed with the netlist unwinding, which does not assert the transition
+constraints in the last timeframe.  See transition_counterexample1.

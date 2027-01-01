@@ -193,9 +193,9 @@ did this with the additional definitions of a net, e.g. a second driver
 (`regression/verilog-rtl/primitive_gates/nand4.sv`).  The converse
 mistake, a transition constraint of the design among the in-state
 constraints of the netlist, removes the states that violate it instead of
-making them dead ends; `convert_constraints` in `trans_to_netlist` does
-this with a conjunct of an SMV `TRANS` that does not mention the next
-state (KNOWNBUG test `regression/ebmc/BDD/trans_current_state1`). -/
+making them dead ends.  Before #3059, `convert_constraints` in
+`trans_to_netlist` did this with a conjunct of an SMV `TRANS` that does
+not mention the next state (`regression/ebmc/BDD/transition_no_next1`). -/
 
 /-- The design with the in-state constraint `c`, as it should be built. -/
 def addConstraint (N : NetlistSystem S) (c : StateSet S) : NetlistSystem S :=
