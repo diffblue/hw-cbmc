@@ -46,8 +46,13 @@ is an answer of the query, but not the other way round.
 * `path_of_exactQuery` — the converse of the first item: an answer of the
   query is a path of `ts` from a state that satisfies the initial-state
   constraint to a state that satisfies the invariant constraints and
-  falsifies the property.  For the design, the trace is a counterexample
-  by construction of the unwinding, which this module does not model.
+  falsifies the property.
+* `reachesViolation_of_exactQuery`, `exactQuery_of_reachesViolation` — the
+  query asks for exactly a violation by finite reachability
+  (`ReachesViolation`): a path of `ts` from an initial state to a state
+  that satisfies the invariant constraints and falsifies the property,
+  with or without a successor.  A `Counterexample` of `ts` is one
+  (`reachesViolation_of_counterexample`).
 * `counterexample_of_exactQuery` — under the converse of `InitInputFree`,
   the answer is a `Counterexample` of `ts` when its last timeframe
   satisfies the transition constraints as well, i.e., when the last state
@@ -60,7 +65,8 @@ is an answer of the query, but not the other way round.
   `dead_end_trace_shape` is `regression/ebmc/ic3/trans_dead_end1` in
   miniature: the query has an answer that ends in a state without
   successor, and `ts` has no counterexample.  The premise about the last
-  timeframe carries weight.  The engine does not get there: the query is
+  timeframe carries weight, and the answer is a violation by finite
+  reachability (`deadEndTrace_reachesViolation`).  The engine does not get there: the query is
   issued after `REFUTED` only, and the solver reports `PROVED` for this
   design, which is the KNOWNBUG test.
 
@@ -139,9 +145,27 @@ def InitInputFree (ts : TS S) (n : Netlist S I) (init : S → I → Prop) : Prop
   ∀ s i, ts.init s → n.con s i → init s i
 
 /-- The converse: the initial-state constraint describes initial states of
-`ts`. -/
-def InitSound (ts : TS S) (n : Netlist S I) (init : S → I → Prop) : Prop :=
-  ∀ s i, init s i → n.con s i → ts.init s
+`ts`, for any input that satisfies the invariant constraints `inv`.  It is
+stated over `inv` rather than `Netlist.con`, as the last timeframe of the
+query, which is the first one for a trace with one state, satisfies `inv`
+only. -/
+def InitSound (ts : TS S) (inv init : S → I → Prop) : Prop :=
+  ∀ s i, init s i → inv s i → ts.init s
+
+/-- **A violation of the property by finite reachability** (#2860), with
+`k` states: a path of `ts` from an initial state to a state that satisfies
+the invariant constraints `inv` and falsifies the property under some
+input.  Unlike a bad state of `ts` (`Denotes.bad`), the last state need not
+satisfy the transition constraints, i.e., it need not have a successor.
+A `Counterexample` of `ts` is one (`reachesViolation_of_counterexample`),
+but not the other way round (`dead_end_trace_shape`).
+
+`inv` is `netlist.constraints`; what it means for the design is assumption
+2 of `README.md`, as for `ts`. -/
+def ReachesViolation (ts : TS S) (n : Netlist S I) (inv : S → I → Prop)
+    (k : Nat) : Prop :=
+  ∃ (s t : S) (l : List S) (i : I),
+    ts.init s ∧ Trace ts s l t ∧ l.length = k ∧ inv t i ∧ n.viol t i
 
 /-! ## From a counterexample of `ts` to an answer of the query -/
 
@@ -196,6 +220,46 @@ theorem unwinding_of_trace {ts : TS S} {n : Netlist S I} (hn : Denotes ts n)
       | succ j => exact hstep j (by simp at hj; omega)
     · simp only [List.length_cons, hm] at hviol ⊢
       simpa using hviol
+
+/-- A path to a state that satisfies `inv` and falsifies the property under
+the input `i`, as values of the timeframes: every timeframe satisfies
+`inv`, every timeframe but the last one the constraints, and the latches
+follow the next-state functions. -/
+theorem unwinding_of_trace_to {ts : TS S} {n : Netlist S I}
+    {inv : S → I → Prop} (hn : Denotes ts n) (hinv : InState n inv)
+    {s t : S} {l : List S} (htrace : Trace ts s l t) (i : I) :
+    inv t i → n.viol t i →
+    ∃ (st : Nat → S) (inp : Nat → I), st 0 = s ∧
+      (∀ j, j < l.length → inv (st j) (inp j)) ∧
+      (∀ j, j + 1 < l.length → n.con (st j) (inp j)) ∧
+      (∀ j, j + 1 < l.length → st (j + 1) = n.step (st j) (inp j)) ∧
+      n.viol (st (l.length - 1)) (inp (l.length - 1)) := by
+  induction htrace with
+  | single s =>
+    intro hi hviol
+    refine ⟨fun _ => s, fun _ => i, rfl, fun _ _ => hi, ?_, ?_, hviol⟩ <;>
+      (intro j hj; simp at hj)
+  | @cons s s' t l step rest ih =>
+    intro hi hviol
+    obtain ⟨st, inp, h0, hinvs, hcon, hstep, hviol'⟩ := ih hi hviol
+    obtain ⟨i₀, hc, hs'⟩ := (hn.next _ _).1 step
+    obtain ⟨m, hm⟩ : ∃ m, l.length = m + 1 :=
+      ⟨l.length - 1, by have := rest.length_pos; omega⟩
+    refine ⟨prepend s st, prepend i₀ inp, rfl, ?_, ?_, ?_, ?_⟩
+    · intro j hj
+      cases j with
+      | zero => exact hinv _ _ hc
+      | succ j => exact hinvs j (by simp at hj; omega)
+    · intro j hj
+      cases j with
+      | zero => exact hc
+      | succ j => exact hcon j (by simp at hj; omega)
+    · intro j hj
+      cases j with
+      | zero => simp [h0, hs']
+      | succ j => exact hstep j (by simp at hj; omega)
+    · simp only [List.length_cons, hm] at hviol' ⊢
+      simpa using hviol'
 
 /-- **A counterexample of `ts` is an answer of the trace query** of the same
 length.  The counterexample satisfies the transition constraints in its
@@ -322,6 +386,43 @@ theorem path_of_exactQuery {ts : TS S} {n : Netlist S I}
   exact ⟨l, htr, by omega, hunw.init, hunw.inv 0 hpos,
     hunw.inv (k - 1) (by omega), hviol⟩
 
+/-- **An answer of the trace query is a violation by finite reachability**,
+when the initial-state constraint describes initial states of `ts`. -/
+theorem reachesViolation_of_exactQuery {ts : TS S} {n : Netlist S I}
+    {inv init : S → I → Prop} (hn : Denotes ts n) (hinit : InitSound ts inv init)
+    {k : Nat} {st : Nat → S} {inp : Nat → I}
+    (h : ExactQuery n inv init k st inp) : ReachesViolation ts n inv k := by
+  obtain ⟨l, htr, hlen, hi, hi0, hinvk, hviol⟩ := path_of_exactQuery hn h
+  exact ⟨st 0, st (k - 1), l, inp (k - 1), hinit _ _ hi hi0, htr, hlen, hinvk, hviol⟩
+
+/-- **A violation by finite reachability gives an answer of the trace
+query** of the same length, when the initial-state constraint does not
+restrict the inputs beyond `inv`.  With `reachesViolation_of_exactQuery`,
+the trace query asks for exactly a violation by finite reachability: its
+last state need not have a successor. -/
+theorem exactQuery_of_reachesViolation {ts : TS S} {n : Netlist S I}
+    {inv init : S → I → Prop} (hn : Denotes ts n) (hinv : InState n inv)
+    (hinit : ∀ s i, ts.init s → inv s i → init s i) {k : Nat}
+    (h : ReachesViolation ts n inv k) :
+    ∃ (st : Nat → S) (inp : Nat → I), ExactQuery n inv init k st inp := by
+  obtain ⟨s, t, l, i, hs, htrace, hlen, hi, hviol⟩ := h
+  obtain ⟨st, inp, h0, hinvs, hcon, hstep, hviol'⟩ :=
+    unwinding_of_trace_to hn hinv htrace i hi hviol
+  have hpos := htrace.length_pos
+  subst hlen
+  refine ⟨st, inp, hpos, ⟨?_, hinvs, hcon, hstep⟩, hviol'⟩
+  have hi0 := hinvs 0 hpos
+  rw [h0] at hi0 ⊢
+  exact hinit s (inp 0) hs hi0
+
+/-- A counterexample of `ts` is a violation by finite reachability. -/
+theorem reachesViolation_of_counterexample {ts : TS S} {n : Netlist S I}
+    {inv : S → I → Prop} (hn : Denotes ts n) (hinv : InState n inv) {k : Nat}
+    (h : Counterexample ts k) : ReachesViolation ts n inv k := by
+  obtain ⟨s, t, l, hs, hbad, htrace, hlen⟩ := h
+  obtain ⟨i, hcon, hviol⟩ := (hn.bad _).1 hbad
+  exact ⟨s, t, l, i, hs, htrace, hlen, hinv _ _ hcon, hviol⟩
+
 /-- **An answer of the trace query is a counterexample of `ts`** of its
 length, when the initial-state constraint describes initial states of `ts`
 and the last timeframe satisfies the transition constraints as well
@@ -329,21 +430,13 @@ and the last timeframe satisfies the transition constraints as well
 query does not ask for `hlast`; `dead_end_trace_shape` is an answer
 without it. -/
 theorem counterexample_of_exactQuery {ts : TS S} {n : Netlist S I}
-    {inv init : S → I → Prop} (hn : Denotes ts n) (hinit : InitSound ts n init)
+    {inv init : S → I → Prop} (hn : Denotes ts n) (hinit : InitSound ts inv init)
     {k : Nat} {st : Nat → S} {inp : Nat → I}
     (h : ExactQuery n inv init k st inp)
     (hlast : n.con (st (k - 1)) (inp (k - 1))) :
     Counterexample ts k := by
-  obtain ⟨l, htr, hlen, hi, -, -, hviol⟩ := path_of_exactQuery hn h
-  obtain ⟨hpos, hunw, -⟩ := h
-  -- the constraints of timeframe 0, which is the last one when `k = 1`
-  have hcon0 : n.con (st 0) (inp 0) := by
-    by_cases hk : 0 + 1 < k
-    · exact hunw.con 0 hk
-    · have : k - 1 = 0 := by omega
-      rw [this] at hlast
-      exact hlast
-  exact ⟨st 0, st (k - 1), l, hinit _ _ hi hcon0,
+  obtain ⟨l, htr, hlen, hi, hi0, -, hviol⟩ := path_of_exactQuery hn h
+  exact ⟨st 0, st (k - 1), l, hinit _ _ hi hi0,
     (hn.bad _).2 ⟨inp (k - 1), hlast, hviol⟩, htr, hlen⟩
 
 /-! ## Sanity: `regression/ebmc/ic3/reset_trace1` in miniature -/
@@ -404,7 +497,13 @@ theorem reset_trace_shape :
 /-- A latch `x` that is initially 1 and becomes 0, with the transition
 constraint `x` and the property `x`: the state `x = 0` falsifies the
 property and has no successor.  There are no invariant constraints and no
-inputs. -/
+inputs.
+
+The transition constraint stands for the `TRANS` of `trans_dead_end1.smv`,
+which mentions the next state and hence is a transition constraint of the
+netlist.  A literal `TRANS x` would not be: `trans_to_netlist` makes a
+conjunct without `next` an invariant constraint (KNOWNBUG test
+`regression/ebmc/BDD/trans_current_state1`). -/
 def deadEndTraceNetlist : Netlist Bool Unit where
   step := fun _ _ => false
   con := fun s _ => s = true
@@ -444,7 +543,7 @@ property by finite reachability.  And `ts` has no counterexample of any
 length, since a bad state of the solver has a successor. -/
 theorem dead_end_trace_shape :
     Denotes deadEndTraceTS deadEndTraceNetlist ∧
-    InitSound deadEndTraceTS deadEndTraceNetlist deadEndTraceInit ∧
+    InitSound deadEndTraceTS (fun _ _ => True) deadEndTraceInit ∧
     ExactQuery deadEndTraceNetlist (fun _ _ => True) deadEndTraceInit 2
       (fun t => t == 0) (fun _ => ()) ∧
     ¬ ∃ k, Counterexample deadEndTraceTS k := by
@@ -458,6 +557,13 @@ theorem dead_end_trace_shape :
     rfl
   · rintro ⟨k, _, _, _, _, hbad, _⟩
     exact hbad
+
+/-- The answer of `dead_end_trace_shape` is a violation by finite
+reachability, which `ts` does not have as a counterexample. -/
+theorem deadEndTrace_reachesViolation :
+    ReachesViolation deadEndTraceTS deadEndTraceNetlist (fun _ _ => True) 2 :=
+  reachesViolation_of_exactQuery deadEndTrace_denotes (fun _ _ h _ => h)
+    dead_end_trace_shape.2.2.1
 
 end Sanity
 

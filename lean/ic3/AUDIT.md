@@ -801,20 +801,21 @@ no side effect.  No step of `Algorithm.lean` changes.  The model is
 
 #2575 changes `::unwind` (`src/trans-netlist/unwind_netlist.cpp`): it no
 longer asserts `netlist.transition` in the last timeframe.
-`compute_counterexample` changes in its comment only.  §8.1, §8.3 and §8.4 describe
-the query as of #2575; the line numbers are those of #2694.
+`compute_counterexample` changes in its comment only, which moves the
+lines after it by 6.  §8 describes the query as of #2575, and its line
+numbers of `ic3_engine.cpp` (392 lines) are those of #2575.
 
 | C++ | Lean | Class |
 |---|---|---|
-| `compute_counterexample`, `::unwind` on `bmc_mapt` (line 122) | `Unwinding` | MATCH, with `netlist.constraints` as `inv` (`InState`) |
-| the property fails in the last timeframe (line 141) | `ExactQuery` | MATCH |
-| the first query, with `result.counterexample_length` (line 230) | `exactQuery_of_run`, `exactQuery_of_bad_initial_state` | MATCH, with assumption 2 and `InitInputFree` |
-| the second query, `any_frame` (lines 130–137, 243–249) | `AnyFrameQuery` | MATCH |
-| the cut after the first failure (lines 149–158) | `exactQuery_of_anyFrameQuery` | MATCH |
-| the length of the second query, `std::max(…, number_of_frames() + 1)` (line 246) | — | UNMODELLED, completeness only |
-| `property.failure("IC3 counterexample cannot be reproduced")` (line 377) | — | MATCH: not a verdict |
-| a trace as the witness of a cover property (`apply_result`, line 256) | `path_of_exactQuery`, `counterexample_of_exactQuery` | MATCH |
-| `trace_requested` (line 68), `netlist_trace_supported` (line 185) | — | UNMODELLED, choose whether a trace is computed |
+| `compute_counterexample`, `::unwind` on `bmc_mapt` (line 128) | `Unwinding` | MATCH, with `netlist.constraints` as `inv` (`InState`) |
+| the property fails in the last timeframe (line 147) | `ExactQuery` | MATCH |
+| the first query, with `result.counterexample_length` (line 236) | `exactQuery_of_run`, `exactQuery_of_bad_initial_state` | MATCH, with assumption 2 and `InitInputFree` |
+| the second query, `any_frame` (lines 136–143, 249–255) | `AnyFrameQuery` | MATCH |
+| the cut after the first failure (lines 155–164) | `exactQuery_of_anyFrameQuery` | MATCH |
+| the length of the second query, `std::max(…, number_of_frames() + 1)` (line 252) | — | UNMODELLED, completeness only |
+| `property.failure("IC3 counterexample cannot be reproduced")` (line 383) | — | MATCH: not a verdict |
+| a trace as the witness of a cover property (`apply_result`, line 262) | `path_of_exactQuery`, `reachesViolation_of_exactQuery`, `counterexample_of_exactQuery` | MATCH |
+| `trace_requested` (line 68), `netlist_trace_supported` (line 191) | — | UNMODELLED, choose whether a trace is computed |
 | `bmc_mapt`, `::unwind`, `satcheckt`, `compute_trans_trace` | — | UNMODELLED, those of bounded model checking |
 
 ### 8.1 What the trace query asks for
@@ -872,12 +873,19 @@ that the cut trace is an answer of `ExactQuery` for its own length, with
 the property holding before.  `path_of_exactQuery` shows that such an
 answer is a path of `ts` from a state that satisfies `netlist.initial` to
 a state that satisfies `netlist.constraints` and falsifies the property.
-`counterexample_of_exactQuery` shows that it is a counterexample of `ts`
-when the converse of `InitInputFree` holds (`InitSound`) and the last
-timeframe satisfies `netlist.transition`; `dead_end_trace_shape` is an
-answer whose last state has no successor, on a system without a
-counterexample of `ts`.  For the design, the answer is a counterexample
-by construction of the unwinding, in the reading of #2860.
+With the converse of `InitInputFree` (`InitSound`, over
+`netlist.constraints`, as a trace with one state satisfies no more), it
+is a violation by finite reachability (`ReachesViolation`,
+`reachesViolation_of_exactQuery`), and conversely every such violation is
+an answer (`exactQuery_of_reachesViolation`): the query asks for exactly
+the reading of #2860, on the system that the netlist denotes.
+`counterexample_of_exactQuery` shows that the answer is a counterexample
+of `ts` when the last timeframe satisfies `netlist.transition` as well;
+`dead_end_trace_shape` is an answer whose last state has no successor, on
+a system without a counterexample of `ts`
+(`deadEndTrace_reachesViolation`).  That the netlist denotes the design is
+assumption 2 of `README.md`; for a `TRANS` conjunct without `next` it
+fails (`regression/ebmc/BDD/trans_current_state1`).
 
 The length of the window is a heuristic.  Nothing is claimed about
 it: if it is too short, the engine reports `FAILURE` instead of `REFUTED`,

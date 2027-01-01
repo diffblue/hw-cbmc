@@ -116,9 +116,13 @@ import IC3
 #print axioms IC3.exactQuery_of_bad_initial_state
 #print axioms IC3.exactQuery_of_anyFrameQuery
 #print axioms IC3.path_of_exactQuery
+#print axioms IC3.reachesViolation_of_exactQuery
+#print axioms IC3.exactQuery_of_reachesViolation
+#print axioms IC3.reachesViolation_of_counterexample
 #print axioms IC3.counterexample_of_exactQuery
 #print axioms IC3.reset_trace_shape
 #print axioms IC3.dead_end_trace_shape
+#print axioms IC3.deadEndTrace_reachesViolation
 
 -- The anti-vacuity obligations: both verdicts are reached by real runs, and
 -- two hypotheses are shown to be indispensable.

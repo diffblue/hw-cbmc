@@ -134,7 +134,9 @@ import BddEngine
 #print axioms BddEngine.unwindSat_false_sound
 #print axioms BddEngine.unwindSat_iff_of_leftTotal
 #print axioms BddEngine.Unwind.fix_matters
-#print axioms BddEngine.unwindSat_moveToTrans_genuine
+#print axioms BddEngine.unwindPath_iff_unwinds
+#print axioms BddEngine.unwindPath_moveToTrans_iff
 #print axioms BddEngine.unwindSat_moveToTrans_true_last
 #print axioms BddEngine.Misplaced.in_state_matters
+#print axioms BddEngine.Misplaced.spurious_last
 #print axioms BddEngine.Misplaced.old_unsat

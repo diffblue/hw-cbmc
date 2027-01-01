@@ -10,7 +10,7 @@ wrong.
 -/
 
 import BddEngine.Impl.Unwind
-import BddEngine.Proof.TransitionSystem
+import BddEngine.Proof.Counterexample
 
 namespace BddEngine
 
@@ -36,6 +36,36 @@ theorem reach_of_bounded_path {R : S → S → Prop} {p : StateSet S} :
     intro π hstep hp
     exact Reach.step (hstep 0 (by omega))
       (ih (fun t => π (t + 1)) (fun t ht => hstep (t + 1) (by omega)) hp)
+
+/-! ### `UnwindPath` is a reading of `Unwinds` -/
+
+/-- **The state-level reading agrees with `Unwinds`.**  Under M9
+(`UnwindingFaithful`), with the constraints and the initial-state
+constraint of `Unwinds` being those of `N`, a sequence of states is a model
+of `Unwinds` with `n + 1` timeframes in which `target` holds at the last
+frame iff it is an `UnwindPath` without `lastTransition`.  So the theorems
+below, which are stated over `UnwindPath` and `unwindSat`, are about the
+CNF that `computeCex` and `check_AGp_counterexample` are about. -/
+theorem unwindPath_iff_unwinds {initial C : List (StateSet S)}
+    (hF : UnwindingFaithful N initial)
+    (hcons : ∀ s, N.constraint s ↔ StateSet.allOf C s)
+    (hinit : ∀ s, N.init s ↔ StateSet.allOf initial s)
+    {target : StateSet S} {n : Nat} {π : Nat → S} :
+    UnwindPath N False target n π ↔
+      Unwinds N initial C (n + 1) π ∧ target (π n) := by
+  constructor
+  · rintro ⟨hi, hc0, hstep, _, ht⟩
+    refine ⟨⟨(hinit _).1 hi, fun t htn => (hcons _).1 ?_, fun t htn =>
+      ⟨π (t + 1), (hstep t (by omega)).2.1, hF.equiv.refl _⟩⟩, ht⟩
+    cases t with
+    | zero => exact hc0
+    | succ t => exact (hstep t (by omega)).2.2
+  · rintro ⟨hU, ht⟩
+    have hc : ∀ t, t ≤ n → N.constraint (π t) :=
+      fun t htn => (hcons _).2 (hU.2.1 t (by omega))
+    refine ⟨(hinit _).2 hU.1, hc 0 (Nat.zero_le _), fun t htn =>
+      ⟨hc t (by omega), trans_of_unwinds N initial C hF hU t (by omega),
+        hc (t + 1) htn⟩, fun h => h.elim, ht⟩
 
 /-! ### `lastTransition` -/
 
@@ -86,18 +116,18 @@ is the only initial state, and `x = FALSE` is a deadend, since `TRANS` forces
 
 namespace Unwind
 
-/-- The netlist of `transition_counterexample1.smv`. -/
-def exampleNetlist : NetlistSystem Bool where
-  trans s s' := s = true ∧ s' = false
-  constraint := StateSet.univ
-  init := fun s => s = true
-  inputEq := Eq
-  inputEq_refl := fun _ => rfl
+/-- The netlist of `transition_counterexample1.smv`: `deadEndSystem` of
+`Proof.Counterexample`, with `trans s s'` being `next(x) = FALSE` and
+`TRANS x | next(x)`. -/
+abbrev exampleNetlist : NetlistSystem Bool := deadEndSystem
 
 /-- `x = FALSE` is a deadend. -/
 theorem exampleNetlist_deadend : ¬ ∃ s', exampleNetlist.trans false s' := by
-  rintro ⟨s', hfalse, -⟩
-  simp at hfalse
+  rintro ⟨s', hs', hor⟩
+  rcases hor with h | h
+  · exact Bool.noConfusion h
+  · rw [hs'] at h
+    exact Bool.noConfusion h
 
 /-- The states that falsify `AG x`. -/
 def exampleTarget : StateSet Bool := fun s => s = false
@@ -114,7 +144,7 @@ theorem exampleNetlist_unwindSat_false_true :
   intro t ht
   have ht0 : t = 0 := by omega
   subst ht0
-  exact ⟨trivial, ⟨rfl, rfl⟩, trivial⟩
+  exact ⟨trivial, ⟨rfl, Or.inl rfl⟩, trivial⟩
 
 /-- **The bug**: with `lastTransition = True` — the behaviour before this
 change — the same instance is unsatisfiable, not because no counterexample
@@ -152,16 +182,20 @@ end Unwind
 /-! ### Current-state constraints among the transition constraints
 
 The theorems above are about the netlist: `designR N` is the system that
-the netlist denotes (M4).  They are only about the design if every
-transition conjunct needs a successor in the design, i.e. refers to the
-next state.  A conjunct `c` that only mentions the current state is an
-in-state constraint of the design: it holds in every state, including the
-last one of a path.  If the netlist puts it among the transition
-constraints (`moveToTrans`), then the relaxed unwinding enforces `c` only
+the netlist denotes (M4).  They are only about the design if the
+transition constraints of the netlist are those of the design, and its
+in-state constraints are those of the design.  An in-state constraint `c`
+of the design holds in every state, including the last one of a path.  If
+the netlist puts it among the transition constraints (`moveToTrans`), then the relaxed unwinding enforces `c` only
 on the states that have a successor, and finds violations in the last
 state that the design does not have.  Before #2575, `trans_to_netlist`
 did this with the additional definitions of a net, e.g. a second driver
-(`regression/verilog/primitive_gates/nand4.sv`). -/
+(`regression/verilog-rtl/primitive_gates/nand4.sv`).  The converse
+mistake, a transition constraint of the design among the in-state
+constraints of the netlist, removes the states that violate it instead of
+making them dead ends; `convert_constraints` in `trans_to_netlist` does
+this with a conjunct of an SMV `TRANS` that does not mention the next
+state (KNOWNBUG test `regression/ebmc/BDD/trans_current_state1`). -/
 
 /-- The design with the in-state constraint `c`, as it should be built. -/
 def addConstraint (N : NetlistSystem S) (c : StateSet S) : NetlistSystem S :=
@@ -173,25 +207,28 @@ def moveToTrans (N : NetlistSystem S) (c : StateSet S) : NetlistSystem S :=
   { N with trans := fun s s' => c s ∧ N.trans s s' }
 
 /-- With `c` among the transition constraints, a model of the relaxed
-unwinding is a counterexample of the design if its last state satisfies
-`c`.  The spurious counterexamples are exactly those whose last state
-violates `c`. -/
-theorem unwindSat_moveToTrans_genuine {c target : StateSet S} {n : Nat}
-    (h : unwindSat (moveToTrans N c) False target n)
-    (hlast : ∀ s, target s → c s) :
-    unwindSat (addConstraint N c) False target n := by
-  obtain ⟨π, hinit, hcon, hstep, _, htarget⟩ := h
-  -- c holds in every state of the path: before the last one by the
-  -- transition constraint, in the last one by hlast
-  have hc : ∀ t, t ≤ n → c (π t) := by
+unwinding is a model for the design iff its last state satisfies `c`.  The
+spurious models are exactly those whose last state violates `c`: before
+the last state, the transition constraint enforces `c`. -/
+theorem unwindPath_moveToTrans_iff {c target : StateSet S} {n : Nat}
+    {π : Nat → S} (h : UnwindPath (moveToTrans N c) False target n π) :
+    UnwindPath (addConstraint N c) False target n π ↔ c (π n) := by
+  obtain ⟨hinit, hcon, hstep, _, htarget⟩ := h
+  constructor
+  · rintro ⟨_, hcon', hstep', _, _⟩
+    cases n with
+    | zero => exact hcon'.2
+    | succ m => exact (hstep' m (by omega)).2.2.2
+  · intro hlast
+    have hc : ∀ t, t ≤ n → c (π t) := by
+      intro t ht
+      rcases Nat.lt_or_eq_of_le ht with ht | rfl
+      · exact (hstep t ht).2.1.1
+      · exact hlast
+    refine ⟨hinit, ⟨hcon, hc 0 (Nat.zero_le _)⟩, ?_, fun h => h.elim, htarget⟩
     intro t ht
-    rcases Nat.lt_or_eq_of_le ht with ht | rfl
-    · exact (hstep t ht).2.1.1
-    · exact hlast _ htarget
-  refine ⟨π, hinit, ⟨hcon, hc 0 (Nat.zero_le _)⟩, ?_, fun h => h.elim, htarget⟩
-  intro t ht
-  obtain ⟨h1, ⟨_, h2⟩, h3⟩ := hstep t ht
-  exact ⟨⟨h1, hc t (Nat.le_of_lt ht)⟩, h2, ⟨h3, hc (t + 1) ht⟩⟩
+    obtain ⟨h1, ⟨_, h2⟩, h3⟩ := hstep t ht
+    exact ⟨⟨h1, hc t (Nat.le_of_lt ht)⟩, h2, ⟨h3, hc (t + 1) ht⟩⟩
 
 /-- With `lastTransition`, the unwinding of `moveToTrans N c` enforces `c`
 in the last state as well.  This is why the netlist's mistake showed as
@@ -208,7 +245,7 @@ namespace Misplaced
 
 /-! The netlist of a net `o` with two drivers, `o = ~a` twice, where `a`
 is an input and there are no latches; this is
-`regression/verilog/primitive_gates/nand4.sv` cut down to one bit.  A
+`regression/verilog-rtl/primitive_gates/nand4.sv` cut down to one bit.  A
 state is the pair `(a, o)`.  The first driver gives `o` its value; the
 second is the in-state constraint `c`.  The property `o == ~a` holds. -/
 
@@ -242,6 +279,12 @@ one state. -/
 theorem spurious : unwindSat (moveToTrans base c) False target 0 :=
   ⟨fun _ => (false, false), trivial, trivial, fun _ h => absurd h (by omega),
    fun h => h.elim, by simp [target]⟩
+
+/-- Every model of the relaxed unwinding of the old netlist is spurious:
+its last state violates `c` (`unwindPath_moveToTrans_iff`). -/
+theorem spurious_last {n : Nat} {π : Nat → Bool × Bool}
+    (h : UnwindPath (moveToTrans base c) False target n π) : ¬ c (π n) :=
+  fun hc => h.2.2.2.2 hc
 
 /-- The unwinding with `lastTransition` (before #2575) has no model: the
 "SAT solver says UNSAT!" of `nand4.sv`. -/
