@@ -1,0 +1,20 @@
+MODULE main
+
+-- the bounds of a range type may be negative
+VAR y : -6..-1;
+VAR z : -2..2;
+
+ASSIGN init(y) := -1;
+ASSIGN next(y) :=
+  case
+    y = -6 : -1;
+    TRUE : y - 1;
+  esac;
+
+ASSIGN init(z) := -2;
+ASSIGN next(z) := z;
+
+LTLSPEC G y <= -1
+LTLSPEC G y >= -6
+LTLSPEC G y != -3
+LTLSPEC G z = -2

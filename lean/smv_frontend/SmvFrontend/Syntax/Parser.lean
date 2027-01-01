@@ -187,6 +187,20 @@ def numRange : P (String × String) := do
   let hi ← number
   return (lo, hi)
 
+/-- A bound of a range type, which may be negative, e.g., `-6..-1` -/
+def rangeBound : P String := do
+  if ← isSym "-" then
+    advance
+    return "-" ++ (← number)
+  number
+
+/-- `range_bound DOTDOT_Token range_bound` in a type -/
+def typeRange : P (String × String) := do
+  let lo ← rangeBound
+  expectSym ".."
+  let hi ← rangeBound
+  return (lo, hi)
+
 mutual
 
 /-- An expression all of whose infix operators are at level `≥ minLevel`. -/
@@ -425,8 +439,8 @@ def simpleType (fuel : Nat) : P (TypeSpec × List String) :=
           if ← isSym "," then advance else break
         expectSym "}"
         return (.enum acc.toList, acc.toList)
-      | .number _ => do
-        let (lo, hi) ← numRange
+      | .number _ | .sym "-" => do
+        let (lo, hi) ← typeRange
         return (.range lo hi, [])
       | _ => unexpected "type"
 

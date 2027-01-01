@@ -207,9 +207,8 @@ Each is marked `DIFFERENCE` in the source.
 
 Not implemented, as in the C++: `FAIRNESS`, `process`, `self`,
 `FROZENVAR`, `CONSTANTS`, `COMPUTE`, `ISA`, bounded `H`/`O`, numbers as
-enumeration elements (`range-type/range_is_enum1`), negative bounds of a
-range type (`range-type/range_type10`), sets on the left of `in`
-(`expressions/smv_in1`).  Error messages are not Bison's.
+enumeration elements (`range-type/range_is_enum1`), sets on the left of
+`in` (`expressions/smv_in1`).  Error messages are not Bison's.
 
 ## Findings in the C++
 
