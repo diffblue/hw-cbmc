@@ -1,0 +1,14 @@
+CORE
+reset_trace1.sv
+--reset main.rst --ic3 --simplify-netlist --numbered-trace
+^\[main\.p0\] always main\.rst: REFUTED$
+^Counterexample with 2 states:$
+^main\.rst@0 = 1$
+^main\.rst@1 = 0$
+^EXIT=10$
+^SIGNAL=0$
+--
+FAILURE
+--
+The reset input is 1 in the initial state, and the property is refuted in the
+second state.

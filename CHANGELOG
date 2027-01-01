@@ -1,5 +1,8 @@
 # EBMC 6.6
 
+* IC3: --simplify-netlist reduces the netlist to the cone of influence,
+  replaces inputs that are defined by a constraint, and merges equivalent
+  nodes by SAT sweeping
 * --show-netlist: no longer prints a next-state function for inputs, and no
   total number of variable bits
 * IC3, BDD, --aig: --reset also constrains the reset input after the initial

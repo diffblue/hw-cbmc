@@ -38,6 +38,10 @@ public:
     return *entry ^ l.sign();
   }
 
+  /// Composition: *this is from A to B, \p next from B to C, and the result
+  /// is from A to C.
+  aig_mapt compose(const aig_mapt &next) const;
+
   /// indexed by node number
   std::vector<std::optional<literalt>> nodes;
 };
@@ -83,5 +87,11 @@ void split_initial_state(transition_aigt &aig);
 /// initial-state constraint of the result is false.
 simplified_aigt
 cone_of_influence(const transition_aigt &source, const bvt &roots);
+
+/// Removes inputs that are defined by a constraint i <-> f, where f does not
+/// depend on i, by replacing i by f. This only uses the constraints that
+/// hold in every state.
+simplified_aigt
+eliminate_inputs(const transition_aigt &source, const bvt &roots);
 
 #endif // CPROVER_TRANS_NETLIST_AIG_SIMPLIFY_H

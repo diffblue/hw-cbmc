@@ -180,6 +180,11 @@ over-approximates the reachable states, so the constraints can be ignored.
    pattern, and refines the classes. If the budget is exhausted, keep both
    nodes.
 
+A simulation run visits the entire graph, so up to 64 new patterns share one.
+A class gives one pattern per run, and its remaining candidates wait for the
+refinement. The effort is limited by the number of propagations of the SAT
+solver, which, unlike the run time, is deterministic.
+
 **Sequential sweeping.** This is van Eijk's simultaneous induction. The
 candidate classes are from simulation that starts in the initial state.
 
@@ -231,8 +236,9 @@ and the engine. The word-level values are from `netlist_symbolst`.
 
 ### IC3
 
-* The design is simplified once, with all properties as roots. Each property
-  then gets a copy that is reduced to its cone of influence.
+* With `--simplify-netlist`, the design is simplified once, with all
+  properties as roots. Each property then gets a copy that is reduced to its
+  cone of influence.
 * The conjunction of the constraints, and the property weakened by it, are
   AIG nodes that are added before the encoding.
 * The SAT variable of a node is its node number. The solver reads gates,

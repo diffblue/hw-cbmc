@@ -1,0 +1,15 @@
+MODULE main
+
+VAR x : boolean;
+VAR y : boolean;
+VAR z : boolean;
+
+-- There is no initial state, but x does not depend on y and z.
+INIT (y <-> z) & (y <-> !z)
+
+ASSIGN init(x) := FALSE;
+ASSIGN next(x) := !x;
+ASSIGN next(y) := y;
+ASSIGN next(z) := z;
+
+SPEC AG !x

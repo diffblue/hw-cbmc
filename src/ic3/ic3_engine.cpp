@@ -25,6 +25,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <temporal-logic/ctl.h>
 #include <temporal-logic/ltl.h>
 #include <temporal-logic/temporal_logic.h>
+#include <trans-netlist/aig_passes.h>
 #include <trans-netlist/bmc_map.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
@@ -194,9 +195,13 @@ struct ic3_property_resultt
 // Lean theorems:
 //   Unwinding.lean: exactQuery_of_run, exactQuery_of_anyFrameQuery,
 //     reset_trace_shape (why the second query is needed)
+/// The IC3 solver runs on \p simplified, if given. Every counterexample of
+/// that system corresponds to one of \p netlist with the same length, and
+/// hence, the trace is computed for \p netlist.
 static ic3_property_resultt check_property(
   const netlistt &netlist,
   const ebmc_propertiest::propertyt &property,
+  const std::optional<simplified_aigt> &simplified,
   bool with_trace,
   const namespacet &ns,
   message_handlert &message_handler)
@@ -205,7 +210,21 @@ static ic3_property_resultt check_property(
   CHECK_RETURN(prop_lit_opt.has_value());
   const literalt prop_lit = *prop_lit_opt;
 
-  ic3_solvert solver{netlist, prop_lit, message_handler};
+  const transition_aigt *solver_aig = &netlist;
+  literalt solver_prop_lit = prop_lit;
+  simplified_aigt property_cone;
+
+  if(simplified.has_value())
+  {
+    // What only the other properties depend on is not needed.
+    const auto simplified_prop_lit = simplified->map(prop_lit);
+    CHECK_RETURN(simplified_prop_lit.has_value());
+    property_cone = cone_of_influence(simplified->aig, {*simplified_prop_lit});
+    solver_aig = &property_cone.aig;
+    solver_prop_lit = property_cone.roots.front();
+  }
+
+  ic3_solvert solver{*solver_aig, solver_prop_lit, message_handler};
   auto result = solver.solve();
 
   std::optional<trans_tracet> trace;
@@ -332,6 +351,24 @@ property_checker_resultt ic3_engine(
     with_trace = false;
   }
 
+  std::optional<simplified_aigt> simplified;
+
+  if(cmdline.isset("simplify-netlist"))
+  {
+    // All properties share one run.
+    bvt roots;
+    for(auto &property : properties.properties)
+      if(!property.is_disabled() && property.is_unknown())
+      {
+        const auto l = netlist.invariant_literal(property.identifier);
+        if(l.has_value())
+          roots.push_back(*l);
+      }
+
+    simplified =
+      simplify(netlist, roots, aig_simplify_optionst{}, message_handler);
+  }
+
   for(auto &property : properties.properties)
   {
     if(property.is_disabled() || !property.is_unknown())
@@ -346,8 +383,8 @@ property_checker_resultt ic3_engine(
     message.status() << "Checking " << property.name << " with IC3 engine"
                      << messaget::eom;
 
-    auto [result, trace] =
-      check_property(netlist, property, with_trace, ns, message_handler);
+    auto [result, trace] = check_property(
+      netlist, property, simplified, with_trace, ns, message_handler);
 
     if(
       result.outcome == ic3_resultt::outcomet::REFUTED && with_trace &&

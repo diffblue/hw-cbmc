@@ -1,0 +1,13 @@
+CORE
+reset1.sv
+--ic3 --simplify-netlist --reset main.rst
+^\[main\.assert\.1\] always \(disable iff \(main\.rst\) main\.data\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+--reset constrains the input main.rst to 1 in the initial state, which
+disables the property there, and to 0 afterwards.  The latter makes the
+input a latch of the netlist, and hence, the initial state and the bad state
+at frame 0 share its value.
