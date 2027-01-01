@@ -1,0 +1,10 @@
+CORE
+word_constant_signed_min1.smv
+--bound 1
+^\[spec1\] .*: PROVED( up to bound 1)?$
+^\[spec2\] .*: PROVED( up to bound 1)?$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A signed decimal word constant may use the value 2^(width-1).

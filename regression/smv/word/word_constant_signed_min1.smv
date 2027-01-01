@@ -1,0 +1,6 @@
+MODULE main
+
+-- 2^(width-1) is a valid signed decimal word constant, as in NuSMV,
+-- and denotes the smallest signed value
+CTLSPEC 0sd4_8 = 0sb4_1000
+CTLSPEC 0sd4_8 = -0sd4_8
