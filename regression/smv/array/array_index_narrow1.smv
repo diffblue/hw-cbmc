@@ -1,0 +1,18 @@
+MODULE main
+
+VAR a : array 0..2 of boolean;
+VAR x : 0..1;
+VAR y : 1..3;
+
+INIT a[0] & a[1] & !a[2]
+TRANS next(a[0]) = a[0] & next(a[1]) = a[1] & next(a[2]) = a[2]
+
+ASSIGN
+  init(x) := {0, 1};
+  next(x) := {0, 1};
+  init(y) := {1, 2, 3};
+  next(y) := {1, 2, 3};
+
+-- the ranges of the indices are smaller than the bounds of the array
+CTLSPEC AG a[x]
+CTLSPEC AG a[y - 1]

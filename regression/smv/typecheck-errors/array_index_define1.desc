@@ -1,0 +1,10 @@
+CORE
+array_index_define1.smv
+--bound 1
+^file .* line 8: array index out of bounds$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+A define with a constant value outside the bounds of the array is
+rejected as index, as in NuSMV.

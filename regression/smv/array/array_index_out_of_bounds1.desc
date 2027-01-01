@@ -1,0 +1,12 @@
+KNOWNBUG broken-smt-backend
+array_index_out_of_bounds1.smv
+--bound 1
+^file .* line 11: array access out of bounds$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+NuSMV rejects an access with an index that may be outside the bounds of
+the array, unless the expression guards it, as in the second property.
+EBMC and smv-lean accept the first property, and the element of the
+array is unconstrained.

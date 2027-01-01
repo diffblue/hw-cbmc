@@ -1,0 +1,15 @@
+MODULE main
+
+VAR a : array 0..2 of boolean;
+VAR x : 0..3;
+
+INIT a[0] & a[1] & !a[2]
+TRANS next(a[0]) = a[0] & next(a[1]) = a[1] & next(a[2]) = a[2]
+
+ASSIGN
+  init(x) := {0, 1, 2, 3};
+  next(x) := x;
+
+-- the guards keep the accesses within the bounds of the array
+CTLSPEC AG (x < 2 -> a[x])
+CTLSPEC AG (case x < 3 : a[x]; TRUE : TRUE; esac)

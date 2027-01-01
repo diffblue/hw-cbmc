@@ -32,6 +32,9 @@
   be words, as in NuSMV, and arrays of enumeration types are lowered
 * SMV: word constants validate their digits and width
 * SMV: enum constants no longer capture same-named variables in other modules
+* SMV: a constant array index outside the bounds of the array is rejected,
+  also when it is an expression such as 0 - 1 or a define; an index with a
+  range smaller than the array no longer fails an invariant
 
 # EBMC 6.5
 
