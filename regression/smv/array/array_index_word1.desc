@@ -1,0 +1,10 @@
+CORE broken-smt-backend
+array_index_word1.smv
+--bound 3
+^\[spec1\] G a\[w\]: REFUTED$
+^\[spec2\] AG \(w != 0ud2_3 -> a\[w\]\): PROVED( up to bound 3)?$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+An array index of word type is accepted, as in NuSMV.

@@ -1,0 +1,11 @@
+MODULE main
+
+VAR a : array 0..3 of boolean;
+VAR w : unsigned word[2];
+
+INIT a[0] & a[1] & a[2] & !a[3]
+TRANS next(a[0]) = a[0] & next(a[1]) = a[1] & next(a[2]) = a[2] & next(a[3]) = a[3]
+
+-- the index has word type, which NuSMV accepts
+LTLSPEC G a[w]
+CTLSPEC AG (w != 0ud2_3 -> a[w])

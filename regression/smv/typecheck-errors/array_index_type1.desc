@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 array_index_type1.smv
 --bound 1
 ^file .* line 8: array index must be an integer$
@@ -6,5 +6,4 @@ array_index_type1.smv
 ^SIGNAL=0$
 --
 --
-The type checker does not check the type of an array index; a Boolean
-index reaches the solver and aborts with an invariant violation.
+The type checker now rejects array indices that are not integers.
