@@ -21,6 +21,7 @@ Author: Kiro
 #include "fastppa_frontend.h"
 #include "technology_db.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -77,26 +78,11 @@ static estimation_resultt estimate_from_netlist(
     netlist,
     message_handler);
 
-  // Structural hashing: deduplicate AND gates
-  std::set<std::pair<unsigned, unsigned>> unique_ands;
-
-  for(const auto &node : netlist.nodes)
-  {
-    if(!node.is_and())
-      continue;
-    if(node.a.is_constant() || node.b.is_constant())
-      continue;
-    if(node.a.var_no() == node.b.var_no())
-      continue;
-
-    unsigned key_a = node.a.var_no() * 2 + (node.a.sign() ? 1 : 0);
-    unsigned key_b = node.b.var_no() * 2 + (node.b.sign() ? 1 : 0);
-    if(key_a > key_b)
-      std::swap(key_a, key_b);
-    unique_ands.insert({key_a, key_b});
-  }
-
-  std::size_t and_gates = unique_ands.size();
+  // The AND nodes are structurally distinct
+  const std::size_t and_gates = std::count_if(
+    netlist.nodes.begin(),
+    netlist.nodes.end(),
+    [](const aigt::nodet &node) { return node.is_and(); });
   std::size_t latches = netlist.var_map.latches.size();
 
   estimation_resultt result;

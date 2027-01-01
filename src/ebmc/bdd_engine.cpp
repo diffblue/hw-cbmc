@@ -1364,7 +1364,7 @@ bool bdd_enginet::get_atomic_propositions(const exprt &expr)
       if(!supported)
       {
         // undo the conversion
-        netlist.nodes.resize(old_number_of_nodes);
+        netlist.truncate(old_number_of_nodes);
         netlist.constraints.resize(old_number_of_constraints);
         netlist.equivalences.resize(old_number_of_equivalences);
         return false;

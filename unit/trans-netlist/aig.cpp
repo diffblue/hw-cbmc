@@ -9,7 +9,10 @@ Author: Daniel Kroening, Amazon, dkr@amazon.com
 #include <testing-utils/use_catch.h>
 #include <trans-netlist/aig.h>
 
+#include <set>
 #include <sstream>
+#include <utility>
+#include <vector>
 
 static std::string print_aig(const aigt &aig)
 {
@@ -76,7 +79,7 @@ SCENARIO("aigt output without labels")
     aigt aig;
     auto lit0 = aig.new_input();
     auto lit1 = aig.new_input();
-    (void)aig.new_and_node(!lit0, lit1);
+    (void)aig.land(!lit0, lit1);
 
     THEN("print outputs the negation")
     {
@@ -125,7 +128,7 @@ SCENARIO("aigt output with labels")
     aigt aig;
     auto lit0 = aig.new_input();
     auto lit1 = aig.new_input();
-    auto lit2 = aig.new_and_node(lit0, lit1);
+    auto lit2 = aig.land(lit0, lit1);
     aig.label(lit0, "a");
     aig.label(lit1, "b");
     aig.label(lit2, "c");
@@ -238,5 +241,156 @@ SCENARIO("aigt convenience helpers")
   {
     aigt aig{};
     REQUIRE(aig.empty());
+  }
+}
+
+SCENARIO("aigt::land simplifies and hashes")
+{
+  aigt aig;
+  const auto a = aig.new_input(), b = aig.new_input(), c = aig.new_input();
+  const auto t = const_literal(true), f = const_literal(false);
+
+  THEN("constants and equal operands are folded")
+  {
+    REQUIRE(aig.land(a, t) == a);
+    REQUIRE(aig.land(t, a) == a);
+    REQUIRE(aig.land(a, f) == f);
+    REQUIRE(aig.land(f, a) == f);
+    REQUIRE(aig.land(a, a) == a);
+    REQUIRE(aig.land(a, !a) == f);
+    REQUIRE(aig.number_of_nodes() == 3);
+  }
+
+  THEN("nodes are shared, independently of the order of the operands")
+  {
+    const auto ab = aig.land(a, b);
+    REQUIRE(aig.land(b, a) == ab);
+    REQUIRE(aig.land(a, !b) != ab);
+    REQUIRE(aig.number_of_nodes() == 5);
+  }
+
+  THEN("the operands of an operand are considered")
+  {
+    const auto ab = aig.land(a, b);
+    const auto na_b = aig.land(!a, b);
+    const auto a_nb = aig.land(a, !b);
+    REQUIRE(aig.land(a, ab) == ab);
+    REQUIRE(aig.land(ab, b) == ab);
+    REQUIRE(aig.land(a, !ab) == a_nb);
+    REQUIRE(aig.land(a, na_b) == f);
+    REQUIRE(aig.land(a, !na_b) == a);
+    REQUIRE(aig.number_of_nodes() == 6);
+  }
+
+  THEN("land computes the conjunction, and keeps the invariants")
+  {
+    // all conjunctions of two literals, three levels deep,
+    // with the truth table over a, b, c as reference
+    std::vector<std::pair<literalt, unsigned>> functions = {
+      {a, 0xaa}, {b, 0xcc}, {c, 0xf0}};
+
+    for(std::size_t level = 0; level < 2; level++)
+    {
+      const auto size = functions.size();
+      for(std::size_t i = 0; i < size; i++)
+        for(std::size_t j = 0; j < size; j++)
+          for(unsigned signs = 0; signs < 4; signs++)
+          {
+            const bool s1 = signs & 1, s2 = signs & 2;
+            const auto l =
+              aig.land(functions[i].first ^ s1, functions[j].first ^ s2);
+            const auto value = (functions[i].second ^ (s1 ? 0xff : 0)) &
+                               (functions[j].second ^ (s2 ? 0xff : 0));
+            functions.emplace_back(l, value);
+          }
+    }
+
+    // evaluate the graph
+    std::vector<unsigned> values;
+    auto value_of = [&values](literalt l) -> unsigned
+    {
+      if(l.is_constant())
+        return l.is_true() ? 0xff : 0;
+      return values[l.var_no()] ^ (l.sign() ? 0xff : 0);
+    };
+
+    std::set<std::pair<literalt, literalt>> operands;
+    for(auto &node : aig.nodes)
+    {
+      if(node.is_and())
+      {
+        REQUIRE(operands.emplace(node.a, node.b).second);
+        values.push_back(value_of(node.a) & value_of(node.b));
+      }
+      else
+        values.push_back(functions[node.index()].second);
+    }
+
+    bool all_match = true;
+    for(auto &[l, value] : functions)
+      all_match = all_match && value_of(l) == value;
+    REQUIRE(all_match);
+
+    aig.check_ordering();
+  }
+}
+
+SCENARIO("aigt registers and inputs")
+{
+  aigt aig;
+  const auto i = aig.new_input(bv_varidt{"i", 0});
+  const auto r = aig.new_register(bv_varidt{"r", 3});
+  const auto nondet = aig.new_input();
+
+  THEN("the nodes have the right kind, and refer to the tables")
+  {
+    REQUIRE(aig.get_node(i).is_input());
+    REQUIRE(!aig.get_node(i).is_register());
+    REQUIRE(aig.get_node(r).is_register());
+    REQUIRE(!aig.get_node(r).is_input());
+    REQUIRE(!aig.get_node(r).is_and());
+    REQUIRE(aig.is_register(!r));
+    REQUIRE(!aig.is_register(i));
+    REQUIRE(!aig.is_register(const_literal(true)));
+    REQUIRE(aig.inputs[aig.get_node(i).index()].node == i.var_no());
+    REQUIRE(aig.inputs[aig.get_node(nondet).index()].node == nondet.var_no());
+    REQUIRE(aig.inputs[0].label == bv_varidt{"i", 0});
+    REQUIRE(!aig.inputs[1].label.has_value());
+    REQUIRE(aig.get_register(r).label == bv_varidt{"r", 3});
+  }
+
+  THEN("the next-state function and the initial value can be set")
+  {
+    REQUIRE(!aig.get_register(r).next.has_value());
+    REQUIRE(aig.get_register(r).init == r);
+
+    // the next-state function may have a larger node number
+    const auto next = aig.land(!r, i);
+    aig.set_next(r, !next);
+    aig.set_init(r, true);
+
+    REQUIRE(aig.get_register(r).next == !next);
+    REQUIRE(aig.get_register(r).init.is_true());
+    aig.check_ordering();
+  }
+
+  THEN("truncate removes nodes, table entries and hash entries")
+  {
+    const auto ir = aig.land(i, r);
+    const auto size = aig.number_of_nodes();
+    const auto r2 = aig.new_register(bv_varidt{"r2", 0});
+    const auto x = aig.land(r2, aig.new_input());
+
+    aig.truncate(size);
+
+    REQUIRE(aig.number_of_nodes() == size);
+    REQUIRE(aig.registers.size() == 1);
+    REQUIRE(aig.inputs.size() == 2);
+    REQUIRE(aig.land(r, i) == ir);
+
+    // the numbers of the removed nodes are used again
+    REQUIRE(aig.land(nondet, !i).var_no() == r2.var_no());
+    REQUIRE(aig.land(nondet, r).var_no() != x.var_no());
+    REQUIRE(aig.number_of_nodes() == size + 2);
   }
 }

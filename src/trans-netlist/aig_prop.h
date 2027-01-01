@@ -47,7 +47,7 @@ public:
 
   literalt new_variable() override
   {
-    return dest.new_var_node();
+    return dest.new_input();
   }
 
   size_t no_variables() const override { return dest.number_of_nodes(); }

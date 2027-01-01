@@ -14,6 +14,8 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "aig.h"
 
+#include <set>
+
 typedef std::set<literalt::var_not> aig_terminal_sett;
 typedef std::map<literalt::var_not, aig_terminal_sett> aig_terminalst;
 

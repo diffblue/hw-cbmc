@@ -197,7 +197,7 @@ literalt convert_trans_to_netlistt::new_input()
   var.type=bool_typet();
   var.bits.push_back(var_mapt::vart::bitt());
   var_mapt::vart::bitt &bit=var.bits.back();
-  bit.current=dest.new_var_node();
+  bit.current = dest.new_input(bv_varidt{id, 0});
   bit.next=const_literal(false); // just to fill it
   return bit.current;
 }
@@ -223,14 +223,19 @@ void convert_trans_to_netlistt::allocate_state_variables(netlistt &dest)
   {
     auto &var = var_map_it->second;
 
-    for(auto &bit : var.bits)
+    for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
     {
+      auto &bit = var.bits[bit_nr];
+      const bv_varidt label{var_map_it->first, bit_nr};
+
       // just initialize with something
       bit.current = const_literal(false);
       bit.next = const_literal(false);
 
-      if(var.is_input() || var.is_latch())
-        bit.current = dest.new_var_node();
+      if(var.is_latch())
+        bit.current = dest.new_register(label);
+      else if(var.is_input())
+        bit.current = dest.new_input(label);
     }
   }
 }
@@ -293,6 +298,12 @@ void convert_trans_to_netlistt::operator()(
   {
     finalize_lhs(it);
   }
+
+  // set the next-state functions of the registers
+  for(auto &[_, var] : dest.var_map.map)
+    if(var.is_latch())
+      for(auto &bit : var.bits)
+        dest.set_next(bit.current, bit.next);
 
   // finish the var_map
   dest.var_map.build_reverse_map();
@@ -653,10 +664,10 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
         // The next-state value of a latch, which is constrained to
         // equal its definition below.
         if(lhs.bit->next.is_constant())
-          lhs.bit->next = dest.new_var_node();
+          lhs.bit->next = dest.new_input();
       }
       else if(lhs.bit->current.is_constant())
-        lhs.bit->current = dest.new_var_node();
+        lhs.bit->current = dest.new_input();
       return;
     }
 

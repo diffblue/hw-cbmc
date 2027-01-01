@@ -38,14 +38,6 @@ public:
   using aig_plus_constraintst::print;
   void print(std::ostream &) const;
 
-  void swap(netlistt &other)
-  {
-    aigt::swap(other);
-    other.var_map.swap(var_map);
-    initial.swap(other.initial);
-    transition.swap(other.transition);
-  }
-  
   // additional constraints, given as netlist literals
   // these are implicit conjunctions
   bvt initial;
