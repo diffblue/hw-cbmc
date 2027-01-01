@@ -26,6 +26,7 @@
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
 * SMV: an assignment to the current state (x := e) is an in-state
   constraint, as in NuSMV, and next(...) is not allowed in it
+* SMV: the bounds of range types may be negative, e.g., -6..-1
 
 # EBMC 6.5
 

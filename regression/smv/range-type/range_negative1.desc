@@ -1,0 +1,13 @@
+CORE broken-smt-backend
+range_negative1.smv
+--bound 5
+^\[spec1\] G y <= -1: PROVED( up to bound 5)?$
+^\[spec2\] G y >= -6: PROVED( up to bound 5)?$
+^\[spec3\] G y != -3: REFUTED$
+^\[spec4\] G z = -2: PROVED( up to bound 5)?$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+The bounds of a range type may be negative. The SMT back-end fails with
+"unknown constant bv-7".

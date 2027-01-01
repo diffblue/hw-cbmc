@@ -563,7 +563,7 @@ simple_type_specifier:
              stack_type($$).set(ID_width, stack_expr($4));
            }
            | '{' enumeration_type_body '}' { $$=$2; }
-           | integer_constant DOTDOT_Token integer_constant
+           | range_bound DOTDOT_Token range_bound
            {
              init($$, ID_smv_range);
              stack_type($$).set(ID_from, stack_expr($1));
@@ -680,6 +680,16 @@ boolean_constant:
            ;
 
 integer_constant: integer_number;
+
+// The bounds of a range type may be negative, e.g., -6..-1.
+range_bound: integer_number
+           | MINUS_Token integer_number
+           {
+             $$ = $2;
+             auto value = stack_expr($$).get(ID_value);
+             stack_expr($$).set(ID_value, "-" + id2string(value));
+           }
+           ;
 
 integer_number:
              NUMBER_Token

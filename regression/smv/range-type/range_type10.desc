@@ -1,8 +1,8 @@
-KNOWNBUG
+CORE broken-smt-backend
 range_type10.smv
 
 ^EXIT=0$
 ^SIGNAL=0$
 --
 --
-This fails to parse.
+The range types with negative bounds used to fail to parse.
