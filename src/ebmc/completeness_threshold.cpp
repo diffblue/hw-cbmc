@@ -31,7 +31,7 @@ Author: Daniel Kroening, dkr@amazon.com
 std::optional<mp_integer>
 recurrence_diameter(const transition_systemt &transition_system)
 {
-  mp_integer total_bits = 0;
+  bitst total_bits = bitst{0};
   symbol_tablet symbol_table;
   namespacet ns{symbol_table};
 
@@ -74,10 +74,10 @@ recurrence_diameter(const transition_systemt &transition_system)
     }
   }
 
-  if(total_bits > 8)
+  if(total_bits > bitst{8})
     return {};
 
-  return power(mp_integer{2}, total_bits) - 1;
+  return power(mp_integer{2}, total_bits.get()) - 1;
 }
 
 /// Completeness threshold for given property.
