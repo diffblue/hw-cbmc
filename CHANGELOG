@@ -30,6 +30,7 @@
   operands
 * SMV: array indices and bit-select bounds are checked, array indices may
   be words, as in NuSMV, and arrays of enumeration types are lowered
+* SMV: word constants validate their digits and width
 
 # EBMC 6.5
 

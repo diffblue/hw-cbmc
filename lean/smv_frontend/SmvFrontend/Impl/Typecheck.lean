@@ -303,8 +303,6 @@ def convertWordConstant (src : String) : TcM TExpr := do
       if base == 10 then err "decimal word constant without width"
       else pure (digits.length * (if base == 2 then 1 else if base == 8 then 3 else 4))
     else pure bitsStr.toNat!
-  -- DIFFERENCE: the C++ does not check the digits (KNOWNBUG
-  -- typecheck-errors/invalid_word_digit1)
   let digitValue (c : Char) : Option Nat :=
     if c.isDigit then some (c.toNat - '0'.toNat)
     else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
@@ -318,12 +316,14 @@ def convertWordConstant (src : String) : TcM TExpr := do
       value := value * base + d
     | none => err "invalid digit in word constant"
   if bits < 1 then err "word width must be 1 or larger"
-  -- DIFFERENCE: the C++ keeps the low bits (`from_integer`); NuSMV
-  -- rejects the constant (KNOWNBUG word/word_constant_out_of_range1, 2).
   -- Binary, octal and hexadecimal digits give the bit pattern, so
-  -- `0sb7_1011001` is -39; a signed decimal constant is a magnitude.
-  if value ≥ 2 ^ (if signed && base == 10 then bits - 1 else bits) then
-    err "word constant out of range"
+  -- `0sb7_1011001` is -39; a signed decimal constant is a magnitude, so
+  -- `0sd4_8` is -8, as in NuSMV.
+  if signed && base == 10 then
+    if value > 2 ^ (bits - 1) then
+      err "word constant value is outside of its width"
+  else if value ≥ 2 ^ bits then
+    err "word constant value is outside of its width"
   return .const (.word signed bits value) (.word signed bits)
 
 def boolTy : Ty := .bool
