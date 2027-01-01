@@ -161,7 +161,7 @@ void ic3_solvert::initialize_base_cnf(
   prop_current = node_literal(prop_netlist_lit);
 
   // The initial state constraint, as unit clauses.
-  for(auto n : netlist.initial)
+  for(auto n : netlist.initial_state())
   {
     literalt l = node_literal(n);
     if(!l.is_true())

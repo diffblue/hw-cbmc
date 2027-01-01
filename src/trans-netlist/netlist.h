@@ -11,14 +11,14 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <util/expr.h>
 
-#include "aig.h"
 #include "netlist_symbols.h"
+#include "transition_aig.h"
 #include "var_map.h"
 
 #include <iosfwd>
 #include <variant>
 
-class netlistt:public aig_plus_constraintst
+class netlistt : public transition_aigt
 {
 public:
   var_mapt var_map;
@@ -34,13 +34,8 @@ public:
   {
   }
 
-  using aig_plus_constraintst::print;
+  using transition_aigt::print;
   void print(std::ostream &) const;
-
-  // additional constraints, given as netlist literals
-  // these are implicit conjunctions
-  bvt initial;
-  bvt transition;
 
   // The properties and the assumptions. These are converted together with
   // the design; the engines do not convert expressions.

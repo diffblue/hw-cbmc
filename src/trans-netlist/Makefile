@@ -1,5 +1,6 @@
 SRC = aig.cpp \
       aig_prop.cpp \
+      aig_simplify.cpp \
       aig_terminals.cpp \
       bmc_map.cpp \
       build_netlist_var_map.cpp \
@@ -15,6 +16,7 @@ SRC = aig.cpp \
       trans_to_netlist_simple.cpp \
       trans_trace.cpp \
       trans_trace_netlist.cpp \
+      transition_aig.cpp \
       unwind_netlist.cpp \
       var_map.cpp \
       # last line

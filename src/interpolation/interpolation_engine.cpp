@@ -208,7 +208,7 @@ literalt imct::conjunction(
 literalt imct::encode_reach(const bmc_mapt &bmc_map, cnft &solver)
 {
   bvt disjuncts;
-  disjuncts.push_back(conjunction(netlist.initial, bmc_map, 0, solver));
+  disjuncts.push_back(conjunction(netlist.initial_state(), bmc_map, 0, solver));
 
   auto leaf_literal = [&bmc_map](unsigned node)
   { return bmc_map.get(0, node); };

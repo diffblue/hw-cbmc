@@ -19,7 +19,6 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <memory>
 #include <ostream>
 #include <string>
-#include <unordered_set>
 #include <vector>
 
 extern "C"
@@ -67,39 +66,6 @@ static std::string aiger_symbol_name(const bv_varidt &bit)
     id2string(bit.id) + '[' + std::to_string(bit.bit_nr) + ']');
 }
 
-/// Split a netlist literal into the conjuncts given by its
-/// (non-negated) AND nodes. The constant TRUE yields no conjunct.
-/// This uses an explicit stack, as the conjunction may be deep, and
-/// visits shared AND nodes once.
-static bvt flatten_conjunction(const netlistt &netlist, const bvt &literals)
-{
-  bvt conjuncts;
-  std::vector<literalt> stack(literals.rbegin(), literals.rend());
-  std::unordered_set<literalt::var_not> visited;
-
-  while(!stack.empty())
-  {
-    literalt l = stack.back();
-    stack.pop_back();
-
-    if(l.is_true())
-      continue;
-
-    if(!l.is_constant() && !l.sign() && netlist.nodes[l.var_no()].is_and())
-    {
-      if(!visited.insert(l.var_no()).second)
-        continue; // already flattened
-      const auto &node = netlist.nodes[l.var_no()];
-      stack.push_back(node.b);
-      stack.push_back(node.a);
-    }
-    else
-      conjuncts.push_back(l);
-  }
-
-  return conjuncts;
-}
-
 void output_aiger(
   const netlistt &netlist,
   const ebmc_propertiest &properties,
@@ -134,7 +100,7 @@ void output_aiger(
   bvt residual_initial;
 
   {
-    bvt conjuncts = flatten_conjunction(netlist, netlist.initial);
+    bvt conjuncts = flatten_conjunction(netlist, netlist.initial_state());
 
     for(auto l : conjuncts)
     {

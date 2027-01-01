@@ -1,0 +1,13 @@
+CORE
+smv1.smv
+--bdd --no-coi --verbosity 9
+^\[spec1\] AG \(x = 0 \| x != 0\): PROVED$
+^\[spec2\] AG !\(z & x != 3\): PROVED$
+^\[spec3\] AG x != 4: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^Cone of influence:
+^warning: ignoring
+--
+--no-coi builds the BDDs for the whole netlist, and gives the same verdicts.

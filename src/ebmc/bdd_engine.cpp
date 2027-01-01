@@ -20,6 +20,7 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 #include <temporal-logic/ltl.h>
 #include <temporal-logic/sva_to_ltl.h>
 #include <temporal-logic/temporal_logic.h>
+#include <trans-netlist/aig_simplify.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
 
@@ -67,6 +68,13 @@ protected:
   const namespacet ns;
   netlistt netlist;
 
+  // The part of the netlist that the atomic propositions and the assumptions
+  // depend on. The BDDs are built for this one only. Counterexamples are
+  // computed with the netlist.
+  simplified_aigt simplified;
+
+  void simplify_netlist();
+
   static std::optional<exprt> property_supported(const exprt &);
 
   // a conjunction that contains F G p
@@ -98,8 +106,8 @@ protected:
 
   std::vector<BDD> initial_BDDs;
 
-  // The literals of the 'always p' assumptions that build_BDDs adds to
-  // the in-state constraints of the transition relation
+  // The netlist literals of the 'always p' assumptions, which are in-state
+  // constraints of the transition relation
   std::vector<literalt> assumption_literals;
 
   bdd_transition_relationt transition_relation;
@@ -144,6 +152,7 @@ protected:
   }
 
   void get_atomic_propositions(const exprt &);
+  void get_assumptions();
   void check_property(propertyt &);
 
   // a trace of the given number of timeframes that ends in a state
@@ -316,6 +325,10 @@ property_checker_resultt bdd_enginet::operator()()
         !property.is_failure())
         get_atomic_propositions(property.normalized_expr);
 
+    get_assumptions();
+
+    simplify_netlist();
+
     message.status() << "Building BDD for netlist" << messaget::eom;
 
     allocate_vars();
@@ -425,7 +438,7 @@ Function: bdd_enginet::allocate_vars
 void bdd_enginet::allocate_vars()
 {
   // gather variables according to variable ordering
-  for(const auto &reg : netlist.registers)
+  for(const auto &reg : simplified.aig.registers)
   {
     auto &var = vars[reg.label];
     var.is_input = false;
@@ -435,7 +448,7 @@ void bdd_enginet::allocate_vars()
 
   std::size_t nondet_counter = 0;
 
-  for(const auto &input : netlist.inputs)
+  for(const auto &input : simplified.aig.inputs)
   {
     auto &var = vars[input.label.value_or(bv_varidt{"nondet", nondet_counter})];
     var.is_input = true;
@@ -1329,6 +1342,52 @@ void bdd_enginet::get_atomic_propositions(const exprt &expr)
   }
 }
 
+/// Gets the literals of the assumptions that assumption_supported() accepts,
+/// other than those that are trivially true.
+void bdd_enginet::get_assumptions()
+{
+  for(auto &property : properties.properties)
+  {
+    auto &expr = property.normalized_expr;
+    if(
+      property.is_assumed() && expr.id() == ID_sva_always &&
+      !has_temporal_operator(to_unary_expr(expr).op()))
+    {
+      auto l = netlist.invariant_literal(property.identifier);
+      CHECK_RETURN(l.has_value());
+      assumption_literals.push_back(*l);
+    }
+  }
+}
+
+/// Reduces the netlist to what the atomic propositions and the assumptions
+/// depend on, unless --no-coi is given.
+void bdd_enginet::simplify_netlist()
+{
+  bvt roots = assumption_literals;
+  for(const auto &[_, a] : atomic_propositions)
+    roots.push_back(a.l);
+
+  if(cmdline.isset("no-coi"))
+  {
+    for(std::size_t n = 0; n < netlist.number_of_nodes(); n++)
+      roots.emplace_back(n, false);
+
+    simplified = rebuild(netlist, {}, roots, netlist.initial);
+  }
+  else
+  {
+    transition_aigt source = netlist;
+    split_initial_state(source);
+    simplified = cone_of_influence(source, roots);
+
+    message.statistics() << "Cone of influence: "
+                         << simplified.aig.number_of_nodes() << " of "
+                         << netlist.number_of_nodes() << " nodes"
+                         << messaget::eom;
+  }
+}
+
 /*******************************************************************\
 
 Function: bdd_enginet::build_BDDs
@@ -1343,7 +1402,17 @@ Function: bdd_enginet::build_BDDs
 
 void bdd_enginet::build_BDDs()
 {
-  std::vector<BDD> BDDs(netlist.nodes.size());
+  const auto &aig = simplified.aig;
+
+  // the literal of the simplified AIG for a root
+  auto new_literal = [this](literalt l)
+  {
+    const auto result = simplified.map(l);
+    CHECK_RETURN(result.has_value());
+    return *result;
+  };
+
+  std::vector<BDD> BDDs(aig.nodes.size());
 
   // attach the current-state BDDs to their AIG nodes
   for(const auto &[_, var] : vars)
@@ -1351,10 +1420,10 @@ void bdd_enginet::build_BDDs()
     BDDs[var.node] = var.current_bdd;
   }
 
-  for(std::size_t i=0; i<netlist.nodes.size(); i++)
+  for(std::size_t i = 0; i < aig.nodes.size(); i++)
   {
-    const netlistt::nodet &n=netlist.nodes[i];
-  
+    const aigt::nodet &n = aig.nodes[i];
+
     // A node is either an 'and' or a variable/nondet
     if(n.is_and())
     {
@@ -1388,37 +1457,25 @@ void bdd_enginet::build_BDDs()
     }
 
   // general AIG conditions
-  for(literalt l : netlist.constraints)
+  for(literalt l : aig.constraints)
     transition_relation.constraint_conjuncts.push_back(aig2bdd(l, BDDs));
 
   // initial state conditions
-  for(literalt l : netlist.initial)
+  for(literalt l : aig.initial_state())
     initial_BDDs.push_back(aig2bdd(l, BDDs));
     
   // transition conditions
-  for(literalt l : netlist.transition)
+  for(literalt l : aig.transition)
     transition_relation.transition_conjuncts.push_back(aig2bdd(l, BDDs));
 
   // atomic propositions
   for(auto & p : atomic_propositions)
-    p.second.bdd=aig2bdd(p.second.l, BDDs);
+    p.second.bdd = aig2bdd(new_literal(p.second.l), BDDs);
 
   // assumptions
-  for(auto &property : properties.properties)
-    if(property.is_assumed())
-    {
-      // We currently only do sva_always assumptions.
-      auto &expr = property.normalized_expr;
-      if(
-        expr.id() == ID_sva_always &&
-        !has_temporal_operator(to_unary_expr(expr).op()))
-      {
-        auto l = netlist.invariant_literal(property.identifier);
-        CHECK_RETURN(l.has_value());
-        transition_relation.constraint_conjuncts.push_back(aig2bdd(*l, BDDs));
-        assumption_literals.push_back(*l);
-      }
-    }
+  for(auto l : assumption_literals)
+    transition_relation.constraint_conjuncts.push_back(
+      aig2bdd(new_literal(l), BDDs));
 }
 
 /*******************************************************************\
