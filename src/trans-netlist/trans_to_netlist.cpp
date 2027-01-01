@@ -246,7 +246,7 @@ void convert_trans_to_netlistt::operator()(
   rhs_list.clear();
   constraint_list.clear();
 
-  dest.var_map = build_netlist_var_map(symbol_table, module);
+  dest.var_map = build_netlist_var_map(symbol_table, module, trans);
   allocate_state_variables(dest);
 
   // setup lhs_map

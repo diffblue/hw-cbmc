@@ -72,7 +72,7 @@ void convert_trans_to_netlist_simplet::operator()(
   const std::map<irep_idt, exprt> &properties)
 {
   // identify the variables we want in the AIG
-  dest.var_map = build_netlist_var_map(symbol_table, module);
+  dest.var_map = build_netlist_var_map(symbol_table, module, trans);
 
   // allocate AIG nodes
   allocate_nodes(dest);

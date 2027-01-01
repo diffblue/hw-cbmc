@@ -1,0 +1,11 @@
+CORE
+reset_released1.sv
+--top main --reset main.rst==1 --bound 5
+^\[main\.p0\] always !\(main\.x && main\.rst\): PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The reset input is 0 in all states but the initial one. This is a constraint
+on the next-state value of an input.

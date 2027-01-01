@@ -16,8 +16,7 @@ functions of the latches are total: `next s i` is the successor of `s` under
 the input `i`.  The initial-state predicate, the invariant constraints
 (`netlist.constraints`, which include the assumptions), the transition
 constraints (`netlist.transition`) and the property may all depend on the
-input of their timeframe; `--reset` makes the initial-state predicate depend
-on an input. -/
+input of their timeframe. -/
 structure Netlist where
   S : Type
   I : Type

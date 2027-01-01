@@ -79,7 +79,7 @@ Classification used below:
 | `extract_state` skipping don't-care bits | — | SOUND-OPT with a precondition, see 3.5 |
 | `constraint_lit` protocol | `Netlist.con` for `lift`; otherwise partly, see 5.1 | LEAN-GAP |
 | `new_minisat_solver`: decisions restricted to latches and inputs | assumption 1 of `README.md` | SUSPECTED-BUG, confirmed by `division1`; see 3.8 |
-| initial-state constraint that mentions an input (`--reset`) | assumption 2 of `README.md` | SUSPECTED-BUG, confirmed by `reset1`; see 3.9 |
+| initial-state constraint that mentions an input (earlier: `--reset`) | assumption 2 of `README.md` | SUSPECTED-BUG, was confirmed by `reset1`; see 3.9 |
 | frame-solver construction and recycling, `releaseVar`, Bloom signature, `recording_cnft` replay, statistics | — | UNMODELLED |
 | netlist → CNF (`unwind`), `bmc_map`, `collect_latches_and_inputs` | — | UNMODELLED (stated assumption) |
 
@@ -402,15 +402,20 @@ initial state and the bad state of timeframe 0 share one input value, and
 `TS.init` and `TS.bad` quantify their inputs separately. A `Counterexample`
 of `TS` of length 1 need not be a counterexample of the design.
 
+**Update:** `--reset` no longer gives such a constraint. An input whose next
+value is constrained, which `--reset` does, is now a latch of the netlist, and
+the three tests below report `PROVED`. What follows describes the earlier
+behaviour.
+
 `--reset` makes the constraint mention an input. In
 `regression/ebmc/CLI/reset3.sv`, `data` is a latch that is 1 after the first
 clock, `rst` is an input, and the property is disabled when `rst` holds.
 With `--reset main.rst`, `rst = 1` in the initial state, so there is no
 counterexample of length 1; `--ic3` reports `REFUTED` with one, taking
 `rst = 1` for the initial state and `rst = 0` for the bad one. BMC and
-k-induction report `PROVED`. `regression/ebmc/ic3/reset1` is the KNOWNBUG
+k-induction report `PROVED`. `regression/ebmc/ic3/reset1` is the
 test; `smv-netlist/array_assignment.sv --reset main.rst` and
-`k-induction/disable_iff1.sv --reset main.reset` behave the same way.
+`k-induction/disable_iff1.sv --reset main.reset` behaved the same way.
 
 The Lean model has no repair for this. Making the state contain the inputs
 of its timeframe (`S` = latches × inputs, `next` leaving the next inputs
@@ -889,8 +894,7 @@ fails (`regression/ebmc/BDD/trans_current_state1`).
 
 The length of the window is a heuristic.  Nothing is claimed about
 it: if it is too short, the engine reports `FAILURE` instead of `REFUTED`,
-which is not a verdict.  `spurious1` is a design for which no window can
-help, since the property holds.
+which is not a verdict.
 
 ### 8.4 What this changes about `REFUTED`
 
@@ -900,6 +904,5 @@ counterexample of the design by finite reachability (#2860) whatever the
 IC3 solver did.  It then rests on
 bounded model checking, not on assumptions 1 and 2.  When no trace is
 computed, because none is asked for or because `netlist_trace_supported`
-fails, the engine behaves as before, and `reset1` is still a wrong
-`REFUTED` (§3.9).  The trace can be longer than the solver's
-counterexample (`reset_trace1`).
+fails, the engine behaves as before (§3.9).  The trace can be longer than
+the solver's counterexample.

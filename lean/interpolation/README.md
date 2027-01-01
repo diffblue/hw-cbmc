@@ -74,7 +74,7 @@ LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
   `J s → ∀ i, Reach reach s i`, which is what an unsatisfiable `J ∧ ¬R`
   with a free input establishes. This is stronger than `J ⊆ ∃ i. R`, so the
   check may fail to see a fixpoint when the initial-state predicate depends
-  on an input (`--reset`); it is never wrong.
+  on an input; it is never wrong.
 * **`ProofOk` and the labels.** The original clauses that CaDiCaL reports to
   the tracer are the clauses that `cadical_itpt::lcnf` passed to it, with
   the partition that was current at the time (CaDiCaL reports them

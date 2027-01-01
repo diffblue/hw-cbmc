@@ -45,14 +45,13 @@ though, so `Lift.lean` brings them back, together with the constraints, to
 say what the query establishes (`Netlist`, `Denotes`).
 
 **Limitation: `init` is a predicate over the latches alone.**  A netlist
-whose initial-state constraint mentions an input, as `--reset` makes it, is
-not an instance of `TS`: the initial state and a bad state at timeframe 0
-share one input value there, whereas `init` and `bad` here quantify their
-inputs separately.  A `Counterexample` of `TS` is then not necessarily one
-of the design.  `regression/ebmc/ic3/reset1` is a design with this shape on
-which the engine reports a wrong `REFUTED`; `README.md` (assumption 2) and
-`AUDIT.md` §3.9 describe it.  The theorems about `TS` hold, and say
-nothing about such designs. -/
+whose initial-state constraint mentions an input is not an instance of
+`TS`: the initial state and a bad state at timeframe 0 share one input value
+there, whereas `init` and `bad` here quantify their inputs separately.  A
+`Counterexample` of `TS` is then not necessarily one of the design, and the
+engine can report a wrong `REFUTED`; `README.md` (assumption 2) and `AUDIT.md` §3.9 describe it.  `--reset` does not give
+such a netlist, since it makes the reset input a latch.  The theorems about
+`TS` hold, and say nothing about such designs. -/
 structure TS (S : Type) where
   /-- The initial states.  Over the latches only, see the limitation
   above. -/
