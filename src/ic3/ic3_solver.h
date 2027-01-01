@@ -35,7 +35,6 @@ clauset negate_cube(const cubet &cube);
 
 class cnft;
 class recording_cnft;
-class bmc_mapt;
 
 namespace IctMinisat
 {
@@ -121,8 +120,8 @@ private:
 
   static bool subsumes(const frame_clauset &a, const frame_clauset &b);
 
-  void initialize_base_cnf(const netlistt &, const bmc_mapt &, literalt);
-  void collect_latches_and_inputs(const netlistt &, const bmc_mapt &);
+  void initialize_base_cnf(const netlistt &, literalt);
+  void collect_latches_and_inputs(const netlistt &);
   void initialize_init_solver();
   void analyze_initial_state();
 

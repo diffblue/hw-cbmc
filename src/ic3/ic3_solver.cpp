@@ -17,8 +17,6 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <old-ic3/minisat/minisat/core/Solver.h>
 #include <solvers/sat/cnf_clause_list.h>
 #include <solvers/sat/satcheck.h>
-#include <trans-netlist/bmc_map.h>
-#include <trans-netlist/unwind_netlist.h>
 
 #include <algorithm>
 #include <chrono>
@@ -122,51 +120,50 @@ static void add_minisat_clause(IctMinisat::Solver &S, const bvt &clause)
 // ic3_solvert implementation
 // ============================================================
 
+/// The CNF literal of a netlist literal. The CNF variable of a node is its
+/// node number plus one, as CNF variables start at one.
+static literalt node_literal(literalt l)
+{
+  return l.is_constant() ? l : literalt(l.var_no() + 1, l.sign());
+}
+
 void ic3_solvert::initialize_base_cnf(
   const netlistt &netlist,
-  const bmc_mapt &bmc_map,
   literalt prop_netlist_lit)
 {
-  {
-    // We ask unwind() to assert neither the invariant constraints
-    // (netlist.constraints) nor the transition constraints
-    // (netlist.transition). The base CNF is then the AIG only, which
-    // gives every gate and every next-state function as a total function
-    // of the latches and the inputs. The constraints are conjoined into
-    // constraint_lit below.
-    // In the lifting solver, an asserted constraint would weaken lift()'s
-    // implication "cube ∧ inputs ∧ T ⇒ target" to hold only modulo that
-    // constraint: a state that violates it under the fixed input values
-    // satisfies the implication vacuously. For a transition constraint,
-    // these are the states without successor under these input values,
-    // e.g., when the constraint ties an input to the state. Such states
-    // would enter widened cubes and give spurious counterexample chains.
-    messaget message{message_handler};
-    unwind_optionst unwind_options;
-    unwind_options.add_initial_state = false;
-    unwind_options.add_constraints = false;
-    unwind_options.add_transition_constraints = false;
-    ::unwind(netlist, bmc_map, message, *base_cnf, unwind_options, 0);
-  }
+  // The base CNF is the AIG only, which gives every gate and every
+  // next-state function as a total function of the registers and the inputs.
+  // It asserts neither the invariant constraints (netlist.constraints) nor
+  // the transition constraints (netlist.transition), which are conjoined
+  // into constraint_lit below.
+  // In the lifting solver, an asserted constraint would weaken lift()'s
+  // implication "cube ∧ inputs ∧ T ⇒ target" to hold only modulo that
+  // constraint: a state that violates it under the fixed input values
+  // satisfies the implication vacuously. For a transition constraint,
+  // these are the states without successor under these input values,
+  // e.g., when the constraint ties an input to the state. Such states
+  // would enter widened cubes and give spurious counterexample chains.
+  base_cnf->set_no_variables(netlist.number_of_nodes() + 1);
 
-  // Record the gate structure: unwind() has given every AND node of the
-  // netlist a variable and the three clauses that define it.
   for(std::size_t n = 0; n < netlist.number_of_nodes(); n++)
   {
-    const aig_nodet &node = netlist.get_node(literalt(n, false));
+    const aig_nodet &node = netlist.nodes[n];
     if(node.is_and())
-      set_fanin(
-        bmc_map.translate(0, literalt(n, false)),
-        bmc_map.translate(0, node.a),
-        bmc_map.translate(0, node.b));
+    {
+      const literalt o = node_literal(literalt(n, false));
+      const literalt a = node_literal(node.a);
+      const literalt b = node_literal(node.b);
+      base_cnf->gate_and(a, b, o);
+      set_fanin(o, a, b);
+    }
   }
 
-  prop_current = bmc_map.translate(0, prop_netlist_lit);
+  prop_current = node_literal(prop_netlist_lit);
 
   // The initial state constraint, as unit clauses.
   for(auto n : netlist.initial)
   {
-    literalt l = bmc_map.translate(0, n);
+    literalt l = node_literal(n);
     if(!l.is_true())
       init_units.push_back(l);
   }
@@ -196,7 +193,7 @@ void ic3_solvert::initialize_base_cnf(
     literalt c_all = const_literal(true);
     for(auto c : netlist.constraints)
     {
-      literalt tc = bmc_map.translate(0, c);
+      literalt tc = node_literal(c);
       auto before = base_cnf->no_variables();
       literalt r = base_cnf->land(c_all, tc);
       if(base_cnf->no_variables() > before)
@@ -205,7 +202,7 @@ void ic3_solvert::initialize_base_cnf(
     }
     for(auto c : netlist.transition)
     {
-      literalt tc = bmc_map.translate(0, c);
+      literalt tc = node_literal(c);
       auto before = base_cnf->no_variables();
       literalt r = base_cnf->land(c_all, tc);
       if(base_cnf->no_variables() > before)
@@ -602,36 +599,17 @@ void ic3_solvert::prepare_query(
   st.temp.swap(new_temp);
 }
 
-void ic3_solvert::collect_latches_and_inputs(
-  const netlistt &netlist,
-  const bmc_mapt &bmc_map)
+void ic3_solvert::collect_latches_and_inputs(const netlistt &netlist)
 {
-  // Collect latch and input literals.
-  for(auto v_it : netlist.var_map.sorted())
+  for(const auto &reg : netlist.registers)
   {
-    const var_mapt::vart &var = v_it->second;
-    if(var.is_latch())
-    {
-      for(const auto &bit : var.bits)
-      {
-        literalt current = bmc_map.translate(0, bit.current);
-        if(current.is_constant())
-          continue;
-        literalt next = bmc_map.translate(0, bit.next);
-        current_to_latch[current.var_no()] = latches.size();
-        latches.push_back({current, next});
-      }
-    }
-    else if(var.is_input() || var.is_nondet())
-    {
-      for(const auto &bit : var.bits)
-      {
-        literalt current = bmc_map.translate(0, bit.current);
-        if(!current.is_constant())
-          input_lits.push_back(current);
-      }
-    }
+    const literalt current = node_literal(literalt(reg.node, false));
+    current_to_latch[current.var_no()] = latches.size();
+    latches.push_back({current, node_literal(*reg.next)});
   }
+
+  for(const auto &input : netlist.inputs)
+    input_lits.push_back(node_literal(literalt(input.node, false)));
 
   lit_activity.resize(latches.size(), 0.0f);
 
@@ -710,9 +688,8 @@ ic3_solvert::ic3_solvert(
   // Encode the netlist into CNF: one timeframe only — the next-state
   // functions are nodes in the same variable space.
   base_cnf = std::make_unique<recording_cnft>(message_handler);
-  bmc_mapt bmc_map(netlist, 1, *base_cnf);
-  initialize_base_cnf(netlist, bmc_map, prop_netlist_lit);
-  collect_latches_and_inputs(netlist, bmc_map);
+  initialize_base_cnf(netlist, prop_netlist_lit);
+  collect_latches_and_inputs(netlist);
   compute_permanent_cones();
   initialize_init_solver();
   analyze_initial_state();

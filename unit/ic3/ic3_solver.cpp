@@ -23,18 +23,10 @@ static netlistt make_single_latch_netlist(
   netlistt netlist;
 
   // Node 0: primary input (represents the current-state bit)
-  literalt current = netlist.new_input();
+  literalt current = netlist.new_register(bv_varidt{"current", 0});
   REQUIRE(current.var_no() == 0);
 
-  // Register the latch in the var_map.
-  var_mapt::vart var;
-  var.vartype = var_mapt::vart::vartypet::LATCH;
-  var.type = typet(ID_bool);
-  var.bits.resize(1);
-  var.bits[0].current = current;
-  var.bits[0].next = next_lit;
-  netlist.var_map.map.emplace("latch0", var);
-  netlist.var_map.add("latch0", 0, var);
+  netlist.set_next(current, next_lit);
 
   // Initial state constraint
   netlist.initial.push_back(init_lit);
@@ -120,34 +112,18 @@ SCENARIO("ic3_solvert proves a property on a two-latch system")
     netlistt netlist;
 
     // Node 0: latch a (toggles)
-    literalt a_current = netlist.new_input();
+    literalt a_current = netlist.new_register(bv_varidt{"a_current", 0});
     // Node 1: latch b (stays 0)
-    literalt b_current = netlist.new_input();
+    literalt b_current = netlist.new_register(bv_varidt{"b_current", 0});
 
     // a's next = !a (toggle)
     literalt a_next = !a_current;
     // b's next = b (stays the same)
     literalt b_next = b_current;
 
-    // Register latch a
-    var_mapt::vart var_a;
-    var_a.vartype = var_mapt::vart::vartypet::LATCH;
-    var_a.type = typet(ID_bool);
-    var_a.bits.resize(1);
-    var_a.bits[0].current = a_current;
-    var_a.bits[0].next = a_next;
-    netlist.var_map.map.emplace("a", var_a);
-    netlist.var_map.add("a", 0, var_a);
+    netlist.set_next(a_current, a_next);
 
-    // Register latch b
-    var_mapt::vart var_b;
-    var_b.vartype = var_mapt::vart::vartypet::LATCH;
-    var_b.type = typet(ID_bool);
-    var_b.bits.resize(1);
-    var_b.bits[0].current = b_current;
-    var_b.bits[0].next = b_next;
-    netlist.var_map.map.emplace("b", var_b);
-    netlist.var_map.add("b", 0, var_b);
+    netlist.set_next(b_current, b_next);
 
     // Init: a=0, b=0
     netlist.initial.push_back(!a_current);
@@ -173,9 +149,9 @@ SCENARIO("ic3_solvert proves a property requiring inductive strengthening")
     netlistt netlist;
 
     // Node 0: bit 0 of counter
-    literalt b0 = netlist.new_input();
+    literalt b0 = netlist.new_register(bv_varidt{"b0", 0});
     // Node 1: bit 1 of counter
-    literalt b1 = netlist.new_input();
+    literalt b1 = netlist.new_register(bv_varidt{"b1", 0});
     // Node 2: input (nondeterministic choice to increment or not)
     literalt inp = netlist.new_input();
 
@@ -211,34 +187,9 @@ SCENARIO("ic3_solvert proves a property requiring inductive strengthening")
     literalt not_b1_and_carry = netlist.land(!b1, carry);
     literalt next_b1 = !netlist.land(!b1_and_not_carry, !not_b1_and_carry);
 
-    // Register latches
-    var_mapt::vart var_b0;
-    var_b0.vartype = var_mapt::vart::vartypet::LATCH;
-    var_b0.type = typet(ID_bool);
-    var_b0.bits.resize(1);
-    var_b0.bits[0].current = b0;
-    var_b0.bits[0].next = next_b0;
-    netlist.var_map.map.emplace("b0", var_b0);
-    netlist.var_map.add("b0", 0, var_b0);
+    netlist.set_next(b0, next_b0);
 
-    var_mapt::vart var_b1;
-    var_b1.vartype = var_mapt::vart::vartypet::LATCH;
-    var_b1.type = typet(ID_bool);
-    var_b1.bits.resize(1);
-    var_b1.bits[0].current = b1;
-    var_b1.bits[0].next = next_b1;
-    netlist.var_map.map.emplace("b1", var_b1);
-    netlist.var_map.add("b1", 0, var_b1);
-
-    // Register input
-    var_mapt::vart var_inp;
-    var_inp.vartype = var_mapt::vart::vartypet::INPUT;
-    var_inp.type = typet(ID_bool);
-    var_inp.bits.resize(1);
-    var_inp.bits[0].current = inp;
-    var_inp.bits[0].next = inp;
-    netlist.var_map.map.emplace("inp", var_inp);
-    netlist.var_map.add("inp", 0, var_inp);
+    netlist.set_next(b1, next_b1);
 
     // Init: counter = 0
     netlist.initial.push_back(!b0);
@@ -264,9 +215,9 @@ SCENARIO("ic3_solvert reports the length of a deeper counterexample")
     netlistt netlist;
 
     // Node 0: bit 0 of counter
-    literalt b0 = netlist.new_input();
+    literalt b0 = netlist.new_register(bv_varidt{"b0", 0});
     // Node 1: bit 1 of counter
-    literalt b1 = netlist.new_input();
+    literalt b1 = netlist.new_register(bv_varidt{"b1", 0});
 
     // The counter increments unconditionally:
     // next_b0 = !b0
@@ -277,24 +228,9 @@ SCENARIO("ic3_solvert reports the length of a deeper counterexample")
     literalt not_b1_and_b0 = netlist.land(!b1, b0);
     literalt next_b1 = !netlist.land(!b1_and_not_b0, !not_b1_and_b0);
 
-    // Register latches
-    var_mapt::vart var_b0;
-    var_b0.vartype = var_mapt::vart::vartypet::LATCH;
-    var_b0.type = bool_typet{};
-    var_b0.bits.resize(1);
-    var_b0.bits[0].current = b0;
-    var_b0.bits[0].next = next_b0;
-    netlist.var_map.map.emplace("b0", var_b0);
-    netlist.var_map.add("b0", 0, var_b0);
+    netlist.set_next(b0, next_b0);
 
-    var_mapt::vart var_b1;
-    var_b1.vartype = var_mapt::vart::vartypet::LATCH;
-    var_b1.type = bool_typet{};
-    var_b1.bits.resize(1);
-    var_b1.bits[0].current = b1;
-    var_b1.bits[0].next = next_b1;
-    netlist.var_map.map.emplace("b1", var_b1);
-    netlist.var_map.add("b1", 0, var_b1);
+    netlist.set_next(b1, next_b1);
 
     // Init: counter = 0
     netlist.initial.push_back(!b0);
@@ -381,30 +317,18 @@ static std::pair<netlistt, literalt> make_gate_initial_netlist(initialt initial)
 {
   netlistt netlist;
 
-  literalt a = netlist.new_input();
-  literalt x = netlist.new_input();
-  literalt y = netlist.new_input();
-  literalt z = netlist.new_input();
+  literalt a = netlist.new_register(bv_varidt{"a", 0});
+  literalt x = netlist.new_register(bv_varidt{"x", 0});
+  literalt y = netlist.new_register(bv_varidt{"y", 0});
+  literalt z = netlist.new_register(bv_varidt{"z", 0});
 
   // next_z = z OR !a
   literalt next_z = !netlist.land(!z, a);
 
-  auto add_latch = [&netlist](const char *name, literalt current, literalt next)
-  {
-    var_mapt::vart var;
-    var.vartype = var_mapt::vart::vartypet::LATCH;
-    var.type = bool_typet{};
-    var.bits.resize(1);
-    var.bits[0].current = current;
-    var.bits[0].next = next;
-    netlist.var_map.map.emplace(name, var);
-    netlist.var_map.add(name, 0, var);
-  };
-
-  add_latch("a", a, a);
-  add_latch("x", x, x);
-  add_latch("y", y, y);
-  add_latch("z", z, next_z);
+  netlist.set_next(a, a);
+  netlist.set_next(x, x);
+  netlist.set_next(y, y);
+  netlist.set_next(z, next_z);
 
   netlist.initial.push_back(!z);
   initial(netlist, a, x, y);
