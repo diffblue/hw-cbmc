@@ -200,7 +200,6 @@ Each is marked `DIFFERENCE` in the source.
 | bit-select beyond the width | not checked | error | `typecheck-errors/bit_select_out_of_range1` |
 | invalid digit in a word constant | not checked | error | `typecheck-errors/invalid_word_digit1` |
 | word constant too large for its width | silently wrapped | error | `word/word_constant_out_of_range1`, `2` |
-| non-constant `uwconst`/`swconst`/`resize`/`extend` argument | `PRECONDITION` fails | error | `typecheck-errors/uwconst_nonconstant1` |
 | `a.b` on a non-identifier, `a[i]:=` on an array element, … | `PRECONDITION`/`DATA_INVARIANT` fails | error | — |
 | `next(d)` for a define `d` that uses `next` | accepted (two states ahead) | error | — |
 | `case` with sets on the right of an assignment | `cond_exprt::lower` ignores the last condition | no branch applying is undefined | — |

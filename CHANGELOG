@@ -26,6 +26,8 @@
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
 * SMV: an assignment to the current state (x := e) is an in-state
   constraint, as in NuSMV, and next(...) is not allowed in it
+* SMV: swconst, uwconst, resize and extend diagnose non-constant and non-word
+  operands
 
 # EBMC 6.5
 
