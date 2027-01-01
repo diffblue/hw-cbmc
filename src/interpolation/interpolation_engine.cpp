@@ -43,9 +43,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <temporal-logic/ctl.h>
 #include <temporal-logic/ltl.h>
 #include <temporal-logic/temporal_logic.h>
-#include <trans-netlist/aig_prop.h>
 #include <trans-netlist/bmc_map.h>
-#include <trans-netlist/instantiate_netlist.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
 #include <verilog/sva_expr.h>
@@ -505,13 +503,10 @@ property_checker_resultt interpolation_engine(
   {
     if(property.is_assumed())
     {
-      aig_prop_constraintt aig_prop(netlist, message_handler);
-      netlist.constraints.push_back(instantiate_convert(
-        aig_prop,
-        netlist.var_map,
-        to_unary_expr(property.normalized_expr).op(),
-        ns,
-        message_handler));
+      const auto assumption_lit =
+        netlist.invariant_literal(property.identifier);
+      CHECK_RETURN(assumption_lit.has_value());
+      netlist.constraints.push_back(*assumption_lit);
     }
   }
 
@@ -539,17 +534,10 @@ property_checker_resultt interpolation_engine(
     message.status() << "Checking " << property.name
                      << " with interpolation engine" << messaget::eom;
 
-    // add the property cone to a copy of the netlist
-    netlistt prop_netlist(netlist);
-    aig_prop_constraintt aig_prop(prop_netlist, message_handler);
-    literalt prop_lit = instantiate_convert(
-      aig_prop,
-      prop_netlist.var_map,
-      to_unary_expr(property.normalized_expr).op(),
-      ns,
-      message_handler);
+    const auto prop_lit = netlist.invariant_literal(property.identifier);
+    CHECK_RETURN(prop_lit.has_value());
 
-    imct imc{prop_netlist, prop_lit, message_handler};
+    imct imc{netlist, *prop_lit, message_handler};
     auto result = imc(max_k);
 
     if(result.outcome == resultt::outcomet::REFUTED && with_trace)

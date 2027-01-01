@@ -8,7 +8,10 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "netlist.h"
 
+#include <util/std_expr.h>
+
 #include <solvers/flattening/boolbv_width.h>
+#include <solvers/prop/literal_expr.h>
 
 #include <ctype.h>
 #include <sstream>
@@ -88,4 +91,25 @@ void netlistt::print(std::ostream &out) const
   }
   
   out << '\n' << std::flush;
+}
+
+std::optional<literalt>
+netlistt::invariant_literal(const irep_idt &property_identifier) const
+{
+  auto entry = properties.find(property_identifier);
+
+  if(entry == properties.end() || !entry->second.has_value())
+    return {};
+
+  auto &expr = *entry->second;
+
+  if(expr.id() != ID_G && expr.id() != ID_AG && expr.id() != ID_sva_always)
+    return {};
+
+  auto &body = to_unary_expr(expr).op();
+
+  if(body.id() != ID_literal)
+    return {};
+
+  return to_literal_expr(body).get_literal();
 }

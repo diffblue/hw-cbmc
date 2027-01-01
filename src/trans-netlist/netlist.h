@@ -43,20 +43,21 @@ public:
   bvt initial;
   bvt transition;
 
+  // The properties and the assumptions. These are converted together with
+  // the design; the engines do not convert expressions.
   // Map from property ID to a netlist property,
   // which uses literal_exprt.
   // Maps to {} if translation was not possible.
   using propertiest = std::map<irep_idt, std::optional<exprt>>;
   propertiest properties;
 
+  /// The literal p of a property of the form G p, AG p or sva_always p,
+  /// where p is a state predicate, and nothing for any other property.
+  std::optional<literalt>
+  invariant_literal(const irep_idt &property_identifier) const;
+
   // Literals for the atomic (non-propositional, non-temporal) state
-  // predicates that occur in the properties, converted while the
-  // properties are converted, using the solver and var_map of the
-  // netlist under construction. Any AIG node that this conversion
-  // creates is therefore picked up, like any other node, by the pass
-  // that records unclaimed AIG variables as nondet (see
-  // convert_trans_to_netlistt::operator()), rather than being left
-  // for a client to discover later.
+  // predicates that occur in the properties, for the BDD engine.
   using atomic_propositionst = std::map<exprt, literalt>;
   atomic_propositionst atomic_propositions;
 };

@@ -17,8 +17,6 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <temporal-logic/temporal_logic.h>
 #include <verilog/sva_expr.h>
 
-#include "instantiate_netlist.h"
-
 /*******************************************************************\
 
 Function: unwind

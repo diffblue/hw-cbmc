@@ -20,11 +20,10 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <langapi/language_util.h>
 
-#include "instantiate_netlist.h"
-
 #include <cassert>
 #include <ctime>
 #include <iostream>
+#include <set>
 #include <string>
 
 #include "../trans-word-level/instantiate_word_level.h"

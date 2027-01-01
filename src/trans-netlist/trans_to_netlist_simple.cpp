@@ -18,17 +18,12 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <ebmc/ebmc_error.h>
 #include <solvers/flattening/boolbv_width.h>
-#include <solvers/prop/literal_expr.h>
-#include <temporal-logic/ctl.h>
-#include <temporal-logic/ltl.h>
-#include <temporal-logic/sva_to_ltl.h>
-#include <temporal-logic/temporal_logic.h>
-#include <verilog/sva_expr.h>
 
 #include "aig_prop.h"
 #include "build_netlist_var_map.h"
 #include "netlist.h"
 #include "netlist_boolbv.h"
+#include "netlist_properties.h"
 
 #include <algorithm>
 
@@ -69,7 +64,6 @@ protected:
   netlist_boolbvt solver;
 
   static void allocate_nodes(netlistt &dest);
-  std::optional<exprt> convert_property(const exprt &);
 };
 
 void convert_trans_to_netlist_simplet::operator()(
@@ -92,11 +86,7 @@ void convert_trans_to_netlist_simplet::operator()(
   dest.constraints.push_back(solver.convert(trans.trans()));
 
   // convert the properties
-  for(const auto &[id, property_expr] : properties)
-  {
-    auto netlist_expr_opt = convert_property(property_expr);
-    dest.properties.emplace(id, netlist_expr_opt);
-  }
+  convert_properties(properties, solver, dest);
 
   // find the nondet nodes
   for(std::size_t n = 0; n < dest.nodes.size(); n++)
@@ -155,68 +145,6 @@ void convert_trans_to_netlist_simplet::allocate_nodes(netlistt &dest)
           dest.set_next(bit.current, bit.next);
       }
     }
-  }
-}
-
-std::optional<exprt>
-convert_trans_to_netlist_simplet::convert_property(const exprt &expr)
-{
-  if(is_temporal_operator(expr))
-  {
-    if(is_LTL_operator(expr) || is_CTL_operator(expr))
-    {
-      exprt copy = expr;
-      for(auto &op : copy.operands())
-      {
-        auto op_opt = convert_property(op);
-        if(op_opt.has_value())
-          op = op_opt.value();
-        else
-          return {};
-      }
-      return copy;
-    }
-    else if(is_SVA_operator(expr))
-    {
-      // Try to turn into LTL
-      try
-      {
-        auto LTL = SVA_to_LTL(expr);
-        return convert_property(LTL);
-      }
-      catch(sva_to_ltl_unsupportedt)
-      {
-        return {};
-      }
-    }
-    else
-      return {};
-  }
-  else if(!has_temporal_operator(expr))
-  {
-    auto l = solver.convert(expr);
-    return literal_exprt{l};
-  }
-  else if(
-    expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_not ||
-    expr.id() == ID_implies || expr.id() == ID_xor || expr.id() == ID_xnor ||
-    (expr.id() == ID_equal && to_equal_expr(expr).lhs().type().id() == ID_bool))
-  {
-    exprt copy = expr;
-    for(auto &op : copy.operands())
-    {
-      auto op_opt = convert_property(op);
-      if(op_opt.has_value())
-        op = op_opt.value();
-      else
-        return {};
-    }
-    return copy;
-  }
-  else
-  {
-    // contains temporal operator, but not propositional skeleton
-    return {};
   }
 }
 

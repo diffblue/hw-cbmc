@@ -6,10 +6,10 @@ SRC = aig.cpp \
       bv_varid.cpp \
       compute_ct.cpp \
       counterexample_netlist.cpp \
-      instantiate_netlist.cpp \
       ldg.cpp \
       netlist.cpp \
       netlist_boolbv.cpp \
+      netlist_properties.cpp \
       smv_netlist.cpp \
       trans_to_netlist.cpp \
       trans_to_netlist_simple.cpp \

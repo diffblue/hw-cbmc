@@ -373,24 +373,4 @@ SCENARIO("aigt registers and inputs")
     REQUIRE(aig.get_register(r).init.is_true());
     aig.check_ordering();
   }
-
-  THEN("truncate removes nodes, table entries and hash entries")
-  {
-    const auto ir = aig.land(i, r);
-    const auto size = aig.number_of_nodes();
-    const auto r2 = aig.new_register(bv_varidt{"r2", 0});
-    const auto x = aig.land(r2, aig.new_input());
-
-    aig.truncate(size);
-
-    REQUIRE(aig.number_of_nodes() == size);
-    REQUIRE(aig.registers.size() == 1);
-    REQUIRE(aig.inputs.size() == 2);
-    REQUIRE(aig.land(r, i) == ir);
-
-    // the numbers of the removed nodes are used again
-    REQUIRE(aig.land(nondet, !i).var_no() == r2.var_no());
-    REQUIRE(aig.land(nondet, r).var_no() != x.var_no());
-    REQUIRE(aig.number_of_nodes() == size + 2);
-  }
 }

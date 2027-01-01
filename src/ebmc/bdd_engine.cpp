@@ -15,18 +15,16 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 #include <ebmc/liveness_to_safety.h>
 #include <ebmc/transition_system.h>
 #include <solvers/bdd/miniBDD/miniBDD.h>
-#include <solvers/prop/literal_expr.h>
 #include <solvers/sat/satcheck.h>
 #include <temporal-logic/ctl.h>
 #include <temporal-logic/ltl.h>
 #include <temporal-logic/sva_to_ltl.h>
 #include <temporal-logic/temporal_logic.h>
-#include <trans-netlist/aig_prop.h>
-#include <trans-netlist/instantiate_netlist.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
 
 #include "bdd_model_checker.h"
+#include "instrument_past.h"
 #include "netlist.h"
 
 #include <algorithm>
@@ -144,16 +142,12 @@ protected:
     return result;
   }
 
-  // Returns false if an atomic proposition cannot be converted.
-  bool get_atomic_propositions(const exprt &);
+  void get_atomic_propositions(const exprt &);
   void check_property(propertyt &);
 
   // a trace of the given number of timeframes that ends in a state
-  // that violates the state predicate p
-  void compute_counterexample(
-    propertyt &,
-    const exprt &p,
-    unsigned number_of_timeframes);
+  // that violates the state predicate p of the property AG p
+  void compute_counterexample(propertyt &, unsigned number_of_timeframes);
 
   // AG p_1 & ... & AG p_n is AG (p_1 & ... & p_n)
   static exprt AGp_conjunction_to_AGp(exprt);
@@ -268,14 +262,12 @@ property_checker_resultt bdd_enginet::operator()()
     if(cmdline.isset("liveness-to-safety"))
       liveness_to_safety(transition_system, properties);
 
-    message.status() << "Building netlist" << messaget::eom;
+    // Turn $past into state variables, so that the properties can be
+    // rewritten.
+    instrument_past(transition_system, properties);
 
-    netlist = make_netlist(
-      transition_system, properties, cmdline, message.get_message_handler());
-
-    message.statistics() << "Latches: " << netlist.var_map.latches.size()
-                         << ", nodes: " << netlist.number_of_nodes()
-                         << messaget::eom;
+    // Rewrite the properties before building the netlist, which then has
+    // the literals for the atomic propositions of the rewritten properties.
 
     // Determine whether any assumption is unsupported by the BDD engine.
     // Such assumptions cannot be added to the transition relation, and so
@@ -291,11 +283,9 @@ property_checker_resultt bdd_enginet::operator()()
         auto converted_opt = property_supported(property.normalized_expr);
         if(
           converted_opt.has_value() &&
-          atomic_propositions_supported(*converted_opt) &&
-          get_atomic_propositions(*converted_opt))
+          atomic_propositions_supported(*converted_opt))
         {
-          *converted_opt = AGp_conjunction_to_AGp(*converted_opt);
-          property.normalized_expr = *converted_opt;
+          property.normalized_expr = AGp_conjunction_to_AGp(*converted_opt);
         }
         else
           property.failure("property not supported by BDD engine");
@@ -309,6 +299,21 @@ property_checker_resultt bdd_enginet::operator()()
         }
       }
     }
+
+    message.status() << "Building netlist" << messaget::eom;
+
+    netlist = make_netlist(
+      transition_system, properties, cmdline, message.get_message_handler());
+
+    message.statistics() << "Latches: " << netlist.var_map.latches.size()
+                         << ", nodes: " << netlist.number_of_nodes()
+                         << messaget::eom;
+
+    for(const auto &property : properties.properties)
+      if(
+        !property.is_disabled() && !property.is_assumed() &&
+        !property.is_failure())
+        get_atomic_propositions(property.normalized_expr);
 
     message.status() << "Building BDD for netlist" << messaget::eom;
 
@@ -470,21 +475,13 @@ Function: bdd_enginet::compute_counterexample
 // last one.
 void bdd_enginet::compute_counterexample(
   propertyt &property,
-  const exprt &p,
   unsigned number_of_timeframes)
 {
   message.status() << "Computing counterexample with " << number_of_timeframes
                    << " timeframe(s)" << messaget::eom;
 
-  // The netlist literal for p. This adds nodes to the netlist, and hence
-  // needs to be done before unwinding it.
-  literalt p_literal;
-
-  {
-    aig_prop_constraintt aig_prop(netlist, message.get_message_handler());
-    p_literal = instantiate_convert(
-      aig_prop, netlist.var_map, p, ns, message.get_message_handler());
-  }
+  const auto p_literal = netlist.invariant_literal(property.identifier);
+  CHECK_RETURN(p_literal.has_value());
 
   satcheckt solver{message.get_message_handler()};
   const auto bmc_map = bmc_mapt{netlist, number_of_timeframes, solver};
@@ -502,7 +499,7 @@ void bdd_enginet::compute_counterexample(
 
   property.timeframe_literals.clear();
   for(std::size_t t = 0; t < number_of_timeframes; t++)
-    property.timeframe_literals.push_back(bmc_map.translate(t, p_literal));
+    property.timeframe_literals.push_back(bmc_map.translate(t, *p_literal));
 
   // we need the propertyt to fail in one of the timeframes
   bvt clause=property.timeframe_literals;
@@ -931,7 +928,7 @@ void bdd_enginet::check_AGp(propertyt &property)
         property.refuted("BDD");
         message.status() << "Property refuted" << messaget::eom;
       }
-      compute_counterexample(property, sub_expr, iteration);
+      compute_counterexample(property, iteration);
       break;
     }
 
@@ -1308,75 +1305,24 @@ Function: bdd_enginet::get_atomic_propositions
 
 \*******************************************************************/
 
-bool bdd_enginet::get_atomic_propositions(const exprt &expr)
+void bdd_enginet::get_atomic_propositions(const exprt &expr)
 {
   if(is_boolean_connective(expr) || is_temporal_operator(expr))
   {
     for(const auto & op : expr.operands())
-      if(op.type().id() == ID_bool && !get_atomic_propositions(op))
-        return false;
-
-    return true;
+      if(op.type().id() == ID_bool)
+        get_atomic_propositions(op);
   }
   else
   {
-    // do we have it already?
-    if(atomic_propositions.find(expr)!=
-       atomic_propositions.end())
-      return true; // yes
-
-    assert(expr.type().id()==ID_bool);
-
     // The netlist is built with knowledge of all the properties, and
-    // therefore has already converted this predicate -- unless
-    // property_supported() has rewritten the property into a form that
-    // was not already reachable from the raw property expression, in
-    // which case we convert it here, as a fallback.
+    // therefore has already converted this predicate.
     auto netlist_it = netlist.atomic_propositions.find(expr);
+    CHECK_RETURN(netlist_it != netlist.atomic_propositions.end());
 
-    literalt l;
-
-    if(netlist_it != netlist.atomic_propositions.end())
-    {
-      l = netlist_it->second;
-    }
-    else
-    {
-      // The fallback conversion must only add AND nodes. A new variable
-      // node has no BDD variable (allocate_vars has seen the variable map
-      // only), and a new netlist constraint would restrict the model.
-      // Both occur, e.g., for a division by a non-constant.
-      const auto old_number_of_nodes = netlist.nodes.size();
-      const auto old_number_of_constraints = netlist.constraints.size();
-      const auto old_number_of_equivalences = netlist.equivalences.size();
-
-      aig_prop_constraintt aig_prop(netlist, message.get_message_handler());
-
-      l = instantiate_convert(
-        aig_prop, netlist.var_map, expr, ns, message.get_message_handler());
-
-      bool supported = netlist.constraints.size() == old_number_of_constraints;
-
-      for(std::size_t i = old_number_of_nodes; i < netlist.nodes.size(); i++)
-        if(!netlist.nodes[i].is_and())
-          supported = false;
-
-      if(!supported)
-      {
-        // undo the conversion
-        netlist.truncate(old_number_of_nodes);
-        netlist.constraints.resize(old_number_of_constraints);
-        netlist.equivalences.resize(old_number_of_equivalences);
-        return false;
-      }
-    }
-
-    atomic_propositiont &a=atomic_propositions[expr];
-    
-    a.l=l;
-    a.bdd=mgr.False();
-
-    return true;
+    auto &a = atomic_propositions[expr];
+    a.l = netlist_it->second;
+    a.bdd = mgr.False();
   }
 }
 
@@ -1470,19 +1416,10 @@ void bdd_enginet::build_BDDs()
         expr.id() == ID_sva_always &&
         !has_temporal_operator(to_unary_expr(expr).op()))
       {
-        // find the netlist property
-        auto netlist_property = netlist.properties.find(property.identifier);
-        CHECK_RETURN(netlist_property != netlist.properties.end());
-        CHECK_RETURN(netlist_property->second.has_value());
-        DATA_INVARIANT(
-          netlist_property->second.value().id() == ID_G,
-          "assumed property must be G");
-        auto &p = to_G_expr(netlist_property->second.value()).op();
-        DATA_INVARIANT(
-          p.id() == ID_literal, "assumed property must be G literal");
-        auto l = to_literal_expr(p).get_literal();
-        transition_relation.constraint_conjuncts.push_back(aig2bdd(l, BDDs));
-        assumption_literals.push_back(l);
+        auto l = netlist.invariant_literal(property.identifier);
+        CHECK_RETURN(l.has_value());
+        transition_relation.constraint_conjuncts.push_back(aig2bdd(*l, BDDs));
+        assumption_literals.push_back(*l);
       }
     }
 }

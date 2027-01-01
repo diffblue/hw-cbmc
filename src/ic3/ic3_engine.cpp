@@ -25,9 +25,7 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <temporal-logic/ctl.h>
 #include <temporal-logic/ltl.h>
 #include <temporal-logic/temporal_logic.h>
-#include <trans-netlist/aig_prop.h>
 #include <trans-netlist/bmc_map.h>
-#include <trans-netlist/instantiate_netlist.h>
 #include <trans-netlist/trans_trace_netlist.h>
 #include <trans-netlist/unwind_netlist.h>
 #include <verilog/sva_expr.h>
@@ -45,21 +43,6 @@ static bool ic3_supports_property(const exprt &expr)
   if(expr.id() == ID_AG)
     return !has_temporal_operator(to_AG_expr(expr).op());
   return false;
-}
-
-static literalt build_property_literal(
-  netlistt &prop_netlist,
-  const exprt &property_expr,
-  const namespacet &ns,
-  message_handlert &message_handler)
-{
-  aig_prop_constraintt aig_prop(prop_netlist, message_handler);
-  return instantiate_convert(
-    aig_prop,
-    prop_netlist.var_map,
-    to_unary_expr(property_expr).op(),
-    ns,
-    message_handler);
 }
 
 /// Is a trace going to be shown? These are the options that
@@ -109,7 +92,7 @@ trace_requested(const cmdlinet &cmdline, message_handlert &message_handler)
 /// trace ends in the first state in which it fails.
 /// \return the trace, or nothing if the query is unsatisfiable
 static std::optional<trans_tracet> compute_counterexample(
-  const netlistt &prop_netlist,
+  const netlistt &netlist,
   literalt prop_lit,
   std::size_t number_of_states,
   bool any_frame,
@@ -123,9 +106,9 @@ static std::optional<trans_tracet> compute_counterexample(
                    << " state(s)" << messaget::eom;
 
   satcheckt solver{message_handler};
-  const bmc_mapt bmc_map{prop_netlist, number_of_states, solver};
+  const bmc_mapt bmc_map{netlist, number_of_states, solver};
 
-  ::unwind(prop_netlist, bmc_map, message, solver);
+  ::unwind(netlist, bmc_map, message, solver);
 
   // the property literal in each timeframe
   bvt prop_bv;
@@ -220,13 +203,11 @@ static ic3_property_resultt check_property(
   const namespacet &ns,
   message_handlert &message_handler)
 {
-  // Add the property cone to a local copy of the netlist and obtain
-  // the property literal in the AIG variable space.
-  netlistt prop_netlist(netlist);
-  literalt prop_lit = build_property_literal(
-    prop_netlist, property.normalized_expr, ns, message_handler);
+  const auto prop_lit_opt = netlist.invariant_literal(property.identifier);
+  CHECK_RETURN(prop_lit_opt.has_value());
+  const literalt prop_lit = *prop_lit_opt;
 
-  ic3_solvert solver{prop_netlist, prop_lit, message_handler};
+  ic3_solvert solver{netlist, prop_lit, message_handler};
   auto result = solver.solve();
 
   std::optional<trans_tracet> trace;
@@ -234,7 +215,7 @@ static ic3_property_resultt check_property(
   if(result.outcome == ic3_resultt::outcomet::REFUTED && with_trace)
   {
     trace = compute_counterexample(
-      prop_netlist,
+      netlist,
       prop_lit,
       result.counterexample_length,
       false,
@@ -247,7 +228,7 @@ static ic3_property_resultt check_property(
     if(!trace.has_value())
     {
       trace = compute_counterexample(
-        prop_netlist,
+        netlist,
         prop_lit,
         std::max(result.counterexample_length, solver.number_of_frames() + 1),
         true,
@@ -327,19 +308,15 @@ property_checker_resultt ic3_engine(
                        << ", nodes: " << netlist.number_of_nodes()
                        << messaget::eom;
 
-  // Convert invariant assumptions to netlist constraints.
+  // The invariant assumptions are netlist constraints.
   for(auto &property : properties.properties)
   {
     if(property.is_assumed())
     {
-      aig_prop_constraintt aig_prop(netlist, message_handler);
-      literalt assumption_lit = instantiate_convert(
-        aig_prop,
-        netlist.var_map,
-        to_unary_expr(property.normalized_expr).op(),
-        ns,
-        message_handler);
-      netlist.constraints.push_back(assumption_lit);
+      const auto assumption_lit =
+        netlist.invariant_literal(property.identifier);
+      CHECK_RETURN(assumption_lit.has_value());
+      netlist.constraints.push_back(*assumption_lit);
     }
   }
 

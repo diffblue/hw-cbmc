@@ -12,7 +12,7 @@ verdict and nothing else.
 
 The function
 
-    p_literal = instantiate_convert(aig_prop, netlist.var_map, p, ...);
+    const auto p_literal = netlist.invariant_literal(property.identifier);
 
     satcheckt solver{message.get_message_handler()};
     const auto bmc_map = bmc_mapt{netlist, number_of_timeframes, solver};
@@ -24,7 +24,7 @@ The function
         solver.l_set_to_true(bmc_map.translate(t, l));
 
     for(std::size_t t = 0; t < number_of_timeframes; t++)
-      property.timeframe_literals.push_back(bmc_map.translate(t, p_literal));
+      property.timeframe_literals.push_back(bmc_map.translate(t, *p_literal));
 
     // we need the propertyt to fail in one of the timeframes
     bvt clause=property.timeframe_literals;
@@ -141,8 +141,8 @@ structure UnwindingFaithful (N : NetlistSystem S) (initial : List (StateSet S)) 
     for(auto & l : clause) l=!l;
     solver.lcnf(clause);
 
-`pLit` is the set of valuations on which `p_literal`, the literal that
-`instantiate_convert` yields for `p`, is true. -/
+`pLit` is the set of valuations on which `p_literal`, the netlist literal
+of `p`, is true. -/
 def FailsIn (pLit : StateSet S) (k : Nat) (σ : Nat → S) : Prop :=
   ∃ t, t < k ∧ ¬ pLit (σ t)
 

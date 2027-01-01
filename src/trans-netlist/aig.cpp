@@ -161,22 +161,6 @@ literalt aigt::find_or_add_and_node(literalt a, literalt b)
   return {entry, false};
 }
 
-void aigt::truncate(nodest::size_type new_size)
-{
-  if(new_size >= nodes.size())
-    return;
-
-  nodes.erase(nodes.begin() + new_size, nodes.end());
-
-  while(!registers.empty() && registers.back().node >= new_size)
-    registers.pop_back();
-
-  while(!inputs.empty() && inputs.back().node >= new_size)
-    inputs.pop_back();
-
-  rehash(hash_table.size());
-}
-
 aigt::reverse_labelingt aigt::reverse_labeling() const
 {
   reverse_labelingt result;
