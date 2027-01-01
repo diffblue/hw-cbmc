@@ -161,7 +161,8 @@ refinement. If the C++ changes, the model does not follow automatically.
 * **M7 — Inputs and choices.** A state is a valuation of the latches *and*
   the inputs. Some inputs are nondeterministic choices
   (`variable_pairt::is_choice`: the inputs that the netlist conversion
-  introduces, `NONDET` variables, SMV `IVAR`s); `choiceEq` relates states
+  introduces, `NONDET` variables, SMV `IVAR`s that `INIT` does not read;
+  one that `INIT` reads is a latch); `choiceEq` relates states
   that differ in their choices only, `inputEq` those that differ in their
   inputs only. `EX` quantifies the current-state copies of the choices, so
   in `netlistR` (`Impl/Netlist.lean`) the successors of a state are those
