@@ -20,6 +20,12 @@ import SmvFrontend
 #print axioms Smv.Range.mul_sound
 #print axioms Smv.Range.abs_sound
 #print axioms Smv.Range.cppAbs_unsound
+#print axioms Smv.Range.add_valid
+#print axioms Smv.Range.sub_valid
+#print axioms Smv.Range.neg_valid
+#print axioms Smv.Range.mul_valid
+#print axioms Smv.Range.abs_valid
+#print axioms Smv.Range.cppSub_invalid
 #print axioms Smv.add_typed_sound
 #print axioms Smv.sub_typed_sound
 #print axioms Smv.mul_typed_sound

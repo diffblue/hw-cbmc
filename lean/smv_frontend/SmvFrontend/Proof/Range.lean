@@ -7,7 +7,7 @@ those of the operands (`Impl/Range.lean`).  The type is sound if the value
 lies in the range whenever the operands lie in theirs.  This is proved for
 the rules used here, connected to the evaluator (`Spec/Eval.lean`), and
 refuted for the rules for `-` and `abs` that `smv_range.h` and
-`smv_typecheck.cpp` used before https://github.com/diffblue/hw-cbmc/pull/2745.
+`smv_typecheck.cpp` used before https://github.com/diffblue/hw-cbmc/pull/2566.
 -/
 
 import SmvFrontend.Impl.Range
@@ -88,6 +88,45 @@ theorem abs_sound {a : Int} {r : Range} (ha : Mem a r) :
 in `3..1`. -/
 theorem cppAbs_unsound : ∃ a r, Mem a r ∧ ¬ Mem (a.natAbs : Int) (cppAbs r) :=
   ⟨-3, ⟨-3, 1⟩, by unfold Mem cppAbs; decide⟩
+
+/-! ## The precondition of `smv_ranget`
+
+The constructor `smv_ranget(from, to)` requires `from <= to` (`Valid`),
+and checks it since https://github.com/diffblue/hw-cbmc/pull/2745.  A
+range that contains a value is valid, so the soundness theorems above give
+that the rules produce valid ranges from valid operands: the check cannot
+fail for them.  The old rule for `-` produces an empty range from valid
+operands, which the check would have reported. -/
+
+theorem valid_of_mem {a : Int} {r : Range} (h : Mem a r) : Valid r := by
+  unfold Mem at h; unfold Valid; omega
+
+theorem mem_lo {r : Range} (h : Valid r) : Mem r.lo r := by
+  unfold Valid at h; unfold Mem; omega
+
+theorem add_valid {r s : Range} (hr : Valid r) (hs : Valid s) :
+    Valid (add r s) :=
+  valid_of_mem (add_sound (mem_lo hr) (mem_lo hs))
+
+theorem sub_valid {r s : Range} (hr : Valid r) (hs : Valid s) :
+    Valid (sub r s) :=
+  valid_of_mem (sub_sound (mem_lo hr) (mem_lo hs))
+
+theorem neg_valid {r : Range} (hr : Valid r) : Valid (neg r) :=
+  valid_of_mem (neg_sound (mem_lo hr))
+
+theorem mul_valid {r s : Range} (hr : Valid r) (hs : Valid s) :
+    Valid (mul r s) :=
+  valid_of_mem (mul_sound (mem_lo hr) (mem_lo hs))
+
+theorem abs_valid {r : Range} (hr : Valid r) : Valid (abs r) :=
+  valid_of_mem (abs_sound (mem_lo hr))
+
+/-- With the old `smv_ranget::operator-`, `0..3 - 0..5` is `0..-2`, which
+violates the precondition. -/
+theorem cppSub_invalid :
+    ∃ r s, Valid r ∧ Valid s ∧ ¬ Valid (cppSub r s) :=
+  ⟨⟨0, 3⟩, ⟨0, 5⟩, by simp only [Valid, cppSub]; omega⟩
 
 end Range
 
