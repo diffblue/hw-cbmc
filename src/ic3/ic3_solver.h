@@ -85,7 +85,8 @@ public:
     const netlistt &,
     literalt property_literal,
     message_handlert &message_handler,
-    ic3_sat_solver_kindt = ic3_sat_solver_kindt::MINISAT);
+    ic3_sat_solver_kindt = ic3_sat_solver_kindt::MINISAT,
+    bool preprocess = false);
 
   ~ic3_solvert();
 
@@ -119,8 +120,13 @@ private:
 
   static bool subsumes(const frame_clauset &a, const frame_clauset &b);
 
-  void initialize_base_cnf(const netlistt &, const bmc_mapt &, literalt);
+  /// Encodes the netlist into base_cnf, after simplifying it with
+  /// ic3_preprocess_and_encode if \p preprocess is set.
+  void initialize_base_cnf(const netlistt &, literalt, bool preprocess);
+  void initialize_unreduced_cnf(const netlistt &, const bmc_mapt &, literalt);
+  void initialize_constraints(const bvt &constraints, const bvt &transition);
   void collect_latches_and_inputs(const netlistt &, const bmc_mapt &);
+  void finish_latches_and_inputs();
   void initialize_init_solver();
   void analyze_initial_state();
 
