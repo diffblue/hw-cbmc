@@ -292,7 +292,7 @@ int ebmc_parse_optionst::doit()
     {
       auto netlist = make_netlist(
         transition_system, properties, cmdline, ui_message_handler);
-      netlist.var_map.output(std::cout);
+      netlist.print_variables(std::cout);
       return 0;
     }
 

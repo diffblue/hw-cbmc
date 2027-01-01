@@ -6,10 +6,10 @@ Author: Daniel Kroening, kroening@kroening.com
 
 \*******************************************************************/
 
-#ifndef CPROVER_TRANS_VAR_MAP_H
-#define CPROVER_TRANS_VAR_MAP_H
+#ifndef CPROVER_OLD_IC3_VAR_MAP_H
+#define CPROVER_OLD_IC3_VAR_MAP_H
 
-#include "bv_varid.h"
+#include <trans-netlist/bv_varid.h>
 
 #include <solvers/prop/prop.h>
 
@@ -19,6 +19,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <set>
 #include <vector>
 #include <string>
+
+class netlistt;
 
 class var_mapt
 {
@@ -147,5 +149,9 @@ public:
   std::vector<mapt::const_iterator> sorted() const;
   std::vector<mapt::iterator> sorted();
 };
+
+/// The variables of \p netlist, for the old IC3 engine. This is to be used by
+/// that engine only, and is to be removed together with it.
+var_mapt make_var_map(const netlistt &netlist);
  
 #endif

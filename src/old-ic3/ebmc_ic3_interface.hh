@@ -1,3 +1,4 @@
+#include "var_map.h"
 typedef std::vector<std::string> GateNames;
 typedef std::map<int,int> LatchVal;
 typedef std::map<int,int> NondetVars;
@@ -25,6 +26,7 @@ protected:
   messaget message;
 
   netlistt netlist;
+  var_mapt var_map;
 
 public:
   CompInfo Ci;

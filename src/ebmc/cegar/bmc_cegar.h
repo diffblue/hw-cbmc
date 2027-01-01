@@ -18,6 +18,8 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <trans-netlist/bmc_map.h>
 #include <trans-netlist/netlist.h>
 
+#include <set>
+
 class cnft;
 
 class bmc_cegart:public messaget

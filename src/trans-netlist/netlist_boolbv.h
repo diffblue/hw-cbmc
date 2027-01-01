@@ -11,7 +11,8 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <solvers/flattening/boolbv.h>
 
-#include "var_map.h"
+#include "aig.h"
+#include "netlist_symbols.h"
 
 #include <optional>
 #include <vector>
@@ -57,8 +58,9 @@ public:
     const namespacet &_ns,
     propt &solver,
     message_handlert &message_handler,
-    const var_mapt &_var_map)
-    : boolbvt(_ns, solver, message_handler), var_map(_var_map)
+    const aigt &_aig,
+    const netlist_symbolst &_symbols)
+    : boolbvt(_ns, solver, message_handler), aig(_aig), symbols(_symbols)
   {
   }
 
@@ -68,7 +70,7 @@ public:
   literalt convert_bool(const exprt &) override;
   bvt convert_bitvector(const exprt &expr) override;
 
-  // The literals of a symbol are looked up in the var_map, and may change
+  // The literals of a symbol are looked up in the symbols, and may change
   // while the netlist is built: the bits of a wire are set when the wire's
   // definition is converted, which may be after an earlier read of other
   // bits of the same wire. Symbols are hence not served from the cache.
@@ -102,7 +104,15 @@ protected:
   std::optional<bvt> convert_rearranged_bits(const exprt &);
   void convert_bits(const exprt &, std::size_t from, std::size_t to, bvt &);
 
-  const var_mapt &var_map;
+  /// The literal of a bit of a symbol in the current state, or, if \p next
+  /// is set, in the next state, which must be a register
+  literalt symbol_literal(
+    const irep_idt &identifier,
+    std::size_t bit_nr,
+    bool next) const;
+
+  const aigt &aig;
+  const netlist_symbolst &symbols;
 };
 
 #endif // CPROVER_TRANS_NETLIST_NETLIST_BOOLBV_H

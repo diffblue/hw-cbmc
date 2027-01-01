@@ -15,6 +15,9 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <map>
 
+class symbol_table_baset;
+class transt;
+
 /// A variable of the design, and the literals of its bits in the AIG
 struct netlist_symbolt
 {
@@ -40,6 +43,12 @@ struct netlist_symbolt
   {
     return kind == kindt::REGISTER;
   }
+
+  /// Is the value given by a definition in terms of the other variables?
+  bool is_net() const
+  {
+    return kind == kindt::WIRE || kind == kindt::OUTPUT;
+  }
 };
 
 /// Orders identifiers alphabetically, as opposed to irep_idt's operator<,
@@ -58,9 +67,11 @@ struct netlist_identifier_ordert
 using netlist_symbolst =
   std::map<irep_idt, netlist_symbolt, netlist_identifier_ordert>;
 
-class var_mapt;
-
-/// The symbols of a completed \p var_map
-netlist_symbolst netlist_symbols(const var_mapt &var_map);
+/// The variables of \p module, without the literals for their bits. An input
+/// is a register if \p trans refers to its value in the next state.
+netlist_symbolst netlist_symbols(
+  const symbol_table_baset &,
+  const irep_idt &module,
+  const transt &trans);
 
 #endif // CPROVER_TRANS_NETLIST_NETLIST_SYMBOLS_H

@@ -114,7 +114,7 @@ void ic3_enginet::form_circ_from_ebmc()
 void ic3_enginet::form_inputs()
 {
 
-  var_mapt &vm = netlist.var_map;
+  var_mapt &vm = var_map;
   Circuit *N = Ci.N;
 
   for(var_mapt::mapt::const_iterator it=vm.map.begin();

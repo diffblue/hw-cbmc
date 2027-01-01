@@ -20,7 +20,6 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <solvers/flattening/boolbv_width.h>
 
 #include "aig_prop.h"
-#include "build_netlist_var_map.h"
 #include "netlist.h"
 #include "netlist_boolbv.h"
 #include "netlist_properties.h"
@@ -47,7 +46,7 @@ public:
       ns(_symbol_table),
       dest(_dest),
       aig_prop(dest, _message_handler),
-      solver(ns, aig_prop, _message_handler, dest.var_map)
+      solver(ns, aig_prop, _message_handler, dest, dest.symbols)
   {
   }
 
@@ -72,13 +71,10 @@ void convert_trans_to_netlist_simplet::operator()(
   const std::map<irep_idt, exprt> &properties)
 {
   // identify the variables we want in the AIG
-  dest.var_map = build_netlist_var_map(symbol_table, module, trans);
+  dest.symbols = netlist_symbols(symbol_table, module, trans);
 
   // allocate AIG nodes
   allocate_nodes(dest);
-
-  // finish the var_map
-  dest.var_map.build_reverse_map();
 
   // convert the constraints
   dest.initial.push_back(solver.convert(trans.init()));
@@ -88,66 +84,26 @@ void convert_trans_to_netlist_simplet::operator()(
   // convert the properties
   convert_properties(properties, solver, dest);
 
-  // find the nondet nodes
-  for(std::size_t n = 0; n < dest.nodes.size(); n++)
-  {
-    if(dest.nodes[n].is_var())
-    {
-      const var_mapt::reverse_mapt::const_iterator it =
-        dest.var_map.reverse_map.find(n);
-
-      if(it == dest.var_map.reverse_map.end())
-        dest.var_map.record_as_nondet(n);
-    }
-  }
-
-  dest.symbols = netlist_symbols(dest.var_map);
-
-  // label the AIG nodes
-  for(auto var_map_it : dest.var_map.sorted())
-  {
-    auto &var = var_map_it->second;
-
-    for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
-    {
-      std::string label = id2string(var_map_it->first);
-      if(var.bits.size() != 1)
-        label += '[' + std::to_string(bit_nr) + ']';
-
-      dest.label(var.bits[bit_nr].current, label);
-
-      if(var.has_next())
-        dest.label(var.bits[bit_nr].next, label + '\'');
-    }
-  }
+  dest.label_nodes();
 }
 
 void convert_trans_to_netlist_simplet::allocate_nodes(netlistt &dest)
 {
-  // we work with the sorted var_map to get a deterministic allocation
-  for(auto var_map_it : dest.var_map.sorted())
-  {
-    auto &var = var_map_it->second;
-
-    for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
+  for(auto &[identifier, symbol] : dest.symbols)
+    for(std::size_t bit_nr = 0; bit_nr < symbol.bits.size(); bit_nr++)
     {
-      auto &bit = var.bits[bit_nr];
-      const bv_varidt label{var_map_it->first, bit_nr};
+      const bv_varidt label{identifier, bit_nr};
+      auto &bit = symbol.bits[bit_nr];
 
-      bit.current =
-        var.is_latch() ? dest.new_register(label) : dest.new_input(label);
-
-      // use a primary input as AIG node for the next state value
-      if(var.has_next())
+      if(symbol.is_register())
       {
-        bit.next = dest.new_input();
-        dest.var_map.record_as_nondet(bit.next.var_no());
-
-        if(var.is_latch())
-          dest.set_next(bit.current, bit.next);
+        // use an input as AIG node for the next-state value
+        bit = dest.new_register(label);
+        dest.set_next(bit, dest.new_input());
       }
+      else
+        bit = dest.new_input(label);
     }
-  }
 }
 
 void convert_trans_to_netlist_simple(
