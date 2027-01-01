@@ -1,0 +1,10 @@
+CORE broken-smt-backend
+module_with_enum4.smv
+--bound 1
+^\[spec1\] AG \(e1 = b & o\.e2 = a\): PROVED( up to bound 1)?$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The same enum constants may be declared in more than one module; this
+is legal.

@@ -195,7 +195,6 @@ Each is marked `DIFFERENCE` in the source.
 | What | C++ | here | KNOWNBUG |
 |---|---|---|---|
 | bare `TRANS`, `INIT`, `SPEC`, … | an empty section | syntax error | `syntax-errors/bare_section_headers1` |
-| enumeration constant named like a variable of another module | captures the variable | error | `soundness/enum_name_shadowing1` |
 | `a.b` on a non-identifier, `a[i]:=` on an array element, … | `PRECONDITION`/`DATA_INVARIANT` fails | error | — |
 | `next(d)` for a define `d` that uses `next` | accepted (two states ahead) | error | — |
 | `case` with sets on the right of an assignment | `cond_exprt::lower` ignores the last condition | no branch applying is undefined | — |

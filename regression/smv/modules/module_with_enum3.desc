@@ -1,0 +1,10 @@
+CORE
+module_with_enum3.smv
+--bound 1
+^file .* line 12: identifier a already used as enum$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+A variable in an instantiated module that has the same name as an enum
+constant in another module must be diagnosed at its declaration.
