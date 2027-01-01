@@ -1,0 +1,17 @@
+MODULE main
+
+-- the same enum constant may be declared in more than one module
+VAR e1 : { a, b };
+VAR o : other;
+
+ASSIGN init(e1) := b;
+ASSIGN next(e1) := e1;
+
+CTLSPEC AG (e1 = b & o.e2 = a)
+
+MODULE other
+
+VAR e2 : { a, b };
+
+ASSIGN init(e2) := a;
+ASSIGN next(e2) := e2;

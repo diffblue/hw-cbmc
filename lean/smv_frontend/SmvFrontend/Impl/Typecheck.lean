@@ -774,9 +774,8 @@ def variableChecks (m : Module) : TcM Unit := do
   for le in m.elements do
     setLine le.line
     let check (x : String) (withEnums : Bool) : TcM Unit := do
-      -- DIFFERENCE: the C++ only checks the enumeration constants of the
-      -- same module that come earlier; but these are global, and capture
-      -- the variable elsewhere (KNOWNBUG soundness/enum_name_shadowing1)
+      -- enumeration constants are global, and must not capture a variable
+      -- or define of another module (soundness/enum_name_shadowing1)
       if withEnums && (enums.contains x || (← get).enumNames.contains x) then
         err s!"identifier {x} already used as enum"
       if m.params.contains x then
