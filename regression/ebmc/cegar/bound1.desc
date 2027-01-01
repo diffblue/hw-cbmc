@@ -1,0 +1,7 @@
+CORE
+bound1.sv
+--cegar --bound 5
+^\[top\.p0\] always top\.x <= top\.y: PROVED up to bound 5$
+^EXIT=0$
+^SIGNAL=0$
+--
