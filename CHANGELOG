@@ -9,6 +9,9 @@
   constraints in the last timeframe, so a counterexample may end in a
   state without a successor
 * IC3: a counterexample trace may end in a state without a successor
+* Netlist: a TRANS conjunct that does not mention the next state is a
+  transition constraint, not an in-state constraint, so a state that
+  violates it is a dead end
 * EBMC, vlsim: --parameter name=value overrides a parameter of the
   top-level module, also with --lean-frontend
 * vlsim: parameters of the top-level module are evaluated

@@ -1,0 +1,15 @@
+CORE
+transition_no_next1.smv
+--bdd
+^\[spec1\] AG .*: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+^SAT solver says UNSAT!$
+--
+x = FALSE is reachable in one step and is a dead end, as the TRANS
+conjunct x, which does not mention next(), is a transition constraint.
+By finite reachability (#2860), AG x is refuted.  The counterexample is
+computed with the netlist unwinding, which does not assert the transition
+constraints in the last timeframe.  See transition_counterexample1.

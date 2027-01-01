@@ -501,9 +501,9 @@ inputs.
 
 The transition constraint stands for the `TRANS` of `trans_dead_end1.smv`,
 which mentions the next state and hence is a transition constraint of the
-netlist.  A literal `TRANS x` would not be: `trans_to_netlist` makes a
-conjunct without `next` an invariant constraint (KNOWNBUG test
-`regression/ebmc/BDD/trans_current_state1`). -/
+netlist.  Since #3059, a literal `TRANS x` is one as well: a conjunct of
+the transition part without `next` is a transition constraint
+(`regression/ebmc/BDD/transition_no_next1`). -/
 def deadEndTraceNetlist : Netlist Bool Unit where
   step := fun _ _ => false
   con := fun s _ => s = true

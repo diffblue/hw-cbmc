@@ -45,10 +45,13 @@ cannot be converted with AND nodes only (`atomic_propositions_supported`,
 and not modelled; #2840 adds the `on_transition` argument of `EX`,
 `depends_on_inputs` and the mode of `EG_fair` for fairness conditions
 that depend on the inputs, with the precondition that `f` does not,
-modelled in `Impl/Liveness.lean` and `Impl/EX.lean`; this commit, #2575,
+modelled in `Impl/Liveness.lean` and `Impl/EX.lean`; #2575
 makes `unwind` no longer assert the transition constraints in the last
 timeframe of the unwinding, also for `compute_counterexample` (modelled
-by `Unwinds` in `Impl/Counterexample.lean`). From here on, whenever the
+by `Unwinds` in `Impl/Counterexample.lean`); this commit, #3059, makes
+`convert_constraints` in `trans_to_netlist` classify the constraints of
+the netlist by their source, which is the netlist construction and not
+modelled (M4). From here on, whenever the
 C++ changes, update this pin to the commit that changed it, or note here
 that only comments changed.
 
@@ -141,14 +144,14 @@ refinement. If the C++ changes, the model does not follow automatically.
   `Misplaced.in_state_matters`). Before #2575, `trans_to_netlist` put the
   additional definitions of a net, e.g. a second driver, among the
   transition constraints; it now puts them among the in-state
-  constraints. `trans_to_netlist` decides by whether a conjunct mentions
-  the next state, which is not the same: a conjunct of an SMV `TRANS`
-  that only mentions the current state, e.g. `TRANS x`, is a transition
-  constraint of the design, and the netlist makes it an in-state
-  constraint (`convert_constraints`). The states that violate it are then
-  not dead ends but absent, and `AG x` is proved although a violation is
-  reachable. This part of M4 fails; the KNOWNBUG test is
-  `regression/ebmc/BDD/trans_current_state1`.
+  constraints. The converse mistake, a transition constraint of the
+  design among the in-state constraints of the netlist, removes the states
+  that violate it instead of making them dead ends. Before #3059,
+  `convert_constraints` did this with a conjunct of an SMV `TRANS` that
+  only mentions the current state, e.g. `TRANS x`, and `AG x` was proved
+  although a violation is reachable. It now classifies such a conjunct by
+  its source: one of the transition part is a transition constraint
+  (`regression/ebmc/BDD/transition_no_next1`, `transition_no_next2`).
 * **M5 — Property normalisation is faithful.** See the second row.
 * **M6 — Trace printing.** See the third row. The *content* of the trace
   is covered by M9 and M10.

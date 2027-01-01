@@ -94,8 +94,11 @@ protected:
   typedef std::list<rhs_entryt> rhs_listt;
   rhs_listt rhs_list;
 
+  // Constraints that are not turned into definitions. The ones from the
+  // invariant part of the transition system are kept apart from the ones
+  // from the transition part.
   typedef std::list<exprt> constraint_listt;
-  constraint_listt constraint_list;
+  constraint_listt invar_list, trans_list;
 
   bvt invar_constraints, transition_constraints;
 
@@ -133,14 +136,16 @@ protected:
   typedef std::map<bv_varidt, lhs_entryt> lhs_mapt;
   lhs_mapt lhs_map;
 
-  void add_constraint(const exprt &src);
-  void add_equality(const equal_exprt &src);
+  void add_constraint(const exprt &src, constraint_listt &);
+  void add_equality(const equal_exprt &src, constraint_listt &);
 
   void add_equality_rec(
     const equal_exprt &src,
     const exprt &lhs,
-    std::size_t lhs_from, std::size_t lhs_to,
-    rhs_entryt &rhs_entry);
+    std::size_t lhs_from,
+    std::size_t lhs_to,
+    rhs_entryt &rhs_entry,
+    constraint_listt &);
 
   void finalize_lhs(lhs_mapt::iterator);
 
@@ -255,7 +260,8 @@ void convert_trans_to_netlistt::operator()(
   // setup
   lhs_map.clear();
   rhs_list.clear();
-  constraint_list.clear();
+  invar_list.clear();
+  trans_list.clear();
 
   dest.var_map = build_netlist_var_map(symbol_table, module);
   allocate_state_variables(dest);
@@ -282,8 +288,8 @@ void convert_trans_to_netlistt::operator()(
   mode = ns.lookup(module).mode;
 
   // extract constraints from transition relation
-  add_constraint(trans.invar());
-  add_constraint(trans.trans());
+  add_constraint(trans.invar(), invar_list);
+  add_constraint(trans.trans(), trans_list);
 
   // do recursive conversion for LHSs
   for(lhs_mapt::iterator
@@ -506,28 +512,34 @@ Function: convert_trans_to_netlistt::convert_constraints
 
 void convert_trans_to_netlistt::convert_constraints()
 {
-  invar_constraints.reserve(
-    transition_constraints.size() + constraint_list.size());
+  invar_constraints.reserve(invar_constraints.size() + invar_list.size());
 
   transition_constraints.reserve(
-    transition_constraints.size()+constraint_list.size());
+    transition_constraints.size() + trans_list.size());
 
-  for(constraint_listt::const_iterator
-      it=constraint_list.begin();
-      it!=constraint_list.end();
-      it++)
+  // An invariant constraint holds in every state, including one that
+  // has no successor.
+  for(const auto &constraint : invar_list)
   {
-    literalt l = solver.convert(*it);
+    DATA_INVARIANT(
+      !has_subexpr(constraint, ID_next_symbol),
+      "invariant constraints do not refer to the next state");
 
-    // This goes by whether the constraint mentions the next state, not by
-    // whether it is a conjunct of trans.trans(). A conjunct of an SMV TRANS
-    // without next() is hence made an in-state constraint, although it is
-    // a transition constraint of the design; see the KNOWNBUG test
-    // regression/ebmc/BDD/trans_current_state1.
-    if(has_subexpr(*it, ID_next_symbol))
-      transition_constraints.push_back(l);
-    else
+    literalt l = solver.convert(constraint);
+
+    // a constraint that is true does not constrain anything
+    if(!l.is_true())
       invar_constraints.push_back(l);
+  }
+
+  // A transition constraint holds only in states that have a successor,
+  // even if it does not refer to the next state.
+  for(const auto &constraint : trans_list)
+  {
+    literalt l = solver.convert(constraint);
+
+    if(!l.is_true())
+      transition_constraints.push_back(l);
   }
 }
 
@@ -905,7 +917,9 @@ Function: convert_trans_to_netlistt::add_equality
 
 \*******************************************************************/
 
-void convert_trans_to_netlistt::add_equality(const equal_exprt &src)
+void convert_trans_to_netlistt::add_equality(
+  const equal_exprt &src,
+  constraint_listt &constraint_list)
 {
   const exprt &lhs=src.lhs();
   const exprt &rhs=src.rhs();
@@ -987,7 +1001,9 @@ void convert_trans_to_netlistt::add_equality(const equal_exprt &src)
           rhs_part = typecast_exprt::conditional_cast(rhs_part, part_type);
         }
 
-        add_equality(equal_exprt{std::move(lhs_part), std::move(rhs_part)});
+        add_equality(
+          equal_exprt{std::move(lhs_part), std::move(rhs_part)},
+          constraint_list);
 
         if(is_array)
           offset += op_width;
@@ -1015,7 +1031,7 @@ void convert_trans_to_netlistt::add_equality(const equal_exprt &src)
 
   DATA_INVARIANT(lhs_width == rhs_entry.width, "bit-width match");
 
-  add_equality_rec(src, lhs, 0, lhs_width-1, rhs_entry);
+  add_equality_rec(src, lhs, 0, lhs_width - 1, rhs_entry, constraint_list);
 }
 
 /*******************************************************************\
@@ -1033,8 +1049,10 @@ Function: convert_trans_to_netlistt::add_equality_rec
 void convert_trans_to_netlistt::add_equality_rec(
   const equal_exprt &src,
   const exprt &lhs,
-  std::size_t lhs_from, std::size_t lhs_to,
-  rhs_entryt &rhs_entry)
+  std::size_t lhs_from,
+  std::size_t lhs_to,
+  rhs_entryt &rhs_entry,
+  constraint_listt &constraint_list)
 {
   PRECONDITION(lhs_from <= lhs_to);
 
@@ -1080,7 +1098,12 @@ void convert_trans_to_netlistt::add_equality_rec(
 
     lhs_from = lhs_from + i.to_ulong();
     add_equality_rec(
-      src, to_extractbit_expr(lhs).src(), lhs_from, lhs_from, rhs_entry);
+      src,
+      to_extractbit_expr(lhs).src(),
+      lhs_from,
+      lhs_from,
+      rhs_entry,
+      constraint_list);
   }
   else if(lhs.id()==ID_extractbits)
   {
@@ -1102,7 +1125,12 @@ void convert_trans_to_netlistt::add_equality_rec(
     std::size_t new_lhs_to = lhs_to + index.to_ulong();
 
     add_equality_rec(
-      src, to_extractbits_expr(lhs).src(), new_lhs_from, new_lhs_to, rhs_entry);
+      src,
+      to_extractbits_expr(lhs).src(),
+      new_lhs_from,
+      new_lhs_to,
+      rhs_entry,
+      constraint_list);
   }
   else
     constraint_list.push_back(src);
@@ -1120,16 +1148,18 @@ Function: convert_trans_to_netlistt::add_constraint
 
 \*******************************************************************/
 
-void convert_trans_to_netlistt::add_constraint(const exprt &src)
+void convert_trans_to_netlistt::add_constraint(
+  const exprt &src,
+  constraint_listt &constraint_list)
 {
   if(src.id()==ID_equal)
   {
-    add_equality(to_equal_expr(src));
+    add_equality(to_equal_expr(src), constraint_list);
   }
   else if(src.id()==ID_and)
   {
     forall_operands(it, src)
-      add_constraint(*it);
+      add_constraint(*it, constraint_list);
   }
   else
     constraint_list.push_back(src);
