@@ -1,0 +1,11 @@
+CORE broken-smt-backend
+array_index_narrow1.smv
+--bound 2
+^\[spec1\] AG a\[x\]: PROVED( up to bound 2)?$
+^\[spec2\] AG a\[y - 1\]: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+An index whose range does not cover the bounds of the array used to fail
+an invariant in boolbvt::convert_index.

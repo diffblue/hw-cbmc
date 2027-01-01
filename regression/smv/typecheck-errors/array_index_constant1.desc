@@ -1,0 +1,11 @@
+CORE
+array_index_constant1.smv
+--bound 1
+^file .* line 7: array index out of bounds$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+A constant index outside the bounds of the array is rejected, as in
+NuSMV, also when its range type overlaps the bounds. This used to fail
+an invariant in boolbvt::convert_index.

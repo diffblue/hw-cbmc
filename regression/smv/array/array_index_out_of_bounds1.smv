@@ -1,0 +1,14 @@
+MODULE main
+
+VAR a : array 0..2 of boolean;
+VAR x : 0..3;
+
+ASSIGN
+  init(x) := {0, 1, 2, 3};
+  next(x) := x;
+
+-- x = 3 is outside the bounds of the array
+CTLSPEC AG a[x]
+
+-- this access is within the bounds
+CTLSPEC AG (x < 3 -> a[x])

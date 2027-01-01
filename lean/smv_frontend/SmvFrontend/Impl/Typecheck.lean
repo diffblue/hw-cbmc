@@ -476,6 +476,12 @@ def tc (fuel : Nat) (next : Bool) (e : Expr) : TcM TExpr :=
             -- as the C++, reject an index whose range is entirely outside
             -- the bounds of the array
             if hi < alo || lo > ahi then err "array index out of bounds"
+            -- and a constant index outside the bounds, e.g., `0 - 1`,
+            -- as NuSMV does
+            match eval ⟨fun _ => none, fun _ => none⟩ i with
+            | some (.int v) =>
+              if v < alo || v > ahi then err "array index out of bounds"
+            | _ => pure ()
             return .app .index [a, i] t
           | .word .. => return .app .index [a, i] t
           | _ => err "array index must be an integer"

@@ -11,10 +11,12 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/arith_tools.h>
 #include <util/bitvector_expr.h>
 #include <util/bitvector_types.h>
+#include <util/expr_iterator.h>
 #include <util/expr_util.h>
 #include <util/mathematical_expr.h>
 #include <util/namespace.h>
 #include <util/prefix.h>
+#include <util/simplify_expr.h>
 #include <util/std_expr.h>
 #include <util/typecheck.h>
 
@@ -187,6 +189,7 @@ protected:
   }
 
   mp_integer require_integer_constant(const exprt &) const;
+  std::optional<mp_integer> integer_constant_value(const exprt &) const;
 
   void lower_node(exprt &) const;
 
@@ -996,6 +999,47 @@ void smv_typecheckt::process_smv_next_rec(exprt &expr, bool next)
 
 /*******************************************************************\
 
+Function: smv_typecheckt::integer_constant_value
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: The value of an integer expression built from constants
+          and defines, e.g., `0 - 1`, or none.
+
+\*******************************************************************/
+
+std::optional<mp_integer>
+smv_typecheckt::integer_constant_value(const exprt &expr) const
+{
+  exprt tmp = expr;
+
+  // Expand the defines, which are typechecked before they are used.
+  // The iterator then visits the expanded values.
+  for(auto it = tmp.depth_begin(), end = tmp.depth_end(); it != end; ++it)
+  {
+    if(it->id() == ID_symbol)
+    {
+      auto define_it = define_map.find(to_symbol_expr(*it).identifier());
+      if(define_it != define_map.end() && define_it->second.typechecked)
+        it.mutate() = define_it->second.value;
+    }
+  }
+
+  // The simplifier does not fold arithmetic on range types.
+  for(auto it = tmp.depth_begin(), end = tmp.depth_end(); it != end; ++it)
+  {
+    if(it->type().id() == ID_range)
+      it.mutate().type() = integer_typet{};
+  }
+
+  const namespacet ns{symbol_table};
+  return numeric_cast<mp_integer>(simplify_expr(tmp, ns));
+}
+
+/*******************************************************************\
+
 Function: smv_typecheckt::typecheck_expr_node
 
   Inputs:
@@ -1381,6 +1425,27 @@ void smv_typecheckt::typecheck_expr_node(exprt &expr, modet mode)
         throw errort().with_location(index.source_location())
           << "array index out of bounds";
       }
+
+      // A constant expression such as `0 - 1` has a range type that may
+      // overlap the bounds; reject it if its value is outside, as NuSMV
+      // does.
+      auto index_value = integer_constant_value(index);
+
+      if(
+        index_value.has_value() &&
+        (*index_value < 0 || *index_value >= *size_opt))
+      {
+        throw errort().with_location(index.source_location())
+          << "array index out of bounds";
+      }
+
+      // The solver back-ends enumerate the indices 0..size-1 of the array
+      // in the type of the index, so it must contain them.
+      mp_integer from = std::min(index_range.from(), mp_integer{0});
+      mp_integer to = std::max(index_range.to(), *size_opt - 1);
+
+      if(from != index_range.from() || to != index_range.to())
+        convert_expr_to(index, integer_range_typet{from, to});
     }
 
     index_expr.type() = array_type.element_type();

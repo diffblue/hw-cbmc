@@ -1,0 +1,7 @@
+MODULE main
+
+VAR a : array 0..2 of boolean;
+
+-- the value of the constant index is outside the bounds of the array,
+-- but its type, -1..1, overlaps them
+CTLSPEC a[0 - 1]

@@ -1,0 +1,11 @@
+CORE broken-smt-backend
+array_index_guarded1.smv
+--bound 2
+^\[spec1\] AG \(x < 2 -> a\[x\]\): PROVED( up to bound 2)?$
+^\[spec2\] AG case x < 3: a\[x\]; TRUE: TRUE; esac: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+An index that may be outside the bounds of the array is accepted when the
+expression guards the access, as in NuSMV.
