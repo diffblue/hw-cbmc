@@ -1,0 +1,7 @@
+CORE
+constraint1.smv
+--ic3 --ic3-sat-solver domain
+^\[spec1\] AG !z: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--

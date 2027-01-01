@@ -39,7 +39,7 @@ public:
         "(reset):(ignore-initial)(initial-zero)"
         "(version)(verilog-rtl)(verilog-netlist)"
         "(interpolation)"
-        "(ic3)(old-ic3)(property):(constr)(h)(new-mode)(aiger)"
+        "(ic3)(ic3-sat-solver):(old-ic3)(property):(constr)(h)(new-mode)(aiger)"
         "(bdd)"
         "(ranking-function):"
         "(smt2)(bitwuzla)(boolector)(cvc5)(mathsat)(yices)(z3)"
