@@ -12,7 +12,37 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <solvers/sat/satcheck.h>
 
+#include <set>
 #include <unordered_set>
+
+aig_mapt aig_mapt::compose(const aig_mapt &next) const
+{
+  aig_mapt result{nodes.size()};
+
+  for(std::size_t n = 0; n < nodes.size(); n++)
+    if(nodes[n].has_value())
+      result.nodes[n] = next(*nodes[n]);
+
+  return result;
+}
+
+/// \p l after the substitution, which may replace the replacement
+static literalt resolve(const bvt &substitution, literalt l)
+{
+  std::size_t steps = 0;
+
+  while(!l.is_constant())
+  {
+    const literalt replacement = substitution[l.var_no()];
+    if(replacement == literalt(l.var_no(), false))
+      break;
+    DATA_INVARIANT(
+      ++steps <= substitution.size(), "substitution must be acyclic");
+    l = replacement ^ l.sign();
+  }
+
+  return l;
+}
 
 namespace
 {
@@ -34,23 +64,7 @@ public:
   /// \p l after the substitution
   literalt resolve(literalt l) const
   {
-    if(substitution.empty())
-      return l;
-
-    // the replacement may itself be replaced
-    std::size_t steps = 0;
-
-    while(!l.is_constant())
-    {
-      const literalt replacement = substitution[l.var_no()];
-      if(replacement == literalt(l.var_no(), false))
-        break;
-      DATA_INVARIANT(
-        ++steps <= aig.number_of_nodes(), "substitution must be acyclic");
-      l = replacement ^ l.sign();
-    }
-
-    return l;
+    return substitution.empty() ? l : ::resolve(substitution, l);
   }
 
   void add(literalt l)
@@ -347,4 +361,150 @@ cone_of_influence(const transition_aigt &source, const bvt &roots)
   }
 
   return rebuild(source, {}, roots, initial);
+}
+
+namespace
+{
+/// Finds definitions i <-> f of inputs in the constraints
+class input_definitionst
+{
+public:
+  explicit input_definitionst(const transition_aigt &_aig)
+    : aig(_aig), mark(_aig.number_of_nodes(), 0)
+  {
+    substitution.reserve(aig.number_of_nodes());
+    for(std::size_t n = 0; n < aig.number_of_nodes(); n++)
+      substitution.emplace_back(n, false);
+  }
+
+  /// Returns false if there are none
+  bool operator()()
+  {
+    // The pairs (a, b) such that a & b is false in every state
+    std::set<std::pair<literalt, literalt>> exclusive;
+
+    for(auto l : flatten_conjunction(aig, aig.constraints))
+    {
+      if(l.is_constant())
+        continue;
+
+      const auto &node = aig.get_node(l);
+
+      if(node.is_input())
+        define(l, const_literal(true));
+      else if(node.is_and() && l.sign())
+        exclusive.emplace(node.a, node.b);
+    }
+
+    // !(a & b) and !(!a & !b) is a <-> !b
+    for(const auto &[a, b] : exclusive)
+      if(!a.sign() && exclusive.find({!a, !b}) != exclusive.end())
+      {
+        // The node with the larger number tends to be the auxiliary one.
+        if(!define(b, !a))
+          define(a, !b);
+      }
+
+    return found;
+  }
+
+  bvt substitution;
+
+protected:
+  const transition_aigt &aig;
+  bool found = false;
+
+  /// Use \p f as the definition of \p l, if possible
+  bool define(literalt l, literalt f)
+  {
+    if(!aig.get_node(l).is_input())
+      return false;
+
+    // already defined?
+    if(substitution[l.var_no()] != literalt(l.var_no(), false))
+      return false;
+
+    if(depends_on(f, l.var_no()))
+      return false;
+
+    substitution[l.var_no()] = f ^ l.sign();
+    found = true;
+    return true;
+  }
+
+  // For depends_on: the nodes that were visited by the most recent call
+  // have the number of that call as mark.
+  std::vector<unsigned> mark;
+  unsigned number_of_calls = 0;
+
+  // Each call of depends_on visits the cone of f, which is quadratic in
+  // the worst case.
+  std::size_t visits_left = 100000000;
+
+  /// Does \p l depend on the leaf \p leaf, given the substitution? This may
+  /// return true when it does not, to limit the effort.
+  bool depends_on(literalt l, literalt::var_not leaf)
+  {
+    number_of_calls++;
+    std::vector<literalt> stack{l};
+
+    while(!stack.empty())
+    {
+      const literalt top = resolve(substitution, stack.back());
+      stack.pop_back();
+
+      if(top.is_constant() || mark[top.var_no()] == number_of_calls)
+        continue;
+
+      if(top.var_no() == leaf)
+        return true;
+
+      if(visits_left == 0)
+        return true;
+
+      visits_left--;
+      mark[top.var_no()] = number_of_calls;
+
+      const auto &node = aig.nodes[top.var_no()];
+      if(node.is_and())
+      {
+        stack.push_back(node.a);
+        stack.push_back(node.b);
+      }
+    }
+
+    return false;
+  }
+};
+} // namespace
+
+simplified_aigt
+eliminate_inputs(const transition_aigt &source, const bvt &roots)
+{
+  input_definitionst definitions{source};
+
+  if(!definitions())
+    return rebuild(source, {}, roots, source.initial);
+
+  auto result =
+    rebuild(source, definitions.substitution, roots, source.initial);
+
+  // The replacement may turn further constraints into definitions. Each
+  // iteration removes at least one input.
+  while(true)
+  {
+    input_definitionst more_definitions{result.aig};
+
+    if(!more_definitions())
+      return result;
+
+    auto next = rebuild(
+      result.aig,
+      more_definitions.substitution,
+      result.roots,
+      result.aig.initial);
+
+    next.map = result.map.compose(next.map);
+    result = std::move(next);
+  }
 }

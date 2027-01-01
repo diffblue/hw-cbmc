@@ -56,7 +56,8 @@ include $(CPROVER_DIR)/src/config.inc
 # common includes the dependency files (.d) of the sources in SRC, which
 # hence must be complete before common is included.
 ifneq ($(BUILD_ENV),MSVC)
-SRC += ic3/ic3_solver.cpp
+SRC += ic3/ic3_solver.cpp \
+       trans-netlist/aig_passes.cpp
 endif
 
 include $(CPROVER_DIR)/src/common

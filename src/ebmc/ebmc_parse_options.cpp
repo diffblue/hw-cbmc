@@ -458,6 +458,7 @@ void ebmc_parse_optionst::help()
     " {y--buechi}                    \t translate LTL/SVA properties to Buechi acceptance\n"
     " {y--coi}                       \t reduce the model to the cone of influence of the properties (word-level BMC and k-induction)\n"
     " {y--no-coi}                    \t do not reduce the netlist to the cone of influence of the properties (BDD engine)\n"
+    " {y--simplify-netlist}          \t simplify the netlist by SAT sweeping and by removing defined inputs (IC3 engine)\n"
     "\n"
     "Methods:\n"
     " {y--k-induction}               \t do k-induction with k=bound\n"

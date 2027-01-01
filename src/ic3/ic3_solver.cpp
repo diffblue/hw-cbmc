@@ -128,7 +128,7 @@ static literalt node_literal(literalt l)
 }
 
 void ic3_solvert::initialize_base_cnf(
-  const netlistt &netlist,
+  const transition_aigt &netlist,
   literalt prop_netlist_lit)
 {
   // The base CNF is the AIG only, which gives every gate and every
@@ -599,7 +599,7 @@ void ic3_solvert::prepare_query(
   st.temp.swap(new_temp);
 }
 
-void ic3_solvert::collect_latches_and_inputs(const netlistt &netlist)
+void ic3_solvert::collect_latches_and_inputs(const transition_aigt &netlist)
 {
   for(const auto &reg : netlist.registers)
   {
@@ -680,7 +680,7 @@ void ic3_solvert::analyze_initial_state()
 }
 
 ic3_solvert::ic3_solvert(
-  const netlistt &netlist,
+  const transition_aigt &netlist,
   literalt prop_netlist_lit,
   message_handlert &message_handler)
   : message_handler(message_handler)

@@ -10,6 +10,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <ic3/ic3_solver.h>
 #include <testing-utils/use_catch.h>
+#include <trans-netlist/netlist.h>
 
 /// Helper: build a netlist with a single 1-bit latch. The latch's
 /// current-state is AIG node 0, next-state is `next_lit`. The

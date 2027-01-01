@@ -1,0 +1,10 @@
+CORE
+spurious1.sv
+--reset main.reset --ic3 --simplify-netlist --numbered-trace
+^\[main\.p1\] always \(disable iff \(main\.reset\) main\.x <= 10\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The property only holds because reset is 1 in the initial state.

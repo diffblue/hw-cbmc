@@ -51,7 +51,7 @@ public:
         "(random-traces)(trace-steps):(random-seed):(traces):"
         "(random-trace)(random-waveform)"
         "(bmc-with-assumptions)"
-        "(coi)(no-coi)"
+        "(coi)(no-coi)(simplify-netlist)"
         "(liveness-to-safety)(buechi)"
         "f:"
         "I:(incdir):D:(define):"

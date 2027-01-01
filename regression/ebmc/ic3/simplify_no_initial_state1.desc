@@ -1,0 +1,11 @@
+CORE
+simplify_no_initial_state1.smv
+--ic3 --simplify-netlist
+^\[spec1\] AG !x: PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The property holds as there is no initial state. The constraint that
+excludes all states is not in the cone of influence of the property.

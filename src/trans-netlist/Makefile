@@ -19,8 +19,18 @@ SRC = aig.cpp \
       unwind_netlist.cpp \
       # last line
 
+# These use the SAT solver of the IC3 engines, which are not built with MSVC.
+ifneq ($(BUILD_ENV),MSVC)
+SRC += aig_passes.cpp \
+       sat_sweeping.cpp
+endif
+
 include ../config.inc
 include ../common
+
+ifneq ($(BUILD_ENV),MSVC)
+CXXFLAGS += -I ../old-ic3/minisat
+endif
 
 CLEANFILES = trans-netlist$(LIBEXT)
 

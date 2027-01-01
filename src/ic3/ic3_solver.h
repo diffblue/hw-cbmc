@@ -15,7 +15,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <solvers/prop/literal.h>
 #include <solvers/sat/satcheck.h>
-#include <trans-netlist/netlist.h>
+#include <trans-netlist/transition_aig.h>
 
 #include <cstdint>
 #include <memory>
@@ -84,7 +84,7 @@ class ic3_solvert
 {
 public:
   ic3_solvert(
-    const netlistt &,
+    const transition_aigt &,
     literalt property_literal,
     message_handlert &message_handler);
 
@@ -120,8 +120,8 @@ private:
 
   static bool subsumes(const frame_clauset &a, const frame_clauset &b);
 
-  void initialize_base_cnf(const netlistt &, literalt);
-  void collect_latches_and_inputs(const netlistt &);
+  void initialize_base_cnf(const transition_aigt &, literalt);
+  void collect_latches_and_inputs(const transition_aigt &);
   void initialize_init_solver();
   void analyze_initial_state();
 
