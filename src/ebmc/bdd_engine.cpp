@@ -109,7 +109,8 @@ protected:
   public:
     bool is_input;
     BDD current_bdd, next_bdd;
-    literalt current_aig;
+    literalt::var_not node;
+    literalt next_aig; // unless is_input
   };
   
   // this is our BDD variable ordering
@@ -125,8 +126,8 @@ protected:
   
   typedef std::map<bv_varidt, vart, ordering> varst;
   varst vars;
-  
-  void allocate_vars(const var_mapt &);
+
+  void allocate_vars();
   void build_BDDs();
   
   inline BDD aig2bdd(
@@ -317,7 +318,7 @@ property_checker_resultt bdd_enginet::operator()()
 
     message.status() << "Building BDD for netlist" << messaget::eom;
 
-    allocate_vars(netlist.var_map);
+    allocate_vars();
     build_BDDs();
 
     message.statistics() << "BDD nodes: " << mgr.number_of_nodes()
@@ -421,27 +422,29 @@ Function: bdd_enginet::allocate_vars
 
 \*******************************************************************/
 
-void bdd_enginet::allocate_vars(const var_mapt &var_map)
+void bdd_enginet::allocate_vars()
 {
   // gather variables according to variable ordering
-  for(auto &it : var_map.map)
+  for(const auto &reg : netlist.registers)
   {
-    if(it.second.is_latch() ||
-       it.second.is_input() ||
-       it.second.is_nondet())
-    {
-      for(std::size_t bit_nr=0;
-          bit_nr<it.second.bits.size();
-          bit_nr++)
-      {
-        bv_varidt bv_varid{it.first, bit_nr};
-        auto &var = vars[bv_varid];
-        var.is_input = it.second.is_input() || it.second.is_nondet();
-        var.current_aig = it.second.bits[bit_nr].current;
-      }
-    }
+    auto &var = vars[reg.label];
+    var.is_input = false;
+    var.node = reg.node;
+    var.next_aig = *reg.next;
   }
-  
+
+  std::size_t nondet_counter = 0;
+
+  for(const auto &input : netlist.inputs)
+  {
+    auto &var = vars[input.label.value_or(bv_varidt{"nondet", nondet_counter})];
+    var.is_input = true;
+    var.node = input.node;
+
+    if(!input.label.has_value())
+      nondet_counter++;
+  }
+
   // now allocate BBD variables
   for(auto &it : vars)
   {
@@ -1345,12 +1348,7 @@ void bdd_enginet::build_BDDs()
   // attach the current-state BDDs to their AIG nodes
   for(const auto &[_, var] : vars)
   {
-    auto l = var.current_aig;
-    BDD result = var.current_bdd;
-    if(l.sign())
-      result = !result;
-    DATA_INVARIANT(l.var_no() < BDDs.size(), "AIG node in range");
-    BDDs[l.var_no()] = result;
+    BDDs[var.node] = var.current_bdd;
   }
 
   for(std::size_t i=0; i<netlist.nodes.size(); i++)
@@ -1385,11 +1383,10 @@ void bdd_enginet::build_BDDs()
   for(const auto &v : vars)
     if(!v.second.is_input)
     {
-      literalt next=netlist.var_map.get_next(v.first);
       transition_relation.transition_conjuncts.push_back(
-        aig2bdd(next, BDDs) == v.second.next_bdd);
+        aig2bdd(v.second.next_aig, BDDs) == v.second.next_bdd);
     }
-  
+
   // general AIG conditions
   for(literalt l : netlist.constraints)
     transition_relation.constraint_conjuncts.push_back(aig2bdd(l, BDDs));
