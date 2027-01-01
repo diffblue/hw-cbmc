@@ -5,6 +5,7 @@ SRC = \
       build_transition_system.cpp \
       command_file.cpp \
       cegar/abstract.cpp \
+      cegar/abstract_engines.cpp \
       cegar/bmc_cegar.cpp \
       cegar/simulate.cpp \
       cegar/verify.cpp \

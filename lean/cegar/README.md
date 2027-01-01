@@ -84,6 +84,18 @@ the plain BMC check. The proofs account for that.
   loop in `bmc_cegar`, the handling of unsupported properties and
   assumptions, and the trace output.
 
+## IC3 and BDDs for the abstract model
+
+With `--ic3` or `--bdd`, the abstract model is checked by the IC3 solver or
+by BDD-based backward reachability instead of BMC
+(`src/ebmc/cegar/abstract_engines.cpp`), on a netlist in which the
+next-state function of each latch that is not visible is a fresh input.
+This is the abstract model of `abstraction_sound`; the proved verdicts then
+rest on the correctness of those engines (see `lean/ic3` and
+`lean/bdd_engine`) and are not proved here. An abstract counterexample
+from these engines is checked on the concrete model in the same way as one
+from BMC, and hence, `verdict_refuted` and `verdict_precise` apply.
+
 ## Building
 
     lake build && LEAN_PATH=.lake/build/lib/lean lean Axioms.lean
