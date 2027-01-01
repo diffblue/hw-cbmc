@@ -83,7 +83,7 @@ static estimation_resultt estimate_from_netlist(
     netlist.nodes.begin(),
     netlist.nodes.end(),
     [](const aigt::nodet &node) { return node.is_and(); });
-  std::size_t latches = netlist.var_map.latches.size();
+  std::size_t latches = netlist.registers.size();
 
   estimation_resultt result;
   result.register_bits = latches;

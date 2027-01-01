@@ -150,43 +150,43 @@ void print_smv(
   out << expr2smv_netlistt{ns, netlist, variable_names}.convert(expr);
 }
 
-std::map<literalt::var_not, std::string> smv_names(
-  const std::vector<var_mapt::mapt::const_iterator> &sorted_identifiers,
-  const namespacet &ns)
+/// The SMV name of each bit of the variables of the design, and of the
+/// nondeterministic inputs
+std::map<literalt::var_not, std::string>
+smv_names(const netlistt &netlist, const namespacet &ns)
 {
   std::map<literalt::var_not, std::string> smv_names;
 
-  auto map_name = [&smv_names, &ns](var_mapt::mapt::const_iterator var_it)
+  auto map_name = [&smv_names](const irep_idt &name, const bvt &bits)
   {
-    const var_mapt::vart &var = var_it->second;
-    for(std::size_t i = 0; i < var.bits.size(); i++)
+    for(std::size_t i = 0; i < bits.size(); i++)
     {
-      const symbolt *symbol_ptr;
-      irep_idt symbol_name;
-      if(!ns.lookup(var_it->first, symbol_ptr))
-        symbol_name = symbol_ptr->display_name();
-      else
-        symbol_name = var_it->first;
-
-      std::string smv_name = id2smv(symbol_name);
-      if(var_it->second.bits.size() != 1)
+      std::string smv_name = id2smv(name);
+      if(bits.size() != 1)
         smv_name += '[' + std::to_string(i) + ']';
 
-      smv_names.emplace(var.bits[i].current.var_no(), smv_name);
+      smv_names.emplace(bits[i].var_no(), smv_name);
     }
   };
 
-  for(auto &var_it : sorted_identifiers)
-  {
-    if(var_it->second.is_latch())
-      map_name(var_it);
-  }
+  // The names of the registers have priority
+  for(const bool registers : {true, false})
+    for(const auto &[identifier, netlist_symbol] : netlist.symbols)
+      if(netlist_symbol.is_register() == registers)
+      {
+        const symbolt *symbol_ptr;
+        map_name(
+          ns.lookup(identifier, symbol_ptr) ? identifier
+                                            : symbol_ptr->display_name(),
+          netlist_symbol.bits);
+      }
 
-  for(auto &var_it : sorted_identifiers)
-  {
-    if(!var_it->second.is_latch())
-      map_name(var_it);
-  }
+  bvt nondet;
+  for(const auto &input : netlist.inputs)
+    if(!input.label.has_value())
+      nondet.emplace_back(input.node, false);
+
+  map_name("nondet", nondet);
 
   return smv_names;
 }
@@ -198,58 +198,39 @@ void smv_netlist(
 {
   out << "MODULE main" << '\n';
 
-  // We use the sorted var map to get deterministic output
-  auto &var_map = netlist.var_map;
-  const auto sorted_var_map = var_map.sorted();
-
   // produce the SMV versions of the identifiers
-  auto variable_names = smv_names(sorted_var_map, ns);
+  auto variable_names = smv_names(netlist, ns);
 
-  auto declare_var =
-    [&variable_names](var_mapt::mapt::const_iterator var_it, std::ostream &out)
+  auto name = [&variable_names](literalt::var_not node) -> const std::string &
   {
-    const var_mapt::vart &var = var_it->second;
-    for(std::size_t i = 0; i < var.bits.size(); i++)
-    {
-      std::string name = id2smv(var_it->first);
-      if(var_it->second.bits.size() != 1)
-        name += '[' + std::to_string(i) + ']';
-      auto name_it = variable_names.find(var.bits[i].current.var_no());
-      DATA_INVARIANT(
-        name_it != variable_names.end(), "must have variable in renaming");
-      out << "VAR " << name_it->second << ": boolean;" << '\n';
-    }
+    auto name_it = variable_names.find(node);
+    DATA_INVARIANT(
+      name_it != variable_names.end(), "must have variable in renaming");
+    return name_it->second;
   };
 
   out << '\n';
   out << "-- Variables" << '\n';
   out << '\n';
 
-  for(auto var_it : sorted_var_map)
-  {
-    if(var_it->second.is_latch())
-      declare_var(var_it, out);
-  }
+  for(const auto &reg : netlist.registers)
+    out << "VAR " << name(reg.node) << ": boolean;" << '\n';
 
   out << '\n';
   out << "-- Inputs" << '\n';
   out << '\n';
 
-  for(auto var_it : sorted_var_map)
-  {
-    if(var_it->second.is_input())
-      declare_var(var_it, out);
-  }
+  for(const auto &input : netlist.inputs)
+    if(input.label.has_value())
+      out << "VAR " << name(input.node) << ": boolean;" << '\n';
 
   out << '\n';
   out << "-- Nondeterministic nodes" << '\n';
   out << '\n';
 
-  for(auto var_it : sorted_var_map)
-  {
-    if(var_it->second.is_nondet())
-      declare_var(var_it, out);
-  }
+  for(const auto &input : netlist.inputs)
+    if(!input.label.has_value())
+      out << "VAR " << name(input.node) << ": boolean;" << '\n';
 
   out << '\n';
   out << "-- AND Nodes" << '\n';
@@ -275,25 +256,11 @@ void smv_netlist(
   out << "-- Next state functions" << '\n';
   out << '\n';
 
-  for(auto var_it : sorted_var_map)
+  for(const auto &reg : netlist.registers)
   {
-    const var_mapt::vart &var = var_it->second;
-
-    for(std::size_t i = 0; i < var.bits.size(); i++)
-    {
-      if(var.is_latch())
-      {
-        std::string name = id2smv(var_it->first);
-        if(var_it->second.bits.size() != 1)
-          name += '[' + std::to_string(i) + ']';
-        auto name_it = variable_names.find(var.bits[i].current.var_no());
-        DATA_INVARIANT(
-          name_it != variable_names.end(), "must have variable in renaming");
-        out << "ASSIGN next(" << name_it->second << "):=";
-        print_smv(netlist, variable_names, out, var.bits[i].next);
-        out << ";" << '\n';
-      }
-    }
+    out << "ASSIGN next(" << name(reg.node) << "):=";
+    print_smv(netlist, variable_names, out, *reg.next);
+    out << ";" << '\n';
   }
 
   out << '\n';

@@ -171,6 +171,7 @@ Function: compute_trans_trace
 
 trans_tracet compute_trans_trace(
   const bvt &prop_bv,
+  const netlist_symbolst &symbols,
   const bmc_mapt &bmc_map,
   const propt &solver,
   const namespacet &ns)
@@ -179,32 +180,21 @@ trans_tracet compute_trans_trace(
 
   dest.states.reserve(bmc_map.get_no_timeframes());
 
-  // use a sorted var_map to get deterministic results
-  const auto sorted_var_map = bmc_map.var_map.sorted();
-
   for(unsigned t=0; t<bmc_map.get_no_timeframes(); t++)
   {
     dest.states.push_back(trans_tracet::statet());
     trans_tracet::statet &state=dest.states.back();
 
-    for(auto it : sorted_var_map)
+    for(const auto &[identifier, netlist_symbol] : symbols)
     {
-      const var_mapt::vart &var=it->second;
-
-      // we show latches, inputs, wires, outputs
-      if(
-        !var.is_latch() && !var.is_input() && !var.is_wire() &&
-        !var.is_output())
-        continue;
-        
-      const symbolt &symbol=ns.lookup(it->first);
+      const symbolt &symbol = ns.lookup(identifier);
 
       std::string value;
-      value.reserve(var.bits.size());
+      value.reserve(netlist_symbol.bits.size());
 
-      for(unsigned i=0; i<var.bits.size(); i++)
+      for(unsigned i = 0; i < netlist_symbol.bits.size(); i++)
       {
-        literalt l=bmc_map.get(t, var.bits[i]);
+        literalt l = bmc_map.translate(t, netlist_symbol.bits[i]);
 
         char ch;
 
@@ -220,7 +210,8 @@ trans_tracet compute_trans_trace(
       }
 
       state.assignments.emplace_back(
-        symbol.symbol_expr(), bitstring_to_expr(value, var.type, ns));
+        symbol.symbol_expr(),
+        bitstring_to_expr(value, netlist_symbol.type, ns));
     }
 
     // check the property

@@ -37,24 +37,14 @@ void netlistt::print(std::ostream &out) const
   out << '\n';
   out << "Next state functions:" << '\n';
 
-  // use a sorted var_map to get determistic output
-  for(auto it : var_map.sorted())
+  for(const auto &reg : registers)
   {
-    const var_mapt::vart &var=it->second;
-
-    for(unsigned i=0; i<var.bits.size(); i++)
-    {
-      if(var.is_latch())
-      {
-        out << "  NEXT(" << it->first;
-        if(var.bits.size()!=1) out << "[" << i << "]";
-        out << ")=";
-
-        print(out, reverse_labeling, var.bits[i].next);
-
-        out << '\n';
-      }
-    }
+    out << "  NEXT(" << reg.label.id;
+    if(symbols.at(reg.label.id).bits.size() != 1)
+      out << "[" << reg.label.bit_nr << "]";
+    out << ")=";
+    print(out, reverse_labeling, *reg.next);
+    out << '\n';
   }
 
   out << '\n';

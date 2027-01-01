@@ -28,7 +28,6 @@ bmc_mapt::bmc_mapt(
   const netlistt &netlist,
   std::size_t no_timeframes,
   propt &solver)
-  : var_map(netlist.var_map)
 {
   timeframe_map.reserve(no_timeframes);
 

@@ -27,7 +27,11 @@ Function: ldgt::compute
 
 void ldgt::compute(const netlistt &netlist)
 {
-  compute(netlist, netlist.var_map.latches);
+  latchest all;
+  for(const auto &reg : netlist.registers)
+    all.insert(reg.node);
+
+  compute(netlist, all);
 }
 
 /*******************************************************************\
@@ -46,8 +50,6 @@ void ldgt::compute(
   const netlistt &netlist,
   const latchest &localization)
 {
-  latches=netlist.var_map.latches;
-  
   // we start with a node for each variable
   nodes.clear();
   nodes.resize(netlist.nodes.size());
@@ -60,17 +62,12 @@ void ldgt::compute(
 
   // get the next state nodes
 
-  for(auto m_it : netlist.var_map.sorted())
+  latches.clear();
+
+  for(const auto &reg : netlist.registers)
   {
-    const var_mapt::vart &var=m_it->second;
-    if(var.is_latch())
-    {
-      for(unsigned bit_nr=0; bit_nr<var.bits.size(); bit_nr++)
-      {
-        const var_mapt::vart::bitt &bit=var.bits[bit_nr];
-        nodes[bit.current.var_no()].next_state=bit.next;
-      }
-    }
+    latches.insert(reg.node);
+    nodes[reg.node].next_state = *reg.next;
   }
 
   auto terminals = ::terminals(netlist);
@@ -101,27 +98,14 @@ void ldgt::compute(
 
 void ldgt::output(const netlistt &netlist, std::ostream &out) const
 {
-  for(auto var_it : netlist.var_map.sorted())
+  for(const auto &reg : netlist.registers)
   {
-    auto &var = var_it->second;
+    out << "  " << reg.label.id << "[" << reg.label.bit_nr << "] = " << reg.node
+        << ":";
 
-    for(std::size_t i = 0; i < var.bits.size(); i++)
-    {
-      if(var.is_latch())
-      {
-        literalt::var_not v = var.bits[i].current.var_no();
+    for(const auto &edge : (*this)[reg.node].in)
+      out << " " << edge.first;
 
-        out << "  " << var_it->first << "[" << i << "] = " << v << ":";
-
-        const ldg_nodet &node = (*this)[v];
-
-        for(ldg_nodet::edgest::const_iterator i_it = node.in.begin();
-            i_it != node.in.end();
-            i_it++)
-          out << " " << i_it->first;
-
-        out << '\n';
-      }
-    }
+    out << '\n';
   }
 }

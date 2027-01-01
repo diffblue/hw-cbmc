@@ -133,7 +133,8 @@ static std::optional<trans_tracet> compute_counterexample(
   if(solver.prop_solve() != propt::resultt::P_SATISFIABLE)
     return {};
 
-  auto trace = compute_trans_trace(prop_bv, bmc_map, solver, ns);
+  auto trace =
+    compute_trans_trace(prop_bv, netlist.symbols, bmc_map, solver, ns);
 
   if(any_frame)
   {
@@ -173,13 +174,10 @@ static bool netlist_trace_type_supported(const typet &type)
 /// Can the netlist trace code show all variables of the netlist?
 static bool netlist_trace_supported(const netlistt &netlist)
 {
-  for(const auto &[id, var] : netlist.var_map.map)
-  {
-    if(!var.is_latch() && !var.is_input() && !var.is_wire() && !var.is_output())
-      continue;
-    if(!netlist_trace_type_supported(var.type))
+  for(const auto &[_, symbol] : netlist.symbols)
+    if(!netlist_trace_type_supported(symbol.type))
       return false;
-  }
+
   return true;
 }
 
@@ -304,7 +302,7 @@ property_checker_resultt ic3_engine(
   auto netlist =
     make_netlist(transition_system, properties, cmdline, message_handler);
 
-  message.statistics() << "Latches: " << netlist.var_map.latches.size()
+  message.statistics() << "Latches: " << netlist.registers.size()
                        << ", nodes: " << netlist.number_of_nodes()
                        << messaget::eom;
 

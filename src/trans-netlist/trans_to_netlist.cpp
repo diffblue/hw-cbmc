@@ -323,6 +323,8 @@ void convert_trans_to_netlistt::operator()(
     }
   }
 
+  dest.symbols = netlist_symbols(dest.var_map);
+
   // label the AIG nodes
   for(auto var_map_it : dest.var_map.sorted())
   {

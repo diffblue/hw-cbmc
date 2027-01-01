@@ -60,6 +60,13 @@ static std::string aiger_symbol_name(const std::string &src)
   return result;
 }
 
+/// The AIGER symbol name of a bit of a variable
+static std::string aiger_symbol_name(const bv_varidt &bit)
+{
+  return aiger_symbol_name(
+    id2string(bit.id) + '[' + std::to_string(bit.bit_nr) + ']');
+}
+
 /// Split a netlist literal into the conjuncts given by its
 /// (non-negated) AND nodes. The constant TRUE yields no conjunct.
 /// This uses an explicit stack, as the conjunction may be deep, and
@@ -102,29 +109,23 @@ void output_aiger(
     aiger_init(), aiger_reset);
   auto *aig = model.get();
 
-  // Add inputs
-  for(auto var_no : netlist.var_map.inputs)
-  {
-    unsigned lit = to_aiger_lit(literalt{var_no, false});
-    // Name the input from the reverse map (e.g. "a[3]"), so
-    // downstream gate-level tools can check operand ordering.
-    auto it = netlist.var_map.reverse_map.find(var_no);
-    if(it != netlist.var_map.reverse_map.end())
+  // Add inputs, named, e.g., "a[3]", so that downstream gate-level tools
+  // can check the operand ordering.
+  for(const auto &input : netlist.inputs)
+    if(input.label.has_value())
     {
-      std::string name = aiger_symbol_name(
-        id2string(it->second.id) + '[' + std::to_string(it->second.bit_nr) +
-        ']');
-      aiger_add_input(aig, lit, name.c_str());
+      aiger_add_input(
+        aig,
+        to_aiger_lit(literalt{input.node, false}),
+        aiger_symbol_name(*input.label).c_str());
     }
-    else
-      aiger_add_input(aig, lit, nullptr);
-  }
 
   // Non-deterministic variables, e.g., wires without a driver, are
   // AIGER inputs as well. They differ from inputs in that they are
   // chosen in every state, which is what AIGER inputs are.
-  for(auto var_no : netlist.var_map.nondets)
-    aiger_add_input(aig, to_aiger_lit(literalt{var_no, false}), nullptr);
+  for(const auto &input : netlist.inputs)
+    if(!input.label.has_value())
+      aiger_add_input(aig, to_aiger_lit(literalt{input.node, false}), nullptr);
 
   // The initial-state constraint is a conjunction. Conjuncts that fix
   // the value of a latch become its AIGER reset value. Any other
@@ -137,7 +138,7 @@ void output_aiger(
 
     for(auto l : conjuncts)
     {
-      if(!l.is_constant() && netlist.var_map.latches.count(l.var_no()) != 0)
+      if(netlist.is_register(l))
       {
         bool value = !l.sign();
         auto result = reset_values.emplace(l.var_no(), value);
@@ -150,21 +151,15 @@ void output_aiger(
   }
 
   // Add latches
-  for(auto var_no : netlist.var_map.latches)
+  for(const auto &reg : netlist.registers)
   {
-    unsigned lit = to_aiger_lit(literalt{var_no, false});
-    // Find the 'next' literal for this latch from the var_map
-    auto it = netlist.var_map.reverse_map.find(var_no);
-    PRECONDITION(it != netlist.var_map.reverse_map.end());
-    literalt next = netlist.var_map.get_next(it->second);
-    unsigned next_lit = to_aiger_lit(next);
-    const auto name = aiger_symbol_name(
-      id2string(it->second.id) + '[' + std::to_string(it->second.bit_nr) + ']');
-    aiger_add_latch(aig, lit, next_lit, name.c_str());
+    unsigned lit = to_aiger_lit(literalt{reg.node, false});
+    unsigned next_lit = to_aiger_lit(*reg.next);
+    aiger_add_latch(aig, lit, next_lit, aiger_symbol_name(reg.label).c_str());
 
     // Latches without reset value are uninitialised, which AIGER 1.9
     // denotes by using the latch literal as reset value.
-    auto reset_it = reset_values.find(var_no);
+    auto reset_it = reset_values.find(reg.node);
     if(reset_it == reset_values.end())
       aiger_add_reset(aig, lit, lit);
     else
@@ -227,18 +222,15 @@ void output_aiger(
   // to_aiger_lit preserves the sign. Output ports that are state
   // variables (e.g. `output reg`) remain latches, and the output
   // is driven by the current latch value.
-  for(const auto &map_it : netlist.var_map.sorted())
+  for(const auto &[id, symbol] : netlist.symbols)
   {
-    const auto &id = map_it->first;
-    const auto &var = map_it->second;
-    if(!var.is_output() && !var.is_output_port)
+    if(!symbol.is_output_port)
       continue;
-    for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
+    for(std::size_t bit_nr = 0; bit_nr < symbol.bits.size(); bit_nr++)
     {
-      unsigned lit = to_aiger_lit(var.bits[bit_nr].current);
-      std::string name =
-        aiger_symbol_name(id2string(id) + '[' + std::to_string(bit_nr) + ']');
-      aiger_add_output(aig, lit, name.c_str());
+      unsigned lit = to_aiger_lit(symbol.bits[bit_nr]);
+      aiger_add_output(
+        aig, lit, aiger_symbol_name(bv_varidt{id, bit_nr}).c_str());
     }
   }
 
