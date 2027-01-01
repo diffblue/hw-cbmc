@@ -17,6 +17,7 @@
 -/
 import simulation.Assert
 import simulation.Net
+import simulation.Random
 import simulation.CoverRun
 import elaboration.Expr
 import Std.Async.Process
@@ -499,6 +500,16 @@ def resolve (pkg : Option String) (n : String) : SimM (Option Ent) := do
   let s ← get
   match pkg with
   | some "$unit" => return (s.scopes[s.unitScope]!).names.get? n
+  -- the constraint solver names a signal (`Rand.valExpr`)
+  | some "$signal" => return n.toNat?.map .sig
+  | some "local" =>
+    -- in an inline constraint, a name of the scope of the call (18.7.1)
+    let some (_, sc, locals) := s.inlineCtx | return none
+    if let some id := locals.findSome? (·.get? n) then return some (.sig id)
+    if let some (e, _) ← lookupChain sc n then return some e
+    for (_, sid) in s.packages.toList do
+      if let some e := (s.scopes[sid]!).names.get? n then return some e
+    return none
   | some p =>
     match s.packages.get? p with
     | some sid => return (s.scopes[sid]!).names.get? n
@@ -526,6 +537,9 @@ def resolveSubr (pkg : Option String) (n : String) : SimM (Option Ent) := do
   match pkg with
   | some _ => resolve pkg n
   | none =>
+    -- a method of the class in an inline constraint (18.7)
+    if let some (some c, _) := s.inlineCtx then
+      if let some e@(.subr ..) := (s.scopes[c]!).names.get? n then return some e
     if let some (e, _) ← lookupChain s.scope n then
       if e matches .subr .. then return some e
     resolve pkg n
@@ -1048,7 +1062,10 @@ def allocObject (k : String) : SimM Nat := do
     fields := fields.push (← allocSig (k ++ "." ++ p.name) p.ty false (defaultVal p.ty))
   let id := (← get).objs.size
   let self ← allocSig "this" (.cls k) false (.obj id)
-  modify fun s => { s with objs := s.objs.push { cls := k, fields, self } }
+  -- the generator of the object is seeded with the next random value of
+  -- the process (18.14.2)
+  let rng := (Rand.splitmix (UInt64.ofNat (← nextRandom))).2
+  modify fun s => { s with objs := s.objs.push { cls := k, fields, self, rng } }
   return id
 
 /-- The class of the simulator of a handle `v` of the class type `k`:
@@ -1082,6 +1099,191 @@ def classFieldSig (k : String) (v : Val) (f : String) : SimM (Option Nat) := do
 is `k`, derived from `k`, or implements `k` (8.16, 8.26.5). -/
 def isDerivedFrom (r k : String) : SimM Bool := do
   return (classAncestors (← get).classes r).contains k
+
+/-! ### Randomization (Clause 18) -/
+
+/-- The random signals of the object `oid`, with the types of the
+properties: those that are active (18.8), or `only` those given. -/
+def randSignals (oid : Nat) (only : Option (List Nat)) : SimM (List (Rand.RSig × Ty)) := do
+  let s ← get
+  let o := s.objs[oid]!
+  let ci ← classR o.cls
+  let mut out := []
+  for (p, id) in ci.layout.zip o.fields do
+    if (match only with
+        | some ids => ids.contains id
+        | none => p.isRand && !s.rnd.varOff.contains id) then
+      out := ({ id, cyc := p.isRandc : Rand.RSig }, p.ty) :: out
+  for c in classChain s.classes o.cls do
+    let some ci := s.classes.get? c | continue
+    for (n, cyc) in ci.randStatics do
+      if let some (.sig id) := (s.scopes[ci.scope]!).names.get? n then
+        if (match only with
+            | some ids => ids.contains id
+            | none => !s.rnd.varOff.contains id) then
+          out := ({ id, cyc }, s.sigs[id]!.ty) :: out
+    if let some ids := only then
+      -- other static properties in the argument list
+      for (_, e) in (s.scopes[ci.scope]!).names.toList do
+        if let .sig id := e then
+          if ids.contains id && !out.any (·.1.id == id) then out := ({ id }, s.sigs[id]!.ty) :: out
+  return out.reverse
+
+/-- The objects that the value `v` refers to: a handle or an array of
+handles. -/
+def handlesIn : Val → List Nat
+  | .obj id => [id]
+  | .arr es => es.toList.attach.flatMap fun ⟨x, _⟩ => handlesIn x
+  | .assoc kvs => kvs.toList.attach.flatMap fun ⟨(_, x), _⟩ => handlesIn x
+  | _ => []
+decreasing_by
+  · exact Val.sizeOf_lt_arr ‹_›
+  · exact (Val.sizeOf_lt_assoc ‹_›).2
+
+/-- The object `oid` and the objects that its active random handles
+refer to (18.5.8, "global constraints"), and their random signals.
+`visit` is run for each object before its handles are read.  `only`
+restricts the signals of `oid` to those in an argument list (18.11);
+with `checkOnly` there are no random signals (18.11.1). -/
+def randObjects (oid : Nat) (only : Option (List Nat)) (checkOnly : Bool) (visit : Nat → SimM Unit) :
+    SimM (List Nat × List Rand.RSig) := do
+  let mut todo := [oid]
+  let mut seen : List Nat := []
+  let mut sigs := []
+  -- each round takes an object; `visit` may create some
+  for _ in [0:1000000] do
+    let o :: rest := todo | break
+    todo := rest
+    if seen.contains o then continue
+    seen := o :: seen
+    visit o
+    for (r, t) in ← randSignals o (if o == oid then only else none) do
+      let rec leaf : Ty → Ty
+        | .unpacked e _ => leaf e
+        | t => t
+      if leaf t matches .cls _ then todo := todo ++ handlesIn (← readSig r.id)
+      else if !checkOnly then sigs := r :: sigs
+  return (seen.reverse, sigs.reverse)
+
+/-- The constraint blocks of the object `oid` that are active, those of
+the base classes first; a block of a derived class replaces one of the
+same name of a base class (18.5.2, 18.9). -/
+def constraintBlocks (oid : Nat) : SimM (List Rand.Block) := do
+  let s ← get
+  let o := s.objs[oid]!
+  let mut names : List String := []
+  let mut out := []
+  for c in classChain s.classes o.cls do
+    let some ci := s.classes.get? c | continue
+    let mut own := []
+    for (n, static, items) in ci.constraints do
+      if names.contains n then continue
+      names := n :: names
+      let key := if static then (none, c ++ "::" ++ n) else (some oid, n)
+      if s.rnd.consOff.contains key then continue
+      own := own ++ [{ scope := ci.scope, locals := [objFrame s.classes o c], items : Rand.Block }]
+    out := own ++ out
+  return out
+
+/-- An inline constraint block (18.7) for an object of the class type `k`
+(`none` for a scope randomize), called in the current scope; the names in
+the class come first, only those in `ids` if there is an identifier list.
+Also returns the signals to be freed. -/
+def inlineBlock (obj? : Option (Nat × String)) (ids : Option (List String))
+    (items : List (ConstraintItem Ann)) : SimM (Rand.Block × List Nat) := do
+  let s ← get
+  let some (oid, k) := obj? |
+    return ({ scope := s.scope, locals := s.locals, items, inline := some (none, s.scope, s.locals) }, [])
+  let ci ← classR k
+  let ok (n : String) : Bool := n == "this" || n == "super" || ids.all (·.contains n)
+  let mut fr := (objFrame s.classes s.objs[oid]! k).filter fun n _ => ok n
+  let mut tmp := []
+  for (n, e) in (s.scopes[ci.scope]!).names.toList do
+    if fr.contains n || !ok n then continue
+    match e with
+    | .sig id => fr := fr.insert n id
+    | .const v t =>
+      let id ← allocSig n t false v
+      tmp := id :: tmp
+      fr := fr.insert n id
+    | _ => pure ()
+  return ({ scope := s.scope, locals := fr :: s.locals, items,
+            inline := some (if ids.isSome then none else some ci.scope, s.scope, s.locals) }, tmp)
+
+/-- `obj.randomize(args) with { inline }` (18.6, 18.7, 18.11): `args` are
+the signals in the argument list, `checkOnly` is `randomize(null)`.
+`call` calls `pre_randomize` and `post_randomize` (18.6.2). -/
+def randomizeObj (h : Rand.Hooks) (call : Nat → String → SimM Unit) (oid : Nat) (k : String)
+    (args : Option (List Nat)) (checkOnly : Bool)
+    (inline : Option (Option (List String) × List (ConstraintItem Ann))) : SimM Bool := do
+  let pre (o : Nat) : SimM Unit := if checkOnly then pure () else call o "pre_randomize"
+  let (objs, sigs) ← randObjects oid args checkOnly pre
+  let mut blocks := []
+  for o in objs do blocks := (← constraintBlocks o) ++ blocks
+  let mut tmp := []
+  if let some (ids, items) := inline then
+    let (b, t) ← inlineBlock (some (oid, k)) ids items
+    blocks := blocks ++ [b]
+    tmp := t
+  let ok ← if checkOnly then Rand.check h blocks
+    else do
+      let (ok, rng) ← Rand.randomize h sigs blocks (← get).objs[oid]!.rng
+      modify fun s => { s with objs := s.objs.modify oid fun o => { o with rng } }
+      pure ok
+  for id in tmp do freeSig id
+  if ok && !checkOnly then for o in objs do call o "post_randomize"
+  return ok
+
+/-- `std::randomize(args) with { inline }` (18.12). -/
+def randomizeVars (h : Rand.Hooks) (args : List (Expr Ann))
+    (inline : Option (Option (List String) × List (ConstraintItem Ann))) : SimM Bool := do
+  let mut sigs : List Rand.RSig := []
+  for a in args do
+    let r ← h.lref a
+    if !r.path.isEmpty then unsupported "std::randomize of a part of a variable (18.12)"
+    if (← get).sigs[r.sig]!.ty matches .cls _ then unsupported "std::randomize of a class handle (18.12)"
+    sigs := sigs ++ [{ id := r.sig }]
+  let blocks ← match inline with
+    | some (ids, items) => do pure [(← inlineBlock none ids items).1]
+    | none => pure []
+  if sigs.isEmpty then return ← Rand.check h blocks
+  let hi ← nextRandom
+  let lo ← nextRandom
+  return (← Rand.randomize h sigs blocks (UInt64.ofNat (hi * 2 ^ 32 + lo))).1
+
+/-- `rand_mode` and `constraint_mode` (18.8, 18.9) of the object `oid`,
+of its member `m?` if given: set the mode, or return it. -/
+def randMode (oid : Nat) (k : String) (m? : Option String) (isVar : Bool) (on? : Option Bool) :
+    SimM Val := do
+  let s ← get
+  let o := s.objs[oid]!
+  if isVar then
+    let ids ← match m? with
+      | some m => do
+        let some id ← classFieldSig k (.obj oid) m | simError s!"rand_mode of '{m}'"
+        pure [id]
+      | none => do
+        let ci ← classR o.cls
+        let own := (ci.layout.zip o.fields).toList.filterMap fun (p, id) => if p.isRand then some id else none
+        let st := (classChain s.classes o.cls).flatMap fun c => match s.classes.get? c with
+          | some ci => ci.randStatics.filterMap fun (n, _) => match (s.scopes[ci.scope]!).names.get? n with
+            | some (.sig id) => some id
+            | _ => none
+          | none => []
+        pure (own ++ st)
+    let some on := on? | return .bv (BV.ofNat 32 (if ids.any s.rnd.varOff.contains then 0 else 1))
+    set { s with rnd := { s.rnd with varOff := ids.foldl (fun m id => if on then m.erase id else m.insert id) s.rnd.varOff } }
+  else
+    let start := if m?.isSome then k else o.cls
+    let mut keys : List (Option Nat × String) := []
+    for c in classChain s.classes start do
+      let some ci := s.classes.get? c | continue
+      for (n, static, _) in ci.constraints do
+        if m?.any (· != n) || (m?.isSome && !keys.isEmpty) then continue
+        keys := (if static then (none, c ++ "::" ++ n) else (some oid, n)) :: keys
+    let some on := on? | return .bv (BV.ofNat 32 (if keys.any s.rnd.consOff.contains then 0 else 1))
+    set { s with rnd := { s.rnd with consOff := keys.foldl (fun m x => if on then m.erase x else m.insert x) s.rnd.consOff } }
+  return .null
 
 /-! ### Covergroups (Clause 19) -/
 
@@ -1598,7 +1800,7 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     match ← resolveSubr s n with
     | some (.subr f sc) => return toFinal (← (callEnt fuel) f sc args) a.self a.final
     | _ =>
-      if n == "randomize" then unsupported "scope randomization std::randomize (18.12)"
+      if n == "randomize" then return toFinal (← (randomizeE fuel) e) a.self a.final
       simError s!"unknown function '{n}'"
   | .sysCall _ n args => return toFinal (← (sysFun fuel) n args a) a.self a.final
   | .castSimple _ _ x | .castPrimary _ _ x =>
@@ -1636,8 +1838,9 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
       | _ => simError s!"cannot resolve the prefix of the call of '{n}'"
     if let .cls k := o.ann.self then
       return toFinal (← (callClassMethod fuel o k n args)) a.self a.final
+    if n == "rand_mode" || n == "constraint_mode" then return ← (randomizeE fuel) e
     return toFinal (← (builtinMethod fuel) o n args a.self) a.self a.final
-  | .withCall _ _ _ "{}" _ => unsupported "randomize with inline constraints (18.7)"
+  | .withCall _ _ _ "{}" _ => return toFinal (← (randomizeE fuel) e) a.self a.final
   | .matchPat .. | .guarded .. =>
     return .bv (BV.ofB3 (← (matchPred fuel .case none e)))
   | .patVar .. | .patWild _ => simError "pattern used as a value"
@@ -1646,11 +1849,20 @@ def evalB (fuel : Nat) (e : Expr Ann) : SimM Val := do
     -- the values of the properties of the object (not run through a
     -- constructor)
     let .cls k := a.self | simError "shallow copy of a non-object"
-    let (_, src) ← objOf (← (eval fuel) x)
+    let (sid, src) ← objOf (← (eval fuel) x)
     let oid ← allocObject k
     let dst := (← get).objs[oid]!
     for (d, sg) in dst.fields.zip src.fields do
       modify fun st => { st with vals := st.vals.set! d st.vals[sg]! }
+    -- with the random state of the object, its `rand_mode` and its
+    -- `constraint_mode` settings
+    modify fun st =>
+      let varOff := (dst.fields.zip src.fields).foldl (init := st.rnd.varOff) fun m (d, sg) =>
+        if m.contains sg then m.insert d else m
+      let consOff := st.rnd.consOff.fold (init := st.rnd.consOff) fun m (o, n) =>
+        if o == some sid then m.insert (some oid, n) else m
+      { st with objs := st.objs.modify oid fun o => { o with rng := src.rng },
+                rnd := { st.rnd with varOff, consOff } }
     return .obj oid
   | .withCall _ o n it w =>
     let .unpacked et d := o.ann.self | simError s!"method '{n}' with a 'with' clause on a non-array"
@@ -2350,6 +2562,7 @@ def exprSigs (fuel : Nat) (e : Expr Ann) : SimM (List Nat) := do
   | .uconcat _ es => flatMapM (exprSigs fuel) es
   | .stream _ _ sl es => return (← (exprSigs fuel) sl) ++ (← flatMapM (exprSigs fuel) es)
   | .tagged _ _ x => (exprSigs fuel) x
+  | .withCall _ o _ "{}" _ => (exprSigs fuel) o
   | .withCall _ o _ _ w => return (← (exprSigs fuel) o) ++ (← (exprSigs fuel) w)
   | .patVar .. | .patWild _ => return []
   | .matchPat _ x p => return (← (exprSigs fuel) x) ++ (← (exprSigs fuel) p)
@@ -2461,8 +2674,9 @@ def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : Lis
   let (frame, outs) ← (bindArgs fuel) f args statics
   let s ← get
   let saved := (s.stack, s.scope, s.locals, s.retVal, s.suspended)
+  let inlineCtx := s.inlineCtx
   set { s with stack := [], scope := defScope, locals := frame :: obj.toList, retVal := none,
-               suspended := false, funDepth := s.funDepth + 1 }
+               suspended := false, funDepth := s.funDepth + 1, inlineCtx := none }
   try
     (declLocals fuel) f.decls
     let retTy := f.ann.self
@@ -2494,14 +2708,14 @@ def callFunctionO (fuel : Nat) (f : Subroutine Ann) (defScope : Nat) (args : Lis
     let owned := (st.locals.headD {}).toList.map (·.2)
     modify fun s => { s with stack := saved.1, scope := saved.2.1, locals := saved.2.2.1,
                              retVal := saved.2.2.2.1, suspended := saved.2.2.2.2,
-                             funDepth := s.funDepth - 1 }
+                             funDepth := s.funDepth - 1, inlineCtx }
     for (x, v, t) in outVals do (assignTo fuel) x v t
     for id in owned do freeSig id
     return res
   catch e =>
     modify fun s => { s with stack := saved.1, scope := saved.2.1, locals := saved.2.2.1,
                              retVal := saved.2.2.2.1, suspended := saved.2.2.2.2,
-                             funDepth := s.funDepth - 1 }
+                             funDepth := s.funDepth - 1, inlineCtx }
     throw e
 termination_by (fuel, 0)
 
@@ -2591,7 +2805,7 @@ def callMethodOn (fuel : Nat) (oid : Nat) (k n : String) (args : List (Expr Ann)
   let _ ← classR k
   let start := if !viaSuper && isVirtualMeth cs k n then o.cls else k
   match findMethod cs start n with
-  | none => unsupported s!"the built-in method '{n}' of class '{k}' (18.6-18.9)"
+  | none => (randomBuiltin fuel) oid k n args none
   | some (owner, m) =>
     let ci := cs[owner]!
     if m.quals.isPure then simError s!"the pure virtual method '{n}' of '{owner}' is called (8.21)"
@@ -2600,6 +2814,104 @@ def callMethodOn (fuel : Nat) (oid : Nat) (k n : String) (args : List (Expr Ann)
       (callTaskO fuel) m.f ci.scope args fr
       return .null
     else (callFunctionO fuel) m.f ci.scope args fr
+termination_by (fuel, 6)
+
+/-- The functions of the interpreter that the randomization uses
+(`Random.lean`), with one less of the nesting budget. -/
+def randHooks (fuel : Nat) : Rand.Hooks :=
+  match fuel with
+  | 0 =>
+    { eval := fun _ => outOfFuel, lref := fun _ => outOfFuel, sigs := fun _ => outOfFuel,
+      read := readSig, write := fun _ _ => outOfFuel, alloc := fun _ _ _ => outOfFuel,
+      free := fun _ => outOfFuel, update := updatePath }
+  | fuel + 1 =>
+    { eval := fun e => (eval fuel) e, lref := fun e => (lref fuel) e,
+      sigs := fun e => (exprSigs fuel) e, read := readSig,
+      write := fun id v => (writeSig fuel) id v,
+      alloc := fun n t v => allocSig n t false v, free := freeSig, update := updatePath }
+termination_by (fuel, 0)
+
+/-- The built-in methods of a class (18.6 to 18.9, 18.13), called on the
+object `oid` through a handle of the class type `k`; `inline` is the
+constraint block of `randomize() with` (18.7). -/
+def randomBuiltin (fuel : Nat) (oid : Nat) (k n : String) (args : List (Expr Ann))
+    (inline : Option (Option (List String) × List (ConstraintItem Ann))) : SimM Val := do
+  let fuel + 1 := fuel | outOfFuel
+  let on? : SimM (Option Bool) := do
+    match args[0]? with
+    | some x => do pure (some (isTrue (← (eval fuel) x)))
+    | none => pure none
+  match n with
+  | "randomize" =>
+    let null := args.any (· matches .lit _ .null)
+    -- the properties in the argument list (18.11)
+    let ids ← (args.filter fun a => !(a matches .lit _ .null)).mapM fun a => do
+      let n := match a with | .ident _ _ n => n | _ => ""
+      let some id ← classFieldSig k (.obj oid) n | simError s!"randomize: the argument is not a property of class '{k}' (18.11)"
+      pure id
+    let call (o : Nat) (m : String) : SimM Unit := do
+      let cls := (← get).objs[o]!.cls
+      if (findMethod (← get).classes cls m).isSome then discard ((callMethodOn fuel) o cls m [] false)
+    let ok ← randomizeObj (randHooks fuel) call oid k (if args.isEmpty || null then none else some ids) null inline
+    return .bv (BV.ofNat 32 (if ok then 1 else 0))
+  -- without a definition in the class, these do nothing (18.6.2)
+  | "pre_randomize" | "post_randomize" => return .null
+  | "rand_mode" => randMode oid k none true (← on?)
+  | "constraint_mode" => randMode oid k none false (← on?)
+  | "srandom" =>
+    let sd ← match args[0]? with
+      | some x => do pure ((valInt? (← (eval fuel) x) x.ann.final.signed).getD 0)
+      | none => pure 0
+    let rng := (Rand.splitmix (UInt64.ofNat (sd % 2 ^ 32).toNat)).2
+    modify fun s => { s with objs := s.objs.modify oid fun o => { o with rng } }
+    return .null
+  | "get_randstate" => return .str (toString (← get).objs[oid]!.rng)
+  | "set_randstate" =>
+    let v ← match args[0]? with
+      | some x => (eval fuel) x
+      | none => pure .null
+    let some r := (match v with | .str s => s.toNat? | v => (v.toBV 8).toStr.toNat?) |
+      simError "set_randstate: the argument is not a string that get_randstate returned (18.13.5)"
+    modify fun s => { s with objs := s.objs.modify oid fun o => { o with rng := UInt64.ofNat r } }
+    return .null
+  | _ => unsupported s!"the built-in method '{n}' of class '{k}'"
+termination_by (fuel, 6)
+
+/-- `randomize` with inline constraints (18.7), the scope randomize
+(18.12), and the modes of a member of an object (18.8, 18.9). -/
+def randomizeE (fuel : Nat) (e : Expr Ann) : SimM Val := do
+  let fuel + 1 := fuel | outOfFuel
+  let (c, inline) ← match e with
+    | .withCall _ c _ _ w =>
+      let some b := ConstraintItem.decodeBlock? w | simError "internal error: inline constraints"
+      pure (c, some (b.1, b.2.map ConstraintItem.splitDist))
+    | c => pure (c, none)
+  match c with
+  | .call _ _ _ args =>
+    let ok ← randomizeVars (randHooks fuel) args inline
+    return .bv (BV.ofNat 32 (if ok then 1 else 0))
+  | .methodCall _ (.member _ b m) n args =>
+    if n != "randomize" then
+      let .cls k := b.ann.self | simError s!"the prefix of '{n}' is not an object"
+      let (oid, _) ← objOf (← (eval fuel) b)
+      let on? ← match args[0]? with
+        | some x => do pure (some (isTrue (← (eval fuel) x)))
+        | none => pure none
+      return ← randMode oid k (some m) (n == "rand_mode") on?
+    (objRandomize fuel) c inline
+  | _ => (objRandomize fuel) c inline
+termination_by (fuel, 6)
+
+/-- `randomize` of an object with inline constraints. -/
+def objRandomize (fuel : Nat) (c : Expr Ann)
+    (inline : Option (Option (List String) × List (ConstraintItem Ann))) : SimM Val := do
+  let fuel + 1 := fuel | outOfFuel
+  let .methodCall _ o n args := c | simError "internal error: a call of randomize"
+  let .cls k := o.ann.self | simError "randomize: not an object"
+  let oid ← match o with
+    | .ident _ none "super" => thisObj
+    | _ => do pure (← objOf (← (eval fuel) o)).1
+  (randomBuiltin fuel) oid k n args inline
 termination_by (fuel, 6)
 
 /-- Run the constructor of class `k` on the object `oid` (8.7, 8.15). -/
@@ -3281,8 +3593,8 @@ def execExprStmt (fuel : Nat) (e : Expr Ann) : SimM Unit := do
     match ← resolveSubr s n with
     | some (.subr f sc) => discard ((callEnt fuel) f sc args)
     | _ =>
-      if n == "randomize" then unsupported "scope randomization std::randomize (18.12)"
-      simError s!"unknown subroutine '{n}'"
+      if n == "randomize" then discard ((randomizeE fuel) e)
+      else simError s!"unknown subroutine '{n}'"
   | .methodCall _ o n args =>
     if isScopeTy o.ann.self then
       match ← (resolveHier fuel) o with
@@ -3293,6 +3605,7 @@ def execExprStmt (fuel : Nat) (e : Expr Ann) : SimM Unit := do
         | _ => simError s!"no subroutine '{n}'"
       | _ => simError s!"cannot resolve the prefix of the call of '{n}'"
     else if let .cls k := o.ann.self then discard ((callClassMethod fuel) o k n args)
+    else if n == "rand_mode" || n == "constraint_mode" then discard ((randomizeE fuel) e)
     else discard ((builtinMethod fuel) o n args e.ann.self)
   | .sysCall _ "$cast" _ =>
     -- a failing `$cast` called as a task is a run-time error (8.16)

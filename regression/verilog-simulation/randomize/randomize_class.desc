@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+randomize_class.sv
+
+^ok$
+^EXIT=0$
+^SIGNAL=0$
+--
+^FAIL
+--
+Constraints of a class: ranges, enumerations, structures, arithmetic, inheritance, and constraints without a solution.

@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+randomize_err_x.sv
+
+^simulation error: the variable 'n' with x or z bits in a constraint \(18\.3\)$
+^EXIT=3$
+^SIGNAL=0$
+--
+^FAIL$
+--
+x in a constraint is an error.

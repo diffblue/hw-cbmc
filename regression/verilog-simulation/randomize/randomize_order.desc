@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+randomize_order.sv
+
+^ok$
+^EXIT=0$
+^SIGNAL=0$
+--
+^FAIL
+--
+randc, distributions, soft constraints, solve before, and the random state of objects.

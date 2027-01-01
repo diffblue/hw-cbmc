@@ -1,0 +1,10 @@
+CORE vlsim-unsupported
+randomize_err_function.sv
+
+^simulation error: unsupported: the function 'f' with random arguments in a constraint on random variables \(18\.5\)$
+^EXIT=3$
+^SIGNAL=0$
+--
+^FAIL$
+--
+Functions with random arguments are not supported.

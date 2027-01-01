@@ -1188,8 +1188,9 @@ to its result variable (13.4.1).
   `dynamic_override_specifiers` (`:initial`, `:extends`, `:final`) and
   the matching of `static` between a constraint prototype and its
   out-of-block block (18.5.10) are not checked.  The typed inline
-  constraints are not kept in the annotated tree; those of class
-  constraint blocks are printed and validated.  The constraints of a class
+  constraints are kept in the annotated tree for `svsim`
+  (`ConstraintItem.encodeBlock`), but not printed as constraints; those of
+  class constraint blocks are printed and validated.  The constraints of a class
   with type parameters are checked as far as the default types allow (as
   its methods).  Visibility (`local`, `protected`) is not checked for the
   names of an inline constraint that resolve in the class of the object.
