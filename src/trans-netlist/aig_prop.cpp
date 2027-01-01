@@ -50,18 +50,9 @@ literalt aig_prop_baset::lxor(const bvt &bv) {
   return literal;
 }
 
-literalt aig_prop_baset::land(literalt a, literalt b) {
-  if (a.is_true() || b.is_false())
-    return b;
-  if (b.is_true() || a.is_false())
-    return a;
-
-  if (a == neg(b))
-    return const_literal(false);
-  if (a == b)
-    return a;
-
-  return dest.new_and_node(a, b);
+literalt aig_prop_baset::land(literalt a, literalt b)
+{
+  return dest.land(a, b);
 }
 
 literalt aig_prop_baset::lor(literalt a, literalt b) {
@@ -83,9 +74,15 @@ literalt aig_prop_baset::lxor(literalt a, literalt b) {
   if (a == neg(b))
     return const_literal(true);
 
+  // Move the negations to the output, so that xor and equality over the same
+  // operands share their nodes.
+  const bool sign = a.sign() != b.sign();
+  a = literalt{a.var_no(), false};
+  b = literalt{b.var_no(), false};
+
   // This produces up to three nodes!
   // See convert_node for where this overhead is removed
-  return lor(land(a, neg(b)), land(neg(a), b));
+  return lor(land(a, neg(b)), land(neg(a), b)) ^ sign;
 }
 
 literalt aig_prop_baset::lnand(literalt a, literalt b) { return !land(a, b); }

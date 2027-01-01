@@ -1,8 +1,8 @@
 CORE
 s_until1.sv
 --smv-netlist
-^LTLSPEC \!node144 U node23$
-^LTLSPEC TRUE U node151$
+^LTLSPEC \!node133 U node23$
+^LTLSPEC TRUE U node138$
 ^EXIT=0$
 ^SIGNAL=0$
 --

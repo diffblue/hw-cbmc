@@ -189,28 +189,27 @@ SCENARIO("ic3_solvert proves a property requiring inductive strengthening")
     literalt not_b1 = !b1;
 
     // inp AND !b1 (only increment if counter < 2, i.e. b1=0)
-    literalt inc = netlist.new_and_node(inp, not_b1);
+    literalt inc = netlist.land(inp, not_b1);
 
     // b0 XOR inc = (b0 AND !inc) OR (!b0 AND inc)
     //            = !( !(b0 AND !inc) AND !(!b0 AND inc) )
     //            -- build with AND nodes
-    literalt b0_and_not_inc = netlist.new_and_node(b0, !inc);
-    literalt not_b0_and_inc = netlist.new_and_node(!b0, inc);
+    literalt b0_and_not_inc = netlist.land(b0, !inc);
+    literalt not_b0_and_inc = netlist.land(!b0, inc);
     // XOR = !(!a AND !b) when a,b are the two AND terms... no.
     // XOR(a,b) = (a OR b) AND !(a AND b)
     // OR(a,b) = !(!a AND !b)
-    literalt or_node = !netlist.new_and_node(!b0_and_not_inc, !not_b0_and_inc);
+    literalt or_node = !netlist.land(!b0_and_not_inc, !not_b0_and_inc);
     // a AND b cannot both be true (they share b0/!b0), so XOR = OR here
     literalt next_b0 = or_node;
 
     // b0 AND inc (carry into bit 1)
-    literalt carry = netlist.new_and_node(b0, inc);
+    literalt carry = netlist.land(b0, inc);
 
     // b1 XOR carry
-    literalt b1_and_not_carry = netlist.new_and_node(b1, !carry);
-    literalt not_b1_and_carry = netlist.new_and_node(!b1, carry);
-    literalt next_b1 =
-      !netlist.new_and_node(!b1_and_not_carry, !not_b1_and_carry);
+    literalt b1_and_not_carry = netlist.land(b1, !carry);
+    literalt not_b1_and_carry = netlist.land(!b1, carry);
+    literalt next_b1 = !netlist.land(!b1_and_not_carry, !not_b1_and_carry);
 
     // Register latches
     var_mapt::vart var_b0;
@@ -246,7 +245,7 @@ SCENARIO("ic3_solvert proves a property requiring inductive strengthening")
     netlist.initial.push_back(!b1);
 
     // Property: counter != 3, i.e., !(b0 AND b1) = !b0 OR !b1 = NAND
-    literalt prop_lit = !netlist.new_and_node(b0, b1);
+    literalt prop_lit = !netlist.land(b0, b1);
 
     null_message_handlert mh;
     ic3_solvert solver(std::move(netlist), prop_lit, mh);
@@ -274,9 +273,9 @@ SCENARIO("ic3_solvert reports the length of a deeper counterexample")
     literalt next_b0 = !b0;
 
     // next_b1 = b1 XOR b0, built with AND nodes
-    literalt b1_and_not_b0 = netlist.new_and_node(b1, !b0);
-    literalt not_b1_and_b0 = netlist.new_and_node(!b1, b0);
-    literalt next_b1 = !netlist.new_and_node(!b1_and_not_b0, !not_b1_and_b0);
+    literalt b1_and_not_b0 = netlist.land(b1, !b0);
+    literalt not_b1_and_b0 = netlist.land(!b1, b0);
+    literalt next_b1 = !netlist.land(!b1_and_not_b0, !not_b1_and_b0);
 
     // Register latches
     var_mapt::vart var_b0;
@@ -302,7 +301,7 @@ SCENARIO("ic3_solvert reports the length of a deeper counterexample")
     netlist.initial.push_back(!b1);
 
     // Property: counter != 3, i.e., !(b0 AND b1)
-    literalt prop_lit = !netlist.new_and_node(b0, b1);
+    literalt prop_lit = !netlist.land(b0, b1);
 
     null_message_handlert mh;
     ic3_solvert solver(std::move(netlist), prop_lit, mh);
@@ -388,7 +387,7 @@ static std::pair<netlistt, literalt> make_gate_initial_netlist(initialt initial)
   literalt z = netlist.new_input();
 
   // next_z = z OR !a
-  literalt next_z = !netlist.new_and_node(!z, a);
+  literalt next_z = !netlist.land(!z, a);
 
   auto add_latch = [&netlist](const char *name, literalt current, literalt next)
   {
@@ -417,7 +416,7 @@ SCENARIO("ic3_solvert with initial states that are given by gates")
 {
   // l1 OR l2 OR l3
   auto lor = [](netlistt &dest, literalt l1, literalt l2, literalt l3)
-  { return !dest.new_and_node(dest.new_and_node(!l1, !l2), !l3); };
+  { return !dest.land(dest.land(!l1, !l2), !l3); };
 
   GIVEN("Initial-state constraints that imply a, but not by propagation")
   {

@@ -1,5 +1,6 @@
 # EBMC 6.6
 
+* AIG-based engines: the netlist uses structural hashing
 * BDD: nets with more than one definition, e.g., a second driver, no
   longer give spurious refutations followed by "SAT solver says UNSAT!"
 * BDD: counterexamples are no longer required to end in a state with a

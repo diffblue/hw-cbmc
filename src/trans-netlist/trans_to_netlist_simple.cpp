@@ -137,15 +137,22 @@ void convert_trans_to_netlist_simplet::allocate_nodes(netlistt &dest)
   {
     auto &var = var_map_it->second;
 
-    for(auto &bit : var.bits)
+    for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
     {
-      bit.current = dest.new_var_node();
+      auto &bit = var.bits[bit_nr];
+      const bv_varidt label{var_map_it->first, bit_nr};
+
+      bit.current =
+        var.is_latch() ? dest.new_register(label) : dest.new_input(label);
 
       // use a primary input as AIG node for the next state value
       if(var.has_next())
       {
-        bit.next = dest.new_var_node();
+        bit.next = dest.new_input();
         dest.var_map.record_as_nondet(bit.next.var_no());
+
+        if(var.is_latch())
+          dest.set_next(bit.current, bit.next);
       }
     }
   }

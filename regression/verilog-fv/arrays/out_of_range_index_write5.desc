@@ -1,7 +1,7 @@
 CORE lean-frontend-output
 out_of_range_index_write5.sv
 --aiger
-^aag 1585 27 128 8 1430 0 16$
+^aag 1526 27 128 8 1371 0 16$
 ^EXIT=0$
 ^SIGNAL=0$
 --
@@ -9,4 +9,4 @@ out_of_range_index_write5.sv
 As out_of_range_index_write4, for an array in which every value of the
 4-bit internal index is the index of an element: the conditional over
 the whole array added 16 x 8 x 3 = 384 AND gates. The netlist had 1796
-AND gates.
+AND gates before structural hashing was added.
