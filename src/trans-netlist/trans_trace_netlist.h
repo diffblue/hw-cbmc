@@ -14,6 +14,7 @@ Author: Daniel Kroening, kroening@kroening.com
 
 trans_tracet compute_trans_trace(
   const bvt &prop_bv,
+  const netlist_symbolst &,
   const bmc_mapt &,
   const class propt &solver,
   const namespacet &);

@@ -115,13 +115,10 @@ static bool netlist_trace_type_supported(const typet &type)
 /// Can the netlist trace code show all variables of the netlist?
 static bool netlist_trace_supported(const netlistt &netlist)
 {
-  for(const auto &[id, var] : netlist.var_map.map)
-  {
-    if(!var.is_latch() && !var.is_input() && !var.is_wire() && !var.is_output())
-      continue;
-    if(!netlist_trace_type_supported(var.type))
+  for(const auto &[_, symbol] : netlist.symbols)
+    if(!netlist_trace_type_supported(symbol.type))
       return false;
-  }
+
   return true;
 }
 
@@ -153,11 +150,8 @@ public:
       message_handler(_message_handler),
       message(_message_handler)
   {
-    for(const auto &[id, var] : netlist.var_map.map)
-      if(var.is_latch())
-        for(const auto &bit : var.bits)
-          if(!bit.current.is_constant())
-            latch_nodes.push_back(bit.current.var_no());
+    for(const auto &reg : netlist.registers)
+      latch_nodes.push_back(reg.node);
   }
 
   resultt operator()(std::optional<std::size_t> max_k);
@@ -408,7 +402,7 @@ imct::counterexample(std::size_t max_states, const namespacet &ns)
     solver.l_set_to(prop_bv.back(), false);
 
     if(solver.prop_solve() == propt::resultt::P_SATISFIABLE)
-      return compute_trans_trace(prop_bv, bmc_map, solver, ns);
+      return compute_trans_trace(prop_bv, netlist.symbols, bmc_map, solver, ns);
   }
 
   return {};
@@ -494,7 +488,7 @@ property_checker_resultt interpolation_engine(
   auto netlist =
     make_netlist(transition_system, properties, cmdline, message_handler);
 
-  message.statistics() << "Latches: " << netlist.var_map.latches.size()
+  message.statistics() << "Latches: " << netlist.registers.size()
                        << ", nodes: " << netlist.number_of_nodes()
                        << messaget::eom;
 

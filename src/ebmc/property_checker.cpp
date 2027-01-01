@@ -137,6 +137,7 @@ property_checker_resultt word_level_bmc(
 
 property_checker_resultt finish_bit_level_bmc(
   std::size_t bound,
+  const netlist_symbolst &symbols,
   const bmc_mapt &bmc_map,
   propt &solver,
   const transition_systemt &transition_system,
@@ -188,8 +189,8 @@ property_checker_resultt finish_bit_level_bmc(
 
       namespacet ns{transition_system.symbol_table};
 
-      property.witness_trace =
-        compute_trans_trace(property.timeframe_literals, bmc_map, solver, ns);
+      property.witness_trace = compute_trans_trace(
+        property.timeframe_literals, symbols, bmc_map, solver, ns);
     }
     break;
 
@@ -298,7 +299,7 @@ static property_checker_resultt bit_level_bmc_incremental(
   auto netlist =
     make_netlist(transition_system, properties, cmdline, message_handler);
 
-  message.statistics() << "Latches: " << netlist.var_map.latches.size()
+  message.statistics() << "Latches: " << netlist.registers.size()
                        << ", nodes: " << netlist.number_of_nodes()
                        << messaget::eom;
 
@@ -354,12 +355,8 @@ static property_checker_resultt bit_level_bmc_incremental(
     // eliminate any variable that is not frozen. The next timeframe
     // refers to the next-state literals of the latches in this timeframe,
     // and to the transition constraints of this timeframe.
-    for(auto &[_, var] : netlist.var_map.map)
-    {
-      if(var.is_latch())
-        for(auto &bit : var.bits)
-          solver.set_frozen(bmc_map.translate(bound, bit.next));
-    }
+    for(const auto &reg : netlist.registers)
+      solver.set_frozen(bmc_map.translate(bound, *reg.next));
 
     for(const auto &c : netlist.transition)
       solver.set_frozen(bmc_map.translate(bound, c));
@@ -416,8 +413,8 @@ static property_checker_resultt bit_level_bmc_incremental(
           message.result() << "SAT: counterexample found for " << property.name
                            << messaget::eom;
         }
-        property.witness_trace =
-          compute_trans_trace(property.timeframe_literals, bmc_map, solver, ns);
+        property.witness_trace = compute_trans_trace(
+          property.timeframe_literals, netlist.symbols, bmc_map, solver, ns);
         break;
 
       case propt::resultt::P_UNSATISFIABLE:
@@ -524,7 +521,7 @@ property_checker_resultt bit_level_bmc(
     auto netlist =
       make_netlist(transition_system, properties, cmdline, message_handler);
 
-    message.statistics() << "Latches: " << netlist.var_map.latches.size()
+    message.statistics() << "Latches: " << netlist.registers.size()
                          << ", nodes: " << netlist.number_of_nodes()
                          << messaget::eom;
 
@@ -579,7 +576,13 @@ property_checker_resultt bit_level_bmc(
     else
     {
       auto result = finish_bit_level_bmc(
-        bound, bmc_map, solver, transition_system, properties, message_handler);
+        bound,
+        netlist.symbols,
+        bmc_map,
+        solver,
+        transition_system,
+        properties,
+        message_handler);
 
       if(assumption_unsupported)
         refuted_to_inconclusive(result);

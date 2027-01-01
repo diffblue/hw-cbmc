@@ -374,7 +374,7 @@ int ebmc_parse_optionst::doit()
 
       messaget message{ui_message_handler};
 
-      message.status() << "Latches: " << netlist.var_map.latches.size()
+      message.status() << "Latches: " << netlist.registers.size()
                        << ", nodes: " << netlist.number_of_nodes()
                        << messaget::eom;
 

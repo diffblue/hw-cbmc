@@ -23,22 +23,6 @@ public:
   /// Adds a timeframe with a fresh solver variable for each netlist node
   void add_timeframe(const netlistt &, propt &);
 
-  inline literalt
-  get(std::size_t timeframe, const var_mapt::vart::bitt &bit) const
-  {
-    literalt l=bit.current;
-    if(l.is_constant()) return l;
-    return get(timeframe, l.var_no())^l.sign();
-  }
-
-  inline literalt
-  get(std::size_t timeframe, const irep_idt &id, unsigned bit_nr) const
-  {
-    literalt l=var_map.get_current(id, bit_nr);
-    if(l.is_constant()) return l;
-    return get(timeframe, l.var_no())^l.sign();
-  }
-
   // translate netlist variable to solver literal
   inline literalt get(std::size_t timeframe, unsigned var_no) const
   {
@@ -61,8 +45,6 @@ public:
     assert(var_no<timeframe_map[timeframe].size());
     timeframe_map[timeframe][var_no].solver_literal=l;
   }
-
-  var_mapt var_map;
 
   struct nodet
   {

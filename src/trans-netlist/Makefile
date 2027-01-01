@@ -5,11 +5,11 @@ SRC = aig.cpp \
       build_netlist_var_map.cpp \
       bv_varid.cpp \
       compute_ct.cpp \
-      counterexample_netlist.cpp \
       ldg.cpp \
       netlist.cpp \
       netlist_boolbv.cpp \
       netlist_properties.cpp \
+      netlist_symbols.cpp \
       smv_netlist.cpp \
       trans_to_netlist.cpp \
       trans_to_netlist_simple.cpp \

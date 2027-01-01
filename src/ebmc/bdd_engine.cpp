@@ -305,7 +305,7 @@ property_checker_resultt bdd_enginet::operator()()
     netlist = make_netlist(
       transition_system, properties, cmdline, message.get_message_handler());
 
-    message.statistics() << "Latches: " << netlist.var_map.latches.size()
+    message.statistics() << "Latches: " << netlist.registers.size()
                          << ", nodes: " << netlist.number_of_nodes()
                          << messaget::eom;
 
@@ -520,8 +520,8 @@ void bdd_enginet::compute_counterexample(
     throw "unexpected result from SAT solver";
   }
 
-  property.witness_trace =
-    compute_trans_trace(property.timeframe_literals, bmc_map, solver, ns);
+  property.witness_trace = compute_trans_trace(
+    property.timeframe_literals, netlist.symbols, bmc_map, solver, ns);
 }
 
 /*******************************************************************\

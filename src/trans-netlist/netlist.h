@@ -12,6 +12,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <util/expr.h>
 
 #include "aig.h"
+#include "netlist_symbols.h"
 #include "var_map.h"
 
 #include <iosfwd>
@@ -21,18 +22,16 @@ class netlistt:public aig_plus_constraintst
 {
 public:
   var_mapt var_map;
-  
+
+  // the variables of the design
+  netlist_symbolst symbols;
+
   netlistt()
   {
   }
   
   virtual ~netlistt()
   {
-  }
-
-  unsigned get_no_vars() const
-  {
-    return var_map.get_no_vars();
   }
 
   using aig_plus_constraintst::print;
