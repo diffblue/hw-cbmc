@@ -29,7 +29,7 @@ SRC_ROOT = m5y_aiger_print.cc m4y_aiger_print.cc r7ead_input.cc \
            l1ift_states.cc r5ead_input.cc r4ead_input.cc \
            c4oi.cc c5tg.cc c2tg.cc \
            r3ead_input.cc r2ead_input.cc r1ead_input.cc \
-           r0ead_input.cc dnf_io.cc m1ain.cc \
+           r0ead_input.cc dnf_io.cc m1ain.cc var_map.cc \
            p1arameters.cc i3nit_sat_solvers.cc interface.cc \
            u3til.cc s3tat.cc p5ick_lit.cc \
            p0ick_lit.cc find_red_cls.cc u2til.cc \

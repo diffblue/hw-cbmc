@@ -9,9 +9,11 @@ Author: Daniel Kroening, kroening@kroening.com
 #ifndef CPROVER_TRANS_BMC_MAP_H
 #define CPROVER_TRANS_BMC_MAP_H
 
-#include <assert.h>
+#include <solvers/prop/prop.h>
 
 #include "netlist.h"
+
+#include <assert.h>
 
 class bmc_mapt
 {

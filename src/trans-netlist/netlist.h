@@ -13,7 +13,6 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "netlist_symbols.h"
 #include "transition_aig.h"
-#include "var_map.h"
 
 #include <iosfwd>
 #include <variant>
@@ -21,8 +20,6 @@ Author: Daniel Kroening, kroening@kroening.com
 class netlistt : public transition_aigt
 {
 public:
-  var_mapt var_map;
-
   // the variables of the design
   netlist_symbolst symbols;
 
@@ -36,6 +33,14 @@ public:
 
   using transition_aigt::print;
   void print(std::ostream &) const;
+
+  /// The literals of the variables of the design, and of the
+  /// nondeterministic inputs
+  void print_variables(std::ostream &) const;
+
+  /// Labels the nodes with the names of the variables, for the printers.
+  /// To be called once the netlist is complete.
+  void label_nodes();
 
   // The properties and the assumptions. These are converted together with
   // the design; the engines do not convert expressions.

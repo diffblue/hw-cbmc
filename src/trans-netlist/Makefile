@@ -3,7 +3,6 @@ SRC = aig.cpp \
       aig_simplify.cpp \
       aig_terminals.cpp \
       bmc_map.cpp \
-      build_netlist_var_map.cpp \
       bv_varid.cpp \
       compute_ct.cpp \
       ldg.cpp \
@@ -18,7 +17,6 @@ SRC = aig.cpp \
       trans_trace_netlist.cpp \
       transition_aig.cpp \
       unwind_netlist.cpp \
-      var_map.cpp \
       # last line
 
 include ../config.inc

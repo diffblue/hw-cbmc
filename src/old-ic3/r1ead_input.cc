@@ -83,7 +83,7 @@ void ic3_enginet::form_latched_gates()
 
   NamesOfLatches Latches;
 
-  var_mapt &vm = netlist.var_map;
+  var_mapt &vm = var_map;
 
   for(var_mapt::mapt::const_iterator it=vm.map.begin();
       it!=vm.map.end(); it++)    {

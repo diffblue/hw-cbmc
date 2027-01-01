@@ -228,6 +228,45 @@ literalt netlist_boolbvt::convert_bool(const exprt &expr)
   return SUB::convert_bool(expr);
 }
 
+literalt netlist_boolbvt::symbol_literal(
+  const irep_idt &identifier,
+  std::size_t bit_nr,
+  bool next) const
+{
+  auto it = symbols.find(identifier);
+
+  if(it == symbols.end())
+  {
+    throw ebmc_errort{} << "failed to find identifier " << identifier
+                        << " in the netlist";
+  }
+
+  const auto &symbol = it->second;
+
+  if(bit_nr >= symbol.bits.size())
+  {
+    throw ebmc_errort{} << "index out of range for " << identifier << '['
+                        << bit_nr << "], which has " << symbol.bits.size()
+                        << " bits";
+  }
+
+  if(!next)
+    return symbol.bits[bit_nr];
+
+  if(!symbol.is_register())
+  {
+    throw ebmc_errort{} << "no support for the next-state value of "
+                        << identifier << ", which is not a state variable";
+  }
+
+  const auto &next_literal = aig.get_register(symbol.bits[bit_nr]).next;
+
+  DATA_INVARIANT(
+    next_literal.has_value(), "next-state function must have been converted");
+
+  return *next_literal;
+}
+
 /*******************************************************************\
 
 Function: netlist_boolbvt::convert_bitvector
@@ -256,7 +295,7 @@ bvt netlist_boolbvt::convert_bitvector(const exprt &expr)
     if(
       expr.id() == ID_symbol &&
       has_prefix(id2string(identifier), CPROVER_PREFIX "internal_") &&
-      var_map.map.find(identifier) == var_map.map.end())
+      symbols.find(identifier) == symbols.end())
     {
       return SUB::convert_bitvector(expr);
     }
@@ -267,8 +306,7 @@ bvt netlist_boolbvt::convert_bitvector(const exprt &expr)
       bv.resize(width);
 
       for(std::size_t i = 0; i < width; i++)
-        bv[i] = next ? var_map.get_next(identifier, i)
-                     : var_map.get_current(identifier, i);
+        bv[i] = symbol_literal(identifier, i, next);
 
       return bv;
     }
@@ -301,7 +339,7 @@ const bvt &netlist_boolbvt::convert_bv(
 {
   if(
     (expr.id() == ID_symbol || expr.id() == ID_next_symbol) &&
-    var_map.map.find(expr.get(ID_identifier)) != var_map.map.end())
+    symbols.find(expr.get(ID_identifier)) != symbols.end())
   {
     // Redo the conversion, to pick up bits that may have been set since an
     // earlier read of this symbol.
@@ -540,5 +578,5 @@ Function: netlist_boolbvt::get_literal
 literalt
 netlist_boolbvt::get_literal(const std::string &symbol, const unsigned bit)
 {
-  return var_map.get_current(symbol, bit);
+  return symbol_literal(symbol, bit, false);
 }

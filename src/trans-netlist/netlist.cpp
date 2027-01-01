@@ -30,7 +30,7 @@ Function: netlistt::print
 
 void netlistt::print(std::ostream &out) const
 {
-  var_map.output(out);
+  print_variables(out);
 
   auto reverse_labeling = this->reverse_labeling();
 
@@ -102,4 +102,108 @@ netlistt::invariant_literal(const irep_idt &property_identifier) const
     return {};
 
   return to_literal_expr(body).get_literal();
+}
+
+/// The name of a bit of a variable with \p width bits
+static std::string
+bit_name(const irep_idt &identifier, std::size_t bit_nr, std::size_t width)
+{
+  std::string result = id2string(identifier);
+  if(width != 1)
+    result += '[' + std::to_string(bit_nr) + ']';
+  return result;
+}
+
+/// the inputs without label
+static bvt nondet_literals(const aigt &aig)
+{
+  bvt result;
+  for(const auto &input : aig.inputs)
+    if(!input.label.has_value())
+      result.emplace_back(input.node, false);
+  return result;
+}
+
+static std::string kind_string(netlist_symbolt::kindt kind)
+{
+  switch(kind)
+  {
+  case netlist_symbolt::kindt::REGISTER:
+    return "latch";
+  case netlist_symbolt::kindt::INPUT:
+    return "input";
+  case netlist_symbolt::kindt::OUTPUT:
+    return "output";
+  case netlist_symbolt::kindt::WIRE:
+    return "wire";
+  }
+
+  UNREACHABLE;
+}
+
+static std::string literal_string(literalt l)
+{
+  if(l.is_true())
+    return "true";
+  else if(l.is_false())
+    return "false";
+  else
+    return (l.sign() ? "!" : "") + std::to_string(l.var_no());
+}
+
+void netlistt::print_variables(std::ostream &out) const
+{
+  out << "Variable map:" << '\n';
+
+  std::size_t output_bits = 0;
+
+  for(const auto &[identifier, symbol] : symbols)
+  {
+    for(std::size_t i = 0; i < symbol.bits.size(); i++)
+    {
+      const literalt l = symbol.bits[i];
+
+      out << "  " << bit_name(identifier, i, symbol.bits.size()) << "="
+          << literal_string(l);
+
+      if(symbol.is_register())
+        out << "->" << literal_string(*get_register(l).next);
+
+      out << " (" << kind_string(symbol.kind) << ")\n";
+
+      if(symbol.kind == netlist_symbolt::kindt::OUTPUT)
+        output_bits++;
+    }
+  }
+
+  const auto nondet = nondet_literals(*this);
+
+  for(std::size_t i = 0; i < nondet.size(); i++)
+  {
+    out << "  " << bit_name("nondet", i, nondet.size()) << "="
+        << literal_string(nondet[i]) << " (nondet)\n";
+  }
+
+  out << '\n'
+      << "Total no. of latch bits: " << registers.size() << '\n'
+      << "Total no. of nondet bits: " << nondet.size() << '\n'
+      << "Total no. of input bits: " << inputs.size() - nondet.size() << '\n'
+      << "Total no. of output bits: " << output_bits << '\n';
+}
+
+void netlistt::label_nodes()
+{
+  for(const auto &[identifier, symbol] : symbols)
+    for(std::size_t i = 0; i < symbol.bits.size(); i++)
+    {
+      const literalt l = symbol.bits[i];
+      const auto name = bit_name(identifier, i, symbol.bits.size());
+      label(l, name);
+      if(symbol.is_register())
+        label(*get_register(l).next, name + '\'');
+    }
+
+  const auto nondet = nondet_literals(*this);
+  for(std::size_t i = 0; i < nondet.size(); i++)
+    label(nondet[i], bit_name("nondet", i, nondet.size()));
 }

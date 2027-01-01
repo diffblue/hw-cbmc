@@ -3,11 +3,10 @@ netlist-output1.v
 --show-netlist
 activate-multi-line-match
 ^Variable map:
-  Verilog::\$root.main\.clk=0->false \(input\)
-  Verilog::\$root.main\.data=1->false \(input\)
+  Verilog::\$root.main\.clk=0 \(input\)
+  Verilog::\$root.main\.data=1 \(input\)
   Verilog::\$root.main\.some_register=2->!3 \(latch\)
 
-Total no. of variable bits: 3
 Total no. of latch bits: 1
 Total no. of nondet bits: 0
 Total no. of input bits: 2

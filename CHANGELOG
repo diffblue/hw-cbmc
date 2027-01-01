@@ -1,5 +1,7 @@
 # EBMC 6.6
 
+* --show-netlist: no longer prints a next-state function for inputs, and no
+  total number of variable bits
 * IC3, BDD, --aig: --reset also constrains the reset input after the initial
   state; the constraint was ignored, which gave spurious refutations
 * BDD: the BDDs are built for the cone of influence of the properties and

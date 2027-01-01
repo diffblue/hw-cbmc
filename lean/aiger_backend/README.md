@@ -129,7 +129,7 @@ vacuous.
 * Parsing or writing AIGER ASCII/binary syntax, symbol names, comments, or
   numeric literal ordering.
 * Correctness of `make_netlist`, Boolean expression conversion, or the
-  `var_map` invariants.
+  `netlist_symbolst` invariants.
 * The algorithmic correctness of `flatten_conjunction` or reset extraction;
   their result is captured by `InitialSplit.correct`.
 * Properties rejected by the C++ exporter, including covers and non-invariant

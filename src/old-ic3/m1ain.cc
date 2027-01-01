@@ -96,7 +96,9 @@ property_checker_resultt ic3_enginet::operator()()
     netlist = make_netlist(transition_system, properties,
       cmdline, message.get_message_handler());
 
-    message.statistics() << "Latches: " << netlist.var_map.latches.size()
+    var_map = make_var_map(netlist);
+
+    message.statistics() << "Latches: " << var_map.latches.size()
                          << ", nodes: " << netlist.number_of_nodes()
                          << messaget::eom;
 
@@ -137,7 +139,7 @@ property_checker_resultt ic3_enginet::operator()()
       return property_checker_resultt{properties};
 
     // The engine below cannot handle designs without latches.
-    if(netlist.var_map.latches.empty())
+    if(var_map.latches.empty())
     {
       for(auto &property : properties.properties)
         if(property.is_unknown())

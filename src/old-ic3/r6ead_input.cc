@@ -125,7 +125,7 @@ void ic3_enginet::form_orig_names()
   for (size_t i=0; i <= max_lit; i++) 
     Gn.push_back("");
 
-  var_mapt &vm = netlist.var_map;
+  var_mapt &vm = var_map;
   for(var_mapt::mapt::const_iterator it=vm.map.begin();
       it!=vm.map.end(); it++)    {
     const var_mapt::vart &var=it->second; 

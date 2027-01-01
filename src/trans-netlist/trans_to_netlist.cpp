@@ -21,7 +21,6 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <solvers/flattening/boolbv_width.h>
 
 #include "aig_prop.h"
-#include "build_netlist_var_map.h"
 #include "netlist.h"
 #include "netlist_boolbv.h"
 #include "netlist_properties.h"
@@ -49,7 +48,7 @@ public:
       ns(_symbol_table),
       dest(_dest),
       aig_prop(dest, _message_handler),
-      solver(ns, aig_prop, _message_handler, dest.var_map)
+      solver(ns, aig_prop, _message_handler, dest, dest.symbols)
   {
   }
 
@@ -116,9 +115,9 @@ protected:
     bool converted, in_progress;
     literalt l;
 
-    // link to varmap
-    var_mapt::vart *var;
-    var_mapt::vart::bitt *bit;
+    /// the variable, and the literal of the bit
+    const netlist_symbolt *symbol = nullptr;
+    literalt *bit = nullptr;
 
     lhs_entryt():converted(false), in_progress(false), l(const_literal(false))
     {
@@ -176,14 +175,11 @@ literalt convert_trans_to_netlistt::new_input()
     symbol_table.add(symbol);
   }
 
-  var_mapt::vart &var=dest.var_map.map[id];
-  var.vartype=var_mapt::vart::vartypet::INPUT;
-  var.type=bool_typet();
-  var.bits.push_back(var_mapt::vart::bitt());
-  var_mapt::vart::bitt &bit=var.bits.back();
-  bit.current = dest.new_input(bv_varidt{id, 0});
-  bit.next=const_literal(false); // just to fill it
-  return bit.current;
+  auto &symbol = dest.symbols[id];
+  symbol.kind = netlist_symbolt::kindt::INPUT;
+  symbol.type = bool_typet{};
+  symbol.bits = {dest.new_input(bv_varidt{id, 0})};
+  return symbol.bits.front();
 }
 
 /*******************************************************************\
@@ -200,28 +196,17 @@ Function: convert_trans_to_netlistt::allocate_state_variables
 
 void convert_trans_to_netlistt::allocate_state_variables(netlistt &dest)
 {
-  // we work with the sorted var_map to get a deterministic
-  // allocation for the latches and inputs
-
-  for(auto var_map_it : dest.var_map.sorted())
-  {
-    auto &var = var_map_it->second;
-
-    for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
+  // The bits of the other variables are set by finalize_lhs.
+  for(auto &[identifier, symbol] : dest.symbols)
+    for(std::size_t bit_nr = 0; bit_nr < symbol.bits.size(); bit_nr++)
     {
-      auto &bit = var.bits[bit_nr];
-      const bv_varidt label{var_map_it->first, bit_nr};
+      const bv_varidt label{identifier, bit_nr};
 
-      // just initialize with something
-      bit.current = const_literal(false);
-      bit.next = const_literal(false);
-
-      if(var.is_latch())
-        bit.current = dest.new_register(label);
-      else if(var.is_input())
-        bit.current = dest.new_input(label);
+      if(symbol.is_register())
+        symbol.bits[bit_nr] = dest.new_register(label);
+      else if(symbol.kind == netlist_symbolt::kindt::INPUT)
+        symbol.bits[bit_nr] = dest.new_input(label);
     }
-  }
 }
 
 /*******************************************************************\
@@ -246,25 +231,18 @@ void convert_trans_to_netlistt::operator()(
   rhs_list.clear();
   constraint_list.clear();
 
-  dest.var_map = build_netlist_var_map(symbol_table, module, trans);
+  dest.symbols = netlist_symbols(symbol_table, module, trans);
   allocate_state_variables(dest);
 
   // setup lhs_map
 
-  for(var_mapt::mapt::iterator
-      v_it=dest.var_map.map.begin();
-      v_it!=dest.var_map.map.end();
-      v_it++)
+  for(auto &[identifier, symbol] : dest.symbols)
   {
-    var_mapt::vart &var=v_it->second;
-
-    for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
+    for(std::size_t bit_nr = 0; bit_nr < symbol.bits.size(); bit_nr++)
     {
-      bv_varidt bv_varid{v_it->first, bit_nr};
-      var_mapt::vart::bitt &bit=var.bits[bv_varid.bit_nr];
-      lhs_entryt &entry=lhs_map[bv_varid];
-      entry.bit=&bit;
-      entry.var=&var;
+      lhs_entryt &entry = lhs_map[bv_varidt{identifier, bit_nr}];
+      entry.symbol = &symbol;
+      entry.bit = &symbol.bits[bit_nr];
     }
   }
 
@@ -282,15 +260,6 @@ void convert_trans_to_netlistt::operator()(
   {
     finalize_lhs(it);
   }
-
-  // set the next-state functions of the registers
-  for(auto &[_, var] : dest.var_map.map)
-    if(var.is_latch())
-      for(auto &bit : var.bits)
-        dest.set_next(bit.current, bit.next);
-
-  // finish the var_map
-  dest.var_map.build_reverse_map();
 
   // do the remaining transition constraints
   convert_constraints();
@@ -310,38 +279,7 @@ void convert_trans_to_netlistt::operator()(
   // node, by the pass below.
   convert_properties(properties, solver, dest);
 
-  // find the nondet nodes
-  for(std::size_t n=0; n<dest.nodes.size(); n++)
-  {
-    if(dest.nodes[n].is_var())
-    {
-      const var_mapt::reverse_mapt::const_iterator it=
-        dest.var_map.reverse_map.find(n);
-
-      if(it==dest.var_map.reverse_map.end())
-        dest.var_map.record_as_nondet(n);
-    }
-  }
-
-  dest.symbols = netlist_symbols(dest.var_map);
-
-  // label the AIG nodes
-  for(auto var_map_it : dest.var_map.sorted())
-  {
-    auto &var = var_map_it->second;
-
-    for(std::size_t bit_nr = 0; bit_nr < var.bits.size(); bit_nr++)
-    {
-      std::string label = id2string(var_map_it->first);
-      if(var.bits.size() != 1)
-        label += '[' + std::to_string(bit_nr) + ']';
-
-      dest.label(var.bits[bit_nr].current, label);
-
-      if(var.is_latch())
-        dest.label(var.bits[bit_nr].next, label + '\'');
-    }
-  }
+  dest.label_nodes();
 }
 
 /*******************************************************************\
@@ -500,15 +438,15 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
     {
       // The bit is read while it is being converted. The read yields an
       // unconstrained value rather than the placeholder.
-      if(lhs.var->is_latch())
+      if(lhs.symbol->is_register())
       {
         // The next-state value of a latch, which is constrained to
         // equal its definition below.
-        if(lhs.bit->next.is_constant())
-          lhs.bit->next = dest.new_input();
+        if(!dest.get_register(*lhs.bit).next.has_value())
+          dest.set_next(*lhs.bit, dest.new_input());
       }
-      else if(lhs.bit->current.is_constant())
-        lhs.bit->current = dest.new_input();
+      else if(lhs.bit->is_constant())
+        *lhs.bit = dest.new_input();
       return;
     }
 
@@ -517,17 +455,18 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
       // Every read of the bit needs to yield the same value.
       lhs.converted = true;
 
-      if(lhs.var->is_latch())
+      if(lhs.symbol->is_register())
       {
         // there needs to be _something_ as next-state value,
         // make it a new input
-        lhs.l = lhs.bit->next = new_input();
+        lhs.l = new_input();
+        dest.set_next(*lhs.bit, lhs.l);
       }
-      else if(lhs.var->is_wire() || lhs.var->is_output())
+      else if(lhs.symbol->is_net())
       {
         // there needs to be _something_ as value,
         // make it a new input
-        lhs.l = lhs.bit->current = new_input();
+        lhs.l = *lhs.bit = new_input();
       }
 
       return;
@@ -597,20 +536,18 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
       {
         lhs.l = rhs_value;
 
-        if(lhs.var->is_latch())
+        if(lhs.symbol->is_register())
         {
           // Was the next-state value read while it was converted? Then
           // the value that was read must equal the definition.
-          if(!lhs.bit->next.is_constant())
-          {
-            transition_constraints.push_back(
-              aig_prop.lequal(lhs.bit->next, lhs.l));
-          }
+          const auto next = dest.get_register(*lhs.bit).next;
+          if(next.has_value())
+            transition_constraints.push_back(aig_prop.lequal(*next, lhs.l));
 
-          lhs.bit->next = lhs.l;
+          dest.set_next(*lhs.bit, lhs.l);
         }
         else
-          lhs.bit->current = lhs.l;
+          *lhs.bit = lhs.l;
 
         lhs.converted = true;
         lhs.in_progress = false;
@@ -624,7 +561,7 @@ void convert_trans_to_netlistt::finalize_lhs(lhs_mapt::iterator root)
         //   Proof/Unwind.lean: moveToTrans, Misplaced.in_state_matters
         const auto l = aig_prop.lequal(lhs.l, rhs_value);
         if(
-          lhs.var->is_latch() ||
+          lhs.symbol->is_register() ||
           has_subexpr(lhs.equal_to.begin()->entry->expr, ID_next_symbol) ||
           has_subexpr(frame.equal_to_it()->entry->expr, ID_next_symbol))
         {
@@ -678,7 +615,7 @@ void convert_trans_to_netlistt::collect_lhs_rec(
                             << bv_varid.as_string() << "' in lhs_map";
 
       // we only need to do wires and outputs
-      if(!it->second.var->is_wire() && !it->second.var->is_output())
+      if(!it->second.symbol->is_net())
         return;
 
       dependencies.push_back(it);
@@ -701,7 +638,7 @@ void convert_trans_to_netlistt::collect_lhs_rec(
         throw ebmc_errort{} << "lhs_rec: failed to find `"
                             << bv_varid.as_string() << "' in lhs_map";
 
-      if(!it->second.var->is_latch())
+      if(!it->second.symbol->is_register())
         return;
 
       dependencies.push_back(it);
@@ -907,11 +844,9 @@ void convert_trans_to_netlistt::add_equality_rec(
                             << bv_varid.as_string() << "' in lhs_map";
 
       lhs_entryt &lhs_entry=it->second;
-      const var_mapt::vart &var=*lhs_entry.var;
+      const auto &symbol = *lhs_entry.symbol;
 
-      if(
-        (next && !var.is_latch()) ||
-        (!next && !var.is_wire() && !var.is_output()))
+      if((next && !symbol.is_register()) || (!next && !symbol.is_net()))
       {
         // give up
         constraint_list.push_back(src);

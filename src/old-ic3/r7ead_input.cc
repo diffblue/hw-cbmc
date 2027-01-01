@@ -39,7 +39,7 @@ void ic3_enginet::print_var_map(std::ostream &out)
 
   printf("\n-----  Var Map ------\n");
 
-  var_mapt &vm = netlist.var_map;
+  var_mapt &vm = var_map;
   for(var_mapt::mapt::const_iterator it=vm.map.begin();
       it!=vm.map.end(); it++)
     {
@@ -149,7 +149,7 @@ void ic3_enginet::add_pseudo_inps(Circuit *N)
 void ic3_enginet::form_init_constr_lits()
 {
 
-  var_mapt &vm = netlist.var_map;
+  var_mapt &vm = var_map;
   for(var_mapt::mapt::const_iterator it=vm.map.begin();
       it!=vm.map.end(); it++)    {
     const var_mapt::vart &var=it->second; 

@@ -9,7 +9,10 @@ Author: Daniel Kroening, kroening@kroening.com
 #include "var_map.h"
 
 #include <ebmc/ebmc_error.h>
-#include <solvers/flattening/boolbv_width.h>
+#include <trans-netlist/netlist.h>
+
+#include <algorithm>
+#include <ostream>
 
 /*******************************************************************\
 
@@ -334,4 +337,50 @@ void var_mapt::output(std::ostream &out) const
       << "Total no. of nondet bits: " << nondets.size() << '\n'
       << "Total no. of input bits: " << inputs.size() << '\n'
       << "Total no. of output bits: " << outputs.size() << '\n';
+}
+
+static var_mapt::vart::vartypet var_type(netlist_symbolt::kindt kind)
+{
+  switch(kind)
+  {
+  case netlist_symbolt::kindt::REGISTER:
+    return var_mapt::vart::vartypet::LATCH;
+  case netlist_symbolt::kindt::INPUT:
+    return var_mapt::vart::vartypet::INPUT;
+  case netlist_symbolt::kindt::OUTPUT:
+    return var_mapt::vart::vartypet::OUTPUT;
+  case netlist_symbolt::kindt::WIRE:
+    return var_mapt::vart::vartypet::WIRE;
+  }
+
+  UNREACHABLE;
+}
+
+var_mapt make_var_map(const netlistt &netlist)
+{
+  var_mapt var_map;
+
+  for(const auto &[identifier, symbol] : netlist.symbols)
+  {
+    auto &var = var_map.map[identifier];
+    var.vartype = var_type(symbol.kind);
+    var.type = symbol.type;
+    var.is_output_port = symbol.is_output_port;
+
+    for(auto l : symbol.bits)
+    {
+      auto &bit = var.add_bit();
+      bit.current = l;
+      bit.next = symbol.is_register() ? *netlist.get_register(l).next
+                                      : const_literal(false);
+    }
+  }
+
+  var_map.build_reverse_map();
+
+  for(const auto &input : netlist.inputs)
+    if(!input.label.has_value())
+      var_map.record_as_nondet(input.node);
+
+  return var_map;
 }

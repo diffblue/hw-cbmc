@@ -168,7 +168,7 @@ void print_names_of_latches(NamesOfLatches &Latches)
 void ic3_enginet::ebmc_form_latches()
 {
 
-  var_mapt &vm = netlist.var_map;
+  var_mapt &vm = var_map;
 
   for(var_mapt::mapt::const_iterator it=vm.map.begin();
       it!=vm.map.end(); it++)    {
