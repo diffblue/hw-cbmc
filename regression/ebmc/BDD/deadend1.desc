@@ -2,10 +2,10 @@ CORE
 deadend1.smv
 --bdd
 ^\[spec1\] AX FALSE: PROVED$
-^\[spec2\] EX FALSE: PROVED$
+^\[spec2\] EX FALSE: REFUTED$
 ^\[spec3\] AX TRUE: PROVED$
-^\[spec4\] EX TRUE: PROVED
-^EXIT=0$
+^\[spec4\] EX TRUE: REFUTED$
+^EXIT=10$
 ^SIGNAL=0$
 --
 ^warning: ignoring

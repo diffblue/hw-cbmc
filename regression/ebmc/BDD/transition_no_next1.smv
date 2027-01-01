@@ -1,0 +1,15 @@
+MODULE main
+
+VAR x : boolean;
+
+ASSIGN init(x) := TRUE;
+ASSIGN next(x) := FALSE;
+
+-- A TRANS constraint that does not mention next() is still a transition
+-- constraint, and not an in-state constraint like INVAR.  It holds in
+-- states that have a successor only.  x = FALSE is reached in one step,
+-- and is a deadend state.
+TRANS x
+
+-- AG x is refuted by the two-state prefix x = TRUE, x = FALSE.
+SPEC AG x

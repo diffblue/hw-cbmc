@@ -1,0 +1,14 @@
+MODULE main
+
+VAR x : boolean;
+VAR y : boolean;
+
+ASSIGN init(x) := TRUE;
+ASSIGN next(x) := FALSE;
+
+-- The conjunct x does not mention next(), and is a transition constraint.
+-- x = FALSE is reached in one step, and is a deadend state.
+TRANS x & (y | next(x))
+
+-- AG x is refuted by the two-state prefix x = TRUE, x = FALSE.
+SPEC AG x

@@ -10,11 +10,11 @@ TRANS FALSE
 -- should pass
 SPEC AX FALSE
 
--- should pass
+-- EX has no successor to look at in a deadend state, and hence fails
 SPEC EX FALSE
 
 -- should pass
 SPEC AX TRUE
 
--- should pass
+-- fails as well: the initial state has no successor
 SPEC EX TRUE
