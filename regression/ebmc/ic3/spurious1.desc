@@ -1,12 +1,10 @@
 CORE
 spurious1.sv
 --reset main.reset --ic3 --numbered-trace
-^\[main\.p1\] always \(disable iff \(main\.reset\) main\.x <= 10\): FAILURE: IC3 counterexample cannot be reproduced$
-^EXIT=10$
+^\[main\.p1\] always \(disable iff \(main\.reset\) main\.x <= 10\): PROVED$
+^EXIT=0$
 ^SIGNAL=0$
 --
+^warning: ignoring
 --
-The property holds, but the IC3 solver reports a counterexample of length 1:
-it does not take the constraint of the reset input on the initial state
-into account.  No trace of any length exists, and the engine reports a
-failure instead of REFUTED.
+The property only holds because reset is 1 in the initial state.

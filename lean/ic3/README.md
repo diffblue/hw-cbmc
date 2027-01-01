@@ -87,11 +87,10 @@ The proof is about the *algorithm*. It assumes, and does not prove:
    `TS.init` has no input, and `TS.bad` quantifies its inputs separately, so
    the model cannot say that the initial state and a bad state at
    timeframe 0 share one input value. **This assumption is known to fail**
-   when the initial-state constraint mentions an input, which `--reset`
-   does. For `regression/ebmc/CLI/reset3.sv --reset main.rst`, the engine
-   takes `rst = 1` for the state to be initial and `rst = 0` for it to be
-   bad, and reports `REFUTED` where BMC and k-induction report `PROVED`;
-   `regression/ebmc/ic3/reset1` is the KNOWNBUG test. The statements below
+   when the initial-state constraint mentions an input. `--reset` used to be
+   such a case. It also constrains the next value of the reset input, and
+   such an input is now a latch of the netlist, so the assumption holds
+   (`regression/ebmc/ic3/reset1`). The statements below
    about `REFUTED` are about counterexamples of `TS`, and for such designs
    they do not transfer to the design. `AUDIT.md` §3.9. Initial values of
    wires and of package variables are reported to have the same effect; that
@@ -100,8 +99,7 @@ The proof is about the *algorithm*. It assumes, and does not prove:
    When a trace is requested, the engine checks the solver's `REFUTED` with
    a bounded model checking query (`IC3/Unwinding.lean`) and reports
    `FAILURE` when the query has no answer, so such a design cannot get a
-   wrong `REFUTED` with a trace; `regression/ebmc/ic3/spurious1` is the
-   test.  `reset1` asks for no trace and remains a KNOWNBUG.
+   wrong `REFUTED` with a trace.
 3. **The C++ has no undefined behaviour**, and `IctMinisat`'s `releaseVar`,
    `conflict` core and `model` behave as documented.
 
@@ -143,7 +141,7 @@ lists them, and §5.1–§5.3 the three arguments that remain open.
 | `IC3.safe_of_run_after_block` | **`PROVED` is correct**, with each hypothesis taken at the program point where the engine has it: `solve_bad(k)` unsat at the end of `block_frame`, then the clause moves of `propagate()`, then the empty-delta test |
 | `IC3.safe_of_run` | the same, with both facts taken at one configuration |
 | `IC3.converged_frame_is_inductive_invariant` | the converged frame as an emittable safety certificate: it contains `init`, is closed under transitions, excludes `bad` |
-| `IC3.counterexample_of_run` | **`REFUTED` is correct**: a queued obligation whose cube contains an initial state yields a genuine counterexample of `TS` with exactly `depth + 1` states; for a design whose initial-state constraint mentions an input (`--reset`) `TS` is not a faithful model, see assumption 2 |
+| `IC3.counterexample_of_run` | **`REFUTED` is correct**: a queued obligation whose cube contains an initial state yields a genuine counterexample of `TS` with exactly `depth + 1` states; for a design whose initial-state constraint mentions an input `TS` is not a faithful model, see assumption 2 |
 | `IC3.counterexample_of_bad_initial_state` | the `initial_state_is_bad()` exit reports length 1 correctly |
 | `IC3.Step.preserves_valid` | every action of `solve`/`block_frame`/`propagate` preserves the frame and queue invariants |
 | `IC3.Step.pop_any` | every queued obligation can be the one a step consumes, so the priority-queue pop order is covered |

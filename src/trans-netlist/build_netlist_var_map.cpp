@@ -8,6 +8,7 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include "build_netlist_var_map.h"
 
+#include <util/mathematical_expr.h>
 #include <util/namespace.h>
 #include <util/std_types.h>
 
@@ -28,8 +29,10 @@ static bool is_module_instance_array(const typet &type)
   return element_type->id() == ID_verilog_module_instance;
 }
 
-var_mapt
-build_netlist_var_map(symbol_table_baset &symbol_table, const irep_idt &module)
+var_mapt build_netlist_var_map(
+  symbol_table_baset &symbol_table,
+  const irep_idt &module,
+  const transt &trans)
 {
   const namespacet ns{symbol_table};
   boolbv_widtht boolbv_width(ns);
@@ -104,6 +107,22 @@ build_netlist_var_map(symbol_table_baset &symbol_table, const irep_idt &module)
   for(const auto &symbol_it : symbol_table.symbols)
     if(symbol_it.second.module == module)
       update_dest_var_map(symbol_it.second);
+
+  // An input has a new value in every state, and its value in the next state
+  // is not a function of the current state. When the transition relation
+  // refers to that value, e.g., next(rst) = 0, which --reset adds, the input
+  // is a latch without initial value. Its next-state function is given by
+  // that constraint, or is otherwise a nondeterministic choice.
+  trans.visit_pre(
+    [&var_map](const exprt &expr)
+    {
+      if(expr.id() == ID_next_symbol)
+      {
+        auto it = var_map.map.find(expr.get(ID_identifier));
+        if(it != var_map.map.end() && it->second.is_input())
+          it->second.vartype = var_mapt::vart::vartypet::LATCH;
+      }
+    });
 
   return var_map;
 }

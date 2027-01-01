@@ -31,8 +31,8 @@ is an answer of the query, but not the other way round.
   This needs `Denotes`, i.e., assumption 2 of `README.md`, and
   `InitInputFree`: the initial-state constraint does not restrict the
   inputs of timeframe 0 beyond the constraints.  That is the part of
-  assumption 2 that fails for `--reset`.  `exactQuery_of_bad_initial_state`
-  is the same for the `initial_state_is_bad()` exit.
+  assumption 2 that fails when it mentions an input.
+  `exactQuery_of_bad_initial_state` is the same for the `initial_state_is_bad()` exit.
 * `exactQuery_of_anyFrameQuery` — the second query of `check_property`,
   issued when the first one is unsatisfiable, asks for the property to fail
   in *some* timeframe of a longer unwinding:
@@ -106,8 +106,7 @@ timeframe but the last one: `unwind` asserts `netlist.transition` and
 joins the latches under `if(!last)`.
 
 `init` takes the inputs of timeframe 0 as well: `netlist.initial` is a list
-of literals over the variables of timeframe 0, and `--reset` puts an input
-in it. -/
+of literals over the variables of timeframe 0, which may include inputs. -/
 structure Unwinding (n : Netlist S I) (inv init : S → I → Prop) (k : Nat)
     (st : Nat → S) (inp : Nat → I) : Prop where
   /-- `netlist.initial`, in timeframe 0. -/
@@ -139,8 +138,7 @@ beyond the constraints: an initial state of `ts`, with any input that
 satisfies the constraints, satisfies it.
 
 This is what `TS.init`, a predicate over the latches, takes for granted
-(see `TS`).  It fails when the constraint mentions an input, which `--reset`
-makes it do. -/
+(see `TS`).  It fails when the constraint mentions an input. -/
 def InitInputFree (ts : TS S) (n : Netlist S I) (init : S → I → Prop) : Prop :=
   ∀ s i, ts.init s → n.con s i → init s i
 
@@ -445,7 +443,8 @@ section Sanity
 
 /-- `assert property (rst)` with `--reset main.rst`, latches abstracted to a
 counter of the timeframes: the state is the number of the timeframe, the
-input is `rst`, and the property is `rst`. -/
+input is `rst`, and the property is `rst`.  (The engine now makes `rst` a
+latch for `--reset`; here, it is an input.) -/
 def resetNetlist : Netlist Nat Bool where
   step := fun s _ => s + 1
   con := fun _ _ => True

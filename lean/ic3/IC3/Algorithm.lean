@@ -379,9 +379,8 @@ counterexample with `depth + 1` states.
 
 "Genuine" is relative to `ts`.  It is a counterexample of the design only if
 the design is faithfully an instance of `TS`, which requires that the
-initial-state constraint mentions no input (see `TS`); for `--reset` it does
-not hold, and the engine's `REFUTED` can be wrong
-(`regression/ebmc/ic3/reset1`). -/
+initial-state constraint mentions no input (see `TS`); otherwise, the
+engine's `REFUTED` can be wrong. -/
 theorem counterexample_of_run {c : Config S} (hrun : Steps ts (Config.start S) c)
     {o : Obligation S} (ho : o ∈ c.queue) {s : S} (hs : o.cube s) (hinit : ts.init s) :
     Counterexample ts (o.depth + 1) :=

@@ -81,8 +81,8 @@ trace_requested(const cmdlinet &cmdline, message_handlert &message_handler)
 /// in every timeframe, and the transition constraints in every timeframe
 /// but the last one. The IC3 solver requires all of these of the states
 /// of its counterexample, the last one included, so the query is
-/// satisfiable, unless the initial-state constraint restricts the inputs,
-/// which --reset does.
+/// satisfiable, unless the initial-state constraint restricts the inputs.
+/// (--reset restricts an input, but makes it a latch of the netlist.)
 /// The last state of the trace need not have a successor, as safety is
 /// decided by finite reachability. A last state without successor
 /// satisfies the invariant constraints and violates the property, but is
