@@ -19,8 +19,6 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <langapi/language_util.h>
 #include <solvers/flattening/boolbv_width.h>
 
-#include "instantiate_netlist.h"
-
 /*******************************************************************\
 
 Function: bitstring_to_expr

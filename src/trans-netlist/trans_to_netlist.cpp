@@ -19,17 +19,12 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include <ebmc/ebmc_error.h>
 #include <solvers/flattening/boolbv_width.h>
-#include <solvers/prop/literal_expr.h>
-#include <temporal-logic/ctl.h>
-#include <temporal-logic/ltl.h>
-#include <temporal-logic/sva_to_ltl.h>
-#include <temporal-logic/temporal_logic.h>
-#include <verilog/sva_expr.h>
 
 #include "aig_prop.h"
 #include "build_netlist_var_map.h"
 #include "netlist.h"
 #include "netlist_boolbv.h"
+#include "netlist_properties.h"
 
 #include <algorithm>
 #include <vector>
@@ -153,17 +148,6 @@ protected:
     lhs_dependenciest &dependencies);
 
   void convert_constraints();
-
-  std::optional<exprt> convert_property(const exprt &);
-
-  // Converts the literal for each atomic (non-propositional, non-temporal)
-  // state predicate reachable from a property, into dest.atomic_propositions,
-  // using the same propositional/temporal skeleton that bdd_enginet uses to
-  // find its own atomic propositions -- so that any AIG node this creates
-  // is created while this function still runs inside
-  // convert_trans_to_netlistt::operator(), and is thus picked up, like any
-  // other unclaimed AIG variable, by the nondet pass below.
-  void collect_atomic_propositions(const exprt &);
 
   void allocate_state_variables(netlistt &);
 };
@@ -322,13 +306,9 @@ void convert_trans_to_netlistt::operator()(
   // initial state
   dest.initial.push_back(solver.convert(trans.init()));
 
-  // properties
-  for(const auto &[id, property_expr] : properties)
-  {
-    auto netlist_expr_opt = convert_property(property_expr);
-    dest.properties.emplace(id, netlist_expr_opt);
-    collect_atomic_propositions(property_expr);
-  }
+  // Properties. Any AIG node that this creates is picked up, like any other
+  // node, by the pass below.
+  convert_properties(properties, solver, dest);
 
   // find the nondet nodes
   for(std::size_t n=0; n<dest.nodes.size(); n++)
@@ -359,147 +339,6 @@ void convert_trans_to_netlistt::operator()(
       if(var.is_latch())
         dest.label(var.bits[bit_nr].next, label + '\'');
     }
-  }
-}
-
-/*******************************************************************\
-
-Function: convert_trans_to_netlistt::convert_property
-
-  Inputs:
-
- Outputs:
-
- Purpose:
-
-\*******************************************************************/
-
-std::optional<exprt>
-convert_trans_to_netlistt::convert_property(const exprt &expr)
-{
-  if(is_temporal_operator(expr))
-  {
-    if(is_LTL_operator(expr) || is_CTL_operator(expr))
-    {
-      exprt copy = expr;
-      for(auto &op : copy.operands())
-      {
-        auto op_opt = convert_property(op);
-        if(op_opt.has_value())
-          op = op_opt.value();
-        else
-          return {};
-      }
-      return copy;
-    }
-    else if(is_SVA_operator(expr))
-    {
-      // Try to turn into LTL
-      try
-      {
-        auto LTL = SVA_to_LTL(expr);
-        return convert_property(LTL);
-      }
-      catch(sva_to_ltl_unsupportedt)
-      {
-        return {};
-      }
-    }
-    else
-      return {};
-  }
-  else if(!has_temporal_operator(expr))
-  {
-    auto l = solver.convert(expr);
-    return literal_exprt{l};
-  }
-  else if(
-    expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_not ||
-    expr.id() == ID_implies || expr.id() == ID_xor || expr.id() == ID_xnor ||
-    (expr.id() == ID_equal && to_equal_expr(expr).lhs().type().id() == ID_bool))
-  {
-    exprt copy = expr;
-    for(auto &op : copy.operands())
-    {
-      auto op_opt = convert_property(op);
-      if(op_opt.has_value())
-        op = op_opt.value();
-      else
-        return {};
-    }
-    return copy;
-  }
-  else
-  {
-    // contains temporal operator, but not propositional skeleton
-    return {};
-  }
-}
-
-/*******************************************************************\
-
-Function: convert_trans_to_netlistt::collect_atomic_propositions
-
-  Inputs:
-
- Outputs:
-
- Purpose: Unlike convert_property, which stops decomposing a
-          sub-expression as soon as it has no temporal operator left in
-          it, this recurses all the way down to the atomic (non-
-          propositional, non-temporal) state predicates, matching the
-          granularity that bdd_enginet::get_atomic_propositions needs:
-          it looks up the very same predicates individually, to give
-          each its own BDD.
-
-\*******************************************************************/
-
-void convert_trans_to_netlistt::collect_atomic_propositions(const exprt &expr)
-{
-  if(is_SVA_operator(expr))
-  {
-    // Unlike get_atomic_propositions(), this walks the raw property
-    // expression, which property_supported() has not yet rewritten, and
-    // so may still contain SVA operators. Turn them into LTL first, the
-    // same way property_supported() does, so that the two walks reach
-    // the same atomic leaves.
-    try
-    {
-      collect_atomic_propositions(SVA_to_LTL(expr));
-    }
-    catch(sva_to_ltl_unsupportedt)
-    {
-      // property_supported() will reject the property containing this,
-      // for the same reason, so get_atomic_propositions() never sees it.
-    }
-  }
-  else if(
-    expr.id() == ID_and || expr.id() == ID_or || expr.id() == ID_not ||
-    expr.id() == ID_xor || expr.id() == ID_xnor || expr.id() == ID_nand ||
-    expr.id() == ID_nor || expr.id() == ID_implies || expr.id() == ID_if ||
-    expr.id() == ID_cond ||
-    ((expr.id() == ID_equal || expr.id() == ID_notequal) &&
-     to_binary_expr(expr).lhs().type().id() == ID_bool) ||
-    is_temporal_operator(expr))
-  {
-    for(const auto &op : expr.operands())
-      if(op.type().id() == ID_bool)
-        collect_atomic_propositions(op);
-  }
-  else if(has_temporal_operator(expr))
-  {
-    // The BDD engine rejects a property with a temporal operator inside
-    // an atomic proposition, e.g., toint(AX x) = 1, and the netlist
-    // cannot represent the temporal operator.
-  }
-  else
-  {
-    PRECONDITION(expr.type().id() == ID_bool);
-
-    if(dest.atomic_propositions.find(expr) != dest.atomic_propositions.end())
-      return; // already converted
-
-    dest.atomic_propositions.emplace(expr, solver.convert(expr));
   }
 }
 

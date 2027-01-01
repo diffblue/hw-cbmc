@@ -145,7 +145,7 @@ public:
   }
 
   // The nodes are in dependency order, see check_ordering().
-  // Do not modify; use land, new_register, new_input and truncate.
+  // Do not modify; use land, new_register and new_input.
   nodest nodes;
 
   // in the order of the nodes
@@ -215,10 +215,6 @@ public:
   /// applies simplifications that consider the operands of \p a and \p b,
   /// and re-uses an existing node, if there is one.
   literalt land(literalt a, literalt b);
-
-  /// Removes all nodes with number \p new_size or larger. No remaining
-  /// next-state function or label may refer to them.
-  void truncate(nodest::size_type new_size);
 
   bool empty() const { return nodes.empty(); }
 

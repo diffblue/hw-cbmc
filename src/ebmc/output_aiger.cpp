@@ -10,7 +10,6 @@ Author: Daniel Kroening, dkr@amazon.com
 
 #include <util/output_file.h>
 
-#include <solvers/prop/literal_expr.h>
 #include <trans-netlist/netlist.h>
 
 #include "ebmc_error.h"
@@ -59,30 +58,6 @@ static std::string aiger_symbol_name(const std::string &src)
   if(result.empty())
     result = "_";
   return result;
-}
-
-/// Get the body literal for an invariant property (G/AG/sva_always).
-/// Returns {} if the property is not a supported invariant form.
-static std::optional<literalt>
-invariant_literal(const std::optional<exprt> &netlist_expr)
-{
-  if(!netlist_expr.has_value())
-    return {};
-
-  auto &expr = netlist_expr.value();
-
-  // Must be G(...), AG(...), or sva_always(...)
-  if(expr.id() != ID_G && expr.id() != ID_AG && expr.id() != ID_sva_always)
-  {
-    return {};
-  }
-
-  auto &body = to_unary_expr(expr).op();
-
-  if(body.id() != ID_literal)
-    return {};
-
-  return to_literal_expr(body).get_literal();
 }
 
 /// Split a netlist literal into the conjuncts given by its
@@ -276,10 +251,7 @@ void output_aiger(
 
   for(const auto &[id, property] : active_properties)
   {
-    auto entry = netlist.properties.find(id);
-    auto literal = entry == netlist.properties.end()
-                     ? std::nullopt
-                     : invariant_literal(entry->second);
+    auto literal = netlist.invariant_literal(id);
     if(!literal.has_value() || property->is_exists_path())
       throw ebmc_errort{}.with_location(property->location)
         << "AIGER: unsupported "

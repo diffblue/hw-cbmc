@@ -16,7 +16,6 @@ Author: Eugene Goldberg, eu.goldberg@gmail.com
 
 #include <ebmc/property_checker.h>
 #include <trans-netlist/aig_prop.h>
-#include <trans-netlist/instantiate_netlist.h>
 #include <trans-netlist/netlist.h>
 
 #include "minisat/core/Solver.h"
@@ -54,13 +53,9 @@ void ic3_enginet::find_prop_lit()
   }
   assert(Oper.type().id()==ID_bool);
 
-  aig_prop_constraintt aig_prop(netlist, message.get_message_handler());
-
-  symbol_tablet symbol_table{};
-  const namespacet ns(symbol_table);
-
-  prop_l = instantiate_convert(
-    aig_prop, netlist.var_map, Oper, ns, message.get_message_handler());
+  auto prop_l_opt = netlist.invariant_literal(Prop.identifier);
+  assert(prop_l_opt.has_value());
+  prop_l = *prop_l_opt;
 
   // int var_num = prop_l.var_no();
   // printf("var_num = %d\n",var_num);

@@ -8,11 +8,10 @@ Author: Daniel Kroening, kroening@kroening.com
 
 #include "bmc_cegar.h"
 
-#include <trans-netlist/instantiate_netlist.h>
-#include <trans-netlist/unwind_netlist.h>
+#include <trans-netlist/compute_ct.h>
 #include <trans-netlist/ldg.h>
 #include <trans-netlist/trans_to_netlist.h>
-#include <trans-netlist/compute_ct.h>
+#include <trans-netlist/unwind_netlist.h>
 
 #include <cassert>
 #include <chrono>
