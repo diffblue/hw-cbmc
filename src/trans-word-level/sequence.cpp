@@ -28,6 +28,26 @@ static bool has_pending(const sequence_matchest &matches)
   return false;
 }
 
+// The disjunction of the conditions of the pending matches
+static exprt pending_condition(const sequence_matchest &matches)
+{
+  exprt::operandst disjuncts;
+  for(auto &m : matches)
+    if(m.is_pending())
+      disjuncts.push_back(m.condition());
+  return disjunction(disjuncts);
+}
+
+// The disjunction of the conditions of the matches that are not pending
+static exprt concrete_condition(const sequence_matchest &matches)
+{
+  exprt::operandst disjuncts;
+  for(auto &m : matches)
+    if(!m.is_pending())
+      disjuncts.push_back(m.condition());
+  return disjunction(disjuncts);
+}
+
 // condition on counters for ocurrences of non-consecutive repetitions
 exprt sequence_count_condition(
   const sva_sequence_repetition_exprt &expr,
@@ -139,8 +159,8 @@ sequence_matchest instantiate_sequence_rec(
       }
       else if(sva_cycle_delay_expr.is_unbounded()) // ##[from:$] something
       {
-        // one beyond the bound
-        t_rhs_to = no_timeframes;
+        // one beyond the bound, but not before the first delay
+        t_rhs_to = std::max(t_rhs_from, no_timeframes);
       }
       else // ##[from:to] something
       {
@@ -211,8 +231,6 @@ sequence_matchest instantiate_sequence_rec(
 
     sequence_matchest result;
 
-    exprt::operandst concrete_match_conditions;
-
     for(auto &lhs_match : lhs_matches)
     {
       for(auto &rhs_match : rhs_matches)
@@ -230,7 +248,6 @@ sequence_matchest instantiate_sequence_rec(
           if(lhs_match.end_time() == rhs_match.end_time())
           {
             auto cond = and_exprt{lhs_match.condition(), rhs_match.condition()};
-            concrete_match_conditions.push_back(cond);
 
             if(lhs_match.empty_match()) // both are empty
               result.push_back(sequence_matcht::empty_match(t));
@@ -241,15 +258,12 @@ sequence_matchest instantiate_sequence_rec(
       }
     }
 
-    // If either operand has a pending match, the intersect might
-    // still match beyond the bound. The pending condition is:
-    // no concrete match has fired.
-    if(has_pending(lhs_matches) || has_pending(rhs_matches))
+    // The intersect might still match beyond the bound if both
+    // operands might, as the lengths of the matches must be the same.
+    if(has_pending(lhs_matches) && has_pending(rhs_matches))
     {
-      auto no_concrete = concrete_match_conditions.empty()
-                           ? static_cast<exprt>(true_exprt{})
-                           : not_exprt{disjunction(concrete_match_conditions)};
-      result.push_back(sequence_matcht::pending_match(no_concrete));
+      result.push_back(sequence_matcht::pending_match(and_exprt{
+        pending_condition(lhs_matches), pending_condition(rhs_matches)}));
     }
 
     return result;
@@ -317,8 +331,18 @@ sequence_matchest instantiate_sequence_rec(
     {
       if(match.is_pending())
       {
-        // Propagate pending status.
-        result.push_back(match);
+        // The match might complete beyond the bound, provided that
+        // exp holds up to the bound.
+        exprt::operandst conjuncts = {match.condition()};
+
+        for(mp_integer new_t = t; new_t < no_timeframes; ++new_t)
+        {
+          conjuncts.push_back(instantiate_state_predicate(
+            throughout.lhs(), new_t, no_timeframes));
+        }
+
+        result.push_back(
+          sequence_matcht::pending_match(conjunction(conjuncts)));
         continue;
       }
 
@@ -354,14 +378,14 @@ sequence_matchest instantiate_sequence_rec(
       instantiate_sequence_rec(within_expr.rhs(), t, no_timeframes);
 
     sequence_matchest result;
-    bool has_pending = false;
-    exprt::operandst concrete_match_conditions;
 
     for(auto &match_rhs : matches_rhs)
     {
       if(match_rhs.is_pending())
       {
-        has_pending = true;
+        // seq1 may still occur within a match of seq2 that ends beyond
+        // the bound, and that may start beyond the bound.
+        result.push_back(match_rhs);
         continue;
       }
 
@@ -376,10 +400,7 @@ sequence_matchest instantiate_sequence_rec(
         for(auto &match_lhs : matches_lhs)
         {
           if(match_lhs.empty_match())
-          {
-            concrete_match_conditions.push_back(match_lhs.condition());
             result.push_back(sequence_matcht::empty_match(t));
-          }
         }
 
         continue;
@@ -391,11 +412,10 @@ sequence_matchest instantiate_sequence_rec(
 
         for(auto &match_lhs : matches_lhs)
         {
+          // A pending match of seq1 ends beyond the bound, and hence,
+          // after the match of seq2.
           if(match_lhs.is_pending())
-          {
-            has_pending = true;
             continue;
-          }
 
           // The end_time of the lhs match must be no later than the
           // end_time of the rhs match.
@@ -403,21 +423,10 @@ sequence_matchest instantiate_sequence_rec(
           {
             // return the rhs end_time
             auto cond = and_exprt{match_lhs.condition(), match_rhs.condition()};
-            concrete_match_conditions.push_back(cond);
             result.emplace_back(match_rhs.end_time(), std::move(cond));
           }
         }
       }
-    }
-
-    // If either operand has a pending match, 'within' might
-    // still match beyond the bound.
-    if(has_pending)
-    {
-      auto no_concrete = concrete_match_conditions.empty()
-                           ? static_cast<exprt>(true_exprt{})
-                           : not_exprt{disjunction(concrete_match_conditions)};
-      result.push_back(sequence_matcht::pending_match(no_concrete));
     }
 
     return result;
@@ -436,7 +445,6 @@ sequence_matchest instantiate_sequence_rec(
       instantiate_sequence_rec(and_expr.rhs(), t, no_timeframes);
 
     sequence_matchest result;
-    exprt::operandst concrete_match_conditions;
 
     for(auto &match_lhs : matches_lhs)
       for(auto &match_rhs : matches_rhs)
@@ -445,7 +453,6 @@ sequence_matchest instantiate_sequence_rec(
         {
           auto end_time = std::max(match_lhs.end_time(), match_rhs.end_time());
           auto cond = and_exprt{match_lhs.condition(), match_rhs.condition()};
-          concrete_match_conditions.push_back(cond);
 
           // The empty match is a prefix of every match.  The conjunction
           // of two empty matches is the empty match; otherwise the
@@ -457,15 +464,16 @@ sequence_matchest instantiate_sequence_rec(
         }
       }
 
-    // If either operand has a pending match, the 'and' might
-    // still match beyond the bound. The pending condition is:
-    // no concrete match has fired.
+    // The 'and' might still match beyond the bound if one operand
+    // might, and the other one matches or might match.
     if(has_pending(matches_lhs) || has_pending(matches_rhs))
     {
-      auto no_concrete = concrete_match_conditions.empty()
-                           ? static_cast<exprt>(true_exprt{})
-                           : not_exprt{disjunction(concrete_match_conditions)};
-      result.push_back(sequence_matcht::pending_match(no_concrete));
+      auto lhs_pending = pending_condition(matches_lhs);
+      auto rhs_pending = pending_condition(matches_rhs);
+      auto lhs_any = or_exprt{lhs_pending, concrete_condition(matches_lhs)};
+      auto rhs_any = or_exprt{rhs_pending, concrete_condition(matches_rhs)};
+      result.push_back(sequence_matcht::pending_match(or_exprt{
+        and_exprt{lhs_pending, rhs_any}, and_exprt{rhs_pending, lhs_any}}));
     }
 
     return result;
@@ -496,15 +504,15 @@ sequence_matchest instantiate_sequence_rec(
     else if(repetition.is_unbounded() && repetition.repetitions_given())
     {
       // op[*from:$] -> op[*from:to]
-      // with to = no_timeframes - t
+      // with to = no_timeframes - t + 1
       // Every repetition takes at least one timeframe, and thus, more than
-      // that do not complete within the bound.  If 'from' is larger, then
-      // op[*from] yields the pending matches, with the condition that op
+      // no_timeframes - t do not complete within the bound.  The repetition
+      // beyond that yields the pending matches, with the condition that op
       // holds up to the bound.  One repetition beyond the bound is enough.
       const mp_integer remaining = no_timeframes - t;
       const auto from = std::min<mp_integer>(
         numeric_cast_v<mp_integer>(repetition.from()), remaining + 1);
-      const auto to = std::max(from, remaining);
+      const auto to = remaining + 1;
       auto new_repetition = sva_sequence_repetition_star_exprt{
         repetition.op(),
         from_integer(from, integer_typet{}),
@@ -558,13 +566,21 @@ sequence_matchest instantiate_sequence_rec(
     }
 
     // Weak semantics: the sequence could still complete beyond the
-    // bound. Add a pending match when the count hasn't yet reached
-    // the required minimum.
-    auto min = repetition.is_range()
-                 ? numeric_cast_v<mp_integer>(repetition.from())
-                 : numeric_cast_v<mp_integer>(repetition.repetitions());
-    result.push_back(sequence_matcht::pending_match(binary_relation_exprt{
-      matches, ID_lt, from_integer(min, matches.type())}));
+    // bound. A match of op[->...] beyond the bound requires another
+    // match of op, and hence, the count must be below the maximum.
+    // A match of op[=...] beyond the bound may extend the last one.
+    if(repetition.is_range() && repetition.is_unbounded())
+      result.push_back(sequence_matcht::pending_match(true_exprt{}));
+    else
+    {
+      auto max = repetition.is_range()
+                   ? numeric_cast_v<mp_integer>(repetition.to())
+                   : numeric_cast_v<mp_integer>(repetition.repetitions());
+      auto relation =
+        expr.id() == ID_sva_sequence_goto_repetition ? ID_lt : ID_le;
+      result.push_back(sequence_matcht::pending_match(binary_relation_exprt{
+        matches, relation, from_integer(max, matches.type())}));
+    }
 
     return result;
   }

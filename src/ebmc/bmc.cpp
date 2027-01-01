@@ -526,6 +526,81 @@ static bool bmc_incremental_solve(
   }
 }
 
+/// Checks the bounds 0, 1, ..., max_bound in order, with a fresh
+/// solver instance for each bound. This is used for the decision
+/// procedures that are not SAT-based, which solve the accumulated
+/// problem from scratch on every call anyway.
+static property_checker_resultt bmc_per_bound(
+  std::size_t max_bound,
+  bool bmc_with_assumptions,
+  bool cone_of_influence,
+  const transition_systemt &transition_system,
+  ebmc_propertiest properties,
+  const ebmc_solver_factoryt &solver_factory,
+  message_handlert &message_handler)
+{
+  messaget message(message_handler);
+
+  for(std::size_t bound = 0; bound <= max_bound; bound++)
+  {
+    // stop early once all properties are decided
+    if(std::none_of(
+         properties.properties.begin(),
+         properties.properties.end(),
+         [](const ebmc_propertiest::propertyt &p) { return p.is_unknown(); }))
+    {
+      break;
+    }
+
+    message.status() << "Doing BMC with bound " << bound << messaget::eom;
+
+    auto result = bmc(
+      bound,
+      false, // convert_only
+      bmc_with_assumptions,
+      cone_of_influence,
+      transition_system,
+      properties,
+      solver_factory,
+      message_handler);
+
+    if(result.status != property_checker_resultt::statust::VERIFICATION_RESULT)
+      return result;
+
+    // Take the properties that are decided with a trace, and the
+    // failures. The remaining ones are checked with the next bound.
+    PRECONDITION(result.properties.size() == properties.properties.size());
+
+    auto result_it = result.properties.begin();
+    for(auto &property : properties.properties)
+    {
+      const auto &result_property = *result_it++;
+
+      if(
+        property.is_unknown() &&
+        (result_property.is_refuted() || result_property.is_proved() ||
+         result_property.is_failure()))
+      {
+        property.copy_results_from(result_property);
+      }
+    }
+  }
+
+  // The properties that remain unknown hold up to the maximum bound.
+  for(auto &property : properties.properties)
+  {
+    if(property.is_unknown())
+    {
+      if(property.is_exists_path())
+        property.refuted_with_bound(max_bound);
+      else
+        property.proved_with_bound(max_bound);
+    }
+  }
+
+  return property_checker_resultt{std::move(properties)};
+}
+
 property_checker_resultt bmc_incremental(
   std::size_t max_bound,
   bool convert_only,
@@ -571,9 +646,25 @@ property_checker_resultt bmc_incremental(
   // internal to the encoding of an expression are never referenced
   // again and remain subject to elimination.
   // The SMT backends do not eliminate variables, and need no freezing.
+  // However, the SMT2 conversion does not constrain range-typed symbols
+  // that are defined by an equality, which the unwinding of the next
+  // timeframe produces (diffblue/cbmc#9878), and hence, the SMT backends
+  // check each bound with a fresh solver instance. This is not needed
+  // when writing the problems to files.
   auto prop_conv_solver = dynamic_cast<prop_conv_solvert *>(&solver);
   if(prop_conv_solver != nullptr)
     prop_conv_solver->set_all_frozen();
+  else if(!convert_only)
+  {
+    return bmc_per_bound(
+      max_bound,
+      bmc_with_assumptions,
+      cone_of_influence,
+      transition_system,
+      properties,
+      solver_factory,
+      message_handler);
+  }
 
   message.status() << "Solving with " << solver.decision_procedure_text()
                    << " incrementally up to bound " << max_bound
@@ -653,6 +744,9 @@ property_checker_resultt bmc_incremental(
     // can be added for all timeframes unconditionally.
     if(requires_lasso_constraints && lasso_timeframes < no_timeframes)
     {
+      if(lasso_timeframes == 0)
+        message.status() << "Adding lasso constraints" << messaget::eom;
+
       lasso_constraints(
         solver,
         lasso_timeframes,

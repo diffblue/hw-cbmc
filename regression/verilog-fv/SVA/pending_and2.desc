@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 pending_and2.sv
 --bound 10
 ^\[main\.p0\] always \(\(main\.x == 1 \[->1\]\) and main\.x == 2\): REFUTED$
@@ -11,12 +11,3 @@ pending_and2.sv
 --
 ^warning: ignoring
 --
-All properties fail at cycle 0, where x == 2 has no match and cannot
-match later, but are reported as PROVED up to bound 10.  The and,
-intersect and within branches of instantiate_sequence_rec
-(src/trans-word-level/sequence.cpp) produce a pending match whenever one
-operand has a pending match, with the condition that no concrete match
-has fired.  This ignores that the other operand has definitively failed:
-a conjunction cannot complete beyond the bound when one operand has no
-match and no pending match.  The pending match is vacuously true for the
-weak sequence property, and the counterexample is missed.

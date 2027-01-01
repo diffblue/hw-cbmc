@@ -55,7 +55,7 @@ Author: Daniel Kroening, dkr@amazon.com
     transition_system, properties, solver, message_handler);
 }
 
-// BMC with bound 5
+// BMC with bounds 0, ..., 5
 [[nodiscard]] property_checker_resultt bmc_bound_5_engine(
   const cmdlinet &cmdline,
   const transition_systemt &transition_system,
@@ -63,7 +63,7 @@ Author: Daniel Kroening, dkr@amazon.com
   const ebmc_solver_factoryt &solver,
   message_handlert &message_handler)
 {
-  return bmc(
+  return bmc_incremental(
     5,     // bound
     false, // convert_only
     cmdline.isset("bmc-with-assumptions"),

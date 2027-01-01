@@ -29,6 +29,12 @@
 * BMC: --max-bound works with the SMT solvers
 * BMC: --max-bound together with --outfile writes the SMT2 problem for each
   bound to a separate file, e.g., file.3.smt2
+* BMC: --bound N checks every bound 0..N, as --max-bound N does, and hence
+  finds the violations on paths that end in a dead end of the transition
+  relation or of an assumption
+* SVA: ##[n:$], [+], [*n:$], [->n:m] and [=n:m] no longer refute properties
+  that hold when the bound is small; and, intersect, within and throughout
+  no longer miss violations when an operand may match beyond the bound
 
 # EBMC 6.5
 
