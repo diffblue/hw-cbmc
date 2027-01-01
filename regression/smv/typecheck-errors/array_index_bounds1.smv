@@ -1,0 +1,6 @@
+MODULE main
+
+VAR a : array 0..2 of boolean;
+
+-- the constant index is outside the bounds of the array
+CTLSPEC a[5]

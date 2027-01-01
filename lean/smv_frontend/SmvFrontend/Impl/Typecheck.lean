@@ -470,11 +470,14 @@ def tc (fuel : Nat) (next : Bool) (e : Expr) : TcM TExpr :=
         let a ← tc fuel next a
         let i ← tc fuel next i
         match a.ty with
-        | .array _ _ t =>
-          -- DIFFERENCE: the C++ does not check the type of the index (KNOWNBUG
-          -- typecheck-errors/array_index_type1)
+        | .array alo ahi t =>
           match i.ty with
-          | .range .. | .word .. => return .app .index [a, i] t
+          | .range lo hi =>
+            -- as the C++, reject an index whose range is entirely outside
+            -- the bounds of the array
+            if hi < alo || lo > ahi then err "array index out of bounds"
+            return .app .index [a, i] t
+          | .word .. => return .app .index [a, i] t
           | _ => err "array index must be an integer"
         | t => err s!"Operand to index select operator must be an array, but got {t}"
       | .bin .setin a b => do
@@ -520,8 +523,6 @@ def tc (fuel : Nat) (next : Bool) (e : Expr) : TcM TExpr :=
           err s!"bit-select low must be integer, but got {lo.ty}"
         let some l := constInt lo | err "bit-select low must be constant"
         if l > h then err "bit-select high must not be smaller than low"
-        -- DIFFERENCE: the C++ does not check against the width (KNOWNBUG
-        -- typecheck-errors/bit_select_out_of_range1)
         if l < 0 || h ≥ w then err "bit-select out of range"
         return .app (.extract h.toNat l.toNat) [a] (.word false (h - l + 1).toNat)
       | .un .bool a => do

@@ -28,6 +28,8 @@
   constraint, as in NuSMV, and next(...) is not allowed in it
 * SMV: swconst, uwconst, resize and extend diagnose non-constant and non-word
   operands
+* SMV: array indices and bit-select bounds are checked, array indices may
+  be words, as in NuSMV, and arrays of enumeration types are lowered
 
 # EBMC 6.5
 

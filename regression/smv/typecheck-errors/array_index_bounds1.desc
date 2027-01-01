@@ -1,0 +1,10 @@
+CORE
+array_index_bounds1.smv
+--bound 1
+^file .* line 6: array index out of bounds$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+A constant index outside the declared bounds of the array is rejected
+instead of reaching the flattening backend.
