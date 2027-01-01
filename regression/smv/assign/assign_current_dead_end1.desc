@@ -1,0 +1,12 @@
+CORE
+assign_current_dead_end1.smv
+--bdd
+^\[spec1\] G !\(x = 1 & z\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An assignment to the current state is an in-state constraint (as in
+NuSMV), and hence holds in the dead-end state x = 1, which has no
+successor.

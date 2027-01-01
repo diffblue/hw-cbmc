@@ -8,11 +8,9 @@ of that system, as everywhere in ebmc.
 The model mirrors what `smv_typecheckt::convert` builds, a `transt` with
 three conjunctions:
 
-* `invar`: the `INVAR` constraints;
+* `invar`: the `INVAR` constraints and `ASSIGN x := …`;
 * `init`: `INIT` constraints and `ASSIGN init(x) := …`;
-* `trans`: `TRANS` constraints, `ASSIGN next(x) := …` and also
-  `ASSIGN x := …`, which the C++ puts into the transition relation, not
-  into the invariant.
+* `trans`: `TRANS` constraints and `ASSIGN next(x) := …`.
 
 The C++ additionally adds one `INVAR` constraint `d = body` per `DEFINE`
 `d`, and makes `d` a state variable.  Here a define is evaluated as the
