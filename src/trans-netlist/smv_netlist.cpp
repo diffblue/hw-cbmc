@@ -267,7 +267,7 @@ void smv_netlist(
   out << "-- Initial state" << '\n';
   out << '\n';
 
-  for(auto &initial_l : netlist.initial)
+  for(auto initial_l : netlist.initial_state())
   {
     if(!initial_l.is_true())
     {

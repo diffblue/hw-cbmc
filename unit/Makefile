@@ -22,6 +22,7 @@ SRC += ebmc/bdd_model_checker.cpp \
        temporal-logic/nnf.cpp \
        temporal-logic/trivial_sva.cpp \
        trans-netlist/aig.cpp \
+       trans-netlist/aig_simplify.cpp \
        trans-netlist/id2smv.cpp \
        trans-netlist/netlist_rearranged_bits.cpp \
        verilog/aval_bval_encoding.cpp \

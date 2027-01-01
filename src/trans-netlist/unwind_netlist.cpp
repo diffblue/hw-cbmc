@@ -45,7 +45,7 @@ void unwind(
     // do initial state
     message.progress() << "Initial State" << messaget::eom;
 
-    for(const auto & n : netlist.initial)
+    for(const auto &n : netlist.initial_state())
       solver.l_set_to(bmc_map.translate(0, n), true);
   }
 

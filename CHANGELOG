@@ -1,5 +1,7 @@
 # EBMC 6.6
 
+* BDD: the BDDs are built for the cone of influence of the properties and
+  the assumptions only; --no-coi disables this
 * AIG-based engines: the netlist uses structural hashing
 * BDD: nets with more than one definition, e.g., a second driver, no
   longer give spurious refutations followed by "SAT solver says UNSAT!"
