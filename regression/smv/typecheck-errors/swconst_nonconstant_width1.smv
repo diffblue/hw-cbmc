@@ -1,0 +1,10 @@
+MODULE main
+
+VAR x : 0..3;
+
+ASSIGN init(x) := 0;
+ASSIGN next(x) := x;
+
+-- swconst arguments must be constants; this used to abort with a
+-- precondition violation instead of a diagnostic.
+CTLSPEC swconst(0, x) = 0

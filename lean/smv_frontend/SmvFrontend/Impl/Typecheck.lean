@@ -657,8 +657,6 @@ def tcWordConst (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr
   | fuel + 1 => do
       let a ← tc fuel next a
       let b ← tc fuel next b
-      -- DIFFERENCE: the C++ fails a PRECONDITION for non-constant arguments
-      -- (KNOWNBUG typecheck-errors/uwconst_nonconstant1)
       let name := if op == .swconst then "swconst" else "uwconst"
       match constInt a, constInt b with
       | some v, some bits =>
@@ -705,13 +703,16 @@ def tcResize (fuel : Nat) (next : Bool) (op : BinOp) (a b : Expr) : TcM TExpr :=
       let a ← tc fuel next a
       let b ← tc fuel next b
       let name := if op == .resize then "resize" else "extend"
-      -- DIFFERENCE: the C++ fails a PRECONDITION if not constant
-      let some n := constInt b | err s!"{name} argument must be constant"
       match a.ty with
       | .word s w =>
-        let w' := if op == .resize then n else w + n
-        if w' < 1 then err "word width must be 1 or larger"
-        return .app (if op == .resize then .resize else .extend) [a] (.word s w'.toNat)
+        let some n := constInt b | err s!"{name} width must be constant"
+        if op == .resize then
+          if n < 1 then err "resize width must be at least 1"
+          return .app .resize [a] (.word s n.toNat)
+        else
+          -- as NuSMV, reject a negative extension
+          if n < 0 then err "extend width must not be negative"
+          return .app .extend [a] (.word s (w + n).toNat)
       | _ => err s!"{name} operand must have word type"
 
 /-- `{ ... }` and `a union b`, which mean the same -/
