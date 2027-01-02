@@ -1,0 +1,10 @@
+CORE
+ivar_assign_init2.smv
+
+^file .* line 4: illegal assignment of initial value to input variable$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An IVAR has no initial value.  NuSMV rejects the model.

@@ -1,0 +1,11 @@
+CORE
+ivar_assign_current1.smv
+
+^file .* line 4: illegal assignment of value to input variable$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An IVAR is the input of a transition; it cannot be assigned.  NuSMV rejects
+the model.

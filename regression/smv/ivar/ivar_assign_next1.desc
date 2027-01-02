@@ -1,0 +1,10 @@
+CORE
+ivar_assign_next1.smv
+
+^file .* line 4: illegal assignment of next value to input variable$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+An IVAR has no next value that could be assigned.  NuSMV rejects the model.

@@ -1,6 +1,6 @@
 MODULE main
 
-IVAR a : boolean;
+VAR a : boolean;
 VAR b : boolean;
 
 ASSIGN init(b) := FALSE;

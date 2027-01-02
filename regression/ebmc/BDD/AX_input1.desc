@@ -13,6 +13,5 @@ the input variables, so EX f is computed for some value of the current inputs
 rather than for the values in the state at hand.  An atomic proposition over
 an input therefore loses its link to the successor: AX b = !EX !b becomes
 "b for every current input", and spec1 is refuted, while EX !b holds on every
-state, and spec2 is refuted as well.  With a declared as an unassigned VAR
-instead of an IVAR, the BDD engine gives the same two verdicts, and NuSMV
-reports both specifications as true.
+state, and spec2 is refuted as well.  NuSMV reports both specifications
+as true.  a is a VAR: NuSMV rejects CTL properties that read an IVAR.

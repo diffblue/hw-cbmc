@@ -61,6 +61,8 @@ structure DefineInfo where
   line : Nat
   typed : Option TExpr := none
   inProgress : Bool := false
+  /-- whether the define reads an `IVAR`, also via other defines -/
+  usesIvar : Bool := false
 
 structure Assigned where
   current : Bool := false
@@ -743,6 +745,24 @@ end
 def noNextAllowed (e : TExpr) : TcM Unit := do
   if e.usesNext then err "next(...) is not allowed here"
 
+/-- `uses_ivar`.  The defines used are type checked first, see
+`typecheckDefineAux`, so their `usesIvar` is known. -/
+def usesIvar (e : TExpr) : TcM Bool := do
+  let st ← get
+  let isIvar (x : String) : Bool :=
+    match st.syms[x]? with
+    | some (.var true _) => true
+    | _ => false
+  let defineUsesIvar (x : String) : Bool :=
+    match st.defines[x]? with
+    | some d => d.usesIvar
+    | none => false
+  return e.readsVar isIvar defineUsesIvar
+
+/-- `no_ivar_allowed` -/
+def noIvarAllowed (e : TExpr) (msg : String) : TcM Unit := do
+  if ← usesIvar e then err msg
+
 def noLTLAllowed (e : TExpr) : TcM Unit := do
   if e.hasOp Op.isLTL then err "LTL operator not permitted here"
 
@@ -1039,8 +1059,10 @@ def typecheckDefineAux (fuel : Nat) (x : String) : TcM Unit :=
   let b ← tc exprDepthLimit false d.value
   noCTLAllowed b
   noLTLAllowed b
+  let ivar ← usesIvar b
   modify fun s => { s with
-    defines := s.defines.insert x { d with typed := some b, inProgress := false } }
+    defines := s.defines.insert x
+      { d with typed := some b, inProgress := false, usesIvar := ivar } }
 
 def typecheckDefine (x : String) : TcM Unit := do
   typecheckDefineAux ((← get).defines.size + 1) x
@@ -1052,6 +1074,14 @@ def assignmentLhsChecks (lhs : TExpr) (kind : String) : TcM String := do
     | .define x _ _ => err s!"variable `{x}' already defined"
     -- DIFFERENCE: the C++ fails a PRECONDITION, e.g. for an array element
     | _ => err "unsupported left-hand side of assignment"
+  -- an `IVAR` is the input of a transition; none of its values can be
+  -- assigned.  NuSMV rejects such assignments, too.
+  if let some (.var true _) := (← get).syms[x]? then
+    let what := match kind with
+      | "init" => "initial value"
+      | "next" => "next value"
+      | _ => "value"
+    err s!"illegal assignment of {what} to input variable"
   let a := (← get).assigned.getD x {}
   let a ← match kind with
     | "current" =>
@@ -1103,10 +1133,18 @@ def typecheckElement (c : Collected) (le : LElement) : TcM Collected := do
       properties := c.properties.push { name := n, ltl, formula := e, line := le.line },
       specCount := count }
   match le.elem with
-  | .init e => return { c with init := c.init.push (← formula e false false false) }
+  | .init e => do
+    let e ← formula e false false false
+    noIvarAllowed e "INIT expression contains input variables"
+    return { c with init := c.init.push e }
   | .trans e => return { c with trans := c.trans.push (← formula e true false false) }
   | .invar e => return { c with invar := c.invar.push (← formula e false false false) }
-  | .ctlspec n e => return property n (← formula e false true false) false
+  | .ctlspec n e => do
+    let e ← formula e false true false
+    -- the path quantifiers range over states, and an `IVAR` is not part
+    -- of a state; NuSMV rejects such properties, too
+    noIvarAllowed e "Property contains input variables"
+    return property n e false
   | .ltlspec n e => return property n (← formula e false false true) true
   | .fairness _ => err "fairness constraints are not supported"
   | .assignCurrent l r => do
@@ -1124,6 +1162,7 @@ def typecheckElement (c : Collected) (le : LElement) : TcM Collected := do
     let r ← tc exprDepthLimit false r
     discard <| assignmentLhsChecks l "init"
     noNextAllowed r
+    noIvarAllowed r "initial-state assignment contains input variables"
     let a ← typecheckAssignment l r
     noCTLAllowed a
     noLTLAllowed a

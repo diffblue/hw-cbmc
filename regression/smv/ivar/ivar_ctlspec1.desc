@@ -1,0 +1,11 @@
+CORE
+ivar_ctlspec1.smv
+
+^file .* line 5: Property contains input variables$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The path quantifiers of CTL range over states, and the IVAR i is not part
+of a state.  NuSMV rejects the property with the same message.

@@ -1,0 +1,6 @@
+MODULE main
+IVAR i : boolean;
+VAR x : boolean;
+DEFINE d := i;
+INIT x = FALSE & d
+LTLSPEC G x
