@@ -399,14 +399,14 @@ def runDesign (src : SourceText Ann) (tops : List InstNode)
       | .udp .. | .gate .. | .sw .. => bit1
       | _ => .void
     let st ← get
-    if vty.isIntegral && !ps.isEmpty &&
+    if vty.netWidth?.isSome && !ps.isEmpty &&
         ps.all (fun p => p.tgt.any fun (sg, _) => (st.sigs[sg]?.map (·.isNet)).getD false) then
       xInit := xInit.push (aid, vty)
   -- the drivers of nets (6.6, 28.12)
   setupNets b
   for (aid, vty) in xInit do
     let ca := (← get).assigns[aid]!
-    assignNow ca (.bv (BV.allX vty.width)) vty none
+    assignNow ca (.ofFlat vty (BV.allX (vty.netWidth?.getD 0))) vty none
   -- sensitivity of continuous assignments and assertion clocks
   let st ← get
   for aid in [0:st.assigns.size] do

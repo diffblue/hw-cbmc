@@ -844,16 +844,15 @@ def buildInst (fuel : Nat) (node : InstNode) (parentSid : Option Nat) (instParen
       let aliasId : Option Nat := match target with
         | some id =>
           let t := (sigs[id]?.map (·.ty)).getD .void
-          if (t.isIntegral && ps.ty.isIntegral && t.width == ps.ty.width) || decide (t = ps.ty) then some id
+          -- a variable output port is one of the drivers of the net of the
+          -- parent (23.3.3.2), which may have others
+          if ps.isVar && ps.dir == .output && (sigs[id]?.map (·.isNet)).getD false then none
+          else if (t.isIntegral && ps.ty.isIntegral && t.width == ps.ty.width) || decide (t = ps.ty) then some id
           else none
         | none => none
       match aliasId with
       | some id =>
         declareIn sid ps.name (.sig id)
-        -- a variable output port collapsed with a net of the parent keeps
-        -- the initial value of a variable (6.8): the net is driven by it
-        if ps.isVar && ps.dir == .output && sigs[id]!.isNet then
-          modifyThe State fun s => { s with vals := s.vals.set! id (defaultVal ps.ty) }
       | none =>
         -- an output port that is a net (23.2.2.3) is z where the child
         -- does not drive it, and its z bits do not drive the connection
@@ -1189,7 +1188,8 @@ set_option maxHeartbeats 200000
 
 /-- A part of an lvalue: bits `[off, off+w)` of the value go to bits
 starting at the given offset of a signal (`tgt`), if the part is a
-signal or a constant part of a vector. -/
+signal, a constant part of a vector, or an element or member of an
+unpacked array or structure. -/
 structure LPart where
   off : Nat
   w   : Nat
@@ -1216,14 +1216,10 @@ def lvParts (e : Expr Ann) (voff : Nat) : SimM (Array LPart) := do
     let r ← try (some <$> lref e) catch _ => pure none
     let some r := r | return none'
     if r.void then return none'
-    if (← get).sigs[r.sig]?.isNone then return none'
-    match r.path with
-    | [] => return #[{ off := voff, w, tgt := some (r.sig, 0), e := some e }]
-    | [.bits o w'] =>
-      if o < 0 then return none'
-      return #[{ off := voff, w := w', tgt := some (r.sig, o.toNat), e := some e }]
-    -- an element or member: not a part of a resolved net
-    | _ => return none'
+    let some si := (← get).sigs[r.sig]? | return none'
+    match pathBits si.ty r.path 0 with
+    | some (o, w') => return #[{ off := voff, w := w', tgt := some (r.sig, o), e := some e }]
+    | none => return none'
 termination_by sizeOf e
 decreasing_by have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega
 
@@ -1231,7 +1227,7 @@ decreasing_by have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega
 def lhsParts (ca : CAssign) : SimM (Array LPart) := do
   match ca.lhs with
   | .expr e sid => withCtx sid [] (lvParts e 0)
-  | .sig id ty => return #[{ off := 0, w := ty.width, tgt := some (id, 0), e := none }]
+  | .sig id ty => return #[{ off := 0, w := ty.netWidth?.getD 0, tgt := some (id, 0), e := none }]
   | .bitOf e b sid =>
     let ps ← withCtx sid [] (lvParts e 0)
     return ps.map fun p =>
@@ -1280,7 +1276,7 @@ def setupNets (b : BuildSt) : SimM Unit := do
     parts := parts.push (← try lhsParts ca catch _ => pure #[])
   let isNetSig (sg : Nat) : SimM Bool := do
     match (← get).sigs[sg]? with
-    | some si => return si.isNet && si.ty.isIntegral
+    | some si => return si.isNet && si.ty.netWidth?.isSome
     | none => return false
   let mut need : Std.HashMap Nat Unit := {}
   for (sg, k) in b.netKinds do
@@ -1356,13 +1352,13 @@ def setupNets (b : BuildSt) : SimM Unit := do
   for sg in sigsN do
     let s ← get
     let si := s.sigs[sg]!
-    let w := si.ty.width
+    let w := si.ty.netWidth?.getD 0
     let kind := (b.netKinds.filter (·.1 == sg)).foldl (fun k (_, k') =>
       match k' with
       | .wire => k
       | _ => k') NetKind.wire
     let nid := s.ns.nets.size
-    set { s with ns := { s.ns with nets := s.ns.nets.push { sig := sg, w, kind, stored := BV.allX w, forceVal := BV.zero w }, netOf := s.ns.netOf.insert sg nid } }
+    set { s with ns := { s.ns with nets := s.ns.nets.push { sig := sg, ty := si.ty, w, kind, stored := BV.allX w, forceVal := BV.zero w }, netOf := s.ns.netOf.insert sg nid } }
   -- drivers
   for aid in [0:n] do
     if bidirIds.contains aid then
@@ -1404,7 +1400,7 @@ def setupNets (b : BuildSt) : SimM Unit := do
     if let some (g, _) := ctl then
       modify fun s => { s with assigns := s.assigns.push { lhs := .none, rhs := .tranCtl id g sid } }
   for (_, port, other) in bidir do
-    let pw := ((← get).sigs[port]!).ty.width
+    let pw := ((← get).sigs[port]!).ty.netWidth?.getD 0
     for p in other do
       let some (sg, o) := p.tgt | continue
       for i in [0:p.w] do

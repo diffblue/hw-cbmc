@@ -117,7 +117,8 @@ are woken in the order in which they started waiting).
   drives the net; the delay of a net declaration assignment is that of
   the assignment.
 * Ports: a port connected to a whole net or variable of the same width is
-  collapsed with it; otherwise the connection is a continuous assignment from
+  collapsed with it, except for a variable output port connected to a net;
+  otherwise the connection is a continuous assignment from
   the parent expression to the port (`input`, `inout`) or from the port to the
   parent lvalue (`output`).  An output port that is a net (23.2.2.3) is
   then a net of the instance: the bits that the instance does not drive
@@ -125,9 +126,9 @@ are woken in the order in which they started waiting).
   concatenation of `tri0`/`tri1` nets keeps the pull value in those bits
   (6.6.5, 23.3.3.7), and the strengths of the bits that are driven pass
   to the parent net.  Inside the instance, these undriven bits read z,
-  not the value of the parent net.  A variable output port collapsed with a net of
-  the parent starts at the default value of the variable, and an output
-  port with an initializer (`output reg o = 1`, 23.2.2) is initialized
+  not the value of the parent net.  A variable output port is not collapsed
+  with a net of the parent: it is a driver of the net, which may have other
+  drivers.  An output port with an initializer (`output reg o = 1`, 23.2.2) is initialized
   like a variable declaration.  Interface ports bind to interface instances.
   Non-ANSI ports with port expressions (`.x(e)`, `{a, b}`, `a[i:j]`) are a
   port signal with continuous assignments to and from the expression inside
@@ -730,7 +731,8 @@ a range of signed levels, 28.12); the net is the combination of 28.12-28.15
 switches turn supply into strong (28.13), resistive ones reduce strengths
 as Table 28-8 (28.14).  Bidirectional switches connect
 bits into groups that are re-resolved when a driver or a control changes
-(28.8, 28.10); `trireg` nets keep their charge when undriven, share charge
+(28.8, 28.10).  A net that is an unpacked array or structure is resolved as
+the vector of the bits of its elements or members (`Val.flatten`).  `trireg` nets keep their charge when undriven, share charge
 in a group (28.16.1) and decay to x after the third delay (28.16.2).
 `inout` ports that are not collapsed become bidirectional connections.
 `force`/`release` and `assign`/`deassign` (10.6) apply per signal (a
@@ -844,8 +846,9 @@ appended in place (`schedAt`).
   (6.6.7, 6.6.8).  A net of a nettype without a resolution function (it
   has at most one driver) is simulated like a variable of its data type,
   with the default value of the data type (6.7.3).
-* Nets (see "Nets and strengths" above): user-defined nettypes, unpacked
-  and non-integral nets keep "last update wins"; strengths of nets of a
+* Nets (see "Nets and strengths" above): user-defined nettypes, and nets
+  with members or elements that are not integral, or that are unpacked
+  unions, keep "last update wins"; strengths of nets of a
   user-defined nettype are ignored.  `trireg` decay times are per net (a
   new charge restarts the decay).  Delays of `tranif` switches and of
   their control are ignored; a `tran` whose control is x/z passes the

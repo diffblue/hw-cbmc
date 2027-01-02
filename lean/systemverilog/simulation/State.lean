@@ -324,6 +324,9 @@ resolution of its drivers (and of the nets connected to it through
 bidirectional switches), computed by `Net.lean`. -/
 structure NetR where
   sig     : Nat
+  /-- the type of the net, and its number of bits (`Ty.netWidth?`): an
+  unpacked array or structure is resolved as a vector (`Val.flatten`) -/
+  ty      : Ty
   w       : Nat
   kind    : NetKind := .wire
   drivers : Array Nat := #[]

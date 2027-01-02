@@ -685,6 +685,36 @@ def unpackMembers (ms : Members) (b : BV) (fs : Array Val) (p : Nat) : Array Val
     unpackMembers r b (fs.push v) (p + k)
 end
 
+/-! ## Nets as vectors (6.6) -/
+
+mutual
+/-- The number of bits of a value of type `t`, an integral type or a
+fixed-size unpacked array or unpacked structure of such types: the types
+of nets that are resolved bit by bit (6.7.1).  `none` for other types. -/
+def _root_.SV.Ty.netWidth? (t : Ty) : Option Nat :=
+  match t with
+  | .unpacked e (.range r) => (netWidth? e).map (r.width * ·)
+  | .struct _ .struct false _ ms => membersWidth? ms
+  | t => t.intInfo?.map (·.width)
+
+def _root_.SV.Members.membersWidth? (ms : Members) : Option Nat :=
+  match ms with
+  | .nil => some 0
+  | .cons _ t r => do pure ((← netWidth? t) + (← membersWidth? r))
+end
+
+/-- The value `v` of type `t` as a vector of `w` bits: the first element
+of an unpacked array and the first member of an unpacked structure are
+the most significant. -/
+def Val.flatten (v : Val) (t : Ty) (w : Nat) : BV :=
+  match v with
+  | .arr _ | .strct _ => (packBits v t).getD (BV.allX w)
+  | _ => v.toBV w
+
+/-- The value of type `t` with the bits `b` (`Val.flatten`). -/
+def Val.ofFlat (t : Ty) (b : BV) : Val :=
+  if t.isIntegral then .bv b else (unpackBits t b 0).1
+
 /-! ## Formatting (21.2.1) -/
 
 def padLeft (s : String) (n : Nat) (c : Char := ' ') : String :=

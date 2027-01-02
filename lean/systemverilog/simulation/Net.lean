@@ -12,6 +12,9 @@
   strength, 28.15.1) and `supply0`/`supply1` (supply strength,
   28.15.3).
 
+  A net that is an unpacked array or an unpacked structure of integral
+  types is resolved as the vector of its bits (`Val.flatten`).
+
   A `trireg` net (6.6.4) stores the value of each bit: when the drivers
   of a bit drive z, the bit is in the capacitive state and has its stored
   value with the charge strength of the net.
@@ -59,7 +62,7 @@ def NetKind.plain : NetKind → Bool
 /-- The current value of a net, as a vector. -/
 def netBV (s : State) (n : NetR) : BV :=
   match s.vals[n.sig]? with
-  | some v => v.toBV n.w
+  | some v => v.flatten n.ty n.w
   | none => BV.allZ n.w
 
 /-- The current strength codes of a net. -/
