@@ -1,0 +1,11 @@
+CORE
+disable_iff1.sv
+--smv-word-level
+^LTLSPEC G \(rst \| !a \| rst \| X \(rst \| q\)\)$
+^LTLSPEC G \(rst \| !q \| F \(rst \| !q\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+not translated
+--
+As smv-netlist/disable_iff1.desc.

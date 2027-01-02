@@ -1,0 +1,12 @@
+CORE
+disable_iff1.sv
+--bound 10
+^\[main\.p1\] .*: PROVED up to bound 10$
+^\[main\.p2\] .*: REFUTED$
+^\[main\.p3\] .*: PROVED up to bound 10$
+^\[main\.p4\] .*: PROVED up to bound 10$
+^\[main\.a1\] .*: ASSUMED$
+^EXIT=10$
+^SIGNAL=0$
+--
+--

@@ -29,6 +29,18 @@ std::optional<exprt> negate_property_node(const exprt &expr)
     auto &R = to_R_expr(expr);
     return U_exprt{not_exprt{R.lhs()}, not_exprt{R.rhs()}};
   }
+  else if(expr.id() == ID_weak_U)
+  {
+    // ¬(φ W ψ) ≡ (¬φ M ¬ψ), with M the strong release
+    auto &weak_U = to_weak_U_expr(expr);
+    return strong_R_exprt{not_exprt{weak_U.lhs()}, not_exprt{weak_U.rhs()}};
+  }
+  else if(expr.id() == ID_strong_R)
+  {
+    // ¬(φ M ψ) ≡ (¬φ W ¬ψ)
+    auto &strong_R = to_strong_R_expr(expr);
+    return weak_U_exprt{not_exprt{strong_R.lhs()}, not_exprt{strong_R.rhs()}};
+  }
   else if(expr.id() == ID_G)
   {
     // ¬G φ ≡ F ¬φ

@@ -1,0 +1,16 @@
+CORE
+disable_iff1.sv
+--smv-netlist
+^-- main\.a1$
+^LTLSPEC G \(!node\d+ \| main\.rst \| X !node\d+\)$
+^LTLSPEC G \(!main\.a \| FALSE \| X main\.q\)$
+^LTLSPEC G \(!node\d+ \| F !node\d+\)$
+^LTLSPEC G \(!node\d+ \| main\.rst \| X \(.* V .*\)\)$
+^EXIT=0$
+^SIGNAL=0$
+--
+not translated
+--
+disable iff (b) P is accept_on(b) P, which is rewritten into LTL. nuXmv
+proves p1 and p4 and refutes p2, as does disable_iff1.bmc.desc.  p3 holds
+under the assumption a1 only, which the SMV output does not apply yet.
