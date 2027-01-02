@@ -15,8 +15,6 @@ it is refuted when a violation is reachable along a finite path, even if
 the path does not extend to an infinite one.  Hence AG x is refuted.
 The counterexample is computed with the netlist unwinding, which does
 not assert the transition constraints in the last timeframe.
-Word-level BMC, k-induction and IC3 prove AG x, as they require the
-state with the violation to have a successor; see the KNOWNBUG tests
-regression/ebmc/BMC/trans_dead_end1 (word-level BMC),
-BMC/trans_dead_end1.k-induction and ic3/trans_dead_end1 (#2863).  The
-semantics is documented by #2860.
+IC3 proves AG x, as it requires the state with the violation to have a
+successor; see the KNOWNBUG test regression/ebmc/ic3/trans_dead_end1
+(#2863).  The semantics is documented by #2860.

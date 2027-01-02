@@ -44,8 +44,7 @@ void unwind(
 
   messaget message{message_handler};
   const exprt &op_invar=trans.invar();
-  const exprt &op_init=trans.init();
-  const exprt &op_trans=trans.trans();
+  const exprt &op_init = trans.init();
 
   // in-state constraints
 
@@ -72,20 +71,47 @@ void unwind(
 
   message.progress() << "Transition relation" << messaget::eom;
 
-  if(op_trans != true)
-    for(mp_integer t = from_timeframe; t < to_timeframe; ++t)
-    {
-      // do transitions
-      bool last = (t == no_timeframes - 1);
+  // The transition from t to t + 1, for each of the timeframes but the
+  // last one of the unwinding, which has no successor: safety is decided
+  // by finite reachability, and the last state of a path need not have
+  // one.
+  for(mp_integer t = from_timeframe; t < to_timeframe; ++t)
+    if(t != no_timeframes - 1)
+      unwind_transition(
+        trans, message_handler, decision_procedure, t, no_timeframes);
+}
 
-      if(last)
-        message.progress() << "Transition " << t << messaget::eom;
-      else
-        message.progress() << "Transition " << t << "->" << t + 1
-                           << messaget::eom;
+/*******************************************************************\
 
-      decision_procedure.set_to_true(instantiate(op_trans, t, no_timeframes));
-    }
+Function: unwind_transition
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: Adds the transition from timeframe t to t+1
+
+\*******************************************************************/
+
+void unwind_transition(
+  const transt &trans,
+  message_handlert &message_handler,
+  decision_proceduret &decision_procedure,
+  const mp_integer &t,
+  const mp_integer &no_timeframes)
+{
+  PRECONDITION(t >= 0);
+  PRECONDITION(t + 1 < no_timeframes);
+
+  const exprt &op_trans = trans.trans();
+
+  if(op_trans == true)
+    return;
+
+  messaget message{message_handler};
+  message.progress() << "Transition " << t << "->" << t + 1 << messaget::eom;
+
+  decision_procedure.set_to_true(instantiate(op_trans, t, no_timeframes));
 }
 
 /*******************************************************************\

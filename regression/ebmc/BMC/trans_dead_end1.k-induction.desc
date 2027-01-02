@@ -1,4 +1,4 @@
-KNOWNBUG
+CORE
 trans_dead_end1.smv
 --k-induction
 ^\[spec1\] G x != 2: REFUTED$
@@ -8,6 +8,5 @@ trans_dead_end1.smv
 ^warning: ignoring
 --
 As trans_dead_end1.desc: the base case of k-induction uses the word-level
-unwinding, which asserts the transition relation in the last timeframe,
-and hence misses the violation in the dead end x = 2. k-induction
-therefore reports PROVED.
+unwinding, which has no transition out of the last timeframe, and hence
+finds the violation in the dead end x = 2.

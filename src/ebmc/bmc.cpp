@@ -602,6 +602,13 @@ property_checker_resultt bmc_incremental(
 
     // Add the new timeframe. The constraints for the earlier
     // timeframes do not depend on the bound, and are reused.
+    // The unwinding has no transition out of its last timeframe, so the
+    // transition from bound - 1 to bound is added here, now that
+    // timeframe bound exists.
+    if(bound != 0)
+      unwind_transition(
+        trans_expr, message_handler, solver, bound - 1, no_timeframes);
+
     word_level_unwind_optionst unwind_options;
     unwind_options.add_initial_state = true;
     ::unwind(
