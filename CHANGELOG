@@ -12,6 +12,11 @@
 * EBMC, vlsim: --parameter name=value overrides a parameter of the
   top-level module, also with --lean-frontend
 * vlsim: parameters of the top-level module are evaluated
+* vlsim: continuous assignments, port connections, x and z values, and
+  nets with several drivers
+* svsim: nets with several drivers that are unpacked arrays or structures,
+  or that are driven by variable output ports
+* Verilog: fix crash on declarations of tri nets
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now
   named by auxiliary wires

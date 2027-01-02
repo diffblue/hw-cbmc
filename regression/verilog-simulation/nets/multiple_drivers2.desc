@@ -1,0 +1,15 @@
+CORE
+multiple_drivers2.sv
+
+^bus=zzzz copy=z parity=x down=z011010z up=z10xx10z c=x d=01x s=-6 any=10$
+^bus=1010 copy=a parity=0 down=z011010z up=z10xx10z c=x d=01x s=-6 any=10$
+^bus=xx10 copy=X parity=x down=z011010z up=z10xx10z c=x d=01x s=-6 any=10$
+^bus=0110 copy=6 parity=0 down=z011010z up=z10xx10z c=x d=01x s=-6 any=10$
+^bus=0000 copy=0 parity=0 down=z000000z up=z000000z c=0 d=000 s=0 any=00$
+^bus=0000 copy=0 parity=0 down=z00xx11z up=z11xx00z c=x d=xxx s=-1 any=11$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+A bus with enabled drivers, drivers of overlapping bits, net declaration
+assignments, concatenations as targets, generate blocks.

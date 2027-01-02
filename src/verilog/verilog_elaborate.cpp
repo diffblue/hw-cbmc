@@ -802,7 +802,7 @@ void verilog_typecheckt::collect_symbols(const verilog_declt &decl)
   else if(
     decl_class == ID_wire || decl_class == ID_supply0 ||
     decl_class == ID_supply1 || decl_class == ID_triand ||
-    decl_class == ID_trior || decl_class == ID_trireg ||
+    decl_class == ID_trior || decl_class == ID_trireg || decl_class == ID_tri ||
     decl_class == ID_tri0 || decl_class == ID_tri1 || decl_class == ID_uwire ||
     decl_class == ID_wire || decl_class == ID_wand || decl_class == ID_wor)
   {

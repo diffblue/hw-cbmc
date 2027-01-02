@@ -220,8 +220,7 @@ SCENARIO("vl_simulatort evaluates four-valued signed constants")
   GIVEN("4-bit signed constant 4'sb1010 == -6 (two's complement)")
   {
     constant_exprt c{"1010", verilog_signedbv_typet{4}};
-    // The parser returns raw bit value 10 (no sign extension in eval_expr)
-    REQUIRE(eval(c) == 10);
+    REQUIRE(eval(c) == -6);
   }
 
   GIVEN("4-bit signed all-x constant evaluates to 0")

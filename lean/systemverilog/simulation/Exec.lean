@@ -913,11 +913,36 @@ def disableBlock (n : String) : SimM Unit := do
 
 -- Resolved nets, gates, switches and UDPs (6.6, 28, 29)
 
+/-- The bits `(off, w)` that the path `p` selects in a value of type `t`
+as a vector (`Val.flatten`), which starts at bit `off`; `none` if the
+path is not of a resolved net, or selects bits outside of the value. -/
+def pathBits (t : Ty) (p : List Sel) (off : Nat) : Option (Nat × Nat) :=
+  match p with
+  | [] => t.netWidth?.map (off, ·)
+  | .elem i :: p =>
+    match t with
+    | .unpacked e (.range r) => do
+      let ew ← e.netWidth?
+      if i < 0 || i.toNat ≥ r.width then none
+      else pathBits e p (off + (r.width - 1 - i.toNat) * ew)
+    | _ => none
+  | .field i :: p =>
+    match t with
+    | .struct _ .struct false _ ms =>
+      match ms.toList.drop i with
+      | (_, mt) :: rest => do
+        let w ← rest.foldlM (fun n (_, x) => do pure (n + (← x.netWidth?))) 0
+        pathBits mt p (off + w)
+      | [] => none
+    | _ => none
+  | [.bits o w] => if t.isIntegral && o ≥ 0 then some (off + o.toNat, w) else none
+  | _ => none
+
 /-- The driven values of the parts of a `drv` left-hand side. -/
 def drvValues (ca : CAssign) (parts : Array DPart) (v : Val) (vty : Ty)
     (cs : Option (Array Nat)) : Array (DPart × BV × DV) :=
   let total := parts.foldl (fun n p => n + p.w) 0
-  let bv := (v.toBV total).resize total vty.signed
+  let bv := (v.flatten vty total).resize total vty.signed
   let st := ca.strength
   let s0 := lvlOf st.s0
   let s1 := lvlOf st.s1
@@ -3936,6 +3961,16 @@ def exprCodes (fuel : Nat) (e : Expr Ann) : SimM (Array Nat) := do
                 | _ => pure ()
               | none => pure ()
     | _ => pure ()
+    -- an element or member of an unpacked net, or a bit of it
+    match e with
+    | .select .. | .member .. =>
+      if let some r ← (try (some <$> (lref fuel) e) catch _ => pure none) then
+        if let (false, some nid) := (r.void, s.ns.netOf.get? r.sig) then
+          if let some n := s.ns.nets[nid]? then
+            if let some (off, w) := pathBits n.ty r.path 0 then
+              let cs := netCodes s n
+              return (Array.range w).map fun i => cs[off + i]?.getD scZ
+    | _ => pure ()
   let v ← (eval fuel) e
   return codesOfBV (v.toBV e.ann.final.width)
 termination_by (fuel, 2)
@@ -3964,9 +3999,10 @@ def applyNet (fuel : Nat) (nid : Nat) : SimM Unit := do
     | .inl v =>
       if n.str.isSome then
         modifyNs fun s => { s with nets := s.nets.modify k fun n => { n with str := none } }
+      let v := Val.ofFlat n.ty v
       let old := (← get).vals[n.sig]!
-      (writeSigRaw fuel) n.sig (.bv v)
-      if old == .bv v && n.str.isSome then (notify fuel) n.sig
+      (writeSigRaw fuel) n.sig v
+      if old == v && n.str.isSome then (notify fuel) n.sig
     | .inr (cs, stored) =>
       let changed := n.str != some cs
       let mut cap := n.capacitive
@@ -3983,7 +4019,7 @@ def applyNet (fuel : Nat) (nid : Nat) : SimM Unit := do
         cap := now
       modifyNs fun s => { s with nets := s.nets.modify k fun n =>
         { n with str := some cs, stored, capacitive := cap, epoch } }
-      let v := Val.bv (bvOfCodes cs)
+      let v := Val.ofFlat n.ty (bvOfCodes cs)
       let old := (← get).vals[n.sig]!
       (writeSigRaw fuel) n.sig v
       if old == v && changed then (notify fuel) n.sig
@@ -4208,7 +4244,7 @@ def pcaTargets (fuel : Nat) (lhs : Expr Ann) (voff : Nat) : SimM (Array (Nat × 
     let r ← (lref fuel) lhs
     if r.void then return #[]
     match r.path with
-    | [] => return #[(r.sig, voff, lhs.ann.self.width, 0)]
+    | [] => return #[(r.sig, voff, (lhs.ann.self.netWidth?).getD 0, 0)]
     | [.bits o w] =>
       if o < 0 then return #[]
       return #[(r.sig, voff, w, o.toNat)]
@@ -4221,7 +4257,7 @@ def applyPCA (fuel : Nat) (aid : Nat) (v : Val) (vty : Ty) : SimM Unit := do
   let ca := (← get).assigns[aid]!
   let .pca isForce tgts _ := ca.lhs | return
   let total := tgts.foldl (fun n (_, _, w, _) => n + w) 0
-  let bv := (v.toBV total).resize total vty.signed
+  let bv := (v.flatten vty total).resize total vty.signed
   let mut live := false
   for (sig, voff, w, off) in tgts do
     let s ← get

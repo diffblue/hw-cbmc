@@ -1,6 +1,8 @@
 SRC = \
+      vl_nets.cpp \
       vl_simulator.cpp \
       vl_simulator_state.cpp \
+      vl_value.cpp \
       vlsim_main.cpp \
       vlsim_parse_options.cpp \
       vlsim_version.cpp \
