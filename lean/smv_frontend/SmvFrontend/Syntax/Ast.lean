@@ -102,6 +102,7 @@ inductive Element where
   | fairness (e : Expr)
   | ctlspec (name : Option String) (e : Expr)
   | ltlspec (name : Option String) (e : Expr)
+  | invarspec (name : Option String) (e : Expr)
 deriving Repr, BEq, Inhabited
 
 structure LElement where

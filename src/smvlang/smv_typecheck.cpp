@@ -2498,6 +2498,16 @@ void smv_typecheckt::typecheck(smv_parse_treet::modulet::elementt &element)
     no_CTL_allowed(element.expr);
     return;
 
+  case smv_parse_treet::modulet::elementt::INVARSPEC:
+    typecheck(element.expr, INVAR);
+    convert_expr_to(element.expr, bool_typet{});
+    no_next_allowed(element.expr);
+    no_CTL_allowed(element.expr);
+    no_LTL_allowed(element.expr);
+    // INVARSPEC p states that p holds in every reachable state
+    element.expr = unary_exprt{ID_G, std::move(element.expr), bool_typet{}};
+    return;
+
   case smv_parse_treet::modulet::elementt::INVAR:
     typecheck(element.expr, INVAR);
     convert_expr_to(element.expr, bool_typet{});
@@ -3223,7 +3233,7 @@ void smv_typecheckt::convert(smv_parse_treet::modulet &smv_module)
 
     for(auto &element : smv_module.elements)
     {
-      if(element.is_ctlspec() || element.is_ltlspec())
+      if(element.is_ctlspec() || element.is_ltlspec() || element.is_invarspec())
       {
         symbolt spec_symbol;
 

@@ -558,12 +558,15 @@ def moduleSection (fuel : Nat) : P (List LElement) := do
   | .kw "LTLSPEC" => do
     advance
     return (← specification fuel).toList.map fun (n, e) => ⟨l, .ltlspec n e⟩
+  | .kw "INVARSPEC" => do
+    advance
+    return (← specification fuel).toList.map fun (n, e) => ⟨l, .invarspec n e⟩
   | _ => return one (.init .tt) -- unreachable, see `isSectionStart`
 
 def isSectionStart : Tok → Bool
   | .kw s => [ "VAR", "IVAR", "FROZENVAR", "DEFINE", "CONSTANTS", "ASSIGN",
                "TRANS", "INIT", "INVAR", "FAIRNESS", "SPEC", "CTLSPEC",
-               "LTLSPEC", "COMPUTE", "ISA" ].contains s
+               "LTLSPEC", "INVARSPEC", "COMPUTE", "ISA" ].contains s
   | _ => false
 
 def module (fuel : Nat) : P Module := do

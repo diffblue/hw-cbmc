@@ -912,6 +912,7 @@ def renameElement (r : Expr → Expr) : Element → Element
   | .fairness e => .fairness (r e)
   | .ctlspec n e => .ctlspec n (r e)
   | .ltlspec n e => .ltlspec n (r e)
+  | .invarspec n e => .invarspec n (r e)
 
 /-- `instantiate` -/
 def instantiate (moduleName inst : String) (args : List Expr) :
@@ -985,6 +986,7 @@ def convertElement : Element → TcM Element
   | .fairness e => do pure (.fairness (← convertExpr e))
   | .ctlspec n e => do pure (.ctlspec n (← convertExpr e))
   | .ltlspec n e => do pure (.ltlspec n (← convertExpr e))
+  | .invarspec n e => do pure (.invarspec n (← convertExpr e))
   | e => pure e
 
 /-- `collect_define` -/
@@ -1108,6 +1110,10 @@ def typecheckElement (c : Collected) (le : LElement) : TcM Collected := do
   | .invar e => return { c with invar := c.invar.push (← formula e false false false) }
   | .ctlspec n e => return property n (← formula e false true false) false
   | .ltlspec n e => return property n (← formula e false false true) true
+  -- `INVARSPEC p` states that `p` holds in every reachable state
+  | .invarspec n e => do
+    let e ← formula e false false false
+    return property n (.app .G [e] .bool) true
   | .fairness _ => err "fairness constraints are not supported"
   | .assignCurrent l r => do
     let l ← tc exprDepthLimit false l

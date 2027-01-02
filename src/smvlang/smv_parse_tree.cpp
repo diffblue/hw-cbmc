@@ -80,6 +80,8 @@ std::string to_string(smv_parse_treet::modulet::elementt::element_typet i)
     return "SPEC";
   case smv_parse_treet::modulet::elementt::LTLSPEC:
     return "LTLSPEC";
+  case smv_parse_treet::modulet::elementt::INVARSPEC:
+    return "INVARSPEC";
   case smv_parse_treet::modulet::elementt::FAIRNESS:
     return "FAIRNESS";
   case smv_parse_treet::modulet::elementt::DEFINE:

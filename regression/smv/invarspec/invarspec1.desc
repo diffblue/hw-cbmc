@@ -1,0 +1,12 @@
+CORE
+invarspec1.smv
+--bdd
+^\[spec1\] G x != 3: PROVED$
+^\[small\] G x < 2: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+INVARSPEC p holds when p holds in every reachable state.  x cycles through
+0, 1, 2.  NuSMV reports the first invariant true and the second false.

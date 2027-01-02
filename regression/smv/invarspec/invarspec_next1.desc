@@ -1,0 +1,11 @@
+CORE
+invarspec_next1.smv
+
+^file .* line 3: next\(\.\.\.\) is not allowed here$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+NuSMV accepts next(...) in INVARSPEC, and checks such an invariant on the
+transitions; ebmc does not support this.
