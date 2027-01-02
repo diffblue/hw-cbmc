@@ -1,0 +1,11 @@
+CORE
+ivar_assign_init1.smv
+
+^file .* line 4: initial-state assignment contains input variables$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The initial value of x must not depend on the IVAR i.  NuSMV rejects the
+model.

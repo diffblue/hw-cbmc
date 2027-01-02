@@ -1,0 +1,5 @@
+MODULE main
+IVAR i : boolean;
+VAR x : boolean;
+DEFINE d := i;
+CTLSPEC AG (d -> AX x)

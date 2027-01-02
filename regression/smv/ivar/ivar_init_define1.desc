@@ -1,0 +1,10 @@
+CORE
+ivar_init_define1.smv
+
+^file .* line 5: INIT expression contains input variables$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+INIT reads the IVAR i through the DEFINE d.  NuSMV rejects the model.

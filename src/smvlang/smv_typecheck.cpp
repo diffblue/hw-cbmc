@@ -93,6 +93,11 @@ protected:
   void variable_checks(const smv_parse_treet::modulet &) const;
   bool uses_next(const exprt &expr) const;
   void no_next_allowed(const exprt &expr) const;
+  bool uses_ivar(const exprt &expr) const;
+  void no_ivar_allowed(
+    const exprt &expr,
+    const std::string &message,
+    const source_locationt &) const;
   void no_LTL_allowed(const exprt &expr) const;
   void no_CTL_allowed(const exprt &expr) const;
 
@@ -143,7 +148,8 @@ protected:
   {
   public:
     exprt value;
-    bool typechecked = false, in_progress = false, uses_next = false;
+    bool typechecked = false, in_progress = false, uses_next = false,
+         uses_ivar = false;
 
     explicit definet(const exprt &_v) : value(_v)
     {
@@ -168,6 +174,9 @@ protected:
   {
   public:
     bool assigned_next = false, assigned_init = false, assigned_current = false;
+
+    /// An IVAR: the input of a transition, not part of a state
+    bool is_ivar = false;
   };
 
   using var_mapt = std::unordered_map<irep_idt, vart, irep_id_hash>;
@@ -2104,8 +2113,23 @@ void smv_typecheckt::assignment_lhs_checks(
       << "variable `" << symbol_ptr->base_name << "' already defined";
   }
 
-  // Check for previous assignments
   auto &var = var_map[identifier];
+
+  // An IVAR is the input of a transition; none of its values can be
+  // assigned.  NuSMV rejects such assignments, too.
+  if(var.is_ivar)
+  {
+    const char *what =
+      element_type == smv_parse_treet::modulet::elementt::ASSIGN_INIT
+        ? "initial value"
+      : element_type == smv_parse_treet::modulet::elementt::ASSIGN_NEXT
+        ? "next value"
+        : "value";
+    throw errort{}.with_location(lhs.source_location())
+      << "illegal assignment of " << what << " to input variable";
+  }
+
+  // Check for previous assignments
   if(element_type == smv_parse_treet::modulet::elementt::ASSIGN_CURRENT)
   {
     if(var.assigned_current)
@@ -2473,6 +2497,10 @@ void smv_typecheckt::typecheck(smv_parse_treet::modulet::elementt &element)
     typecheck(element.expr, INIT);
     convert_expr_to(element.expr, bool_typet{});
     no_next_allowed(element.expr);
+    no_ivar_allowed(
+      element.expr,
+      "INIT expression contains input variables",
+      element.location);
     no_CTL_allowed(element.expr);
     no_LTL_allowed(element.expr);
     return;
@@ -2489,6 +2517,10 @@ void smv_typecheckt::typecheck(smv_parse_treet::modulet::elementt &element)
     convert_expr_to(element.expr, bool_typet{});
     no_next_allowed(element.expr);
     no_LTL_allowed(element.expr);
+    // The path quantifiers range over states, and an IVAR is not part of
+    // a state.  NuSMV rejects such properties, too.
+    no_ivar_allowed(
+      element.expr, "Property contains input variables", element.location);
     return;
 
   case smv_parse_treet::modulet::elementt::LTLSPEC:
@@ -2525,6 +2557,10 @@ void smv_typecheckt::typecheck(smv_parse_treet::modulet::elementt &element)
     typecheck(element.rhs(), INIT);
     assignment_lhs_checks(element.lhs(), element.element_type);
     no_next_allowed(element.rhs());
+    no_ivar_allowed(
+      element.rhs(),
+      "initial-state assignment contains input variables",
+      element.lhs().source_location());
     typecheck_assignment(element.expr);
     no_CTL_allowed(element.expr);
     no_LTL_allowed(element.expr);
@@ -2749,6 +2785,8 @@ void smv_typecheckt::create_var_symbols(
       else
         symbol.is_input = true;
 
+      var_map[identifier].is_ivar = element.is_ivar();
+
       symbol.is_state_var = false;
       symbol.value = nil_exprt{};
       symbol.location = location;
@@ -2904,6 +2942,62 @@ void smv_typecheckt::no_next_allowed(const exprt &expr) const
 
 /*******************************************************************\
 
+Function: smv_typecheckt::uses_ivar
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: whether the expression reads an IVAR, also via a DEFINE
+
+\*******************************************************************/
+
+bool smv_typecheckt::uses_ivar(const exprt &expr) const
+{
+  return has_subexpr(
+    expr,
+    [this](const exprt &src)
+    {
+      if(src.id() != ID_symbol)
+        return false;
+
+      const auto &identifier = to_symbol_expr(src).identifier();
+
+      // The defines used are typechecked first, see typecheck_define.
+      auto d_it = define_map.find(identifier);
+      if(d_it != define_map.end())
+        return d_it->second.uses_ivar;
+
+      auto v_it = var_map.find(identifier);
+      return v_it != var_map.end() && v_it->second.is_ivar;
+    });
+}
+
+/*******************************************************************\
+
+Function: smv_typecheckt::no_ivar_allowed
+
+  Inputs:
+
+ Outputs:
+
+ Purpose:
+
+\*******************************************************************/
+
+void smv_typecheckt::no_ivar_allowed(
+  const exprt &expr,
+  const std::string &message,
+  const source_locationt &location) const
+{
+  // An IVAR is the input of a transition, and initial states have no
+  // transition into them.  NuSMV rejects such expressions, too.
+  if(uses_ivar(expr))
+    throw errort().with_location(location) << message;
+}
+
+/*******************************************************************\
+
 Function: smv_typecheckt::no_LTL_allowed
 
   Inputs:
@@ -2996,6 +3090,7 @@ void smv_typecheckt::typecheck_define(define_mapt::iterator define_it)
   no_LTL_allowed(d.value);
 
   d.uses_next = uses_next(d.value);
+  d.uses_ivar = uses_ivar(d.value);
 
   // DEFINE x := ... doesn't come with a type.
   // Use the type of the RHS.

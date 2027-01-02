@@ -1,0 +1,11 @@
+CORE
+ivar_ctlspec_define1.smv
+
+^file .* line 5: Property contains input variables$
+^EXIT=2$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The CTL property reads the IVAR i through the DEFINE d.  NuSMV rejects the
+property.

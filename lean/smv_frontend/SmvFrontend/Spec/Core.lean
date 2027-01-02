@@ -111,6 +111,25 @@ def disjunction : List TExpr → TExpr
   | es => .app .or es .bool
 
 mutual
+/-- Does a variable that satisfies `p`, or a define that satisfies `pd`,
+occur?  The bodies of the defines are not looked into: `pd` is to say
+whether they read such a variable. -/
+def readsVar (p pd : String → Bool) : TExpr → Bool
+  | .const .. => false
+  | .var x _ _ => p x
+  | .define x _ _ => pd x
+  | .app _ args _ => readsVarList p pd args
+  | .typecast e _ => readsVar p pd e
+  | .cases cs _ => readsVarCases p pd cs
+def readsVarList (p pd : String → Bool) : List TExpr → Bool
+  | [] => false
+  | e :: es => readsVar p pd e || readsVarList p pd es
+def readsVarCases (p pd : String → Bool) : List (TExpr × TExpr) → Bool
+  | [] => false
+  | (c, v) :: cs => readsVar p pd c || readsVar p pd v || readsVarCases p pd cs
+end
+
+mutual
 /-- Does a `next` occur, including inside the defines used? -/
 def usesNext : TExpr → Bool
   | .const .. => false

@@ -1,0 +1,5 @@
+MODULE main
+IVAR i : boolean;
+VAR x : boolean;
+ASSIGN init(i) := TRUE;
+LTLSPEC G x

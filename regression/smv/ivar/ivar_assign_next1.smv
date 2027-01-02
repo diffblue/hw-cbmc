@@ -1,0 +1,5 @@
+MODULE main
+IVAR i : boolean;
+VAR x : boolean;
+ASSIGN next(i) := x;
+LTLSPEC G x
