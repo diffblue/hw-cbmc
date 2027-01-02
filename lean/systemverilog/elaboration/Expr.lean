@@ -2456,6 +2456,9 @@ def infer (fuel : Nat) (e : Expr Pos) : TC (Expr Ty) :=
     let lt ← infer fuel l
     let vm ← evalConst fuel m
     let vl ← evalConst fuel l
+    if let some r := bt.ann.indexRange? then
+      if (if r.msb < r.lsb then vm > vl else vm < vl) then
+        error s!"the part-select [{vm}:{vl}] is reversed, the declared range is {r.toString} (11.5.1)"
     let w := (vm - vl).natAbs + 1
     match bt.ann.sliceTy? w ⟨vm, vl⟩ with
     | some t => return .range t bt mt lt

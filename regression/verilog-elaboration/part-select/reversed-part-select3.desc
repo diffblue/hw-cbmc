@@ -1,7 +1,7 @@
-CORE lean-frontend-accepts
+CORE
 reversed-part-select3.sv
 
-^file reversed-part-select3\.sv line 5: part-select \[0:3\] is reversed, the declared range is descending$
+^file reversed-part-select3\.sv line 5: .*part-select \[0:3\] is reversed, the declared range is .*$
 ^EXIT=2$
 ^SIGNAL=0$
 --
