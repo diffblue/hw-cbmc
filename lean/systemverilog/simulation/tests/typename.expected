@@ -1,0 +1,7 @@
+logic[7:0]
+logic signed[7:0]
+logic[3:0]
+logic[1:0][3:0]
+bit[7:0]$[0:3]
+int$[$]
+int$[string]

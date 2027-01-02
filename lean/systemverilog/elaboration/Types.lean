@@ -583,6 +583,13 @@ end
 
 instance : ToString Ty := ⟨Ty.toString⟩
 
+/-- The string returned by `$typename` (20.6.1). In contrast to `toString`,
+which is used in messages, there is no space before a range (rule h: white
+space only separates identifiers and keywords), and the unpacked dimensions
+follow a `$` (rule d), e.g., `logic[7:0]$[0:3]`. -/
+def Ty.typename (t : Ty) : String :=
+  (t.toString.replace " unpacked[" "$[").replace " [" "["
+
 /-- Like `toString`, but expands a named enum or structure type. -/
 def Ty.describe : Ty → String
   | .enum _ b is =>
