@@ -44,6 +44,7 @@ public:
         FAIRNESS,
         INIT,
         INVAR,
+        INVARSPEC,
         IVAR,
         LTLSPEC,
         TRANS,
@@ -102,6 +103,11 @@ public:
       bool is_ltlspec() const
       {
         return element_type == LTLSPEC;
+      }
+
+      bool is_invarspec() const
+      {
+        return element_type == INVARSPEC;
       }
 
       bool is_define() const
@@ -260,6 +266,17 @@ public:
     void add_ltlspec(irep_idt name, exprt expr, source_locationt location)
     {
       elements.emplace_back(elementt::LTLSPEC, name, std::move(expr), location);
+    }
+
+    void add_invarspec(exprt expr, source_locationt location)
+    {
+      elements.emplace_back(elementt::INVARSPEC, std::move(expr), location);
+    }
+
+    void add_invarspec(irep_idt name, exprt expr, source_locationt location)
+    {
+      elements.emplace_back(
+        elementt::INVARSPEC, name, std::move(expr), location);
     }
 
     void add_define(exprt expr, source_locationt location)

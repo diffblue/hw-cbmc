@@ -347,6 +347,7 @@ module_element:
            | fairness_constraint
            | ctl_specification
            | ltl_specification
+           | invar_specification
            | compute_specification
            | isa_declaration
            ;
@@ -509,6 +510,23 @@ ltl_specification:
            }
            ;
  
+invar_specification:
+             INVARSPEC_Token formula semi_opt
+           {
+             PARSER.module->add_invarspec(
+               stack_expr($2),
+               stack_expr($1).source_location());
+           }
+           | INVARSPEC_Token
+           | INVARSPEC_Token NAME_Token identifier BECOMES_Token formula semi_opt
+           {
+             PARSER.module->add_invarspec(
+               stack_expr($3).id(),
+               stack_expr($5),
+               stack_expr($1).source_location());
+           }
+           ;
+
 var_list   : var_decl
            | var_list var_decl
            ;

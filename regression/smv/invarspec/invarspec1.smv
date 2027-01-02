@@ -1,0 +1,6 @@
+MODULE main
+VAR x : 0..3;
+ASSIGN init(x) := 0;
+       next(x) := case x >= 2 : 0; TRUE : x + 1; esac;
+INVARSPEC x != 3
+INVARSPEC NAME small := x < 2
