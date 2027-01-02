@@ -1,0 +1,21 @@
+KNOWNBUG
+assignment-to-bit-select1.sv
+--smv-word-level
+^VAR v : unsigned word\[1\];$
+^TRANS next\(v\) = .+$
+^EXIT=0$
+^SIGNAL=0$
+--
+^Invariant check failed$
+^  \*
+--
+The option --smv-word-level prints the design as an SMV model. The design
+writes one bit of the vector v, and the index i is a variable. As v has
+only one bit, the write changes v when i is 0, and has no effect when i
+is 1. SMV can express this: when the same write is given as
+v[i +: 1] <= d, ebmc prints a complete model.
+
+For v[i] <= d, ebmc prints the model only up to the word TRANS, where the
+next value of v should follow. Then it aborts with "Invariant check
+failed" in the function to_unsignedbv_type. Only this output fails:
+--smv-netlist prints a complete model for the same file.
