@@ -162,7 +162,11 @@ refinement. If the C++ changes, the model does not follow automatically.
   the inputs. Some inputs are nondeterministic choices
   (`variable_pairt::is_choice`: the inputs that the netlist conversion
   introduces, `NONDET` variables, SMV `IVAR`s that `INIT` does not read;
-  one that `INIT` reads is a latch); `choiceEq` relates states
+  one that `INIT` reads is a latch). The choices depend on the property:
+  `bdd_enginet` checks the properties in groups that read the same
+  choices, each with a relation in which the choices it reads are inputs
+  of the state (`is_choice` cleared, `choices_read`), and the model here
+  is the engine for one such relation. `choiceEq` relates states
   that differ in their choices only, `inputEq` those that differ in their
   inputs only. `EX` quantifies the current-state copies of the choices, so
   in `netlistR` (`Impl/Netlist.lean`) the successors of a state are those
@@ -176,9 +180,16 @@ refinement. If the C++ changes, the model does not follow automatically.
   So `AG (a -> AX b)` on `VAR a; next(b) := a` is proved
   (`axInputState_AX`, the CORE test `regression/ebmc/BDD/AX_input1`), and
   so is `AF !(i & !x)` on `VAR i; VAR x; next(x) := i`
-  (`regression/ebmc/BDD/AF_input1`). With `IVAR a` the engine quantifies
-  `a`, as NuSMV does, and refutes `AG (a -> AX b)`, which holds over
-  `designR` (`designR_ne_netlistR`). `EG_fair`, and hence `F G p`, follows
+  (`regression/ebmc/BDD/AF_input1`). A choice that the property does not
+  read is quantified, as NuSMV does for an `IVAR`: `EX some_var` on
+  `IVAR some_input; next(some_var) := some_input` holds
+  (`regression/ebmc/BDD/EX_input1`), while with `VAR some_input` it does
+  not (`EX_input2`). A choice that the property reads is part of the state
+  for it, so `G F (!en | d)` on `IVAR en; next(d) := en` is proved
+  (`regression/ebmc/BDD/GF_ivar1`), as by NuSMV. If the engine quantified
+  a choice that the property reads, it would, e.g., refute
+  `AG (a -> AX b)` on `IVAR a; next(b) := a`, which holds over `designR`
+  (`designR_ne_netlistR`). `EG_fair`, and hence `F G p`, follows
   `designR` also for choices: when a fairness condition depends on a
   choice, `EG_fair` evaluates it on the transitions of the path
   (`G_i = EX(Z, {fair_i})`), and its result is the

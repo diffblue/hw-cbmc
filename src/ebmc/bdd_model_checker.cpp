@@ -227,6 +227,19 @@ bool bdd_model_checkert::depends_on_choices(const mini_bddt &f) const
   return false;
 }
 
+std::set<std::size_t> bdd_model_checkert::choices_read(const mini_bddt &f) const
+{
+  const auto vars = support(f);
+  std::set<std::size_t> result;
+  for(std::size_t i = 0; i < transition_relation.variables.size(); i++)
+  {
+    const auto &v = transition_relation.variables[i];
+    if(v.is_choice && vars.find(v.current.var()) != vars.end())
+      result.insert(i);
+  }
+  return result;
+}
+
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/EX.lean: BddEX.projectChoices
 //   Spec/Liveness.lean: projChoices

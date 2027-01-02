@@ -1,0 +1,14 @@
+CORE
+GF_ivar1.smv
+--bdd
+^\[spec1\] G F \(!en \| d\): PROVED$
+^EXIT=0$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+The property reads the IVAR en at each position of the path, where it is
+the input of the step that leaves the state.  NuSMV reports the property
+as true.  The engine used to quantify en as a choice also for this
+property, which decoupled the value of en in the atomic proposition from
+the one that determines the successor, and reported REFUTED.

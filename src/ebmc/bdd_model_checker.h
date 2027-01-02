@@ -12,6 +12,7 @@ Author: Daniel Kroening, kroening@kroening.com
 #include <solvers/bdd/miniBDD/miniBDD.h>
 
 #include <functional>
+#include <set>
 #include <unordered_set>
 #include <vector>
 
@@ -62,6 +63,10 @@ public:
   /// an SMV IVAR) in a fairness condition is taken from the transition
   /// of the path. \p f must not depend on a choice.
   mini_bddt EG_fair(mini_bddt f, const std::vector<mini_bddt> &fairness);
+
+  /// The positions in transition_relation.variables of the
+  /// nondeterministic choices whose current-state copy \p f depends on
+  std::set<std::size_t> choices_read(const mini_bddt &f) const;
 
   mini_bddt EU(mini_bddt, mini_bddt);
   mini_bddt AU(mini_bddt, mini_bddt);

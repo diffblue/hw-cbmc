@@ -32,6 +32,8 @@ Author: Daniel Kroening, daniel.kroening@inf.ethz.ch
 #include <algorithm>
 #include <functional>
 #include <iostream>
+#include <map>
+#include <set>
 
 /*******************************************************************\
 
@@ -167,7 +169,11 @@ protected:
 
   // Mark the properties for which needs_left_total holds as failed
   // if a dead end is reachable from an initial state.
-  void reject_dead_ends();
+  void reject_dead_ends(const std::vector<propertyt *> &);
+
+  /// the choices that the atomic propositions in \p expr read
+  std::set<std::size_t>
+  choices_read(const exprt &, const bdd_model_checkert &) const;
 
   void check_AGp(propertyt &);
   void check_CTL(propertyt &);
@@ -378,10 +384,35 @@ property_checker_resultt bdd_enginet::operator()()
       return property_checker_resultt::error();
     }
 
-    reject_dead_ends();
+    // A choice that a property reads is part of the state for that
+    // property: an atomic proposition reads the value of the state at hand,
+    // which is the value of the transition the path takes (NuSMV reads an
+    // IVAR at position k of a path as the input of step k).  The other
+    // choices stay quantified, which, e.g., EX of CTL needs.  The
+    // properties are checked in groups that read the same choices.
+    std::map<std::set<std::size_t>, std::vector<propertyt *>> groups;
 
-    for(propertyt &p : properties.properties)
-      check_property(p);
+    {
+      bdd_model_checkert model_checker(transition_relation);
+      for(propertyt &p : properties.properties)
+        groups[choices_read(p.normalized_expr, model_checker)].push_back(&p);
+    }
+
+    const bdd_transition_relationt with_all_choices = transition_relation;
+
+    for(const auto &[read, group] : groups)
+    {
+      transition_relation = with_all_choices;
+      for(auto i : read)
+        transition_relation.variables[i].is_choice = false;
+
+      reject_dead_ends(group);
+
+      for(propertyt *p : group)
+        check_property(*p);
+    }
+
+    transition_relation = with_all_choices;
 
     // Any refuted property is really inconclusive if there are unsupported
     // assumptions, as the assumption might have proven the property.
@@ -775,17 +806,17 @@ Function: bdd_enginet::reject_dead_ends
 //   Proof/Engine.lean: deadEndReachableCode_iff, deadEndReachable_iff_of,
 //     leftTotalOn_reachable, engine_failure_iff
 //   Proof/Netlist.lean: netlist_engine_failure_iff
-void bdd_enginet::reject_dead_ends()
+void bdd_enginet::reject_dead_ends(const std::vector<propertyt *> &group)
 {
   std::vector<propertyt *> affected;
 
-  for(auto &property : properties.properties)
+  for(auto property : group)
     if(
-      !property.is_disabled() && !property.is_assumed() &&
-      !property.is_failure() && !property.is_unsupported() &&
-      needs_left_total(property.normalized_expr))
+      !property->is_disabled() && !property->is_assumed() &&
+      !property->is_failure() && !property->is_unsupported() &&
+      needs_left_total(property->normalized_expr))
     {
-      affected.push_back(&property);
+      affected.push_back(property);
     }
 
   if(affected.empty())
@@ -819,6 +850,39 @@ void bdd_enginet::reject_dead_ends()
 
 /*******************************************************************\
 
+Function: bdd_enginet::choices_read
+
+  Inputs:
+
+ Outputs:
+
+ Purpose: the positions in transition_relation.variables of the
+          choices that the atomic propositions in the expression read
+
+\*******************************************************************/
+
+std::set<std::size_t> bdd_enginet::choices_read(
+  const exprt &expr,
+  const bdd_model_checkert &model_checker) const
+{
+  std::set<std::size_t> result;
+
+  expr.visit_pre(
+    [this, &model_checker, &result](const exprt &src)
+    {
+      auto it = atomic_propositions.find(src);
+      if(it != atomic_propositions.end())
+      {
+        auto read = model_checker.choices_read(it->second.bdd);
+        result.insert(read.begin(), read.end());
+      }
+    });
+
+  return result;
+}
+
+/*******************************************************************\
+
 Function: bdd_enginet::check_property
 
   Inputs:
@@ -830,7 +894,8 @@ Function: bdd_enginet::check_property
 \*******************************************************************/
 
 // The Lean model covers this function together with the call of
-// reject_dead_ends that precedes it in operator().
+// reject_dead_ends that precedes it in operator(), for one group of
+// properties, i.e., one transition relation with its choices.
 // Lean model, in lean/bdd_engine/BddEngine:
 //   Impl/Engine.lean: engine
 // Lean theorems:
