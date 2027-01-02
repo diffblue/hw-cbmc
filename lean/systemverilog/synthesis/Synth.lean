@@ -66,6 +66,8 @@ inductive Ent where
   /-- a parameter or genvar: constant nodes, and the initializer (for case
   labels with x and z bits) -/
   | const (a : Agg Nat) (ty : Ty) (src : Option (Expr Ann))
+  /-- a parameter of type `string` (6.16) -/
+  | str (v : String)
   | func (f : Subroutine Ann) (sid : Nat)
   | scope (sid : Nat)
   /-- a declaration that is not synthesized, with the reason -/

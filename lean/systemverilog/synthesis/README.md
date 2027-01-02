@@ -259,6 +259,10 @@ right widths and partition the bits of every signal that is not an input.
   `$countones`, `$onehot`, `$onehot0`, `$isunknown` (0) and the array query
   functions with constant arguments are evaluated or synthesized; casts
   (6.24) are explicit extensions or truncations.
+- **Strings** (6.16) are not synthesized, but an integral expression with
+  operands of type `string` is evaluated if it is a constant, e.g.,
+  `$typename(x) == "bit"`, `S == "abc"` or `S.len()` with a parameter `S`
+  of type `string`.
 
 ## Not synthesized (reported)
 

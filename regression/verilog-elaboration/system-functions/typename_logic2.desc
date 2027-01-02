@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE lean-frontend-output
 typename_logic2.sv
 
 ^\[.*\] \$typename\(logic\) == "logic": PROVED .*$

@@ -1,0 +1,22 @@
+CORE broken-cpp-frontend
+string_parameter1.sv
+--top main --bound 1
+^\[main\.s\.p0\] always main\.s\.S == "abc": PROVED up to bound 1$
+^\[main\.s\.p1\] always main\.s\.S != "abc": REFUTED$
+^\[main\.s\.p2\] .*: PROVED up to bound 1$
+^\[main\.s\.p3\] .*: PROVED up to bound 1$
+^\[main\.s\.p4\] .*: PROVED up to bound 1$
+^\[main\.s\.p5\] .*: PROVED up to bound 1$
+^\[main\.s\.p6\] .*: PROVED up to bound 1$
+^\[main\.s\.p7\] .*: PROVED up to bound 1$
+^\[main\.p0\] always main\.L == "pkgx": PROVED up to bound 1$
+^\[main\.p1\] always pkg::PS == "pkg": PROVED up to bound 1$
+^\[main\.p2\] .*: PROVED up to bound 1$
+^\[main\..*p3\] .*: PROVED up to bound 1$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+ignored$
+--
+The C++ front end does not support parameters of type string.
