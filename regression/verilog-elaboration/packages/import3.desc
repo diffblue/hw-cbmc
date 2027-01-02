@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 import3.sv
 --bound 0
 ^EXIT=0$

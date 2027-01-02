@@ -618,6 +618,10 @@ def declDecl (d : Decl Ann) (deferred : Array Deferred) (pre : String) :
       let ty := x.ann.self
       match x.init with
       | some init =>
+        if ty matches .string then
+          if let some v := ← constString init then
+            declare x.name (.str v)
+            continue
         if !init.ann.final.isIntegral && !(init.ann.final matches .unpacked ..) then
           declare x.name (.bad s!"parameters of type '{ty}' are not synthesized")
           continue

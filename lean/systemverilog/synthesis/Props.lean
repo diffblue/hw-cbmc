@@ -185,6 +185,34 @@ def constFold4 (e : Expr Ann) : Option Nat :=
   | .ok (.bv v) => if v.b == 0 then some v.a else none
   | _ => none
 
+/-- The value of an expression with the operands of type `string` (6.16)
+if it is a constant: strings are not synthesized, but an expression such as
+`$typename(x) == "bit"` has an integral value that is known.  The
+identifiers are parameters; the operand of `$typename` is not evaluated. -/
+def constStrVal (e : Expr Ann) : SM (Option Sim.Val) := do
+  let mut vals : Std.HashMap (Option String × String) Sim.Val := {}
+  for (_, s, n) in e.idents do
+    match ← lookup s n with
+    | some (.str v) => vals := vals.insert (s, n) (.str v)
+    | some (.const (.leaf c) _ src) =>
+      -- the nodes do not have the x and z bits of the initializer
+      if (src.bind constFold4).isNone then continue
+      if let some v := ← constOf? c then
+        vals := vals.insert (s, n) (.bv (Sim.BV.ofNat (← wOf c) v))
+    | _ => pure ()
+  let hooks : CEval.Hooks := { local? := fun n => vals.get? (none, n),
+                                scoped? := fun p n => vals.get? (some p, n),
+                                call := fun _ _ _ => throw "a call" }
+  return (CEval.evalA hooks e).run' {} |>.toOption
+
+/-- The value of the constant initializer of a parameter of type `string`:
+a string literal is a packed value (5.9). -/
+def constString (e : Expr Ann) : SM (Option String) := do
+  match ← constStrVal e with
+  | some (.str s) => return some s
+  | some (.bv v) => return if v.b == 0 then some v.toStr else none
+  | _ => return none
+
 /-- The hierarchical name of an identifier, as shown by EBMC; a local
 variable of a sequence or property (`x k`, `svaExpand`) is shown as in
 the source. -/

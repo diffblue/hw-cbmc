@@ -13,6 +13,8 @@
 * IC3: a counterexample trace may end in a state without a successor
 * EBMC, vlsim: --parameter name=value overrides a parameter of the
   top-level module, also with --lean-frontend
+* SystemVerilog: --lean-frontend supports assertions with constant strings,
+  e.g., $typename(x) == "bit", and string parameters
 * vlsim: parameters of the top-level module are evaluated
 * Verilog: fix exponential blow-up when a variable is read back and
   conditionally updated in a loop; large intermediate values are now

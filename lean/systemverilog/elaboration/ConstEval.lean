@@ -227,6 +227,8 @@ functions (with the values of the actual arguments at their final
 types, `none` for an omitted one). -/
 structure Hooks where
   local? : String → Option Val := fun _ => none
+  /-- the values of names with a package scope `p::n` -/
+  scoped? : String → String → Option Val := fun _ _ => none
   /-- in the body of a constant function (13.4.3) -/
   inFun : Bool := false
   call : Option String → String → List (Option (Val × Ty)) → TC Val
@@ -345,6 +347,7 @@ def evalA (h : Hooks) (e : Expr Ann) : TC Val := do
   | .ident _ s n =>
     if s.isNone then
       if let some v := h.local? n then return toFinal v a.self a.final
+    if let some v := s.bind (h.scoped? · n) then return toFinal v a.self a.final
     -- a class scope `C::` (also the default specialization `C#()::`) was
     -- checked when the expression was typed (8.25.1)
     let env ← get

@@ -1,4 +1,4 @@
-CORE lean-frontend-unsupported
+CORE
 typename_bit1.sv
 
 ^\[.*\] \$typename\(main\.some_bit\) == "bit": PROVED .*$

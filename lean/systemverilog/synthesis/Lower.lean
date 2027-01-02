@@ -822,6 +822,9 @@ def entValue (fuel : Nat) (en : Ent) (a : Ann) (n : String) : SM (Agg Nat) := do
     match ag with
     | .leaf c => return .leaf (← toFinalN c a)
     | ag => return ag
+  | .str _ =>
+    serr "strings are not synthesized"
+    return .leaf (← zero (max a.final.width 1))
   | .func f sid =>
     match ← callSub fuel f sid [] with
     | some (.leaf r) => return .leaf (← toFinalN r a)
@@ -1045,6 +1048,10 @@ def cE (fuel : Nat) (e : Expr Ann) : SM Nat := do
   if fi.width == 0 then
     serr "an expression of width 0"
     return ← zero 1
+  if e.children.any (fun x => x.ann.self matches .string || x.ann.final matches .string) then
+    -- an expression with strings, if it is a constant
+    if let some (.bv v) := ← constStrVal e then
+      if v.b == 0 then return ← cnst v.a fw
   match e with
   | .lit _ l =>
     match Sim.evalLit l a with
@@ -2137,6 +2144,10 @@ def declLocal (fuel : Nat) (d : Decl Ann) (static : Bool) : SM Unit := do
       let ty := x.ann.self
       match x.init with
       | some init =>
+        if ty matches .string then
+          if let some v := ← constString init then
+            declare x.name (.str v)
+            continue
         match ← cA fuel init with
         | .leaf n => declare x.name (.const (.leaf (← resize n (max ty.width 1) init.ann.final.signed)) ty (some init))
         | v => declare x.name (.const v ty (some init))
