@@ -1,0 +1,14 @@
+KNOWNBUG
+default_disable4.sv
+--bound 1
+^\[main\.p0\] always main\.a: PROVED up to bound 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+^\[main\.p0\] always main\.a: REFUTED$
+--
+The property holds: the disable condition is the parameter P, which is 1,
+and so p0 is disabled in every cycle. But ebmc reports it as REFUTED, and
+the counterexample shows P = 1. ebmc gives the right result when the
+default is written with the constant 1, and when P is in the disable iff
+of the assertion itself.
