@@ -81,3 +81,7 @@ Nets and port connections (IEEE 1800-2017 6.6, 23.3.3).
 | Test | Checks |
 |---|---|
 | `pulled_partial_ports.sv` | ports connected by a part-select, a bit-select or a concatenation: the bits that the instance does not drive are z, and `tri0`/`tri1` bits keep their pull value (6.6.5, 23.3.3.7); `vlsim-unsupported` |
+| `multiple_drivers1.sv` | the value of a net with two drivers, for all values of the drivers and all net types except `uwire` and `trireg` (6.6, Tables 6-2 to 6-6) |
+| `multiple_drivers2.sv` | buses with enabled drivers, drivers of overlapping bits, net declaration assignments, concatenations as targets, generate blocks |
+| `multiple_drivers3.sv` | nets driven by output ports (nets and variables) and `inout` ports of several instances, also through a hierarchy (23.3.3) |
+| `multiple_drivers4.sv` | nets that are unpacked arrays or structures (6.7.1); `vlsim-unsupported` |

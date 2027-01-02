@@ -43,6 +43,7 @@ SRC += ebmc/bdd_model_checker.cpp \
        vhdl/vhdl_expr.cpp \
        vhdl/vhdl_lowering.cpp \
        vhdl/vhdl_types.cpp \
+       vlsim/vl_nets.cpp \
        vlsim/vl_simulator_state.cpp \
        # Empty last line
 
@@ -76,7 +77,9 @@ OBJ += ../src/ebmc/bdd_model_checker$(OBJEXT) \
        ../src/trans-word-level/trans-word-level$(LIBEXT) \
        ../src/verilog/verilog$(LIBEXT) \
        ../src/vhdl/vhdl$(LIBEXT) \
-       ../src/vlsim/vl_simulator_state$(OBJEXT)
+       ../src/vlsim/vl_nets$(OBJEXT) \
+       ../src/vlsim/vl_simulator_state$(OBJEXT) \
+       ../src/vlsim/vl_value$(OBJEXT)
 
 ifneq ($(BUILD_ENV),MSVC)
 INCLUDES += -I ../src/old-ic3/minisat

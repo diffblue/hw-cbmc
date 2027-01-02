@@ -1,0 +1,25 @@
+CORE
+multiple_drivers1.sv
+
+^0 0: 0 0 0 0 0 0 0 0 0 1$
+^0 1: x x 0 0 1 1 x x 0 1$
+^0 x: x x 0 0 x x x x 0 1$
+^0 z: 0 0 0 0 0 0 0 0 0 1$
+^1 0: x x 0 0 1 1 x x 0 1$
+^1 1: 1 1 1 1 1 1 1 1 0 1$
+^1 x: x x x x 1 1 x x 0 1$
+^1 z: 1 1 1 1 1 1 1 1 0 1$
+^x 0: x x 0 0 x x x x 0 1$
+^x 1: x x x x 1 1 x x 0 1$
+^x x: x x x x x x x x 0 1$
+^x z: x x x x x x x x 0 1$
+^z 0: 0 0 0 0 0 0 0 0 0 1$
+^z 1: 1 1 1 1 1 1 1 1 0 1$
+^z x: x x x x x x x x 0 1$
+^z z: z z z z z z 0 1 0 1$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+The resolution of two drivers of a net, by the type of the net
+(6.6.1 to 6.6.6, Tables 6-2 to 6-6).

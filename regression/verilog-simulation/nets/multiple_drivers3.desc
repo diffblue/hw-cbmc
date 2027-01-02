@@ -1,0 +1,25 @@
+CORE
+multiple_drivers3.sv
+
+^0000 w=z p=1 v=0 k=0000 io=zzzz r0=zz r1=zz$
+^0001 w=z p=1 v=x k=1100 io=zzzz r0=zz r1=zz$
+^0010 w=z p=1 v=0 k=0010 io=zzzz r0=zz r1=zz$
+^0011 w=z p=1 v=x k=1110 io=zzzz r0=zz r1=zz$
+^0100 w=0 p=0 v=0 k=0000 io=z10z r0=10 r1=01$
+^0101 w=1 p=1 v=x k=1100 io=z11z r0=11 r1=11$
+^0110 w=0 p=0 v=0 k=0010 io=z10z r0=10 r1=01$
+^0111 w=1 p=1 v=1 k=1110 io=z11z r0=11 r1=11$
+^1000 w=0 p=0 v=x k=0000 io=z01z r0=01 r1=10$
+^1001 w=0 p=0 v=1 k=1100 io=z01z r0=01 r1=10$
+^1010 w=1 p=1 v=x k=0010 io=z11z r0=11 r1=11$
+^1011 w=1 p=1 v=1 k=1110 io=z11z r0=11 r1=11$
+^1100 w=0 p=0 v=x k=0000 io=zxxz r0=xx r1=xx$
+^1101 w=x p=x v=1 k=1100 io=zx1z r0=x1 r1=1x$
+^1110 w=x p=x v=x k=0010 io=z1xz r0=1x r1=x1$
+^1111 w=1 p=1 v=1 k=1110 io=z11z r0=11 r1=11$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Nets driven by output and inout ports, also by variable output ports, of
+several instances (23.3.3).

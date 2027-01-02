@@ -1,0 +1,13 @@
+CORE vlsim-unsupported
+multiple_drivers4.sv
+
+^00 u=00 wa=0z t=11 10 m=000 zzz 001 100 s=0 00 q=0z zz$
+^01 u=x1 wa=0z t=11 1x m=001 zzz 001 100 s=x xx q=xz zz$
+^10 u=x0 wa=0z t=11 1x m=100 zzz 001 110 s=x xx q=xz zz$
+^11 u=11 wa=1z t=11 11 m=101 zzz 001 110 s=1 11 q=1z zz$
+^EXIT=0$
+^SIGNAL=0$
+--
+--
+Nets that are unpacked arrays or structures with several drivers (6.7.1).
+vlsim does not support unpacked arrays and structures.

@@ -19,14 +19,32 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <verilog/verilog_typecheck_base.h>
 #include <verilog/verilog_typecheck_expr.h>
 
+#include <algorithm>
 #include <ctime>
 #include <iostream>
+#include <set>
 #include <sstream>
+
+/// The digit for \p width bits of which at least one is x or z
+/// (1800-2023 21.2.1.3).
+static char unknown_digit(const vl_valuet &value, std::size_t width)
+{
+  std::size_t x = 0, z = 0;
+  for(auto bit : value.bits(width))
+  {
+    x += bit == vl_logict::X;
+    z += bit == vl_logict::Z;
+  }
+  return x == width ? 'x' : z == width ? 'z' : x != 0 ? 'X' : 'Z';
+}
 
 /// Formats \p value in decimal.  Per 1800-2023 21.2.1.2, the result is
 /// padded with leading spaces to the number of characters needed for the
 /// largest possible value of \p type, including the sign of signed types.
-static std::string format_decimal(mp_integer value, const typet &type)
+/// A value with x or z bits is a single character, in upper case if only
+/// some of the bits are x or z (1800-2023 21.2.1.3).
+static std::string
+format_decimal(const vl_valuet &four_valued, const typet &type)
 {
   std::size_t width = 0;
   if(type.id() == ID_bool)
@@ -34,8 +52,10 @@ static std::string format_decimal(mp_integer value, const typet &type)
   else if(can_cast_type<bitvector_typet>(type))
     width = to_bitvector_type(type).get_width();
 
+  mp_integer value = four_valued.number();
+
   // the width is not known for other types
-  if(width == 0)
+  if(width == 0 && four_valued.is_known())
     return integer2string(value);
 
   const bool is_signed =
@@ -56,7 +76,9 @@ static std::string format_decimal(mp_integer value, const typet &type)
   else
     field_width = integer2string(modulus - 1).size();
 
-  std::string digits = integer2string(value);
+  std::string digits = four_valued.is_known()
+                         ? integer2string(value)
+                         : std::string(1, unknown_digit(four_valued, width));
   if(digits.size() < field_width)
     digits.insert(0, field_width - digits.size(), ' ');
 
@@ -84,11 +106,6 @@ int vl_simulatort::simulate(const irep_idt &module_symbol)
     return CPROVER_EXIT_USAGE_ERROR;
   }
 
-  const auto &module_expr =
-    static_cast<const verilog_module_exprt &>(sym->value);
-
-  module_name = id2string(sym->base_name);
-
   // The parameters of the module have the values given by the type
   // checker, which includes the overrides of --parameter.
   const std::string prefix =
@@ -99,10 +116,10 @@ int vl_simulatort::simulate(const irep_idt &module_symbol)
       symbol.is_macro && symbol.value.is_not_nil() &&
       has_prefix(id2string(identifier), prefix))
     {
-      sim_state.state[identifier] = sim_state.eval_expr(symbol.value);
+      sim_state.state[identifier] = sim_state.eval(symbol.value);
     }
 
-  run_module(module_expr);
+  run_module(*sym);
 
   if(sim_state.assertion_failure)
     return CPROVER_EXIT_VERIFICATION_UNSAFE;
@@ -116,35 +133,582 @@ Function: vl_simulatort::run_module
 
 \*******************************************************************/
 
-void vl_simulatort::run_module(const verilog_module_exprt &module_expr)
+void vl_simulatort::run_module(const symbolt &module_symbol)
 {
-  for(const auto &item : module_expr.module_items())
+  const std::string name = id2string(module_symbol.base_name);
+  scopes.push_back({name, {{name + '.', name + '.'}}});
+  add_module(module_symbol, &scopes.back());
+
+  // The values of the nets before the drivers are evaluated.
+  for(const auto &identifier : nets.identifiers())
+    sim_state.state[identifier] = nets.value(identifier);
+
+  // variable initializers are done before any process starts (6.8)
+  for(const auto &[decl, scope] : initializers)
   {
-    if(item.id() == ID_decl)
+    enter_scope(scope);
+    declare(*decl);
+  }
+
+  for(auto &assignment : continuous_assignments)
+    add_targets(assignment);
+
+  // Schedule the initialization events into the time zero slot.  The
+  // continuous assignments are evaluated at time zero as well (10.3.2).
+  for(std::size_t i = 0; i < continuous_assignments.size(); i++)
+    schedule_continuous_assignment(i);
+
+  for(const auto &process : processes)
+    active_region.push_back({eventt::kindt::PROCESS, process.index});
+
+  execute_simulation();
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::enter_scope
+
+\*******************************************************************/
+
+void vl_simulatort::enter_scope(const scopet *scope)
+{
+  current_scope = scope;
+  sim_state.scope_map = scope == nullptr ? nullptr : &scope->map;
+}
+
+/// Values of these types are supported as the values of nets
+static bool is_vector_type(const typet &type)
+{
+  return type.id() == ID_bool || can_cast_type<bitvector_typet>(type);
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::add_module
+
+\*******************************************************************/
+
+void vl_simulatort::add_module(
+  const symbolt &module_symbol,
+  const scopet *scope)
+{
+  for(const auto &port : to_module_type(module_symbol.type).ports())
+  {
+    const symbolt *symbol = symbol_table.lookup(port.identifier());
+    if(symbol != nullptr && !symbol->is_lvalue)
+      add_net(port.identifier(), ID_wire);
+  }
+
+  for(const auto &item :
+      static_cast<const verilog_module_exprt &>(module_symbol.value)
+        .module_items())
+  {
+    add_module_item(item, scope);
+  }
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::add_module_item
+
+\*******************************************************************/
+
+void vl_simulatort::add_module_item(const exprt &item, const scopet *scope)
+{
+  if(item.id() == ID_decl)
+    add_declaration(to_verilog_decl(item), scope);
+  else if(item.id() == ID_initial)
+  {
+    processt process;
+    process.index = processes.size();
+    process.scope = scope;
+    process.resume = &to_verilog_initial(item).statement();
+    processes.push_back(std::move(process));
+  }
+  else if(item.id() == ID_continuous_assign)
+  {
+    for(const auto &assignment : item.operands())
     {
-      const auto &decl = to_verilog_decl(item);
-      if(decl.get_class() == ID_function || decl.get_class() == ID_task)
-      {
-        const auto &fd = to_verilog_function_or_task_decl(decl);
-        functions[fd.declarators()[0].identifier()] = &fd;
-      }
-      else
-        declare(decl);
+      const auto &equal_expr = to_equal_expr(assignment);
+      continuous_assignments.push_back(
+        {equal_expr.lhs(), equal_expr.rhs(), scope, {}, false});
     }
-    else if(item.id() == ID_initial)
+  }
+  else if(item.id() == ID_generate_block)
+  {
+    const auto &generate_block = to_verilog_generate_block(item);
+    const scopet *block_scope = scope;
+
+    if(generate_block.is_named())
     {
-      processt process;
-      process.index = processes.size();
-      process.resume = &to_verilog_initial(item).statement();
-      processes.push_back(std::move(process));
+      // the innermost scope of the source text is that of the last entry
+      const std::string base_name = id2string(generate_block.base_name());
+      const std::string source_scope = scope->map.back().first;
+      scopet new_scope{scope->name + '.' + base_name, scope->map};
+      // Unnamed blocks are not part of the scopes of the source text.
+      new_scope.map.emplace_back(source_scope, new_scope.name + '.');
+      new_scope.map.emplace_back(
+        source_scope + base_name.substr(0, base_name.find('[')) + '.',
+        new_scope.name + '.');
+      scopes.push_back(std::move(new_scope));
+      block_scope = &scopes.back();
+    }
+
+    for(const auto &block_item : generate_block.module_items())
+      add_module_item(block_item, block_scope);
+  }
+  else if(item.id() == ID_inst)
+    add_instances(to_verilog_inst_baset(item), scope);
+  else if(item.id() == ID_inst_builtin)
+  {
+    log.warning().source_location = item.source_location();
+    log.warning() << "gates and switches are not simulated" << messaget::eom;
+  }
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::add_declaration
+
+\*******************************************************************/
+
+void vl_simulatort::add_declaration(
+  const verilog_declt &decl,
+  const scopet *scope)
+{
+  const irep_idt &decl_class = decl.get_class();
+
+  if(decl_class == ID_function || decl_class == ID_task)
+  {
+    const auto &fd = to_verilog_function_or_task_decl(decl);
+    functions[fd.declarators()[0].identifier()] = &fd;
+    return;
+  }
+
+  if(decl_class == ID_typedef)
+    return;
+
+  bool has_initializer = false;
+
+  for(const auto &declarator : decl.declarators())
+  {
+    const irep_idt identifier = sim_state.declarator_identifier(declarator);
+    const symbolt *symbol = symbol_table.lookup(identifier);
+
+    if(symbol == nullptr || symbol->is_lvalue)
+    {
+      // a variable
+      sim_state.state.emplace(identifier, vl_valuet{});
+      has_initializer = has_initializer || declarator.has_value();
+      continue;
+    }
+
+    const bool is_port = decl_class == ID_input || decl_class == ID_output ||
+                         decl_class == ID_inout;
+    add_net(identifier, is_port ? irep_idt{ID_wire} : decl_class);
+
+    // a net declaration assignment is a continuous assignment (10.3.1)
+    if(declarator.has_value() && !is_port)
+    {
+      continuous_assignments.push_back(
+        {symbol->symbol_expr(), declarator.value(), scope, {}, false});
+      continuous_assignments.back().lhs.add_source_location() =
+        declarator.source_location();
     }
   }
 
-  // schedule the initialization events into the time zero slot
-  for(const auto &process : processes)
-    active_region.push_back(process.index);
+  // This also makes the names visible.
+  if(has_initializer)
+    initializers.emplace_back(&decl, scope);
+  else
+    for(const auto &declarator : decl.declarators())
+      sim_state.visible[declarator.base_name()] =
+        sim_state.declarator_identifier(declarator);
+}
 
-  execute_simulation();
+/*******************************************************************\
+
+Function: vl_simulatort::add_instances
+
+\*******************************************************************/
+
+void vl_simulatort::add_instances(
+  const verilog_inst_baset &item,
+  const scopet *scope)
+{
+  for(const auto &instance : item.instances())
+  {
+    const symbolt *module_symbol =
+      symbol_table.lookup(instance.module_identifier());
+
+    // interfaces, programs, etc. are not simulated
+    if(
+      module_symbol == nullptr || module_symbol->type.id() != ID_module ||
+      module_symbol->value.id() != ID_verilog_module)
+    {
+      continue;
+    }
+
+    // the scopes in the source text start with the name of the module
+    scopet new_scope{scope->name + '.' + id2string(instance.base_name()), {}};
+    new_scope.map.emplace_back(
+      id2string(item.module_base_name()) + '.', new_scope.name + '.');
+    scopes.push_back(std::move(new_scope));
+    add_module(*module_symbol, &scopes.back());
+
+    const auto &ports = to_module_type(module_symbol->type).ports();
+    const auto &location = instance.source_location();
+
+    if(instance.positional_port_connections())
+    {
+      auto port_it = ports.begin();
+      for(const auto &connection : instance.connections())
+      {
+        if(port_it == ports.end())
+          break;
+        if(connection.is_not_nil())
+          connect_port(*port_it, connection, location, scope);
+        ++port_it;
+      }
+      continue;
+    }
+
+    std::map<irep_idt, exprt> connections;
+    for(const auto &connection : instance.connections())
+    {
+      if(connection.id() == ID_verilog_named_port_connection)
+      {
+        const auto &named = to_verilog_named_port_connection(connection);
+        connections[to_symbol_expr(named.port()).identifier()] = named.value();
+      }
+    }
+
+    for(const auto &port : ports)
+    {
+      auto it = connections.find(port.identifier());
+      if(it != connections.end())
+      {
+        if(it->second.is_not_nil())
+          connect_port(port, it->second, location, scope);
+      }
+      else if(port.input() && !port.output())
+      {
+        // the default value of the port (23.2.2.4)
+        const symbolt *symbol = symbol_table.lookup(port.identifier());
+        if(symbol != nullptr && symbol->value.is_not_nil())
+          connect_port(port, symbol->value, location, scope);
+      }
+    }
+  }
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::connect_port
+
+  Purpose: A port connection is a continuous assignment, unless both
+           sides are nets that the instance may drive: these become a
+           single net (1800-2017 23.3.3).
+
+\*******************************************************************/
+
+void vl_simulatort::connect_port(
+  const module_typet::portt &port,
+  const exprt &value,
+  const source_locationt &source_location,
+  const scopet *scope)
+{
+  if(!is_vector_type(port.type()) || !is_vector_type(value.type()))
+  {
+    log.warning().source_location = source_location;
+    log.warning() << "the connection of port " << port.base_name()
+                  << " is not simulated" << messaget::eom;
+    return;
+  }
+
+  symbol_exprt port_expr{port.identifier(), port.type()};
+  port_expr.add_source_location() = source_location;
+  const std::size_t port_width = vl_type_width(port.type());
+
+  if(port.output() && is_net(port.identifier()))
+  {
+    const auto slices = net_slices(value);
+
+    // The excess bits of a wider expression are driven with the extension
+    // of the port, as by an assignment.
+    if(
+      slices.has_value() &&
+      (port.input() || vl_type_width(value.type()) <= port_width))
+    {
+      std::size_t offset = 0;
+      for(auto slice : *slices)
+      {
+        if(offset >= port_width)
+          break;
+        slice.width = std::min(slice.width, port_width - offset);
+        nets.collapse(slice, {port.identifier(), offset, slice.width});
+        offset += slice.width;
+      }
+      return;
+    }
+  }
+
+  if(port.output())
+  {
+    continuous_assignments.push_back(
+      {value,
+       typecast_exprt::conditional_cast(port_expr, value.type()),
+       scope,
+       {},
+       false});
+  }
+  else
+  {
+    continuous_assignments.push_back(
+      {port_expr,
+       typecast_exprt::conditional_cast(value, port.type()),
+       scope,
+       {},
+       false});
+  }
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::add_net
+
+\*******************************************************************/
+
+void vl_simulatort::add_net(const irep_idt &identifier, const irep_idt &kind)
+{
+  const typet &type = symbol_table.lookup_ref(identifier).type;
+  if(is_vector_type(type))
+    nets.add(identifier, vl_type_width(type), kind);
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::is_net
+
+\*******************************************************************/
+
+bool vl_simulatort::is_net(const irep_idt &identifier)
+{
+  if(nets.contains(identifier))
+    return true;
+
+  // implicit nets do not have a declaration (6.10)
+  const symbolt *symbol = symbol_table.lookup(identifier);
+  if(
+    symbol == nullptr || symbol->is_lvalue || symbol->is_macro ||
+    symbol->is_type || !is_vector_type(symbol->type))
+  {
+    return false;
+  }
+
+  add_net(identifier, ID_wire);
+  sim_state.state[identifier] = nets.value(identifier);
+  return true;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::net_slices
+
+\*******************************************************************/
+
+std::optional<std::vector<vl_netst::slicet>>
+vl_simulatort::net_slices(const exprt &lhs)
+{
+  std::vector<vl_netst::slicet> result;
+  std::size_t width = 0;
+
+  for(const auto &part : sim_state.lvalue_parts(lhs))
+  {
+    if(!is_net(part.lvalue.identifier))
+      return {};
+
+    const std::size_t net_width =
+      vl_type_width(symbol_table.lookup_ref(part.lvalue.identifier).type);
+    std::size_t bottom = 0;
+
+    if(part.lvalue.is_select)
+    {
+      if(
+        part.lvalue.bottom < 0 ||
+        part.lvalue.bottom + part.lvalue.width > net_width)
+      {
+        return {};
+      }
+      bottom = numeric_cast_v<std::size_t>(part.lvalue.bottom);
+    }
+
+    result.push_back({part.lvalue.identifier, bottom, part.width});
+    width += part.width;
+  }
+
+  // some part is not supported
+  if(width != vl_type_width(lhs.type()))
+    return {};
+
+  return result;
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::add_targets
+
+\*******************************************************************/
+
+void vl_simulatort::add_targets(continuous_assignmentt &assignment)
+{
+  const std::size_t index = &assignment - continuous_assignments.data();
+  std::size_t width = 0;
+
+  if(is_vector_type(assignment.lhs.type()))
+  {
+    for(const auto &part : sim_state.lvalue_parts(assignment.lhs))
+    {
+      const auto &lvalue = part.lvalue;
+      width += part.width;
+
+      if(!is_net(lvalue.identifier))
+      {
+        assignment.targets.push_back({part.offset, part.width, {}, lvalue});
+        continue;
+      }
+
+      // the selected bits that are within the net
+      const mp_integer net_width =
+        vl_type_width(symbol_table.lookup_ref(lvalue.identifier).type);
+      const mp_integer bottom =
+        lvalue.is_select ? lvalue.bottom : mp_integer{0};
+      const mp_integer lo = std::max(bottom, mp_integer{0});
+      const mp_integer hi = std::min(bottom + part.width, net_width);
+      if(lo >= hi)
+        continue;
+
+      const auto driven_width = numeric_cast_v<std::size_t>(hi - lo);
+      const auto driver = nets.add_driver(
+        {lvalue.identifier, numeric_cast_v<std::size_t>(lo), driven_width});
+      assignment.targets.push_back(
+        {part.offset + numeric_cast_v<std::size_t>(lo - bottom),
+         driven_width,
+         driver,
+         {}});
+    }
+  }
+
+  if(width == 0 || width != vl_type_width(assignment.lhs.type()))
+  {
+    log.warning().source_location = assignment.lhs.source_location();
+    log.warning() << "a continuous assignment to this target is not simulated"
+                  << messaget::eom;
+  }
+
+  std::set<irep_idt> identifiers;
+  for(auto it = assignment.rhs.depth_begin(); it != assignment.rhs.depth_end();
+      ++it)
+  {
+    if(it->id() == ID_symbol)
+      identifiers.insert(to_symbol_expr(*it).identifier());
+  }
+
+  for(const auto &identifier : identifiers)
+    readers[identifier].push_back(index);
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::value_changed
+
+\*******************************************************************/
+
+void vl_simulatort::value_changed(const irep_idt &identifier)
+{
+  auto it = readers.find(identifier);
+  if(it != readers.end())
+    for(auto index : it->second)
+      schedule_continuous_assignment(index);
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::schedule_continuous_assignment
+
+\*******************************************************************/
+
+void vl_simulatort::schedule_continuous_assignment(std::size_t index)
+{
+  auto &assignment = continuous_assignments[index];
+  if(!assignment.scheduled)
+  {
+    assignment.scheduled = true;
+    active_region.push_back({eventt::kindt::CONTINUOUS_ASSIGNMENT, index});
+  }
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::execute
+
+\*******************************************************************/
+
+void vl_simulatort::execute(continuous_assignmentt &assignment)
+{
+  assignment.scheduled = false;
+
+  if(step_limit_exceeded())
+    return;
+
+  enter_scope(assignment.scope);
+
+  const auto bits = vl_resize(
+                      sim_state.eval(assignment.rhs),
+                      assignment.rhs.type(),
+                      vl_type_width(assignment.lhs.type()))
+                      .bits(vl_type_width(assignment.lhs.type()));
+
+  for(const auto &target : assignment.targets)
+  {
+    const auto value = vl_valuet::from_bits(
+      {bits.begin() + target.offset,
+       bits.begin() + target.offset + target.width});
+
+    if(target.driver.has_value())
+    {
+      for(const auto &net : nets.drive(*target.driver, value))
+      {
+        sim_state.set(
+          net,
+          vl_normalize(nets.value(net), symbol_table.lookup_ref(net).type));
+      }
+    }
+    else if(target.variable.is_select)
+      sim_state.assign(target.variable, value);
+    else
+      sim_state.assign(
+        target.variable, vl_normalize(value, *target.variable.type));
+  }
+}
+
+/*******************************************************************\
+
+Function: vl_simulatort::step_limit_exceeded
+
+\*******************************************************************/
+
+bool vl_simulatort::step_limit_exceeded()
+{
+  if(max_steps == 0 || ++steps_in_time_step <= max_steps)
+    return false;
+
+  log.warning() << "stopping simulation at time " << sim_state.current_time
+                << ": more than " << max_steps
+                << " statements executed without time advancing"
+                << messaget::eom;
+  sim_state.finish_code = 0;
+  return true;
 }
 
 /*******************************************************************\
@@ -205,22 +769,42 @@ void vl_simulatort::execute_time_slot()
       {
         // Move the events of the NBA region to the Active region, and
         // execute them.  The updates are done in the order in which the
-        // assignments were executed (10.4.2).  No process is sensitive to
-        // a change of a variable, and hence, the updates do not schedule
-        // any further events, and can be done right away.
+        // assignments were executed (10.4.2).  They may schedule
+        // continuous assignments in the Active region.  These do not write
+        // the variables of the remaining updates, and hence, all updates
+        // can be done right away.
         std::deque<nba_updatet> updates = std::move(nba_region);
         nba_region.clear();
         for(const auto &update : updates)
-          sim_state.assign(update.lvalue, update.value);
+        {
+          const auto bits = update.value.bits(update.width);
+          for(const auto &part : update.parts)
+          {
+            // the value of a whole variable may be negative
+            if(part.width == update.width)
+              sim_state.assign(part.lvalue, update.value);
+            else
+            {
+              sim_state.assign(
+                part.lvalue,
+                vl_valuet::from_bits(
+                  {bits.begin() + part.offset,
+                   bits.begin() + part.offset + part.width}));
+            }
+          }
+        }
         continue;
       }
       else
         break;
     }
 
-    const std::size_t process = active_region.front();
+    const eventt event = active_region.front();
     active_region.pop_front();
-    execute(processes[process]);
+    if(event.kind == eventt::kindt::PROCESS)
+      execute(processes[event.index]);
+    else
+      execute(continuous_assignments[event.index]);
   }
 }
 
@@ -232,11 +816,12 @@ Function: vl_simulatort::schedule
 
 void vl_simulatort::schedule(std::size_t process, const mp_integer &delay)
 {
+  const eventt event{eventt::kindt::PROCESS, process};
   if(delay <= 0)
-    inactive_region.push_back(process);
+    inactive_region.push_back(event);
   else
     future_time_slots[sim_state.current_time + delay].active_region.push_back(
-      process);
+      event);
 }
 
 /*******************************************************************\
@@ -280,6 +865,7 @@ Function: vl_simulatort::execute
 void vl_simulatort::execute(processt &process)
 {
   process.suspended = false;
+  enter_scope(process.scope);
 
   if(process.resume_assignment_lhs != nullptr)
   {
@@ -324,7 +910,11 @@ void vl_simulatort::declare(const verilog_declt &decl)
     const irep_idt identifier = sim_state.declarator_identifier(d);
     sim_state.visible[d.base_name()] = identifier;
     if(d.has_value())
-      sim_state.state[identifier] = sim_state.eval_expr(d.value());
+    {
+      sim_state.set(
+        identifier,
+        vl_convert_to_variable(sim_state.eval(d.value()), d.type()));
+    }
   }
 }
 
@@ -376,14 +966,15 @@ vl_simulatort::enter_function(const verilog_function_callt &call)
     const auto &vid = to_verilog_identifier_expr(call.function());
     // The scope of an unresolved call (in the arguments of a system task)
     // is that of the function itself, i.e., 'm.f.'; otherwise 'm.'
-    std::string scope = id2string(vid.scope());
+    const std::string full_scope =
+      sim_state.instance_scope(id2string(vid.scope()));
+    std::string scope = full_scope;
     if(!scope.empty() && scope.back() == '.')
       scope.pop_back();
     key = irep_idt{"Verilog::$root." + scope};
     if(functions.find(key) == functions.end())
-      key = irep_idt{
-        "Verilog::$root." + id2string(vid.scope()) +
-        id2string(vid.base_name())};
+      key =
+        irep_idt{"Verilog::$root." + full_scope + id2string(vid.base_name())};
   }
   else
     return nullptr;
@@ -397,7 +988,7 @@ vl_simulatort::enter_function(const verilog_function_callt &call)
   // evaluate the arguments in the caller's context, then bind them to the
   // input ports
   std::size_t arg_index = 0;
-  std::vector<std::pair<irep_idt, mp_integer>> bindings;
+  std::vector<std::pair<irep_idt, vl_valuet>> bindings;
   auto bind = [&](const verilog_declt &port)
   {
     if(port.get_class() == ID_output || port.get_class() == ID_inout)
@@ -410,7 +1001,8 @@ vl_simulatort::enter_function(const verilog_function_callt &call)
       if(arg_index < call.arguments().size())
         bindings.emplace_back(
           sim_state.declarator_identifier(d),
-          sim_state.eval_expr(call.arguments()[arg_index]));
+          vl_convert_to_variable(
+            sim_state.eval(call.arguments()[arg_index]), d.type()));
       ++arg_index;
     }
   };
@@ -420,7 +1012,7 @@ vl_simulatort::enter_function(const verilog_function_callt &call)
     if(declaration.get_class() == ID_input)
       bind(declaration);
   for(const auto &[name, value] : bindings)
-    sim_state.state[name] = value;
+    sim_state.set(name, value);
   for(const auto &port : decl.ports())
     for(const auto &d : port.declarators())
       sim_state.visible[d.base_name()] = sim_state.declarator_identifier(d);
@@ -434,16 +1026,17 @@ Function: vl_simulatort::call_function
 
 \*******************************************************************/
 
-mp_integer vl_simulatort::call_function(const verilog_function_callt &call)
+vl_valuet vl_simulatort::call_function(const verilog_function_callt &call)
 {
   const auto *decl = enter_function(call);
   if(decl == nullptr)
-    return 0;
+    return mp_integer{0};
 
   // A function is evaluated within an expression, and runs to completion.
   // It has its own stack, and cannot be suspended.
-  return_value = 0;
+  return_value = mp_integer{0};
   processt process;
+  process.scope = current_scope;
   framet frame{framet::kindt::FUNCTION};
   frame.function = decl;
   frame.children = &decl->body().operands();
@@ -469,15 +1062,8 @@ void vl_simulatort::start(
   if(sim_state.finish_code.has_value())
     return;
 
-  if(max_steps != 0 && ++steps_in_time_step > max_steps)
-  {
-    log.warning() << "stopping simulation at time " << sim_state.current_time
-                  << ": more than " << max_steps
-                  << " statements executed without time advancing"
-                  << messaget::eom;
-    sim_state.finish_code = 0;
+  if(step_limit_exceeded())
     return;
-  }
 
   const irep_idt &id = statement.id();
 
@@ -496,7 +1082,7 @@ void vl_simulatort::start(
   {
     const auto &ret = to_verilog_return(statement);
     if(ret.has_value())
-      return_value = sim_state.eval_expr(ret.value());
+      return_value = sim_state.eval(ret.value());
     flow = flowt::RETURN;
   }
   else if(id == ID_disable)
@@ -517,7 +1103,7 @@ void vl_simulatort::start(
   else if(id == ID_verilog_blocking_assign)
   {
     const auto &assign = to_verilog_blocking_assign(statement);
-    mp_integer value = sim_state.eval_expr(assign.rhs());
+    vl_valuet value = sim_state.eval(assign.rhs());
     const auto delay = intra_assignment_delay(assign);
 
     if(delay.has_value() && synchronous == 0)
@@ -614,7 +1200,7 @@ void vl_simulatort::start(
       framet frame{framet::kindt::FUNCTION};
       frame.function = decl;
       frame.children = &decl->body().operands();
-      return_value = 0;
+      return_value = mp_integer{0};
       process.stack.push_back(frame);
     }
   }
@@ -648,10 +1234,14 @@ void vl_simulatort::start(
     // slot given by an intra-assignment delay (9.4.5, 10.4.2).  The
     // process is not suspended.
     const auto &assign = to_verilog_non_blocking_assign(statement);
-    mp_integer value = sim_state.eval_expr(assign.rhs());
+    vl_valuet value = sim_state.eval(assign.rhs());
     const auto delay = intra_assignment_delay(assign);
-    if(auto lvalue = sim_state.lvalue(assign.lhs()))
-      schedule(nba_updatet{*lvalue, std::move(value)}, delay.value_or(0));
+    schedule(
+      nba_updatet{
+        sim_state.lvalue_parts(assign.lhs()),
+        vl_type_width(assign.lhs().type()),
+        std::move(value)},
+      delay.value_or(0));
   }
   else if(
     id == ID_procedural_continuous_assign ||
@@ -669,11 +1259,19 @@ void vl_simulatort::start(
     id == ID_verilog_blocking_assign_ashl)
   {
     const auto &assign = to_verilog_assign(statement);
-    mp_integer rhs_val = sim_state.eval_expr(assign.rhs());
-    mp_integer lhs_val = sim_state.eval_expr(assign.lhs());
+    const vl_valuet rhs = sim_state.eval(assign.rhs());
+    const vl_valuet lhs = sim_state.eval(assign.lhs());
+    const mp_integer rhs_val = rhs.number(), lhs_val = lhs.number();
 
-    mp_integer new_val;
-    if(id == ID_verilog_blocking_assign_plus)
+    vl_valuet new_val;
+    if(
+      (!rhs.is_known() || !lhs.is_known()) &&
+      (id == ID_verilog_blocking_assign_plus ||
+       id == ID_verilog_blocking_assign_minus ||
+       id == ID_verilog_blocking_assign_mult ||
+       id == ID_verilog_blocking_assign_div))
+      new_val = vl_valuet::all_x(vl_type_width(assign.lhs().type()));
+    else if(id == ID_verilog_blocking_assign_plus)
       new_val = lhs_val + rhs_val;
     else if(id == ID_verilog_blocking_assign_minus)
       new_val = lhs_val - rhs_val;
@@ -682,7 +1280,7 @@ void vl_simulatort::start(
     else if(id == ID_verilog_blocking_assign_div && rhs_val != 0)
       new_val = lhs_val / rhs_val;
     else
-      new_val = rhs_val;
+      new_val = rhs;
 
     sim_state.assign(assign.lhs(), new_val);
   }
@@ -836,19 +1434,30 @@ void vl_simulatort::step(processt &process)
   }
 }
 
-/// The self-determined type of an argument of a display task, or nil when
-/// it is not known.  The arguments of system tasks are not type checked,
+struct typed_argumentt
+{
+  exprt expr;
+  typet type;
+};
+
+/// The argument of a display task with its self-determined type, which is
+/// nil when it is not known.  The arguments of system tasks are not type checked,
 /// and hence, the variables are resolved here, and the type checker is run
 /// on a copy of the argument.
-static typet argument_type(
-  exprt expr,
+static typed_argumentt type_argument(
+  const exprt &argument,
   const symbol_tablet &symbol_table,
   const vl_simulator_statet &sim_state)
 {
-  if(expr.type().id() == ID_bool || can_cast_type<bitvector_typet>(expr.type()))
+  if(
+    argument.type().id() == ID_bool ||
+    can_cast_type<bitvector_typet>(argument.type()))
   {
-    return expr.type();
+    return {argument, argument.type()};
   }
+
+  exprt expr = argument;
+  bool has_user_defined_call = false;
 
   for(auto it = expr.depth_begin(); it != expr.depth_end(); ++it)
   {
@@ -862,10 +1471,12 @@ static typet argument_type(
         id2string(to_verilog_identifier_expr(it->operands()[0]).scope());
       if(!scope.empty() && scope.back() == '.')
         scope.pop_back();
-      const irep_idt key{"Verilog::$root." + scope};
+      const irep_idt key{"Verilog::$root." + sim_state.instance_scope(scope)};
       const symbolt *symbol = symbol_table.lookup(key);
       if(symbol != nullptr && symbol->type.id() == ID_code)
       {
+        // the call itself is not type checked
+        has_user_defined_call = true;
         it.mutate() =
           symbol_exprt{key, to_code_type(symbol->type).return_type()};
       }
@@ -889,10 +1500,11 @@ static typet argument_type(
        null_message_handler,
        ns))
   {
-    return typet{ID_nil};
+    return {argument, typet{ID_nil}};
   }
 
-  return expr.type();
+  const typet type = expr.type();
+  return {has_user_defined_call ? argument : std::move(expr), type};
 }
 
 /// The value of a string literal or of a concatenation of string literals,
@@ -1068,11 +1680,12 @@ std::string vl_simulatort::scope_name(const processt &process) const
   // The hierarchical name of the scope of the statement that is
   // executed: the module, then the task or function, then the named
   // blocks.  A function call has a stack of its own.
-  std::string result = module_name;
+  const std::string instance = process.scope->name;
+  std::string result = instance;
   for(const auto &frame : process.stack)
   {
     if(frame.kind == framet::kindt::FUNCTION)
-      result = module_name + '.' + id2string(frame.function->base_name());
+      result = instance + '.' + id2string(frame.function->base_name());
     else if(
       frame.kind == framet::kindt::BLOCK &&
       !frame.statement->get(ID_base_name).empty())
@@ -1147,14 +1760,39 @@ void vl_simulatort::finish(
 /// Formats \p value in binary, octal or hexadecimal, given the number of
 /// bits per digit.  Per 1800-2023 21.2.1.2, the result has the number of
 /// digits needed for the width of \p type, including leading zeros.
-static std::string
-format_radix(mp_integer value, const typet &type, std::size_t bits_per_digit)
+static std::string format_radix(
+  const vl_valuet &four_valued,
+  const typet &type,
+  std::size_t bits_per_digit)
 {
   std::size_t width = 0;
   if(type.id() == ID_bool)
     width = 1;
   else if(can_cast_type<bitvector_typet>(type))
     width = to_bitvector_type(type).get_width();
+
+  if(!four_valued.is_known())
+  {
+    // the width of the pattern, if that of the type is not known
+    if(width == 0)
+      width = address_bits(four_valued.aval + four_valued.bval + 1);
+
+    std::string digits;
+    const auto bits = four_valued.bits(width);
+    for(std::size_t i = 0; i < width; i += bits_per_digit)
+    {
+      const std::vector<vl_logict> digit_bits(
+        bits.begin() + i, bits.begin() + std::min(i + bits_per_digit, width));
+      const auto digit = vl_valuet::from_bits(digit_bits);
+      digits.insert(
+        digits.begin(),
+        digit.is_known() ? "0123456789abcdef"[numeric_cast_v<int>(digit.aval)]
+                         : unknown_digit(digit, digit_bits.size()));
+    }
+    return digits;
+  }
+
+  mp_integer value = four_valued.aval;
 
   // two's complement representation of negative values
   if(width != 0)
@@ -1230,9 +1868,8 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          result += format_decimal(
-            sim_state.eval_expr(arg),
-            argument_type(arg, symbol_table, sim_state));
+          const auto typed = type_argument(arg, symbol_table, sim_state);
+          result += format_decimal(sim_state.eval(typed.expr), typed.type);
         }
       }
       else if(spec == 'b' || spec == 'B')
@@ -1240,10 +1877,8 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          result += format_radix(
-            sim_state.eval_expr(arg),
-            argument_type(arg, symbol_table, sim_state),
-            1);
+          const auto typed = type_argument(arg, symbol_table, sim_state);
+          result += format_radix(sim_state.eval(typed.expr), typed.type, 1);
         }
       }
       else if(spec == 'h' || spec == 'H' || spec == 'x' || spec == 'X')
@@ -1251,10 +1886,8 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          result += format_radix(
-            sim_state.eval_expr(arg),
-            argument_type(arg, symbol_table, sim_state),
-            4);
+          const auto typed = type_argument(arg, symbol_table, sim_state);
+          result += format_radix(sim_state.eval(typed.expr), typed.type, 4);
         }
       }
       else if(spec == 'o' || spec == 'O')
@@ -1262,10 +1895,8 @@ std::string vl_simulatort::format_display(
         if(arg_index < args.size())
         {
           const auto &arg = args[arg_index++];
-          result += format_radix(
-            sim_state.eval_expr(arg),
-            argument_type(arg, symbol_table, sim_state),
-            3);
+          const auto typed = type_argument(arg, symbol_table, sim_state);
+          result += format_radix(sim_state.eval(typed.expr), typed.type, 3);
         }
       }
       else if(spec == 's' || spec == 'S')

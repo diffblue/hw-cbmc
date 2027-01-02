@@ -13,6 +13,8 @@ Author: Daniel Kroening, dkr@amazon.com
 #include <util/symbol_table.h>
 
 #include <verilog/verilog_expr.h>
+#include <verilog/verilog_types.h>
+#include <vlsim/vl_nets.h>
 #include <vlsim/vl_simulator_state.h>
 
 #include <deque>
@@ -31,6 +33,8 @@ public:
   {
     sim_state.function_call_handler = [this](const exprt &call)
     { return call_function(to_verilog_function_call(call)); };
+    sim_state.change_handler = [this](const irep_idt &identifier)
+    { value_changed(identifier); };
   }
 
   /// Limit on the number of statements executed without simulation time
@@ -46,9 +50,19 @@ public:
 private:
   messaget log;
   const symbol_tablet &symbol_table;
-  /// the base name of the top-level module, for scope names
-  std::string module_name;
   vl_simulator_statet sim_state;
+
+  /// An instance of a module, or a generate block of an instance
+  struct scopet
+  {
+    /// the hierarchical name
+    std::string name;
+    vl_simulator_statet::scope_mapt map;
+  };
+  /// a deque, as there are pointers to the elements
+  std::deque<scopet> scopes;
+  const scopet *current_scope = nullptr;
+  void enter_scope(const scopet *);
 
   /// How control leaves a statement.  Everything but 'normal' unwinds
   /// the statement stack until the matching construct is found.
@@ -62,13 +76,13 @@ private:
   };
   flowt flow = flowt::NORMAL;
   irep_idt disable_target;
-  mp_integer return_value = 0;
+  vl_valuet return_value;
 
-  /// Functions and tasks of the top module, by identifier.
+  /// Functions and tasks of all modules, by identifier.
   std::map<irep_idt, const verilog_function_or_task_declt *> functions;
   bool loop_exit();
   void declare(const verilog_declt &);
-  mp_integer call_function(const verilog_function_callt &);
+  vl_valuet call_function(const verilog_function_callt &);
 
   // Event scheduling follows 1800-2017 section 4.4.  Each 'initial' block
   // is a process.  A process runs until it executes a delay, and is then
@@ -104,16 +118,80 @@ private:
   struct processt
   {
     std::size_t index = 0;
+    const scopet *scope = nullptr;
     std::vector<framet> stack;
     // the statement to execute when the process is resumed
     const verilog_statementt *resume = nullptr;
     // the blocking assignment with an intra-assignment delay to complete
     // when the process is resumed, with the value of its right-hand side
     const exprt *resume_assignment_lhs = nullptr;
-    mp_integer resume_assignment_value = 0;
+    vl_valuet resume_assignment_value;
     bool suspended = false;
   };
   std::vector<processt> processes;
+
+  /// The nets, with the values of their drivers.  The resolved values are
+  /// in 'sim_state', like those of the variables.
+  vl_netst nets;
+
+  /// A continuous assignment (1800-2017 10.3), which includes the
+  /// assignments that are done by port connections (23.3.3).
+  struct continuous_assignmentt
+  {
+    exprt lhs, rhs;
+    const scopet *scope;
+
+    /// The \p width bits of the right-hand side starting with bit
+    /// \p offset are the value of a driver of a net, or are assigned to a
+    /// variable.
+    struct targett
+    {
+      std::size_t offset, width;
+      std::optional<std::size_t> driver;
+      vl_simulator_statet::lvaluet variable;
+    };
+    std::vector<targett> targets;
+
+    /// there is an evaluation event in the Active region
+    bool scheduled = false;
+  };
+  std::vector<continuous_assignmentt> continuous_assignments;
+
+  /// The continuous assignments that read a variable or net
+  std::map<irep_idt, std::vector<std::size_t>> readers;
+
+  void value_changed(const irep_idt &identifier);
+  void schedule_continuous_assignment(std::size_t);
+  void execute(continuous_assignmentt &);
+
+  /// Is this a net, as opposed to a variable?  Adds implicit nets.
+  bool is_net(const irep_idt &identifier);
+  void add_net(const irep_idt &identifier, const irep_idt &kind);
+
+  /// The bits of the nets that \p lhs denotes, starting with the least
+  /// significant one, or nothing if \p lhs is not made of nets only.
+  std::optional<std::vector<vl_netst::slicet>> net_slices(const exprt &lhs);
+
+  void connect_port(
+    const module_typet::portt &,
+    const exprt &value,
+    const source_locationt &,
+    const scopet *);
+  void add_targets(continuous_assignmentt &);
+
+  /// An event in the Active or Inactive region: the resumption of a
+  /// process, or the evaluation of a continuous assignment.
+  struct eventt
+  {
+    enum class kindt
+    {
+      PROCESS,
+      CONTINUOUS_ASSIGNMENT
+    };
+    kindt kind;
+    /// into 'processes' or 'continuous_assignments'
+    std::size_t index;
+  };
 
   /// An update of a variable scheduled by a nonblocking assignment
   /// (1800-2017 10.4.2).  The right-hand side and the target, including
@@ -121,22 +199,22 @@ private:
   /// executed.
   struct nba_updatet
   {
-    vl_simulator_statet::lvaluet lvalue;
-    mp_integer value;
+    std::vector<vl_simulator_statet::lvalue_partt> parts;
+    std::size_t width;
+    vl_valuet value;
   };
 
   /// The regions of the time slot that is currently executed (1800-2017
-  /// 4.4.2.2 to 4.4.2.4).  The values of the Active and Inactive regions
-  /// are indices into 'processes'.
-  std::deque<std::size_t> active_region;
-  std::deque<std::size_t> inactive_region;
+  /// 4.4.2.2 to 4.4.2.4).
+  std::deque<eventt> active_region;
+  std::deque<eventt> inactive_region;
   std::deque<nba_updatet> nba_region;
 
   /// The events of a later time slot.  Only the Active and the NBA region
   /// can have events before the time slot is executed.
   struct time_slott
   {
-    std::deque<std::size_t> active_region;
+    std::deque<eventt> active_region;
     std::deque<nba_updatet> nba_region;
   };
   std::map<mp_integer, time_slott> future_time_slots;
@@ -176,7 +254,20 @@ private:
   std::size_t synchronous = 0;
   mp_integer steps_in_time_step = 0;
 
-  void run_module(const verilog_module_exprt &);
+  /// Counts a step.  Ends the simulation when 'max_steps' is exceeded.
+  bool step_limit_exceeded();
+
+  void run_module(const symbolt &module_symbol);
+
+  /// Adds the declarations, processes, continuous assignments and
+  /// instances of a module, recursively.
+  void add_module(const symbolt &module_symbol, const scopet *);
+  void add_module_item(const exprt &, const scopet *);
+  void add_instances(const verilog_inst_baset &, const scopet *);
+  void add_declaration(const verilog_declt &, const scopet *);
+  /// the declarations with initializers of variables
+  std::vector<std::pair<const verilog_declt *, const scopet *>> initializers;
+
   void run_system_task(
     const std::string &name,
     const exprt::operandst &args,
