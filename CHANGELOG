@@ -1,5 +1,7 @@
 # EBMC 6.6
 
+* Verilog: a part-select with reversed indices, e.g., v[0:7] when v is
+  declared as [31:0], is now an error
 * BDD: nets with more than one definition, e.g., a second driver, no
   longer give spurious refutations followed by "SAT solver says UNSAT!"
 * BDD: counterexamples are no longer required to end in a state with a

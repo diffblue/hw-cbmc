@@ -1,0 +1,1 @@
+tests/errors/part_select_reversed_ascending.sv:3:20: type error in module 'm': the part-select [3:0] is reversed, the declared range is [0:7] (11.5.1)

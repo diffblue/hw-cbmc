@@ -617,6 +617,17 @@ def Ty.selectTy? : Ty → Option Ty
   | .string => some (.atom .byte true)
   | t => t.intInfo?.map fun i => .logic i.fs false []
 
+/-- The declared range of the indices of a select from an expression of
+the given type (7.4, 11.5.1); `[w-1:0]` for the integral types that are not
+declared with a range. -/
+def Ty.indexRange? : Ty → Option Rng
+  | .logic _ _ [] => none
+  | .logic _ _ (r :: _) => some r
+  | .packedArr _ (r :: _) => some r
+  | .unpacked _ (.range r) => some r
+  | .unpacked _ _ => none
+  | t => t.intInfo?.map fun i => ⟨(i.width : Int) - 1, 0⟩
+
 /-- Type of a part-select of width `w` (bounds `r` for unpacked arrays).
 Part-select results are unsigned (11.8.1). -/
 def Ty.sliceTy? (t : Ty) (w : Nat) (r : Rng) : Option Ty :=

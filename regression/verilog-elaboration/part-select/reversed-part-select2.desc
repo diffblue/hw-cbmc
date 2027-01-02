@@ -1,0 +1,10 @@
+CORE
+reversed-part-select2.sv
+
+^file reversed-part-select2\.sv line 5: .*part-select \[3:0\] is reversed, the declared range is .*$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The first index of a part-select must address a more significant bit than
+the second one (1800-2017 11.5.1).

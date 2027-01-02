@@ -238,6 +238,11 @@ protected:
     const source_locationt &);
   [[nodiscard]] exprt convert_system_function(function_call_exprt);
   [[nodiscard]] exprt convert_bit_select_expr(verilog_bit_select_exprt);
+  static void check_part_select_direction(
+    const mp_integer &first,
+    const mp_integer &second,
+    bool increasing,
+    const source_locationt &);
   [[nodiscard]] exprt convert_interface_array_element(verilog_bit_select_exprt);
   /// The elements of an array of interface instances (1800-2017 25.4) and
   /// the blocks of a generate loop (1800-2017 27.6) are separate symbols,
