@@ -27,6 +27,9 @@ the input of that step.
 -/
 
 import SmvFrontend.Spec.Eval
+-- for the compiled code only: the `@[csimp]` theorems that make `eval`,
+-- `usesNext` and `hasOp` fast on chains of defines
+import SmvFrontend.Impl.Memo
 
 namespace Smv
 

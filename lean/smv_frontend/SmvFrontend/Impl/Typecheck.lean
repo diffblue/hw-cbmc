@@ -60,6 +60,9 @@ structure DefineInfo where
   value : Expr
   line : Nat
   typed : Option TExpr := none
+  /-- `shiftNext` of `typed`, shared among the uses of `next` of the
+  define; see `shiftNextShared` -/
+  nextTyped : Option TExpr := none
   inProgress : Bool := false
 
 structure Assigned where
@@ -351,6 +354,36 @@ termination_by es => (sizeOf es, 0)
 def shiftNextCases : List (TExpr × TExpr) → List (TExpr × TExpr)
   | [] => []
   | (c, v) :: cs => (shiftNext c, shiftNext v) :: shiftNextCases cs
+termination_by cs => (sizeOf cs, 0)
+end
+
+mutual
+/-- `shiftNext`, with the shifted bodies of the defines taken from `defs`.
+Those bodies are shared, so the result has linear size in memory even when
+a define uses another one many times. -/
+def shiftNextShared (defs : Std.HashMap String DefineInfo) : TExpr → TExpr
+  | .var x _ t => .var x true t
+  | .define x _ b =>
+    match defs[x]? with
+    | some { nextTyped := some nb, .. } => .define x true nb
+    | _ => .define x true (shiftNextShared defs b)
+  | .app op args t => .app op (shiftNextSharedList defs args) t
+  | .typecast e t => .typecast (shiftNextShared defs e) t
+  | .cases cs t => .cases (shiftNextSharedCases defs cs) t
+  | e => e
+termination_by e => (sizeOf e, 0)
+
+def shiftNextSharedList (defs : Std.HashMap String DefineInfo) :
+    List TExpr → List TExpr
+  | [] => []
+  | e :: es => shiftNextShared defs e :: shiftNextSharedList defs es
+termination_by es => (sizeOf es, 0)
+
+def shiftNextSharedCases (defs : Std.HashMap String DefineInfo) :
+    List (TExpr × TExpr) → List (TExpr × TExpr)
+  | [] => []
+  | (c, v) :: cs =>
+    (shiftNextShared defs c, shiftNextShared defs v) :: shiftNextSharedCases defs cs
 termination_by cs => (sizeOf cs, 0)
 end
 
@@ -728,12 +761,12 @@ def symbol (next : Bool) (x : String) : TcM TExpr := do
   | some (.var _ t) => return .var x next t
   | some .define =>
     match st.defines[x]? with
-    | some { typed := some b, .. } =>
+    | some { typed := some b, nextTyped, .. } =>
       if next then
         -- DIFFERENCE: the C++ accepts `next(d)` for a define `d` that uses
         -- `next`; it then denotes a value two states ahead
         if b.usesNext then err s!"next({x}) of a define that uses next"
-        return .define x true (shiftNext b)
+        return .define x true (nextTyped.getD (shiftNext b))
       else return .define x false b
     | _ => err s!"internal: define `{x}' not type checked"
   | none => err s!"variable `{x}' not found"
@@ -1039,8 +1072,11 @@ def typecheckDefineAux (fuel : Nat) (x : String) : TcM Unit :=
   let b ← tc exprDepthLimit false d.value
   noCTLAllowed b
   noLTLAllowed b
+  -- the defines used are type checked, so their shifted bodies are known
+  let nb := shiftNextShared (← get).defines b
   modify fun s => { s with
-    defines := s.defines.insert x { d with typed := some b, inProgress := false } }
+    defines := s.defines.insert x
+      { d with typed := some b, nextTyped := some nb, inProgress := false } }
 
 def typecheckDefine (x : String) : TcM Unit := do
   typecheckDefineAux ((← get).defines.size + 1) x

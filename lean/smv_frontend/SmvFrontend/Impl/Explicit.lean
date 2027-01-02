@@ -24,21 +24,7 @@ import SmvFrontend.Spec.Logic
 
 namespace Smv
 
--- Equality of values, with `Value.eqb_iff` in `Proof/Explicit.lean`: the
--- derived `BEq` of a nested inductive type is not known to be lawful.
-mutual
-def Value.eqb : Value → Value → Bool
-  | .bool a, .bool b => a == b
-  | .int a, .int b => a == b
-  | .enum a, .enum b => a == b
-  | .word s w b, .word s' w' b' => s == s' && w == w' && b == b'
-  | .array lo vs, .array lo' vs' => lo == lo' && Value.eqbList vs vs'
-  | _, _ => false
-def Value.eqbList : List Value → List Value → Bool
-  | [], [] => true
-  | a :: as, b :: bs => Value.eqb a b && Value.eqbList as bs
-  | _, _ => false
-end
+-- `Value.eqb` is in `Impl/Memo.lean`.
 
 structure Graph where
   names : Array String

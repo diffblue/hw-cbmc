@@ -4,6 +4,7 @@ import SmvFrontend.Syntax.Parser
 import SmvFrontend.Spec.Types
 import SmvFrontend.Spec.Core
 import SmvFrontend.Spec.Eval
+import SmvFrontend.Impl.Memo
 import SmvFrontend.Spec.Logic
 import SmvFrontend.Impl.Print
 import SmvFrontend.Impl.Typecheck

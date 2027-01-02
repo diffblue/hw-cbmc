@@ -34,6 +34,7 @@ function has not changed since, use for example
 | `SmvFrontend/Impl/Explicit.lean` | an explicit-state checker for `Property.Proved` |
 | `SmvFrontend/Impl/Trace.lean` | counterexamples for the explicit-state checker |
 | `SmvFrontend/Impl/Print.lean` | printing of typed expressions |
+| `SmvFrontend/Impl/Memo.lean` | `eval`, `holds`, `usesNext`, `hasOp` and `isTemporal` with a cache for the bodies of the defines, which the compiler uses in place of the specification (`@[csimp]`) |
 | `SmvFrontend/Proof/Range.lean` | soundness of the range arithmetic |
 | `SmvFrontend/Proof/Trace.lean` | soundness of the counterexamples on the graph |
 | `SmvFrontend/Proof/Explicit.lean` | the checker computes CTL on the graph (`check_iff`) |
