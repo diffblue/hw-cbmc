@@ -1,0 +1,18 @@
+CORE
+cover_unbounded1.sv
+--bound 10
+^\[main\.c1\] cover \(main\.a ##\[1:\$\] main\.q\): PROVED$
+^\[main\.c2\] cover \(main\.q ##\[1:\$\] !main\.q\): PROVED$
+^\[main\.c3\] .*: PROVED$
+^\[main\.c4\] .*: REFUTED up to bound 10$
+^\[main\.c5\] .*: PROVED$
+^\[main\.c6\] .*: REFUTED up to bound 10$
+^\[main\.c7\] .*: PROVED$
+^\[main\.c8\] .*: REFUTED up to bound 10$
+^EXIT=10$
+^SIGNAL=0$
+--
+--
+Covers of sequences with unbounded ranges.  nuXmv gives the same results
+on the output of --smv-netlist and --smv-word-level.  c6 checks
+op[*m:$] at the end of the unwinding.
