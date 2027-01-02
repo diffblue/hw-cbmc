@@ -24,28 +24,7 @@ theorem set_get {g : Graph} {f : Nat → Bool} {k : Nat} (h : k < g.states.size)
 theorem set_size (g : Graph) (f : Nat → Bool) : (g.set f).size = g.states.size := by
   simp [Graph.set]
 
-mutual
-theorem Value.eqb_iff : ∀ a b : Value, Value.eqb a b = true ↔ a = b
-  | .bool a, .bool b => by simp [Value.eqb]
-  | .int a, .int b => by simp [Value.eqb]
-  | .enum a, .enum b => by simp [Value.eqb]
-  | .word s w b, .word s' w' b' => by simp [Value.eqb, and_assoc]
-  | .array lo vs, .array lo' vs' => by
-    simp only [Value.eqb, Bool.and_eq_true, beq_iff_eq, Value.array.injEq]
-    rw [Value.eqbList_iff vs vs']
-  | .bool _, .int _ | .bool _, .enum _ | .bool _, .word .. | .bool _, .array .. => by simp [Value.eqb]
-  | .int _, .bool _ | .int _, .enum _ | .int _, .word .. | .int _, .array .. => by simp [Value.eqb]
-  | .enum _, .bool _ | .enum _, .int _ | .enum _, .word .. | .enum _, .array .. => by simp [Value.eqb]
-  | .word .., .bool _ | .word .., .int _ | .word .., .enum _ | .word .., .array .. => by simp [Value.eqb]
-  | .array .., .bool _ | .array .., .int _ | .array .., .enum _ | .array .., .word .. => by simp [Value.eqb]
-theorem Value.eqbList_iff : ∀ as bs : List Value, Value.eqbList as bs = true ↔ as = bs
-  | [], [] => by simp [Value.eqbList]
-  | a :: as, b :: bs => by
-    simp only [Value.eqbList, Bool.and_eq_true, List.cons.injEq]
-    rw [Value.eqb_iff a b, Value.eqbList_iff as bs]
-  | [], _ :: _ => by simp [Value.eqbList]
-  | _ :: _, [] => by simp [Value.eqbList]
-end
+-- `Value.eqb_iff` is in `Impl/Memo.lean`.
 
 /-- `a` is a subset of `b`, on the first `n` positions -/
 def Le (n : Nat) (a b : Sat) : Prop := ∀ k < n, a[k]! = true → b[k]! = true

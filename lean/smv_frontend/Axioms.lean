@@ -36,3 +36,8 @@ import SmvFrontend
 #print axioms Smv.verdict_proved_sound
 #print axioms Smv.verdict_refuted_sound
 #print axioms Smv.counterexample_refutes
+#print axioms Smv.eval_eq_evalFast
+#print axioms Smv.holds_eq_holdsFast
+#print axioms Smv.usesNext_eq_usesNextFast
+#print axioms Smv.hasOp_eq_hasOpFast
+#print axioms Smv.isTemporal_eq_isTemporalFast

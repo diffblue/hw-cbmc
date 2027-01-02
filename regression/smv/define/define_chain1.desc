@@ -1,0 +1,14 @@
+CORE
+define_chain1.smv
+--bdd
+^\[spec1\] G \(x -> i\): REFUTED$
+^\[spec2\] AG \(d40 \| !d40\): PROVED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^warning: ignoring
+--
+Each of the 40 defines uses the previous one twice, so the expression that
+d40 stands for has 2^40 leaves.  Evaluating, shifting into the next state,
+and checking for temporal operators must therefore share the bodies of the
+defines.  NuSMV reports the same verdicts.

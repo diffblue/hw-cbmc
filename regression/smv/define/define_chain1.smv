@@ -1,0 +1,47 @@
+MODULE main
+VAR i : boolean;
+VAR x : boolean;
+DEFINE d0 := i;
+DEFINE d1 := d0 & d0;
+DEFINE d2 := d1 & d1;
+DEFINE d3 := d2 & d2;
+DEFINE d4 := d3 & d3;
+DEFINE d5 := d4 & d4;
+DEFINE d6 := d5 & d5;
+DEFINE d7 := d6 & d6;
+DEFINE d8 := d7 & d7;
+DEFINE d9 := d8 & d8;
+DEFINE d10 := d9 & d9;
+DEFINE d11 := d10 & d10;
+DEFINE d12 := d11 & d11;
+DEFINE d13 := d12 & d12;
+DEFINE d14 := d13 & d13;
+DEFINE d15 := d14 & d14;
+DEFINE d16 := d15 & d15;
+DEFINE d17 := d16 & d16;
+DEFINE d18 := d17 & d17;
+DEFINE d19 := d18 & d18;
+DEFINE d20 := d19 & d19;
+DEFINE d21 := d20 & d20;
+DEFINE d22 := d21 & d21;
+DEFINE d23 := d22 & d22;
+DEFINE d24 := d23 & d23;
+DEFINE d25 := d24 & d24;
+DEFINE d26 := d25 & d25;
+DEFINE d27 := d26 & d26;
+DEFINE d28 := d27 & d27;
+DEFINE d29 := d28 & d28;
+DEFINE d30 := d29 & d29;
+DEFINE d31 := d30 & d30;
+DEFINE d32 := d31 & d31;
+DEFINE d33 := d32 & d32;
+DEFINE d34 := d33 & d33;
+DEFINE d35 := d34 & d34;
+DEFINE d36 := d35 & d35;
+DEFINE d37 := d36 & d36;
+DEFINE d38 := d37 & d37;
+DEFINE d39 := d38 & d38;
+DEFINE d40 := d39 & d39;
+TRANS next(x) = next(d40)
+LTLSPEC G (x -> i)
+SPEC AG (d40 | !d40)
