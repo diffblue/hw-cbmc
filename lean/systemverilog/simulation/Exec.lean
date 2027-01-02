@@ -3138,7 +3138,7 @@ def sysFun (fuel : Nat) (n : String) (args : List (Expr Ann)) (a : Ann) : SimM V
   | "$test$plusargs" | "$value$plusargs" => return .bv (BV.zero 32)
   | "$typename" =>
     match args[0]? with
-    | some x => return .str (toString x.ann.self)
+    | some x => return .str x.ann.self.typename
     | none => return .str ""
   | "$past" | "$rose" | "$fell" | "$stable" | "$changed" =>
     unsupported s!"{n} outside of a concurrent assertion"

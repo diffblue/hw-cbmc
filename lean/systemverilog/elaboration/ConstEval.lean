@@ -926,7 +926,7 @@ def sysFun (h : Hooks) (n : String) (args : List (Expr Ann)) (a : Ann) : TC Val 
   | "$isunbounded" => return .bv (BV.ofBool false)
   | "$typename" =>
     match getArg? args 0 with
-    | some ⟨x, _⟩ => return .str (toString x.ann.self)
+    | some ⟨x, _⟩ => return .str x.ann.self.typename
     | none => return .str ""
   | _ => error s!"the system function '{n}' is not allowed in a constant expression (11.2.1)"
 termination_by (sizeOf args, 1)

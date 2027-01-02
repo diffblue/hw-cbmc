@@ -10,7 +10,7 @@ conditional_operator_types1.sv
 ^6: real$
 ^7: real$
 ^8: real$
-^9: logic \[31:0\]$
+^9: logic\[31:0\]$
 ^array: 1 2$
 ^array: 3 4$
 ^EXIT=0$
