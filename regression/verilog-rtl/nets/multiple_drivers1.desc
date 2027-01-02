@@ -1,0 +1,15 @@
+KNOWNBUG
+multiple_drivers1.sv
+--bound 0
+^\[main\.p0\] always main\.w == main\.a: PROVED up to bound 0$
+^EXIT=0$
+^SIGNAL=0$
+--
+^file .* line \d+: `Verilog::\$root\.main\.w' has multiple drivers$
+^CONVERSION ERROR$
+--
+A net may have several drivers, in contrast to a variable. Both drivers
+of w have the value a, so w has the value a as well, and p0 holds. But
+ebmc rejects the design: it reports an error for the second assignment,
+"has multiple drivers". With only one of the two assignments, ebmc
+proves p0.
