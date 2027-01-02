@@ -98,6 +98,10 @@ build_netlist_var_map(symbol_table_baset &symbol_table, const irep_idt &module)
     var.type = symbol.type;
     var.mode = symbol.mode;
     var.is_output_port = symbol.is_output;
+    // An SMV IVAR is a choice, unless INIT reads it: it is then a latch,
+    // and its value is part of the state.
+    var.is_choice =
+      symbol.is_volatile && vartype == var_mapt::vart::vartypet::INPUT;
     var.bits.resize(size);
   };
 

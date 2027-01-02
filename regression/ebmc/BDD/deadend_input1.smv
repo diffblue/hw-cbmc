@@ -1,0 +1,6 @@
+MODULE main
+VAR i : boolean;
+VAR x : boolean;
+INIT !x
+TRANS !i | (next(x) & !next(x))
+SPEC AG EX TRUE

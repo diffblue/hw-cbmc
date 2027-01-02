@@ -256,6 +256,8 @@ def base : NetlistSystem (Bool × Bool) where
   init := StateSet.univ
   inputEq _ _ := True
   inputEq_refl _ := trivial
+  choiceEq := Eq
+  choiceEq_refl _ := rfl
 
 /-- The equality of the second driver. -/
 def c : StateSet (Bool × Bool) := fun s => s.2 = !s.1

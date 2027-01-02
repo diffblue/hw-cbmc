@@ -1,0 +1,11 @@
+MODULE main
+
+IVAR en : boolean;
+VAR d : boolean;
+
+ASSIGN init(d) := FALSE;
+       next(d) := en;
+
+-- d is the value of en in the previous step, so whenever en holds, d
+-- holds in the next step
+LTLSPEC G F (!en | d)

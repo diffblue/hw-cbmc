@@ -26,6 +26,9 @@
 * SystemVerilog: conversion of Booleans to real, e.g., in ?:
 * SMV: an assignment to the current state (x := e) is an in-state
   constraint, as in NuSMV, and next(...) is not allowed in it
+* BDD: inputs are part of the state, which fixes false refutations of CTL
+  properties that read an input; an SMV IVAR is quantified existentially,
+  unless the property reads it
 
 * EBMC: --smv-netlist and --smv-word-level name each specification with
   NAME, e.g., LTLSPEC NAME main.p0 := ...

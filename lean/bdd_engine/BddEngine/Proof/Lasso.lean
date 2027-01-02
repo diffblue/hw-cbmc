@@ -183,7 +183,7 @@ theorem lasso_of_not_satAFG [Enumerated S] {R : S → S → Prop} {p : StateSet 
 section Engine
 
 variable [Enumerated S] (R : S → S → Prop) (L : A → StateSet S)
-  (initial constraints : List (StateSet S)) (valid : StateSet S)
+  (initial constraints : List (StateSet S)) (dead : StateSet S)
   (items : List (FGItem A))
 
 /-- **A refuted conjunction of `F G p` properties has a lasso.** If every
@@ -194,10 +194,9 @@ L p` of `p`.
 
 This is existence only: the engine does not compute the lasso. -/
 theorem engineFG_refuted_lasso
-    (hvalid : ∀ s, StateSet.allOf (initial ++ constraints) s → valid s)
-    (hsucc : ∀ s s', R s s' → valid s')
+    (hdead : DeadComplete R (StateSet.allOf (initial ++ constraints)) dead)
     (hall : ∀ it ∈ items, ∃ p, it = FGItem.fg p ∧ temporalFree p = true)
-    (hrefuted : engineFG R L initial constraints valid items = Verdict.refuted) :
+    (hrefuted : engineFG R L initial constraints dead items = Verdict.refuted) :
     ∃ s, StateSet.allOf (initial ++ constraints) s ∧ ∃ p,
       FGItem.fg p ∈ items ∧
         ∃ i j π, IsLassoFG R (sat R L p) s i j π := by
@@ -205,9 +204,9 @@ theorem engineFG_refuted_lasso
     intro it hit
     obtain ⟨p, rfl, hp⟩ := hall it hit
     exact hp
-  have hv := engineFG_ne_failure_of_fg R L initial constraints valid items hall
-  have hnot := (engineFG_refuted_iff R L initial constraints valid items hvalid
-    hsucc hok hv).1 hrefuted
+  have hv := engineFG_ne_failure_of_fg R L initial constraints dead items hall
+  have hnot := (engineFG_refuted_iff R L initial constraints dead items hdead
+    hok hv).1 hrefuted
   have hex : ∃ s, StateSet.allOf (initial ++ constraints) s ∧
       ∃ it ∈ items, ¬ it.sat R L s := by
     refine Classical.byContradiction fun hno => hnot ?_
@@ -232,13 +231,13 @@ include hC
 relation the engine's fixed points use (assumption M7), not of `designR N`. -/
 theorem netlist_engineFG_refuted_lasso
     (hall : ∀ it ∈ items, ∃ p, it = FGItem.fg p ∧ temporalFree p = true)
-    (hrefuted : engineFG (netlistR N) L initial constraints (validCode N) items =
+    (hrefuted : engineFG (netlistR N) L initial constraints (deadEndsNetCode N) items =
       Verdict.refuted) :
     ∃ s, StateSet.allOf (initial ++ constraints) s ∧ ∃ p,
       FGItem.fg p ∈ items ∧
         ∃ i j π, IsLassoFG (netlistR N) (sat (netlistR N) L p) s i j π :=
-  engineFG_refuted_lasso (netlistR N) L initial constraints (validCode N) items
-    (validCode_init N initial constraints hC) (validCode_succ N) hall hrefuted
+  engineFG_refuted_lasso (netlistR N) L initial constraints (deadEndsNetCode N) items
+    (deadComplete_deadEndsNetCode N initial constraints hC) hall hrefuted
 
 end NetlistEngine
 
