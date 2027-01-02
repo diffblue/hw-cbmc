@@ -4214,6 +4214,33 @@ exprt verilog_typecheck_exprt::convert_unary_expr(unary_exprt expr)
   return std::move(expr);
 }
 
+/// The type of a bit-select from a vector of the given type: a scalar
+/// that is four-valued iff the vector is.
+static typet bit_select_type(const typet &vector_type)
+{
+  if(is_four_valued(vector_type))
+  {
+    verilog_unsignedbv_typet type{1};
+    // logic, as opposed to logic[0:0]
+    type.set(ID_C_verilog_type, ID_verilog_logic);
+    return std::move(type);
+  }
+  else
+    return bool_typet{};
+}
+
+/// The type of a part-select from a vector of the given type: the result is
+/// unsigned (1800-2017 11.8.1), and is four-valued iff the vector is.
+static typet part_select_type(const typet &vector_type, const mp_integer &width)
+{
+  auto width_int = numeric_cast_v<std::size_t>(width);
+
+  if(is_four_valued(vector_type))
+    return verilog_unsignedbv_typet{width_int};
+  else
+    return unsignedbv_typet{width_int};
+}
+
 /*******************************************************************\
 
 Function: verilog_typecheck_exprt::convert_bit_select_expr
@@ -4282,10 +4309,11 @@ exprt verilog_typecheck_exprt::convert_bit_select_expr(
       auto index_int = index_opt.value();
 
       if(index_int < offset || index_int >= width + offset)
-        return false_exprt().with_source_location(expr);
+        return verilog_from_integer(0, bit_select_type(src.type()))
+          .with_source_location(expr);
     }
 
-    expr.type() = bool_typet{};
+    expr.type() = bit_select_type(src.type());
   }
 
   return std::move(expr);
@@ -5111,8 +5139,7 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // op0 is signed and the entire expression is selected!
-    auto expr_type =
-      unsignedbv_typet{numeric_cast_v<std::size_t>(msb - lsb + 1)};
+    auto expr_type = part_select_type(src.type(), msb - lsb + 1);
 
     expr.type() = expr_type;
 
@@ -5217,7 +5244,7 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // entire expression is selected!
-    expr.type() = unsignedbv_typet{numeric_cast_v<std::size_t>(width)};
+    expr.type() = part_select_type(src.type(), width);
 
     return std::move(expr);
   }
