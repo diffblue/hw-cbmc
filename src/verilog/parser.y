@@ -4869,18 +4869,27 @@ subroutine_call_statement:
 // System Verilog standard 1800-2017
 // A.6.3 Parallel and sequential blocks
 
-// When assert is used in an conditional_statement,
-// it is unclear whether the TOK_ELSE is reduced as action_block
-// or as part of the conditional_statement.
+// When an assertion with a pass statement is used in a conditional_statement
+// or an if_generate_construct, it is unclear whether the TOK_ELSE is
+// reduced as action_block or as part of the conditional_statement.
 // We follow the "match to most recent" principle, and
 // reduce as part of action_block, i.e., the "else" binds
 // to the assertion.
+// There is no ambiguity when the assertion ends with a semicolon without
+// a pass statement: the grammar does not have a null statement before the
+// "else" of an action_block, and hence, the "else" is not part of the
+// assertion.
 action_block:
-          statement_or_null %prec LT_TOK_ELSE
+          statement %prec LT_TOK_ELSE
                 { init($$, ID_verilog_action_then); mto($$, $1); }
-        | TOK_ELSE statement
+        | attribute_instance_brace ';'
+                { init($$, ID_verilog_action_then);
+                  init($2, ID_skip);
+                  add_attributes($2, $1);
+                  mto($$, $2); }
+        | TOK_ELSE statement_or_null
                 { init($$, ID_verilog_action_else); mto($$, $2); }
-        | statement_or_null TOK_ELSE statement
+        | statement TOK_ELSE statement_or_null
                 { init($$, ID_verilog_action_then_else); mto2($$, $1, $3); }
         ;
 
