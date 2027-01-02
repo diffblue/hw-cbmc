@@ -4214,6 +4214,54 @@ exprt verilog_typecheck_exprt::convert_unary_expr(unary_exprt expr)
   return std::move(expr);
 }
 
+/// Is the given integral type four-valued? A packed struct or union is
+/// four-valued if any of its members is (1800-2017 7.2.1, 7.3.1).
+static bool is_four_valued_integral(const typet &type)
+{
+  if(type.id() == ID_struct || type.id() == ID_union)
+  {
+    auto &components = to_struct_union_type(type).components();
+    return std::any_of(
+      components.begin(),
+      components.end(),
+      [](const struct_union_typet::componentt &component)
+      { return is_four_valued_integral(component.type()); });
+  }
+  else if(type.id() == ID_array)
+    return is_four_valued_integral(to_array_type(type).element_type());
+  else if(type.id() == ID_verilog_enum)
+    return is_four_valued_integral(to_verilog_enum_type(type).base_type());
+  else
+    return is_four_valued(type);
+}
+
+/// The type of a bit-select from a vector of the given type: a scalar
+/// that is four-valued iff the vector is.
+static typet bit_select_type(const typet &vector_type)
+{
+  if(is_four_valued_integral(vector_type))
+  {
+    verilog_unsignedbv_typet type{1};
+    // logic, as opposed to logic[0:0]
+    type.set(ID_C_verilog_type, ID_verilog_logic);
+    return std::move(type);
+  }
+  else
+    return bool_typet{};
+}
+
+/// The type of a part-select from a vector of the given type: the result is
+/// unsigned (1800-2017 11.8.1), and is four-valued iff the vector is.
+static typet part_select_type(const typet &vector_type, const mp_integer &width)
+{
+  auto width_int = numeric_cast_v<std::size_t>(width);
+
+  if(is_four_valued_integral(vector_type))
+    return verilog_unsignedbv_typet{width_int};
+  else
+    return unsignedbv_typet{width_int};
+}
+
 /*******************************************************************\
 
 Function: verilog_typecheck_exprt::convert_bit_select_expr
@@ -4267,6 +4315,9 @@ exprt verilog_typecheck_exprt::convert_bit_select_expr(
   }
   else
   {
+    // packed structs and unions are converted to a vector
+    const auto select_type = bit_select_type(src.type());
+
     // extractbit works on bit vectors only
     require_vector(expr.src());
 
@@ -4282,10 +4333,10 @@ exprt verilog_typecheck_exprt::convert_bit_select_expr(
       auto index_int = index_opt.value();
 
       if(index_int < offset || index_int >= width + offset)
-        return false_exprt().with_source_location(expr);
+        return verilog_from_integer(0, select_type).with_source_location(expr);
     }
 
-    expr.type() = bool_typet{};
+    expr.type() = select_type;
   }
 
   return std::move(expr);
@@ -5090,6 +5141,8 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
       return std::move(expr);
     }
 
+    // packed structs and unions are converted to a vector
+    const typet src_type = src.type();
     require_vector(src);
 
     mp_integer src_width = get_width(src.type());
@@ -5111,8 +5164,7 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // op0 is signed and the entire expression is selected!
-    auto expr_type =
-      unsignedbv_typet{numeric_cast_v<std::size_t>(msb - lsb + 1)};
+    auto expr_type = part_select_type(src_type, msb - lsb + 1);
 
     expr.type() = expr_type;
 
@@ -5193,6 +5245,8 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
       return std::move(expr);
     }
 
+    // packed structs and unions are converted to a vector
+    const typet src_type = src.type();
     require_vector(src);
 
     mp_integer src_width = get_width(src.type());
@@ -5217,7 +5271,7 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
 
     // Part-select expressions are unsigned, even if the
     // entire expression is selected!
-    expr.type() = unsignedbv_typet{numeric_cast_v<std::size_t>(width)};
+    expr.type() = part_select_type(src_type, width);
 
     return std::move(expr);
   }

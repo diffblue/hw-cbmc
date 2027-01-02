@@ -1675,6 +1675,7 @@ exprt verilog_lowering(exprt expr)
     src = coerce_two_valued(src, verilog_operand_type(0));
     set_select_source_range(src, verilog_operand_type(0));
 
+    part_select.type() = two_valued_vector_type(part_select.type());
     return part_select.lower();
   }
   else if(
@@ -1723,6 +1724,7 @@ exprt verilog_lowering(exprt expr)
     coerce_operands();
     set_select_source_range(src, verilog_operand_type(0));
 
+    part_select.type() = two_valued_vector_type(part_select.type());
     return part_select.lower();
   }
   else if(
@@ -2526,6 +2528,11 @@ exprt verilog_lowering(exprt expr)
                             .get_component(operands[i].get(ID_component_name));
         if(component.is_not_nil())
           new_value = coerce_to_type(new_value, component.type());
+      }
+      else if(is_two_valued_vector_or_bool(expr.type()))
+      {
+        // a bit of a vector
+        new_value = coerce_to_type(new_value, bool_typet{});
       }
     }
 

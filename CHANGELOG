@@ -2,6 +2,7 @@
 
 * SystemVerilog: with --lean-frontend and svsim, $typename has no space
   before a range, and has $ before unpacked dimensions
+* Verilog: bit- and part-selects of four-valued vectors are four-valued
 * BDD: nets with more than one definition, e.g., a second driver, no
   longer give spurious refutations followed by "SAT solver says UNSAT!"
 * BDD: counterexamples are no longer required to end in a state with a
