@@ -1,0 +1,10 @@
+CORE lean-frontend-error-message
+reversed-part-select4.sv
+
+^file reversed-part-select4\.sv line 5: part-select \[0:1\] is reversed, the declared range is descending$
+^EXIT=2$
+^SIGNAL=0$
+--
+--
+The first index of a part-select must address a more significant bit than
+the second one (1800-2017 11.5.1).

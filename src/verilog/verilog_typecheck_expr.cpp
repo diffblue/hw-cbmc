@@ -4214,6 +4214,24 @@ exprt verilog_typecheck_exprt::convert_unary_expr(unary_exprt expr)
   return std::move(expr);
 }
 
+/// Checks the order of the indices of a non-indexed part-select. The first
+/// one must address a more significant bit than the second one (1800-2017
+/// 11.5.1), i.e., the order must be the one in the declaration.
+void verilog_typecheck_exprt::check_part_select_direction(
+  const mp_integer &first,
+  const mp_integer &second,
+  bool increasing,
+  const source_locationt &source_location)
+{
+  if(increasing ? first > second : first < second)
+  {
+    throw errort().with_location(source_location)
+      << "part-select [" << first << ':' << second
+      << "] is reversed, the declared range is "
+      << (increasing ? "ascending" : "descending");
+  }
+}
+
 /*******************************************************************\
 
 Function: verilog_typecheck_exprt::convert_bit_select_expr
@@ -5056,6 +5074,9 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
       mp_integer msb = convert_integer_constant_expression(part_select.msb());
       mp_integer lsb = convert_integer_constant_expression(part_select.lsb());
 
+      check_part_select_direction(
+        msb, lsb, array_type.increasing(), expr.source_location());
+
       if(msb < lsb)
         std::swap(msb, lsb); // now msb>=lsb
 
@@ -5099,6 +5120,9 @@ exprt verilog_typecheck_exprt::convert_trinary_expr(ternary_exprt expr)
     // indices must be constants (1800-2017 11.5.1).
     mp_integer msb = convert_integer_constant_expression(part_select.msb());
     mp_integer lsb = convert_integer_constant_expression(part_select.lsb());
+
+    check_part_select_direction(
+      msb, lsb, src.type().get_bool(ID_C_increasing), expr.source_location());
 
     if(msb < lsb)
       std::swap(msb, lsb); // now msb>=lsb
