@@ -226,6 +226,22 @@ exprt SVA_to_LTL(exprt expr)
     auto rec_rhs = SVA_to_LTL(until.rhs());
     return U_exprt{rec_lhs, rec_rhs};
   }
+  else if(expr.id() == ID_sva_until)
+  {
+    // weak until
+    auto &until = to_sva_until_expr(expr);
+    auto rec_lhs = SVA_to_LTL(until.lhs());
+    auto rec_rhs = SVA_to_LTL(until.rhs());
+    return weak_U_exprt{rec_lhs, rec_rhs};
+  }
+  else if(expr.id() == ID_sva_until_with)
+  {
+    // This is weak release with swapped operands.
+    auto &until_with = to_sva_until_with_expr(expr);
+    auto rec_lhs = SVA_to_LTL(until_with.lhs());
+    auto rec_rhs = SVA_to_LTL(until_with.rhs());
+    return R_exprt{rec_rhs, rec_lhs}; // swapped
+  }
   else if(expr.id() == ID_sva_s_until_with)
   {
     // This is strong release with swapped operands.

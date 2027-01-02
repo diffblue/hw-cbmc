@@ -182,7 +182,7 @@ bool is_LTL_operator(const exprt &expr)
 {
   auto id = expr.id();
   return id == ID_G || id == ID_F || id == ID_X || id == ID_U || id == ID_R ||
-         id == ID_strong_R;
+         id == ID_strong_R || id == ID_weak_U;
 }
 
 bool is_LTL_past_operator(const exprt &expr)
