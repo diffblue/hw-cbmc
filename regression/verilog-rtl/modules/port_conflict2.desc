@@ -1,0 +1,18 @@
+KNOWNBUG
+port_conflict2.sv
+--bound 0
+^\[main\.p0\] always main\.a == main\.b: REFUTED$
+^EXIT=10$
+^SIGNAL=0$
+--
+^\[main\.p0\] always main\.a == main\.b: PROVED
+--
+a and b are inputs without a restriction, so p0 is false, but ebmc
+reports it as PROVED.
+
+The test port_conflict1 is close to this one, but there the signal with
+the two drivers is a variable (logic x), and here it is a net (wire w).
+A variable must not have two continuous drivers, so ebmc now rejects
+port_conflict1 with an error, and that test no longer shows the wrong
+PROVED. A net may have several drivers, so the design in this test is
+legal, and ebmc accepts it but gives the wrong answer.
